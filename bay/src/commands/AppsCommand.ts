@@ -27,6 +27,7 @@ interface AppStatus {
   pidsLimit?: number;
   relaxed: string[];
   deployedAt?: string;
+  lastRequestAt?: string;
 }
 
 const mib = (bytes?: number) =>
@@ -108,6 +109,10 @@ export class AppsCommand {
       );
       this.out.line(
         `relaxed   ${a.relaxed.length ? a.relaxed.join(", ") : "nothing"}`,
+      );
+      this.out.line(`deployed  ${a.deployedAt ?? "-"}`);
+      this.out.line(
+        `last used ${a.lastRequestAt ?? "never, as far as the proxy has seen"}`,
       );
     },
   });

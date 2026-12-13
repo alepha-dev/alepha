@@ -1,0 +1,599 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { extname, join, normalize, sep } from "node:path";
+
+import { $inject } from "alepha";
+import { $logger } from "alepha/logger";
+import { type HeadersRule, HeadersFileReader } from "alepha/server/static";
+import type { Server, ServerWebSocket } from "bun";
+
+import { ConfigStore } from "../config/ConfigStore.ts";
+import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { type AppRecord, AppStore, appKey, upstreamPort } from "./AppStore.ts";
+import { AppSupervisor } from "./AppSupervisor.ts";
+import { PUBLIC_DIR } from "./manifest.ts";
+
+/** Every answer of Bay's proxy carries it: how an ingress probe knows it reached this Bay. */
+export const INGRESS_HEADER = "bay-ingress";
+export const DEFAULT_CACHE_CONTROL = "public, max-age=0, must-revalidate";
+export const HASHED_ASSET = /\.[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+(\.(br|gz))?$/;
+/** Paths Bay consumes, never a visitor: exact matches only, so `/healthcare` stays the app's. */
+export const OPERATIONAL_PATHS = new Set([
+  "/health",
+  "/healthz",
+  "/livez",
+  "/readyz",
+  "/metrics",
+]);
+/** Files of a release that configure the host, never served. */
+export const CONFIG_FILES = new Set([
+  "/_headers",
+  "/_redirects",
+  "/.assetsignore",
+]);
+/** How long a request waits for an app Bay is restarting on purpose. */
+export const HOLD_MILLIS = 60_000;
+/** How often the per-app last-request times are written to state.json. */
+export const LAST_SEEN_FLUSH_MILLIS = 60_000;
+
+const HOP_BY_HOP = [
+  "connection",
+  "keep-alive",
+  "proxy-connection",
+  "transfer-encoding",
+  "te",
+  "trailer",
+  "upgrade",
+  "proxy-authorization",
+  "proxy-authenticate",
+];
+
+/**
+ * The client and geo headers an edge network sets. On a listener the world
+ * reaches they are whatever the client sent: a forged `cf-connecting-ip`
+ * defeats rate limits and audits, a forged `cf-ipcountry` fakes a location.
+ * Alepha trusts them, so Bay, the only proxy in front, drops them.
+ */
+export const isEdgeHeader = (name: string): boolean => {
+  const lower = name.toLowerCase();
+  if (
+    lower === "cf-connecting-ip" ||
+    lower === "cf-connecting-ipv6" ||
+    lower === "true-client-ip"
+  )
+    return true;
+  return ["cf-ip", "cf-region", "x-vercel-ip-", "cloudfront-viewer-"].some(
+    (p) => lower.startsWith(p),
+  );
+};
+
+/** What Cloudflare overwrites on every request it forwards: kept from a trusted tunnel peer. */
+export const isCloudflareHeader = (name: string): boolean => {
+  const lower = name.toLowerCase();
+  return (
+    lower === "cf-connecting-ip" ||
+    lower.startsWith("cf-ip") ||
+    lower.startsWith("cf-region")
+  );
+};
+
+/** `/a/../b` to `/b`; always absolute, never above the root. */
+export const cleanPath = (urlPath: string): string => {
+  let decoded = urlPath;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch {}
+  const clean = normalize(`/${decoded.replace(/^\/+/, "")}`).replaceAll(
+    "\\",
+    "/",
+  );
+  return clean.length > 1 && clean.endsWith("/") ? clean.slice(0, -1) : clean;
+};
+
+/** A 5xx is a crash loop answering, a 4xx a scanner walking a wordlist: neither is use. */
+export const countsAsTraffic = (status: number): boolean => status < 400;
+
+export const hashedCacheControl = (path: string): string =>
+  HASHED_ASSET.test(path.split("/").pop() ?? "")
+    ? "public, max-age=31536000, immutable"
+    : "no-cache";
+
+interface SocketData {
+  upstream: string;
+  headers: Record<string, string>;
+  protocols: string[];
+  key: string;
+  peer?: WebSocket;
+  queue: Array<string | Uint8Array<ArrayBuffer>>;
+}
+
+const requestId = (): string => randomBytes(16).toString("hex");
+
+/**
+ * Bay's HTTP and WebSocket proxy, on `apps.proxy` (127.0.0.1:8080): routes
+ * by Host to the instance's upstream port, serves a release's public files
+ * first (from the current release, then the retained ones, so a hashed
+ * asset an open page still asks for answers across a deploy), applies its
+ * `_headers`, and holds requests while Bay switches an app on purpose.
+ * The ingress in front (Caddy or a Cloudflare tunnel) is what the world
+ * reaches; this listener is loopback by default.
+ */
+export class AppProxy {
+  protected readonly log = $logger();
+  protected readonly config = $inject(ConfigStore);
+  protected readonly daemon = $inject(BayDaemon);
+  protected readonly store = $inject(AppStore);
+  protected readonly supervisor = $inject(AppSupervisor);
+  protected readonly reader = new HeadersFileReader();
+  protected readonly rulesCache = new Map<string, HeadersRule[] | null>();
+  protected readonly lastSeen = new Map<string, string>();
+  protected readonly sockets = new Set<ServerWebSocket<SocketData>>();
+  protected server?: Server<SocketData>;
+  protected flusher?: ReturnType<typeof setInterval>;
+  protected root = "";
+  /**
+   * Peers whose edge headers are kept and who are told the request came
+   * over HTTPS: the ingress's `cloudflared` replicas or its Caddy. Set by
+   * the ingress module; empty, every peer is the world.
+   */
+  public trustedPeers = new Set<string>();
+
+  constructor() {
+    this.daemon.register({
+      name: "proxy",
+      overlap: true,
+      start: ({ paths }) => {
+        const apps = this.config.current.apps;
+        if (!apps.enabled) return;
+        this.start(
+          apps.dataDir ?? paths.dataDir,
+          apps.proxy.bind,
+          apps.proxy.port,
+        );
+      },
+      stop: () => this.stop(),
+    });
+  }
+
+  public get port(): number | undefined {
+    return this.server?.port;
+  }
+
+  public start(root: string, hostname: string, port: number): void {
+    this.root = root;
+    this.store.onChange(() => this.rulesCache.clear());
+    this.server = Bun.serve<SocketData>({
+      hostname,
+      port,
+      reusePort: true,
+      idleTimeout: 120,
+      maxRequestBodySize: 1024 * 1024 * 1024,
+      fetch: (request, server) => this.handle(request, server),
+      websocket: {
+        open: (ws) => this.openSocket(ws),
+        message: (ws, message) => {
+          const peer = ws.data.peer;
+          const data =
+            typeof message === "string" ? message : new Uint8Array(message);
+          if (peer?.readyState === WebSocket.OPEN) peer.send(data);
+          else ws.data.queue.push(data);
+        },
+        close: (ws, code, reason) => {
+          this.sockets.delete(ws);
+          const peer = ws.data.peer;
+          if (peer && peer.readyState <= WebSocket.OPEN)
+            peer.close(code === 1005 ? 1000 : code, reason);
+        },
+      },
+    });
+    this.flusher = setInterval(
+      () => void this.flushLastSeen(),
+      LAST_SEEN_FLUSH_MILLIS,
+    );
+    this.log.info("Proxy listening", {
+      address: `${hostname}:${this.server.port}`,
+    });
+  }
+
+  /**
+   * Stop accepting, let the requests in flight finish, then close the open
+   * WebSockets with 1001 (Bun's graceful stop waits on them forever): their
+   * clients reconnect to the Bay that took over.
+   */
+  public async stop(): Promise<void> {
+    const server = this.server;
+    if (!server) return;
+    this.server = undefined;
+    if (this.flusher) clearInterval(this.flusher);
+    const stopping = server.stop(false);
+    const deadline = Date.now() + 30_000;
+    while (server.pendingRequests > 0 && Date.now() < deadline)
+      await Bun.sleep(50);
+    for (const ws of this.sockets) ws.close(1001, "Bay is restarting");
+    this.sockets.clear();
+    await Promise.race([stopping, Bun.sleep(5000)]);
+    await this.flushLastSeen();
+  }
+
+  /** The apps that answered a request since the last flush, written to their records. */
+  public async flushLastSeen(): Promise<void> {
+    if (!this.lastSeen.size) return;
+    const seen = [...this.lastSeen];
+    this.lastSeen.clear();
+    for (const [key, at] of seen) {
+      if (!this.store.get(key)) continue;
+      await this.store
+        .patch(key, (app) => {
+          if (!app.lastRequestAt || app.lastRequestAt < at)
+            app.lastRequestAt = at;
+        })
+        .catch(() => {});
+    }
+  }
+
+  protected touch(key: string, status: number): void {
+    if (countsAsTraffic(status))
+      this.lastSeen.set(key, new Date().toISOString());
+  }
+
+  protected byHost(host: string): AppRecord | undefined {
+    const name = host.replace(/:\d+$/, "").toLowerCase();
+    return this.store
+      .list()
+      .find((app) => app.domains.some((d) => d.toLowerCase() === name));
+  }
+
+  protected answer(
+    status: number,
+    text: string,
+    extra: Record<string, string> = {},
+  ): Response {
+    return new Response(text, {
+      status,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        [INGRESS_HEADER]: "1",
+        ...extra,
+      },
+    });
+  }
+
+  public async handle(
+    request: Request,
+    server: Server<SocketData>,
+  ): Promise<Response | undefined> {
+    const url = new URL(request.url);
+    const host = request.headers.get("host") ?? url.host;
+    const app = this.byHost(host);
+    if (!app)
+      return this.answer(
+        404,
+        `no app registered for host ${host.replace(/:\d+$/, "")}`,
+      );
+    if (OPERATIONAL_PATHS.has(url.pathname))
+      return this.answer(404, "404 page not found");
+    const key = appKey(app.name, app.env);
+    const peer = server.requestIP(request)?.address;
+    const trusted = Boolean(peer && this.trustedPeers.has(peer));
+
+    if (app.runtime !== "image") {
+      const file = this.findStatic(app, url.pathname);
+      if (file) {
+        const response = this.serveFile(request, app, url.pathname, file, 200);
+        this.touch(key, response.status);
+        return response;
+      }
+      if (app.static) {
+        if (app.stopped) return this.answer(503, "app stopped");
+        const response = this.serveFallback(request, app, url.pathname);
+        this.touch(key, response.status);
+        return response;
+      }
+    }
+    if (app.stopped) return this.answer(503, "app stopped");
+
+    const headers = this.forwardHeaders(request, host, peer, trusted);
+    if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+      await this.supervisor.whenServing(key);
+      const current = this.store.get(key) ?? app;
+      const target = new URL(
+        url.pathname + url.search,
+        `ws://127.0.0.1:${upstreamPort(current)}`,
+      );
+      const protocols = (request.headers.get("sec-websocket-protocol") ?? "")
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean);
+      for (const name of [
+        "sec-websocket-key",
+        "sec-websocket-version",
+        "sec-websocket-extensions",
+        "sec-websocket-protocol",
+      ]) {
+        delete headers[name];
+      }
+      const upgraded = server.upgrade(request, {
+        data: { upstream: target.href, headers, protocols, key, queue: [] },
+        headers: {
+          [INGRESS_HEADER]: "1",
+          ...(protocols[0] ? { "sec-websocket-protocol": protocols[0] } : {}),
+        },
+      });
+      if (upgraded) {
+        this.touch(key, 101);
+        return undefined;
+      }
+      return this.answer(400, "bad websocket upgrade");
+    }
+    return this.forward(request, url, key, headers);
+  }
+
+  /**
+   * The request headers the app sees: hop-by-hop dropped, the edge's
+   * client and geo headers stripped unless a trusted peer set them,
+   * `X-Forwarded-*` and a fresh `X-Request-Id` always overwritten (a client
+   * must not choose the id an operator greps by).
+   */
+  protected forwardHeaders(
+    request: Request,
+    host: string,
+    peer: string | undefined,
+    trusted: boolean,
+  ): Record<string, string> {
+    const headers: Record<string, string> = {};
+    request.headers.forEach((value, name) => {
+      const lower = name.toLowerCase();
+      if (HOP_BY_HOP.includes(lower)) return;
+      if (
+        lower.startsWith("x-forwarded-") ||
+        lower === "forwarded" ||
+        lower === "x-request-id"
+      )
+        return;
+      if (isEdgeHeader(lower) && !(trusted && isCloudflareHeader(lower)))
+        return;
+      headers[lower] = value;
+    });
+    headers.host = host;
+    headers["x-forwarded-host"] = host;
+    headers["x-forwarded-proto"] = trusted
+      ? "https"
+      : new URL(request.url).protocol.replace(":", "");
+    headers["x-request-id"] = requestId();
+    const client = trusted ? (headers["cf-connecting-ip"] ?? peer) : peer;
+    if (client) headers["x-forwarded-for"] = client;
+    return headers;
+  }
+
+  /**
+   * Forward to the instance's port. A refused connection while Bay holds the
+   * app (a switch it is making) is retried: nothing was written, so a POST
+   * is safe too. Anything else is the app's answer, or a 502.
+   */
+  protected async forward(
+    request: Request,
+    url: URL,
+    key: string,
+    headers: Record<string, string>,
+  ): Promise<Response> {
+    const body = request.body ? await request.arrayBuffer() : undefined;
+    const deadline = Date.now() + HOLD_MILLIS;
+    for (;;) {
+      await this.supervisor.whenServing(key);
+      const app = this.store.get(key);
+      if (!app) return this.answer(404, "app removed");
+      try {
+        const upstream = await fetch(
+          new URL(
+            url.pathname + url.search,
+            `http://127.0.0.1:${upstreamPort(app)}`,
+          ),
+          {
+            method: request.method,
+            headers,
+            body: body && body.byteLength ? body : undefined,
+            redirect: "manual",
+            decompress: false,
+            signal: request.signal,
+          } as RequestInit,
+        );
+        this.touch(key, upstream.status);
+        const out = new Headers(upstream.headers);
+        for (const name of HOP_BY_HOP) out.delete(name);
+        out.set(INGRESS_HEADER, "1");
+        return new Response(upstream.body, {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers: out,
+        });
+      } catch (error) {
+        const code = (error as { code?: string }).code ?? "";
+        const refused = code === "ConnectionRefused" || code === "ECONNREFUSED";
+        if (
+          refused &&
+          this.supervisor.held(key) &&
+          Date.now() < deadline &&
+          !request.signal.aborted
+        ) {
+          await Bun.sleep(200);
+          continue;
+        }
+        if (request.signal.aborted)
+          return this.answer(499, "client closed the request");
+        this.log.error("Upstream unreachable", {
+          app: key,
+          port: upstreamPort(app),
+          code,
+        });
+        return this.answer(502, "app unavailable");
+      }
+    }
+  }
+
+  protected openSocket(ws: ServerWebSocket<SocketData>): void {
+    this.sockets.add(ws);
+    const { upstream, headers, protocols } = ws.data;
+    let peer: WebSocket;
+    try {
+      peer = new WebSocket(upstream, {
+        headers,
+        protocols,
+      } as unknown as string[]);
+    } catch (error) {
+      this.log.warn("WebSocket upstream refused", { app: ws.data.key, error });
+      ws.close(1011, "app unavailable");
+      return;
+    }
+    peer.binaryType = "arraybuffer";
+    ws.data.peer = peer;
+    peer.addEventListener("open", () => {
+      for (const message of ws.data.queue) peer.send(message);
+      ws.data.queue = [];
+    });
+    peer.addEventListener("message", (event) => {
+      const data = event.data;
+      ws.send(
+        typeof data === "string" ? data : new Uint8Array(data as ArrayBuffer),
+      );
+    });
+    peer.addEventListener("close", (event) => {
+      if (ws.readyState === WebSocket.OPEN)
+        ws.close(
+          event.code === 1005 || event.code === 1006 ? 1011 : event.code,
+          event.reason,
+        );
+    });
+    peer.addEventListener("error", () => {
+      if (ws.readyState === WebSocket.OPEN) ws.close(1011, "app unavailable");
+    });
+  }
+
+  // ------------------------------------------------------------- statics
+
+  /** Releases newest first, current first of all. */
+  protected releases(app: AppRecord): string[] {
+    const dir = join(this.root, "apps", `${app.name}-${app.env}`, "releases");
+    let names: string[] = [];
+    try {
+      names = readdirSync(dir).filter((r) => r !== app.release);
+    } catch {
+      return [];
+    }
+    return [app.release, ...names.sort().toReversed()];
+  }
+
+  public findStatic(app: AppRecord, urlPath: string): string | undefined {
+    let clean = cleanPath(urlPath);
+    if (CONFIG_FILES.has(clean)) return undefined;
+    if (clean === "/") clean = "/index.html";
+    const names = [clean];
+    if (app.static && !extname(clean))
+      names.push(`${clean}.html`, `${clean}/index.html`);
+    const instance = join(this.root, "apps", `${app.name}-${app.env}`);
+    for (const release of this.releases(app)) {
+      const base = join(instance, "releases", release, PUBLIC_DIR);
+      for (const name of names) {
+        const candidate = join(base, name);
+        if (!candidate.startsWith(base + sep)) continue;
+        try {
+          if (statSync(candidate).isFile()) return candidate;
+        } catch {}
+      }
+    }
+    return undefined;
+  }
+
+  protected serveFallback(
+    request: Request,
+    app: AppRecord,
+    urlPath: string,
+  ): Response {
+    const clean = cleanPath(urlPath);
+    if (!extname(clean) && !CONFIG_FILES.has(clean)) {
+      const shell = this.findStatic(app, "/200.html");
+      if (shell) return this.serveFile(request, app, urlPath, shell, 200);
+    }
+    const notFound = this.findStatic(app, "/404.html");
+    if (notFound) return this.serveFile(request, app, urlPath, notFound, 404);
+    return this.answer(404, "404 page not found");
+  }
+
+  /** The `_headers` of the release being served, read once; one that does not parse is served as none. */
+  protected rulesFor(app: AppRecord): HeadersRule[] | null {
+    const path = join(
+      this.root,
+      "apps",
+      `${app.name}-${app.env}`,
+      "releases",
+      app.release,
+      PUBLIC_DIR,
+      "_headers",
+    );
+    if (this.rulesCache.has(path)) return this.rulesCache.get(path)!;
+    let rules: HeadersRule[] | null = null;
+    if (existsSync(path)) {
+      try {
+        rules = this.reader.read(readFileSync(path, "utf8"), path);
+      } catch (error) {
+        this.log.warn(
+          "_headers does not parse; serving the release as if it had none",
+          { app: appKey(app.name, app.env), error },
+        );
+      }
+    }
+    this.rulesCache.set(path, rules);
+    return rules;
+  }
+
+  protected serveFile(
+    request: Request,
+    app: AppRecord,
+    urlPath: string,
+    file: string,
+    status: number,
+  ): Response {
+    const headers: Record<string, string | string[] | undefined> = {
+      [INGRESS_HEADER]: "1",
+      vary: "Accept-Encoding",
+    };
+    const rules = this.rulesFor(app);
+    headers["cache-control"] = rules
+      ? DEFAULT_CACHE_CONTROL
+      : status === 200
+        ? hashedCacheControl(file)
+        : "no-cache";
+    const type = Bun.file(file).type;
+    headers["content-type"] = type;
+    let body = Bun.file(file);
+    const accept = request.headers.get("accept-encoding") ?? "";
+    for (const [token, suffix] of [
+      ["br", ".br"],
+      ["gzip", ".gz"],
+    ] as const) {
+      if (!accept.includes(token)) continue;
+      try {
+        if (statSync(file + suffix).isFile()) {
+          body = Bun.file(file + suffix);
+          headers["content-encoding"] = token;
+          break;
+        }
+      } catch {}
+    }
+    if (rules)
+      this.reader.apply(rules, new URL(urlPath, "http://x").pathname, headers);
+    const out = new Headers();
+    for (const [name, value] of Object.entries(headers)) {
+      if (value === undefined) continue;
+      for (const v of Array.isArray(value) ? value : [value])
+        out.append(name, v);
+    }
+    const etag = `"${statSync(file).mtimeMs.toString(36)}-${statSync(file).size.toString(36)}"`;
+    out.set("etag", etag);
+    if (status === 200 && request.headers.get("if-none-match") === etag)
+      return new Response(null, { status: 304, headers: out });
+    return new Response(request.method === "HEAD" ? null : body, {
+      status,
+      headers: out,
+    });
+  }
+}

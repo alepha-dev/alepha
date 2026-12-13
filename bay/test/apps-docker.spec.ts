@@ -22,6 +22,7 @@ import { Alepha } from "alepha";
 import { AlephaServerLinksClient } from "alepha/server/links";
 
 import { AppDeployer } from "../src/apps/AppDeployer.ts";
+import { AppProxy } from "../src/apps/AppProxy.ts";
 import { AppStore, upstreamPort } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
 import { DockerClient, dockerSocket } from "../src/apps/DockerClient.ts";
@@ -68,11 +69,15 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
       domains: [`acme-${env}.example.app`],
     });
   };
+  // Through Bay's proxy, as a visitor would: it routes by Host and holds across a switch.
+  let proxy: AppProxy;
   const get = async () => {
-    const response = await fetch(
-      `http://127.0.0.1:${upstreamPort(store.get(key)!)}/`,
-      { signal: AbortSignal.timeout(2000) },
-    );
+    const response = await fetch(`http://127.0.0.1:${proxy.port}/`, {
+      headers: { host: `acme-${env}.example.app` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.status >= 500)
+      throw new Error(`proxy answered ${response.status}`);
     return response.text();
   };
   const script = (word: string, extra = "") =>
@@ -92,10 +97,13 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
     deployer = alepha.inject(AppDeployer);
     store = alepha.inject(AppStore);
     supervisor.use(root, new DockerClient(socket));
+    proxy = alepha.inject(AppProxy);
+    proxy.start(root, "127.0.0.1", 0);
     supervisor.readyTimeoutMillis = 30_000;
   });
 
   afterAll(async () => {
+    await proxy?.stop();
     const app = store?.get(key);
     if (app) await supervisor.remove(app).catch(() => {});
     if (dir) rmSync(dir, { recursive: true, force: true });
@@ -125,7 +133,6 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
     const seen = new Set<string>();
     const probe = (async () => {
       while (!stop) {
-        await supervisor.whenServing(key);
         try {
           seen.add(await get());
         } catch (error) {

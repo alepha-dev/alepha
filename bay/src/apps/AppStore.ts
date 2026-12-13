@@ -42,6 +42,8 @@ export interface AppRecord {
   databasePath?: string;
   crons?: number;
   deployedAt?: string;
+  /** When it last answered a visitor (a status under 400), flushed by the proxy. */
+  lastRequestAt?: string;
 }
 
 export const FIRST_APP_UID = 61000;
