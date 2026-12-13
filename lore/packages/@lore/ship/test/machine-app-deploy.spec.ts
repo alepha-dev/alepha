@@ -1,6 +1,12 @@
 import { MachineCommandService } from "@lore/core/api";
 import type { HostCommand } from "@lore/core/schemas";
-import { machineCommands, machineProjects, machines } from "@lore/core/schemas";
+import {
+  machineCommands,
+  machineEvents,
+  machineInventories,
+  machineProjects,
+  machines,
+} from "@lore/core/schemas";
 import type { Alepha } from "alepha";
 import { $repository } from "alepha/orm";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -40,6 +46,8 @@ class MachineRows {
   machines = $repository(machines);
   loans = $repository(machineProjects);
   commands = $repository(machineCommands);
+  inventories = $repository(machineInventories);
+  events = $repository(machineEvents);
 }
 
 describe("an app deploy to a machine", () => {
@@ -254,6 +262,108 @@ describe("an app deploy to a machine", () => {
     expect((await queued(a.box.id)).at(-1)).toMatchObject({
       kind: "remove",
       payload: { app: name, environment: "production" },
+    });
+  });
+
+  it("shows a machine copy's backups and backup events as the machine reports them (#Q5104)", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    const params = {
+      projectId: a.w.project.id,
+      app: "shop",
+      env: "production",
+    };
+    const row = await deploy(a);
+    await alepha.inject(MachineCommandService).ack(a.box.id, {
+      id: row.commandId,
+      status: "done",
+    } as never);
+    const name = `${a.w.project.slug}-shop`;
+    const at = new Date().toISOString();
+    await rows().inventories.create({
+      machineId: a.box.id,
+      at,
+      data: {
+        apps: {
+          list: [
+            {
+              key: `${name}/production`,
+              name,
+              env: "production",
+              state: "running",
+              port: 3000,
+              backups: true,
+              lastBackupAt: at,
+              backup: {
+                state: "ok",
+                policy: {
+                  enabled: true,
+                  schedule: "cron 0 3 * * * (builtin)",
+                  retention: "keeps last 14",
+                  onDeploy: false,
+                  sources: { enabled: "global" },
+                },
+                last: {
+                  at,
+                  key: `${name}-production/db/k1`,
+                  databases: [{ path: "app.db", rawBytes: 4096, tables: 2 }],
+                },
+                verify: { at, key: `${name}-production/db/k1`, ok: true },
+              },
+            },
+            // The same name in another environment, and another app.
+            { name, env: "staging", state: "running", backups: true },
+          ],
+        },
+      },
+    });
+    const event = (kind: string, data: Record<string, unknown>) =>
+      rows().events.create({
+        machineId: a.box.id,
+        eventId: crypto.randomUUID(),
+        kind,
+        at: new Date().toISOString(),
+        data,
+      });
+    await event("backup.completed", {
+      app: name,
+      env: "production",
+      key: `${name}-production/db/k1`,
+    });
+    await event("verify.passed", { app: name, env: "production" });
+    await event("backup.completed", { app: name, env: "staging" });
+    await event("backup.completed", { app: "other-shop", env: "production" });
+    await event("unit.changed", { unit: "caddy.service" });
+
+    const view = await alepha
+      .inject(BackupController)
+      .getAppBackup.fetch({ params, query: {} } as never, { user: a.w.user });
+    expect(view.data).toMatchObject({
+      status: "reported",
+      machineApp: name,
+      reportedAt: at,
+      instance: {
+        app: name,
+        env: "production",
+        running: true,
+        port: 3000,
+        backups: true,
+        lastBackupAt: at,
+        backup: {
+          state: "ok",
+          last: { databases: [{ path: "app.db", rawBytes: 4096 }] },
+          verify: { ok: true },
+        },
+      },
+    });
+    expect(view.data.events.map((it) => it.kind).sort()).toEqual([
+      "backup.completed",
+      "verify.passed",
+    ]);
+    expect(view.data.events[0]).toMatchObject({
+      app: name,
+      env: "production",
     });
   });
 

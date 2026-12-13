@@ -204,14 +204,14 @@ export const isDue = (
   return false;
 };
 
-/** One line saying what the policy does, and which layer said so. */
-export const policyLine = (p: EffectivePolicy): string => {
-  const when = !p.enabled
+/** When the schedule takes one, in words, and which layer said so. */
+export const scheduleWords = (p: EffectivePolicy): string =>
+  !p.enabled
     ? `schedule off (${p.sources.enabled ?? "built-in"}): only \`bay apps backup --now\` takes one`
     : `${p.cron ? `cron ${p.cron}` : `every ${p.every! / 60_000}m`} (${p.sources.schedule})`;
-  const deploy = p.onDeploy
-    ? `, and before each deploy (${p.sources.onDeploy})`
-    : "";
+
+/** What retention keeps, in words. */
+export const retentionWords = (p: EffectivePolicy): string => {
   const counts = (
     [
       ["last", p.keep],
@@ -225,14 +225,69 @@ export const policyLine = (p: EffectivePolicy): string => {
     .filter(([, n]) => n > 0)
     .map(([w, n]) => `${w} ${n}`);
   if (p.maxAge) counts.push(`at most ${Math.round(p.maxAge / 86400_000)}d old`);
-  const keeps =
-    p.prune === "lifecycle"
-      ? "pruned by the bucket's lifecycle rules"
-      : keepsEverything(p)
-        ? "keeps every backup"
-        : `keeps ${counts.join(", ")}`;
+  return p.prune === "lifecycle"
+    ? "pruned by the bucket's lifecycle rules"
+    : keepsEverything(p)
+      ? "keeps every backup"
+      : `keeps ${counts.join(", ")}`;
+};
+
+/** One line saying what the policy does, and which layer said so. */
+export const policyLine = (p: EffectivePolicy): string => {
+  const deploy = p.onDeploy
+    ? `, and before each deploy (${p.sources.onDeploy})`
+    : "";
   const verify = p.verifyEvery
     ? `restore test every ${Math.round(p.verifyEvery / 3600_000)}h`
     : "restore test off";
-  return `${when}${deploy}; ${keeps}; ${verify}`;
+  return `${scheduleWords(p)}${deploy}; ${retentionWords(p)}; ${verify}`;
+};
+
+/**
+ * The time between two scheduled backups: the duration, or the gap
+ * between the cron's fire times around `now`. Undefined when off.
+ */
+export const backupInterval = (
+  p: EffectivePolicy,
+  now: Date,
+): number | undefined => {
+  if (!p.enabled) return undefined;
+  if (p.every) return p.every;
+  if (!p.cron) return undefined;
+  const cron = parseCronExpression(p.cron);
+  return cron.getNextDate(now).getTime() - cron.getPrevDate(now).getTime();
+};
+
+/**
+ * How many intervals a backup may age before it is stale: not one, or a
+ * run that starts a minute late would trip it (the Go Bay's `StaleAfter`).
+ */
+export const STALE_AFTER = 2;
+
+/** Whether the last backup is older than {@link STALE_AFTER} intervals. */
+export const isStale = (
+  p: EffectivePolicy,
+  last: Date | undefined,
+  now: Date,
+): boolean => {
+  const interval = backupInterval(p, now);
+  if (!interval) return false;
+  if (!last) return true;
+  return now.getTime() - last.getTime() > STALE_AFTER * interval;
+};
+
+/**
+ * When the schedule takes the next backup: `now` when one is due already,
+ * undefined when the schedule is off.
+ */
+export const nextBackupAt = (
+  p: EffectivePolicy,
+  last: Date | undefined,
+  now: Date,
+): Date | undefined => {
+  if (!p.enabled) return undefined;
+  if (isDue(p, last, now)) return now;
+  if (p.cron) return parseCronExpression(p.cron).getNextDate(now);
+  if (p.every && last) return new Date(last.getTime() + p.every);
+  return undefined;
 };

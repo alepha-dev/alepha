@@ -26,6 +26,7 @@ import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import {
   BackupStore,
@@ -41,10 +42,14 @@ import {
   type BackupPolicy,
   type EffectivePolicy,
   isDue,
+  isStale,
   keepsEverything,
+  nextBackupAt,
   policyLine,
   readPolicy,
   resolvePolicy,
+  retentionWords,
+  scheduleWords,
 } from "./policy.ts";
 import { TAG_PRE_DEPLOY, TAG_PRE_RESTORE } from "./retention.ts";
 import { discoverSqlite } from "./sqlite.ts";
@@ -80,6 +85,80 @@ export interface RestoreOptions {
   trigger: string;
 }
 
+/**
+ * An app's backups as the machine inventory reports them (#Q5104): the
+ * flat fields and the `backup` block a Go Bay host reports per instance
+ * (Lore's `hostInventoryAppSchema` and `hostInventoryBackupSchema`), so
+ * Lore reads a machine copy's backups the way it reads a host's.
+ */
+export interface InventoryBackupFields {
+  /** Whether Bay owns a database for the app, so backs it up at all. */
+  backups: boolean;
+  lastBackupAt?: string;
+  backupStale?: boolean;
+  lastBackupError?: string;
+  backup?: {
+    /** Worst first: unconfigured, restore-pending, off, failing, never, stale, ok. */
+    state: string;
+    policy: {
+      enabled: boolean;
+      schedule: string;
+      retention: string;
+      everySeconds?: number;
+      timezone?: string;
+      onDeploy: boolean;
+      prune?: string;
+      verifyEverySeconds?: number;
+      sources?: Record<string, string>;
+    };
+    target?: {
+      status: string;
+      since?: string;
+      lastProbeAt?: string;
+      lastError?: string;
+      bucket?: string;
+    };
+    nextAt?: string;
+    last?: {
+      at: string;
+      key: string;
+      trigger?: string;
+      tag?: string;
+      release?: string;
+      rawBytes?: number;
+      storedBytes?: number;
+      durationMs?: number;
+      files?: number;
+      databases?: Array<{
+        path: string;
+        rawBytes: number;
+        integrity?: string;
+        tables: number;
+        topTables?: Array<{ table: string; rows: number }>;
+      }>;
+      anomalies?: string[];
+    };
+    failure?: {
+      at: string;
+      stage?: string;
+      message: string;
+      consecutive: number;
+    };
+    catalog?: AppBackupState["catalog"];
+    verify?: { at: string; key?: string; ok: boolean; error?: string };
+    restore?: {
+      at: string;
+      key?: string;
+      reason?: string;
+      trigger?: string;
+      status: string;
+      preRestoreKey?: string;
+    };
+    restorePending?: { since: string; reason?: string };
+    notCovered?: string[];
+  };
+}
+
 /** Refused before anything ran: a client mistake, never a failure to record. */
 export class BackupRefused extends ControlRefusal {
   constructor(message: string) {
@@ -103,6 +182,7 @@ export class Backups {
   protected readonly daemon = $inject(BayDaemon);
   protected readonly control = $inject(ControlServer);
   protected readonly link = $inject(MachineLink);
+  protected readonly inventory = $inject(MachineInventory);
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly retries = new Map<
@@ -132,6 +212,9 @@ export class Backups {
     });
     this.registerRoutes();
     this.registerCommands();
+    this.inventory.register("backups", async () =>
+      this.config.current.apps.enabled ? this.inventoryPart() : undefined,
+    );
   }
 
   // -------------------------------------------------------------- target
@@ -217,7 +300,15 @@ export class Backups {
           error: this.health.lastError,
         });
     }
-    if (this.health.status !== prev) this.health.since = now;
+    if (this.health.status !== prev) {
+      this.health.since = now;
+      if (this.health.status === "down")
+        this.emit("target.down", undefined, {
+          error: this.health.lastError,
+        });
+      else if (this.health.status === "ok" && prev === "down")
+        this.emit("target.up", undefined, {});
+    }
     return this.health;
   }
 
@@ -248,6 +339,9 @@ export class Backups {
     this.log.info("Backup policy set", {
       app: key,
       policy: policyLine(effective),
+    });
+    this.emit("backup.policy-changed", app, {
+      policy: clip(policyLine(effective)),
     });
     return effective;
   }
@@ -363,6 +457,27 @@ export class Backups {
         };
       const { pruned, suspended } = await this.prune(store, key);
       await this.refreshCatalog(store, key);
+      this.emit("backup.completed", app, {
+        key: record.key,
+        trigger: record.trigger,
+        tag: record.tag,
+        release: record.release,
+        rawBytes: record.rawBytes,
+        storedBytes: record.storedBytes,
+        durationMs: record.durationMs,
+        files: result.files.length,
+      });
+      if (pruned.length)
+        this.emit("backup.pruned", app, {
+          count: pruned.length,
+          keys: pruned.slice(0, 20),
+        });
+      if (record.anomalies.length)
+        this.emit("backup.anomaly", app, {
+          key: record.key,
+          anomalies: record.anomalies,
+        });
+      this.refreshInventory();
       this.log.info("Backup stored", {
         app: key,
         key: result.key,
@@ -420,14 +535,21 @@ export class Backups {
 
   protected async recordFailure(key: string, stage: string, error: Error) {
     this.log.error("Backup failed", { app: key, stage, error });
-    await this.patchBackup(key, (b) => {
+    const app = await this.patchBackup(key, (b) => {
       b.failure = {
         at: new Date().toISOString(),
         stage,
         error: clip(error.message),
         consecutive: (b.failure?.consecutive ?? 0) + 1,
       };
-    }).catch(() => {});
+    }).catch(() => undefined);
+    if (!app) return;
+    this.emit("backup.failed", app, {
+      stage,
+      error: clip(error.message),
+      consecutive: app.backup?.failure?.consecutive ?? 1,
+    });
+    this.refreshInventory();
   }
 
   /**
@@ -611,6 +733,14 @@ export class Backups {
               b.adopted = true;
           });
           if (wasRunning) await this.supervisor.start(this.app(key));
+          this.emit("restore.completed", app, {
+            key: backupKey,
+            trigger: options.trigger,
+            reason: options.reason ? clip(options.reason) : undefined,
+            preRestoreKey,
+            appSecret: secret.outcome,
+          });
+          this.refreshInventory();
           this.log.warn("Database restored", {
             app: key,
             key: backupKey,
@@ -787,12 +917,13 @@ export class Backups {
       "An app starts on an EMPTY database its backups were not checked for; its scheduled backups and pruning wait for `bay apps restore` or `--dismiss`",
       { app: key, reason },
     );
-    await this.patchBackup(key, (b) => {
+    const app = await this.patchBackup(key, (b) => {
       b.restorePending = {
         since: new Date().toISOString(),
         reason: clip(reason),
       };
     });
+    this.emit("restore.pending", app, { reason: clip(reason) });
     return {
       database: `empty (${reason})`,
       restorePending: true,
@@ -803,9 +934,14 @@ export class Backups {
   /** Keep the database the app started with: the schedule and pruning resume. */
   public async dismiss(key: string): Promise<{ dismissed: boolean }> {
     const app = this.app(key);
-    if (!app.backup?.restorePending) return { dismissed: false };
+    const pending = app.backup?.restorePending;
+    if (!pending) return { dismissed: false };
     await this.patchBackup(key, (b) => {
       b.restorePending = undefined;
+    });
+    this.emit("restore.dismissed", app, {
+      since: pending.since,
+      reason: pending.reason,
     });
     this.log.warn("Pending restore dismissed; retention resumes", { app: key });
     return { dismissed: true };
@@ -869,21 +1005,32 @@ export class Backups {
     }
   }
 
-  /** The restore test: the newest backup downloaded and checked, nothing installed. */
-  public async verify(key: string) {
+  /**
+   * The restore test: a backup downloaded and checked, nothing installed.
+   * The newest, or the one `key` names, or the newest at or before `at`.
+   */
+  public async verify(
+    key: string,
+    options: Pick<RestoreOptions, "key" | "at"> = {},
+  ) {
     const app = this.app(key);
     const store = this.requireTarget();
     const at = new Date().toISOString();
     let backupKey = "";
     try {
-      backupKey = await this.resolveBackup(store, app, {});
+      backupKey = await this.resolveBackup(store, app, options);
       const { cleanup } = await store.fetch(backupKey);
       cleanup();
       await this.patchBackup(key, (b) => {
         b.lastVerify = { at, key: backupKey, ok: true };
       });
+      this.emit("verify.passed", app, { key: backupKey });
       return { key: backupKey, ok: true };
     } catch (error) {
+      this.emit("verify.failed", app, {
+        key: backupKey,
+        error: clip((error as Error).message),
+      });
       await this.patchBackup(key, (b) => {
         b.lastVerify = {
           at,
@@ -910,12 +1057,7 @@ export class Backups {
       policy: policyLine(policy),
       effective: policy,
       ...app.backup,
-      notBackedUp: [
-        ".env (secrets)",
-        app.storageBackend === "s3"
-          ? "storage/ (uploads live in the storage bucket: durable, but not point-in-time; turn on the bucket's versioning)"
-          : "storage/ (uploads live only on this machine's disk: `bay apps storage migrate` puts them in a bucket)",
-      ],
+      notBackedUp: this.notCovered(app),
     };
   }
 
@@ -1128,9 +1270,12 @@ export class Backups {
       }
       return this.restore(keyOf(cmd), { ...cmd, trigger: "console" });
     });
-    handle("backup-verify", async (payload) =>
-      this.verify(keyOf(machineAppPayloadSchema.parse(payload))),
-    );
+    // A chosen backup comes under `restore`, as Lore's host vocabulary
+    // sends it (#Q5104): the newest when the payload names none.
+    handle("backup-verify", async (payload) => {
+      const cmd = machineAppRestorePayloadSchema.parse(flatRestore(payload));
+      return this.verify(keyOf(cmd), { key: cmd.key, at: cmd.at });
+    });
     handle("backup-policy", async (payload) => {
       const cmd = machineAppBackupPolicyPayloadSchema.parse(payload);
       return {
@@ -1144,6 +1289,212 @@ export class Backups {
   /** For the machine inventory: the target's health. */
   public inventoryPart() {
     return { target: this.health };
+  }
+
+  /**
+   * One app's backups for the machine inventory's `apps` list (#Q5104), in
+   * the shape a Go Bay host reports: the state word is decided here, in the
+   * Go Bay's order, so Lore never combines fields to pick a colour. Bay
+   * owns no database for a static site, an image app or a Compose service,
+   * so those report `backups: false` and no block.
+   */
+  public inventoryFields(
+    app: AppRecord,
+    now = new Date(),
+  ): InventoryBackupFields {
+    if (isComposeMember(app) || this.backsUp(app)) return { backups: false };
+    const b = app.backup ?? {};
+    const policy = this.effective(app);
+    const configured = Boolean(this.target());
+    const lastAt = b.last ? new Date(b.last.at) : undefined;
+    const stale = isStale(policy, lastAt, now);
+    const next = configured ? nextBackupAt(policy, lastAt, now) : undefined;
+    const state = !configured
+      ? "unconfigured"
+      : b.restorePending
+        ? "restore-pending"
+        : !policy.enabled
+          ? "off"
+          : b.failure
+            ? "failing"
+            : !b.last
+              ? "never"
+              : stale
+                ? "stale"
+                : "ok";
+    const sources = Object.fromEntries(
+      Object.entries(policy.sources).map(([field, layer]) => [
+        field,
+        layer === "built-in" ? "builtin" : layer,
+      ]),
+    );
+    return {
+      backups: true,
+      ...(b.last ? { lastBackupAt: b.last.at } : {}),
+      ...(b.last && stale ? { backupStale: true } : {}),
+      ...(b.failure ? { lastBackupError: b.failure.error } : {}),
+      backup: {
+        state,
+        policy: {
+          enabled: policy.enabled,
+          schedule: clip(scheduleWords(policy)),
+          retention: clip(retentionWords(policy)),
+          ...(policy.every
+            ? { everySeconds: Math.round(policy.every / 1000) }
+            : {}),
+          timezone: policy.timezone,
+          onDeploy: policy.onDeploy,
+          prune: policy.prune,
+          ...(policy.verifyEvery
+            ? { verifyEverySeconds: Math.round(policy.verifyEvery / 1000) }
+            : {}),
+          sources,
+        },
+        ...(configured
+          ? {
+              target: {
+                status: this.health.status,
+                ...(this.health.since ? { since: this.health.since } : {}),
+                ...(this.health.lastProbeAt
+                  ? { lastProbeAt: this.health.lastProbeAt }
+                  : {}),
+                ...(this.health.lastError
+                  ? { lastError: this.health.lastError }
+                  : {}),
+                ...(this.health.label
+                  ? { bucket: this.health.label.slice(0, 255) }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(next ? { nextAt: next.toISOString() } : {}),
+        ...(b.last
+          ? {
+              last: {
+                at: b.last.at,
+                key: clip(b.last.key),
+                trigger: b.last.trigger,
+                ...(b.last.tag ? { tag: b.last.tag } : {}),
+                ...(b.last.release ? { release: b.last.release } : {}),
+                rawBytes: b.last.rawBytes,
+                storedBytes: b.last.storedBytes,
+                durationMs: b.last.durationMs,
+                files: b.last.databases.length,
+                databases: b.last.databases.slice(0, 20).map((d) => ({
+                  path: clip(d.path),
+                  rawBytes: d.rawBytes,
+                  integrity: clip(d.integrity),
+                  tables: d.tables,
+                  ...(d.topTables
+                    ? {
+                        topTables: d.topTables.slice(0, 5).map((t) => ({
+                          table: clip(t.table),
+                          rows: t.rows,
+                        })),
+                      }
+                    : {}),
+                })),
+                ...(b.last.anomalies?.length
+                  ? { anomalies: b.last.anomalies.slice(0, 10).map(clip) }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(b.failure
+          ? {
+              failure: {
+                at: b.failure.at,
+                stage: b.failure.stage,
+                message: clip(b.failure.error),
+                consecutive: b.failure.consecutive,
+              },
+            }
+          : {}),
+        ...(b.catalog ? { catalog: b.catalog } : {}),
+        ...(b.lastVerify
+          ? {
+              verify: {
+                at: b.lastVerify.at,
+                ...(b.lastVerify.key ? { key: clip(b.lastVerify.key) } : {}),
+                ok: b.lastVerify.ok,
+                ...(b.lastVerify.error
+                  ? { error: clip(b.lastVerify.error) }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(b.lastRestore
+          ? {
+              restore: {
+                at: b.lastRestore.at,
+                key: clip(b.lastRestore.key),
+                ...(b.lastRestore.reason
+                  ? { reason: clip(b.lastRestore.reason) }
+                  : {}),
+                trigger: b.lastRestore.trigger,
+                // Bay records a restore once it is installed: a failed one
+                // leaves the previous record, and its error in the command.
+                status: "done",
+                ...(b.lastRestore.preRestoreKey
+                  ? { preRestoreKey: clip(b.lastRestore.preRestoreKey) }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(b.restorePending
+          ? {
+              restorePending: {
+                since: b.restorePending.since,
+                reason: clip(b.restorePending.reason),
+              },
+            }
+          : {}),
+        notCovered: this.notCovered(app),
+      },
+    };
+  }
+
+  /** What a backup of the app deliberately leaves out. */
+  protected notCovered(app: AppRecord): string[] {
+    return [
+      ".env (secrets)",
+      app.storageBackend === "s3"
+        ? "storage/ (uploads live in the storage bucket: durable, but not point-in-time; turn on the bucket's versioning)"
+        : "storage/ (uploads live only on this machine's disk: `bay apps storage migrate` puts them in a bucket)",
+    ];
+  }
+
+  /**
+   * Tell Lore something happened to an app's backups, as the Go Bay's
+   * events do (`backup.completed`, `backup.failed`, `restore.pending`, ...):
+   * the app's instance name and environment ride in `data`, beside what
+   * happened. Spooled while the link is down, like every event.
+   */
+  protected emit(
+    kind: string,
+    app: AppRecord | undefined,
+    data: Record<string, unknown>,
+  ): void {
+    const fields = Object.fromEntries(
+      Object.entries(data).filter(([, value]) => value !== undefined),
+    );
+    this.link.send({
+      type: "event",
+      id: crypto.randomUUID(),
+      kind,
+      at: new Date().toISOString(),
+      data: app ? { app: app.name, env: app.env, ...fields } : fields,
+    });
+  }
+
+  /** Send the inventory again, so Lore sees a backup's outcome now. */
+  protected refreshInventory(): void {
+    if (!this.link.connected) return;
+    void this.inventory
+      .send()
+      .catch((error) =>
+        this.log.warn("Could not send the inventory", { error }),
+      );
   }
 }
 

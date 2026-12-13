@@ -4,6 +4,9 @@ import {
 } from "@lore/core/api";
 import {
   type DashboardCardValue,
+  machineInventories,
+  machineProjects,
+  machines,
   type Project,
   projectCapabilities,
   qualityRuns,
@@ -71,6 +74,9 @@ class AppsRepositories {
   };
   capabilities = $repository(projectCapabilities);
   users = $repository(users);
+  machines = $repository(machines);
+  machineLoans = $repository(machineProjects);
+  machineInventories = $repository(machineInventories);
 }
 
 /**
@@ -543,6 +549,9 @@ describe("dashboard apps tiles", () => {
   });
 
   describe("backupFreshness", () => {
+    const ago = (hours: number) =>
+      dateTime.now().subtract(hours, "hour").toISOString();
+
     /** A machine of the project, and copies last deployed on it. */
     const onMachine = async (copies: Array<{ app: string; env: string }>) => {
       const machine = await createTestMachine(alepha, {
@@ -616,6 +625,121 @@ describe("dashboard apps tiles", () => {
       });
 
       expect(value.rows?.map((row) => row.id)).toEqual(["web/production"]);
+    });
+
+    it("reads a machine copy's backups as the machine reports them, untoned when it reports none (#Q5104)", async ({
+      expect,
+    }) => {
+      const box = await repos.machines.create({
+        projectId: project.id,
+        createdBy: project.createdBy!,
+        slug: "box-1",
+        config: { apps: { enabled: true } },
+      });
+      await repos.machineLoans.create({
+        machineId: box.id,
+        projectId: project.id,
+      });
+      const onMachine = async (app: string, env: string) => {
+        const made = await copy(app, env, ["errors"], 1);
+        await repos.instances.updateById(made.instance.id, {
+          machineId: box.id,
+          resourceHostId: box.id,
+          resourceName: `${project.slug}-${app}-${env}`,
+        });
+        return made;
+      };
+      await onMachine("web", "production");
+      await onMachine("api", "production");
+      await onMachine("docs", "production");
+      await onMachine("cron", "production");
+      await repos.machineInventories.create({
+        machineId: box.id,
+        at: dateTime.nowISOString(),
+        data: {
+          apps: {
+            list: [
+              {
+                name: `${project.slug}-web`,
+                env: "production",
+                state: "running",
+                backups: true,
+                lastBackupAt: ago(2),
+                backup: {
+                  state: "ok",
+                  last: {
+                    at: ago(2),
+                    key: "k1",
+                    storedBytes: 2048,
+                    // No stored size per database on a machine.
+                    databases: [{ path: "app.db", rawBytes: 8192, tables: 3 }],
+                  },
+                },
+              },
+              {
+                name: `${project.slug}-api`,
+                env: "production",
+                state: "running",
+                backups: true,
+                lastBackupError: "bucket unreachable",
+                backup: {
+                  state: "failing",
+                  failure: {
+                    at: ago(1),
+                    message: "bucket unreachable",
+                    consecutive: 3,
+                  },
+                },
+              },
+              // A Bay older than #Q5104: no backup fields at all.
+              {
+                name: `${project.slug}-docs`,
+                env: "production",
+                state: "running",
+              },
+              // Backups off: no row.
+              {
+                name: `${project.slug}-cron`,
+                env: "production",
+                state: "running",
+                backups: true,
+                backup: { state: "off" },
+              },
+            ],
+          },
+        },
+      });
+
+      const value = await resolve("backupFreshness");
+
+      expect(
+        value.rows?.map((row) => ({
+          id: row.id,
+          title: row.title,
+          badge: row.badge,
+          state: row.state,
+        })),
+      ).toEqual([
+        {
+          id: "api/production",
+          title: "",
+          badge: "backupFailing",
+          state: "bad",
+        },
+        {
+          id: "web/production",
+          title: "2.0 KB",
+          badge: undefined,
+          state: "ok",
+        },
+        {
+          id: "docs/production",
+          title: "",
+          badge: undefined,
+          state: "neutral",
+        },
+      ]);
+      expect(value.value).toBe(1);
     });
 
     it("is empty while no copy in scope runs on a machine", async ({

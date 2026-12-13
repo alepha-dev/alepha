@@ -38,7 +38,37 @@ import { discoverSqlite, snapshot } from "../src/backups/sqlite.ts";
 import { StorageMigrator } from "../src/backups/StorageMigrator.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
+import { MachineLink } from "../src/link/MachineLink.ts";
 import { type FakeS3, startFakeS3 } from "./fixtures/fakeS3.ts";
+
+/**
+ * The link, never opened: runs a command handler as Lore's frame would, and
+ * reads back the events the machine spooled for Lore.
+ */
+class TestLink extends MachineLink {
+  public async command(kind: string, payload: Record<string, unknown>) {
+    const acks: string[] = [];
+    let outcome: Record<string, any> | undefined;
+    const handler = this.handlers.get(kind);
+    if (!handler) throw new Error(`no handler for ${kind}`);
+    await handler(
+      { type: "command", id: crypto.randomUUID(), kind, payload } as any,
+      {
+        ack: (status: string) => acks.push(status),
+        api: {
+          machineResult: async ({ body }: any) => {
+            outcome = JSON.parse(await body.file.text());
+          },
+        },
+      } as any,
+    );
+    return { acks, outcome };
+  }
+
+  public events(): Array<{ kind: string; data?: Record<string, any> }> {
+    return this.spool.filter((f) => f.type === "event") as any;
+  }
+}
 
 let dir: string;
 let s3: FakeS3;
@@ -533,7 +563,7 @@ const setup = async (machineId = "11111111-1111-4111-8111-111111111111") => {
       },
     }),
   );
-  const alepha = Alepha.create();
+  const alepha = Alepha.create().with({ provide: MachineLink, use: TestLink });
   const config = alepha.inject(ConfigStore);
   config.platform = "linux";
   await config.load(configPath);
@@ -567,6 +597,7 @@ const setup = async (machineId = "11111111-1111-4111-8111-111111111111") => {
     instance,
     data: join(instance, "data"),
     state,
+    link: alepha.inject(MachineLink) as unknown as TestLink,
   };
 };
 
@@ -708,6 +739,133 @@ describe("Backups", () => {
     await backups.backup("crm/production");
     expect((await backups.list("crm/production")).length).toBe(1);
     expect(backups.health.status).toBe("ok");
+  });
+
+  it("reports each app's backups in the host inventory's shape, state decided in the Go Bay's order", async () => {
+    const { backups, store, data, link } = await setup();
+    const now = new Date();
+    const before = backups.inventoryFields(store.get("crm/production")!, now);
+    expect(before).toMatchObject({
+      backups: true,
+      backup: {
+        state: "never",
+        policy: { enabled: true, onDeploy: false, prune: "bay" },
+        notCovered: [".env (secrets)", expect.stringContaining("storage/")],
+      },
+    });
+    expect(before.backup!.policy.schedule).toContain("cron 0 * * * *");
+    expect(before.backup!.policy.sources).toMatchObject({
+      enabled: "global",
+      schedule: "global",
+      keep: "builtin",
+    });
+    expect(before.backup!.nextAt).toBe(now.toISOString());
+    expect(before.lastBackupAt).toBeUndefined();
+
+    makeDb(join(data, "app.db"), 3).close();
+    const r = await backups.backup("crm/production");
+    const after = backups.inventoryFields(store.get("crm/production")!);
+    expect(after).toMatchObject({
+      backups: true,
+      lastBackupAt: r.manifest.createdAt,
+      backup: {
+        state: "ok",
+        target: { status: "ok" },
+        last: {
+          key: r.key,
+          trigger: "manual",
+          files: 1,
+          databases: [{ path: "app.db", tables: 2 }],
+        },
+        catalog: { count: 1 },
+      },
+    });
+    expect(after.backupStale).toBeUndefined();
+    expect(Date.parse(after.backup!.nextAt!)).toBeGreaterThan(Date.now());
+    expect(link.events().map((e) => e.kind)).toContain("backup.completed");
+    expect(
+      link.events().find((e) => e.kind === "backup.completed")?.data,
+    ).toMatchObject({ app: "crm", env: "production", key: r.key });
+
+    // Three hours on, an hourly schedule's last backup is stale.
+    const later = new Date(Date.parse(r.manifest.createdAt) + 3 * 3600_000);
+    const stale = backups.inventoryFields(store.get("crm/production")!, later);
+    expect(stale.backupStale).toBe(true);
+    expect(stale.backup!.state).toBe("stale");
+
+    // A database the snapshot cannot read fails the backup itself.
+    writeFileSync(
+      join(data, "broken.db"),
+      Buffer.concat([
+        Buffer.from("SQLite format 3\0"),
+        Buffer.alloc(4096, 0xff),
+      ]),
+    );
+    await Bun.sleep(1100);
+    const failed = await backups.backup("crm/production").then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(failed).toBeInstanceOf(Error);
+    rmSync(join(data, "broken.db"));
+    const failing = backups.inventoryFields(store.get("crm/production")!);
+    expect(failing.backup!.state).toBe("failing");
+    expect(failing.lastBackupError).toBeTruthy();
+    expect(failing.backup!.failure).toMatchObject({
+      stage: "backup",
+      consecutive: 1,
+    });
+    expect(link.events().map((e) => e.kind)).toContain("backup.failed");
+
+    await backups.setPolicy("crm/production", { enabled: false });
+    expect(
+      backups.inventoryFields(store.get("crm/production")!).backup!.state,
+    ).toBe("off");
+
+    await store.patch("crm/production", (a) => {
+      a.static = true;
+    });
+    expect(backups.inventoryFields(store.get("crm/production")!)).toEqual({
+      backups: false,
+    });
+  });
+
+  it("verifies the backup a backup-verify names, under Lore's restore key, and the newest without one", async () => {
+    const { backups, store, data, link } = await setup();
+    makeDb(join(data, "app.db"), 3).close();
+    const first = await backups.backup("crm/production");
+    await Bun.sleep(1100);
+    const second = await backups.backup("crm/production");
+
+    const chosen = await link.command("backup-verify", {
+      app: "crm",
+      environment: "production",
+      restore: { key: first.key },
+    });
+    expect(chosen.acks).toEqual(["running", "done"]);
+    expect(chosen.outcome).toMatchObject({
+      status: "done",
+      backup: { key: first.key, ok: true },
+    });
+    expect(store.get("crm/production")!.backup!.lastVerify).toMatchObject({
+      key: first.key,
+      ok: true,
+    });
+
+    const newest = await link.command("backup-verify", {
+      app: "crm",
+      environment: "production",
+    });
+    expect(newest.outcome).toMatchObject({ backup: { key: second.key } });
+    expect(
+      backups.inventoryFields(store.get("crm/production")!).backup!.verify,
+    ).toMatchObject({ key: second.key, ok: true });
+    expect(
+      link
+        .events()
+        .filter((e) => e.kind === "verify.passed")
+        .map((e) => e.data?.key),
+    ).toEqual([first.key, second.key]);
   });
 
   it("refuses a static site and an image app", async () => {

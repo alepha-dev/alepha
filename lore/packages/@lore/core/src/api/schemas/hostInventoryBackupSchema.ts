@@ -65,7 +65,8 @@ export const hostInventoryBackupSchema = z.object({
           z.object({
             path: text,
             rawBytes: count,
-            storedBytes: count,
+            /** Absent from a machine (the TypeScript Bay), which records no stored size per database. */
+            storedBytes: count.optional(),
             sha256: z.string().max(64).optional(),
             integrity: text.optional(),
             tables: count,
