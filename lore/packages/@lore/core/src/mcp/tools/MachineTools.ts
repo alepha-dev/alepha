@@ -231,7 +231,7 @@ export class MachineTools {
     title: "Take a machine back",
     description:
       "Take a machine's loan to another project back. Needs machine:lend.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: machineParams.extend({
         from: z.integer().describe("The borrowing project, by id."),
@@ -252,7 +252,7 @@ export class MachineTools {
     title: "Configure a machine",
     description:
       "Replace the configuration Lore holds for a machine (metrics, apps, runners); its lore section is the machine's own, and secrets left out are kept. Needs machine:update.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: machineParams.extend({
         config: z.record(z.string(), z.any()),
@@ -288,7 +288,7 @@ export class MachineTools {
     title: "Set a machine's ingress",
     description:
       "Set how a machine takes public traffic: cloudflare (accountId or tunnelToken), caddy (acmeEmail) or none. Needs machine:update.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: machineParams.extend(machineIngressBodySchema.shape),
       result: machineIngressSchema,

@@ -37,7 +37,8 @@ import type { WorkflowsResource } from "../schemas/workflowsResourceSchema.ts";
  *
  * - Every write needs `deploy:workflow` (the controller's gate) and is
  *   refused under a job key: an agent job never starts a workflow through
- *   Lore. A member who wants a job to run one approves it themselves.
+ *   Lore. A chat agent's call is the one exception (#Q5093): it runs under
+ *   the member who asked, with their rank, and no card holds it.
  * - Every dispatch, re-run and cancel is a `github` row on the project's
  *   activity, with who asked and, for a dispatch, the ref and the inputs.
  * - A dispatch's inputs are checked against what the workflow declares:
@@ -216,9 +217,8 @@ export class WorkflowService {
   }
 
   /**
-   * An agent job never starts, re-runs or cancels a workflow through Lore —
-   * except a chat job key holding an active one-shot member approval grant for
-   * that workflow call (#Q4896).
+   * An agent job never starts, re-runs or cancels a workflow through Lore,
+   * except a chat agent's own call, under its member's rights (#Q5093).
    */
   protected async refuseJobKey(user: UserAccountToken): Promise<void> {
     // The caller's token, then the request's: a tool call reaches the
@@ -228,15 +228,12 @@ export class WorkflowService {
       (await keys.scopeOf(user).catch(() => undefined)) ??
       (await keys.current().catch(() => undefined));
     if (!key) return;
-    const grant = keys.approvedCall();
     if (
-      key.chatSessionId &&
-      grant &&
-      grant.sessionId === key.chatSessionId &&
-      grant.approvedBy === key.userId &&
-      (grant.tool === "workflow_run" ||
-        grant.tool === "workflow_rerun" ||
-        grant.tool === "workflow_cancel")
+      keys.isChatCallTo(key, [
+        "workflow_run",
+        "workflow_rerun",
+        "workflow_cancel",
+      ])
     ) {
       return;
     }

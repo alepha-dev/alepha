@@ -1000,8 +1000,9 @@ export class QuestTools {
       "⚠️ A quest that names no release, and inherits none from its epic, lands in the project's DEFAULT release if it has one (see release_set_default). When that happens the result carries `release`; otherwise the quest completes attached to nothing, as before.",
     title: "Complete quest",
     annotations: {
-      // destructive: state-altering; cannot be undone
-      destructiveHint: true,
+      // Not a delete: destructiveHint is what holds a chat's call on a
+      // card, and only a delete nobody can take back carries it (#Q5093).
+      destructiveHint: false,
       idempotentHint: true,
     },
     schema: {

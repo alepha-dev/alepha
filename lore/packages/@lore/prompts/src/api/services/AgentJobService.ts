@@ -548,8 +548,8 @@ export class AgentJobService {
   }
 
   /**
-   * The tools a chat agent may start a job through, once a member approved
-   * the call on its card (#Q4896): a prompt run, and Land the PR (#Q5087).
+   * The tools a chat agent may start a job through, as its member (#Q5093):
+   * a prompt run, and Land the PR (#Q5087).
    */
   public static readonly CHAT_STARTS: ReadonlySet<string> = new Set([
     "prompt_run",
@@ -573,21 +573,16 @@ export class AgentJobService {
    * started the first, a member by hand or a trigger. The second is always
    * started by a trigger (an event the first job's output raised), and its
    * own events start nothing. A job key never starts a job by hand, except a
-   * chat job key carrying an active one-shot member approval grant for
-   * one of {@link CHAT_STARTS} (#Q4896, #Q5087).
+   * chat agent's own call to one of {@link CHAT_STARTS}, under its member's
+   * rights (#Q5087, #Q5093).
    */
   public async chainAllows(
     parentId: string,
     request: Pick<AgentJobRequest, "record">,
   ): Promise<boolean> {
-    const grant = this.keys.approvedCall();
-    if (grant && AgentJobService.CHAT_STARTS.has(grant.tool)) {
+    if (this.keys.chatCall()) {
       const key = await this.keys.current();
-      if (
-        key?.chatSessionId &&
-        key.chatSessionId === grant.sessionId &&
-        key.userId === grant.approvedBy
-      ) {
+      if (this.keys.isChatCallTo(key, AgentJobService.CHAT_STARTS)) {
         return true;
       }
     }

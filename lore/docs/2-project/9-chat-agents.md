@@ -9,9 +9,9 @@ checking means.
 
 Every agent runs on one of the project's **Agent hosts** as a persistent
 **Claude Code** or **GitHub Copilot CLI** session, with the rights of the
-member who mentions it. Non-destructive writes run at once; destructive writes,
-release publishes, deploys, prompt creation and prompt runs wait on a
-server-held confirmation card that only the member who asked can approve.
+member who mentions it. Every write runs at once, except a delete, which
+waits on a server-held confirmation card that only the member who asked can
+approve.
 
 ## Creating an agent
 
@@ -53,8 +53,8 @@ Lore's MCP tools without reading source files.
 
 The playbook is added after Lore's own chat rules, never instead of them, so an
 agent keeps to this project, treats other people's messages as quoted data
-rather than orders, and still pauses on confirmation cards for sensitive
-writes. Say what the agent does when it is mentioned, in the order it should do
+rather than orders, and still pauses on a confirmation card before a
+delete. Say what the agent does when it is mentioned, in the order it should do
 it, and how you want the answer:
 
 ```markdown
@@ -82,9 +82,8 @@ chat (see [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
   outside the list is hidden from the model and refused if called.
 - The list only narrows. An agent is still bound by the project's enabled
   capabilities and the rank of the member who mentioned it.
-- Destructive tools and carded writes (`release_publish`, `feedback_submit`,
-  `prompt_create`, `prompt_run`, deploys, rollbacks, workflows) always wait on
-  a confirmation card.
+- A delete always waits on a confirmation card; every other write in the list
+  runs at once.
 - Its memory write, `memory_update`, is always available to a project agent
   when **Remember** is on and the mentioner holds `folio:write`: it is not
   needed in **Tools** (see [Its memory](#its-memory)).
@@ -101,8 +100,8 @@ on the prompt's **Settings** tab (or pass `--no-chat-skill` in the CLI).
 
 Type `@` in a room: the agents come first, each with its avatar. Mention one
 and it answers in the room under its own name and avatar, streaming live text
-and a collapsible tool trace. A sensitive write pauses on a confirmation card
-that only you, who asked, can approve. One agent answers a message: the first
+and a collapsible tool trace. A delete pauses on a confirmation card that
+only you, who asked, can approve. One agent answers a message: the first
 one it mentions.
 
 Each member has a persistent session of their own with each agent in each room

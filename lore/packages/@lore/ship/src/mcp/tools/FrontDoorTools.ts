@@ -74,7 +74,7 @@ export class FrontDoorTools {
     title: "Adopt a domain into a host's tunnel",
     description:
       "Move a domain Lore deploys to a host behind its tunnel. Lore checks the app answers through the tunnel before touching DNS, records the domain's records and Worker binding, writes its own CNAME, and puts them back by itself if the domain then does not answer. Every refusal is the server's sentence. Needs host:update in the host's home project.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: FrontDoorTools.domainParams,
       result: FrontDoorTools.frontDoorResult,
@@ -93,7 +93,7 @@ export class FrontDoorTools {
     title: "Release a domain from a host's tunnel",
     description:
       "Give an adopted domain back: its recorded DNS records and Worker binding are put back, and Lore's CNAME removed. While the host's public ports are closed, nothing answers for it on the machine. Needs host:update in the host's home project.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: FrontDoorTools.domainParams,
       result: FrontDoorTools.frontDoorResult,
@@ -111,7 +111,7 @@ export class FrontDoorTools {
     title: "Close a host's public ports",
     description:
       "Close a front-door host's public ports (80 and 443), so it serves through its tunnel only, with no TCP or TLS route and no test hostname. Refused until the machine acknowledged its tunnel token. Needs host:update in the host's home project.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: FrontDoorTools.hostParams,
       result: FrontDoorTools.frontDoorResult,

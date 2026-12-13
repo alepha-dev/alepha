@@ -173,7 +173,7 @@ See [Folios](/lore/docs/remember-folios) and
 | `folio_get`               | One folio with its links; a table's columns and first 50 rows.    |
 | `folio_create`            | Create a folio, or a table with `type` and `columns`.             |
 | `folio_update`            | Change a folio. Omitted fields stay. Not a table's rows.          |
-| `folio_delete`            | Delete a folio. This cannot be undone.                            |
+| `folio_delete`            | Delete a folio: restorable for 30 days from Recently deleted.     |
 | `folio_history`           | Its revisions, newest first.                                      |
 | `folio_revert`            | Write a new revision from an old one.                             |
 | `folio_row_list`          | A table's rows, filtered, sorted and paged.                       |
@@ -365,8 +365,7 @@ one needs `host:read` and the prompt's own permission, and running free text
 with `agent_run` needs `prompt:manage` and `host:update` besides. Called with
 an agent job's own key, prompt writes, `prompt_run`, `agent_run`, `job_poke`
 and `job_pull_request_land` are refused (except `prompt_create`, `prompt_run`
-and `job_pull_request_land` in chat after a member approves their
-confirmation card). The `prompt_*` tools and `agent_run` need the
+and `job_pull_request_land` called by a chat agent, as the member who asked). The `prompt_*` tools and `agent_run` need the
 `prompts` capability, and are refused while the project has it off; `agent_hosts`
 and the `job_*` tools do not. The `agent_account_*` tools are kept for agents
 that use them and will be removed: they act on the accounts serving `agent`
@@ -389,7 +388,7 @@ only, which the [`account_*` tools](#accounts) cover too.
 | `agent_account_revoke`, `agent_account_delete`      | Revoke an account (kept as a record, its jobs fail from then on); delete one. No tool adds an account: a secret given to a tool would land in the transcript. Use `lore agent account add`.                                                                                                                                                                                          |
 | `job_list`, `job_get`, `job_cancel`                 | The project's jobs, one job with its prompt, args, cause, reply and log, and stopping one.                                                                                                                                                                                                                                                                                           |
 | `job_poke`                                          | A message to a running agent job (Claude Code, Copilot, or Antigravity); without `message`, the Wake up preset.                                                                                                                                                                                                                                                                      |
-| `job_pull_request_land`                             | Land the PR: a follow-up job on the branch of a pull request an agent job left open, which fixes its checks, rebases, and lets the merge policy merge it. Takes the pull request's number. From chat, after the member approves its card.                                                                                                                                            |
+| `job_pull_request_land`                             | Land the PR: a follow-up job on the branch of a pull request an agent job left open, which fixes its checks, rebases, and lets the merge policy merge it. Takes the pull request's number. A chat agent may call it, as the member who asked.                                                                                                                                        |
 | `job_freeze`, `job_unfreeze`                        | Freeze the project's jobs (queued ones cancelled, only a run by hand starts one, a running one finishes); let them start again. Needs `prompt:manage`.                                                                                                                                                                                                                               |
 
 ## GitHub

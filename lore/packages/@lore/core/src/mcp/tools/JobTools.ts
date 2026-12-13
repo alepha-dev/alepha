@@ -105,7 +105,7 @@ export class JobTools {
   job_pull_request_land = $tool({
     title: "Land a job's pull request",
     description:
-      "Land the PR: starts a follow-up job on the branch of a pull request an agent job opened and left open (red checks, a conflict with its base, behind, or waiting), which fixes the failing checks, rebases, and lets the project's merge policy merge it. Answers the follow-up's job id. Refused with the reason: the pull request is not a job's or is a draft, closed or merged, a job still works its branch, a follow-up is already at work on it, it had 3 follow-ups already, the project is not connected to GitHub or has no Agent host. Needs host:read. Under a job's own key, only a chat agent's call a member approved on its card.",
+      "Land the PR: starts a follow-up job on the branch of a pull request an agent job opened and left open (red checks, a conflict with its base, behind, or waiting), which fixes the failing checks, rebases, and lets the project's merge policy merge it. Answers the follow-up's job id. Refused with the reason: the pull request is not a job's or is a draft, closed or merged, a job still works its branch, a follow-up is already at work on it, it had 3 follow-ups already, the project is not connected to GitHub or has no Agent host. Needs host:read. Under a job's own key, only a chat agent's call, as its member.",
     schema: {
       params: jobPullRequestLandParamsSchema,
       result: jobPullRequestLandResultSchema,
@@ -113,13 +113,7 @@ export class JobTools {
     handler: async ({ params }) => {
       const key = await this.keys.current();
       if (key) {
-        const grant = this.keys.approvedCall();
-        if (
-          !key.chatSessionId ||
-          grant?.tool !== "job_pull_request_land" ||
-          grant.sessionId !== key.chatSessionId ||
-          grant.approvedBy !== key.userId
-        ) {
+        if (!this.keys.isChatCallTo(key, ["job_pull_request_land"])) {
           throw new ForbiddenError(
             "An agent job cannot land a pull request: a job never starts a job",
           );
