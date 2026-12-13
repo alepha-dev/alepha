@@ -114,6 +114,13 @@ describe("bay CLI", () => {
       expect((await bay(["get", "apps:proxy:port"], env)).stdout.trim()).toBe(
         "8080",
       );
+      // An unset optional key: one line and exit 1, never a stack trace.
+      const unset = await bay(["get", "apps:dataDir"], env);
+      expect(unset.code).toBe(1);
+      expect(`${unset.stdout}${unset.stderr}`).toContain(
+        "apps:dataDir is not set and has no default",
+      );
+      expect(`${unset.stdout}${unset.stderr}`).not.toContain("    at ");
       const refused = await bay(["set", "apps:proxy:port", "high"], env);
       expect(refused.code).not.toBe(0);
       expect((await bay(["stop", "--user"], env)).code).toBe(0);
