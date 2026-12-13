@@ -77,7 +77,7 @@ export class AgentAccountService {
   protected readonly projects = $repository(projects);
 
   /**
-   * A new account in its home project. A name
+   * A new account in its home project (`AccountService` raises `account.created`). A name
    * is unique in its home project, among all of its accounts.
    */
   public async create(
@@ -103,8 +103,8 @@ export class AgentAccountService {
       },
       user,
     );
-    const account = await this.get(created.id);
-    return this.resourceOf(account, projectId);
+    // `account.created` is `AccountService`'s, for every provider (#Q5082).
+    return this.resourceOf(await this.get(created.id), projectId);
   }
 
   /**
@@ -163,7 +163,7 @@ export class AgentAccountService {
 
   /**
    * Revokes an account: kept as a record, never usable again. Jobs that would
-   * use it fail from then on (#Q4636).
+   * use it fail from then on (#Q4636). `account.revoked`, once.
    */
   public async revoke(
     projectId: number,
@@ -172,12 +172,11 @@ export class AgentAccountService {
   ): Promise<AgentAccountResource> {
     const account = await this.ownOf(projectId, ref);
     await this.service.revoke(projectId, account.id, user);
-    const revoked = await this.get(account.id);
-    return this.resourceOf(revoked, projectId);
+    return this.resourceOf(await this.get(account.id), projectId);
   }
 
   /**
-   * Deletes an account and its loans. Jobs that
+   * Deletes an account and its loans, with `account.deleted`. Jobs that
    * ran with it keep its name (#Q4636).
    */
   public async delete(

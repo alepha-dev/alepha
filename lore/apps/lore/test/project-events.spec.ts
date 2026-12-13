@@ -118,6 +118,10 @@ describe.skipIf(onPostgres)("Project events", () => {
   }) => {
     const catalog = alepha.inject(ProjectEventCatalog).all();
     expect(catalog.map((event) => event.name).sort()).toEqual([
+      "account.created",
+      "account.deleted",
+      "account.invalid",
+      "account.revoked",
       "agent.job.failed",
       "agent.job.succeeded",
       "coverage.dropped",

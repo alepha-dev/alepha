@@ -108,6 +108,12 @@ with an expiry shows it under **Expires**. Lore checks every Cloudflare
 account again each night, so a token revoked or narrowed at Cloudflare shows
 within a day. **Verify again**, in the account's menu, checks it now.
 
+An account that worked and is found **Invalid** rings the bell of its home
+project, once, for whoever subscribed to **Account stopped working** on
+**Settings ▸ Notifications**. Adding, revoking and deleting an account are
+events there too, for every provider: **Account added**, **Account
+revoked**, **Account deleted**.
+
 ### A Claude subscription's quota
 
 A Claude subscription shows how much of it is spent: its five-hour and weekly

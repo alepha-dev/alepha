@@ -2,7 +2,7 @@ import { $inject } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository } from "alepha/orm";
+import { $repository, sql } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -25,6 +25,7 @@ import {
 } from "../schemas/accountStatuses.ts";
 import type { CreateAccountBody } from "../schemas/createAccountBodySchema.ts";
 import type { UpdateAccountBody } from "../schemas/updateAccountBodySchema.ts";
+import { AccountProjectEvents } from "./AccountProjectEvents.ts";
 import {
   type AccountProvider,
   AccountProviderRegistry,
@@ -33,8 +34,11 @@ import {
   type AccountReference,
   AccountUsageRegistry,
 } from "./AccountUsageRegistry.ts";
+import { BestEffort } from "./BestEffort.ts";
 import { CredentialSealService } from "./CredentialSealService.ts";
+import { GuardedBatch } from "./GuardedBatch.ts";
 import { LoreAudits } from "./LoreAudits.ts";
+import { ProjectEvents } from "./ProjectEvents.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 /**
@@ -77,6 +81,10 @@ export class AccountService {
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly audits = $inject(LoreAudits);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly eventDefinitions = $inject(AccountProjectEvents);
+  protected readonly projectEvents = $inject(ProjectEvents);
+  protected readonly atomic = $inject(GuardedBatch);
+  protected readonly bestEffort = $inject(BestEffort);
 
   // ---------------------------------------------------------------------------
   // Writes
@@ -138,6 +146,7 @@ export class AccountService {
       defaultFor: [],
     });
     await this.audit("create", account, projectId, user);
+    await this.emit("account.created", projectId, account, user.id);
     return this.resourceOf(account, projectId);
   }
 
@@ -310,6 +319,10 @@ export class AccountService {
       await this.accounts.updateById(account.id, { lastVerifiedAt: now });
       return account.status;
     }
+    // An account that worked and now does not rings its home's bell
+    // (#Q5082), once: the next check finding it invalid again is silent.
+    const broke =
+      verified.status === "invalid" && this.statusOf(account) !== "invalid";
     await this.accounts.updateById(account.id, {
       status: verified.status,
       statusMessage: (verified.message ?? null) as never,
@@ -319,6 +332,17 @@ export class AccountService {
         : {}),
       lastVerifiedAt: now,
     });
+    if (broke) {
+      await this.emit(
+        "account.invalid",
+        account.projectId,
+        account,
+        undefined,
+        {
+          reason: verified.message,
+        },
+      );
+    }
     return verified.status;
   }
 
@@ -360,6 +384,7 @@ export class AccountService {
     await this.usage.revoked(account.id);
     const updated = await this.accounts.getById(account.id);
     await this.audit("revoke", updated, projectId, user);
+    await this.emit("account.revoked", projectId, updated, user.id);
     return this.resourceOf(updated, projectId);
   }
 
@@ -377,6 +402,7 @@ export class AccountService {
     await this.links.deleteMany({ accountId: { eq: account.id } });
     await this.accounts.deleteById(account.id);
     await this.audit("delete", account, projectId, user);
+    await this.emit("account.deleted", projectId, account, user.id);
   }
 
   /**
@@ -1098,6 +1124,44 @@ export class AccountService {
   ) {
     if (!provider.verify) return undefined;
     return provider.verify(input);
+  }
+
+  /**
+   * Records an account's project event (#Q5082), best effort: the account
+   * changed already. A deleted account's event names no resource.
+   */
+  protected async emit(
+    name:
+      | "account.created"
+      | "account.revoked"
+      | "account.deleted"
+      | "account.invalid",
+    projectId: number,
+    account: Account,
+    actorId: string | undefined,
+    extra: { reason?: string } = {},
+  ): Promise<void> {
+    await this.bestEffort.run(name, async () => {
+      const project = await this.projects.getById(projectId);
+      const event = await this.projectEvents.emit({
+        projectId,
+        name,
+        subjectId: account.name,
+        ...(actorId ? { actorId } : {}),
+        ...(name === "account.deleted" ? {} : { resourceId: account.id }),
+        fields: {
+          project: project.title,
+          title: account.name,
+          account: account.name,
+          provider: account.provider,
+          ...(extra.reason ? { reason: extra.reason.slice(0, 500) } : {}),
+          ...(actorId ? { actor_id: actorId } : {}),
+          url: `/${project.slug || `project-${project.id}`}/settings/accounts`,
+        },
+      });
+      await this.atomic.guarded(sql`1 = 1`, event.statements);
+      await event.committed();
+    });
   }
 
   /**

@@ -20,6 +20,7 @@ export class NotificationLabels {
     "apps",
     "monitors",
     "hosts",
+    "accounts",
     "prompts",
     "jobs",
   ];

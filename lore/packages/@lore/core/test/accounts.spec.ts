@@ -11,6 +11,7 @@ import { AccountController } from "../src/api/controllers/AccountController.ts";
 import { AdminAccountController } from "../src/api/controllers/AdminAccountController.ts";
 import { accountProjects } from "../src/api/entities/accountProjects.ts";
 import { accounts } from "../src/api/entities/accounts.ts";
+import { projectEvents } from "../src/api/entities/projectEvents.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { AccountProviderRegistry } from "../src/api/services/AccountProviderRegistry.ts";
 import { AccountService } from "../src/api/services/AccountService.ts";
@@ -28,6 +29,7 @@ import {
 class Rows {
   accounts = $repository(accounts);
   links = $repository(accountProjects);
+  events = $repository(projectEvents);
 }
 
 const TOKEN = "cf-token-SECRET-0123456789abcdefWXYZ";
@@ -436,6 +438,63 @@ describe("accounts", () => {
         { user: me },
       ),
     ).rejects.toThrow(/move or delete it instead/);
+  });
+
+  it("rings the home's bell for every provider: added, revoked, deleted, and an account that stops working, once (#Q5082)", async ({
+    expect,
+  }) => {
+    const me = await user();
+    const home = await createTestProject(alepha, { createdBy: me.id });
+    const names = async () =>
+      (
+        await rows.events.findMany({
+          where: { projectId: { eq: home.id } },
+        })
+      )
+        .map((it) => it.name)
+        .sort();
+
+    const created = await api.createAccount(
+      { params: { projectId: home.id }, body: acme() },
+      { user: me },
+    );
+    expect(await names()).toEqual(["account.created"]);
+
+    // A check that turns an active account invalid rings once; the next
+    // one finding it invalid again is silent, and one passing is too.
+    verdict = "invalid";
+    await service.reverify(await rows.accounts.getById(created.id));
+    await service.reverify(await rows.accounts.getById(created.id));
+    verdict = "active";
+    await service.reverify(await rows.accounts.getById(created.id));
+    expect(await names()).toEqual(["account.created", "account.invalid"]);
+    const [invalid] = await rows.events.findMany({
+      where: { projectId: { eq: home.id }, name: { eq: "account.invalid" } },
+    });
+    expect(invalid!.fields).toMatchObject({
+      account: "Acme",
+      provider: "acme",
+      reason: "missing Workers: Edit",
+    });
+
+    await api.revokeAccount(
+      { params: { projectId: home.id, account: "Acme" } },
+      { user: me },
+    );
+    await api.deleteAccount(
+      { params: { projectId: home.id, account: created.id } },
+      { user: me },
+    );
+    expect(await names()).toEqual([
+      "account.created",
+      "account.deleted",
+      "account.invalid",
+      "account.revoked",
+    ]);
+    const all = await rows.events.findMany({
+      where: { projectId: { eq: home.id } },
+    });
+    expect(JSON.stringify(all)).not.toContain(TOKEN);
   });
 
   it("keeps one default per capability, cleared by unlend, revoke and move", async ({
