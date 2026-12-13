@@ -83,6 +83,8 @@ export class MachineLink {
   protected attempts = 0;
   protected stopped = true;
   protected target?: string;
+  /** The modules the last hello carried. */
+  protected helloModules?: string[];
 
   constructor() {
     this.daemon.register({
@@ -91,12 +93,21 @@ export class MachineLink {
       stop: () => this.stop(),
     });
     this.config.onChange((next, previous) => {
+      if (this.stopped) return;
       if (
-        !this.stopped &&
-        (next.lore.url !== previous?.lore.url ||
-          next.lore.token !== previous?.lore.token)
+        next.lore.url !== previous?.lore.url ||
+        next.lore.token !== previous?.lore.token
       ) {
         void this.restart();
+        return;
+      }
+      // A module turned on or off over an open link (Lore's config, or
+      // `bay set`): Lore knows the modules from the hello alone, and the
+      // inventory goes on its welcome, so say hello again. Without it Lore
+      // never learns runners came on, and lists no agent host, until the
+      // link reconnects.
+      if (this.modules().join() !== this.helloModules?.join()) {
+        this.sayHello();
       }
     });
   }
@@ -243,16 +254,7 @@ export class MachineLink {
 
     socket.addEventListener("open", () => {
       this.attempts = 0;
-      socket.send(
-        JSON.stringify({
-          type: "hello",
-          version: this.info.version,
-          platform: process.platform,
-          arch: process.arch,
-          modules: this.modules(),
-          configRevision: this.state.current.lore.configRevision ?? 0,
-        } satisfies MachineClientFrame),
-      );
+      this.sayHello(socket);
       for (const frame of this.spool.splice(0)) {
         socket.send(JSON.stringify(frame));
       }
@@ -440,6 +442,25 @@ export class MachineLink {
     await this.state.update((state) => {
       state.upgrade = undefined;
     });
+  }
+
+  /**
+   * The hello on the open socket, which Lore answers with a welcome: the
+   * modules it carries are the ones Lore records.
+   */
+  protected sayHello(socket = this.socket): void {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    this.helloModules = this.modules();
+    socket.send(
+      JSON.stringify({
+        type: "hello",
+        version: this.info.version,
+        platform: process.platform,
+        arch: process.arch,
+        modules: this.helloModules,
+        configRevision: this.state.current.lore.configRevision ?? 0,
+      } satisfies MachineClientFrame),
+    );
   }
 
   protected modules(): string[] {
