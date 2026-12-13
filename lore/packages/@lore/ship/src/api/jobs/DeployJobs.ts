@@ -169,9 +169,12 @@ export class DeployJobs {
       when: (error) => this.isTransient(error),
       backoff: { initial: [2, "seconds"], max: [15, "seconds"] },
     },
-    // A few deploys a day, and an operator wants both outcomes: a queue job
-    // keeps no successes by default, which made every deploy look failed.
-    retention: { ok: { days: 30 }, error: { days: 30 } },
+    // An operator wants both outcomes: a queue job keeps no successes by
+    // default, which made every deploy look failed. A success is kept a week
+    // only: the `deployments` row already holds each deploy's history and
+    // log, and at about 80 deploys a day a month of successes was ~11 MB of
+    // duplicate logs on D1. A failure stays the month, to be looked into.
+    retention: { ok: { days: 7 }, error: { days: 30 } },
     schema: z.object({
       deploymentId: z.uuid(),
       /**
