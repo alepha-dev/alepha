@@ -700,7 +700,10 @@ is its slug in the project, or its id.
 `--provider scaleway` buys the server through the provider's own CLI: it needs
 `scw` installed and `scw login` done. Without `--provider` the command lists the
 providers and what each needs. A new machine has apps and runners off.
-`--tunnel-token -` reads the token from stdin.
+`--tunnel-token -` reads the token from stdin. `--mode cloudflare` with
+neither `--account` nor `--tunnel-token`, on a machine that holds neither yet,
+creates the tunnel with the project's default account for `ingress`, and says
+which one.
 
 See [Machines](/lore/docs/project-hosts).
 

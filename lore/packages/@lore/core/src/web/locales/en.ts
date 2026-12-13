@@ -5769,6 +5769,8 @@ export default {
   "machine.ingress.mode.caddy": "Caddy",
   "machine.ingress.mode.none": "None",
   "machine.ingress.account": "Cloudflare account",
+  "machine.ingress.account.default":
+    "Left empty, the machine keeps its account or tunnel token; with neither, the project's default account for ingress creates the tunnel.",
   "machine.ingress.tunnelToken": "Tunnel token",
   "machine.ingress.tunnelToken.set": "A token is held. Leave empty to keep it.",
   "machine.ingress.replicas": "Replicas",
@@ -5778,6 +5780,8 @@ export default {
   "machine.ingress.save": "Save ingress",
   "machine.ingress.saved":
     "Ingress saved: the machine applies it from its next configuration",
+  "machine.ingress.savedThrough":
+    "Ingress saved through the account $1: the machine applies it from its next configuration",
   "machine.ingress.reported": "What the machine reports",
   "machine.stats.range": "Range",
   "machine.stats.range.hour": "Last hour",

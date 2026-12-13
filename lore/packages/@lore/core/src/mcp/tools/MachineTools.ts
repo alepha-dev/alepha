@@ -287,7 +287,7 @@ export class MachineTools {
   machine_ingress_set = $tool({
     title: "Set a machine's ingress",
     description:
-      "Set how a machine takes public traffic: cloudflare (accountId or tunnelToken), caddy (acmeEmail) or none. Needs machine:update.",
+      "Set how a machine takes public traffic: cloudflare (accountId or tunnelToken; with neither, and none held yet, the project's default account for ingress), caddy (acmeEmail) or none. The result's accountId and accountName say which account the tunnel goes through. Needs machine:update.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: machineParams.extend(machineIngressBodySchema.shape),

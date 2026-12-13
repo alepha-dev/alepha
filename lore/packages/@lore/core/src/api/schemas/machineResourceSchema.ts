@@ -112,6 +112,8 @@ export type MachineUpgradeAll = Infer<typeof machineUpgradeAllSchema>;
 export const machineIngressSchema = z.object({
   mode: machineIngressModeSchema,
   accountId: z.uuid().optional(),
+  /** The name of the account `accountId` names, while it exists. */
+  accountName: z.string().optional(),
   replicas: z.integer().optional(),
   acmeEmail: z.string().optional(),
   httpPort: z.integer().optional(),

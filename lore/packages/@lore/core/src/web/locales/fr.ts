@@ -5829,6 +5829,8 @@ export default {
   "machine.ingress.mode.caddy": "Caddy",
   "machine.ingress.mode.none": "Aucune",
   "machine.ingress.account": "Compte Cloudflare",
+  "machine.ingress.account.default":
+    "Laissé vide, la machine garde son compte ou son jeton de tunnel ; sans l'un ni l'autre, le compte par défaut du projet pour l'entrée crée le tunnel.",
   "machine.ingress.tunnelToken": "Jeton du tunnel",
   "machine.ingress.tunnelToken.set":
     "Un jeton est conservé. Laissez vide pour le garder.",
@@ -5839,6 +5841,8 @@ export default {
   "machine.ingress.save": "Enregistrer l'entrée",
   "machine.ingress.saved":
     "Entrée enregistrée : la machine l'applique à sa prochaine configuration",
+  "machine.ingress.savedThrough":
+    "Entrée enregistrée avec le compte $1 : la machine l'applique à sa prochaine configuration",
   "machine.ingress.reported": "Ce que la machine rapporte",
   "machine.stats.range": "Période",
   "machine.stats.range.hour": "Dernière heure",

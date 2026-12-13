@@ -71,7 +71,7 @@ const MachineIngressForm = (props: MachineIngressFormProps) => {
         const number = (value?: string) =>
           value?.trim() ? Number(value.trim()) : undefined;
         const text = (value?: string) => value?.trim() || undefined;
-        await api.setMachineIngress({
+        const saved = await api.setMachineIngress({
           params: { projectId: project.id, machine: slug },
           body: {
             mode: values.mode ?? "none",
@@ -103,7 +103,15 @@ const MachineIngressForm = (props: MachineIngressFormProps) => {
               : {}),
           },
         });
-        toaster.success(tr("machine.ingress.saved"));
+        // The account the tunnel went through, the project's default when
+        // none was picked (#Q5117).
+        toaster.success(
+          saved.mode === "cloudflare" && saved.accountName
+            ? tr("machine.ingress.savedThrough", {
+                args: [saved.accountName],
+              })
+            : tr("machine.ingress.saved"),
+        );
         await props.onSaved();
       },
     },
@@ -131,6 +139,7 @@ const MachineIngressForm = (props: MachineIngressFormProps) => {
                 select
                 input={form.input.accountId}
                 label={tr("machine.ingress.account")}
+                description={tr("machine.ingress.account.default")}
                 disabled={!canEdit || save.loading}
                 items={(accounts.data?.items ?? []).map((account) => ({
                   value: account.id,

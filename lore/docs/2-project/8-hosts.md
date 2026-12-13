@@ -84,7 +84,9 @@ The **Ingress** tab says how apps are reached from outside:
 | **None**              | Nothing public.                                                             |
 
 For a Cloudflare tunnel, pick a Cloudflare [account](/lore/docs/project-accounts)
-serving `ingress`, or paste a tunnel token. With an account, Lore creates the
+serving `ingress`, or paste a tunnel token. With neither, on a machine that
+holds neither yet, the project's default account for `ingress` is taken, and
+the machine keeps it. With an account, Lore creates the
 tunnel and routes to it the domains the machine's apps have when you save.
 Lore writes no DNS record: point each domain at the tunnel yourself (a CNAME to
 `<tunnel id>.cfargotunnel.com`, the id being in the machine's configuration),

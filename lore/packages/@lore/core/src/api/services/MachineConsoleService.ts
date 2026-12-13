@@ -28,6 +28,7 @@ import type {
   MachineResource,
   MachineUpgradeAll,
 } from "../schemas/machineResourceSchema.ts";
+import { AccountService } from "./AccountService.ts";
 import { BayReleaseTarget } from "./BayReleaseTarget.ts";
 import { MachineCommandService } from "./MachineCommandService.ts";
 import { MachineService } from "./MachineService.ts";
@@ -53,6 +54,7 @@ export class MachineConsoleService {
   protected readonly events = $repository(machineEvents);
   protected readonly commandRows = $repository(machineCommands);
   protected readonly service = $inject(MachineService);
+  protected readonly accounts = $inject(AccountService);
   protected readonly commands = $inject(MachineCommandService);
   protected readonly ranks = $inject(RankService);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
@@ -415,8 +417,13 @@ export class MachineConsoleService {
     });
     const reported = inventory?.data?.ingress as Tree | undefined;
     const secrets = await this.service.openSecrets(machine);
+    const ingress = this.ingress(machine, reported);
+    const account = ingress.accountId
+      ? await this.accounts.get(ingress.accountId).catch(() => undefined)
+      : undefined;
     return {
-      ...this.ingress(machine, reported),
+      ...ingress,
+      ...(account ? { accountName: account.name } : {}),
       tunnelTokenSet: Boolean(secrets["apps:ingress:cloudflare:tunnelToken"]),
     };
   }
@@ -424,14 +431,30 @@ export class MachineConsoleService {
   /** Sets the machine's ingress, the rest of its configuration untouched. */
   async setIngress(
     machine: Machine,
-    body: MachineIngressBody,
+    input: MachineIngressBody,
   ): Promise<MachineIngress> {
+    let body = input;
+    // Neither an Account nor a token: the account the machine holds writes
+    // its tunnel again (its routes follow the apps' domains), a token it
+    // holds alone is kept, and with neither the project's default account
+    // for `ingress` (the oldest serving one when none is set by hand)
+    // creates the tunnel (#Q5117).
     if (body.mode === "cloudflare" && !body.accountId && !body.tunnelToken) {
+      const heldAccount = this.ingress(machine).accountId;
       const held = await this.service.openSecrets(machine);
-      if (!held["apps:ingress:cloudflare:tunnelToken"]) {
-        throw new BadRequestError(
-          "A cloudflare ingress needs an Account or a tunnel token",
+      if (heldAccount) {
+        body = { ...body, accountId: heldAccount };
+      } else if (!held["apps:ingress:cloudflare:tunnelToken"]) {
+        const account = await this.accounts.defaultFor(
+          machine.projectId,
+          "ingress",
         );
+        if (!account) {
+          throw new BadRequestError(
+            "A cloudflare ingress needs an Account or a tunnel token, and no account serves ingress in this project: add one in Settings > Accounts",
+          );
+        }
+        body = { ...body, accountId: account.id };
       }
     }
     if (body.mode === "caddy" && !body.acmeEmail) {
