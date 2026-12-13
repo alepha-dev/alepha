@@ -4,7 +4,7 @@
  * Every other Bay test runs the source. This one runs what `install.sh`
  * installs: Bay is built at three versions (`bay/scripts/build.ts
  * --version`), published to a verdaccio on loopback, installed by
- * `bay/scripts/install.sh` with the Bun it pins, and run from the shim it
+ * `bay/install.sh` with the Bun it pins, and run from the shim it
  * writes. The registry carries no npm provenance, so the install runs with
  * `BAY_INSECURE_REGISTRY=1`, which Bay honours for a loopback registry only.
  *
@@ -580,7 +580,7 @@ describe("a machine running the installed @alepha/bay", () => {
 
     const installed = await run(
       "sh",
-      [join(BAY_DIR, "scripts", "install.sh")],
+      [join(BAY_DIR, "install.sh")],
       {
         env: {
           ...env,

@@ -8,11 +8,11 @@ import pkg from "../package.json" with { type: "json" };
 import { type FakeRelease, fakeRelease } from "./fixtures/release.ts";
 
 /**
- * `scripts/install.sh` itself, run by `sh` against a local registry and a
+ * `install.sh` itself, run by `sh` against a local registry and a
  * fake Bun release. What it hands to (`bay install`) is the code the upgrade
  * spec proves; here the fake Bay only records how it was called.
  */
-const SCRIPT = join(import.meta.dir, "..", "scripts", "install.sh");
+const SCRIPT = join(import.meta.dir, "..", "install.sh");
 const BUN_VERSION = pkg.bay.bun;
 
 let release: FakeRelease | undefined;

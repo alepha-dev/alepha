@@ -228,8 +228,7 @@ export class ServerStaticProvider {
 
   /**
    * The static-site rules Cloudflare and Bay apply to a build with no server
-   * (`site: true`), in Bay's order (`bay/internal/proxy/proxy.go`,
-   * `findStatic` and `serveFallback`):
+   * (`site: true`), in Bay's order (`bay/src/apps/AppProxy.ts`):
    *
    * 1. `/about` answers from `about.html`, the flat file the prerender
    *    writes, then from `about/index.html`;

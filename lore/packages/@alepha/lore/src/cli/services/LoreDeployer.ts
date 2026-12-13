@@ -1,6 +1,5 @@
 import type {
   AccountController,
-  ProjectHostController,
   ProjectMachineController,
 } from "@lore/core/api";
 import type {
@@ -16,10 +15,7 @@ import { isHttpError } from "alepha/server";
 import { $client } from "alepha/server/links";
 import { ShellProvider } from "alepha/system";
 
-import {
-  type LentHost,
-  LoreHostChoice,
-} from "../../client/services/LoreHostChoice.ts";
+import { LoreTargetChoice } from "../../client/services/LoreTargetChoice.ts";
 import { LoreArtifactPusher } from "./LoreArtifactPusher.ts";
 import { LoreClientService } from "./LoreClientService.ts";
 
@@ -28,21 +24,19 @@ import { LoreClientService } from "./LoreClientService.ts";
  */
 export interface LoreInstance {
   id: string;
-  hostId?: string;
   /**
-   * The account the copy deploys through instead of a host (#Q4959): a
+   * The account the copy deploys through instead of a machine (#Q4959): a
    * Cloudflare account, so a Workers build.
    */
   accountId?: string;
   account?: { name?: string; provider?: string };
   /**
-   * The machine the copy deploys to instead of a host (#Q5091): it runs
-   * the TypeScript Bay, so a Node build, deployed the way a Bay host is.
+   * The machine the copy deploys to (#Q5091): it runs Bay, so a Node build.
    */
   machineId?: string;
   /**
    * The stack environment this copy is a member of, when it is one: it then
-   * deploys through it, on that environment's host (#Q2703).
+   * deploys through it, on that environment's machine (#Q2703).
    */
   stackEnvironmentId?: string;
   stack?: { id: string; name: string; environmentId: string; env: string };
@@ -52,14 +46,14 @@ export interface LoreInstance {
    */
   url?: string;
   /**
-   * The name the host knows the copy by.
+   * The name its target knows the copy by.
    */
   resourceName?: string;
   /**
    * The tag of the copy's newest successful deploy: what it runs.
    */
   version?: string;
-  host?: { slug?: string; type?: string };
+  machine?: { slug?: string; label?: string };
   /**
    * The hosts a Bay copy answers on, as set from Lore; absent leaves them
    * to Bay.
@@ -116,9 +110,6 @@ export class LoreDeployer {
    * `undefined` if that field is declared below it.
    */
   protected readonly apps = $client<AppController>(this.client.scope());
-  protected readonly hosts = $client<ProjectHostController>(
-    this.client.scope(),
-  );
   protected readonly machines = $client<ProjectMachineController>(
     this.client.scope(),
   );
@@ -258,32 +249,15 @@ export class LoreDeployer {
 
   /**
    * Whether a copy deploys to a Bay machine: a stack member always does (a
-   * stack runs on Bay alone), anything else when its host is a `bay`.
-   * Read from the hosts lent to the project, the list the build step reads
-   * the runtime from.
+   * stack runs on Bay alone), anything else when it names a machine.
    */
-  public async deploysToBay(
-    projectId: number,
-    instance: LoreInstance,
-  ): Promise<boolean> {
-    if (instance.stackEnvironmentId || instance.machineId) {
-      return true;
-    }
-    if (!instance.hostId) {
-      return false;
-    }
-    const lent = await this.hosts.listProjectHosts({
-      params: { projectId },
-    });
-    return (lent?.items ?? []).some(
-      (it: { id: string; type?: string }) =>
-        it.id === instance.hostId && it.type === "bay",
-    );
+  public deploysToBay(instance: LoreInstance): boolean {
+    return Boolean(instance.stackEnvironmentId || instance.machineId);
   }
 
   /**
    * Where a copy deploys, in words, for the line every deploy prints
-   * (#Q3172): the host is chosen once, when the copy is created, and
+   * (#Q3172): the target is chosen once, when the copy is created, and
    * reused silently after, so the deploy says it.
    */
   public async destinationOf(
@@ -305,16 +279,7 @@ export class LoreDeployer {
       )?.slug;
       return `machine '${slug ?? instance.machineId}'`;
     }
-    if (!instance.hostId) {
-      return undefined;
-    }
-    const lent = await this.hosts.listProjectHosts({
-      params: { projectId },
-    });
-    const slug = (lent?.items ?? []).find(
-      (it: { id: string; slug?: string }) => it.id === instance.hostId,
-    )?.slug;
-    return slug ? `host '${slug}'` : undefined;
+    return undefined;
   }
 
   /**
@@ -322,7 +287,7 @@ export class LoreDeployer {
    * follows: Lore sends them with every deploy to the machine, which
    * replaces its list, canonical first (#Q3796).
    *
-   * Refused for a copy that is not on a Bay host: a Cloudflare copy's
+   * Refused for a copy that is not on a machine: a Cloudflare copy's
    * address is its custom domain, set when it is created, and a stack member
    * answers on its environment's routes.
    */
@@ -331,12 +296,9 @@ export class LoreDeployer {
     instance: LoreInstance & { app: string; env: string },
     domains: string[],
   ): Promise<LoreInstance> {
-    if (
-      instance.stackEnvironmentId ||
-      (instance.host?.type !== "bay" && !instance.machineId)
-    ) {
+    if (instance.stackEnvironmentId || !instance.machineId) {
       throw new AlephaError(
-        `--domain sets the domains of a copy on a Bay host or a machine, and ${instance.app}/${instance.env} is ${instance.stackEnvironmentId ? "a stack member, which answers on its environment's routes" : "not on one"}.`,
+        `--domain sets the domains of a copy on a machine, and ${instance.app}/${instance.env} is ${instance.stackEnvironmentId ? "a stack member, which answers on its environment's routes" : "not on one"}.`,
       );
     }
     return (await this.apps.updateApp({
@@ -346,36 +308,37 @@ export class LoreDeployer {
   }
 
   /**
-   * Create the copy, on the host the shared rule picks.
+   * Create the copy, on the machine the shared rule picks.
    *
    * ⚠️ `lore deploy` never calls this: its `--env` is free text, and a typo
    * there must not become a copy. A caller whose env names come from a
    * committed file (the infra adapter) may.
    *
-   * Created with nothing optional: no domain (the host owns the host), not
-   * ephemeral (a copy made this way keeps its data, which `infra down`
-   * relies on), and no sigil (the deploy mints one from the manifest). Two
-   * calls, because `createApp` takes no host: pointing the row at one is a
-   * separate, validated act. The host is the one lent to the project, and
-   * several lent are refused before the first call (#Q3144), so nothing is
-   * created when Lore has not been told which.
+   * Created with nothing optional: no domain, not ephemeral (a copy made
+   * this way keeps its data, which `infra down` relies on), and no sigil (the
+   * deploy mints one from the manifest). Two calls, because `createApp` takes
+   * no target. Several machines lent are refused before the first call
+   * (#Q3144), so nothing is created when Lore has not been told which.
    */
   public async createInstance(
     projectId: number,
     app: string,
     env: string,
   ): Promise<LoreInstance> {
-    const lent = await this.hosts.listProjectHosts({
+    const listed = await this.machines.listMachines({
       params: { projectId },
     });
-    const hosts = (lent?.items ?? []) as LentHost[];
-    // With no host lent, the project's deploy account takes it (#Q4959):
+    const machine = LoreTargetChoice.pick(
+      listed?.items ?? [],
+      undefined,
+      `${app}/${env}`,
+    );
+    // With no machine lent, the project's deploy account takes it (#Q4959):
     // its default for `deploy`, else the only one serving it.
-    const account =
-      hosts.length === 0 ? await this.deployAccountOf(projectId) : undefined;
-    const chosen = account
-      ? undefined
-      : LoreHostChoice.pick(hosts, undefined, `${app}/${env}`);
+    const account = machine ? undefined : await this.deployAccountOf(projectId);
+    if (!machine && !account) {
+      throw LoreTargetChoice.nowhere(`${app}/${env}`);
+    }
 
     const created = (await this.apps.createApp({
       params: { projectId },
@@ -383,29 +346,29 @@ export class LoreDeployer {
     })) as LoreInstance & { app: string; env: string };
     const linked = (await this.apps.updateApp({
       params: { projectId, app: created.app, env: created.env },
-      body: account ? { accountId: account.id } : { hostId: chosen?.id },
+      body: account ? { accountId: account.id } : { machineId: machine?.id },
     })) as LoreInstance;
 
     // On its own line: a first deploy made something that outlives it.
     this.log.info(
       account
         ? `Created ${app}/${env} on account '${account.name}'`
-        : `Created ${app}/${env} on host '${chosen?.slug}'`,
+        : `Created ${app}/${env} on machine '${machine?.slug}'`,
     );
     return linked;
   }
 
   /**
-   * The account a new copy deploys through when no host is lent: the
+   * The account a new copy deploys through when no machine is lent: the
    * project's default for `deploy`, else the only account serving it.
-   * Undefined when there is none, or several and no default, so the host
-   * refusal names what to do.
+   * Undefined when there is none, or several and no default, so the refusal
+   * names what to do.
    */
   protected async deployAccountOf(
     projectId: number,
   ): Promise<{ id: string; name: string } | undefined> {
     // A server older than accounts, or a key without `account:read`, has
-    // none to offer: the host refusal then says what to do.
+    // none to offer: the refusal then says what to do.
     const items = await this.accounts
       .listAccounts({
         params: { projectId },
@@ -442,7 +405,7 @@ export class LoreDeployer {
     const stack = items.find((it) => it.name === stackName);
     if (!stack) {
       throw new AlephaError(
-        `This project has no stack named ${stackName}. Create it with \`lore stack create --file compose.yml --host <host>\`.`,
+        `This project has no stack named ${stackName}. Create it with \`lore stack create --file compose.yml --machine <machine>\`.`,
       );
     }
     const environment = stack.environments.find((e) => e.env === env);
@@ -481,8 +444,8 @@ export class LoreDeployer {
    * The build target one copy implies.
    *
    * The chain needs no new column: `(project, app, env)` names an
-   * `app_instances` row, its `hostId` names a host, the host's TYPE
-   * decides the accepted runtimes, and the runtime decides the target.
+   * `app_instances` row, and whether it names a machine or an account decides
+   * the runtime, and so the build target.
    */
   public async targetForInstance(
     projectId: number,
@@ -490,7 +453,6 @@ export class LoreDeployer {
     env: string,
     instance:
       | {
-          hostId?: string;
           accountId?: string;
           machineId?: string;
           stackEnvironmentId?: string;
@@ -498,8 +460,7 @@ export class LoreDeployer {
       | undefined,
   ): Promise<string> {
     // A stack member runs where its stack does, and only a Bay runs stacks:
-    // the node build, whatever the copy's own (absent) host would say. A
-    // machine runs the TypeScript Bay (#Q5091), the same build.
+    // the node build. A machine runs Bay (#Q5091), the same build.
     if (instance?.stackEnvironmentId || instance?.machineId) {
       return LoreDeployer.TARGET_FOR_RUNTIME.node;
     }
@@ -508,35 +469,12 @@ export class LoreDeployer {
     if (instance?.accountId) {
       return LoreDeployer.TARGET_FOR_RUNTIME.workerd;
     }
-    if (!instance?.hostId) {
-      // ⚠️ Refused, not fallen back on. Building every target for an
-      // environment that names no host produces bytes nobody asked for and
-      // hides the real problem, which is that the copy has nowhere to deploy.
-      throw new AlephaError(
-        `${app}/${env} has no host, account or machine, so there is nothing to say what it can run. Choose one on its Settings tab, or pass --target.`,
-      );
-    }
-
-    const lent = await this.hosts.listProjectHosts({
-      params: { projectId },
-    });
-    const host = lent?.items?.find(
-      (it: { id: string }) => it.id === instance.hostId,
-    ) as { acceptedRuntimes?: string[]; type?: string } | undefined;
-    const runtime = host?.acceptedRuntimes?.[0];
-    if (!runtime) {
-      throw new AlephaError(
-        `Could not tell what ${app}/${env} can run. Its host is not lent to this project any more, or Lore did not say what it accepts.`,
-      );
-    }
-
-    const target = LoreDeployer.TARGET_FOR_RUNTIME[runtime];
-    if (!target) {
-      throw new AlephaError(
-        `${app}/${env} runs \`${runtime}\`, which this CLI has no build target for.`,
-      );
-    }
-    return target;
+    // ⚠️ Refused, not fallen back on. Building every target for an
+    // environment that names no target produces bytes nobody asked for and
+    // hides the real problem, which is that the copy has nowhere to deploy.
+    throw new AlephaError(
+      `${app}/${env} has no machine or account, so there is nothing to say what it can run. Choose one on its Settings tab, or pass --target.`,
+    );
   }
 
   /**
@@ -547,7 +485,7 @@ export class LoreDeployer {
    * Vite stays out of the `lore` binary's own graph.
    *
    * ⚠️ **No env-specific value is passed, ever.** The command line carries a
-   * runtime and nothing else: that is what keeps two envs on one host type
+   * runtime and nothing else: that is what keeps two envs on one target type
    * byte-identical, which is the property promotion depends on.
    *
    * ⚠️ **No target means a bare `alepha build`**, so the workspace's own
@@ -576,7 +514,7 @@ export class LoreDeployer {
   }
 
   /**
-   * Build the target the copy's host accepts, then push it.
+   * Build the target the copy runs on, then push it.
    *
    * ⚠️ **It builds ONE target, straight into `dist/`.** `WorkspacePacker` tars
    * the whole of `dist/`, so anything else left in there rides inside the
@@ -590,7 +528,7 @@ export class LoreDeployer {
     tag: string;
     root: string;
     run: RunnerMethod;
-    instance: { hostId?: string; accountId?: string; machineId?: string };
+    instance: { accountId?: string; machineId?: string };
     runtime?: "node" | "bun" | "workerd" | "static";
     alepha?: string;
   }): Promise<void> {
@@ -953,8 +891,8 @@ export class LoreDeployer {
   ): Promise<string> {
     try {
       const instance = await this.readInstance(projectId, app, env);
-      if (instance.host?.type === "bay") {
-        return `\n\nOn its Bay this stops serving ${app}/${env} and unregisters it; its database, uploads and .env are kept on the machine. To delete them too, run \`bay remove --purge\` on the machine instead: Lore never asks for that.`;
+      if (instance.machineId) {
+        return `\n\nOn its machine this stops serving ${app}/${env} and unregisters it; its database, uploads and .env are kept on the machine. Lore never asks a machine to delete data.`;
       }
       return instance.ephemeral
         ? `\n\n⚠️  ${app}/${env} is EPHEMERAL: this also deletes its database and its bucket, and there is no backup.`

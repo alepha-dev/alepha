@@ -1,6 +1,6 @@
 # The conformance fixture shared by the two _headers readers of epic #E49:
 # packages/alepha/src/server/static/services/HeadersFileReader.ts and
-# apps/bay/internal/headers. cases.json says what a response carries after
+# Bay, which imports that reader. cases.json says what a response carries after
 # these rules; README.md says how that was checked against Cloudflare.
 
 # Site-wide, first, as the build writes it.

@@ -2,7 +2,7 @@ name: Release
 run-name: Release${{ inputs.resume_tag && format(' (resume {0})', inputs.resume_tag) || '' }}${{ inputs.dry_run && ' (dry run)' || '' }}
 
 # ONE release for the whole repository (#Q2776): the framework's packages,
-# `@alepha/lore` with the Lore image, and Bay's binaries, all under one bare
+# `@alepha/lore` with the Lore image, and `@alepha/bay`, all under one bare
 # `x.y.z` tag and one GitHub release. Lore and Bay take the framework's
 # version: they shipped on their own between #E72 and this, never again.
 #
@@ -60,7 +60,7 @@ on:
         default: "minor"
       # Everything up to the first publish, and nothing after it (#Q2948):
       # the version, the Lore release check, the release notes, the local
-      # tag, every build, Bay's tests and binaries, the Lore image and the
+      # tag, every build, Bay's bundle and smoke, the Lore image and the
       # docs build all run; npm, the tag push, the image push, the GitHub
       # release, the Lore artifacts and release, and the docs deploy are all
       # skipped. The run summary lists what would have shipped. The runner is
@@ -79,12 +79,11 @@ on:
       #
       # With a tag here the job checks that tag out, takes its version from
       # the tag, skips the Lore release check, npm and the tag push, and
-      # probes every published output upfront (GHCR image, GitHub Release and
-      # its Bay assets, Lore `lore` archive & image artifacts, Lore release,
-      # and Lore `docs` archive). Any build and publish step whose output is
-      # already there is skipped without overwriting it; a partial GitHub
-      # Release gets only its missing Bay assets uploaded; a Lore artifact
-      # already held under that tag for a DIFFERENT commit fails the run.
+      # probes every published output upfront (GHCR image, GitHub Release,
+      # Lore `lore` archive & image artifacts, Lore release, and Lore `docs`
+      # archive). Any build and publish step whose output is already there is
+      # skipped without overwriting it; a Lore artifact already held under
+      # that tag for a DIFFERENT commit fails the run.
       # The workflow file is the one on the dispatched branch, so the fix
       # that unblocks the release is the one that runs. Combined with
       # `dry_run: true`, it runs the same read-only probes and reports what
@@ -203,37 +202,18 @@ jobs:
           echo "ghcr_image_exists=${GHCR_IMAGE_EXISTS}" >> "$GITHUB_OUTPUT"
           echo "ghcr_image_digest=${GHCR_IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
 
-          # 2. GitHub Release and its 5 Bay assets
-          EXPECTED_BAY_ASSETS=(bay-linux-amd64 bay-linux-arm64 bay-darwin-amd64 bay-darwin-arm64 SHA256SUMS)
-          if RELEASE_JSON=$(gh release view "$VERSION" --json assets 2>&1); then
+          # 2. GitHub Release
+          if RELEASE_JSON=$(gh release view "$VERSION" --json name 2>&1); then
             GH_RELEASE_EXISTS="true"
-            printf '%s\n' "$RELEASE_JSON" > "$RUNNER_TEMP/gh-release.json"
-            EXISTING_ASSETS=$(printf '%s' "$RELEASE_JSON" | node -e '
-              const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
-              for (const asset of data.assets ?? []) console.log(asset.name);
-            ')
-            MISSING=()
-            for asset in "${EXPECTED_BAY_ASSETS[@]}"; do
-              if ! printf '%s\n' "$EXISTING_ASSETS" | grep -Fxq "$asset"; then
-                MISSING+=("$asset")
-              fi
-            done
-            BAY_MISSING_ASSETS="${MISSING[*]}"
-            if [ -z "$BAY_MISSING_ASSETS" ]; then
-              echo "GitHub Release ${VERSION}: already exists with all 5 Bay assets — skipping build and upload"
-            else
-              echo "GitHub Release ${VERSION}: already exists; missing assets (${BAY_MISSING_ASSETS}) — will build and upload only missing"
-            fi
+            echo "GitHub Release ${VERSION}: already exists — skipping"
           elif printf '%s\n' "$RELEASE_JSON" | grep -qi 'release not found'; then
             GH_RELEASE_EXISTS="false"
-            BAY_MISSING_ASSETS="${EXPECTED_BAY_ASSETS[*]}"
-            echo "GitHub Release ${VERSION}: not found — will build Bay and create release"
+            echo "GitHub Release ${VERSION}: not found — will create it"
           else
             echo "::error::Failed to query GitHub Release ${VERSION}: ${RELEASE_JSON}"
             exit 1
           fi
           echo "gh_release_exists=${GH_RELEASE_EXISTS}" >> "$GITHUB_OUTPUT"
-          echo "bay_missing_assets=${BAY_MISSING_ASSETS}" >> "$GITHUB_OUTPUT"
 
           # 3. Lore artifacts (lore archive, lore image, docs archive)
           # Skip a variant Lore already holds for this exact commit; fail if
@@ -321,8 +301,8 @@ jobs:
       #
       # Lore and its client take the framework's version, so the one tag names
       # all three products. `apps/lore` is what the image is tagged with;
-      # `@alepha/lore` is the npm package. Bay has no manifest: its version is
-      # stamped into the binary at build time.
+      # `@alepha/lore` is the npm package. `@alepha/bay` takes it too: it is
+      # a workspace of the root project, versioned by name like Lore's.
       - name: Set the version on the runner
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -331,6 +311,8 @@ jobs:
           cd ../lore
           yarn workspace @alepha/lore version "${VERSION}"
           yarn workspace lore version "${VERSION}"
+          cd ../bay
+          yarn version "${VERSION}"
 
       # Local, and before every build: `alepha build` reads the tag on HEAD as
       # the version it bakes into each bundle and serves on `/version`
@@ -450,63 +432,22 @@ jobs:
             yarn build
           fi
 
-      # Bay, built and tested before anything ships: the binaries go onto the
-      # GitHub release below, with their checksums. Skipped on a resume when
-      # all 5 Bay assets are already on the GitHub release.
-      - name: Setup Go
-        if: inputs.resume_tag == '' || steps.resume_state.outputs.bay_missing_assets != ''
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      # Bay, bundled before anything ships: `@alepha/bay` is one `dist/bay.js`
+      # run by the Bun its `bay.bun` pins, published to npm with the
+      # framework's packages below, and no Bay binary rides on the release.
+      # Its suite ran in Verify on this very commit; the smoke installs the
+      # packed tarball and runs it.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          go-version-file: bay/go.mod
-          cache-dependency-path: bay/go.sum
+          bun-version: "1.4.5"
 
-      - name: Test Bay
-        if: inputs.resume_tag == '' || steps.resume_state.outputs.bay_missing_assets != ''
+      - name: Build Bay
+        if: inputs.resume_tag == ''
         working-directory: bay
-        run: go test ./...
-
-      - name: Build Bay binaries
-        if: inputs.resume_tag == '' || steps.resume_state.outputs.bay_missing_assets != ''
-        working-directory: bay
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          mkdir -p "$RUNNER_TEMP/bay"
-          # Linux for every role, macOS for monitor and jobs (#Q4641).
-          for os in linux darwin; do
-            for arch in amd64 arm64; do
-              GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build \
-                -trimpath \
-                -ldflags "-s -w -X main.version=${VERSION}" \
-                -o "$RUNNER_TEMP/bay/bay-${os}-${arch}" \
-                ./cmd/bay
-            done
-          done
-          cd "$RUNNER_TEMP/bay"
-          if [ -f "$RUNNER_TEMP/gh-release.json" ]; then
-            # Resuming a partial GitHub Release: keep the sha256 of any binary
-            # already uploaded so SHA256SUMS matches what the release serves.
-            RELEASE_JSON_PATH="$RUNNER_TEMP/gh-release.json" node -e '
-              const fs = require("fs");
-              const crypto = require("crypto");
-              const release = JSON.parse(fs.readFileSync(process.env.RELEASE_JSON_PATH, "utf8"));
-              const digests = new Map();
-              for (const asset of release.assets ?? []) {
-                if (typeof asset.digest === "string" && asset.digest.startsWith("sha256:")) {
-                  digests.set(asset.name, asset.digest.slice("sha256:".length));
-                }
-              }
-              const names = ["bay-linux-amd64", "bay-linux-arm64", "bay-darwin-amd64", "bay-darwin-arm64"];
-              const lines = names.map((name) => {
-                const hash = digests.get(name) ?? crypto.createHash("sha256").update(fs.readFileSync(name)).digest("hex");
-                return `${hash}  ${name}`;
-              });
-              fs.writeFileSync("SHA256SUMS", `${lines.join("\n")}\n`);
-            '
-          else
-            sha256sum bay-linux-amd64 bay-linux-arm64 bay-darwin-amd64 bay-darwin-arm64 > SHA256SUMS
-          fi
-          cat SHA256SUMS
+          yarn build
+          yarn smoke
 
       # The image is built here, before anything is public, and published
       # after the tag: an image that does not build stops the release while
@@ -557,22 +498,24 @@ jobs:
         run: |
           yarn workspaces foreach --no-private -Wpt pack --dry-run
           yarn workspace @alepha/lore pack --dry-run
+          yarn workspace @alepha/bay pack --dry-run
 
       # ──────────────────────────────────────────────────────────────────
       #
       # Last, so that every artifact is known to build before any of it ships.
       #
       # ⚠️ The framework's packages by `-W` (this worktree), then `@alepha/lore`
-      # by name. `-A` reached every public workspace of the repository, Lore's
+      # and `@alepha/bay` by name. `-A` reached every public workspace of the repository, Lore's
       # included, which is how a release would publish a package nobody
       # versioned with it. npm trusted publishing names THIS file for every one
-      # of them, `@alepha/lore` included.
+      # of them, `@alepha/lore` and `@alepha/bay` included.
       # ──────────────────────────────────────────────────────────────────
       - name: Publish to NPM
         if: inputs.resume_tag == '' && inputs.dry_run != true
         run: |
           yarn workspaces foreach --no-private -Wpt npm publish --tolerate-republish --access public --provenance
           yarn workspace @alepha/lore npm publish --tolerate-republish --access public --provenance
+          yarn workspace @alepha/bay npm publish --tolerate-republish --access public --provenance
 
       # ──────────────────────────────────────────────────────────────────
       #
@@ -629,42 +572,22 @@ jobs:
             "127.0.0.1:5000/alepha-dev/lore:${VERSION}"
           docker buildx imagetools inspect "ghcr.io/alepha-dev/lore:${VERSION}"
 
-      # Bay's binaries ride on the one release: `bay/install.sh` takes the
-      # newest release that carries one.
-      #
-      # On a resume, an existing GitHub Release is never recreated and its
-      # existing assets are left untouched: only missing assets are uploaded
-      # via `gh release upload` without `--clobber` (#Q4933).
+      # On a resume, an existing GitHub Release is never recreated (#Q4933).
       - name: Create GitHub Release
         if: inputs.dry_run != true
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_RELEASE_EXISTS: ${{ steps.resume_state.outputs.gh_release_exists }}
-          BAY_MISSING_ASSETS: ${{ steps.resume_state.outputs.bay_missing_assets }}
         run: |
           if [ "$GH_RELEASE_EXISTS" = "true" ]; then
-            if [ -z "$BAY_MISSING_ASSETS" ]; then
-              echo "GitHub Release ${VERSION} and all 5 Bay assets already exist: skipping"
-              exit 0
-            fi
-            echo "GitHub Release ${VERSION} already exists; uploading missing assets: ${BAY_MISSING_ASSETS}"
-            FILES=()
-            for name in $BAY_MISSING_ASSETS; do
-              FILES+=("$RUNNER_TEMP/bay/${name}")
-            done
-            gh release upload "$VERSION" "${FILES[@]}"
+            echo "GitHub Release ${VERSION} already exists: skipping"
             exit 0
           fi
           gh release create "$VERSION" \
             --verify-tag \
             --title "$VERSION" \
-            --notes-file /tmp/release_notes.txt \
-            "$RUNNER_TEMP/bay/bay-linux-amd64" \
-            "$RUNNER_TEMP/bay/bay-linux-arm64" \
-            "$RUNNER_TEMP/bay/bay-darwin-amd64" \
-            "$RUNNER_TEMP/bay/bay-darwin-arm64" \
-            "$RUNNER_TEMP/bay/SHA256SUMS"
+            --notes-file /tmp/release_notes.txt
 
       # ──────────────────────────────────────────────────────────────
       # The docs rebuild and the Lore release, last.
@@ -702,7 +625,7 @@ jobs:
       # commit's workflow and bumps again onto a version that already exists.
       #
       # - **Before `Publish to NPM`** (version, Lore release check, notes,
-      #   builds, Bay tests, Lore image build or attestation check): nothing
+      #   builds, Bay bundle, Lore image build or attestation check): nothing
       #   was published. Fix the cause on `main` and dispatch `release.yml`
       #   normally with `version_bump` (no `resume_tag`).
       # - **During `Publish to NPM`** (some packages published, tag not yet
@@ -853,7 +776,6 @@ jobs:
           GHCR_IMAGE_EXISTS: ${{ steps.resume_state.outputs.ghcr_image_exists }}
           GHCR_IMAGE_DIGEST: ${{ steps.resume_state.outputs.ghcr_image_digest }}
           GH_RELEASE_EXISTS: ${{ steps.resume_state.outputs.gh_release_exists }}
-          BAY_MISSING_ASSETS: ${{ steps.resume_state.outputs.bay_missing_assets }}
           LORE_ARCHIVE_EXISTS: ${{ steps.resume_state.outputs.lore_archive_exists }}
           LORE_IMAGE_EXISTS: ${{ steps.resume_state.outputs.lore_image_exists }}
           LORE_RELEASE_PUBLISHED: ${{ steps.resume_state.outputs.lore_release_published }}
@@ -873,12 +795,10 @@ jobs:
               else
                 echo "- **Push the Lore image**: would push \`ghcr.io/alepha-dev/lore:${VERSION}\` and \`:latest\`"
               fi
-              if [ "$GH_RELEASE_EXISTS" = "true" ] && [ -z "$BAY_MISSING_ASSETS" ]; then
-                echo "- **Create GitHub Release**: already there with all 5 Bay assets, skipped"
-              elif [ "$GH_RELEASE_EXISTS" = "true" ]; then
-                echo "- **Create GitHub Release**: already there; would upload missing Bay assets (\`${BAY_MISSING_ASSETS}\`)"
+              if [ "$GH_RELEASE_EXISTS" = "true" ]; then
+                echo "- **Create GitHub Release**: already there, skipped"
               else
-                echo "- **Create GitHub Release**: would create release \`${VERSION}\` with all 5 Bay assets"
+                echo "- **Create GitHub Release**: would create release \`${VERSION}\`"
               fi
               if [ "$LORE_ARCHIVE_EXISTS" = "true" ]; then
                 echo "- **Push the Lore artifact to Lore (archive)**: already there for \`${HEAD_SHA}\`, skipped"
@@ -907,18 +827,17 @@ jobs:
               echo ""
               echo "Nothing was published. A real run would have:"
               echo ""
-              echo "- published the framework's packages and \`@alepha/lore\` ${VERSION} to npm"
+              echo "- published the framework's packages, \`@alepha/lore\` and \`@alepha/bay\` ${VERSION} to npm"
               echo "- pushed the tag \`${VERSION}\` on the commit it built, and nothing to \`main\`"
               echo "- copied the attested index (SBOM and provenance) to \`ghcr.io/alepha-dev/lore:${VERSION}\` and \`:latest\`, one digest"
-              echo "- created the GitHub release with Bay's binaries"
+              echo "- created the GitHub release"
               echo "- pushed the Lore artifacts, published Lore release ${VERSION} and deployed alepha.dev"
             fi
-            if [ -f "$RUNNER_TEMP/bay/SHA256SUMS" ]; then
+            if [ -f ../bay/dist/bay.js ]; then
               echo ""
-              echo "#### Bay binaries"
-              echo '```'
-              cat "$RUNNER_TEMP/bay/SHA256SUMS"
-              echo '```'
+              echo "#### @alepha/bay"
+              echo ""
+              echo "\`dist/bay.js\`: $(wc -c < ../bay/dist/bay.js) bytes"
             fi
             echo ""
             echo "#### Release notes"

@@ -48,13 +48,13 @@ docker run -p 3000:3000 -v lore:/data ghcr.io/alepha-dev/lore
 
 ## Bay
 
-Your own VPS, without the yak shaving. An artifact goes in over SSH, an HTTPS URL comes out: reverse proxy, TLS, supervision, rollback and backups in one static Go binary. No control port, no token.
+Your own VPS, without the yak shaving. An artifact goes in over SSH, an HTTPS URL comes out: reverse proxy, TLS, supervision, rollback and backups in one npm package run by Bun. No control port, no token.
 
 ```bash
 curl -sSL https://alepha.dev/bay/install.sh | sudo sh
 ```
 
-[Read more](bay/) · [Documentation](https://alepha.dev/bay) · [Install guide](bay/INSTALL.md)
+[Read more](bay/) · [Documentation](https://alepha.dev/bay) · [Install guide](bay/docs/1-guides/2-installation.md)
 
 ## Better together, never required
 

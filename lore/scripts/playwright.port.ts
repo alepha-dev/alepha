@@ -23,10 +23,7 @@ export const E2E_SLOTS = {
   // A Lore instance with no mail, booted for the sign-in page it shows
   // (apps/e2e/web/login-no-mail.spec.ts).
   "lore-no-mail": 2,
-  // The Bay end-to-end (apps/e2e/cli/bay.e2e.spec.ts) boots two servers:
-  // a Lore instance and a Bay proxy, one slot each.
-  bay: 7,
-  "bay-proxy": 8,
+  // 7 and 8 were the Go Bay end-to-end's, deleted with it (#Q4967).
   // A Lore instance booted for one test, whose first page request must be
   // the test's own (apps/e2e/web/feedback.spec.ts).
   "lore-fresh": 9,
@@ -57,8 +54,7 @@ export type E2eApp = keyof typeof E2E_SLOTS;
  *
  * Nothing else in the repo may allocate inside the e2e band. The answer is
  * memoised through `E2E_PORT`, so a suite calling this from both its config
- * and its setup gets the same port twice (`apps/e2e/cli/bay.e2e.spec.ts`
- * depends on exactly that), and `E2E_PORT` set by hand overrides the whole
+ * and its setup gets the same port twice, and `E2E_PORT` set by hand overrides the whole
  * thing.
  *
  * @param app the suite's key in {@link E2E_SLOTS}.

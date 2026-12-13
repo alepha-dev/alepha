@@ -13,7 +13,7 @@
   "scripts": {
     "v:framework": "yarn workspace alepha-monorepo v",
     "v:lore": "yarn workspace lore-monorepo v",
-    "v:bay": "cd bay && go vet ./... && go test ./... && yarn v"
+    "v:bay": "cd bay && yarn v"
   },
   "dependenciesMeta": {
     "esbuild": {
