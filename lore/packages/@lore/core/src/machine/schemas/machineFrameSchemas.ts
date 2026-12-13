@@ -230,10 +230,30 @@ export const machineJobWorkspaceRemovePayloadSchema = z.object({
  */
 const appName = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/);
 
+/** A compose service's name, as a stack file may spell it. */
+const serviceName = z
+  .string()
+  .regex(/^[a-z0-9](?:[a-z0-9_.-]{0,98}[a-z0-9])?$/);
+
+/**
+ * An app, or a stack's member `<stack>.<service>`: what the stack verbs
+ * (`logs`, `start`, `stop`, `restart`) name a service by.
+ */
+const appOrMember = z
+  .string()
+  .regex(
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9_.-]{0,98}[a-z0-9])?)?$/,
+  );
+
 export const machineAppPayloadSchema = z.object({
-  app: appName,
+  app: appOrMember,
   environment: appName,
   project: appName.optional(),
+  /** A deploy into a stack's app service: the member `<stack>.<service>`. */
+  stack: appName.optional(),
+  service: serviceName.optional(),
+  /** The Lore copy a member deploy is for. */
+  instanceId: z.uuid().optional(),
 });
 
 export type MachineAppPayload = Infer<typeof machineAppPayloadSchema>;
@@ -260,6 +280,8 @@ export type MachineAppDeployPayload = Infer<
 
 export const machineAppLogsPayloadSchema = machineAppPayloadSchema.extend({
   lines: z.integer().min(1).max(2000).optional(),
+  /** The host queue's spelling of `lines`, which the stack console sends. */
+  logs: z.object({ lines: z.integer().min(1).max(2000).optional() }).optional(),
 });
 
 /** `backup`: one backup now, optionally tagged. */
@@ -285,6 +307,52 @@ export const machineAppBackupPolicyPayloadSchema =
   machineAppPayloadSchema.extend({
     policy: z.record(z.string(), z.any()).nullable(),
   });
+
+/**
+ * `stack-deploy`: a stack environment's revision. The bundle is pulled
+ * through `machineArtifact` and checked against `sha256`, its variables
+ * through `machineSecrets`, its registry logins through
+ * `machineRegistries`; what the deploy did goes back through
+ * `machineOutcome`. A bundle Bay already holds as a revision is that
+ * revision again, with the image digests it recorded: a rollback.
+ */
+export const machineStackDeployPayloadSchema = z.object({
+  app: z.literal("").optional(),
+  environment: appName,
+  project: appName.optional(),
+  stack: appName,
+  artifact: z.object({
+    id: z.union([z.string().max(64), z.integer()]),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    size: z.integer().optional(),
+  }),
+  /** Full-domain routes. Present (even empty) replaces the environment's. */
+  routes: z
+    .array(
+      z.object({
+        service: serviceName,
+        domain: z.string().min(1).max(253),
+      }),
+    )
+    .max(200)
+    .optional(),
+  /** What route labels resolve against. */
+  baseDomain: z.string().max(253).optional(),
+});
+
+export type MachineStackDeployPayload = Infer<
+  typeof machineStackDeployPayloadSchema
+>;
+
+/**
+ * `stack-remove`: a stack environment taken down and forgotten. Its
+ * volumes and variables stay: there is no purge on the wire.
+ */
+export const machineStackRemovePayloadSchema = z.object({
+  app: z.literal("").optional(),
+  environment: appName,
+  stack: appName,
+});
 
 /**
  * What an app command did, uploaded as `outcome.json` through

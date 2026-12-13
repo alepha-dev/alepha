@@ -105,6 +105,7 @@ import { StackBundleReader } from "./services/StackBundleReader.ts";
 import { StackComposeParser } from "./services/StackComposeParser.ts";
 import { StackConsoleService } from "./services/StackConsoleService.ts";
 import { StackDeployService } from "./services/StackDeployService.ts";
+import { StackMachines } from "./services/StackMachines.ts";
 import { StackService } from "./services/StackService.ts";
 import { StackTargets } from "./services/StackTargets.ts";
 import { StackVariableService } from "./services/StackVariableService.ts";
@@ -222,6 +223,7 @@ export const LoreShipApi = $module({
     WorkflowService,
     StackComposeParser,
     StackTargets,
+    StackMachines,
     StackBundleReader,
     StackService,
     // A stack environment's variables (#Q2692), sealed like app variables.
@@ -353,6 +355,7 @@ export { StackDeployService } from "./services/StackDeployService.ts";
 export { StackService } from "./services/StackService.ts";
 export { RegistryCredentialService } from "./services/RegistryCredentialService.ts";
 export { WorkflowService } from "./services/WorkflowService.ts";
+export { StackMachines } from "./services/StackMachines.ts";
 export { StackTargets } from "./services/StackTargets.ts";
 export { StackVariableService } from "./services/StackVariableService.ts";
 export { AppPersonaModeService } from "./services/AppPersonaModeService.ts";

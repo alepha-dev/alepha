@@ -48,7 +48,27 @@ export interface AppRecord {
   storageBackend?: "s3";
   /** Its backups, as the backups module records them. */
   backup?: AppBackupState;
+  /** A stack member (`<stack>.<service>`): the stack it belongs to. */
+  stack?: string;
+  /** Its service in the stack's compose file. */
+  service?: string;
+  /** "service": Compose runs it, Bay only routes to it. "app": Bay runs it. */
+  serviceKind?: "app" | "service";
+  /** An app service's `x-lore.app`: kept across every deploy into it. */
+  stackApp?: string;
+  /** An app service's `x-lore.runtime`: the image it runs on. */
+  runtimeImage?: string;
+  /** A Compose service's `x-lore.backup`. */
+  stackBackup?: Record<string, unknown>;
 }
+
+/** A stack service Compose runs: Bay routes to it and never starts it. */
+export const isComposeMember = (app: AppRecord): boolean =>
+  app.serviceKind === "service";
+
+/** A stack environment's Compose project: `umami` in `staging` is `umami-staging`. */
+export const stackProject = (stack: string, env: string): string =>
+  `${stack}-${env}`;
 
 /** What Bay knows of an app's backups, under its record in state.json. */
 export interface AppBackupState {

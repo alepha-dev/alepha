@@ -26,6 +26,7 @@ import { type Stack, stacks } from "../entities/stacks.ts";
 import { ArtifactService } from "./ArtifactService.ts";
 import { StackBundleReader } from "./StackBundleReader.ts";
 import { StackComposeParser } from "./StackComposeParser.ts";
+import { StackMachines } from "./StackMachines.ts";
 import { StackTargets } from "./StackTargets.ts";
 
 /**
@@ -53,6 +54,7 @@ export interface StackRevisionInput {
  * belongs to at most one environment, which the column itself guarantees.
  */
 export class StackService {
+  protected readonly onMachines = $inject(StackMachines);
   protected readonly stacks = $repository(stacks);
   protected readonly environments = $repository(stackEnvironments);
   protected readonly routes = $repository(stackEnvironmentRoutes);
@@ -106,6 +108,7 @@ export class StackService {
     projectId: number;
     name?: string;
     hostId?: string;
+    machineId?: string;
     createdBy?: string;
   }): Promise<Stack> {
     let raw = input.name;
@@ -114,14 +117,20 @@ export class StackService {
       raw = project?.slug ?? String(input.projectId);
     }
     const name = this.normalize(raw, "stack");
+    this.oneTarget(input);
     if (input.hostId) {
       await this.assertLent(input.projectId, input.hostId);
+    }
+    if (input.machineId) {
+      await this.onMachines.assertLent(input.projectId, input.machineId);
+      await this.assertNameFree(input.projectId, name, input.machineId);
     }
     try {
       return await this.stacks.create({
         projectId: input.projectId,
         name,
         hostId: input.hostId,
+        machineId: input.machineId,
         createdBy: input.createdBy,
       });
     } catch (error) {
@@ -141,8 +150,81 @@ export class StackService {
     if (hostId !== null) {
       await this.assertLent(stack.projectId, hostId);
     }
-    await this.stacks.updateById(stack.id, { hostId });
-    return { ...stack, hostId: hostId ?? undefined };
+    // One target: a host replaces the machine.
+    await this.stacks.updateById(stack.id, {
+      hostId,
+      ...(hostId !== null ? { machineId: null } : {}),
+    });
+    return {
+      ...stack,
+      hostId: hostId ?? undefined,
+      ...(hostId !== null ? { machineId: undefined } : {}),
+    };
+  }
+
+  /**
+   * Sets or clears the stack's default machine (the TypeScript Bay). A
+   * machine replaces the host.
+   */
+  /**
+   * A machine keys a stack by its name alone, whichever project sent it: a
+   * second project's `db` on a machine already running another's `db` would
+   * take over its containers, volumes and variables. Refused here, where
+   * the stack is placed, since the machine cannot tell the two apart.
+   */
+  protected async assertNameFree(
+    projectId: number,
+    name: string,
+    machineId: string,
+  ): Promise<void> {
+    const namesakes = await this.stacks.findMany({
+      where: { name: { eq: name }, projectId: { ne: projectId } },
+    });
+    if (namesakes.length === 0) return;
+    const taken =
+      namesakes.some((it) => it.machineId === machineId) ||
+      (
+        await this.environments.findMany({
+          where: {
+            stackId: { inArray: namesakes.map((it) => it.id) },
+            machineId: { eq: machineId },
+          },
+          limit: 1,
+        })
+      ).length > 0;
+    if (taken) {
+      throw new BadRequestError(
+        `Another project already runs a stack named '${name}' on this machine. Rename this stack to place it there.`,
+      );
+    }
+  }
+
+  async setMachine(stack: Stack, machineId: string | null): Promise<Stack> {
+    if (machineId !== null) {
+      await this.onMachines.assertLent(stack.projectId, machineId);
+      await this.assertNameFree(stack.projectId, stack.name, machineId);
+    }
+    await this.stacks.updateById(stack.id, {
+      machineId,
+      ...(machineId !== null ? { hostId: null } : {}),
+    });
+    return {
+      ...stack,
+      machineId: machineId ?? undefined,
+      ...(machineId !== null ? { hostId: undefined } : {}),
+    };
+  }
+
+  /** A stack or an environment names a host or a machine, never both. */
+  protected oneTarget(input: {
+    hostId?: string | null;
+    machineId?: string | null;
+  }): void {
+    if (input.hostId && input.machineId) {
+      throw new BadRequestError(
+        "Give a host or a machine, not both: a stack environment runs on one",
+      );
+    }
   }
 
   /**
@@ -202,17 +284,28 @@ export class StackService {
 
   async createEnvironment(
     stack: Stack,
-    input: { env: string; hostId?: string; baseDomain?: string },
+    input: {
+      env: string;
+      hostId?: string;
+      machineId?: string;
+      baseDomain?: string;
+    },
   ): Promise<StackEnvironment> {
     const env = this.normalize(input.env, "environment");
+    this.oneTarget(input);
     if (input.hostId) {
       await this.assertLent(stack.projectId, input.hostId);
+    }
+    if (input.machineId) {
+      await this.onMachines.assertLent(stack.projectId, input.machineId);
+      await this.assertNameFree(stack.projectId, stack.name, input.machineId);
     }
     try {
       return await this.environments.create({
         stackId: stack.id,
         env,
         hostId: input.hostId,
+        machineId: input.machineId,
         baseDomain: this.domain(input.baseDomain),
       });
     } catch (error) {
@@ -232,14 +325,32 @@ export class StackService {
   async updateEnvironment(
     stack: Stack,
     environment: StackEnvironment,
-    input: { hostId?: string | null; baseDomain?: string | null },
+    input: {
+      hostId?: string | null;
+      machineId?: string | null;
+      baseDomain?: string | null;
+    },
   ): Promise<StackEnvironment> {
-    const patch: { hostId?: string | null; baseDomain?: string | null } = {};
+    this.oneTarget(input);
+    const patch: {
+      hostId?: string | null;
+      machineId?: string | null;
+      baseDomain?: string | null;
+    } = {};
     if (input.hostId !== undefined) {
       if (input.hostId !== null) {
         await this.assertLent(stack.projectId, input.hostId);
+        patch.machineId = null;
       }
       patch.hostId = input.hostId;
+    }
+    if (input.machineId !== undefined) {
+      if (input.machineId !== null) {
+        await this.onMachines.assertLent(stack.projectId, input.machineId);
+        await this.assertNameFree(stack.projectId, stack.name, input.machineId);
+        patch.hostId = null;
+      }
+      patch.machineId = input.machineId;
     }
     if (input.baseDomain !== undefined) {
       patch.baseDomain =
@@ -377,13 +488,21 @@ export class StackService {
     const ids = [stack.hostId, ...envs.map((e) => e.hostId)].filter(
       (id): id is string => !!id,
     );
+    // A machine is a TypeScript Bay: its target is Bay's.
+    const onMachine = [stack.machineId, ...envs.map((e) => e.machineId)].some(
+      Boolean,
+    );
     if (ids.length === 0) {
       return ["bay"];
     }
     const rows = await this.hosts.findMany({
       where: { id: { inArray: [...new Set(ids)] } },
     });
-    return rows.length === 0 ? ["bay"] : [...new Set(rows.map((r) => r.type))];
+    const types = new Set(rows.map((r) => r.type));
+    if (rows.length === 0 || onMachine) {
+      types.add("bay");
+    }
+    return [...types];
   }
 
   /**

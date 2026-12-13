@@ -15,6 +15,7 @@ import { DoctorCommand } from "./commands/DoctorCommand.ts";
 import { InstallCommand } from "./commands/InstallCommand.ts";
 import { LifecycleCommand } from "./commands/LifecycleCommand.ts";
 import { RunnersCommand } from "./commands/RunnersCommand.ts";
+import { StacksCommand } from "./commands/StacksCommand.ts";
 import { VersionCommand } from "./commands/VersionCommand.ts";
 import { ConfigStore } from "./config/ConfigStore.ts";
 import { StateStore } from "./config/StateStore.ts";
@@ -45,6 +46,9 @@ import { RunnersDoctorChecks } from "./runners/RunnersDoctorChecks.ts";
 import { ToolProbes } from "./runners/ToolProbes.ts";
 import { WorkspaceLocks } from "./runners/WorkspaceLocks.ts";
 import { Workspaces } from "./runners/Workspaces.ts";
+import { StackBackups } from "./stacks/StackBackups.ts";
+import { StackCommands } from "./stacks/StackCommands.ts";
+import { Stacks } from "./stacks/Stacks.ts";
 import { BunInstaller } from "./upgrade/BunInstaller.ts";
 import { Handoff } from "./upgrade/Handoff.ts";
 import { InstallLayout } from "./upgrade/InstallLayout.ts";
@@ -97,6 +101,9 @@ export const AlephaBay = $module({
     AppProxy,
     HostCommands,
     IngressSupervisor,
+    Stacks,
+    StackBackups,
+    StackCommands,
     InstallLayout,
     Provenance,
     BunInstaller,
@@ -118,5 +125,6 @@ export const AlephaBay = $module({
     InstallCommand,
     RunnersCommand,
     AppsCommand,
+    StacksCommand,
   ],
 });

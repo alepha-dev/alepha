@@ -13,6 +13,7 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 import type { AppInstance } from "../entities/appInstances.ts";
 import type { StackEnvironment } from "../entities/stackEnvironments.ts";
 import type { Stack } from "../entities/stacks.ts";
+import { StackMachines } from "./StackMachines.ts";
 
 /**
  * Where a copy lives on a Bay, when it does: the host, and the name the
@@ -47,6 +48,7 @@ export type BayCopyTarget =
  * it deployed.
  */
 export class BayRemovalService {
+  protected readonly onMachines = $inject(StackMachines);
   protected readonly hosts = $repository(hosts);
   protected readonly grants = $repository(hostProjects);
   protected readonly rows = $repository(hostCommands);
@@ -194,9 +196,26 @@ export class BayRemovalService {
     stack: Stack,
     environment: StackEnvironment,
     requestedBy?: string,
-  ): Promise<{ command: HostCommand; host: Host } | undefined> {
+  ): Promise<{ command: HostCommand; host: { slug: string } } | undefined> {
     if (!environment.revision) {
       return undefined;
+    }
+    const machineId = this.onMachines.machineIdOf(stack, environment);
+    if (machineId) {
+      const machine = await this.onMachines.machineFor(
+        stack.projectId,
+        machineId,
+        `${stack.name}/${environment.env}`,
+      );
+      const command = await this.onMachines.enqueue(
+        machine,
+        {
+          kind: "stack-remove",
+          payload: { app: "", environment: environment.env, stack: stack.name },
+        },
+        requestedBy,
+      );
+      return { command: this.onMachines.asHostCommand(command), host: machine };
     }
     const host = await this.stackHost(stack, environment);
     const command = await this.commands.enqueue(
@@ -222,12 +241,20 @@ export class BayRemovalService {
     environment: StackEnvironment,
     commandId: string,
   ): Promise<HostCommand> {
-    const hostId = environment.hostId ?? stack.hostId;
-    const command = hostId
-      ? await this.rows.findOne({
-          where: { id: { eq: commandId }, hostId: { eq: hostId } },
-        })
+    const machineId = this.onMachines.machineIdOf(stack, environment);
+    const onMachine = machineId
+      ? await this.onMachines.command(commandId)
       : undefined;
+    const hostId = environment.hostId ?? stack.hostId;
+    const command = machineId
+      ? onMachine && onMachine.machineId === machineId
+        ? this.onMachines.asHostCommand(onMachine)
+        : undefined
+      : hostId
+        ? await this.rows.findOne({
+            where: { id: { eq: commandId }, hostId: { eq: hostId } },
+          })
+        : undefined;
     if (
       !command ||
       command.kind !== "stack-remove" ||

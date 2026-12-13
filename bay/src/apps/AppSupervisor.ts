@@ -16,7 +16,13 @@ import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
 import { allocatePort, instanceDir, swapRelease } from "./AppDeployer.ts";
 import { loadEnvFile } from "./appEnv.ts";
-import { type AppRecord, AppStore, appKey, upstreamPort } from "./AppStore.ts";
+import {
+  type AppRecord,
+  AppStore,
+  appKey,
+  stackProject,
+  upstreamPort,
+} from "./AppStore.ts";
 import {
   candidateName,
   type ContainerSpec,
@@ -73,6 +79,30 @@ export const parsePids = (raw: string): number | undefined => {
  * proves nothing. Ready is an HTTP answer that is not a 5xx and does not
  * say `ready: false`; a 404 is an app without the route, serving.
  */
+/**
+ * What a stack's app service runs with: the stack's variables, overlaid by
+ * the app's own, which carry Bay's keys. One exception: a stack DATABASE_URL
+ * that is not SQLite replaces the SQLite one Bay provisioned: the stack
+ * brings its own database.
+ */
+export const stackAppEnv = (
+  stackVars: Record<string, string>,
+  appEnv: Record<string, string>,
+): Record<string, string> => {
+  const out = { ...stackVars };
+  for (const [k, v] of Object.entries(appEnv)) {
+    if (
+      k === "DATABASE_URL" &&
+      v.startsWith("sqlite://") &&
+      stackVars[k] &&
+      !stackVars[k]!.startsWith("sqlite://")
+    )
+      continue;
+    out[k] = v;
+  }
+  return out;
+};
+
 export const checkHealth = async (
   port: number,
   path = "/health",
@@ -209,6 +239,7 @@ export class AppSupervisor {
 
   public runtimeRef(app: AppRecord): { ref: string; warning?: string } {
     if (app.runtime === "image") return { ref: app.image! };
+    if (app.runtimeImage) return { ref: app.runtimeImage };
     const locks = (this.state.current.runtimes?.locks ?? {}) as Record<
       string,
       string
@@ -235,6 +266,26 @@ export class AppSupervisor {
   }
 
   public async containerSpec(
+    app: AppRecord,
+    hostPort?: number,
+  ): Promise<ContainerSpec> {
+    const spec = await this.ownSpec(app, hostPort);
+    if (!app.stack || !app.service) return spec;
+    // A stack's app service: on the stack's network under its service name,
+    // with the stack's variables beneath its own (Bay's keys win, then the
+    // app's, then the stack's), so its compose neighbours reach it and it
+    // reaches them.
+    const project = stackProject(app.stack, app.env);
+    const vars = loadEnvFile(join(this.root, "stacks", project, ".env"));
+    return {
+      ...spec,
+      env: stackAppEnv(vars, spec.env),
+      network: `${project}_default`,
+      networkAliases: [app.service],
+    };
+  }
+
+  protected async ownSpec(
     app: AppRecord,
     hostPort?: number,
   ): Promise<ContainerSpec> {

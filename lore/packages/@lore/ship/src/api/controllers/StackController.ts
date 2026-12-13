@@ -84,6 +84,10 @@ export class StackController {
          * The default host, which must be lent to this project.
          */
         hostId: z.uuid().optional(),
+        /**
+         * Or the default machine (a TypeScript Bay), lent to this project.
+         */
+        machineId: z.uuid().optional(),
       }),
       response: stackResourceSchema,
     },
@@ -92,6 +96,7 @@ export class StackController {
         projectId: params.projectId,
         name: body.name,
         hostId: body.hostId,
+        machineId: body.machineId,
         createdBy: user?.id,
       });
       return (await this.resources([stack]))[0];
@@ -102,15 +107,27 @@ export class StackController {
     use: [this.writeGate()],
     method: "PATCH",
     path: "/projects/:projectId/stacks/:stackId",
-    description: "Set or clear the stack's default host.",
+    description:
+      "Set or clear the stack's default host, or its default machine: one replaces the other.",
     schema: {
       params: z.object({ projectId: z.integer(), stackId: z.uuid() }),
-      body: z.object({ hostId: z.uuid().nullable() }),
+      body: z.object({
+        hostId: z.uuid().nullable().optional(),
+        machineId: z.uuid().nullable().optional(),
+      }),
       response: stackResourceSchema,
     },
     handler: async ({ params, body }) => {
-      const stack = await this.stacks.get(params.projectId, params.stackId);
-      const updated = await this.stacks.setHost(stack, body.hostId);
+      if (body.hostId && body.machineId) {
+        throw new BadRequestError("Give a host or a machine, not both");
+      }
+      let updated = await this.stacks.get(params.projectId, params.stackId);
+      if (body.hostId !== undefined) {
+        updated = await this.stacks.setHost(updated, body.hostId);
+      }
+      if (body.machineId !== undefined) {
+        updated = await this.stacks.setMachine(updated, body.machineId);
+      }
       return (await this.resources([updated]))[0];
     },
   });
@@ -142,6 +159,7 @@ export class StackController {
       body: z.object({
         env: z.string().min(1).max(64),
         hostId: z.uuid().optional(),
+        machineId: z.uuid().optional(),
         baseDomain: z.string().max(253).optional(),
       }),
       response: stackEnvironmentResourceSchema,
@@ -167,6 +185,7 @@ export class StackController {
       }),
       body: z.object({
         hostId: z.uuid().nullable().optional(),
+        machineId: z.uuid().nullable().optional(),
         baseDomain: z.string().max(253).nullable().optional(),
       }),
       response: stackEnvironmentResourceSchema,

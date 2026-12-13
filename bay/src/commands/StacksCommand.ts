@@ -1,0 +1,397 @@
+import { chmodSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { $inject, z } from "alepha";
+import { $command } from "alepha/command";
+
+import { ControlClient } from "../control/ControlClient.ts";
+import { BayOutput } from "../core/BayOutput.ts";
+import { BayPaths } from "../core/BayPaths.ts";
+
+const userFlag = z
+  .boolean()
+  .describe("The user-mode Bay, even as root")
+  .optional();
+const keyArg = z.text({ title: "stack", description: "<stack>/<env>" });
+
+interface StackStatus {
+  key: string;
+  revision: number;
+  stopped: boolean;
+  tcp: number[];
+  services: Array<{
+    service: string;
+    kind: string;
+    state: string;
+    domains: string[];
+  }>;
+}
+
+interface Outcome {
+  stack: string;
+  env: string;
+  revision: number;
+  dryRun?: boolean;
+  plan: { created: string[]; changed: string[]; removed: string[] };
+  members: Array<{
+    service: string;
+    kind: string;
+    domains?: string[];
+    port?: number;
+  }>;
+  pending: string[];
+  warnings: string[];
+}
+
+/** `bay stacks ...`: the Compose stacks this machine runs, through the control socket. */
+export class StacksCommand {
+  protected readonly paths = $inject(BayPaths);
+  protected readonly control = $inject(ControlClient);
+  protected readonly out = $inject(BayOutput);
+
+  protected call<T>(
+    user: boolean | undefined,
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.control.request<T>(
+      this.paths.resolve(user).socket,
+      body === undefined ? "GET" : "POST",
+      path,
+      body,
+      30 * 60_000,
+    );
+  }
+
+  protected printOutcome(o: Outcome): void {
+    this.out.line(
+      `${o.dryRun ? "would deploy" : "deployed"} ${o.stack}/${o.env}: revision ${o.revision}`,
+    );
+    for (const [what, list] of [
+      ["created", o.plan.created],
+      ["changed", o.plan.changed],
+      ["removed", o.plan.removed],
+    ] as const)
+      if (list.length) this.out.line(`  ${what}: ${list.join(", ")}`);
+    for (const m of o.members)
+      this.out.line(
+        `  ${m.service.padEnd(20)} ${m.kind.padEnd(8)} ${(m.domains ?? []).join(" ")}`,
+      );
+    for (const p of o.pending) this.out.line(`  pending ${p}`);
+    for (const w of o.warnings) this.out.line(`  warning: ${w}`);
+  }
+
+  public readonly list = $command({
+    name: "list",
+    description: "The stack environments this machine runs",
+    flags: z.object({ user: userFlag, json: z.boolean().optional() }),
+    handler: async ({ flags }) => {
+      const { stacks } = await this.call<{ stacks: StackStatus[] }>(
+        flags.user,
+        "/v1/stacks",
+      );
+      if (flags.json) return this.out.json(stacks);
+      if (!stacks.length) return this.out.line("no stacks");
+      for (const s of stacks) {
+        this.out.line(
+          `${s.key.padEnd(32)} r${s.revision}${s.stopped ? " stopped" : ""}${s.tcp.length ? ` tcp ${s.tcp.join(",")}` : ""}`,
+        );
+        for (const svc of s.services)
+          this.out.line(
+            `  ${svc.service.padEnd(20)} ${svc.kind.padEnd(8)} ${svc.state.padEnd(10)} ${svc.domains.join(" ")}`,
+          );
+      }
+    },
+  });
+
+  public readonly deploy = $command({
+    name: "deploy",
+    description:
+      "Deploy a stack revision: a folder holding a compose file, or its .tar.gz/.tar.zst",
+    args: z.tuple([
+      keyArg,
+      z
+        .text({ title: "bundle", description: "the folder or archive" })
+        .optional(),
+    ]),
+    flags: z.object({
+      user: userFlag,
+      dryRun: z
+        .boolean()
+        .describe("Validate and show the plan; change nothing")
+        .optional(),
+      json: z.boolean().optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      const [key, source] = args;
+      let bundle: string | undefined;
+      let spool: string | undefined;
+      if (source) {
+        bundle = resolve(source);
+        if (statSync(bundle).isDirectory()) {
+          // Packed where Bay can read it, then removed whatever happens.
+          spool = mkdtempSync(join(tmpdir(), "bay-stack-"));
+          const archive = join(spool, "bundle.tar.gz");
+          const tar = Bun.spawn(["tar", "-czf", archive, "-C", bundle, "."], {
+            stderr: "pipe",
+          });
+          if ((await tar.exited) !== 0)
+            throw new Error(
+              `tar failed: ${await new Response(tar.stderr).text()}`,
+            );
+          chmodSync(spool, 0o755);
+          chmodSync(archive, 0o644);
+          bundle = archive;
+        }
+      }
+      try {
+        const { outcome } = await this.call<{ outcome: Outcome }>(
+          flags.user,
+          "/v1/stacks/deploy",
+          {
+            key,
+            bundle,
+            dryRun: flags.dryRun,
+          },
+        );
+        if (flags.json) this.out.json(outcome);
+        else this.printOutcome(outcome);
+      } finally {
+        if (spool) rmSync(spool, { recursive: true, force: true });
+      }
+    },
+  });
+
+  public readonly rollback = $command({
+    name: "rollback",
+    description:
+      "Run an earlier revision again, on the image digests it recorded",
+    args: keyArg,
+    flags: z.object({
+      user: userFlag,
+      revision: z
+        .number()
+        .int()
+        .describe("The revision (default: the one before)")
+        .optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      const { outcome } = await this.call<{ outcome: Outcome }>(
+        flags.user,
+        "/v1/stacks/rollback",
+        {
+          key: args,
+          revision: flags.revision,
+        },
+      );
+      this.printOutcome(outcome);
+    },
+  });
+
+  protected lifecycle(name: "start" | "stop") {
+    return $command({
+      name,
+      description:
+        name === "stop"
+          ? "Stop every service, durably"
+          : "Start a stopped stack",
+      args: keyArg,
+      flags: z.object({ user: userFlag }),
+      handler: async ({ args, flags }) => {
+        await this.call(flags.user, `/v1/stacks/${name}`, { key: args });
+        this.out.line(`${args}: ${name === "stop" ? "stopped" : "started"}`);
+      },
+    });
+  }
+
+  public readonly start = this.lifecycle("start");
+  public readonly stop = this.lifecycle("stop");
+
+  public readonly destroy = $command({
+    name: "destroy",
+    description:
+      "Take a stack environment down and forget it; its volumes and variables stay unless --purge",
+    args: keyArg,
+    flags: z.object({
+      user: userFlag,
+      purge: z
+        .boolean()
+        .describe("Delete its volumes and variables too: no backup undoes it")
+        .optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      const { removed } = await this.call<{ removed: string[] }>(
+        flags.user,
+        "/v1/stacks/destroy",
+        {
+          key: args,
+          purge: flags.purge,
+        },
+      );
+      this.out.line(
+        `${args}: destroyed (${removed.join(", ") || "no service"})${flags.purge ? ", data purged" : ""}`,
+      );
+    },
+  });
+
+  public readonly logs = $command({
+    name: "logs",
+    description: "The last lines of a stack's services, or of one",
+    args: z.tuple([keyArg, z.text({ title: "service" }).optional()]),
+    flags: z.object({ user: userFlag, lines: z.number().int().optional() }),
+    handler: async ({ args, flags }) => {
+      const { text } = await this.call<{ text: string }>(
+        flags.user,
+        "/v1/stacks/logs",
+        {
+          key: args[0],
+          service: args[1],
+          lines: flags.lines,
+        },
+      );
+      this.out.line(text.trimEnd());
+    },
+  });
+
+  public readonly env = $command({
+    name: "env",
+    description:
+      "A stack environment's variables: set KEY=VALUE, unset KEY, or list their names",
+    args: z.tuple([keyArg, z.array(z.text()).optional()]),
+    flags: z.object({
+      user: userFlag,
+      unset: z
+        .array(z.text())
+        .describe("A variable to remove (repeatable)")
+        .optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      const set: Record<string, string> = {};
+      for (const pair of args[1] ?? []) {
+        const i = pair.indexOf("=");
+        if (i < 1) throw new Error(`${pair} is not KEY=VALUE`);
+        set[pair.slice(0, i)] = pair.slice(i + 1);
+      }
+      const r = await this.call<{
+        changed: string[];
+        removed: string[];
+        keys: string[];
+      }>(flags.user, "/v1/stacks/env", {
+        key: args[0],
+        set,
+        unset: flags.unset,
+      });
+      if (r.changed.length) this.out.line(`set ${r.changed.join(", ")}`);
+      if (r.removed.length) this.out.line(`unset ${r.removed.join(", ")}`);
+      this.out.line(r.keys.join("\n") || "no variable");
+    },
+  });
+
+  public readonly route = $command({
+    name: "route",
+    description:
+      "A stack environment's full-domain routes (service=domain, replacing them all) and base domain",
+    args: z.tuple([keyArg, z.array(z.text()).optional()]),
+    flags: z.object({
+      user: userFlag,
+      baseDomain: z
+        .text({ description: "What route labels resolve against" })
+        .optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      const pairs = args[1];
+      const routes = pairs?.length
+        ? pairs.map((pair) => {
+            const [service, domain] = pair.split("=");
+            if (!service || !domain)
+              throw new Error(`${pair} is not service=domain`);
+            return { service, domain };
+          })
+        : undefined;
+      const r = await this.call<{
+        routes: Array<{ service: string; domain: string }>;
+        baseDomain?: string;
+      }>(flags.user, "/v1/stacks/routes", {
+        key: args[0],
+        routes,
+        baseDomain: flags.baseDomain,
+      });
+      if (r.baseDomain) this.out.line(`base ${r.baseDomain}`);
+      for (const route of r.routes)
+        this.out.line(`${route.domain} -> ${route.service}`);
+      this.out.line("deploy the stack again to apply them");
+    },
+  });
+
+  public readonly backup = $command({
+    name: "backup",
+    description: "Back up one service now, by its x-lore.backup",
+    args: z.tuple([keyArg, z.text({ title: "service" })]),
+    flags: z.object({ user: userFlag }),
+    handler: async ({ args, flags }) => {
+      const { backup } = await this.call<{
+        backup: { key: string; bytes: number };
+      }>(flags.user, "/v1/stacks/backup", { key: args[0], service: args[1] });
+      this.out.line(
+        `backed up ${args[1]}: ${backup.key} (${backup.bytes} bytes)`,
+      );
+    },
+  });
+
+  public readonly backups = $command({
+    name: "backups",
+    description: "One service's backups, newest first",
+    args: z.tuple([keyArg, z.text({ title: "service" })]),
+    flags: z.object({ user: userFlag }),
+    handler: async ({ args, flags }) => {
+      const { backups } = await this.call<{
+        backups: Array<{ key: string; at: string }>;
+      }>(flags.user, "/v1/stacks/backups", { key: args[0], service: args[1] });
+      this.out.line(
+        backups.map((b) => `${b.at}  ${b.key}`).join("\n") || "no backup",
+      );
+    },
+  });
+
+  public readonly restore = $command({
+    name: "restore",
+    description:
+      "Put one service's backup back in place of its live data (default: the newest)",
+    args: z.tuple([keyArg, z.text({ title: "service" })]),
+    flags: z.object({
+      user: userFlag,
+      backup: z
+        .text({ description: "The backup key (bay stacks backups)" })
+        .optional(),
+    }),
+    handler: async ({ args, flags }) => {
+      const { restored } = await this.call<{ restored: { key: string } }>(
+        flags.user,
+        "/v1/stacks/restore",
+        { key: args[0], service: args[1], backup: flags.backup },
+      );
+      this.out.line(`restored ${args[1]} from ${restored.key}`);
+    },
+  });
+
+  public readonly stacks = $command({
+    name: "stacks",
+    description: "The Compose stacks this machine runs (Linux)",
+    children: [
+      this.list,
+      this.deploy,
+      this.rollback,
+      this.start,
+      this.stop,
+      this.destroy,
+      this.logs,
+      this.env,
+      this.route,
+      this.backup,
+      this.backups,
+      this.restore,
+    ],
+    handler: () => {},
+  });
+}
