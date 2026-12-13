@@ -314,6 +314,39 @@ export class HostJobController {
   });
 
   /**
+   * Land the PR by its number (#Q5087): the job is the newest of its
+   * branch, then the same follow-up as {@link landJobPullRequest}, under
+   * the same rank. The twin of `job_pull_request_land` and `lore job land`.
+   */
+  landProjectPullRequest = $action({
+    use: [$ownsProject({ param: "projectId", requires: "host:read" })],
+    method: "POST",
+    path: "/projects/:projectId/pull-requests/:number/land",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        number: z.integer().min(1),
+      }),
+      body: z.object({
+        /**
+         * What the member asks of the follow-up, read before its steps.
+         */
+        note: z.string().max(2000).optional(),
+      }),
+      response: z.object({ jobId: z.uuid() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const started = await this.lander.landPullRequestByHand({
+        projectId: params.projectId,
+        number: params.number,
+        ...(body.note ? { note: body.note } : {}),
+        ...(user?.id ? { startedBy: user.id } : {}),
+      });
+      return { jobId: started.id };
+    },
+  });
+
+  /**
    * Every job of a machine, newest first, whatever its project (#Q4524):
    * the Jobs tab of the host's console.
    *

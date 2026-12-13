@@ -109,8 +109,8 @@ export class ChatToolPolicy {
   /**
    * Non-destructive MCP tools that still require a member's explicit approval
    * on a confirmation card before a chat session may run them (#Q4631, #Q4896):
-   * release publishes, cross-project feedback, prompt runs, deploys, rollbacks
-   * and workflow runs.
+   * release publishes, cross-project feedback, prompt runs, deploys, rollbacks,
+   * workflow runs, and Land the PR's follow-up job (#Q5087).
    */
   public static readonly CARDED: ReadonlySet<string> = new Set([
     "release_publish",
@@ -124,6 +124,7 @@ export class ChatToolPolicy {
     "workflow_run",
     "workflow_rerun",
     "workflow_cancel",
+    "job_pull_request_land",
   ]);
 
   /**

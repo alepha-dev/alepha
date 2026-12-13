@@ -517,4 +517,64 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       "not connected to GitHub",
     );
   });
+  it("holds job_pull_request_land on a card, refuses it to a job that is not a chat, and runs it once a member approved (#Q5087)", async ({
+    expect,
+  }) => {
+    const nonChatJob = await w.alepha.inject(AgentJobs).start({
+      projectId: w.projectId,
+      prompt: "Non-chat job",
+      source: { mode: "none" },
+      startedBy: w.owner.id,
+      subjectType: "manual",
+      subjectId: "test-land",
+    });
+    const nonChatToken = await w.keyOf(nonChatJob.id);
+    const refused = await w.mcp(nonChatToken, "job_pull_request_land", {
+      project: w.projectId,
+      number: 118,
+    });
+    expect(refused.result?.isError).toBe(true);
+    expect(refused.result?.content?.[0]?.text).toContain(
+      "cannot land a pull request",
+    );
+
+    const { session, token } = await startLiveChatJob("@lore land 118");
+    const held = await w.mcp(token, "job_pull_request_land", {
+      project: w.projectId,
+      number: 118,
+    });
+    expect(held.result?.isError).not.toBe(true);
+    expect(held.result?.content?.[0]?.text).toContain(
+      "approval on the confirmation card in Lore",
+    );
+    const [pending] = await w.repos.chatPendingCalls.findMany({
+      where: {
+        sessionId: { eq: session.sessionId },
+        tool: { eq: "job_pull_request_land" },
+      },
+    });
+    await w.alepha.inject(ChatMessageController).decideChatAgentCall.run(
+      {
+        params: {
+          projectId: w.projectId,
+          roomId: generalRoomId,
+          messageId: pending!.messageId,
+        },
+        body: { decision: "approve" },
+      },
+      { user: w.owner },
+    );
+    const approved = await w.mcp(token, "job_pull_request_land", {
+      project: w.projectId,
+      number: 118,
+    });
+    // Past the job key's gate, to the lander: this project opened no pull
+    // request through a job.
+    expect(approved.result?.content?.[0]?.text).not.toContain(
+      "cannot land a pull request",
+    );
+    expect(approved.result?.content?.[0]?.text).toContain(
+      "Pull request #118 is not a job's pull request left open",
+    );
+  });
 });

@@ -66,6 +66,34 @@ export const jobPokeParamsSchema = jobIdParamsSchema.extend({
 });
 
 // -----------------------------------------------------------------------------
+// job_pull_request_land
+// -----------------------------------------------------------------------------
+
+export const jobPullRequestLandParamsSchema = projectParamsSchema.extend({
+  number: z
+    .integer()
+    .min(1)
+    .describe(
+      "The pull request's number on GitHub: one an agent job opened and left open.",
+    ),
+  note: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe(
+      "What to ask of the follow-up job, read before its steps: a check to look at, a hint on the conflict.",
+    ),
+});
+
+export const jobPullRequestLandResultSchema = z.object({
+  jobId: z
+    .string()
+    .describe(
+      "The follow-up job landing the pull request: job_get follows it.",
+    ),
+});
+
+// -----------------------------------------------------------------------------
 // job_freeze, job_unfreeze
 // -----------------------------------------------------------------------------
 
