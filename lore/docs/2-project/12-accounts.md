@@ -52,8 +52,11 @@ personal Google subscription, and appears beside the accounts as
      classic `ghp_` token does not sign Copilot in.
 4. Paste the secret and click **Add**.
 
-Lore checks a Cloudflare token with Cloudflare before it saves anything,
-and saves nothing when a check fails. A Claude or Copilot secret is not
+Lore checks a Cloudflare token with Cloudflare as it saves it. A token that
+fails a check is still saved, as **Invalid** with the reason, and serves
+nothing until it passes: fix the token at Cloudflare and use **Verify again**,
+or paste a new one with **Rotate the secret**. Adding it again under the same
+name is refused, since the name is taken. A Claude or Copilot secret is not
 checked when you save it: a wrong one fails the first job that signs in with
 it. The dialog also shows the `lore account create` command that does the same from a
 terminal, without pasting the secret into a browser.
@@ -135,7 +138,7 @@ copies point elsewhere.
 
 ## Rotating, moving, revoking, deleting
 
-- **Rotate the secret** replaces it with a new one, checked first. The old
+- **Rotate the secret** replaces it with a new one, and checks it. The old
   one stops working in Lore at once.
 - **Rename** changes the name.
 - **Move to a project** changes its home. Its secret, id and loans stay; the
@@ -175,7 +178,7 @@ lore account default team-max --capability agent
 lore account lend cf-production --to docs --capabilities ingress
 ```
 
-The other verbs are `get`, `update` (rename, narrow the capabilities),
+The other verbs are `get`, `update` (rename, change the capabilities),
 `rotate`, `verify`, `unlend`, `move`, `revoke` and `delete`.
 
 Agents reach the same through the `account_*` MCP tools, which never carry a

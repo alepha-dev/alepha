@@ -134,17 +134,18 @@ the account.
 
 ## When you save
 
-Lore checks the token with Cloudflare before it saves anything, and the dialog
-says **Checking with Cloudflare…** meanwhile.
+Lore checks the token with Cloudflare as it saves the account.
 
 - **Every check passes.** The account is created in the project, ready for
   the capabilities it serves.
-- **One fails.** The message names the missing permission, in Cloudflare's own
-  words, beside the field it concerns. Nothing is saved, so there is no
-  half-made account to repair: fix the token, or create a better one, and try
-  again.
-- **Cloudflare cannot be reached.** Lore says so and saves nothing. It does
-  not mark the token as invalid: an outage says nothing about your token.
+- **One fails.** The account is saved as **Invalid**, with the message
+  naming the missing permission, and serves nothing. Widen the token at
+  Cloudflare and use **Verify again**, or create a better one and use
+  **Rotate the secret**. Adding it again under the same name is refused,
+  since the name is taken.
+- **Cloudflare cannot be reached.** The account is saved as
+  **Inconclusive**, and the next check tries again. It is not marked
+  invalid: an outage says nothing about your token.
 
 | What Lore says                                                                                                                                 | What to do                                                                   |
 | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |

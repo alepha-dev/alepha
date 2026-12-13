@@ -317,7 +317,7 @@ reading needs `account:read`, changing `account:manage`, lending
 | Tool                               | What it does                                                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `account_list`, `account_get`      | The project's accounts, own and lent: provider, kind, capabilities, status, defaults, loans and quota. |
-| `account_update`                   | Rename an account, or narrow the capabilities it serves.                                               |
+| `account_update`                   | Rename an account, or change the capabilities it serves.                                               |
 | `account_verify`                   | Check an account with its provider again.                                                              |
 | `account_default`                  | Make an account the project's default for one capability.                                              |
 | `account_lend`, `account_unlend`   | Lend an account to another project, for all its capabilities or only some; end a loan.                 |
