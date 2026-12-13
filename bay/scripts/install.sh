@@ -28,6 +28,9 @@
 # Environment:
 #   BAY_VERSION       the exact version to install, x.y.z (default: latest)
 #   BAY_USER=1        install the user-mode Bay (default as a non-root user)
+#   BAY_SKIP_SERVICE=1
+#                     write no service and start nothing: a container, or a
+#                     test that runs Bay itself
 #   BAY_PREFIX        install root (default /opt/bay, or ~/.local/share/bay)
 #   BAY_SHIM          the launcher on PATH (default /usr/local/bin/bay, or
 #                     ~/.local/bin/bay)
@@ -148,4 +151,4 @@ PACKAGE="@alepha/bay@${BAY_VERSION:-latest}"
 echo "==> Installing Bay ($PACKAGE)"
 # shellcheck disable=SC2086
 # --bun: run it with this Bun, whatever its shebang finds on PATH.
-"$BUN" x --bun "$PACKAGE" install $USER_FLAG ${BAY_VERSION:+--version "$BAY_VERSION"}
+"$BUN" x --bun "$PACKAGE" install $USER_FLAG ${BAY_VERSION:+--version "$BAY_VERSION"} ${BAY_SKIP_SERVICE:+--skip-service}

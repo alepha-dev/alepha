@@ -24,6 +24,7 @@ import { Upgrader } from "../src/upgrade/Upgrader.ts";
 import {
   lockedIntegrity,
   VersionInstaller,
+  insecureRegistry,
 } from "../src/upgrade/VersionInstaller.ts";
 import attested from "./fixtures/provenance/alepha-1.1.0.json" with { type: "json" };
 import {
@@ -98,6 +99,25 @@ describe("Provenance", () => {
         { attestations: [] },
       ),
     ).toThrow("has no SLSA provenance");
+  });
+});
+
+describe("insecureRegistry", () => {
+  it("skips the check only for a loopback registry, and refuses any other", () => {
+    const on = { BAY_INSECURE_REGISTRY: "1" };
+    expect(insecureRegistry("http://127.0.0.1:4873", on)).toBe(true);
+    expect(insecureRegistry("http://localhost:4873", on)).toBe(true);
+    expect(insecureRegistry("http://[::1]:4873", on)).toBe(true);
+    expect(insecureRegistry("https://registry.npmjs.org", {})).toBe(false);
+    expect(
+      insecureRegistry("http://127.0.0.1:4873", { BAY_INSECURE_REGISTRY: "0" }),
+    ).toBe(false);
+    for (const registry of [
+      "https://registry.npmjs.org",
+      "http://127.0.0.1.example.com",
+      "http://10.0.0.2:4873",
+    ])
+      expect(() => insecureRegistry(registry, on)).toThrow("loopback only");
   });
 });
 
@@ -204,6 +224,15 @@ describe("installing and upgrading from a registry", () => {
       await failure(ctx.installer.install(ctx.install, "1.0.0")),
     ).toContain("has no SLSA provenance");
     expect(existsSync(ctx.layout.versionDir(ctx.install, "1.0.0"))).toBe(false);
+  });
+
+  it("installs an unsigned version from a loopback registry with BAY_INSECURE_REGISTRY", async () => {
+    const ctx = await serve([
+      { version: "1.0.0", bun: "9.9.1", unattested: true },
+    ]);
+    process.env.BAY_INSECURE_REGISTRY = "1";
+    await ctx.installer.install(ctx.install, "1.0.0");
+    expect(existsSync(ctx.layout.versionDir(ctx.install, "1.0.0"))).toBe(true);
   });
 
   it("refuses a version built by another workflow", async () => {

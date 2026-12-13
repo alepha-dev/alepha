@@ -15,6 +15,30 @@ import { type AttestationList, Provenance } from "./Provenance.ts";
 
 export const DEFAULT_REGISTRY = "https://registry.npmjs.org";
 
+/**
+ * Whether `BAY_INSECURE_REGISTRY=1` may skip the provenance check: only for a
+ * registry on this machine's loopback, the local verdaccio an end-to-end
+ * test publishes an unsigned build to. Set beside any other registry, it is
+ * refused rather than ignored, so a typo never installs an unsigned Bay.
+ */
+export const insecureRegistry = (
+  registry: string,
+  env: Record<string, string | undefined> = process.env,
+): boolean => {
+  if (!env.BAY_INSECURE_REGISTRY || env.BAY_INSECURE_REGISTRY === "0")
+    return false;
+  let host = "";
+  try {
+    host = new URL(registry).hostname;
+  } catch {
+    // Not a URL: not loopback.
+  }
+  if (["127.0.0.1", "localhost", "[::1]", "::1"].includes(host)) return true;
+  throw new Error(
+    `BAY_INSECURE_REGISTRY skips the provenance check for a registry on this machine's loopback only, and ${registry} is not one: unset it`,
+  );
+};
+
 /** A strict `x.y.z`: no range, no tag, no prerelease. */
 export const EXACT_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
@@ -73,10 +97,16 @@ export class VersionInstaller {
 
     const registry = this.registry();
     const meta = await this.metadata(registry, version);
-    this.provenance.verify(
-      { name: BAY_PACKAGE, version, integrity: meta.integrity },
-      await this.attestations(registry, version, meta.attestationsUrl),
-    );
+    if (insecureRegistry(registry)) {
+      this.log.warn(
+        `BAY_INSECURE_REGISTRY: installing ${BAY_PACKAGE}@${version} from ${registry} WITHOUT checking its provenance`,
+      );
+    } else {
+      this.provenance.verify(
+        { name: BAY_PACKAGE, version, integrity: meta.integrity },
+        await this.attestations(registry, version, meta.attestationsUrl),
+      );
+    }
 
     await mkdir(paths.versions, { recursive: true });
     const work = join(paths.versions, `.${version}-${process.pid}`);

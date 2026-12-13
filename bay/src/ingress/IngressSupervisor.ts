@@ -15,6 +15,7 @@ import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
 import { AppProxy } from "../apps/AppProxy.ts";
+import { appsRestartOn } from "../apps/appsRestartOn.ts";
 import { AppStore } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { containerName, type DockerClient } from "../apps/DockerClient.ts";
@@ -110,17 +111,26 @@ export class IngressSupervisor {
 
   /** How long the replica check and the restart of a stopped one wait. */
   public checkEveryMs = 30_000;
+  protected subscribed = false;
 
   constructor() {
     this.daemon.register({
       name: "ingress",
+      // Running, it follows the config itself (and tears down when apps goes
+      // off); stopped because apps was off, it starts when apps comes on.
+      restartOn: (next, previous) =>
+        !this.running && appsRestartOn(next, previous) && next.apps.enabled,
       start: async ({ paths }) => {
         const apps = this.config.current.apps;
         if (!apps.enabled || this.config.platform !== "linux") return;
         this.root = apps.dataDir ?? paths.dataDir;
         this.running = true;
-        this.config.onChange(() => this.schedule(0));
-        this.store.onChange(() => this.schedule(500));
+        if (!this.subscribed) {
+          // Once: a restart (`restartOn`) starts this part again.
+          this.subscribed = true;
+          this.config.onChange(() => this.schedule(0));
+          this.store.onChange(() => this.schedule(500));
+        }
         await this.reconcile();
         this.timer = setInterval(() => void this.check(), this.checkEveryMs);
       },

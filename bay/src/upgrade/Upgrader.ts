@@ -97,7 +97,9 @@ export class Upgrader {
     commandId?: string,
     progress: (step: string) => void = () => {},
   ): Promise<UpgradeOutcome> {
-    const paths = this.paths;
+    // The daemon's: the link may hand this command over before this part's
+    // own start has run (a fresh boot, or right after a handoff).
+    const paths = this.paths ?? this.daemon.pathSet;
     if (!paths) {
       throw new Error("Bay is not running");
     }

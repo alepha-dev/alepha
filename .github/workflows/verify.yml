@@ -860,6 +860,34 @@ jobs:
       - name: Packed Tarball Smoke
         run: yarn smoke
 
+  # The installed Bay against a real Lore (#Q5094): three versions built and
+  # published to a verdaccio on the runner, installed by `install.sh`, then
+  # enrolment, Lore's config, metrics, an app, a stack Lore sends, and an
+  # upgrade with its rollback. Lore's job folder, Bay's gate.
+  bay-e2e-machine:
+    if: contains(fromJSON('["all", "bay"]'), inputs.product || 'all')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: lore
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Build Project
+        run: bash scripts/with-hang-dump.sh 300 yarn build
+        env:
+          NODE_OPTIONS: --report-on-signal --report-directory=${{ runner.temp }}/node-reports
+          HANG_REPORT_DIR: ${{ runner.temp }}/node-reports
+
+      - name: Run Machine E2E Tests
+        timeout-minutes: 18
+        run: yarn e2e-machine
+
   # ══════════════════════════════════════════════════════════════════════
   # alepha.dev, the site in `docs/`, documenting the three products from
   # their own folders (#Q2766): the site as the working tree has it, every
@@ -964,7 +992,7 @@ jobs:
 
   gate-bay:
     name: gate (bay)
-    needs: [bay-check, bay-ts-check]
+    needs: [bay-check, bay-ts-check, bay-e2e-machine]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

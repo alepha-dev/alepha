@@ -4,6 +4,8 @@ import { dirname } from "node:path";
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
+import type { BayConfig } from "../config/configSchema.ts";
+import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import type { BayPathSet } from "../core/BayPaths.ts";
 
@@ -21,6 +23,12 @@ export interface DaemonPart {
   overlap?: boolean;
   start: (context: DaemonContext) => Promise<void> | void;
   stop: () => Promise<void> | void;
+  /**
+   * True when a config change needs this part stopped and started again:
+   * a part that reads the config once, at start (`apps:enabled` set by Lore
+   * on a running Bay). Parts restart in registration order, in process.
+   */
+  restartOn?: (next: BayConfig, previous: BayConfig) => boolean;
 }
 
 export interface DaemonContext {
@@ -47,10 +55,30 @@ export interface RunOptions {
 export class BayDaemon {
   protected readonly log = $logger();
   protected readonly info = $inject(BayInfo);
+  protected readonly config = $inject(ConfigStore);
   protected readonly parts: DaemonPart[] = [];
   protected readonly started: DaemonPart[] = [];
   protected stopping?: Promise<void>;
   protected release?: () => void;
+  protected paths?: BayPathSet;
+
+  /**
+   * The paths this daemon runs with, from the start of `run`: before any
+   * part has started. A command the Lore link hands over while later parts
+   * are still starting reads them here.
+   */
+  public get pathSet(): BayPathSet | undefined {
+    return this.paths;
+  }
+  protected restarting: Promise<void> = Promise.resolve();
+
+  constructor() {
+    this.config.onChange((next, previous) => {
+      if (!previous || !this.paths || this.stopping) return;
+      const due = this.parts.filter((part) => part.restartOn?.(next, previous));
+      if (due.length) return this.restart(due);
+    });
+  }
 
   public register(part: DaemonPart): void {
     this.parts.push(part);
@@ -67,6 +95,7 @@ export class BayDaemon {
     const done = new Promise<void>((resolve) => {
       this.release = resolve;
     });
+    this.paths = paths;
 
     // A pending promise holds no handle: without this, a daemon whose parts
     // are all idle would let Bun exit at once.
@@ -130,6 +159,43 @@ export class BayDaemon {
         throw error;
       }
     }
+  }
+
+  /**
+   * Stop then start `parts` again, after a config change they cannot follow
+   * live. Only parts already started restart; one that fails to start again
+   * is logged and left stopped, the rest of the Bay serving on.
+   */
+  public restart(parts: DaemonPart[]): Promise<void> {
+    this.restarting = this.restarting.then(() => this.restartNow(parts));
+    return this.restarting;
+  }
+
+  protected async restartNow(parts: DaemonPart[]): Promise<void> {
+    const paths = this.paths;
+    if (!paths || this.stopping) return;
+    const due = this.parts.filter(
+      (part) => parts.includes(part) && this.started.includes(part),
+    );
+    for (const part of due.toReversed()) {
+      this.started.splice(this.started.indexOf(part), 1);
+      try {
+        await part.stop();
+      } catch (error) {
+        this.log.error(`${part.name} failed to stop`, error);
+      }
+    }
+    for (const part of due) {
+      try {
+        await part.start({ paths });
+        this.started.push(part);
+        this.log.info(`${part.name} restarted for the new config`);
+      } catch (error) {
+        this.log.error(`${part.name} failed to restart`, error);
+      }
+    }
+    // Stop order stays the reverse of registration.
+    this.started.sort((a, b) => this.parts.indexOf(a) - this.parts.indexOf(b));
   }
 
   /**

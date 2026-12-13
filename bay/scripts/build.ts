@@ -11,12 +11,20 @@
  *    something heavy came in by accident.
  *
  * `--metafile <path>` also writes the metafile, to look at what is inside.
+ * `--version <x.y.z>` builds a Bay that answers that version (the release
+ * sets it in package.json on the runner instead), and `--outdir <dir>`
+ * writes it elsewhere than `dist/`: the end-to-end suite builds several.
  */
 import { chmod, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 
 const root = join(import.meta.dir, "..");
-const out = join(root, "dist");
+const flag = (name: string): string | undefined => {
+  const i = process.argv.indexOf(name);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+const out = flag("--outdir") ?? join(root, "dist");
+const version = flag("--version");
 const BUDGET = 3 * 1024 * 1024;
 
 /** Packages a machine never needs, matched on their node_modules name. */
@@ -67,6 +75,24 @@ if (import.meta.main) {
     naming: "bay.js",
     minify: { syntax: true, whitespace: true, identifiers: false },
     metafile: true,
+    plugins: version
+      ? [
+          {
+            name: "bay-version",
+            setup(build) {
+              const manifest = join(root, "package.json");
+              build.onLoad({ filter: /package\.json$/ }, async (args) => {
+                if (args.path !== manifest) return undefined;
+                const pkg = JSON.parse(await Bun.file(manifest).text());
+                return {
+                  contents: JSON.stringify({ ...pkg, version }),
+                  loader: "json",
+                };
+              });
+            },
+          },
+        ]
+      : [],
   });
   if (!result.success) {
     for (const log of result.logs) {
