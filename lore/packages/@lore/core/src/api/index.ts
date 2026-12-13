@@ -35,6 +35,7 @@ import { HostEnrolController } from "./controllers/HostEnrolController.ts";
 import { HostJobController } from "./controllers/HostJobController.ts";
 import { HostSocketController } from "./controllers/HostSocketController.ts";
 import { InvitationController } from "./controllers/InvitationController.ts";
+import { LegalController } from "./controllers/LegalController.ts";
 import { MemberFeedSocketController } from "./controllers/MemberFeedSocketController.ts";
 import { NotificationPreferenceController } from "./controllers/NotificationPreferenceController.ts";
 import { ProjectAgentAccountController } from "./controllers/ProjectAgentAccountController.ts";
@@ -157,6 +158,7 @@ import { HostUsageRegistry } from "./services/HostUsageRegistry.ts";
 import { HourlyChecks } from "./services/HourlyChecks.ts";
 import { JobKeyService } from "./services/JobKeyService.ts";
 import { JobPullRequestLander } from "./services/JobPullRequestLander.ts";
+import { LegalPages } from "./services/LegalPages.ts";
 import { LiveQuestRegistry } from "./services/LiveQuestRegistry.ts";
 import { LoreAudits } from "./services/LoreAudits.ts";
 import { LoreAuditService } from "./services/LoreAuditService.ts";
@@ -525,6 +527,10 @@ export const LoreCoreApi = $module({
     CommitReferenceRegistry,
     McpProjectScope,
     ProjectLimits,
+    // The instance's legal pages (#Q5022): the parameter the admin writes
+    // them in, and the anonymous reads the public pages render.
+    LegalPages,
+    LegalController,
     ProjectAnalyticsController,
     ProjectReportController,
     // Quality (#Q3070), a part of Reports since Build went (#Q4217): the
@@ -720,6 +726,7 @@ export { GitHubWebhookSignature } from "./services/GitHubWebhookSignature.ts";
 export { AdminProjectController } from "./controllers/AdminProjectController.ts";
 export { DashboardController } from "./controllers/DashboardController.ts";
 export { HomeController } from "./controllers/HomeController.ts";
+export { LegalController } from "./controllers/LegalController.ts";
 export { InvitationController } from "./controllers/InvitationController.ts";
 export { NotificationPreferenceController } from "./controllers/NotificationPreferenceController.ts";
 export { ProjectCapabilityController } from "./controllers/ProjectCapabilityController.ts";
@@ -933,6 +940,7 @@ export {
   LiveQuestRegistry,
 } from "./services/LiveQuestRegistry.ts";
 export { McpProjectScope } from "./services/McpProjectScope.ts";
+export { LegalPages } from "./services/LegalPages.ts";
 export { ProjectLimits } from "./services/ProjectLimits.ts";
 export {
   type ReportsGrain,

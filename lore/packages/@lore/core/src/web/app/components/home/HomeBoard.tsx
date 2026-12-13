@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import type { HomeBoardResource } from "../../../../api/schemas/homeBoardSchema.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
+import LegalFooter from "../legal/LegalFooter.tsx";
 import LoreLogoAnimated from "../shared/LoreLogoAnimated.tsx";
 import { HomeBoardProjects } from "./HomeBoardProjects.tsx";
 import HomeHeader from "./HomeHeader.tsx";
@@ -102,9 +103,10 @@ const HomeBoard = (props: HomeBoardProps) => {
         right, so the frame keeps the same margin on three sides and the
         bottom rule sits where the eye expects it. Empty - what belongs in it
         is a separate decision - so it is that much page background under its
-        own line.
+        own line. It carries the links to the instance's legal pages once
+        its admin writes one (#Q5022), and stays this empty band until then.
       */}
-      <footer className="h-4 shrink-0 border-t" />
+      <LegalFooter />
     </div>
   );
 };

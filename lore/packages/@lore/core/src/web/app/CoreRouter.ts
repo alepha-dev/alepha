@@ -9,15 +9,18 @@ import { createElement } from "react";
 
 import type { HomeController } from "../../api/controllers/HomeController.ts";
 import type { InvitationController } from "../../api/controllers/InvitationController.ts";
+import type { LegalController } from "../../api/controllers/LegalController.ts";
 import type { ProjectController } from "../../api/controllers/ProjectController.ts";
 import type { ProjectDashboardController } from "../../api/controllers/ProjectDashboardController.ts";
 import type { ProjectGitHubController } from "../../api/controllers/ProjectGitHubController.ts";
 import type { ReportsSummaryController } from "../../api/controllers/ReportsSummaryController.ts";
 import type { HomeBoardResource } from "../../api/schemas/homeBoardSchema.ts";
+import type { LegalPageKey } from "../../api/schemas/legalPageSchema.ts";
 import { reportsUrlSchema } from "../../api/schemas/reportsUrlSchema.ts";
 import { $pageProject, $pageProjectSettings } from "./$pageProject.ts";
 import { currentProjectAtom } from "./atoms/currentProjectAtom.ts";
 import { dashboardWindowAtom } from "./atoms/dashboardWindowAtom.ts";
+import { legalPagesAtom } from "./atoms/legalPagesAtom.ts";
 import { projectDashboardAtom } from "./atoms/projectDashboardAtom.ts";
 import { realmSettingsAtom } from "./atoms/realmSettingsAtom.ts";
 import { isOAuthReturnTarget } from "./components/auth/oauthReturnTarget.ts";
@@ -47,6 +50,7 @@ export class CoreRouter {
   realmApi = $client<RealmController>();
   githubApi = $client<ProjectGitHubController>();
   homeApi = $client<HomeController>();
+  legalApi = $client<LegalController>();
   dateTime = $inject(DateTimeProvider);
 
   reportsTabs = $inject(ReportsTabRegistry);
@@ -65,6 +69,11 @@ export class CoreRouter {
       this.githubConnect,
       this.register,
       this.resetPassword,
+      // Before the project: `/:projectSlug` matches any root path, and the
+      // three slugs are reserved (`ProjectSlugService`).
+      this.legalNotice,
+      this.legalPrivacy,
+      this.legalTerms,
       this.projectRouter.project,
       this.projectCreate,
       // A module's top-level page (the feedback request form) mounts here
@@ -154,7 +163,10 @@ export class CoreRouter {
           redirect: `/auth/login?redirect=${encodeURIComponent(bridge)}`,
         });
       }
-      const realmConfig = await this.realmApi.getRealmConfig();
+      const [realmConfig] = await Promise.all([
+        this.realmApi.getRealmConfig(),
+        this.loadLegalPages(),
+      ]);
       return { realmConfig };
     },
   });
@@ -256,6 +268,8 @@ export class CoreRouter {
               .previewInvitationToken({ body: { token } })
               .catch(() => undefined)
           : undefined,
+        // The links under the form, and the line accepting the terms.
+        this.loadLegalPages(),
       ]);
       return { realmConfig, invitation, invitationToken: token };
     },
@@ -267,7 +281,10 @@ export class CoreRouter {
     head: { title: "Reset password › Alepha Lore" },
     lazy: () => import("./components/auth/AuthResetPasswordPage.tsx"),
     loader: async () => {
-      const realmConfig = await this.realmApi.getRealmConfig();
+      const [realmConfig] = await Promise.all([
+        this.realmApi.getRealmConfig(),
+        this.loadLegalPages(),
+      ]);
       return { realmConfig };
     },
   });
@@ -300,6 +317,17 @@ export class CoreRouter {
             : undefined;
         const board =
           fresh ?? this.homeApi.getHomeBoard().catch(() => undefined);
+        // The footer's links, NOT awaited: the read can travel in the same
+        // `_batch` as the deferred board, and awaiting it would hold the page
+        // for the board. The footer fills in when it lands. Read once per
+        // visit: `loadLegalPages` returns at once once a page has set them.
+        if (this.alepha.isBrowser()) {
+          void this.loadLegalPages();
+        } else {
+          // On the server there is no batch to share, and the footer has to
+          // be in the HTML the hydration data describes.
+          await this.loadLegalPages();
+        }
         return { board };
       }
       // An anonymous visitor gets the hero, whose primary button is the
@@ -308,9 +336,10 @@ export class CoreRouter {
       // in a client fetch that lands after the first paint and swaps the
       // CTA under the cursor. `getRealmConfig` carries an `$etag`, so a
       // returning visitor pays a 304.
-      const realmConfig = await this.realmApi
-        .getRealmConfig()
-        .catch(() => undefined);
+      const [realmConfig] = await Promise.all([
+        this.realmApi.getRealmConfig().catch(() => undefined),
+        this.loadLegalPages(),
+      ]);
       this.alepha.store.set(realmSettingsAtom, {
         registrationAllowed:
           realmConfig?.settings.registrationAllowed !== false,
@@ -318,6 +347,120 @@ export class CoreRouter {
       return {};
     },
   });
+
+  /**
+   * The instance's legal pages (#Q5022): its legal notice, privacy policy
+   * and terms of use, as its admin wrote them in Admin > Parameters
+   * (`lore.legal`). No `$secure` and no `ssr: false`: a visitor without an
+   * account reads them, and a crawler gets HTML. A page left empty is the
+   * not-found page, with a 404 status.
+   *
+   * ⚠️ The links are read once per visit (`loadLegalPages`): an admin who
+   * writes or clears a page sees the footer change on the next full load.
+   */
+  legalNotice = $page({
+    path: "/legal",
+    name: "legalNotice",
+    head: { title: "Legal notice › Alepha Lore" },
+    lazy: () => import("./components/legal/LegalPage.tsx"),
+    loader: async () => this.loadLegalPage("notice"),
+    errorHandler: (error) => this.legalNotFound(error),
+    stream: false,
+    onServerResponse: ({ reply }) => this.legalStatus(reply, "notice"),
+  });
+
+  legalPrivacy = $page({
+    path: "/privacy",
+    name: "legalPrivacy",
+    head: { title: "Privacy policy › Alepha Lore" },
+    lazy: () => import("./components/legal/LegalPage.tsx"),
+    loader: async () => this.loadLegalPage("privacy"),
+    errorHandler: (error) => this.legalNotFound(error),
+    stream: false,
+    onServerResponse: ({ reply }) => this.legalStatus(reply, "privacy"),
+  });
+
+  legalTerms = $page({
+    path: "/terms",
+    name: "legalTerms",
+    head: { title: "Terms of use › Alepha Lore" },
+    lazy: () => import("./components/legal/LegalPage.tsx"),
+    loader: async () => this.loadLegalPage("terms"),
+    errorHandler: (error) => this.legalNotFound(error),
+    stream: false,
+    onServerResponse: ({ reply }) => this.legalStatus(reply, "terms"),
+  });
+
+  /**
+   * An empty legal page is the not-found page. The root layout's own handler
+   * would show the generic error page for it in production, so the three
+   * pages answer a 404 themselves, as the project layout does. Anything else
+   * is left to the layout.
+   */
+  protected legalNotFound(error: Error) {
+    if (isHttpError(error, 404)) {
+      return createElement(NotFoundPage);
+    }
+    return undefined;
+  }
+
+  /**
+   * A 404 status for an empty legal page, so a crawler does not index the
+   * not-found page as `/terms`. The pages are buffered (`stream: false`) for
+   * this: a streamed page commits its status before the loader runs. The
+   * loader filled `legalPagesAtom` in this request, so it says whether the
+   * page exists; a list that could not be read leaves the status alone.
+   */
+  protected legalStatus(reply: { status?: number }, page: LegalPageKey) {
+    const published = this.alepha.store.get(legalPagesAtom);
+    if (published.loaded && !published[page]) {
+      reply.status = 404;
+    }
+  }
+
+  /**
+   * One legal page's Markdown, and the links to the others. A page the
+   * admin left empty answers 404, which is the not-found page here too.
+   */
+  protected async loadLegalPage(
+    page: LegalPageKey,
+  ): Promise<{ content: string }> {
+    const [found] = await Promise.all([
+      this.legalApi
+        .getLegalPage({ params: { page } })
+        .catch((error: unknown) => {
+          if (isHttpError(error, 404)) return undefined;
+          throw error;
+        }),
+      this.loadLegalPages(),
+    ]);
+    if (!found?.content) {
+      throw new NotFoundError("Page not found");
+    }
+    return { content: found.content };
+  }
+
+  /**
+   * Which legal pages the instance publishes, into `legalPagesAtom`, for the
+   * footers and the sign-up line (#Q5022). Set in the loader, as
+   * `realmSettingsAtom` is, so the first paint has the links.
+   *
+   * Once per store: on the server that is once per request, in the browser
+   * once per visit, since the server-rendered page already set it. A read
+   * that fails leaves no link, and never fails the page that asked.
+   */
+  protected async loadLegalPages(): Promise<void> {
+    if (this.alepha.store.get(legalPagesAtom).loaded) return;
+    const published = await this.legalApi
+      .getLegalPages()
+      .catch(() => undefined);
+    this.alepha.store.set(legalPagesAtom, {
+      loaded: !!published,
+      notice: published?.notice === true,
+      privacy: published?.privacy === true,
+      terms: published?.terms === true,
+    });
+  }
 
   projectCreate = $page({
     path: "/new-project",

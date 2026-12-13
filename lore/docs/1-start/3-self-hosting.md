@@ -305,6 +305,24 @@ on the instance.
 
 `ADMIN_EMAIL` grants the admin role to that address once it is verified.
 
+## Legal pages
+
+Lore ships no legal text: whoever runs an instance publishes its own. An admin
+writes them in **Admin ▸ Parameters**, under **Lore ▸ Legal pages**, in
+Markdown:
+
+| Field              | Published at |
+| ------------------ | ------------ |
+| **Legal notice**   | `/legal`     |
+| **Privacy policy** | `/privacy`   |
+| **Terms of use**   | `/terms`     |
+
+A page left empty does not exist: its address answers the not-found page, and
+nothing links to it. Once one is written, the footer of the home page and the
+sign-in and sign-up pages link to it, and the sign-up form says that creating an
+account accepts the terms of use and the privacy policy, naming only those that
+exist.
+
 ## Health
 
 The image declares a `HEALTHCHECK` on `/health`, which answers 503 until Lore

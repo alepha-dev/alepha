@@ -4131,6 +4131,26 @@ export default {
   "parameters.lore.artifact": "Artefacts",
   "parameters.lore.campaign": "Projets",
   "parameters.lore.deploy": "Déploiements",
+  "parameters.lore.legal": "Pages légales",
+  "parameters.lore.legal.desc":
+    "Les mentions légales, la politique de confidentialité et les conditions d'utilisation de cette instance, en Markdown. Une page laissée vide n'est pas publiée, et aucun lien n'y mène.",
+  "parameters.lore.legal.notice": "Mentions légales",
+  "parameters.lore.legal.notice.desc": "Publiées sur /legal.",
+  "parameters.lore.legal.privacy": "Politique de confidentialité",
+  "parameters.lore.legal.privacy.desc": "Publiée sur /privacy.",
+  "parameters.lore.legal.terms": "Conditions d'utilisation",
+  "parameters.lore.legal.terms.desc": "Publiées sur /terms.",
+  // The instance's legal pages (#Q5022): their links, and the line under the
+  // sign-up form. `$1` and `$2` are where the links go.
+  "legal.nav": "Informations légales",
+  "legal.notice": "Mentions légales",
+  "legal.privacy": "Politique de confidentialité",
+  "legal.terms": "Conditions d'utilisation",
+  "legal.consent.both": "En créant un compte, vous acceptez les $1 et la $2.",
+  "legal.consent.termsOnly": "En créant un compte, vous acceptez les $1.",
+  "legal.consent.privacyOnly": "En créant un compte, vous acceptez la $1.",
+  "legal.consent.terms": "conditions d'utilisation",
+  "legal.consent.privacy": "politique de confidentialité",
 
   // Epics
   "project.menu.epics": "Épopées",

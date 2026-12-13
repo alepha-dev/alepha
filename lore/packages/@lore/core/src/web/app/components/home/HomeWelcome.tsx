@@ -2,6 +2,8 @@ import { useI18n } from "alepha/react/i18n";
 import { BellRing, Bot, MessagesSquare, Server } from "lucide-react";
 
 import type { I18n } from "../../services/I18n.ts";
+import LegalFooter from "../legal/LegalFooter.tsx";
+import LegalLinks from "../legal/LegalLinks.tsx";
 import LoreLogoAnimated from "../shared/LoreLogoAnimated.tsx";
 import HomeWelcomeCorners from "./HomeWelcomeCorners.tsx";
 import HomeWelcomeCta, { type HomeWelcomeCtaProps } from "./HomeWelcomeCta.tsx";
@@ -132,9 +134,14 @@ const HomeWelcome = (props: HomeWelcomeProps) => {
           <div className="max-md:hidden" />
         </div>
       </main>
-      <footer className="h-4 shrink-0 border-t" />
+      {/*
+        On a phone the button is pinned over the bottom of the screen, so the
+        legal links move into its bar rather than sit under it.
+      */}
+      <LegalFooter className="max-md:hidden" />
       <div className="chrome fixed inset-x-0 bottom-0 z-40 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden">
         <HomeWelcomeCta {...props.cta} block />
+        <LegalLinks className="justify-center pt-3" />
       </div>
     </div>
   );
