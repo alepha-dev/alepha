@@ -3246,11 +3246,16 @@ export class JobProvider {
   /**
    * How many ids go into one `DELETE ... WHERE id IN (...)`.
    *
-   * Comfortably under SQLite's 999-parameter ceiling, which is the binding
-   * constraint on D1. It is why the catch-up below is a loop rather than one
-   * statement sized from the count.
+   * Sized from the driver: 500, or ten under its bound-parameter ceiling when
+   * that is lower. D1 binds at most 100 parameters per statement, so the chunk
+   * is 90 there, and stays 500 on SQLite and Postgres. A fixed 500 made every
+   * delete of more than 100 ids fail on D1, and a job past its retention by
+   * more than that was never trimmed again. The chunk is also why the
+   * catch-up below is a loop rather than one statement sized from the count.
    */
-  protected readonly trimChunkSize = 500;
+  protected get trimChunkSize(): number {
+    return Math.min(500, this.executions.provider.maxBoundParameters - 10);
+  }
 
   /**
    * Ceiling on how much one trim tick will delete per (job, status).
@@ -3304,24 +3309,30 @@ export class JobProvider {
         .filter((name) => !this.jobs.has(name));
       if (unknown.length === 0) return;
 
-      while (deleted < this.trimMaxPerTick) {
-        const chunk = Math.min(
-          this.trimChunkSize,
-          this.trimMaxPerTick - deleted,
-        );
-        // The unknown names are a handful of bound parameters on top of a
-        // chunk of ids, which keeps the delete under D1's 999.
-        const rows = await this.executions.findMany({
-          where: { jobName: { inArray: unknown }, ...this.floorWhere() },
-          columns: ["id"],
-          limit: chunk,
-        });
-        if (rows.length === 0) break;
-        await this.executions.deleteMany({
-          id: { inArray: rows.map((r) => r.id) },
-        });
-        deleted += rows.length;
-        if (rows.length < chunk) break;
+      // The names go in groups of at most one chunk: each name is a bound
+      // parameter of the find, so a group plus the floor's two stays under
+      // the driver's ceiling (100 on D1) however many names were retired.
+      const size = this.trimChunkSize;
+      for (
+        let start = 0;
+        start < unknown.length && deleted < this.trimMaxPerTick;
+        start += size
+      ) {
+        const group = unknown.slice(start, start + size);
+        while (deleted < this.trimMaxPerTick) {
+          const chunk = Math.min(size, this.trimMaxPerTick - deleted);
+          const rows = await this.executions.findMany({
+            where: { jobName: { inArray: group }, ...this.floorWhere() },
+            columns: ["id"],
+            limit: chunk,
+          });
+          if (rows.length === 0) break;
+          await this.executions.deleteMany({
+            id: { inArray: rows.map((r) => r.id) },
+          });
+          deleted += rows.length;
+          if (rows.length < chunk) break;
+        }
       }
       if (deleted > 0) {
         this.log.info(

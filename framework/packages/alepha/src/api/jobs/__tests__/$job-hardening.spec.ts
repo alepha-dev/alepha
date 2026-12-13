@@ -1573,7 +1573,8 @@ describe("$job: rows of unregistered jobs are purged", () => {
     const jobs = alepha.inject(JobProvider) as TestJobProvider;
     await alepha.start();
 
-    // More than one 500-row chunk, well under the per-tick ceiling.
+    // More than one chunk (500 on SQLite and Postgres, 90 on D1), well under
+    // the per-tick ceiling.
     await app.executions.createMany(
       Array.from({ length: 1_203 }, (_, i) => ({
         jobName: `gone.job-${i % 3}`,
