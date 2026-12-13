@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
+
 import {
+  MACHINE_CONFIG_SECRET_KEYS,
   MACHINE_ENROLMENT_PREFIX,
   MACHINE_LOCAL_CONFIG_SECTION,
   MACHINE_WS_PATH,
@@ -12,7 +15,12 @@ import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 import { LinkProvider, type RemoteVirtualClient } from "alepha/server/links";
 
-import type { JsonObject } from "../config/colonPath.ts";
+import {
+  deletePath,
+  getPath,
+  type JsonObject,
+  setPath,
+} from "../config/colonPath.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { BayInfo } from "../core/BayInfo.ts";
@@ -85,6 +93,12 @@ export class MachineLink {
   protected target?: string;
   /** The modules the last hello carried. */
   protected helloModules?: string[];
+  /** The config the last hello carried, as JSON. */
+  protected helloConfig?: string;
+  /** What `config.json` holds for Lore to copy, read at each change. */
+  protected reported?: JsonObject;
+  /** Lore's configs being written, each of which says hello itself after. */
+  protected applying = 0;
 
   constructor() {
     this.daemon.register({
@@ -101,13 +115,13 @@ export class MachineLink {
         void this.restart();
         return;
       }
-      // A module turned on or off over an open link (Lore's config, or
-      // `bay set`): Lore knows the modules from the hello alone, and the
-      // inventory goes on its welcome, so say hello again. Without it Lore
-      // never learns runners came on, and lists no agent host, until the
-      // link reconnects.
-      if (this.modules().join() !== this.helloModules?.join()) {
-        this.sayHello();
+      // A module turned on or off, or any key set, over an open link
+      // (`bay set`): Lore knows the modules and its copy of the config from
+      // the hello alone, and the inventory goes on its welcome, so say hello
+      // again. Without it Lore never learns runners came on, and its next
+      // push writes over what was set here (#Q5123).
+      if (this.applying === 0) {
+        void this.helloIfChanged();
       }
     });
   }
@@ -201,6 +215,7 @@ export class MachineLink {
       this.log.info("Not linked to Lore: lore:url or lore:token is not set");
       return;
     }
+    this.reported = await this.readReported();
     if (token.startsWith(MACHINE_ENROLMENT_PREFIX)) {
       // An enrolment that fails is retried by the next start: the daemon
       // still runs its modules meanwhile.
@@ -232,6 +247,13 @@ export class MachineLink {
     // and one before it enrols again with the same token.
     await this.config.set(this.paths.config, "lore:token", answer.token);
     await this.state.update((state) => {
+      // Enrolled as another machine (a new row in Lore): the revisions of
+      // the old one mean nothing there, and Lore takes this machine's config
+      // as its copy only at the revision it holds.
+      if (state.machineId !== answer.machineId) {
+        state.lore.configRevision = 0;
+        state.lore.config = undefined;
+      }
       state.machineId = answer.machineId;
     });
     // Reloaded with the listener off: this is not a change to react to.
@@ -304,11 +326,22 @@ export class MachineLink {
     }
     const message = frame.data;
     if (message.type === "welcome") {
+      const another =
+        this.state.current.machineId !== undefined &&
+        this.state.current.machineId !== message.machineId;
       await this.state.update((state) => {
+        if (another) {
+          state.lore.configRevision = 0;
+          state.lore.config = undefined;
+        }
         state.machineId = message.machineId;
         state.lore.connected = true;
         state.lore.lastConnectedAt = new Date().toISOString();
       });
+      if (another) {
+        // The hello named the old machine's revision: say it again at 0.
+        this.sayHello();
+      }
       await this.settleUpgrade();
       this.welcomes += 1;
       this.welcomedSocket = this.socket;
@@ -381,6 +414,7 @@ export class MachineLink {
    */
   protected async applyConfig(frame: MachineConfigFrame): Promise<void> {
     if (!this.paths) return;
+    this.applying += 1;
     try {
       const raw = await this.config.readRaw(this.paths.config);
       const next: JsonObject = {
@@ -388,10 +422,17 @@ export class MachineLink {
         [MACHINE_LOCAL_CONFIG_SECTION]: raw[MACHINE_LOCAL_CONFIG_SECTION] ?? {},
       };
       keepMachineLocalKeys(raw, next);
+      keepLocalSecrets(raw, next);
+      const overridden = overriddenKeys(
+        raw,
+        next,
+        this.state.current.lore.config,
+      );
       await this.config.replace(this.paths.config, next);
       await this.config.reload();
       await this.state.update((state) => {
         state.lore.configRevision = frame.revision;
+        state.lore.config = baselineOf(next);
         state.lore.lastConfigSyncAt = new Date().toISOString();
       });
       this.send({
@@ -399,6 +440,22 @@ export class MachineLink {
         revision: frame.revision,
         status: "applied",
       });
+      if (overridden.dropped.length || overridden.replaced.length) {
+        // Never silent: a key set here that Lore's config left out or set
+        // otherwise is lost, and both this log and Lore's machine events say
+        // which (a secret by its key, never its value).
+        this.log.warn("Lore's config overrode keys set on this machine", {
+          revision: frame.revision,
+          ...overridden,
+        });
+        this.send({
+          type: "event",
+          id: crypto.randomUUID(),
+          kind: "config.overridden",
+          at: new Date().toISOString(),
+          data: { revision: frame.revision, ...overridden },
+        });
+      }
     } catch (error) {
       this.send({
         type: "config-ack",
@@ -409,6 +466,14 @@ export class MachineLink {
           2000,
         ),
       });
+      return;
+    } finally {
+      this.applying -= 1;
+    }
+    // The hello names the revision now applied, so Lore takes the config as
+    // its copy rather than sending it again.
+    if (this.applying === 0) {
+      await this.helloIfChanged();
     }
   }
 
@@ -451,6 +516,7 @@ export class MachineLink {
   protected sayHello(socket = this.socket): void {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     this.helloModules = this.modules();
+    this.helloConfig = JSON.stringify(this.reported ?? {});
     socket.send(
       JSON.stringify({
         type: "hello",
@@ -459,8 +525,38 @@ export class MachineLink {
         arch: process.arch,
         modules: this.helloModules,
         configRevision: this.state.current.lore.configRevision ?? 0,
+        ...(this.reported ? { config: this.reported } : {}),
       } satisfies MachineClientFrame),
     );
+  }
+
+  /**
+   * Reads `config.json` again and says hello when its modules or what Lore
+   * copies of it changed since the last one.
+   */
+  protected async helloIfChanged(): Promise<void> {
+    try {
+      this.reported = await this.readReported();
+    } catch (error) {
+      this.log.warn("config.json could not be read for Lore", { error });
+      return;
+    }
+    if (
+      this.modules().join() !== this.helloModules?.join() ||
+      JSON.stringify(this.reported ?? {}) !== this.helloConfig
+    ) {
+      this.sayHello();
+    }
+  }
+
+  /**
+   * What `config.json` holds, as Lore keeps its copy: as written (no
+   * defaults filled in), without the machine's own `lore` section, the keys
+   * that are facts of this host, and any secret.
+   */
+  protected async readReported(): Promise<JsonObject | undefined> {
+    if (!this.paths) return undefined;
+    return reportedConfig(await this.config.readRaw(this.paths.config));
   }
 
   protected modules(): string[] {
@@ -517,4 +613,97 @@ export const keepMachineLocalKeys = (
     const target = (to[section] ?? {}) as JsonObject;
     to[section] = { ...target, [key]: value };
   }
+};
+
+/**
+ * What Lore copies of a raw `config.json`: everything but the machine's own
+ * `lore` section, the {@link MACHINE_LOCAL_KEYS} and the secrets.
+ */
+export const reportedConfig = (raw: JsonObject): JsonObject => {
+  let out = machineOwned(raw);
+  for (const key of MACHINE_CONFIG_SECRET_KEYS) {
+    out = deletePath(out, key);
+  }
+  return out;
+};
+
+/**
+ * A secret the machine holds that Lore's config leaves out is kept: Lore
+ * sends back every secret it holds, so one it leaves out was set here
+ * (`bay set`), and Lore never had it to send.
+ */
+export const keepLocalSecrets = (from: JsonObject, to: JsonObject): void => {
+  for (const key of MACHINE_CONFIG_SECRET_KEYS) {
+    const value = getPath(from, key);
+    if (value === undefined || getPath(to, key) !== undefined) continue;
+    Object.assign(to, setPath(to, key, value));
+  }
+};
+
+/**
+ * What a push is compared with later: the config as applied, without what
+ * Lore never sends, each secret as a digest so `state.json` holds none.
+ */
+export const baselineOf = (config: JsonObject): JsonObject => {
+  const out = machineOwned(config);
+  for (const key of MACHINE_CONFIG_SECRET_KEYS) {
+    const value = getPath(out, key);
+    if (typeof value !== "string") continue;
+    Object.assign(
+      out,
+      setPath(
+        out,
+        key,
+        `sha256:${createHash("sha256").update(value).digest("hex")}`,
+      ),
+    );
+  }
+  return out;
+};
+
+/**
+ * The keys, as colon paths, that were changed on this machine since the
+ * config Lore last sent (`base`) and that Lore's new one (`to`) drops or
+ * sets otherwise. With no `base` (no push applied yet) every key the file
+ * holds was set here. A key Lore itself changed since its last push is not
+ * one: the machine still held Lore's value.
+ */
+export const overriddenKeys = (
+  from: JsonObject,
+  to: JsonObject,
+  base?: JsonObject,
+): { dropped: string[]; replaced: string[] } => {
+  const now = baselineOf(from);
+  const next = baselineOf(to);
+  const paths = new Set([...leaves(now), ...(base ? leaves(base) : [])]);
+  const dropped: string[] = [];
+  const replaced: string[] = [];
+  for (const path of paths) {
+    const here = getPath(now, path);
+    const local = base ? !same(here, getPath(base, path)) : here !== undefined;
+    const pushed = getPath(next, path);
+    if (!local || same(here, pushed)) continue;
+    if (pushed === undefined) dropped.push(path);
+    else replaced.push(path);
+  }
+  return { dropped, replaced };
+};
+
+const leaves = (tree: JsonObject, path: string[] = []): string[] =>
+  Object.entries(tree).flatMap(([key, value]) =>
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? leaves(value as JsonObject, [...path, key])
+      : [[...path, key].join(":")],
+  );
+
+const same = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+const machineOwned = (raw: JsonObject): JsonObject => {
+  let out = structuredClone(raw);
+  delete out[MACHINE_LOCAL_CONFIG_SECTION];
+  for (const [section, key] of MACHINE_LOCAL_KEYS) {
+    out = deletePath(out, `${section}:${key}`);
+  }
+  return out;
 };

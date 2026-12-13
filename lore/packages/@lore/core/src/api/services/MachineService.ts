@@ -165,6 +165,39 @@ export class MachineService {
     );
   }
 
+  /** The longest reported config Lore takes as its copy, as JSON. */
+  public static readonly MAX_REPORTED_CONFIG = 64 * 1024;
+
+  /**
+   * Keys only Lore writes, whatever the machine reports: the Cloudflare
+   * tunnel Lore made and the Account it made it with. Lore acts on them
+   * with the project's credentials, so a machine never picks them.
+   */
+  public static readonly LORE_OWNED_KEYS = [
+    "apps:ingress:cloudflare:tunnelId",
+    "apps:ingress:cloudflare:accountId",
+  ] as const;
+
+  /**
+   * Keys that are facts of the machine's host, kept by Bay over every push,
+   * so never part of Lore's copy.
+   */
+  public static readonly HOST_LOCAL_KEYS = [
+    "runners:user",
+    "runners:path",
+    "runners:workDir",
+  ] as const;
+
+  /**
+   * Records what the machine says it is. A hello carrying its `config` at
+   * the revision Lore holds (0 for both, before Lore ever pushed one) is
+   * what the machine runs, its local `bay set` included: Lore takes it as
+   * its copy, so a later push (an ingress, a `machine config set`) starts
+   * from it instead of dropping what the machine turned on (#Q5123). A
+   * machine at another revision has a push still to apply, and Lore's copy
+   * wins; the write is conditional on the revision, so a push committed
+   * meanwhile is never written over.
+   */
   async hello(machine: Machine, frame: MachineHelloFrame): Promise<void> {
     await this.machines.updateById(machine.id, {
       version: frame.version,
@@ -173,6 +206,68 @@ export class MachineService {
       modules: frame.modules,
       lastSeenAt: this.now(),
     });
+    if (
+      frame.config === undefined ||
+      (machine.configRevision ?? 0) !== frame.configRevision ||
+      JSON.stringify(frame.config).length > MachineService.MAX_REPORTED_CONFIG
+    ) {
+      return;
+    }
+    await this.machines.updateMany(
+      frame.configRevision === 0
+        ? {
+            id: { eq: machine.id },
+            or: [
+              { configRevision: { isNull: true } },
+              { configRevision: { eq: 0 } },
+            ],
+          }
+        : {
+            id: { eq: machine.id },
+            configRevision: { eq: frame.configRevision },
+          },
+      { config: this.reported(frame.config as Tree, machine) },
+    );
+  }
+
+  /**
+   * A machine's reported config, as Lore keeps it: never the machine's own
+   * `lore` section, its host-local keys or a secret (which Lore seals apart
+   * and only takes from a member), and the keys Lore owns as Lore has them.
+   */
+  protected reported(config: Tree, machine: Machine): Tree {
+    const plain = structuredClone(config);
+    delete plain[MACHINE_LOCAL_CONFIG_SECTION];
+    for (const key of [
+      ...MACHINE_CONFIG_SECRET_KEYS,
+      ...MachineService.HOST_LOCAL_KEYS,
+      ...MachineService.LORE_OWNED_KEYS,
+    ]) {
+      this.take(plain, key.split(":"));
+    }
+    const held = (machine.config ?? {}) as Tree;
+    for (const key of MachineService.LORE_OWNED_KEYS) {
+      const path = key.split(":");
+      let node: unknown = held;
+      for (const part of path) {
+        node =
+          node && typeof node === "object" ? (node as Tree)[part] : undefined;
+      }
+      if (node !== undefined) this.put(plain, path, node);
+    }
+    return this.prune(plain);
+  }
+
+  /** `tree` without the sections left empty. */
+  protected prune(tree: Tree): Tree {
+    for (const [key, value] of Object.entries(tree)) {
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        if (Object.keys(this.prune(value as Tree)).length === 0) {
+          delete tree[key];
+        }
+      }
+    }
+    return tree;
   }
 
   /**

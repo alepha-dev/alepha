@@ -17,6 +17,11 @@ export const stateSchema = z
         lastConfigSyncAt: z.string().optional(),
         /** The revision of Lore's config this machine last applied. */
         configRevision: z.integer().min(0).default(0),
+        /**
+         * That config as applied, secrets as digests: what a later push is
+         * compared with, to tell a key set here from one Lore changed.
+         */
+        config: z.record(z.string(), z.any()).optional(),
       })
       .loose()
       .prefault({}),

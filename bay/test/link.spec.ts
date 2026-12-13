@@ -11,7 +11,7 @@ import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
-import { MachineLink } from "../src/link/MachineLink.ts";
+import { MachineLink, overriddenKeys } from "../src/link/MachineLink.ts";
 
 /**
  * The Bay half of the link, against a socket that speaks Lore's frames: the
@@ -21,7 +21,17 @@ import { MachineLink } from "../src/link/MachineLink.ts";
 const MACHINE_ID = "0193a9c2-6c55-7000-8000-000000000001";
 const COMMAND_ID = "0193a9c2-6c55-7000-8000-0000000000c1";
 
-async function setup(options: { quiet?: boolean } = {}) {
+async function setup(
+  options: {
+    quiet?: boolean;
+    /** What the file holds beside `lore`; `metrics:interval 5m` otherwise. */
+    file?: Record<string, unknown>;
+    /** The config Lore pushes on each hello. */
+    push?: Record<string, unknown>;
+    /** What `state.json` holds when the daemon starts. */
+    state?: Record<string, unknown>;
+  } = {},
+) {
   const dir = await mkdtemp(join(tmpdir(), "bay-link-"));
   const paths: BayPathSet = {
     mode: "user",
@@ -57,7 +67,10 @@ async function setup(options: { quiet?: boolean } = {}) {
           JSON.stringify({
             type: "config",
             revision: 3,
-            config: { metrics: { interval: "30s" }, lore: { token: "evil" } },
+            config: options.push ?? {
+              metrics: { interval: "30s" },
+              lore: { token: "evil" },
+            },
           }),
         );
         const command = {
@@ -76,10 +89,13 @@ async function setup(options: { quiet?: boolean } = {}) {
     paths.config,
     JSON.stringify({
       lore: { url: `http://localhost:${lore.port}`, token: "mch_live_box" },
-      metrics: { interval: "5m" },
+      ...(options.file ?? { metrics: { interval: "5m" } }),
     }),
   );
 
+  if (options.state) {
+    await writeFile(paths.state, JSON.stringify(options.state));
+  }
   const alepha = Alepha.create().with(AlephaServerLinksClient);
   const link = alepha.inject(MachineLink);
   const daemon = alepha.inject(BayDaemon);
@@ -123,7 +139,12 @@ describe("the Lore link", () => {
       await ctx.until(() => ctx.received.some((f) => f.type === "config-ack"));
       const hello = ctx.received.find((f) => f.type === "hello");
       expect(hello).toEqual(
-        expect.objectContaining({ configRevision: 0, modules: ["metrics"] }),
+        expect.objectContaining({
+          configRevision: 0,
+          modules: ["metrics"],
+          // What the file holds, for Lore's copy: never the `lore` section.
+          config: { metrics: { interval: "5m" } },
+        }),
       );
       expect(ctx.received.find((f) => f.type === "config-ack")).toEqual({
         type: "config-ack",
@@ -166,11 +187,118 @@ describe("the Lore link", () => {
       expect(hellos[0].modules).toEqual(["metrics"]);
       expect(hellos[1].modules).toEqual(["metrics", "runners"]);
 
-      // A change that leaves the modules alone says nothing more.
+      // Any key set here says hello again, with the config Lore copies
+      // (#Q5123): Lore's next push starts from it.
       await ctx.config.set(ctx.paths.config, "metrics:interval", "1m");
       await ctx.config.reload();
+      await ctx.until(
+        () => ctx.received.filter((f) => f.type === "hello").length === 3,
+      );
+      expect(ctx.received.filter((f) => f.type === "hello")[2].config).toEqual({
+        metrics: { interval: "1m" },
+        runners: { enabled: true },
+      });
+
+      // A reload that changes nothing says nothing more.
+      await ctx.config.reload();
       await Bun.sleep(200);
-      expect(ctx.received.filter((f) => f.type === "hello")).toHaveLength(2);
+      expect(ctx.received.filter((f) => f.type === "hello")).toHaveLength(3);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("reports no secret to Lore, keeps one Lore leaves out, and says which keys a push overrode (#Q5123)", async () => {
+    const ctx = await setup({
+      file: {
+        metrics: { interval: "5m" },
+        apps: {
+          enabled: true,
+          ingress: { mode: "cloudflare", cloudflare: { tunnelToken: "tok" } },
+        },
+      },
+      push: { metrics: { interval: "30s" } },
+    });
+    try {
+      await ctx.until(() => ctx.received.some((f) => f.type === "config-ack"));
+      expect(ctx.received.find((f) => f.type === "hello")?.config).toEqual({
+        metrics: { interval: "5m" },
+        apps: { enabled: true, ingress: { mode: "cloudflare" } },
+      });
+      await ctx.until(() =>
+        ctx.received.some(
+          (f) => f.type === "event" && f.kind === "config.overridden",
+        ),
+      );
+      const overridden = ctx.received.find(
+        (f) => f.type === "event" && f.kind === "config.overridden",
+      );
+      // No push applied before: every key in the file was set here.
+      expect(overridden?.data).toEqual({
+        revision: 3,
+        dropped: ["apps:enabled", "apps:ingress:mode"],
+        replaced: ["metrics:interval"],
+      });
+      // A secret Lore never had is kept on the machine.
+      const written = JSON.parse(await readFile(ctx.paths.config, "utf8"));
+      expect(written.apps.ingress.cloudflare.tunnelToken).toBe("tok");
+      // The hello after the push names the revision it applied, with what
+      // the file holds now.
+      await ctx.until(() =>
+        ctx.received.some((f) => f.type === "hello" && f.configRevision === 3),
+      );
+      expect(
+        ctx.received.find((f) => f.type === "hello" && f.configRevision === 3)
+          ?.config,
+      ).toEqual({ metrics: { interval: "30s" } });
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("names only the keys set on the machine since Lore's last push (#Q5123)", () => {
+    const base = {
+      metrics: { interval: "30s" },
+      apps: { enabled: true, baseDomain: "apps.example.app" },
+    };
+    const here = {
+      lore: { token: "mch_live_box" },
+      metrics: { interval: "30s" },
+      // Turned off and given a port here, while offline.
+      apps: { enabled: false, baseDomain: "apps.example.app", port: 8080 },
+      runners: { user: "bay-runner" },
+    };
+    const pushed = {
+      lore: { token: "mch_live_box" },
+      // Lore changed the interval itself and removed baseDomain on purpose.
+      metrics: { interval: "1m" },
+      apps: { enabled: true },
+      runners: { user: "bay-runner" },
+    };
+    expect(overriddenKeys(here, pushed, base)).toEqual({
+      dropped: ["apps:port"],
+      replaced: ["apps:enabled"],
+    });
+  });
+
+  it("says hello again at revision 0 when Lore welcomes it as another machine (#Q5123)", async () => {
+    const ctx = await setup({
+      quiet: true,
+      state: {
+        machineId: "0193a9c2-6c55-7000-8000-0000000000ff",
+        lore: { configRevision: 4, config: { metrics: { interval: "1m" } } },
+      },
+    });
+    try {
+      await ctx.until(
+        () => ctx.received.filter((f) => f.type === "hello").length === 2,
+      );
+      const hellos = ctx.received.filter((f) => f.type === "hello");
+      expect(hellos[0].configRevision).toBe(4);
+      // Lore takes the config as its copy only at the revision it holds.
+      expect(hellos[1].configRevision).toBe(0);
+      expect(ctx.state.current.machineId).toBe(MACHINE_ID);
+      expect(ctx.state.current.lore.config).toBeUndefined();
     } finally {
       await ctx.cleanup();
     }

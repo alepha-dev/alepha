@@ -58,12 +58,22 @@ Change the configuration in one of two places:
 - **On the server**: `sudo bay set <key> <value>`, such as
   `sudo bay set runners:enabled true`.
 
-⚠️ Once Lore holds a configuration for a machine, keep making changes there.
-What Lore sends replaces the whole file on the server, except the link to Lore
-and `runners.user`, `runners.path` and `runners.workDir`, so a `bay set` is
-lost the next time the configuration is sent. Saving an ingress sends it too.
+Lore's copy follows the server: the machine reports its configuration when it
+connects and again after every `bay set`, so the next change sent from Lore,
+saving an ingress included, starts from what the server has. Three things are
+never taken from the server: secrets, which only a member sets in Lore (one set
+with `bay set` stays on the server, and Lore never sends it back), the tunnel
+and Account a Cloudflare ingress uses, and `runners.user`, `runners.path` and
+`runners.workDir`, facts of the host.
 
-Deploys from Lore read Lore's copy, so turn apps on there:
+What Lore sends replaces the whole file on the server, except the link to Lore,
+those three `runners` keys and a secret it leaves out. When it removes or
+changes a key set with `bay set` since Lore's last send (say while the machine
+was offline), the machine logs the keys and sends them to Lore as a
+`config.overridden` event, listed with the machine's events in its details
+(`lore machine get`, `machine_get`).
+
+Deploys go to a machine that reports the `apps` module, turned on either way:
 
 ```json
 { "apps": { "enabled": true, "baseDomain": "apps.example.com" } }

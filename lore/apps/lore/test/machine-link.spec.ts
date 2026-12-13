@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
 
-import { MachineCommandService, MachineService } from "@lore/core/api";
+import {
+  MachineCommandService,
+  MachineConsoleService,
+  MachineService,
+} from "@lore/core/api";
 import { MACHINE_WS_PATH, type MachineApi } from "@lore/core/machine";
 import { machineCommands, machines } from "@lore/core/schemas";
-import { ArtifactService, LoreShipApi } from "@lore/ship/api";
+import { ArtifactService, LoreShipApi, StackMachines } from "@lore/ship/api";
 import { artifacts } from "@lore/ship/schemas";
 import {
   createTestProject,
@@ -341,6 +345,118 @@ describe("the machine link", () => {
     expect(await until((f) => f.id === live.id)).toEqual(
       expect.objectContaining({ type: "command", kind: "restart" }),
     );
+    ws.close();
+  });
+
+  it("keeps what the machine set locally when Lore pushes, and deploys on its reported modules (#Q5123)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { token } = await enrolled(ctx);
+    const machineId = ctx.created.machine.id;
+    const row = () =>
+      ctx.repos.machines.getOne({ where: { id: { eq: machineId } } });
+
+    const frames: Array<Record<string, any>> = [];
+    const ws = new WebSocket(
+      ctx.hostname.replace("http://", "ws://") + MACHINE_WS_PATH,
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+    ws.on("message", (data: Buffer) => {
+      frames.push(JSON.parse(data.toString("utf8")));
+    });
+    await new Promise((resolve, reject) => {
+      ws.on("open", resolve);
+      ws.on("error", reject);
+    });
+    const hello = (modules: string[], config: Record<string, unknown>) =>
+      ws.send(
+        JSON.stringify({
+          type: "hello",
+          version: "0.37.0",
+          platform: "linux",
+          arch: "x64",
+          modules,
+          configRevision: 0,
+          config,
+        }),
+      );
+    const settle = async (what: () => Promise<boolean> | boolean) => {
+      const deadline = Date.now() + 2_000;
+      while (!(await what())) {
+        if (Date.now() > deadline) throw new Error("not settled");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+
+    // Enrolled with metrics on: Lore's copy starts from what it reports.
+    hello(["metrics"], { metrics: { interval: "1m" } });
+    await settle(() => frames.some((f) => f.type === "welcome"));
+    await settle(async () => (await row()).config?.metrics !== undefined);
+    expect((await row()).config).toEqual({ metrics: { interval: "1m" } });
+
+    // Refused before apps are on: the machine says it does not run them.
+    const onMachines = ctx.lore.inject(StackMachines);
+    await expect(
+      onMachines.machineFor(ctx.project.id, machineId, "this stack", {
+        deploy: true,
+      }),
+    ).rejects.toThrow(/does not run apps/);
+
+    // `bay set apps true` on the machine: it says hello again, and Lore's
+    // copy follows. A secret or the machine's own section is never kept.
+    // Nor a key only Lore writes (the tunnel it acts on with the project's
+    // credentials), nor a fact of the host.
+    hello(["metrics", "apps"], {
+      metrics: { interval: "1m" },
+      apps: {
+        enabled: true,
+        backup: { secretAccessKey: "leak" },
+        ingress: { cloudflare: { tunnelId: "someone-elses-tunnel" } },
+      },
+      runners: { user: "bay-runner" },
+      lore: { url: "http://evil" },
+    });
+    await settle(async () => (await row()).modules?.includes("apps") === true);
+    await settle(async () => (await row()).config?.apps !== undefined);
+    expect((await row()).config).toEqual({
+      metrics: { interval: "1m" },
+      apps: { enabled: true },
+    });
+
+    // An ingress set from Lore keeps apps on in what it pushes.
+    await ctx.lore
+      .inject(MachineConsoleService)
+      .setIngress(await row(), { mode: "caddy", acmeEmail: "ops@example.app" });
+    await settle(() => frames.some((f) => f.type === "config"));
+    const pushed = frames.find((f) => f.type === "config")!;
+    expect(pushed.config.apps.enabled).toBe(true);
+    expect(pushed.config.metrics).toEqual({ interval: "1m" });
+    expect(pushed.config.apps.ingress).toEqual(
+      expect.objectContaining({
+        mode: "caddy",
+        caddy: expect.objectContaining({ acmeEmail: "ops@example.app" }),
+      }),
+    );
+
+    // A hello at an older revision than Lore's has a push to apply: Lore's
+    // copy is not taken back to it.
+    hello(["metrics", "apps"], { metrics: { interval: "1m" } });
+    await settle(() => frames.filter((f) => f.type === "welcome").length === 3);
+    expect(((await row()).config as any).apps.ingress.mode).toBe("caddy");
+
+    // The deploy check reads the machine's modules, not Lore's copy.
+    await expect(
+      onMachines.machineFor(ctx.project.id, machineId, "this stack", {
+        deploy: true,
+      }),
+    ).resolves.toEqual(expect.objectContaining({ id: machineId }));
+    await ctx.repos.machines.updateById(machineId, { modules: ["metrics"] });
+    await expect(
+      onMachines.machineFor(ctx.project.id, machineId, "this stack", {
+        deploy: true,
+      }),
+    ).rejects.toThrow(/does not run apps/);
     ws.close();
   });
 });
