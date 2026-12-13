@@ -28,13 +28,13 @@ export interface AssistantWriteCardProps extends AiChatConfirmCardProps {
 }
 
 /**
- * Asks the member before a chat agent runs a held write (#Q3210, #Q4896).
+ * Asks the member before a chat agent runs a held delete (#Q3210, #Q4896,
+ * #Q5093).
  *
  * It shows what an approval runs, using the exact arguments the server stored:
  * the project first, then every field the call sets, prose fields rendered
  * through `MarkdownView`. Its title is derived from the call by
- * `assistantConfirmTitle` ("Deletes epic 3", "Deploys app web to production");
- * `feedback_submit` keeps its own question.
+ * `assistantConfirmTitle` ("Deletes epic 3").
  */
 const AssistantWriteCard = (props: AssistantWriteCardProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -45,9 +45,6 @@ const AssistantWriteCard = (props: AssistantWriteCardProps) => {
   const input = props.pending.input;
   const tool = props.tool ?? props.pending.name;
   const title = () => {
-    if (tool === "feedback_submit") {
-      return tr("assistant.confirm.feedback_submit");
-    }
     const described = assistantConfirmTitle(tool, input);
     if (!described) {
       return tr("assistant.confirm.generic", { args: [tool] });
@@ -65,8 +62,8 @@ const AssistantWriteCard = (props: AssistantWriteCardProps) => {
     ].join(" ");
   };
   const projectId = input.project;
-  // Another project is named by its title too, from the member's own list:
-  // a feedback filed elsewhere (#Q3971) must say plainly where it goes.
+  // Another project is named by its title too, from the member's own list,
+  // saying plainly that it is not the one on screen (#Q3971).
   const projectLabel =
     project && projectId !== undefined && projectId === project.id
       ? project.title

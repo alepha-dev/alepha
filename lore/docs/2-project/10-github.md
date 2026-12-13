@@ -174,7 +174,7 @@ already had three.
 The same action takes the pull request's number alone, from a shell or an
 agent: `lore job land 118`, or the `job_pull_request_land` MCP tool. Lore
 finds the job of its branch. A chat agent asked about a stuck pull request
-can call it too, once the member who asked approves its confirmation card.
+can call it too, with the rights of the member who asked.
 
 ## What Lore does not do
 

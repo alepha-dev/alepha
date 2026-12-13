@@ -8,7 +8,9 @@ import {
   AgentJobs,
   HostCommandService,
   HostJobService,
+  JobKeyService,
   ProjectCapabilityController,
+  ProjectController,
 } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
 import { QuestController } from "@lore/plan/api";
@@ -26,8 +28,9 @@ import {
  * (#E202, #Q4896): non-error short-circuit, `chat_pending_calls`, atomic
  * one-shot grants keyed on `(sessionId, userId, tool, argumentsHash)`,
  * approval across `--resume`, altered arguments re-held, non-mentioner
- * refused, direct `assistant` audit, member-approved `prompt_run` bypass,
- * and non-chat job keys completely unaffected.
+ * refused, direct `assistant` audit. Only a delete asks (#Q5093): a chat
+ * agent's prompt runs, workflows, deploys and landings run at once, and
+ * non-chat job keys are unaffected.
  */
 describe("chat write confirmation cards on MCP (#Q4896)", () => {
   let w: AutomationWorld;
@@ -372,10 +375,9 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     ).toBeDefined();
   });
 
-  it("allows member-approved prompt_run from chat through refuseJobKey/chainAllows while keeping non-chat job keys refused and unheld for normal writes", async ({
+  it("runs a chat agent's prompt_run, prompt_create, workflow call, deploy and feedback elsewhere at once, with no card, while a job that is not a chat stays refused (#Q5093)", async ({
     expect,
   }) => {
-    // Create a simple custom prompt so prompt_run can run with zero args.
     await w.alepha.inject(PromptController).createPrompt.run(
       {
         params: { projectId: w.projectId },
@@ -389,9 +391,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       { user: w.owner },
     );
 
-    // 1. Non-chat job key:
-    //    - `quest_delete` is NOT held (non-chat job keys are unchanged).
-    //    - `prompt_run` is strictly refused (`isError: true`).
+    // A job that is not a chat: deletes run unheld, starts are refused.
     const nonChatJob = await w.alepha.inject(AgentJobs).start({
       projectId: w.projectId,
       prompt: "Non-chat job",
@@ -420,54 +420,6 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     expect(nonChatPromptRun.result?.content?.[0]?.text).toContain(
       "a job never starts a job",
     );
-
-    // 2. Chat job key calling `prompt_run`:
-    //    - First call is held on a confirmation card.
-    //    - After member approves, second call bypasses refuseJobKey & chainAllows and starts the prompt job!
-    const { session, token: chatToken } = await startLiveChatJob(
-      "@lore run check-status",
-    );
-    const heldRun = await w.mcp(chatToken, "prompt_run", {
-      project: w.projectId,
-      name: "check-status",
-    });
-    expect(heldRun.result?.isError).not.toBe(true);
-    expect(heldRun.result?.content?.[0]?.text).toContain(
-      "approval on the confirmation card in Lore",
-    );
-
-    const [pending] = await w.repos.chatPendingCalls.findMany({
-      where: { sessionId: { eq: session.sessionId } },
-    });
-    await w.alepha.inject(ChatMessageController).decideChatAgentCall.run(
-      {
-        params: {
-          projectId: w.projectId,
-          roomId: generalRoomId,
-          messageId: pending!.messageId,
-        },
-        body: { decision: "approve" },
-      },
-      { user: w.owner },
-    );
-
-    const approvedRun = await w.mcp(chatToken, "prompt_run", {
-      project: w.projectId,
-      name: "check-status",
-    });
-    expect(approvedRun.result?.isError).not.toBe(true);
-    const parsed = JSON.parse(
-      approvedRun.result?.content?.[0]?.text ?? "{}",
-    ) as {
-      jobId?: string;
-    };
-    expect(parsed.jobId).toBeTruthy();
-    const startedPromptJob = await w.repos.jobs.getById(parsed.jobId!);
-    expect(startedPromptJob.prompt).toBe("check-status");
-    expect(startedPromptJob.startedBy).toBe(w.owner.id);
-
-    // 3. Workflow tools: non-chat job key is strictly refused by WorkflowService.refuseJobKey,
-    //    whereas a member-approved chat call bypasses WorkflowService.refuseJobKey.
     const nonChatWorkflow = await w.mcp(nonChatToken, "workflow_cancel", {
       project: w.projectId,
       run_id: 42,
@@ -477,47 +429,91 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       "cannot start, re-run or cancel a workflow",
     );
 
-    const heldWorkflow = await w.mcp(chatToken, "workflow_cancel", {
+    // A chat agent: every call below runs at once.
+    const { session, token: chatToken } = await startLiveChatJob(
+      "@lore run check-status",
+    );
+    const run = await w.mcp(chatToken, "prompt_run", {
+      project: w.projectId,
+      name: "check-status",
+    });
+    expect(run.result?.isError).not.toBe(true);
+    const parsed = JSON.parse(run.result?.content?.[0]?.text ?? "{}") as {
+      jobId?: string;
+    };
+    expect(parsed.jobId).toBeTruthy();
+    const startedPromptJob = await w.repos.jobs.getById(parsed.jobId!);
+    expect(startedPromptJob.prompt).toBe("check-status");
+    expect(startedPromptJob.startedBy).toBe(w.owner.id);
+
+    const created = await w.mcp(chatToken, "prompt_create", {
+      project: w.projectId,
+      name: "saved-from-chat",
+      text: "Do the thing.",
+      source: "none",
+    });
+    expect(created.result?.isError).not.toBe(true);
+
+    // Past the job key's gate, to the GitHub connection check.
+    const workflow = await w.mcp(chatToken, "workflow_cancel", {
       project: w.projectId,
       run_id: 42,
     });
-    expect(heldWorkflow.result?.isError).not.toBe(true);
-    expect(heldWorkflow.result?.content?.[0]?.text).toContain(
-      "approval on the confirmation card in Lore",
-    );
-    const pendingWorkflow = (
-      await w.repos.chatPendingCalls.findMany({
-        where: {
-          sessionId: { eq: session.sessionId },
-          tool: { eq: "workflow_cancel" },
-          status: { eq: "pending" },
-        },
-      })
-    )[0]!;
-    await w.alepha.inject(ChatMessageController).decideChatAgentCall.run(
-      {
-        params: {
-          projectId: w.projectId,
-          roomId: generalRoomId,
-          messageId: pendingWorkflow.messageId,
-        },
-        body: { decision: "approve" },
-      },
-      { user: w.owner },
-    );
-    const approvedWorkflow = await w.mcp(chatToken, "workflow_cancel", {
-      project: w.projectId,
-      run_id: 42,
-    });
-    // Bypassed WorkflowService.refuseJobKey and reached the GitHub connection check.
-    expect(approvedWorkflow.result?.content?.[0]?.text).not.toContain(
+    expect(workflow.result?.content?.[0]?.text).not.toContain(
       "cannot start, re-run or cancel a workflow",
     );
-    expect(approvedWorkflow.result?.content?.[0]?.text).toContain(
+    expect(workflow.result?.content?.[0]?.text).toContain(
       "not connected to GitHub",
     );
+
+    // Past the job key's gate, to the deploy itself: no such app here, and
+    // the refusal is the tool's result, which the agent reads to the room.
+    const deploy = await w.mcp(chatToken, "deploy_start", {
+      project: w.projectId,
+      app: "web",
+      env: "production",
+    });
+    expect(deploy.result?.isError).toBe(true);
+    expect(deploy.result?.content?.[0]?.text).not.toContain(
+      "confirmation card",
+    );
+
+    // Feedback into another project the member belongs to that takes it.
+    const elsewhere = await w.alepha
+      .inject(ProjectController)
+      .createProject.run(
+        {
+          body: {
+            title: "Elsewhere",
+            capabilities: [{ key: "plan", options: { feedback: true } }],
+          },
+        },
+        { user: w.owner },
+      );
+    const filed = await w.mcp(chatToken, "feedback_submit", {
+      project: elsewhere.id,
+      title: "Exports drop dates",
+      description: "Seen from a chat of another project.",
+    });
+    expect(filed.result?.isError).not.toBe(true);
+    expect(
+      await w.repos.feedback.findMany({
+        where: { projectId: { eq: elsewhere.id } },
+      }),
+    ).toHaveLength(1);
+
+    // A chat call lives as long as its MCP call: nothing outside one reads
+    // as the chat's.
+    expect(w.alepha.inject(JobKeyService).chatCall()).toBeUndefined();
+
+    expect(
+      await w.repos.chatPendingCalls.findMany({
+        where: { sessionId: { eq: session.sessionId } },
+      }),
+    ).toHaveLength(0);
   });
-  it("holds job_pull_request_land on a card, refuses it to a job that is not a chat, and runs it once a member approved (#Q5087)", async ({
+
+  it("runs job_pull_request_land from chat with no card, and refuses it to a job that is not a chat (#Q5087, #Q5093)", async ({
     expect,
   }) => {
     const nonChatJob = await w.alepha.inject(AgentJobs).start({
@@ -539,42 +535,22 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     );
 
     const { session, token } = await startLiveChatJob("@lore land 118");
-    const held = await w.mcp(token, "job_pull_request_land", {
-      project: w.projectId,
-      number: 118,
-    });
-    expect(held.result?.isError).not.toBe(true);
-    expect(held.result?.content?.[0]?.text).toContain(
-      "approval on the confirmation card in Lore",
-    );
-    const [pending] = await w.repos.chatPendingCalls.findMany({
-      where: {
-        sessionId: { eq: session.sessionId },
-        tool: { eq: "job_pull_request_land" },
-      },
-    });
-    await w.alepha.inject(ChatMessageController).decideChatAgentCall.run(
-      {
-        params: {
-          projectId: w.projectId,
-          roomId: generalRoomId,
-          messageId: pending!.messageId,
-        },
-        body: { decision: "approve" },
-      },
-      { user: w.owner },
-    );
-    const approved = await w.mcp(token, "job_pull_request_land", {
+    const landed = await w.mcp(token, "job_pull_request_land", {
       project: w.projectId,
       number: 118,
     });
     // Past the job key's gate, to the lander: this project opened no pull
     // request through a job.
-    expect(approved.result?.content?.[0]?.text).not.toContain(
+    expect(landed.result?.content?.[0]?.text).not.toContain(
       "cannot land a pull request",
     );
-    expect(approved.result?.content?.[0]?.text).toContain(
+    expect(landed.result?.content?.[0]?.text).toContain(
       "Pull request #118 is not a job's pull request left open",
     );
+    expect(
+      await w.repos.chatPendingCalls.findMany({
+        where: { sessionId: { eq: session.sessionId } },
+      }),
+    ).toHaveLength(0);
   });
 });

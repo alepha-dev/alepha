@@ -951,6 +951,7 @@ export { HostJobs } from "./services/HostJobs.ts";
 export {
   type ChatToolApprovalGate,
   type ChatToolApprovalGrant,
+  type ChatToolCall,
   type EpicMembership,
   type OutsideText,
   type OutsideTextSource,

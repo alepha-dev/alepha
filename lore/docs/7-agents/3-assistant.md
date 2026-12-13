@@ -79,36 +79,27 @@ When **Prompts** is enabled on the project, the session's first message lists
 the project's chat-enabled prompts as **skills**: when your request matches
 one, the agent loads it with `prompt_get` and follows its steps. After solving
 a recurring problem, if your rank can manage prompts, the agent can also
-propose saving a reusable prompt via `prompt_create` (behind a confirmation
-card).
+propose saving a reusable prompt via `prompt_create`.
 
 For how-to questions about Lore itself, the agent consults
 `https://alepha.dev/lore/llms.txt` and links real guide URLs.
 
-**Non-destructive writes run at once.** Filing, commenting on, updating,
+**Every write but a delete runs at once.** Filing, commenting on, updating,
 accepting, shelving or completing a quest, creating or updating an epic,
-writing or updating a folio, adding or changing a dashboard card, and accepting
-or rejecting feedback run as soon as the agent calls them. Expand the tool
-trace to see each tool call and its result.
+writing or updating a folio, adding or changing a dashboard card, accepting or
+rejecting feedback, filing feedback, publishing a release, saving or running a
+prompt, deploying, rolling back and running a workflow run as soon as the agent
+calls them, with your rights: what your rank cannot do, the agent cannot
+either. Expand the tool trace to see each tool call and its result. When Lore
+refuses a call, the agent reads the reason and tells you.
 
-**Sensitive writes wait on a server-held confirmation card:**
-
-| Write                                            | Why it waits                           |
-| ------------------------------------------------ | -------------------------------------- |
-| Deleting a quest, epic, folio or anything else   | It cannot be undone from chat          |
-| Setting a table folio's columns                  | It alters the table's schema           |
-| Publishing a release                             | Its contents are frozen once published |
-| Filing feedback                                  | It may go to another project's members |
-| Saving a new prompt (`prompt_create`)            | It adds a prompt to the project        |
-| Running a prompt on an Agent host (`prompt_run`) | It starts a job on a machine           |
-| Deploying, rolling back, running a workflow      | It changes what runs, for everyone     |
-
-Confirmation cards are enforced on the server before the MCP tool executes:
-when a chat job calls a carded or destructive tool, the server holds the call,
-pauses the answer with a card showing the exact tool and arguments, and only
-grants a one-shot bypass for that exact call once the member who asked clicks
-**Approve**. Deny it and nothing runs. In a room, everyone sees the card, and
-only the member who asked can decide.
+**A delete waits on a server-held confirmation card.** Deleting a quest, an
+epic, a release or anything else for good, removing a table folio's column, or
+revoking an account cannot be undone, so the server holds the call before it
+runs, pauses
+the answer with a card showing the exact tool and arguments, and runs that one
+call once the member who asked clicks **Approve**. Deny it and nothing runs. In
+a room, everyone sees the card, and only the member who asked can decide.
 
 ## What it may do and privacy
 

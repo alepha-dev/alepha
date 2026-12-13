@@ -123,7 +123,7 @@ export class StackTools {
     title: "Deploy a stack",
     description:
       "Apply a revision to a stack environment through its host (the newest when none is named), or, with `app`, deploy one app service of it alone, blue/green, from a stored build. Refused before anything reaches the machine when the host does not accept deploys, the revision cannot run there, or a variable it needs is unset. There is no host argument: where an environment deploys is a property of the environment. Needs deploy rights.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: stackDeployParamsSchema,
       result: stackDeployResultSchema,
@@ -160,7 +160,7 @@ export class StackTools {
     title: "Roll a stack back",
     description:
       "Deploy an earlier revision of a stack to one environment again. The compose file goes back; volumes and their data do not. Needs deploy rights.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: stackRollbackParamsSchema,
       result: stackDeployResultSchema,

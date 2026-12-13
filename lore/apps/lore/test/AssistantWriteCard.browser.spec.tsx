@@ -65,73 +65,27 @@ describe("the assistant's confirmation cards", () => {
     return view;
   };
 
-  it("titles every write from its call: what it does, to what, and where (#Q4631)", async ({
+  it("titles every delete from its call: what it does, and to what (#Q4631, #Q5093)", async ({
     expect,
   }) => {
     const cases: Array<[string, Record<string, unknown>, string]> = [
       ["epic_delete", { project: 7, number: 3 }, "Deletes epic 3"],
       ["quest_delete", { project: 7, shortId: 12 }, "Deletes quest 12"],
+      ["release_delete", { project: 7, tag: "1.4.0" }, "Deletes release 1.4.0"],
       [
-        "release_publish",
-        { project: 7, tag: "1.4.0" },
-        "Publishes release 1.4.0",
+        "dashboard_card_remove",
+        { project: 7, card: 4 },
+        "Removes dashboard card 4",
       ],
       [
-        "deploy_start",
-        { project: 7, app: "web", env: "production", tag: "1.4.0" },
-        "Deploys app web to production (build 1.4.0)",
-      ],
-      [
-        "deploy_rollback",
-        { project: 7, deployment: "0f3c2a1b-1111-4222-8333-444455556666" },
-        "Rolls back to deploy 0f3c2a1b",
-      ],
-      [
-        "stack_deploy",
-        { project: 7, stack: "api", env: "staging" },
-        "Deploys stack api to staging",
-      ],
-      [
-        "stack_rollback",
-        { project: 7, stack: "api", env: "production", revision: 4 },
-        "Rolls back stack api in production to revision 4",
-      ],
-      [
-        "workflow_run",
-        { project: 7, workflow_id: 12, ref: "main" },
-        "Runs workflow 12 on main",
-      ],
-      [
-        "workflow_cancel",
-        { project: 7, run_id: 99 },
-        "Cancels workflow run 99",
+        "folio_column_set",
+        { project: 7, shortId: 5 },
+        "Changes the columns of folio 5",
       ],
       [
         "folio_row_delete",
         { project: 7, shortId: 5, rows: [3, 4] },
         "Deletes rows 3, 4 of folio 5",
-      ],
-      // No tag ships `latest`, and the card says so.
-      [
-        "deploy_start",
-        { project: 7, app: "web", env: "production" },
-        "Deploys app web to production (build latest)",
-      ],
-      // One app of a stack: the app first, then its stack.
-      [
-        "stack_deploy",
-        { project: 7, stack: "api", env: "production", app: "web" },
-        "Deploys app web of stack api to production (build latest)",
-      ],
-      [
-        "prompt_run",
-        { project: 7, name: "work-quest", host: "studio" },
-        "Runs prompt work-quest on host studio",
-      ],
-      [
-        "prompt_run",
-        { project: 7, name: "work-quest" },
-        "Runs prompt work-quest",
       ],
       // A verb the card does not know asks the generic question.
       ["epic_update", { project: 7, number: 3 }, "Run epic_update?"],
@@ -176,7 +130,7 @@ describe("the assistant's confirmation cards", () => {
   }) => {
     const answered: string[] = [];
     const view = await mount(
-      "feedback_submit",
+      "release_delete",
       {
         project: 7,
         title: "Exports drop dates",
@@ -207,11 +161,11 @@ describe("the assistant's confirmation cards", () => {
     expect(answered).toEqual(["approve", "deny"]);
   });
 
-  it("caps a long feedback and scrolls it inside, with Approve and Deny outside the scroll (#Q4303)", async ({
+  it("caps a long call and scrolls it inside, with Approve and Deny outside the scroll (#Q4303)", async ({
     expect,
   }) => {
     const view = await mount(
-      "feedback_submit",
+      "release_delete",
       {
         project: 7,
         title: "A long one",
@@ -234,30 +188,17 @@ describe("the assistant's confirmation cards", () => {
     }
   });
 
-  it("names the project a feedback goes to, by its title, when it is another one (#Q3971)", async ({
+  it("names another project by its title, saying it is not the one on screen (#Q3971)", async ({
     expect,
   }) => {
     const view = await mount(
-      "feedback_submit",
-      {
-        project: 9,
-        title: "Exports drop dates",
-        description: "Seen while **reviewing** Acme.",
-        as: "lore-ai",
-      },
+      "quest_delete",
+      { project: 9, shortId: 4, as: "lore-ai" },
       { approve: () => {}, deny: () => {} },
     );
-    expect(view.getByText("File this feedback?")).toBeTruthy();
+    expect(view.getByText("Deletes quest 4")).toBeTruthy();
     const target = view.getByTestId("assistant-confirm-project").textContent;
     expect(target).toContain("Globex");
     expect(target).toContain("not the project you are looking at");
-    expect(
-      view.getByTestId("assistant-confirm-field-title").textContent,
-    ).toContain("Exports drop dates");
-    expect(
-      view
-        .getByTestId("assistant-confirm-field-description")
-        .querySelector("strong")?.textContent,
-    ).toBe("reviewing");
   });
 });
