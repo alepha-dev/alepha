@@ -11,3 +11,7 @@
 
 # Artifacts produced by `alepha pack`.
 *.tar.gz
+
+# The TypeScript Bay's build output and install (#Q4943).
+/dist/
+/node_modules/

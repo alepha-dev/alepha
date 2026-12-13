@@ -1,5 +1,31 @@
 # AGENTS.md
 
+## Two Bays in one folder, until #E207
+
+Bay is being rewritten in TypeScript on Bun (epic #E205, design folio
+#F1595). Until #E207 deletes the Go code, this folder holds both:
+
+- **The TypeScript Bay**, the npm package `@alepha/bay`: `package.json`,
+  `src/`, `test/`, `scripts/`. A Yarn workspace of the root project. It
+  publishes ONE file, `dist/bay.js` (`bun build --target bun`, every
+  dependency inlined), with no runtime dependency, run by the Bun its release
+  pins (`bay.bun` in `package.json`), never as a compiled binary.
+  - Checks: `yarn v` here (lint, typecheck, `bun test`, the bundle, the packed
+    tarball smoke). CI runs them as `bay-ts-check`, inside `gate (bay)`.
+  - `scripts/build.ts` reads the bundle's metafile and fails when a Lore
+    `src/api/` module, the ORM or a database driver got in: Bay imports
+    Lore's controllers with `import type` only, and the wire schemas from the
+    ORM-free `@lore/core/machine`.
+  - Tests use `bun test` (Bun APIs: `Bun.serve`, `bun:sqlite`), not Vitest.
+  - `alepha lint` here skips the Go side (`alepha.config.ts`): the Go
+    testdata is pinned byte for byte by copies in Lore.
+- **The Go Bay** below, which it replaces: `go.mod`, `cmd/`, `internal/`,
+  `docs/`. Its rules follow, unchanged.
+
+The two never import or call each other.
+
+## The Go Bay
+
 Bay is a self-hosted application server in Go: one static binary that does
 reverse proxy, deploys, Docker supervision, TLS and backups. Start with
 `README.md`; installation is `INSTALL.md`; the user guide is under `docs/`;

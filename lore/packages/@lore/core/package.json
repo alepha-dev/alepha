@@ -6,6 +6,7 @@
   "sideEffects": false,
   "exports": {
     "./api": "./src/api/index.ts",
+    "./machine": "./src/machine/index.ts",
     "./mcp": "./src/mcp/index.ts",
     "./web": "./src/web/index.ts",
     "./schemas": "./src/schemas/index.ts",

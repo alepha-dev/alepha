@@ -1,0 +1,46 @@
+{
+  "name": "@alepha/bay",
+  "version": "0.37.0",
+  "description": "Bay, the self-hosted application server of Alepha: apps, Compose stacks, metrics and agent runners on one machine, linked to Lore.",
+  "keywords": [
+    "alepha",
+    "bay",
+    "bun",
+    "deploy",
+    "lore",
+    "self-hosted"
+  ],
+  "homepage": "https://alepha.dev/bay",
+  "license": "MIT",
+  "author": "Nicolas Foures",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alepha-dev/alepha.git",
+    "directory": "bay"
+  },
+  "bin": "dist/bay.js",
+  "files": [
+    "dist/bay.js"
+  ],
+  "type": "module",
+  "scripts": {
+    "lint": "alepha lint",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "build": "bun scripts/build.ts",
+    "smoke": "bun scripts/smoke.ts",
+    "v": "yarn lint && yarn typecheck && yarn test && yarn build && yarn smoke"
+  },
+  "devDependencies": {
+    "@lore/core": "workspace:*",
+    "@types/bun": "^1.4.5",
+    "alepha": "workspace:*",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "bun": ">=1.4.0 <2"
+  },
+  "bay": {
+    "bun": "1.4.5"
+  }
+}

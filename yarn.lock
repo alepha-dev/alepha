@@ -15,6 +15,19 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@alepha/bay@workspace:bay":
+  version: 0.0.0-use.local
+  resolution: "@alepha/bay@workspace:bay"
+  dependencies:
+    "@lore/core": "workspace:*"
+    "@types/bun": "npm:^1.4.5"
+    alepha: "workspace:*"
+    typescript: "npm:^7.0.2"
+  bin:
+    bay: dist/bay.js
+  languageName: unknown
+  linkType: soft
+
 "@alepha/capacitor@workspace:*, @alepha/capacitor@workspace:framework/packages/@alepha/capacitor":
   version: 0.0.0-use.local
   resolution: "@alepha/capacitor@workspace:framework/packages/@alepha/capacitor"
