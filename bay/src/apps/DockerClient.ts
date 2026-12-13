@@ -77,6 +77,25 @@ export interface ContainerSpec {
   stopGraceSeconds?: number;
   noRestart?: boolean;
   registryAuth?: string;
+  /** A user-defined network to join, instead of the default bridge. */
+  network?: string;
+  /** A fixed IPv4 address on `network`. */
+  ipv4Address?: string;
+  /** Resolvers, pinned. */
+  dns?: string[];
+  /** The host's own network stack (`NetworkMode: host`): the ingress's Caddy. */
+  hostNetwork?: boolean;
+  /** Capabilities given back after `dropCapabilities` (`NET_BIND_SERVICE`). */
+  addCapabilities?: string[];
+}
+
+/** A user-defined bridge network, as Bay creates it. */
+export interface NetworkSpec {
+  name: string;
+  /** The Linux bridge's name, matched by nftables. */
+  bridge: string;
+  subnet: string;
+  gateway: string;
 }
 
 export interface LogLine {
@@ -115,6 +134,10 @@ export const createBody = (spec: ContainerSpec): Record<string, any> => {
     LogConfig: LOG_CONFIG,
   };
   if (spec.dropCapabilities) host.CapDrop = ["ALL"];
+  if (spec.addCapabilities?.length) host.CapAdd = [...spec.addCapabilities];
+  if (spec.hostNetwork) host.NetworkMode = "host";
+  else if (spec.network) host.NetworkMode = spec.network;
+  if (spec.dns?.length) host.Dns = [...spec.dns];
   if (spec.readOnlyRootfs) {
     host.ReadonlyRootfs = true;
     host.Tmpfs = { "/tmp": "rw,noexec,nosuid,size=64m" };
@@ -131,6 +154,15 @@ export const createBody = (spec: ContainerSpec): Record<string, any> => {
     StopTimeout: spec.stopGraceSeconds ?? 30,
     HostConfig: host,
   };
+  if (spec.network && !spec.hostNetwork) {
+    body.NetworkingConfig = {
+      EndpointsConfig: {
+        [spec.network]: spec.ipv4Address
+          ? { IPAMConfig: { IPv4Address: spec.ipv4Address } }
+          : {},
+      },
+    };
+  }
   if (spec.user) body.User = spec.user;
   if (spec.cmd?.length) body.Cmd = spec.cmd;
   if (spec.workDir) body.WorkingDir = spec.workDir;
@@ -257,6 +289,54 @@ export class DockerClient {
     const response = await this.request(method, path, options);
     const text = await response.text();
     return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  /**
+   * Create `spec`'s network unless one of that name exists; an existing one
+   * is checked against the subnet, so a network made by hand that Bay's
+   * nftables table would not match is reported, never used.
+   */
+  public async ensureNetwork(spec: NetworkSpec): Promise<void> {
+    const found = await this.json("GET", `/networks/${spec.name}`).catch(
+      (error) => {
+        if (error instanceof DockerError && error.status === 404)
+          return undefined;
+        throw error;
+      },
+    );
+    if (found) {
+      const subnet = found.IPAM?.Config?.[0]?.Subnet;
+      const bridge = found.Options?.["com.docker.network.bridge.name"];
+      if (subnet !== spec.subnet || bridge !== spec.bridge) {
+        throw new DockerError(
+          409,
+          `network ${spec.name} exists with subnet ${subnet ?? "none"} and bridge ${bridge ?? "none"}, not ${spec.subnet} on ${spec.bridge}: remove it (docker network rm ${spec.name})`,
+        );
+      }
+      return;
+    }
+    await this.request("POST", "/networks/create", {
+      body: {
+        Name: spec.name,
+        Driver: "bridge",
+        EnableIPv6: false,
+        Internal: false,
+        Labels: { [DOCKER_KEY_LABEL]: spec.name },
+        Options: {
+          "com.docker.network.bridge.name": spec.bridge,
+          "com.docker.network.bridge.enable_icc": "false",
+        },
+        IPAM: { Config: [{ Subnet: spec.subnet, Gateway: spec.gateway }] },
+      },
+    });
+  }
+
+  /** Remove a network; one that is gone is not an error. */
+  public async removeNetwork(name: string): Promise<void> {
+    await this.request("DELETE", `/networks/${name}`).catch((error) => {
+      if (error instanceof DockerError && error.status === 404) return;
+      throw error;
+    });
   }
 
   /** Whether the daemon answers, and its API version and server version. */

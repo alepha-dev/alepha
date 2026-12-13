@@ -29,6 +29,9 @@ import { ServiceManager } from "./core/ServiceManager.ts";
 import { BayDaemon } from "./daemon/BayDaemon.ts";
 import { CoreParts } from "./daemon/CoreParts.ts";
 import { Ledger } from "./daemon/Ledger.ts";
+import { HostCommands } from "./ingress/HostCommands.ts";
+import { IngressDoctorChecks } from "./ingress/IngressDoctorChecks.ts";
+import { IngressSupervisor } from "./ingress/IngressSupervisor.ts";
 import { MachineInventory } from "./link/MachineInventory.ts";
 import { MachineLink } from "./link/MachineLink.ts";
 import { HostGauges } from "./metrics/HostGauges.ts";
@@ -92,6 +95,8 @@ export const AlephaBay = $module({
     StorageMigrator,
     Apps,
     AppProxy,
+    HostCommands,
+    IngressSupervisor,
     InstallLayout,
     Provenance,
     BunInstaller,
@@ -105,6 +110,7 @@ export const AlephaBay = $module({
     RunnersDoctorChecks,
     AppsDoctorChecks,
     BackupsDoctorChecks,
+    IngressDoctorChecks,
     VersionCommand,
     DoctorCommand,
     LifecycleCommand,
