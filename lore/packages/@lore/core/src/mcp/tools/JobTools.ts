@@ -1,9 +1,12 @@
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
-import { ForbiddenError } from "alepha/server";
+import { $repository } from "alepha/orm";
+import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import { HostJobController } from "../../api/controllers/HostJobController.ts";
+import { pullRequests } from "../../api/entities/pullRequests.ts";
 import { JobKeyService } from "../../api/services/JobKeyService.ts";
+import { LandingBatchService } from "../../api/services/LandingBatchService.ts";
 import {
   jobGetParamsSchema,
   jobGetResultSchema,
@@ -15,6 +18,8 @@ import {
   jobProjectParamsSchema,
   jobPullRequestLandParamsSchema,
   jobPullRequestLandResultSchema,
+  landingSkipParamsSchema,
+  landingSkipResultSchema,
 } from "../schemas/jobSchemas.ts";
 import { ProjectTools } from "./ProjectTools.ts";
 
@@ -29,6 +34,8 @@ export class JobTools {
   protected readonly jobs = $inject(HostJobController);
   protected readonly projects = $inject(ProjectTools);
   protected readonly keys = $inject(JobKeyService);
+  protected readonly batches = $inject(LandingBatchService);
+  protected readonly pullRequestRows = $repository(pullRequests);
 
   job_list = $tool({
     title: "List host jobs",
@@ -127,6 +134,45 @@ export class JobTools {
         params: { projectId, number: params.number },
         body: params.note ? { note: params.note } : {},
       });
+    },
+  });
+
+  /**
+   * The landing job records a source it left out (#Q5100). Its key only, on
+   * a source of its own batch: nothing else decides what a batch skips.
+   */
+  landing_skip = $tool({
+    title: "Skip a source of the landing batch",
+    description:
+      "Records that the landing job left a pull request of its batch out of the landing pull request: its commits dropped, its quests commented on. Lore keeps it out of the next batches until its branch moves, or until a member asks to land it. Only the key of the job landing the project's open batch may call it, on a pull request of that batch.",
+    schema: {
+      params: landingSkipParamsSchema,
+      result: landingSkipResultSchema,
+    },
+    handler: async ({ params }) => {
+      const key = await this.keys.current();
+      const projectId = await this.projects.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      const batch = await this.batches.openOf(projectId);
+      if (!key || !batch || batch.jobId !== key.jobId) {
+        throw new ForbiddenError(
+          "Only the job landing the project's open batch records a skip",
+        );
+      }
+      const row = await this.pullRequestRows.findOne({
+        where: { projectId: { eq: projectId }, number: { eq: params.number } },
+      });
+      const skipped = row
+        ? await this.batches.skip(batch.id, row.id, params.reason)
+        : undefined;
+      if (!skipped) {
+        throw new BadRequestError(
+          `Pull request #${params.number} is not a source of the open landing batch`,
+        );
+      }
+      return { number: params.number, skipped: true as const };
     },
   });
 

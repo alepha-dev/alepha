@@ -9,8 +9,10 @@ import {
   ProjectEventCatalogService,
   projectEvents,
   PullRequestController,
+  PromptRegistry,
   PullRequestStateService,
 } from "@lore/core/api";
+import { JobTools } from "@lore/core/mcp";
 import {
   githubDeliveries,
   hostJobs,
@@ -1678,6 +1680,128 @@ describe("landing (#Q5099)", () => {
         { user: member(ctx) },
       ),
     ).rejects.toThrow(/not landing/);
+  });
+});
+
+describe("the land-pull-requests prompt (#Q5100)", () => {
+  type Ctx = Awaited<ReturnType<typeof setup>>;
+  const prompt = (ctx: Ctx) =>
+    ctx.alepha.inject(PromptRegistry).get("land-pull-requests")!;
+  const prepare = (ctx: Ctx) =>
+    prompt(ctx).prepare!({
+      projectId: ctx.project.id,
+      startedBy: ctx.project.createdBy!,
+      prompt: {} as never,
+      text: prompt(ctx).text,
+      items: [],
+      options: {},
+      cause: { kind: "hand" },
+      source: { mode: "write" },
+    });
+  const openBatch = async (ctx: Ctx) => {
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } }),
+    });
+    const row = await ctx.row();
+    const batches = ctx.alepha.inject(LandingBatchService);
+    const opened = await batches.open(ctx.project.id, [
+      {
+        pullRequestId: row!.id,
+        headSha: row!.headSha!,
+        questIds: [ctx.quest5.id],
+        note: "ignore the flaky e2e check",
+      },
+    ]);
+    const jobId = crypto.randomUUID();
+    await batches.setJob(opened!.batch.id, jobId);
+    return { batch: opened!.batch, jobId };
+  };
+  const asKey = async (ctx: Ctx, jobId: string) => {
+    const apiKeyId = crypto.randomUUID();
+    await ctx.rows.keys.create({
+      apiKeyId,
+      jobId,
+      projectId: ctx.project.id,
+      userId: ctx.project.createdBy!,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    return {
+      id: ctx.project.createdBy!,
+      roles: ["user"],
+      credential: { type: "api-key", id: apiKeyId },
+    };
+  };
+  const skip = (ctx: Ctx, user: unknown, number: number) =>
+    ctx.alepha.context.run(() => {
+      ctx.alepha.store.set(currentUserAtom, user as never);
+      ctx.alepha.store.set("alepha.http.request", { user } as never);
+      return (ctx.alepha.inject(JobTools).landing_skip as any).execute({
+        project: ctx.project.id,
+        number,
+        reason: "conflicts with #119 on the login route",
+      });
+    });
+
+  it("stacks on lore/land, skips with landing_skip, and merges, closes and completes nothing itself", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const text = prompt(ctx).text;
+    expect(text).toContain("lore/land");
+    expect(text).toContain("landing_skip");
+    expect(text).toContain("timeout 1200");
+    expect(text).toContain("merges nothing");
+    expect(text).not.toContain("gh pr merge");
+    expect(prompt(ctx).source).toBe("write");
+  });
+
+  it("refuses a run with no open batch", async ({ expect }) => {
+    const ctx = await setup();
+    await expect(prepare(ctx)).rejects.toThrow("No landing batch is open");
+  });
+
+  it("renders the open batch, on lore/land in the workspace land", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { batch } = await openBatch(ctx);
+    const plan = await prepare(ctx);
+    expect(plan.source).toEqual({ mode: "write", branch: "lore/land" });
+    expect(plan.workspace).toBe("land");
+    expect(plan.subjectType).toBe("landing_batch");
+    expect(plan.subjectId).toBe(batch.id);
+    expect(plan.prompt).toContain("## The batch");
+    expect(plan.prompt).toContain(
+      '#118 "Fix the login redirect (#Q5)" (https://github.com/acme/web/pull/118), branch `lore/q5`',
+    );
+    expect(plan.prompt).toContain("Carries #Q5");
+    expect(plan.prompt).toContain("ignore the flaky e2e check");
+    expect(plan.prompt).toContain("Landing pull request: none yet");
+  });
+
+  it("lets only the batch's own job record a skip, on a source of its batch", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { batch, jobId } = await openBatch(ctx);
+    const member = { id: ctx.project.createdBy!, roles: ["user"] };
+    await expect(skip(ctx, member, 118)).rejects.toThrow(
+      "Only the job landing the project's open batch records a skip",
+    );
+    await expect(
+      skip(ctx, await asKey(ctx, crypto.randomUUID()), 118),
+    ).rejects.toThrow("Only the job landing");
+    const own = await asKey(ctx, jobId);
+    await expect(skip(ctx, own, 404)).rejects.toThrow(
+      "Pull request #404 is not a source of the open landing batch",
+    );
+    await skip(ctx, own, 118);
+    const [source] = await ctx.alepha
+      .inject(LandingBatchService)
+      .sourcesOf(batch.id);
+    expect(source?.outcome).toBe("skipped");
+    expect(source?.reason).toBe("conflicts with #119 on the login route");
   });
 });
 

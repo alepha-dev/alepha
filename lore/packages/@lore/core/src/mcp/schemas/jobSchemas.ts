@@ -106,3 +106,22 @@ export const jobFreezeResultSchema = z.object({
     .describe("Since when the jobs are frozen; absent once unfrozen."),
   cancelled: z.integer().describe("How many queued jobs the freeze cancelled."),
 });
+
+export const landingSkipParamsSchema = projectParamsSchema.extend({
+  number: z
+    .integer()
+    .min(1)
+    .describe("The source pull request's number on GitHub."),
+  reason: z
+    .string()
+    .min(1)
+    .max(2000)
+    .describe(
+      "Why it was skipped and what landing it would take: a conflict with another source, a red whose fix is not plain.",
+    ),
+});
+
+export const landingSkipResultSchema = z.object({
+  number: z.integer(),
+  skipped: z.literal(true),
+});

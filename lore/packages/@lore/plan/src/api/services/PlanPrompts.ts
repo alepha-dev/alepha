@@ -1,5 +1,7 @@
 import {
   AgentJobs,
+  LandingBatchService,
+  ProjectRepositoryService,
   type ProjectEvent,
   type PromptArgContext,
   PromptRegistry,
@@ -9,6 +11,7 @@ import {
 import {
   AGENT_JOB_LONG_TIMEOUT_SECONDS,
   PROMPT_NEEDS_HUMAN_TAG,
+  pullRequests,
 } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
 import { $inject } from "alepha";
@@ -19,6 +22,7 @@ import { epics } from "../entities/epics.ts";
 import { feedback } from "../entities/feedback.ts";
 import { quests } from "../entities/quests.ts";
 import { dependencyUpdatePromptText } from "../prompts/dependencyUpdatePrompt.ts";
+import { landPullRequestsPromptText } from "../prompts/landPullRequestsPrompt.ts";
 import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
 import { reviewPrPromptText } from "../prompts/reviewPrPrompt.ts";
 import { securityCheckPromptText } from "../prompts/securityCheckPrompt.ts";
@@ -29,12 +33,13 @@ import { workFeedbackPromptText } from "../prompts/workFeedbackPrompt.ts";
 import { workLooseQuestsPromptText } from "../prompts/workLooseQuestsPrompt.ts";
 import { workQuestPromptText } from "../prompts/workQuestPrompt.ts";
 import { FeedbackAgentService } from "./FeedbackAgentService.ts";
+import { QuestLandingService } from "./QuestLandingService.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 
 /**
  * Plan's built-in prompts and the items its args name (#E174, #Q4274).
  *
- * The ten built-ins of the epic, each with its args and the statuses they
+ * The eleven built-ins of the epic, each with its args and the statuses they
  * accept (the rule each page hard-coded before), its source, the permission
  * a run needs, its timeout and what the project needs to use it. Their words
  * live in `api/prompts/`, the one place a change to them goes.
@@ -49,6 +54,9 @@ export class PlanPrompts {
   protected readonly feedback = $repository(feedback);
   protected readonly mapper = $inject(QuestResourceMapper);
   protected readonly feedbackAgent = $inject(FeedbackAgentService);
+  protected readonly batches = $inject(LandingBatchService);
+  protected readonly repositories = $inject(ProjectRepositoryService);
+  protected readonly pullRequestRows = $repository(pullRequests);
 
   constructor() {
     const epicsOption = { capability: "plan", option: "epics" } as const;
@@ -206,6 +214,21 @@ export class PlanPrompts {
       source: "write",
       permission: "quest:update",
       text: dependencyUpdatePromptText,
+      oneShot: true,
+    });
+
+    this.registry.register({
+      name: "land-pull-requests",
+      title: "Land pull requests",
+      description:
+        "Land the project's batch of job pull requests: stack them into one landing pull request on lore/land, skip the ones too hard to land, and turn it green.",
+      args: [],
+      source: "write",
+      permission: "quest:update",
+      // One batch at a time: the lander starts it once the batch is stored.
+      concurrency: "queue",
+      text: landPullRequestsPromptText,
+      prepare: (context) => this.prepareLandPullRequests(context),
       oneShot: true,
     });
 
@@ -635,6 +658,83 @@ export class PlanPrompts {
       workspace: "triage",
       after: plan.run.mark,
       skipped: plan.skipped,
+    };
+  }
+
+  /**
+   * `land-pull-requests` (#Q5100): the project's open landing batch,
+   * appended to the prompt, on the fixed branch `lore/land` in the workspace
+   * `land`. Refused with no open batch: the lander stores one before it
+   * starts a run.
+   */
+  protected async prepareLandPullRequests(
+    context: PromptRunContext,
+  ): Promise<PromptRunPlan> {
+    const batch = await this.batches.openOf(context.projectId);
+    if (!batch) {
+      throw new BadRequestError(
+        "No landing batch is open: Lore picks the pull requests to land before it starts this prompt",
+      );
+    }
+    const sources = await this.batches.sourcesOf(batch.id);
+    const rowIds = [
+      ...sources.map((it) => it.pullRequestId),
+      ...(batch.landingPullRequestId ? [batch.landingPullRequestId] : []),
+    ];
+    const rows = rowIds.length
+      ? await this.pullRequestRows.findMany({
+          where: { id: { inArray: rowIds } },
+        })
+      : [];
+    const questIds = [...new Set(sources.flatMap((it) => it.questIds ?? []))];
+    const epicIds = [...new Set(sources.flatMap((it) => it.epicIds ?? []))];
+    const questRows = questIds.length
+      ? await this.quests.findMany({ where: { id: { inArray: questIds } } })
+      : [];
+    const epicRows = epicIds.length
+      ? await this.epics.findMany({ where: { id: { inArray: epicIds } } })
+      : [];
+    const connection = await this.repositories.connectionOf(context.projectId);
+    const landing = rows.find((it) => it.id === batch.landingPullRequestId);
+    const lines = [
+      "## The batch",
+      "",
+      `Base branch: \`${connection?.defaultBranch ?? "main"}\`.`,
+      landing
+        ? `Landing pull request: #${landing.number} (${landing.url}), open: resume it on \`${QuestLandingService.LANDING_BRANCH}\`.`
+        : "Landing pull request: none yet, open it.",
+      "",
+      "Sources, in order:",
+      "",
+    ];
+    sources
+      .filter((it) => it.outcome !== "skipped")
+      .forEach((source, i) => {
+        const row = rows.find((it) => it.id === source.pullRequestId);
+        if (!row) return;
+        const refs = [
+          ...epicRows
+            .filter((it) => source.epicIds?.includes(it.id))
+            .map((it) => `${formatReference("epic", it.number)} ${it.title}`),
+          ...questRows
+            .filter((it) => source.questIds?.includes(it.id))
+            .map((it) => `${formatReference("quest", it.shortId)} ${it.title}`),
+        ];
+        lines.push(
+          `${i + 1}. #${row.number} "${row.title ?? ""}" (${row.url}), branch \`${row.headRef ?? ""}\` at \`${source.headSha}\`. ${refs.length ? `Carries ${refs.join("; ")}.` : "Carries no quest."}`,
+        );
+        if (source.note) {
+          lines.push(`   A member's note, read first: ${source.note}`);
+        }
+      });
+    return {
+      prompt: [AgentJobs.PREAMBLE_MARKER, "", context.text, "", ...lines].join(
+        "\n",
+      ),
+      source: { mode: "write", branch: QuestLandingService.LANDING_BRANCH },
+      workspace: "land",
+      subjectType: "landing_batch",
+      subjectId: batch.id,
     };
   }
 
