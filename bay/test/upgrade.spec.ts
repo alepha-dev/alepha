@@ -27,6 +27,7 @@ import {
   insecureRegistry,
 } from "../src/upgrade/VersionInstaller.ts";
 import attested from "./fixtures/provenance/alepha-1.1.0.json" with { type: "json" };
+import attestedBay from "./fixtures/provenance/bay-1.2.0.json" with { type: "json" };
 import {
   type FakeBay,
   type FakeRelease,
@@ -51,6 +52,21 @@ describe("Provenance", () => {
       new Provenance().verify(
         { name: "alepha", version: "1.1.0", integrity: ALEPHA_INTEGRITY },
         attested,
+      ),
+    ).not.toThrow();
+  });
+
+  // A scoped package: npm names it `pkg:npm/%40alepha/bay@1.2.0`.
+  it("verifies a real bundle for a scoped package, its purl percent-encoded", () => {
+    expect(() =>
+      new Provenance().verify(
+        {
+          name: "@alepha/bay",
+          version: "1.2.0",
+          integrity:
+            "sha512-imayuwvI7Wts12NN4rkzbjx9vRYFtMAo9tRgkJhu5dRGi9Y6/jP6jOy2eVpCL1N8HqRWnmZzGYpHGZ3WntIsFQ==",
+        },
+        attestedBay,
       ),
     ).not.toThrow();
   });

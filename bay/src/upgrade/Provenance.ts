@@ -98,8 +98,10 @@ export class Provenance {
     if (statement.predicateType !== SLSA_PROVENANCE_V1) {
       fail(`is a ${statement.predicateType}, not SLSA provenance`);
     }
+    // npm writes a scoped name percent-encoded, as the purl spec asks
+    // (`pkg:npm/%40alepha/bay@1.2.0`): compare decoded names.
     const purl = `pkg:npm/${subject.name}@${subject.version}`;
-    const named = statement.subject?.find((it) => it.name === purl);
+    const named = statement.subject?.find((it) => decodePurl(it.name) === purl);
     if (!named) {
       fail(`is for another package (${purl} not among its subjects)`);
     }
@@ -148,3 +150,12 @@ export const integrityHex = (integrity: string): string | undefined => {
 };
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/** A purl with its percent-encoding undone, or itself when it is malformed. */
+const decodePurl = (name: string | undefined): string | undefined => {
+  try {
+    return name === undefined ? name : decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+};
