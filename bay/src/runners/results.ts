@@ -1,0 +1,308 @@
+/**
+ * What a job cost, as the agent reported it.
+ */
+export interface JobTotals {
+  turns?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  costUsd?: number;
+}
+
+/**
+ * Reads an agent's final reply from its stdout, line by line as it passes,
+ * before the log's cap applies. An agent that ended on an error sends its
+ * error as the reply with `isError`; one that printed no result sends none,
+ * which is not a failure.
+ */
+export interface ResultReader {
+  line(line: string): void;
+  final(): { reply: string; isError: boolean } | undefined;
+  totals(): JobTotals | undefined;
+}
+
+/** The longest line read for a result. */
+export const MAX_RESULT_LINE = 4 * 1024 * 1024;
+
+const CONTEXT_LIMIT =
+  /prompt is too long|context[_ ]length[_ ]exceeded|maximum context length|context window|exceeds? (?:the )?(?:maximum |model(?:'s)? )?(?:context|token)|too many tokens|token limit|max_prompt_tokens|input length and max_tokens exceed/i;
+const RATE_LIMIT = /rate[_ ]limit|\b429\b|too many requests/i;
+const QUOTA = /quota|\b402\b|resource_exhausted/i;
+export const ACP_CANCELLED = "Info: Operation cancelled by user";
+
+/**
+ * An error that is the context window gets the `context_limit:` prefix
+ * Lore shows as such; a quota or rate limit is left as it is.
+ */
+export const normalizeContextLimit = (message: string): string => {
+  const text = message.trim();
+  if (!text) return "";
+  if (text.startsWith("context_limit:") || text.startsWith("quota_exceeded:")) {
+    return text;
+  }
+  if (QUOTA.test(text) || RATE_LIMIT.test(text)) return text;
+  if (CONTEXT_LIMIT.test(text)) return `context_limit: ${text}`;
+  return text;
+};
+
+export const acpError = (message: string): string => {
+  const text = message.trim();
+  if (QUOTA.test(text) && !text.startsWith("quota_exceeded:")) {
+    return `quota_exceeded: ${text}`;
+  }
+  return normalizeContextLimit(text);
+};
+
+const parse = (line: string): Record<string, any> | undefined => {
+  try {
+    const value = JSON.parse(line);
+    return value && typeof value === "object" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Claude Code's stream-json ends on one `result` event, which is also the
+ * one object `--output-format json` prints, and says what the run cost.
+ */
+export class ClaudeResult implements ResultReader {
+  protected reply?: { reply: string; isError: boolean };
+  protected counted?: JobTotals;
+
+  public line(line: string): void {
+    if (!line.includes('"result"')) return;
+    const event = parse(line);
+    if (!event || event.type !== "result") return;
+    const isError = event.is_error === true;
+    const text = typeof event.result === "string" ? event.result : "";
+    this.reply = {
+      reply: isError ? normalizeContextLimit(text) : text,
+      isError,
+    };
+    const totals: JobTotals = {};
+    if (typeof event.num_turns === "number") totals.turns = event.num_turns;
+    if (typeof event.total_cost_usd === "number") {
+      totals.costUsd = event.total_cost_usd;
+    }
+    const usage = event.usage;
+    if (usage && typeof usage === "object") {
+      if (typeof usage.input_tokens === "number") {
+        totals.inputTokens =
+          usage.input_tokens +
+          (usage.cache_creation_input_tokens ?? 0) +
+          (usage.cache_read_input_tokens ?? 0);
+      }
+      if (typeof usage.output_tokens === "number") {
+        totals.outputTokens = usage.output_tokens;
+      }
+    }
+    this.counted = Object.keys(totals).length > 0 ? totals : undefined;
+  }
+
+  public final() {
+    return this.reply;
+  }
+
+  public totals() {
+    return this.counted;
+  }
+}
+
+interface AcpUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedReadTokens?: number;
+  cachedWriteTokens?: number;
+  thoughtTokens?: number;
+  totalTokens?: number;
+}
+
+/**
+ * Tokens in and out of an ACP turn. When `totalTokens` shows the cached or
+ * thought tokens are not already counted, they are added to their side.
+ */
+export const acpUsageTotals = (usage?: AcpUsage): JobTotals | undefined => {
+  if (!usage || typeof usage !== "object") return undefined;
+  const has = (v: unknown) => typeof v === "number";
+  if (
+    !has(usage.inputTokens) &&
+    !has(usage.outputTokens) &&
+    !has(usage.cachedReadTokens) &&
+    !has(usage.cachedWriteTokens) &&
+    !has(usage.thoughtTokens)
+  ) {
+    return undefined;
+  }
+  let input = usage.inputTokens ?? 0;
+  let output = usage.outputTokens ?? 0;
+  const cached = (usage.cachedReadTokens ?? 0) + (usage.cachedWriteTokens ?? 0);
+  const thought = usage.thoughtTokens ?? 0;
+  const total = usage.totalTokens ?? 0;
+  if (total > 0 && input + output !== total) {
+    if (cached > 0 && input + cached + output === total) input += cached;
+    else if (thought > 0 && input + output + thought === total)
+      output += thought;
+    else if (
+      cached > 0 &&
+      thought > 0 &&
+      input + cached + output + thought === total
+    ) {
+      input += cached;
+      output += thought;
+    }
+  }
+  const totals: JobTotals = {};
+  if (
+    has(usage.inputTokens) ||
+    (input > 0 && (has(usage.cachedReadTokens) || has(usage.cachedWriteTokens)))
+  ) {
+    totals.inputTokens = input;
+  }
+  if (has(usage.outputTokens) || (output > 0 && has(usage.thoughtTokens))) {
+    totals.outputTokens = output;
+  }
+  return Object.keys(totals).length > 0 ? totals : undefined;
+};
+
+/**
+ * Whether a turn's text is an ACP CLI's own error rather than a reply.
+ */
+export const acpFailed = (text: string, usage: boolean): boolean => {
+  if (!text.startsWith("Error: ")) return false;
+  const rest = text.slice("Error: ".length);
+  return (
+    !usage ||
+    rest.startsWith("Execution failed:") ||
+    ((QUOTA.test(rest) || CONTEXT_LIMIT.test(rest)) && !rest.includes("\n"))
+  );
+};
+
+/**
+ * An ACP agent's reply is its last message: the `agent_message_chunk` text
+ * since its last tool call. A turn ends on a `session/prompt` response with
+ * its `stopReason` and, when the model ran, its `usage`.
+ */
+export class AcpResult implements ResultReader {
+  protected text = "";
+  protected reply?: { reply: string; isError: boolean };
+  protected counted?: JobTotals;
+
+  public line(line: string): void {
+    const message = parse(line);
+    if (!message) return;
+    if (message.method === "session/update") {
+      const update = message.params?.update;
+      if (!update) return;
+      switch (update.sessionUpdate) {
+        case "agent_message_chunk": {
+          if (update.content?.type !== "text") return;
+          const text = String(update.content.text ?? "");
+          if (text.startsWith(ACP_CANCELLED)) {
+            this.text = "";
+            return;
+          }
+          this.text += text;
+          return;
+        }
+        case "tool_call":
+        case "tool_call_update":
+        case "user_message_chunk":
+          this.text = "";
+          return;
+      }
+      return;
+    }
+    if (message.method || message.id === undefined) return;
+    if (message.error) {
+      this.reply = {
+        reply: acpError(String(message.error.message ?? "")),
+        isError: true,
+      };
+      return;
+    }
+    const stopReason = message.result?.stopReason;
+    if (typeof stopReason !== "string" || !stopReason) {
+      this.text = "";
+      return;
+    }
+    const text = this.text.trim();
+    const usage = message.result.usage;
+    if (acpFailed(text, usage !== undefined)) {
+      this.reply = {
+        reply: acpError(text.replace(/^Error: /, "")),
+        isError: true,
+      };
+    } else if (stopReason === "refusal") {
+      this.reply = {
+        reply: `refusal: ${text || "the model refused the prompt"}`,
+        isError: true,
+      };
+    } else if (stopReason === "max_tokens") {
+      this.reply = {
+        reply: `context_limit: ${text || "the model reached its token limit"}`,
+        isError: true,
+      };
+    } else {
+      this.reply = { reply: text, isError: false };
+    }
+    if (stopReason !== "cancelled") this.text = "";
+    const totals = acpUsageTotals(usage);
+    if (totals) this.counted = totals;
+  }
+
+  public final() {
+    return this.reply;
+  }
+
+  public totals() {
+    return this.counted;
+  }
+}
+
+/**
+ * Splits text into lines for a reader, a line past `max` skipped whole.
+ */
+export class LineSplitter {
+  protected partial = "";
+  protected skipping = false;
+
+  protected readonly onLine: (line: string) => void;
+  protected readonly max: number;
+
+  constructor(onLine: (line: string) => void, max = MAX_RESULT_LINE) {
+    this.onLine = onLine;
+    this.max = max;
+  }
+
+  public write(text: string): void {
+    let rest = text;
+    while (rest.length > 0) {
+      const i = rest.indexOf("\n");
+      if (i < 0) {
+        this.hold(rest);
+        return;
+      }
+      this.hold(rest.slice(0, i));
+      if (!this.skipping) this.onLine(this.partial.replace(/\r$/, ""));
+      this.partial = "";
+      this.skipping = false;
+      rest = rest.slice(i + 1);
+    }
+  }
+
+  public end(): void {
+    if (this.partial && !this.skipping) this.onLine(this.partial);
+    this.partial = "";
+    this.skipping = false;
+  }
+
+  protected hold(text: string): void {
+    if (this.skipping) return;
+    if (this.partial.length + text.length > this.max) {
+      this.partial = "";
+      this.skipping = true;
+      return;
+    }
+    this.partial += text;
+  }
+}

@@ -73,6 +73,9 @@ export class MachineLink {
   protected readonly handlers = new Map<string, CommandHandler>();
   protected readonly running = new Set<string>();
   protected readonly settled = new Map<string, MachineClientFrame>();
+  protected readonly welcomeListeners: Array<() => void | Promise<void>> = [];
+  protected welcomes = 0;
+  protected welcomedSocket?: WebSocket;
   protected readonly spool: MachineClientFrame[] = [];
   protected paths?: BayPathSet;
   protected socket?: WebSocket;
@@ -110,6 +113,42 @@ export class MachineLink {
 
   public get connected(): boolean {
     return this.socket?.readyState === WebSocket.OPEN;
+  }
+
+  /**
+   * Counts the welcomes: a frame sent under an older one may never have been
+   * read, which is how a job's log knows to send its last frames again.
+   */
+  public get generation(): number {
+    return this.welcomes;
+  }
+
+  /** Called after every welcome, once the link is Lore's again. */
+  public onWelcome(listener: () => void | Promise<void>): void {
+    this.welcomeListeners.push(listener);
+  }
+
+  /**
+   * Send a frame only while the link is open and welcomed, and say whether
+   * it went: for frames their sender keeps and replays itself (a job's log),
+   * which the link's own spool must not hold twice.
+   */
+  public sendLive(frame: MachineClientFrame): boolean {
+    if (!this.connected || this.welcomedSocket !== this.socket) {
+      return false;
+    }
+    this.socket?.send(JSON.stringify(frame));
+    return true;
+  }
+
+  /**
+   * Record a command's terminal ack as settled and send it: a redelivery of
+   * that id then gets it again instead of running the command.
+   */
+  public settle(frame: Extract<MachineClientFrame, { type: "ack" }>): void {
+    this.settled.set(frame.id, frame);
+    this.trimSettled();
+    this.send(frame);
   }
 
   /**
@@ -269,6 +308,15 @@ export class MachineLink {
         state.lore.lastConnectedAt = new Date().toISOString();
       });
       await this.settleUpgrade();
+      this.welcomes += 1;
+      this.welcomedSocket = this.socket;
+      for (const listener of this.welcomeListeners) {
+        try {
+          await listener();
+        } catch (error) {
+          this.log.warn("A welcome listener failed", { error });
+        }
+      }
       return;
     }
     if (message.type === "config") {
@@ -337,6 +385,7 @@ export class MachineLink {
         ...(frame.config as JsonObject),
         [MACHINE_LOCAL_CONFIG_SECTION]: raw[MACHINE_LOCAL_CONFIG_SECTION] ?? {},
       };
+      keepMachineLocalKeys(raw, next);
       await this.config.replace(this.paths.config, next);
       await this.config.reload();
       await this.state.update((state) => {
@@ -425,3 +474,26 @@ export class MachineLink {
     socket?.close();
   }
 }
+
+/**
+ * Keys a machine sets for itself and Lore's config never carries: who jobs
+ * run as and the PATH `bay runners setup` recorded are facts of this host.
+ * Kept as they are when Lore's config is written over the rest.
+ */
+export const MACHINE_LOCAL_KEYS: Array<[string, string]> = [
+  ["runners", "user"],
+  ["runners", "path"],
+  ["runners", "workDir"],
+];
+
+export const keepMachineLocalKeys = (
+  from: JsonObject,
+  to: JsonObject,
+): void => {
+  for (const [section, key] of MACHINE_LOCAL_KEYS) {
+    const value = (from[section] as JsonObject | undefined)?.[key];
+    if (value === undefined) continue;
+    const target = (to[section] ?? {}) as JsonObject;
+    to[section] = { ...target, [key]: value };
+  }
+};

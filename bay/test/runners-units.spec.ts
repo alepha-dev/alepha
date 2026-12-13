@@ -1,0 +1,551 @@
+import { describe, expect, it } from "bun:test";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { keepMachineLocalKeys } from "../src/link/MachineLink.ts";
+import { AcpClient, ChunkMerger } from "../src/runners/AcpClient.ts";
+import { claudeMcpConfig } from "../src/runners/adapters.ts";
+import {
+  claudeSettingsOverride,
+  copilotProviderOverride,
+  parseAgyModels,
+  parseAgyUsage,
+} from "../src/runners/hostChecks.ts";
+import { IdleError, IdleGuard, InputCloser } from "../src/runners/JobInput.ts";
+import { completeRunes, JobLog } from "../src/runners/JobLog.ts";
+import { laneOf, parseJobSpec } from "../src/runners/jobSpec.ts";
+import { StreamRedactor } from "../src/runners/redact.ts";
+import {
+  AcpResult,
+  acpUsageTotals,
+  ClaudeResult,
+  normalizeContextLimit,
+} from "../src/runners/results.ts";
+import { stripImages } from "../src/runners/stripImages.ts";
+import { WorkspaceLocks } from "../src/runners/WorkspaceLocks.ts";
+
+const LORE = "https://lore.example.app";
+const agentSpec = (extra: Record<string, unknown> = {}) => ({
+  id: "0193a9c2-6c55-7000-8000-0000000000c1",
+  kind: "agent",
+  agent: "claude",
+  project: "acme",
+  workspace: "fix-login",
+  key: "k".repeat(24),
+  mcpUrl: `${LORE}/mcp`,
+  prompt: "Fix the login page",
+  timeoutSeconds: 600,
+  ...extra,
+});
+
+describe("the job spec", () => {
+  it("accepts an agent job and reads its lane", () => {
+    const spec = parseJobSpec(agentSpec(), LORE);
+    expect(spec.project).toBe("acme");
+    expect(laneOf(spec)).toBe("read");
+    const write = parseJobSpec(
+      agentSpec({
+        source: {
+          mode: "write",
+          repository: "https://github.com/acme/app",
+          branch: "fix/login",
+        },
+      }),
+      LORE,
+    );
+    expect(laneOf(write)).toBe("write");
+  });
+
+  it("refuses what this Bay would not run", () => {
+    const refuse = (extra: Record<string, unknown>, message: RegExp) =>
+      expect(() => parseJobSpec(agentSpec(extra), LORE)).toThrow(message);
+    refuse({ argv: ["rm", "-rf"] }, /unknown field "argv"/);
+    refuse(
+      { mcpUrl: "https://elsewhere.example/mcp" },
+      /not on https:\/\/lore.example.app/,
+    );
+    refuse({ agent: "gemini" }, /unknown agent "gemini"/);
+    refuse({ workspace: "../etc" }, /not a directory name/);
+    refuse({ timeoutSeconds: 1 }, /outside 10/);
+    refuse(
+      { source: { mode: "write", repository: "https://github.com/acme/app" } },
+      /names its branch/,
+    );
+    refuse(
+      { source: { mode: "read", repository: "/srv/repo.git" } },
+      /not a git remote/,
+    );
+    refuse(
+      {
+        source: {
+          mode: "read",
+          repository: "https://gitlab.com/a/b",
+          ref: "pull/3/head",
+        },
+      },
+      /not on GitHub/,
+    );
+    refuse({ lane: "chat" }, /carries a session/);
+    refuse(
+      { agentAccount: { env: "ANTHROPIC_AUTH_TOKEN", value: "x".repeat(20) } },
+      /not one claude reads/,
+    );
+    refuse({ model: "Opus Latest" }, /not a model name/);
+    expect(() =>
+      parseJobSpec(
+        { kind: "check", agent: "claude", timeoutSeconds: 30, prompt: "hi" },
+        LORE,
+      ),
+    ).toThrow(/a check carries no/);
+  });
+});
+
+describe("result readers", () => {
+  it("reads Claude's result line and what it cost", () => {
+    const reader = new ClaudeResult();
+    reader.line('{"type":"assistant","message":{}}');
+    reader.line(
+      '{"type":"result","is_error":false,"result":"done","num_turns":3,"total_cost_usd":0.5,"usage":{"input_tokens":10,"cache_read_input_tokens":90,"output_tokens":7}}',
+    );
+    expect(reader.final()).toEqual({ reply: "done", isError: false });
+    expect(reader.totals()).toEqual({
+      turns: 3,
+      costUsd: 0.5,
+      inputTokens: 100,
+      outputTokens: 7,
+    });
+  });
+
+  it("marks a context overflow and leaves a rate limit as it is", () => {
+    expect(normalizeContextLimit("Prompt is too long")).toBe(
+      "context_limit: Prompt is too long",
+    );
+    expect(normalizeContextLimit("429 rate limit")).toBe("429 rate limit");
+  });
+
+  it("reads an ACP agent's last message, and its quota error", () => {
+    const reader = new AcpResult();
+    const update = (kind: string, text?: string) =>
+      reader.line(
+        JSON.stringify({
+          method: "session/update",
+          params: {
+            update: { sessionUpdate: kind, content: { type: "text", text } },
+          },
+        }),
+      );
+    update("agent_message_chunk", "Looking");
+    update("tool_call");
+    update("agent_message_chunk", "All ");
+    update("agent_message_chunk", "fixed.");
+    reader.line(
+      JSON.stringify({
+        id: 4,
+        result: {
+          stopReason: "end_turn",
+          usage: { inputTokens: 5, outputTokens: 2 },
+        },
+      }),
+    );
+    expect(reader.final()).toEqual({ reply: "All fixed.", isError: false });
+    expect(reader.totals()).toEqual({ inputTokens: 5, outputTokens: 2 });
+
+    const quota = new AcpResult();
+    quota.line(
+      JSON.stringify({
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "Error: 402 quota exceeded" },
+          },
+        },
+      }),
+    );
+    quota.line(JSON.stringify({ id: 4, result: { stopReason: "end_turn" } }));
+    expect(quota.final()).toEqual({
+      reply: "quota_exceeded: 402 quota exceeded",
+      isError: true,
+    });
+    expect(
+      acpUsageTotals({
+        inputTokens: 5,
+        cachedReadTokens: 5,
+        outputTokens: 1,
+        totalTokens: 11,
+      }),
+    ).toEqual({
+      inputTokens: 10,
+      outputTokens: 1,
+    });
+  });
+});
+
+describe("redaction", () => {
+  it("redacts a secret split across writes, holding back only a possible start", () => {
+    const redactor = new StreamRedactor("s3cr3t-value");
+    const out =
+      redactor.write("token=s3cr") +
+      redactor.write("3t-value\nnext s") +
+      redactor.write("ky\n") +
+      redactor.flush();
+    expect(out).toBe("token=[redacted]\nnext sky\n");
+  });
+});
+
+describe("the job log", () => {
+  it("sends frames from where it stopped, and rewinds after a reconnect", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bay-log-"));
+    try {
+      const log = new JobLog("0193a9c2-6c55-7000-8000-0000000000c1", dir);
+      log.redact("hunter2-secret");
+      log.write("stdout", "line one hunter2-secret\n");
+      log.endRedaction();
+      log.note("prepared");
+      const frames: any[] = [];
+      expect(log.flush((f) => frames.push(f) > 0, 1)).toBe(false);
+      expect(frames.map((f) => [f.stream, f.offset, f.data])).toEqual([
+        ["stdout", 0, "line one [redacted]\n"],
+        ["stderr", 0, "bay: prepared\n"],
+      ]);
+      log.write("stdout", "two\n");
+      log.flush((f) => frames.push(f) > 0, 2);
+      // A new link resends from the oldest recent frame.
+      expect(frames.at(-2)).toEqual(
+        expect.objectContaining({ stream: "stdout", offset: 0 }),
+      );
+      // A later process reads what was sent from sent.json.
+      const again = new JobLog("0193a9c2-6c55-7000-8000-0000000000c1", dir);
+      const later: any[] = [];
+      expect(again.flush((f) => later.push(f) > 0, 2)).toBe(false);
+      expect(later).toEqual([]);
+      expect(await readFile(join(dir, "stdout.log"), "utf8")).toBe(
+        "line one [redacted]\ntwo\n",
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("caps the spool and keeps sending the latest part past it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bay-log-"));
+    try {
+      const log = new JobLog("0193a9c2-6c55-7000-8000-0000000000c1", dir);
+      const big = `${"x".repeat(1023)}\n`.repeat(9 * 1024);
+      log.write("stdout", big);
+      const frames: any[] = [];
+      while (log.flush((f) => frames.push(f) > 0, 1, true));
+      expect(frames.find((f) => f.truncated)).toBeDefined();
+      const past = frames.filter((f) => f.head !== undefined);
+      expect(past.length).toBeGreaterThan(0);
+      expect(past[0].head).toBe(JobLog.CAP);
+      expect(past.at(-1).offset + past.at(-1).data.length).toBe(big.length);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("never cuts a character in two", () => {
+    const bytes = Buffer.from("aé");
+    expect(completeRunes(bytes.subarray(0, 2)).toString()).toBe("a");
+    expect(completeRunes(bytes).toString()).toBe("aé");
+  });
+});
+
+describe("images in the stream", () => {
+  it("replaces an image body and drops the structured tool result copy", () => {
+    const line = JSON.stringify({
+      type: "user",
+      message: {
+        content: [
+          {
+            type: "image",
+            source: {
+              type: "base64",
+              media_type: "image/png",
+              data: "A".repeat(4096),
+            },
+          },
+        ],
+      },
+      tool_use_result: { big: true },
+    });
+    const stripped = JSON.parse(stripImages(line));
+    expect(stripped.tool_use_result).toBeUndefined();
+    expect(stripped.message.content[0].source.data).toBe("[image/png, 3 KB]");
+    expect(stripImages("not json image")).toBe("not json image");
+  });
+});
+
+describe("the host's own settings", () => {
+  it("refuses a Claude setting that would win over the job's account", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bay-settings-"));
+    try {
+      const file = join(dir, "settings.json");
+      await writeFile(
+        file,
+        JSON.stringify({ env: { ANTHROPIC_API_KEY: "sk" }, model: "opus" }),
+      );
+      expect(
+        claudeSettingsOverride([file], "CLAUDE_CODE_OAUTH_TOKEN"),
+      ).toContain("env.ANTHROPIC_API_KEY");
+      expect(claudeSettingsOverride([file], "ANTHROPIC_API_KEY")).toContain(
+        "env.ANTHROPIC_API_KEY",
+      );
+      await writeFile(
+        file,
+        JSON.stringify({ env: { ANTHROPIC_API_KEY: "0" } }),
+      );
+      expect(
+        claudeSettingsOverride([file], "CLAUDE_CODE_OAUTH_TOKEN"),
+      ).toBeUndefined();
+      await mkdir(join(dir, "copilot"));
+      await writeFile(
+        join(dir, "copilot", "providers.json"),
+        '// mine\n{"providers":[{}]}',
+      );
+      expect(copilotProviderOverride(join(dir, "copilot"))).toContain(
+        "declares 1 model provider",
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads agy's sign-in, quota and models", () => {
+    const usage = JSON.stringify({
+      status: "SUCCESS",
+      command: {
+        data: {
+          groups: [
+            {
+              name: "Pro",
+              buckets: [
+                { window: "7d", remaining_fraction: 0.5 },
+                { window: "5h", remaining_fraction: 0.9 },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(parseAgyUsage(usage, "", 0)).toEqual({
+      signedIn: true,
+      quota: [
+        { label: "5h", group: "Pro", usedPercent: 10, resetsAt: "" },
+        { label: "7d", group: "Pro", usedPercent: 50, resetsAt: "" },
+      ],
+    });
+    expect(parseAgyUsage("", "Error: not logged in", 1)).toEqual({
+      signedIn: false,
+    });
+    expect(parseAgyUsage("", "network down", 1)).toEqual({});
+    expect(parseAgyModels("gemini-3-pro\tGemini 3 Pro\nBad Model\n")).toEqual([
+      { id: "gemini-3-pro", label: "Gemini 3 Pro" },
+    ]);
+  });
+
+  it("passes the job key to Claude's MCP config by name, never by value", () => {
+    expect(claudeMcpConfig(`${LORE}/mcp`)).toContain("${LORE_JOB_KEY}");
+  });
+});
+
+describe("the ACP client", () => {
+  it("opens a session, prompts, answers permission requests and closes", () => {
+    const sent: any[] = [];
+    const logged: string[] = [];
+    let ended = false;
+    const client = new AcpClient({
+      cwd: "/work",
+      prompt: "fix it",
+      mcpUrl: `${LORE}/mcp`,
+      key: "job-key-secret",
+      version: "1.0.0",
+      logOwn: (line) => logged.push(line),
+      note: () => {},
+    });
+    client.start(
+      (line) => sent.push(JSON.parse(line)),
+      () => (ended = true),
+    );
+    expect(sent[0].method).toBe("initialize");
+    client.line(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }));
+    expect(sent[1].method).toBe("session/new");
+    expect(sent[1].params.mcpServers[0].headers[0].value).toBe(
+      "Bearer job-key-secret",
+    );
+    expect(logged.join("")).not.toContain("job-key-secret");
+    client.line(
+      JSON.stringify({ jsonrpc: "2.0", id: 2, result: { sessionId: "s-1" } }),
+    );
+    expect(sent[2]).toEqual(
+      expect.objectContaining({ method: "session/prompt" }),
+    );
+    client.line(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 99,
+        method: "session/request_permission",
+        params: {
+          options: [
+            { optionId: "no", kind: "reject_once" },
+            { optionId: "yes", kind: "allow_once" },
+          ],
+        },
+      }),
+    );
+    expect(sent[3].result.outcome.optionId).toBe("yes");
+    client.poke("one more thing");
+    client.line(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 3,
+        result: { stopReason: "cancelled" },
+      }),
+    );
+    expect(ended).toBe(false);
+    client.line(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 4,
+        result: { stopReason: "end_turn" },
+      }),
+    );
+    expect(ended).toBe(true);
+    expect(() => client.poke("late")).toThrow(/finishing/);
+  });
+
+  it("merges streamed chunks into one line", () => {
+    const lines: string[] = [];
+    const merger = new ChunkMerger((line) => lines.push(line));
+    const chunk = (text: string) =>
+      JSON.stringify({
+        method: "session/update",
+        params: {
+          sessionId: "s",
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            messageId: "m",
+            content: { type: "text", text },
+          },
+        },
+      });
+    merger.line(chunk("Hel"));
+    merger.line(chunk("lo"));
+    merger.line('{"id":3}');
+    expect(lines).toHaveLength(2);
+    expect(JSON.parse(lines[0]!).params.update.content.text).toBe("Hello");
+  });
+});
+
+describe("Claude's input", () => {
+  it("closes once a turn ended with no background task left", () => {
+    let finished = 0;
+    const closer = new InputCloser(() => finished++);
+    closer.line(
+      '{"type":"system","subtype":"background_tasks_changed","tasks":[{}]}',
+    );
+    closer.line('{"type":"result"}');
+    expect(finished).toBe(0);
+    closer.line(
+      '{"type":"system","subtype":"background_tasks_changed","tasks":[]}',
+    );
+    expect(finished).toBe(1);
+  });
+});
+
+describe("the idle guard", () => {
+  it("pokes once, then stops a job that stays silent", async () => {
+    let now = 0;
+    const pokes: string[] = [];
+    let stopped: IdleError | undefined;
+    const guard = new IdleGuard(
+      60,
+      (t) => pokes.push(t),
+      () => {},
+      (e) => (stopped = e),
+      () => now,
+      5,
+    );
+    now = 61_000;
+    await Bun.sleep(20);
+    expect(pokes).toHaveLength(1);
+    expect(stopped).toBeUndefined();
+    now = 122_000;
+    await Bun.sleep(20);
+    expect(stopped?.message).toContain("no output for 1 min");
+    guard.end();
+  });
+
+  it("does not poke a job that writes", async () => {
+    let now = 0;
+    const pokes: string[] = [];
+    const guard = new IdleGuard(
+      60,
+      (t) => pokes.push(t),
+      () => {},
+      () => {},
+      () => now,
+      5,
+    );
+    now = 50_000;
+    guard.output();
+    now = 100_000;
+    await Bun.sleep(20);
+    expect(pokes).toHaveLength(0);
+    guard.end();
+  });
+});
+
+describe("workspace locks", () => {
+  it("lets readers share and refuses a writer among them", async () => {
+    const locks = new WorkspaceLocks();
+    const reader = await locks.tryShared("w");
+    expect(reader).toBeDefined();
+    expect(locks.tryExclusive("w")).toBeUndefined();
+    reader!();
+    const writer = locks.tryExclusive("w");
+    expect(await locks.tryShared("w")).toBeUndefined();
+    writer!();
+    const first = await locks.mutex("m");
+    let second = false;
+    void locks.mutex("m").then((release) => {
+      second = true;
+      release();
+    });
+    await Bun.sleep(5);
+    expect(second).toBe(false);
+    first();
+    await Bun.sleep(5);
+    expect(second).toBe(true);
+  });
+});
+
+describe("Lore's config push", () => {
+  it("keeps the runner keys only this machine knows", () => {
+    const from = {
+      lore: { url: "x" },
+      runners: {
+        user: "bay-runner",
+        path: "/opt/bin:/usr/bin",
+        workDir: "/srv/jobs",
+        enabled: false,
+      },
+    };
+    const to: Record<string, any> = {
+      runners: { enabled: true, user: "root" },
+      metrics: { enabled: true },
+    };
+    keepMachineLocalKeys(from, to);
+    expect(to.runners).toEqual({
+      enabled: true,
+      user: "bay-runner",
+      path: "/opt/bin:/usr/bin",
+      workDir: "/srv/jobs",
+    });
+    const bare: Record<string, any> = {};
+    keepMachineLocalKeys({ runners: { user: "bay-runner" } }, bare);
+    expect(bare).toEqual({ runners: { user: "bay-runner" } });
+  });
+});

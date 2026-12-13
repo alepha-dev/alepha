@@ -69,6 +69,27 @@ export const machineConfigAckFrameSchema = z.object({
 });
 
 /**
+ * A slice of a running job's output. `id` is the `job-run` command's id,
+ * `stream` is `stdout` or `stderr`, and `offset` is where `data` starts in
+ * that stream, in bytes from the job's first: after a reconnect the machine
+ * sends again from a little before where it stopped, and only the bytes past
+ * what is held count. `truncated` is set once, on the first frame past the
+ * job's spool cap; from there each stream's latest part comes with `head`,
+ * where its spooled part ends.
+ */
+export const machineLogFrameSchema = z.object({
+  type: z.literal("log"),
+  id: z.uuid(),
+  stream: z.enum(["stdout", "stderr"]),
+  offset: z.integer().min(0),
+  data: z.string().max(64 * 1024),
+  truncated: z.boolean().optional(),
+  head: z.integer().min(0).optional(),
+});
+
+export type MachineLogFrame = Infer<typeof machineLogFrameSchema>;
+
+/**
  * Every frame a machine sends over `/ws/machines`.
  */
 export const machineClientFrameSchema = z.union([
@@ -78,6 +99,7 @@ export const machineClientFrameSchema = z.union([
   machineStatsFrameSchema,
   machineInventoryFrameSchema,
   machineConfigAckFrameSchema,
+  machineLogFrameSchema,
 ]);
 
 export type MachineClientFrame = Infer<typeof machineClientFrameSchema>;
@@ -143,3 +165,60 @@ export type MachineEventFrame = Infer<typeof machineEventFrameSchema>;
 export type MachineStatsFrame = Infer<typeof machineStatsFrameSchema>;
 export type MachineInventoryFrame = Infer<typeof machineInventoryFrameSchema>;
 export type MachineConfigAckFrame = Infer<typeof machineConfigAckFrameSchema>;
+
+/**
+ * How a `job-run` ended, uploaded as the command's answer (one multipart
+ * file, at most 1 MB) before its terminal ack, which stays `done` or
+ * `failed`. `status` tells a timeout and a cancel apart; `result` is the
+ * agent's final reply, `commit` what its source resolved, `warning` a write
+ * worktree kept with work not pushed.
+ */
+export const machineJobOutcomeSchema = z.object({
+  status: z.enum(["done", "failed", "timed_out", "cancelled"]),
+  step: z.string().max(32).optional(),
+  reason: z.string().max(2000).optional(),
+  exitCode: z.integer().optional(),
+  commit: z
+    .string()
+    .regex(/^[0-9a-f]{40}$/)
+    .optional(),
+  warning: z.string().max(2000).optional(),
+  result: z
+    .string()
+    .max(512 * 1024)
+    .optional(),
+  resultTruncated: z.boolean().optional(),
+  totals: z
+    .object({
+      turns: z.integer().optional(),
+      inputTokens: z.integer().optional(),
+      outputTokens: z.integer().optional(),
+      costUsd: z.number().optional(),
+    })
+    .optional(),
+});
+
+export type MachineJobOutcome = Infer<typeof machineJobOutcomeSchema>;
+
+/** The payload of a `job-cancel`: the `job-run` it stops. */
+export const machineJobCancelPayloadSchema = z.object({
+  jobCommandId: z.uuid(),
+});
+
+/** The payload of a `job-message`: one more user message to a running job. */
+export const machineJobMessagePayloadSchema = z.object({
+  jobCommandId: z.uuid(),
+  message: z
+    .string()
+    .min(1)
+    .max(32 * 1024),
+});
+
+/**
+ * The payload of a `job-workspace-remove`: one workspace, or every one of a
+ * project when `workspace` is left out.
+ */
+export const machineJobWorkspaceRemovePayloadSchema = z.object({
+  project: z.string().min(1).max(63),
+  workspace: z.string().min(1).max(63).optional(),
+});

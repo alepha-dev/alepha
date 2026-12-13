@@ -1,0 +1,383 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { accessSync, constants, statSync } from "node:fs";
+import { userInfo } from "node:os";
+import { join } from "node:path";
+
+import { $inject } from "alepha";
+
+import { ConfigStore } from "../config/ConfigStore.ts";
+import { AGENT_ADAPTERS, adapterNames } from "./adapters.ts";
+import { NAME_PATTERN } from "./jobSpec.ts";
+
+/** Who a job runs as. */
+export interface JobsUser {
+  name: string;
+  uid: number;
+  gid: number;
+  home: string;
+  /** Bay's own user: Bay is not root, so it runs jobs as itself. */
+  asSelf: boolean;
+}
+
+export interface RunOptions {
+  cwd: string;
+  env: Record<string, string>;
+  timeoutMs?: number;
+  stdin?: string;
+}
+
+export interface RunResult {
+  stdout: string;
+  stderr: string;
+  code: number | null;
+}
+
+const USER_PATTERN = /^[a-z_][a-z0-9_-]{0,31}\$?$/i;
+const SYSTEM_PATH = ["/usr/local/bin", "/usr/bin", "/bin"];
+
+/**
+ * Runs a job's processes on this host: as the jobs user when Bay is root,
+ * as Bay's own user otherwise. The jobs user is a guard against accidents
+ * (a job writing over Bay's files, a job as root), not a security boundary:
+ * there is no sandbox, and a job has that user's shell, network and
+ * sign-ins.
+ *
+ * Every process starts in its own process group, so a kill reaches what it
+ * started; a descendant that left the group (`setsid`, a daemon) survives
+ * the kill, and its open pipes do not hold the job: the wait ends on the
+ * process's exit.
+ */
+export class ProcessRunner {
+  public static readonly KILL_GRACE_MILLIS = 10_000;
+
+  protected readonly config = $inject(ConfigStore);
+
+  /** Seams for the tests; what the process is in production. */
+  public selfUid: number = process.getuid?.() ?? 1000;
+  public jobsBase?: string;
+
+  public get switchUser(): boolean {
+    return this.selfUid === 0;
+  }
+
+  /**
+   * The jobs user: `runners:user` when Bay is root, which never names root
+   * nor Bay's own user; Bay's own user otherwise, which `runners:user` may
+   * only repeat.
+   */
+  public async jobsUser(): Promise<JobsUser> {
+    const configured = this.config.current.runners.user;
+    if (!this.switchUser) {
+      const me = userInfo();
+      if (configured && configured !== me.username) {
+        throw new Error(
+          `bay runs as ${me.username} and cannot run a job as ${configured}: a jobs user is for a Bay running as root (bay del runners:user)`,
+        );
+      }
+      return {
+        name: me.username,
+        uid: me.uid,
+        gid: me.gid,
+        home: me.homedir,
+        asSelf: true,
+      };
+    }
+    if (!configured) {
+      throw new Error(
+        "this Bay runs as root and has no jobs user: run `sudo bay runners setup --user <name>` with a dedicated Unix user first",
+      );
+    }
+    const user = await this.lookupUser(configured);
+    checkJobsUser(user, this.selfUid);
+    return user;
+  }
+
+  public async lookupUser(name: string): Promise<JobsUser> {
+    if (!USER_PATTERN.test(name)) {
+      throw new Error(`"${name}" is not a Unix user name`);
+    }
+    const id = async (flag: string) => {
+      const out = await this.capture("id", [flag, "--", name]);
+      if (out.code !== 0) {
+        throw new Error(`the jobs user "${name}" does not exist on this host`);
+      }
+      return Number(out.stdout.trim());
+    };
+    const uid = await id("-u");
+    const gid = await id("-g");
+    let home = "";
+    const passwd = await this.capture("getent", ["passwd", name]).catch(
+      () => undefined,
+    );
+    if (passwd?.code === 0) home = passwd.stdout.trim().split(":")[5] ?? "";
+    if (!home) {
+      const out = await this.capture("sh", [
+        "-c",
+        'eval echo "~$1"',
+        "sh",
+        name,
+      ]);
+      home = out.stdout.trim();
+    }
+    if (!home.startsWith("/")) {
+      throw new Error(`the jobs user "${name}" has no home directory`);
+    }
+    return { name, uid, gid, home, asSelf: false };
+  }
+
+  /** Where a user's workspaces, mirrors and trees live. */
+  public base(user: JobsUser): string {
+    return (
+      this.jobsBase ??
+      this.config.current.runners.workDir ??
+      join(user.home, "bay-jobs")
+    );
+  }
+
+  /**
+   * The PATH a job runs with: `runners:path` as `bay runners setup`
+   * recorded it, then the agents' home bins it lacks; or the system's
+   * directories when none was recorded.
+   */
+  public pathDirs(home: string): string[] {
+    const configured = this.config.current.runners.path;
+    const dirs = configured ? configured.split(":").filter(Boolean) : [];
+    for (const name of adapterNames()) {
+      for (const rel of AGENT_ADAPTERS[name]!.homeBin)
+        dirs.push(join(home, rel));
+    }
+    if (!configured) dirs.push(...SYSTEM_PATH);
+    return [...new Set(dirs)];
+  }
+
+  public lookPath(home: string, name: string): string {
+    for (const dir of this.pathDirs(home)) {
+      const path = join(dir, name);
+      try {
+        if (statSync(path).isFile()) {
+          accessSync(path, constants.X_OK);
+          return path;
+        }
+      } catch {
+        // not here
+      }
+    }
+    throw new Error(
+      `${name} is not on the jobs user's PATH (${this.pathDirs(home).join(":")})`,
+    );
+  }
+
+  public env(
+    user: JobsUser,
+    extra: Record<string, string> = {},
+  ): Record<string, string> {
+    return {
+      HOME: user.home,
+      USER: user.name,
+      LOGNAME: user.name,
+      PATH: this.pathDirs(user.home).join(":"),
+      LANG: "C.UTF-8",
+      GIT_TERMINAL_PROMPT: "0",
+      CI: "1",
+      ...extra,
+    };
+  }
+
+  /**
+   * Start a process as the jobs user, in its own process group.
+   */
+  public spawn(
+    user: JobsUser,
+    bin: string,
+    args: string[],
+    options: { cwd: string; env: Record<string, string> },
+  ): ChildProcess {
+    const [file, argv] =
+      this.switchUser && !user.asSelf
+        ? [
+            this.setpriv(),
+            [
+              `--reuid=${user.uid}`,
+              `--regid=${user.gid}`,
+              "--init-groups",
+              "--",
+              bin,
+              ...args,
+            ],
+          ]
+        : [bin, args];
+    return spawn(file, argv, {
+      cwd: options.cwd,
+      env: options.env,
+      detached: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+  }
+
+  /**
+   * How a root Bay drops to the jobs user: `setpriv` (util-linux), which
+   * sets the uid, the gid and the user's own groups, then execs the job, so
+   * its pid and process group stay the ones Bay started. Bun's
+   * `child_process` takes `uid` and `gid` and ignores them, which would run
+   * the job as root.
+   */
+  protected setpriv(): string {
+    const found = [
+      "/usr/bin/setpriv",
+      "/bin/setpriv",
+      "/usr/sbin/setpriv",
+    ].find(isExecutable);
+    if (!found) {
+      throw new Error(
+        "a Bay running as root runs jobs as its jobs user through setpriv (util-linux), which this host lacks: install util-linux",
+      );
+    }
+    return found;
+  }
+
+  /** Signal a process group: TERM, or KILL when `hard`. */
+  public killGroup(pid: number | undefined, hard = false): void {
+    if (!pid) return;
+    try {
+      process.kill(-pid, hard ? "SIGKILL" : "SIGTERM");
+    } catch {
+      // the group is gone
+    }
+  }
+
+  /**
+   * Run one command as the jobs user to its end, its output collected. A
+   * timeout kills its group, TERM then KILL.
+   */
+  public run(
+    user: JobsUser,
+    bin: string,
+    args: string[],
+    options: RunOptions,
+  ): Promise<RunResult> {
+    return new Promise((resolve, reject) => {
+      const child = this.spawn(user, bin, args, options);
+      let stdout = "";
+      let stderr = "";
+      child.stdout?.setEncoding("utf8").on("data", (d: string) => {
+        if (stdout.length < 8 * 1024 * 1024) stdout += d;
+      });
+      child.stderr?.setEncoding("utf8").on("data", (d: string) => {
+        if (stderr.length < 1024 * 1024) stderr += d;
+      });
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(options.stdin ?? "");
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let hard: ReturnType<typeof setTimeout> | undefined;
+      if (options.timeoutMs) {
+        timer = setTimeout(() => {
+          this.killGroup(child.pid);
+          hard = setTimeout(
+            () => this.killGroup(child.pid, true),
+            ProcessRunner.KILL_GRACE_MILLIS,
+          );
+        }, options.timeoutMs);
+      }
+      child.on("error", (error) => {
+        clearTimeout(timer);
+        clearTimeout(hard);
+        reject(error);
+      });
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        clearTimeout(hard);
+        // Output a descendant still holds is not waited for.
+        setTimeout(() => resolve({ stdout, stderr, code }), 20);
+      });
+    });
+  }
+
+  /**
+   * Run a system command (`mkdir`, `rm`, `ln`, `chmod`) as the jobs user, and
+   * fail on a non-zero exit. Everything under the jobs base is that user's:
+   * Bay as root never creates or removes there itself, so a link the user
+   * planted gives root nothing to follow.
+   */
+  public async asJobsUser(
+    user: JobsUser,
+    name: string,
+    ...args: string[]
+  ): Promise<void> {
+    const bin = SYSTEM_PATH.map((dir) => join(dir, name)).find(isExecutable);
+    if (!bin) throw new Error(`${name} is not installed on this host`);
+    const out = await this.run(user, bin, args, {
+      cwd: user.home,
+      env: this.env(user),
+      timeoutMs: 60_000,
+    });
+    if (out.code !== 0) {
+      throw new Error(
+        `${name} exited with status ${out.code}: ${cut((out.stdout + out.stderr).trim(), 300)}`,
+      );
+    }
+  }
+
+  /** Run a host command as Bay itself, for lookups. */
+  public capture(name: string, args: string[]): Promise<RunResult> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(name, args, { stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (d: string) => (stdout += d));
+      child.stderr.setEncoding("utf8").on("data", (d: string) => (stderr += d));
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ stdout, stderr, code }));
+    });
+  }
+
+  /**
+   * Run one of the jobs user's tools (on its PATH, `gh` through the job's
+   * wrapper when one is given) for 15 s at most.
+   */
+  public async tool(
+    user: JobsUser,
+    binary: string,
+    args: string[],
+    env: Record<string, string> = {},
+    bin?: string,
+  ): Promise<RunResult> {
+    return this.run(user, bin ?? this.lookPath(user.home, binary), args, {
+      cwd: user.home,
+      env: this.env(user, env),
+      timeoutMs: 15_000,
+    });
+  }
+}
+
+/**
+ * A jobs user is never root and never the user Bay runs as.
+ */
+export const checkJobsUser = (user: JobsUser, selfUid: number): void => {
+  if (user.uid === 0) {
+    throw new Error(
+      `jobs never run as root: name a dedicated user instead of ${user.name}`,
+    );
+  }
+  if (user.uid === selfUid) {
+    throw new Error(
+      `jobs never run as the user bay runs as (${user.name}): name a dedicated user`,
+    );
+  }
+};
+
+export const cut = (text: string, n: number): string => {
+  const chars = Array.from(text);
+  return chars.length <= n ? text : `${chars.slice(0, n - 1).join("")}…`;
+};
+
+const isExecutable = (path: string): boolean => {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const validWorkspaceName = (name: string): boolean =>
+  NAME_PATTERN.test(name);

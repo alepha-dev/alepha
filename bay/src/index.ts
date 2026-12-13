@@ -4,6 +4,7 @@ import { ConfigCommand } from "./commands/ConfigCommand.ts";
 import { DoctorCommand } from "./commands/DoctorCommand.ts";
 import { InstallCommand } from "./commands/InstallCommand.ts";
 import { LifecycleCommand } from "./commands/LifecycleCommand.ts";
+import { RunnersCommand } from "./commands/RunnersCommand.ts";
 import { VersionCommand } from "./commands/VersionCommand.ts";
 import { ConfigStore } from "./config/ConfigStore.ts";
 import { StateStore } from "./config/StateStore.ts";
@@ -18,11 +19,19 @@ import { ServiceManager } from "./core/ServiceManager.ts";
 import { BayDaemon } from "./daemon/BayDaemon.ts";
 import { CoreParts } from "./daemon/CoreParts.ts";
 import { Ledger } from "./daemon/Ledger.ts";
+import { MachineInventory } from "./link/MachineInventory.ts";
 import { MachineLink } from "./link/MachineLink.ts";
 import { HostGauges } from "./metrics/HostGauges.ts";
 import { MetricsDoctorChecks } from "./metrics/MetricsDoctorChecks.ts";
 import { MetricsReporter } from "./metrics/MetricsReporter.ts";
 import { UnitWatcher } from "./metrics/UnitWatcher.ts";
+import { AgentRunner } from "./runners/AgentRunner.ts";
+import { ProcessRunner } from "./runners/ProcessRunner.ts";
+import { Runners } from "./runners/Runners.ts";
+import { RunnersDoctorChecks } from "./runners/RunnersDoctorChecks.ts";
+import { ToolProbes } from "./runners/ToolProbes.ts";
+import { WorkspaceLocks } from "./runners/WorkspaceLocks.ts";
+import { Workspaces } from "./runners/Workspaces.ts";
 import { BunInstaller } from "./upgrade/BunInstaller.ts";
 import { Handoff } from "./upgrade/Handoff.ts";
 import { InstallLayout } from "./upgrade/InstallLayout.ts";
@@ -56,9 +65,16 @@ export const AlephaBay = $module({
     CoreParts,
     Ledger,
     MachineLink,
+    MachineInventory,
     HostGauges,
     UnitWatcher,
     MetricsReporter,
+    ProcessRunner,
+    WorkspaceLocks,
+    Workspaces,
+    ToolProbes,
+    AgentRunner,
+    Runners,
     InstallLayout,
     Provenance,
     BunInstaller,
@@ -69,10 +85,12 @@ export const AlephaBay = $module({
     CoreDoctorChecks,
     UpgradeDoctorChecks,
     MetricsDoctorChecks,
+    RunnersDoctorChecks,
     VersionCommand,
     DoctorCommand,
     LifecycleCommand,
     ConfigCommand,
     InstallCommand,
+    RunnersCommand,
   ],
 });
