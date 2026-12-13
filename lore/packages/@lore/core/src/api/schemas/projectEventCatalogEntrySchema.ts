@@ -1,11 +1,13 @@
 import { type Infer, z } from "alepha";
 
 /**
- * What a subscription's filter may name (#Q3892): one host, app, monitor,
- * or prompt (#Q4997), each listed for the picker by the package that owns it.
+ * What a subscription's filter may name (#Q3892): one host, machine
+ * (#Q4947), app, monitor, or prompt (#Q4997), each listed for the picker by
+ * the package that owns it.
  */
 export const PROJECT_EVENT_FILTER_RESOURCES = [
   "host",
+  "machine",
   "app",
   "monitor",
   "prompt",

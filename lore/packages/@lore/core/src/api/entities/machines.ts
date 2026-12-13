@@ -65,6 +65,17 @@ export const machines = $entity({
     configError: z.string().max(2000).optional(),
     offlineSince: z.string().optional(),
     expiresAt: z.string().optional(),
+    /**
+     * When `machine.expired` was raised for the current `expiresAt`: the
+     * once-per-occurrence claim. Cleared when the time to live moves.
+     */
+    notifiedExpiredAt: z.string().optional(),
+    /** Disk use, in percent, at which `machine.resource_high` is raised. */
+    alertDiskPercent: z.integer().min(1).max(100).optional(),
+    /** Memory use, in percent, at which `machine.resource_high` is raised. */
+    alertMemoryPercent: z.integer().min(1).max(100).optional(),
+    /** The resources over their threshold now, with since when. */
+    resourceAlerts: z.record(z.string(), z.string()).optional(),
   }),
   indexes: [
     { columns: ["projectId", "slug"], unique: true },

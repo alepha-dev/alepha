@@ -142,6 +142,13 @@ describe.skipIf(onPostgres)("Project events", () => {
       "host.resource_ok",
       "host.unit_failed",
       "host.unit_recovered",
+      "machine.expired",
+      "machine.offline",
+      "machine.online",
+      "machine.resource_high",
+      "machine.resource_ok",
+      "machine.unit_failed",
+      "machine.unit_recovered",
       "mention",
       "monitor.down",
       "monitor.up",
@@ -173,6 +180,9 @@ describe.skipIf(onPostgres)("Project events", () => {
     expect(
       catalog.find((event) => event.name === "deploy.failed")?.filter,
     ).toEqual({ field: "app", resource: "app" });
+    expect(
+      catalog.find((event) => event.name === "machine.offline")?.filter,
+    ).toEqual({ field: "machine_id", resource: "machine" });
   });
 
   it("records feedback with its generated id, in the batch of the submit", async ({

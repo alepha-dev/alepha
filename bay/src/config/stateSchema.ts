@@ -33,6 +33,15 @@ export const stateSchema = z
         commandId: z.string().optional(),
       })
       .optional(),
+    metrics: z
+      .object({
+        /** The last state seen of each watched unit, by name. */
+        units: z.record(z.string(), z.string()).default({}),
+        /** When the last inventory was sent. */
+        inventoryAt: z.string().optional(),
+      })
+      .loose()
+      .prefault({}),
     apps: z.record(z.string(), z.object({}).loose()).default({}),
     stacks: z.record(z.string(), z.object({}).loose()).default({}),
     ingress: z.object({}).loose().default({}),

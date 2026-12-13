@@ -409,6 +409,9 @@ describe("project export", () => {
   it("runs one export per member at a time, and fails one left pending", async ({
     expect,
   }) => {
+    // The build never finishes, as a killed run would leave it: the job
+    // runs in the background and could otherwise beat the stale check.
+    alepha.inject(ProjectExportService).build = async () => {};
     const start = () =>
       controller().startProjectExport.fetch(
         { params: { id: project.id }, body: {} },

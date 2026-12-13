@@ -137,6 +137,30 @@ export class MachineService {
     });
   }
 
+  /**
+   * Whether the machine's link is open now. A Bay with `metrics` off sends
+   * no frame for hours, so silence is not absence: the socket's own close
+   * (the runtime's pings find a dead peer) is what marks it gone.
+   */
+  isOnline(machine: Machine, _now = this.dateTime.nowMillis()): boolean {
+    if (!machine.connectedAt) return false;
+    const connected = Date.parse(machine.connectedAt);
+    const disconnected = machine.disconnectedAt
+      ? Date.parse(machine.disconnectedAt)
+      : 0;
+    return connected > disconnected;
+  }
+
+  /** Since when an offline machine has been gone: its link's close. */
+  offlineSince(machine: Machine): string {
+    return (
+      machine.disconnectedAt ??
+      machine.lastSeenAt ??
+      machine.connectedAt ??
+      this.now()
+    );
+  }
+
   async seen(machineId: string): Promise<void> {
     await this.machines.updateById(machineId, { lastSeenAt: this.now() });
   }

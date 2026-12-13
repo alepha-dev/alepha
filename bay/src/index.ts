@@ -19,6 +19,10 @@ import { BayDaemon } from "./daemon/BayDaemon.ts";
 import { CoreParts } from "./daemon/CoreParts.ts";
 import { Ledger } from "./daemon/Ledger.ts";
 import { MachineLink } from "./link/MachineLink.ts";
+import { HostGauges } from "./metrics/HostGauges.ts";
+import { MetricsDoctorChecks } from "./metrics/MetricsDoctorChecks.ts";
+import { MetricsReporter } from "./metrics/MetricsReporter.ts";
+import { UnitWatcher } from "./metrics/UnitWatcher.ts";
 import { BunInstaller } from "./upgrade/BunInstaller.ts";
 import { Handoff } from "./upgrade/Handoff.ts";
 import { InstallLayout } from "./upgrade/InstallLayout.ts";
@@ -52,6 +56,9 @@ export const AlephaBay = $module({
     CoreParts,
     Ledger,
     MachineLink,
+    HostGauges,
+    UnitWatcher,
+    MetricsReporter,
     InstallLayout,
     Provenance,
     BunInstaller,
@@ -61,6 +68,7 @@ export const AlephaBay = $module({
     Upgrader,
     CoreDoctorChecks,
     UpgradeDoctorChecks,
+    MetricsDoctorChecks,
     VersionCommand,
     DoctorCommand,
     LifecycleCommand,

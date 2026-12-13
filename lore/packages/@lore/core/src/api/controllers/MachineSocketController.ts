@@ -9,6 +9,7 @@ import {
   machineServerFrameSchema,
 } from "../../machine/schemas/machineFrameSchemas.ts";
 import { type Machine, machines } from "../entities/machines.ts";
+import { MachineAlerts } from "../services/MachineAlerts.ts";
 import { MachineCommandService } from "../services/MachineCommandService.ts";
 import { MachineService } from "../services/MachineService.ts";
 import { MachineTokenService } from "../services/MachineTokenService.ts";
@@ -29,6 +30,7 @@ export class MachineSocketController {
   protected readonly tokens = $inject(MachineTokenService);
   protected readonly service = $inject(MachineService);
   protected readonly commands = $inject(MachineCommandService);
+  protected readonly alerts = $inject(MachineAlerts);
 
   channel = $channel({
     path: MACHINE_WS_PATH,
@@ -92,11 +94,14 @@ export class MachineSocketController {
           await this.commands.ack(machine.id, message);
           return;
         case "event":
-          await this.service.recordEvent(machine, message);
+          if (await this.service.recordEvent(machine, message)) {
+            await this.alerts.unitChanged(machine, message);
+          }
           return;
         case "stats":
           await this.service.recordStats(machine, message);
           await this.service.seen(machine.id);
+          await this.alerts.stats(machine, message);
           return;
         case "inventory":
           await this.service.recordInventory(machine, message);
