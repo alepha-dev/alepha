@@ -21,6 +21,7 @@ import {
   AlephaServerLinks,
   AlephaServerLinksClient,
   LinkProvider,
+  ServerLinksProvider,
 } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
 import WebSocket from "ws";
@@ -128,6 +129,28 @@ describe("the machine link", () => {
         "machineGitToken",
       ]),
     );
+  });
+
+  it("lists a member's routes naming a machine, which are not the machine API (#Q5113)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const user = await ctx.lore
+      .inject(DeployTestEntities)
+      .users.create({ username: "ada" });
+
+    // A signed-in member, with no machine bearer: what `lore machine jobs`
+    // reads before it calls `listHostJobs`.
+    const registry = await ctx.lore
+      .inject(ServerLinksProvider)
+      .getUserApiLinks({ user: { id: user.id, roles: ["user"] } });
+    const listed = Object.keys(registry.actions);
+    expect(listed).toEqual(
+      expect.arrayContaining(["listHostJobs", "cancelHostJob"]),
+    );
+    // The machine API stays the machine's.
+    expect(listed).not.toContain("machineEnrol");
+    expect(listed).not.toContain("machineArtifact");
   });
 
   it("refuses an enrolment token that is not one", async ({ expect }) => {
