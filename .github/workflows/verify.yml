@@ -815,6 +815,52 @@ jobs:
           done
 
   # ══════════════════════════════════════════════════════════════════════
+  # Bay in TypeScript, the workspace in `bay/` beside the Go code it replaces
+  # (#E205): published to npm as `@alepha/bay`, one bundled `dist/bay.js` run
+  # by a pinned Bun. It joins `gate (bay)`, so the ruleset never changes; it
+  # becomes `bay-check` when the Go job is deleted.
+  # ══════════════════════════════════════════════════════════════════════
+
+  bay-ts-check:
+    if: contains(fromJSON('["all", "bay"]'), inputs.product || 'all')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: bay
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          check-lockfile: "true"
+
+      - name: Lint Project
+        run: yarn lint
+
+      # `yarn lint` fixes in place; a diff after it means a commit that was
+      # never linted.
+      - name: Lint Left Nothing To Fix
+        run: git diff --exit-code
+
+      - name: TypeScript Check
+        run: yarn typecheck
+
+      - name: Test Project
+        run: yarn test
+
+      # The bundle step refuses a server or ORM input (from the metafile) and
+      # a file over the 3 MB budget.
+      - name: Bundle
+        run: yarn build
+
+      # `yarn pack`, installed into an empty folder, run through `bunx`.
+      - name: Packed Tarball Smoke
+        run: yarn smoke
+
+  # ══════════════════════════════════════════════════════════════════════
   # alepha.dev, the site in `docs/`, documenting the three products from
   # their own folders (#Q2766): the site as the working tree has it, every
   # section from this commit.
@@ -918,7 +964,7 @@ jobs:
 
   gate-bay:
     name: gate (bay)
-    needs: [bay-check]
+    needs: [bay-check, bay-ts-check]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
