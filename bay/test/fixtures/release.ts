@@ -166,7 +166,8 @@ export const fakeRelease = async (
           predicateType: SLSA_PROVENANCE_V1,
           subject: [
             {
-              name: `pkg:npm/@alepha/bay@${bay.version}`,
+              // As npm writes it: the scope's `@` percent-encoded.
+              name: `pkg:npm/%40alepha/bay@${bay.version}`,
               digest: { sha512: tarball.sha512 },
             },
           ],
