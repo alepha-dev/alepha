@@ -308,6 +308,26 @@ the rest needs `app:manage` and the **Monitor apps** option.
 | `monitor_pause`, `monitor_resume` | Stop a monitor's checks and start them again, keeping its history.                                                                           |
 | `monitor_delete`                  | Remove a monitor with its checks and incidents. This cannot be undone.                                                                       |
 
+## Accounts
+
+See [Accounts](/lore/docs/project-accounts). No tool ever carries a secret:
+reading needs `account:read`, changing `account:manage`, lending
+`account:lend`. They are not offered to Chat and chat agents.
+
+| Tool                               | What it does                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `account_list`, `account_get`      | The project's accounts, own and lent: provider, kind, capabilities, status, defaults, loans and quota. |
+| `account_update`                   | Rename an account, or narrow the capabilities it serves.                                               |
+| `account_verify`                   | Check an account with its provider again.                                                              |
+| `account_default`                  | Make an account the project's default for one capability.                                              |
+| `account_lend`, `account_unlend`   | Lend an account to another project, for all its capabilities or only some; end a loan.                 |
+| `account_move`                     | Give an account another home project.                                                                  |
+| `account_revoke`, `account_delete` | Revoke an account (kept as a record); delete one.                                                      |
+
+No tool adds an account or replaces its secret: a secret given to a tool
+would land in the transcript. Use the page, `lore account create` or
+`lore account rotate`.
+
 ## Deploys
 
 See [Deploying an app](/lore/docs/ship-deploying),
@@ -347,7 +367,9 @@ an agent job's own key, prompt writes, `prompt_run`, `agent_run` and `job_poke`
 are refused (except `prompt_create` and `prompt_run` in chat after a member
 approves their confirmation card). The `prompt_*` tools and `agent_run` need the
 `prompts` capability, and are refused while the project has it off; `agent_hosts`
-and the `job_*` tools do not.
+and the `job_*` tools do not. The `agent_account_*` tools are kept for agents
+that use them and will be removed: they act on the accounts serving `agent`
+only, which the [`account_*` tools](#accounts) cover too.
 
 | Tool                                                | What it does                                                                                                                                                                                                                                                                                                                                                                         |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -390,21 +412,22 @@ job's own key, every workflow write is refused.
 Some of Lore is not reachable over MCP. Reach for the page or the
 [CLI](/lore/docs/reference-cli) instead:
 
-| Surface                                                          | Where it is                                                                                                                                                                                                       |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Creating or deleting a project                                   | `lore project create` and `lore project delete`.                                                                                                                                                                  |
-| Members, ranks and project settings                              | The project's Settings.                                                                                                                                                                                           |
-| [Notifications](/lore/docs/project-notifications)                | The bell. A comment naming someone reaches them.                                                                                                                                                                  |
-| Deleting a feedback report                                       | The Feedback page.                                                                                                                                                                                                |
-| Deleting an error                                                | The Errors page.                                                                                                                                                                                                  |
-| Error ignore rules                                               | **Settings ▸ Plan ▸ Errors**.                                                                                                                                                                                     |
-| Pushing a build                                                  | CI, with `lore artifacts push`.                                                                                                                                                                                   |
-| Building an app, or taking a deployed copy down                  | `lore deploy` and `lore apps destroy`.                                                                                                                                                                            |
-| Secrets of a deployed copy                                       | `lore secrets`, and the Environment tab.                                                                                                                                                                          |
-| Creating a stack, uploading a revision, its variables and routes | `lore stack`, and the Stacks page.                                                                                                                                                                                |
-| [Hosts](/lore/docs/project-hosts) and their secrets              | `lore host`. `host_stats` and `host_jobs` only read, and `host_default_deploy` only picks the project's default for deploys: no tool creates, moves, assigns or deletes one, or stops a job from the host's side. |
-| Container registry credentials                                   | `lore registry`.                                                                                                                                                                                                  |
-| API keys and account settings                                    | Your account, from a signed-in session.                                                                                                                                                                           |
+| Surface                                                                   | Where it is                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Creating or deleting a project                                            | `lore project create` and `lore project delete`.                                                                                                                                                                  |
+| Members, ranks and project settings                                       | The project's Settings.                                                                                                                                                                                           |
+| [Notifications](/lore/docs/project-notifications)                         | The bell. A comment naming someone reaches them.                                                                                                                                                                  |
+| Deleting a feedback report                                                | The Feedback page.                                                                                                                                                                                                |
+| Deleting an error                                                         | The Errors page.                                                                                                                                                                                                  |
+| Error ignore rules                                                        | **Settings ▸ Plan ▸ Errors**.                                                                                                                                                                                     |
+| Pushing a build                                                           | CI, with `lore artifacts push`.                                                                                                                                                                                   |
+| Building an app, or taking a deployed copy down                           | `lore deploy` and `lore apps destroy`.                                                                                                                                                                            |
+| Secrets of a deployed copy                                                | `lore secrets`, and the Environment tab.                                                                                                                                                                          |
+| Creating a stack, uploading a revision, its variables and routes          | `lore stack`, and the Stacks page.                                                                                                                                                                                |
+| [Hosts](/lore/docs/project-hosts) and their secrets                       | `lore host`. `host_stats` and `host_jobs` only read, and `host_default_deploy` only picks the project's default for deploys: no tool creates, moves, assigns or deletes one, or stops a job from the host's side. |
+| Adding an [account](/lore/docs/project-accounts), or replacing its secret | **Settings ▸ Hosts ▸ Accounts**, `lore account create` and `lore account rotate`.                                                                                                                                 |
+| Container registry credentials                                            | `lore registry`.                                                                                                                                                                                                  |
+| API keys and account settings                                             | Your account, from a signed-in session.                                                                                                                                                                           |
 
 ## Next
 

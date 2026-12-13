@@ -258,56 +258,48 @@ Bay sets it as `COPILOT_GH_HOST` on Copilot jobs only; a job never takes
 `GH_HOST` from the machine. The account's token is then one made on your
 tenant. `bay config jobs --copilot-host-reset` goes back to github.com.
 
-Add one in **Settings ▸ Hosts ▸ Accounts**, with **Add an account**,
-or from a terminal, which reads the secret without printing it:
+Add one in **Settings ▸ Hosts ▸ Accounts**, with **Add an account**, or from a
+terminal, which reads the secret without printing it:
 
 ```bash
-lore agent account add "Team subscription" --claude
+lore account create "Team subscription" --provider claude
 ```
 
 ```bash
-lore agent account add "Billing key" --api-key
+lore account create "Billing key" --provider claude --kind api_key
 ```
 
 ```bash
-lore agent account add "Team Copilot" --copilot
+lore account create "Team Copilot" --provider copilot
 ```
 
-`--claude` and `--copilot` say where the token comes from, then reads it from the terminal
-without echo, or from stdin when it is piped. The secret is never taken from
-an argument, where the shell history would keep it.
+The secret is read from the terminal without echo, or from stdin when it is
+piped, never from an argument, where the shell history would keep it.
 
-**Defaults.** A project's **default agent account** is the one set by hand
-(**Set as default**, or `lore agent account default <name>`), else the oldest.
-A run that names no account, by hand, on a schedule, from the CLI or from an
-agent, takes it, and **Run** opens on it. A prompt may store its own account in
-its settings, or keep **Project default**. `lore prompt run` and
-`lore prompt update` take `--agent-account <name>`.
+An agent account is an [account](/lore/docs/project-accounts) serving the
+`agent` capability: defaults, lending, moving, revoking and the permissions
+are the same for every account, and that page covers them. What is particular
+to jobs:
 
-**Lending.** An account is lent to another project like a host:
-`lore agent account lend <name> <project>`, or **Lend to a project**. Lending
-hands the secret to the borrower's jobs, on the hosts the borrower trusts, so
-it needs `agent_account:manage` in both projects. Either side ends the loan
-(`lore agent account unlend`).
+- **The default.** The project's default for `agent` (**Set as default**, or
+  `lore account default <name> --capability agent`), else its oldest
+  account, is what a run that names no account takes, by hand, on a
+  schedule, from the CLI or from an agent, and what **Run** opens on. A
+  prompt may store its own account in its settings, or keep **Project
+  default**. `lore prompt run` and `lore prompt update` take
+  `--agent-account <name>`.
+- **Lending** hands the secret to the borrower's jobs, on the hosts the
+  borrower trusts.
+- **Moving.** The project an account leaves stops using it: when it was that
+  project's default, its jobs take its next account, and its prompts that
+  name the account fail until they name another.
+- **Revoking** fails every job that uses the account from then on.
+- **A Claude subscription's quota** shows on the Accounts page, as of its
+  last job. While a window is spent, a job that would take the account is
+  refused, naming the account and when it resets.
 
-**Moving.** An account changes home project like a host:
-`lore agent account move <name> --to <project>`, with `agent_account:manage` in
-both projects. Its token, its last use and its loans stay; a name the new home
-already holds is refused. The project it leaves stops using it: when it was
-that project's default, its jobs take its next account, and its prompts that
-name the account fail until they name another.
-
-**Revoking.** **Revoke** (`lore agent account revoke <name>`) stops the account
-for good: it stays listed as a record, and every job that uses it fails from
-then on. **Delete** erases the secret and the account.
-
-`lore agent account list` lists the project's accounts, its own and the ones
-lent to it, and `lore agent account rename` renames one.
-
-| Permission             | Lets a member                                              |
-| ---------------------- | ---------------------------------------------------------- |
-| `agent_account:read`   | see the accounts the project's jobs sign in with (members) |
-| `agent_account:manage` | add, lend, revoke and delete them (owner, admin)           |
+The older `lore agent account` commands still work on these accounts, and
+will be removed.
 
 **No agent account, no job — unless a host sign-in is available.** On a host
 whose Bay takes agent accounts, a run with no project account and no signed-in
@@ -357,7 +349,7 @@ the **Agent account** picker alongside the project's agent accounts as
   account or agent keeps it. On a host where that agent is signed out, such a
   run is refused, never switched to an account. Setting an account as the
   default again (**Set as default** on it, or
-  `lore agent account default <name>`) ends it.
+  `lore account default <name> --capability agent`) ends it.
 
 A host whose Bay is older still runs jobs with its own sign-in: upgrade it to
 use the project's accounts and host sign-in probes.
@@ -727,10 +719,10 @@ lore job unfreeze
 `prompt_run` starts a job and `agent_hosts` lists the Agent hosts, the twins
 of `lore prompt run` and `lore agent hosts`; `agent_run` runs free text, the
 twin of `lore agent run`, and answers the job's id and page; the
-`agent_account_*` tools list, set as default, rename, lend, unlend, move,
-revoke and delete agent accounts by name.
-No tool adds one: a secret given to a tool would land in the agent's
-transcript, so adding stays with Settings and `lore agent account add`; `job_list`, `job_get` and
+`account_*` tools list, verify, set as default, lend, move, revoke and delete
+accounts by name (the older `agent_account_*` tools still do it for agent
+accounts). No tool adds one: a secret given to a tool would land in the
+agent's transcript, so adding stays with Settings and `lore account create`; `job_list`, `job_get` and
 `job_cancel` read and stop jobs, `job_poke` pokes a running one, and
 `job_freeze` and `job_unfreeze` freeze the project's jobs and let them start
 again. Called with an agent job's own key, `prompt_run`, `agent_run`,

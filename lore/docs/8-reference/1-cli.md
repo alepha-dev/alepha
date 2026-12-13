@@ -550,13 +550,13 @@ An instance is one deployed copy of an app, named by `--app` and `--env`. Both
 are required on every command here but `list`: neither is ever guessed. See
 [Apps and instances](/lore/docs/ship-instances).
 
-| Command                     | What it does                                                                | Flags                                                                                            |
-| --------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `lore apps instance list`   | Every copy this project tracks.                                             |                                                                                                  |
-| `lore apps instance get`    | One copy, with what it has unlocked.                                        | `--app`, `--env`                                                                                 |
-| `lore apps instance create` | Track a copy. Nothing is minted: `lore sigil create` adds its key.          | `--app`, `--env`, `--url`, `--ephemeral`, `--host <slug>`                                        |
-| `lore apps instance update` | Rename either half, pin the address, or point the copy at a host.           | `--app`, `--env`, `--new-app`, `--new-env`, `--url`, `--host <slug>` or `--host-id` (`0` clears) |
-| `lore apps instance delete` | Forget a copy, its sigil and everything it reported. This cannot be undone. | `--app`, `--env`, `--yes` (required)                                                             |
+| Command                     | What it does                                                                              | Flags                                                                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `lore apps instance list`   | Every copy this project tracks.                                                           |                                                                                                                         |
+| `lore apps instance get`    | One copy, with what it has unlocked.                                                      | `--app`, `--env`                                                                                                        |
+| `lore apps instance create` | Track a copy. Nothing is minted: `lore sigil create` adds its key.                        | `--app`, `--env`, `--url`, `--ephemeral`, `--host <slug>`                                                               |
+| `lore apps instance update` | Rename either half, pin the address, or point the copy at a host or a Cloudflare account. | `--app`, `--env`, `--new-app`, `--new-env`, `--url`, `--host <slug>` or `--host-id`, or `--account <name>` (`0` clears) |
+| `lore apps instance delete` | Forget a copy, its sigil and everything it reported. This cannot be undone.               | `--app`, `--env`, `--yes` (required)                                                                                    |
 
 `lore apps instance delete` undeploys nothing, and is refused while the copy
 still runs: take it down with `lore apps destroy` first. `--host` names an
@@ -647,6 +647,31 @@ first: see [Container registries](#container-registries).
 `--format` is `archive` or `image`.
 
 See [Artifacts](/lore/docs/ship-artifacts).
+
+## Accounts
+
+An account is a credential at an outside provider (Cloudflare, Claude,
+Copilot), serving some capabilities (`agent`, `deploy`, `ingress`). A secret is
+read from the terminal without echo, or from stdin when piped, never from a
+flag.
+
+| Command                       | What it does                                                                                                      | Flags                                                               |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `lore account list`           | The project's accounts, own and lent, with their status, capabilities, defaults and quota. Never a secret.        | `--provider`, `--capability`                                        |
+| `lore account get <name>`     | One account: provider, kind, capabilities, status, expiry, defaults, loans, quota.                                |                                                                     |
+| `lore account create <name>`  | Add an account. A Cloudflare token is checked with Cloudflare first, and nothing is saved when a check fails.     | `--provider` (required), `--kind`, `--account-id`, `--capabilities` |
+| `lore account update <name>`  | Rename an account, or narrow the capabilities it serves.                                                          | `--new-name`, `--capabilities`                                      |
+| `lore account rotate <name>`  | Replace the secret, read like `create`'s.                                                                         |                                                                     |
+| `lore account verify <name>`  | Check the account with its provider again.                                                                        |                                                                     |
+| `lore account default <name>` | Make an account, own or lent, the project's default for one capability.                                           | `--capability` (required)                                           |
+| `lore account lend <name>`    | Lend an account to another project, for all its capabilities or only some. Needs `account:lend` in both projects. | `--to` (required), `--capabilities`                                 |
+| `lore account unlend <name>`  | End a loan, from the home or the borrower.                                                                        | `--to` (required)                                                   |
+| `lore account move <name>`    | Give an account another home project. Its secret and loans stay.                                                  | `--to` (required)                                                   |
+| `lore account revoke <name>`  | Revoke an account: kept as a record, everything that uses it fails.                                               |                                                                     |
+| `lore account delete <name>`  | Erase the secret and the account. Refused while a copy deploys through it.                                        |                                                                     |
+
+`--capabilities` takes a comma-separated list, such as `deploy,ingress`. Every
+command takes `--project`. See [Accounts](/lore/docs/project-accounts).
 
 ## Hosts
 
@@ -746,6 +771,10 @@ does not succeed.
 An agent job is a prompt run on one of the project's Agent hosts. The `lore
 job` commands work whatever the capabilities: a job's history outlives the
 switch.
+
+The `lore agent account` commands are kept for scripts and will be removed:
+they act on the accounts serving `agent` only, which
+[`lore account`](#accounts) covers too.
 
 | Command                                                               | What it does                                                                                                                                                                                                                                   |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

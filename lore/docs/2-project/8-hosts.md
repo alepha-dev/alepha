@@ -1,7 +1,7 @@
 # Hosts
 
-A host is a machine or an account Lore works with: a server of yours running
-[Bay](/bay/docs/guides-introduction), or a Cloudflare account. It belongs to
+A host is a machine Lore works with: a server of yours running
+[Bay](/bay/docs/guides-introduction). It belongs to
 one project, its **home**, whose members manage it, and the home can lend it to
 other projects.
 
@@ -10,6 +10,11 @@ Every project has hosts, whatever its capabilities (see
 **Settings ▸ Hosts**: the ones it is the home of, and the ones other
 projects lend it. Your account has no hosts page, since a host is never
 yours alone.
+
+A Cloudflare account is not a host: it is an
+[account](/lore/docs/project-accounts), added in **Settings ▸ Hosts ▸ Accounts**.
+Cloudflare hosts made before accounts existed keep working until they are
+detached; no new one is created.
 
 ## What a host does
 
@@ -33,27 +38,26 @@ servers, read their stats and get their alerts; the projects that deploy
 borrow them, with Ship on in their own settings. The store project needs no
 Ship, and turning Ship off in a project never touches its hosts.
 
-## The two kinds
+## The kinds
 
-| Kind           | What it is            | What it runs                              | How Lore reaches it                                                                                           |
-| -------------- | --------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Bay**        | A server running Bay. | Apps and [stacks](/lore/docs/ship-stacks) | The server connects out to Lore, with a secret Lore creates. No port has to be opened on the server for Lore. |
-| **Cloudflare** | A Cloudflare account. | Apps, as Workers                          | Lore calls Cloudflare's API with the account id and an API token you create.                                  |
+| Kind           | What it is                                          | What it runs                              | How Lore reaches it                                                                                                                                                 |
+| -------------- | --------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bay**        | A server running Bay.                               | Apps and [stacks](/lore/docs/ship-stacks) | The server connects out to Lore, with a secret Lore creates. No port has to be opened on the server for Lore.                                                       |
+| **Cloudflare** | A Cloudflare account, made before accounts existed. | Apps, as Workers                          | Lore calls Cloudflare's API with the account id and the API token it holds. No new one is created: add a Cloudflare [account](/lore/docs/project-accounts) instead. |
 
 ## Adding a host
 
 1. Open **Settings ▸ Hosts** and click **Add a host**.
 2. Choose **Create a new one**. (**Use one of mine** lends a host that
    already exists, see [Lending](#lending-a-host-to-another-project).)
-3. Pick the kind, **Bay** or **Cloudflare**, and give the host a **Name**:
+3. Give the host a **Name**:
    lowercase letters, digits and hyphens, such as `ovh-1`. The name appears in
    URLs and commands, and can be [renamed](#renaming-a-host) later. It is
    unique inside its home project, so two projects may both have an `ovh-1`.
 4. Read the warning under the form, then click **Create and lend**.
 
 ⚠️ The warning says what you are granting: everyone who can deploy in the
-project will be able to run code on that server, with everything it holds, or
-in that Cloudflare account, with its storage and secrets.
+project will be able to run code on that server, with everything it holds.
 
 The new host belongs to the project and is lent to it in the same step.
 
@@ -99,16 +103,11 @@ opens no port, and runs the project's [agent jobs](/lore/docs/agents-jobs) as
 that user once jobs are allowed; it takes no deploy. See
 [Bay as a user](/bay/docs/guides-lore-connector#bay-as-a-user).
 
-### A Cloudflare host
+### A Cloudflare account
 
-Pick **Cloudflare**, then paste the **Cloudflare account id** (32 characters)
-and the **Cloudflare API token**. Lore checks the token against the account
-before it creates anything, and again every night. If the token lacks a
-permission, the dialog says which one and nothing is saved.
-
-Which token to create, with which permissions, is the whole of
-[The Cloudflare token](/lore/docs/ship-cloudflare-token). A Cloudflare host
-is created in the browser only: `lore host add` creates Bay hosts.
+The dialog no longer offers Cloudflare. It says so, and links to
+**Settings ▸ Hosts ▸ Accounts**, where a Cloudflare account is added with the
+capabilities it serves: see [Accounts](/lore/docs/project-accounts).
 
 ### A server bought for you
 
@@ -157,7 +156,7 @@ its [console](#the-console-of-a-bay-host). While the switch is off, the list
 shows **stats only** and no project can deploy through the host, whatever it
 was lent.
 
-A Cloudflare host accepts deploys from creation. The same switch, in its
+A Cloudflare host made before accounts accepts deploys. The same switch, in its
 [drawer](#the-drawer-of-a-cloudflare-host), turns them off.
 
 Then each app instance picks its host on its own **Settings** tab, and a
@@ -413,7 +412,8 @@ Three more things to know:
 
 ## The drawer of a Cloudflare host
 
-A Cloudflare host has no console. Clicking it in the list opens a drawer
+A Cloudflare host, made before accounts existed, has no console. Clicking it
+in the list opens a drawer
 with **Allow deploys** and:
 
 - **Replace token**, to paste a new token over the old one;
@@ -524,8 +524,8 @@ or `lore host upgrade`. See
 
 ## Next
 
-- [The Cloudflare token](/lore/docs/ship-cloudflare-token): which token to
-  create for a Cloudflare host.
+- [Accounts](/lore/docs/project-accounts): Cloudflare, Claude and Copilot
+  credentials, lent like hosts.
 - [Deploying an app](/lore/docs/ship-deploying): pick a host and ship a
   build.
 - [Stacks](/lore/docs/ship-stacks): deploy a Compose file onto a Bay host.
