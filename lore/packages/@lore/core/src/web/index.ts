@@ -17,6 +17,7 @@ import { userProjectsAtom } from "./app/atoms/userProjectsAtom.ts";
 import AccountDeleteWarning from "./app/components/account/AccountDeleteWarning.tsx";
 import { LoreAccountSections } from "./app/components/account/LoreAccountSections.ts";
 import MemberFeedConnection from "./app/components/MemberFeedConnection.tsx";
+import { SpeechRecognitionProvider } from "./app/components/shared/chat-input/SpeechRecognitionProvider.ts";
 import { CoreRouter } from "./app/CoreRouter.ts";
 import { CoreWebBoot } from "./app/CoreWebBoot.ts";
 import { HostRouter } from "./app/HostRouter.ts";
@@ -119,6 +120,8 @@ export const LoreCoreWeb = $module({
     // dialog is drawn by the layout's `DialogProvider`.
     alepha.with(AccountDialog);
     alepha.with(LoreAccountSections);
+    // Dictation for every chat input (#Q5088), substituted by a spec.
+    alepha.with(SpeechRecognitionProvider);
 
     // Lore's `quests.createdBy` cascades, so deleting an account also deletes
     // every quest it authored, including inside other people's projects. The
@@ -242,6 +245,30 @@ export {
 export { default as ProjectSettingsCapabilitySection } from "./app/components/project/settings/ProjectSettingsCapabilitySection.tsx";
 export { default as ProjectSettingsThreshold } from "./app/components/project/settings/ProjectSettingsThreshold.tsx";
 export { default as AttachmentLightbox } from "./app/components/shared/AttachmentLightbox.tsx";
+// Lore's one chat input (#Q5088): Request Feedback, the project rooms and
+// the assistant, with dictation, mentions and `/` commands.
+export {
+  default as ChatInput,
+  type ChatInputCommand,
+  type ChatInputDictation,
+  type ChatInputMention,
+  type ChatInputProps,
+  type ChatInputTestIds,
+} from "./app/components/shared/chat-input/ChatInput.tsx";
+export { useChatInputDictation } from "./app/components/shared/chat-input/useChatInputDictation.ts";
+export {
+  appendDictationText,
+  type UseVoiceDictationOptions,
+  type UseVoiceDictationResult,
+  useVoiceDictation,
+} from "./app/components/shared/chat-input/useVoiceDictation.ts";
+export {
+  type SpeechRecognitionErrorEvent,
+  type SpeechRecognitionInstance,
+  SpeechRecognitionProvider,
+  type SpeechRecognitionResultEvent,
+  type VoiceDictationErrorCode,
+} from "./app/components/shared/chat-input/SpeechRecognitionProvider.ts";
 export {
   default as DiscussionAttachments,
   type DiscussionAttachment,

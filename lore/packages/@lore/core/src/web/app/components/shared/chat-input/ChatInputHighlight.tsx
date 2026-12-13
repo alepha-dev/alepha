@@ -1,9 +1,9 @@
 import { cn } from "@alepha/ui";
 import type { RefObject } from "react";
 
-import { composerSegments } from "../services/composerMentions.ts";
+import { composerSegments } from "./chatInputMentions.ts";
 
-export interface ChatComposerHighlightProps {
+export interface ChatInputHighlightProps {
   /**
    * The composer's text, as the textarea holds it.
    */
@@ -20,7 +20,7 @@ export interface ChatComposerHighlightProps {
 }
 
 /**
- * The composer's mention highlight (#Q4867): a backdrop behind the
+ * The chat input's mention highlight (#Q4867): a backdrop behind the
  * textarea, with the same font, padding, line height and wrapping, that
  * draws the text transparent and each `@handle` naming a member or an agent
  * on the blue of the pill it becomes once sent. The textarea's own text
@@ -30,7 +30,7 @@ export interface ChatComposerHighlightProps {
  * and the caret would drift from the text. Hidden from assistive
  * technology, which reads the textarea.
  */
-const ChatComposerHighlight = (props: ChatComposerHighlightProps) => (
+const ChatInputHighlight = (props: ChatInputHighlightProps) => (
   <div
     ref={props.backdrop}
     aria-hidden="true"
@@ -59,4 +59,4 @@ const ChatComposerHighlight = (props: ChatComposerHighlightProps) => (
   </div>
 );
 
-export default ChatComposerHighlight;
+export default ChatInputHighlight;

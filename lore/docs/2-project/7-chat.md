@@ -49,9 +49,14 @@ the room as they are sent.
   notified (see [Notifications](#notifications)). In a private room you can
   only mention its members.
 - **References.** `#Q12`, `#E3` or `#F7` link to that quest, epic or folio.
-- **Files.** Attach with the paper clip, by pasting, or by dropping a file on
-  the text: images show in the message, other files as a link. A private
-  room's files open for its members only.
+- **Files.** Attach with **+**, by pasting, or by dropping a file on the
+  box: images show in the message, other files as a link. A private room's
+  files open for its members only.
+- **Dictation.** The microphone, where the browser offers speech
+  recognition, types what you say.
+- **No `/clear` in a room.** A room is shared, so nothing typed in it clears
+  it for everyone. `/clear` belongs to the assistant (see
+  [The assistant](/lore/docs/agents-assistant)).
 - **Reactions.** The smile beside a message adds one of six emoji; click a
   reaction again to take yours back.
 - **Edit and delete** your own messages from their menu. An edited message

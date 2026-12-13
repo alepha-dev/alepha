@@ -1,6 +1,7 @@
 import { Dialog, DialogContent, DialogTitle } from "@alepha/ui";
 import {
   type AiChatActivity,
+  type AiChatComposerProps,
   AiChatFloat,
   AiChatPanel,
   type AiChatSuggestion,
@@ -21,6 +22,7 @@ import { useRouterState } from "alepha/react/router";
 import { useEffect, useRef, useState } from "react";
 
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
+import AssistantComposer from "./AssistantComposer.tsx";
 import { assistantConfirmCard } from "./assistantConfirmCard.ts";
 import AssistantHeaderButton from "./AssistantHeaderButton.tsx";
 import AssistantHistory from "./AssistantHistory.tsx";
@@ -299,6 +301,11 @@ const AssistantPanel = () => {
     ),
     onClose: () => setOpen(false),
     onMaximize: () => setMaximized((current) => !current),
+    // Lore's one chat input (#Q5088), with `/clear`: a new conversation,
+    // the current one kept in the history (never offered while a turn runs).
+    renderComposer: (composer: AiChatComposerProps) => (
+      <AssistantComposer {...composer} onClear={() => void chat.open()} />
+    ),
   };
 
   if (open && maximized) {

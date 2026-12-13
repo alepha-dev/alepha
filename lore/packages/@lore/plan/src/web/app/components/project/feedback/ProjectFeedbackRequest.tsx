@@ -7,14 +7,7 @@ import {
   Button,
   Card,
   CardContent,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
   FileImage,
-  Textarea,
   TextLink,
   Tooltip,
   TooltipContent,
@@ -23,12 +16,15 @@ import {
   useToast,
 } from "@alepha/ui";
 import {
+  appendDictationText,
   AttachmentLightbox,
+  ChatInput,
   displayName,
   type I18n,
   PageHeader,
   ProjectIcon,
   userProjectsAtom,
+  useVoiceDictation,
 } from "@lore/core/web";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -44,15 +40,7 @@ import { useFieldValue, useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { isHttpError } from "alepha/server";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Loader2,
-  Mic,
-  Paperclip,
-  Plus,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Paperclip, X } from "lucide-react";
 import {
   type KeyboardEvent,
   useEffect,
@@ -70,7 +58,6 @@ import {
 } from "../../../../../api/schemas/feedbackTrailSchema.ts";
 import { FeedbackSubmitShortcut } from "./FeedbackSubmitShortcut.ts";
 import { type DraftContext, readDraftFromQuery } from "./readDraftFromQuery.ts";
-import { appendDictationText, useVoiceDictation } from "./useVoiceDictation.ts";
 
 // Renamed from "lor.petition.draft" in the 2026-08 great rename (Task 4).
 // Unlike the attachment bucket name (see FeedbackRateLimiter.ATTACHMENT_BUCKET),
@@ -217,8 +204,6 @@ const ProjectFeedbackRequest = () => {
   // They are seeded from query params (a "Feedback" button opening
   // `/request?tags=bug`) and kept in state only to ride along on submit.
   const [tags, setTags] = useState<string[]>([]);
-  const [dragging, setDragging] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
 
   // The submit handler is closed over by `FormModel` at first render (the
   // `useForm` `FormModel` is built once via `useMemo([])` — passing non-empty
@@ -499,7 +484,6 @@ const ProjectFeedbackRequest = () => {
           }
         } finally {
           setUploadingCount(0);
-          if (inputRef.current) inputRef.current.value = "";
         }
       },
     },
@@ -522,11 +506,6 @@ const ProjectFeedbackRequest = () => {
       return;
     }
     void uploadAction.run(files);
-  };
-
-  const onFilePicked = (files: FileList | null) => {
-    if (!files) return;
-    uploadFiles(Array.from(files));
   };
 
   // Ctrl+V / Cmd+V on the page uploads any pasted image (e.g. screenshots).
@@ -709,273 +688,139 @@ const ProjectFeedbackRequest = () => {
                     context menu + voice toggle + Send button along the bottom.
                     Global paste (Ctrl/⌘+V) and drag-and-drop attach files
                     automatically without extra helper prose. */}
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragging(true);
-                  }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragging(false);
-                    onFilePicked(e.dataTransfer.files);
-                  }}
-                  className={`border-border bg-background dark:bg-input/20 focus-within:border-ring focus-within:ring-ring/30 flex flex-col rounded-2xl border shadow-xs transition-colors focus-within:ring-2 ${
-                    dragging ? "ring-primary border-primary ring-2" : ""
-                  }`}
-                >
-                  {(attachments.length > 0 || uploadingCount > 0) && (
-                    <div
-                      role="group"
-                      aria-label={tr("feedback.request.attachments")}
-                      data-testid="feedback-attachments-strip"
-                      className="border-border flex flex-wrap items-center gap-2 border-b px-3.5 py-2.5"
-                    >
-                      {attachments.map((a) => {
-                        const isImage = a.mimeType?.startsWith("image/");
-                        const sizeLabel =
-                          a.size < 1024 * 1024
-                            ? `${Math.max(1, Math.round(a.size / 1024))} KB`
-                            : `${Math.round((a.size / (1024 * 1024)) * 10) / 10} MB`;
-                        return (
-                          <div key={a.id} className="relative">
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  isImage ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => setZoomed(a.id)}
-                                      aria-label={tr("attachments.zoom", {
-                                        args: [a.name],
-                                      })}
-                                      className="border-border bg-muted/30 hover:border-foreground/30 block size-12 cursor-zoom-in overflow-hidden rounded-lg border transition-colors"
+                {/* Lore's one chat input (#Q5088), first drawn here (#Q4957):
+                    uploaded thumbnails on top, the borderless message box in
+                    the middle, and the `+` context menu, the voice toggle and
+                    Send along the bottom. Global paste (Ctrl/⌘+V) and
+                    drag-and-drop attach files with no helper prose. */}
+                <ChatInput
+                  name={form.input.message.props.name}
+                  label={tr("feedback.request.messageField")}
+                  placeholder={tr("feedback.request.messageField")}
+                  invalid={Boolean(messageError)}
+                  maxLength={10_000}
+                  // The reporter types at once (#Q4106): the page exists for
+                  // this one field, opened on purpose from a button.
+                  // oxlint-disable-next-line jsx-a11y/no-autofocus -- the page's only text field, opened to be typed in
+                  autoFocus
+                  value={String(message ?? "")}
+                  onValueChange={setMessage}
+                  onBlur={() => form.blur(form.input.message.path)}
+                  // Enter breaks the line; Cmd+Enter on macOS, Ctrl+Enter
+                  // elsewhere, submits (#Q4453), as the button does.
+                  sendOnEnter={false}
+                  sendType="submit"
+                  sending={submitting}
+                  sendDisabled={uploading}
+                  sendLabel={tr("feedback.request.submit")}
+                  sendIcon={<ArrowRight className="size-4 rtl:-scale-x-100" />}
+                  onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) =>
+                    FeedbackSubmitShortcut.onKeyDown(
+                      event,
+                      submitting || uploading,
+                    )
+                  }
+                  textareaClassName="min-h-24"
+                  attachments={
+                    (attachments.length > 0 || uploadingCount > 0) && (
+                      <div
+                        role="group"
+                        aria-label={tr("feedback.request.attachments")}
+                        data-testid="feedback-attachments-strip"
+                        className="border-border flex flex-wrap items-center gap-2 border-b px-3.5 py-2.5"
+                      >
+                        {attachments.map((a) => {
+                          const isImage = a.mimeType?.startsWith("image/");
+                          const sizeLabel =
+                            a.size < 1024 * 1024
+                              ? `${Math.max(1, Math.round(a.size / 1024))} KB`
+                              : `${Math.round((a.size / (1024 * 1024)) * 10) / 10} MB`;
+                          return (
+                            <div key={a.id} className="relative">
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    isImage ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setZoomed(a.id)}
+                                        aria-label={tr("attachments.zoom", {
+                                          args: [a.name],
+                                        })}
+                                        className="border-border bg-muted/30 hover:border-foreground/30 block size-12 cursor-zoom-in overflow-hidden rounded-lg border transition-colors"
+                                      />
+                                    ) : (
+                                      <div className="border-border bg-muted/30 flex h-12 max-w-44 items-center gap-2 rounded-lg border px-2.5 text-xs" />
+                                    )
+                                  }
+                                >
+                                  {isImage ? (
+                                    <FileImage
+                                      id={a.id}
+                                      alt={a.name}
+                                      className="size-full object-cover"
                                     />
                                   ) : (
-                                    <div className="border-border bg-muted/30 flex h-12 max-w-44 items-center gap-2 rounded-lg border px-2.5 text-xs" />
-                                  )
-                                }
-                              >
-                                {isImage ? (
-                                  <FileImage
-                                    id={a.id}
-                                    alt={a.name}
-                                    className="size-full object-cover"
-                                  />
-                                ) : (
-                                  <>
-                                    <Paperclip className="text-muted-foreground size-3.5 shrink-0" />
-                                    <div className="flex min-w-0 flex-col">
-                                      <span className="truncate font-medium">
-                                        {a.name}
-                                      </span>
-                                      <span className="text-muted-foreground text-[11px]">
-                                        {sizeLabel}
-                                      </span>
-                                    </div>
-                                  </>
-                                )}
-                              </TooltipTrigger>
-                              <TooltipContent>{a.name}</TooltipContent>
-                            </Tooltip>
-                            <button
-                              type="button"
-                              onClick={() => removeAttachment(a.id)}
-                              aria-label={tr("discussion.removeAttachment")}
-                              className="bg-background border-border text-muted-foreground hover:bg-muted hover:text-foreground absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border shadow-sm transition-colors"
-                            >
-                              <X className="size-3" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                      {Array.from({ length: uploadingCount }, (_, index) => (
-                        <div
-                          key={`uploading-${index}`}
-                          data-testid="feedback-attachment-uploading"
-                          className="border-border bg-muted/40 text-muted-foreground flex size-12 items-center justify-center rounded-lg border"
-                        >
-                          <Loader2 className="size-4 animate-spin" />
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <Textarea
-                    name={form.input.message.props.name}
-                    aria-label={tr("feedback.request.messageField")}
-                    placeholder={tr("feedback.request.messageField")}
-                    aria-invalid={messageError ? true : undefined}
-                    maxLength={10_000}
-                    // The reporter types at once (#Q4106): the page exists for
-                    // this one field, opened on purpose from a button.
-                    // oxlint-disable-next-line jsx-a11y/no-autofocus -- the page's only text field, opened to be typed in
-                    autoFocus
-                    value={String(message ?? "")}
-                    onChange={(event) => setMessage(event.target.value)}
-                    onBlur={() => form.blur(form.input.message.path)}
-                    // Cmd+Enter on macOS, Ctrl+Enter elsewhere, submits (#Q4453).
-                    onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) =>
-                      FeedbackSubmitShortcut.onKeyDown(
-                        event,
-                        submitting || uploading,
-                      )
-                    }
-                    className="min-h-24 resize-none rounded-none border-0 bg-transparent px-3.5 pt-3 pb-2 text-base shadow-none focus-visible:ring-0 md:text-sm dark:bg-transparent"
-                  />
-
-                  {dictation.listening && (
-                    <div
-                      role="status"
-                      aria-live="polite"
-                      data-testid="feedback-dictation-status"
-                      className="text-muted-foreground mx-3.5 mb-1 flex items-center gap-2 text-xs italic"
-                    >
-                      <span
-                        className="bg-danger size-1.5 shrink-0 animate-pulse rounded-full"
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">
-                        {dictation.interim ||
-                          tr("feedback.request.dictationListening")}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between gap-2 px-2.5 pt-1 pb-2.5">
-                    <div>
-                      <input
-                        ref={inputRef}
-                        type="file"
-                        multiple
-                        className="hidden"
-                        disabled={uploading}
-                        onChange={(e) => onFilePicked(e.target.files)}
-                      />
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              type="button"
-                              variant="minimal"
-                              size="icon-sm"
-                              className="text-muted-foreground hover:text-foreground rounded-full"
-                              disabled={uploading}
-                              aria-label={tr("feedback.request.addContext")}
-                              data-testid="feedback-add-context"
-                            />
-                          }
-                        >
-                          <Plus className="size-4" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="start"
-                          side="top"
-                          className="min-w-44"
-                        >
-                          <DropdownMenuGroup>
-                            <DropdownMenuLabel>
-                              {tr("feedback.request.addContext")}
-                            </DropdownMenuLabel>
-                            <DropdownMenuItem
-                              disabled={
-                                attachments.length >= maxFiles || uploading
-                              }
-                              onClick={() => inputRef.current?.click()}
-                              data-testid="feedback-add-files"
-                            >
-                              <Paperclip className="size-4" />
-                              <span className="flex-1">
-                                {tr("feedback.request.addFiles")}
-                              </span>
-                              {attachments.length > 0 && (
-                                <span className="text-muted-foreground text-xs">
-                                  {attachments.length}/{maxFiles}
-                                </span>
-                              )}
-                            </DropdownMenuItem>
-                          </DropdownMenuGroup>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {dictation.supported && (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
+                                    <>
+                                      <Paperclip className="text-muted-foreground size-3.5 shrink-0" />
+                                      <div className="flex min-w-0 flex-col">
+                                        <span className="truncate font-medium">
+                                          {a.name}
+                                        </span>
+                                        <span className="text-muted-foreground text-[11px]">
+                                          {sizeLabel}
+                                        </span>
+                                      </div>
+                                    </>
+                                  )}
+                                </TooltipTrigger>
+                                <TooltipContent>{a.name}</TooltipContent>
+                              </Tooltip>
+                              <button
                                 type="button"
-                                variant={
-                                  dictation.listening ? "solid" : "minimal"
-                                }
-                                intent={
-                                  dictation.listening ? "danger" : undefined
-                                }
-                                size="icon-sm"
-                                className={
-                                  dictation.listening
-                                    ? "rounded-full"
-                                    : "text-muted-foreground hover:text-foreground rounded-full"
-                                }
-                                disabled={submitting}
-                                aria-pressed={dictation.listening}
-                                aria-label={tr(
-                                  dictation.listening
-                                    ? "feedback.request.stopDictation"
-                                    : "feedback.request.dictate",
-                                )}
-                                data-testid="feedback-dictate-button"
-                                onClick={dictation.toggle}
-                              />
-                            }
-                          >
-                            {dictation.listening ? (
-                              <span
-                                className="flex items-center gap-[3px]"
-                                aria-hidden="true"
+                                onClick={() => removeAttachment(a.id)}
+                                aria-label={tr("discussion.removeAttachment")}
+                                className="bg-background border-border text-muted-foreground hover:bg-muted hover:text-foreground absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border shadow-sm transition-colors"
                               >
-                                <span className="h-2 w-[2.5px] animate-pulse rounded-full bg-current" />
-                                <span className="h-3 w-[2.5px] animate-pulse rounded-full bg-current [animation-delay:150ms]" />
-                                <span className="h-2 w-[2.5px] animate-pulse rounded-full bg-current [animation-delay:300ms]" />
-                              </span>
-                            ) : (
-                              <Mic className="size-4" />
-                            )}
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {tr(
-                              dictation.listening
-                                ? "feedback.request.stopDictation"
-                                : "feedback.request.dictate",
-                            )}
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
-
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <Button
-                              type="submit"
-                              size="icon-sm"
-                              className="rounded-full"
-                              disabled={uploading}
-                              loading={submitting}
-                              aria-label={tr("feedback.request.submit")}
-                              data-testid="feedback-submit-button"
-                            />
-                          }
-                        >
-                          <ArrowRight className="size-4 rtl:-scale-x-100" />
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {tr("feedback.request.submit")}
-                        </TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </div>
-                </div>
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                        {Array.from({ length: uploadingCount }, (_, index) => (
+                          <div
+                            key={`uploading-${index}`}
+                            data-testid="feedback-attachment-uploading"
+                            className="border-border bg-muted/40 text-muted-foreground flex size-12 items-center justify-center rounded-lg border"
+                          >
+                            <Loader2 className="size-4 animate-spin" />
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  }
+                  onFiles={uploadFiles}
+                  pasteFiles={false}
+                  addLabel={tr("feedback.request.addContext")}
+                  attachLabel={tr("feedback.request.addFiles")}
+                  attachHint={
+                    attachments.length > 0
+                      ? `${attachments.length}/${maxFiles}`
+                      : undefined
+                  }
+                  attachDisabled={attachments.length >= maxFiles || uploading}
+                  dictation={dictation}
+                  dictateLabel={tr("feedback.request.dictate")}
+                  stopDictationLabel={tr("feedback.request.stopDictation")}
+                  listeningLabel={tr("feedback.request.dictationListening")}
+                  testIds={{
+                    add: "feedback-add-context",
+                    addFiles: "feedback-add-files",
+                    dictate: "feedback-dictate-button",
+                    dictationStatus: "feedback-dictation-status",
+                    send: "feedback-submit-button",
+                  }}
+                />
 
                 {messageError && (
                   <p role="alert" className="text-danger-text text-xs">

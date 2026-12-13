@@ -1,4 +1,7 @@
-import { mentionPattern, resolveMentionCapture } from "@lore/core/web";
+import {
+  mentionPattern,
+  resolveMentionCapture,
+} from "../../../services/mentions.ts";
 
 /**
  * One run of the composer's text: plain, or a mention the sent message will
@@ -9,7 +12,7 @@ export interface ComposerSegment {
   mention: boolean;
 }
 
-// alepha-allow no-module-code: a plain helper module the composer imports directly, not a DI service: no container builds it, so there is nothing to substitute
+// alepha-allow no-module-code: a plain helper module the chat input imports directly, not a DI service: no container builds it, so there is nothing to substitute
 /**
  * The composer's text cut where a mention starts and ends (#Q4867), by the
  * rule `chatMarkdown` applies once it is sent: code spans, fenced blocks,
