@@ -7,6 +7,7 @@ import { StateStore } from "../config/StateStore.ts";
 import type { BayPathSet } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { MachineInventory } from "../link/MachineInventory.ts";
 import { MachineLink } from "../link/MachineLink.ts";
 import { HostGauges } from "./HostGauges.ts";
 import { UnitWatcher, unitChanges } from "./UnitWatcher.ts";
@@ -35,12 +36,14 @@ export class MetricsReporter {
   protected readonly gauges = $inject(HostGauges);
   protected readonly watcher = $inject(UnitWatcher);
   protected readonly services = $inject(ServiceManager);
+  protected readonly inventory = $inject(MachineInventory);
   protected paths?: BayPathSet;
   protected statsTimer?: ReturnType<typeof setInterval>;
   protected unitsTimer?: ReturnType<typeof setInterval>;
   protected interval?: number;
 
   constructor() {
+    this.inventory.register("host", () => this.gauges.inventory());
     this.daemon.register({
       name: "metrics",
       start: ({ paths }) => {
@@ -109,11 +112,7 @@ export class MetricsReporter {
           MetricsReporter.INVENTORY_EVERY_MILLIS ||
         !this.link.connected
       ) {
-        this.link.send({
-          type: "inventory",
-          at,
-          data: await this.gauges.inventory(),
-        });
+        await this.inventory.send(at);
         if (this.link.connected) {
           await this.state.update((state) => {
             state.metrics.inventoryAt = at;

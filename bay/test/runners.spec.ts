@@ -1,0 +1,523 @@
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { MACHINE_WS_PATH } from "@lore/core/machine";
+import { Alepha } from "alepha";
+import { AlephaServerLinksClient } from "alepha/server/links";
+
+import { ConfigStore } from "../src/config/ConfigStore.ts";
+import { StateStore } from "../src/config/StateStore.ts";
+import type { BayPathSet } from "../src/core/BayPaths.ts";
+import { BayDaemon } from "../src/daemon/BayDaemon.ts";
+import { AlephaBay } from "../src/index.ts";
+import { JobLog } from "../src/runners/JobLog.ts";
+import type { JobSpec } from "../src/runners/jobSpec.ts";
+import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
+import { LOST_JOB_REASON, Runners } from "../src/runners/Runners.ts";
+import { BusyError, Workspaces } from "../src/runners/Workspaces.ts";
+
+/**
+ * The runner against a socket and an API that speak Lore's side, with a
+ * fake `claude` on the jobs user's PATH: the job runs as this test's user
+ * (Bay not root). The root half (a dedicated user, uid 0 refused, the
+ * process group killed) runs in a Linux container, `runners-root.spec.ts`.
+ */
+const JOB = "0193a9c2-6c55-7000-8000-0000000000c1";
+const JOB2 = "0193a9c2-6c55-7000-8000-0000000000c2";
+const CANCEL = "0193a9c2-6c55-7000-8000-0000000000d1";
+const MESSAGE = "0193a9c2-6c55-7000-8000-0000000000d2";
+const ACCOUNT = "sk-ant-oat01-abcdefghijklmnop";
+
+const FAKE_CLAUDE = `#!/bin/sh
+if [ "$1" = "auth" ]; then echo '{"loggedIn":true,"email":"bot@example.app"}'; exit 0; fi
+if [ "$1" = "--version" ]; then echo "9.9.9 (Claude Code)"; exit 0; fi
+echo '{"type":"system","subtype":"init"}'
+while IFS= read -r line; do
+  case "$line" in
+    *sleep-forever*) sleep 600 & wait ;;
+  esac
+  echo '{"type":"user"}'
+  echo "env account: $CLAUDE_CODE_OAUTH_TOKEN" >&2
+  echo "key set: \${LORE_JOB_KEY:+yes}" >&2
+  echo '{"type":"result","is_error":false,"result":"all done","num_turns":2,"usage":{"input_tokens":10,"output_tokens":5}}'
+done
+`;
+
+async function setup(specs: Record<string, Record<string, unknown>>) {
+  const dir = realpathSync(await mkdtemp(join(tmpdir(), "bay-runners-")));
+  const bin = join(dir, "bin");
+  await mkdir(bin);
+  await writeFile(join(bin, "claude"), FAKE_CLAUDE);
+  await chmod(join(bin, "claude"), 0o755);
+  const paths: BayPathSet = {
+    mode: "user",
+    config: join(dir, "config.json"),
+    state: join(dir, "state.json"),
+    socket: join(dir, "control.sock"),
+    pidFile: join(dir, "bay.pid"),
+    dataDir: join(dir, "data"),
+  };
+  const received: Array<Record<string, any>> = [];
+  const results: Record<string, any> = {};
+  const commands: Array<Record<string, unknown>> = [];
+  let socket: { send: (text: string) => void } | undefined;
+  const lore = Bun.serve({
+    port: 0,
+    async fetch(request, server) {
+      const { pathname } = new URL(request.url);
+      if (pathname === MACHINE_WS_PATH) {
+        return server.upgrade(request)
+          ? undefined
+          : new Response("no", { status: 400 });
+      }
+      if (pathname === "/api/_links") {
+        return Response.json({
+          prefix: "/api",
+          actions: {
+            machineJob: { path: "/machines/commands/:id/job" },
+            machineGitToken: { path: "/machines/commands/:id/git-token" },
+            machineResult: {
+              path: "/machines/commands/:id/result",
+              method: "POST",
+              contentType: "multipart/form-data",
+            },
+          },
+        });
+      }
+      const job = /\/machines\/commands\/([^/]+)\/job$/.exec(pathname);
+      if (job) {
+        const spec = specs[job[1]!];
+        return spec
+          ? Response.json({ id: job[1], ...spec })
+          : new Response("no", { status: 404 });
+      }
+      const result = /\/machines\/commands\/([^/]+)\/result$/.exec(pathname);
+      if (result) {
+        const form = await request.formData();
+        results[result[1]!] = JSON.parse(
+          await (form.get("file") as File).text(),
+        );
+        return Response.json({ stored: true });
+      }
+      return new Response(`unknown ${pathname}`, { status: 404 });
+    },
+    websocket: {
+      open(ws) {
+        socket = ws;
+      },
+      message(ws, raw) {
+        const frame = JSON.parse(String(raw));
+        received.push(frame);
+        if (frame.type === "hello") {
+          ws.send(
+            JSON.stringify({
+              type: "welcome",
+              machineId: "0193a9c2-6c55-7000-8000-000000000001",
+            }),
+          );
+          for (const command of commands) ws.send(JSON.stringify(command));
+        }
+      },
+    },
+  });
+  const loreUrl = `http://localhost:${lore.port}`;
+  for (const spec of Object.values(specs)) {
+    spec.mcpUrl ??= `${loreUrl}/mcp`;
+  }
+  await writeFile(
+    paths.config,
+    JSON.stringify({
+      lore: { url: loreUrl, token: "mch_live_box" },
+      metrics: { enabled: false },
+      runners: {
+        enabled: true,
+        path: `${bin}:/usr/bin:/bin`,
+        workDir: join(dir, "jobs"),
+      },
+    }),
+  );
+  const alepha = Alepha.create().with(AlephaServerLinksClient).with(AlephaBay);
+  const daemon = alepha.inject(BayDaemon);
+  await alepha.inject(ConfigStore).load(paths.config);
+  await alepha.inject(StateStore).load(paths.state);
+  const runners = alepha.inject(Runners);
+  let running: Promise<void> | undefined;
+  const start = () => {
+    running = daemon.run(paths);
+  };
+  const until = async (what: () => unknown, ms = 10_000) => {
+    const deadline = Date.now() + ms;
+    while (!what()) {
+      if (Date.now() > deadline) throw new Error("timed out");
+      await Bun.sleep(25);
+    }
+  };
+  const send = (
+    id: string,
+    kind: string,
+    payload: Record<string, unknown> = {},
+  ) => {
+    const command = { type: "command", id, kind, payload };
+    if (socket) socket.send(JSON.stringify(command));
+    else commands.push(command);
+  };
+  const ack = (id: string) =>
+    received.find(
+      (f) => f.type === "ack" && f.id === id && f.status !== "running",
+    );
+  const logOf = (id: string, stream: string) =>
+    received
+      .filter((f) => f.type === "log" && f.id === id && f.stream === stream)
+      .sort((a, b) => a.offset - b.offset)
+      .reduce(
+        (text, f) =>
+          f.offset >= text.length
+            ? text + f.data
+            : text.slice(0, f.offset) + f.data,
+        "",
+      );
+  const cleanup = async () => {
+    await daemon.stop();
+    await running;
+    await lore.stop(true);
+    execFileSync("chmod", ["-R", "u+w", dir]);
+    await rm(dir, { recursive: true, force: true });
+  };
+  return {
+    dir,
+    paths,
+    alepha,
+    runners,
+    received,
+    results,
+    start,
+    send,
+    until,
+    ack,
+    logOf,
+    cleanup,
+    loreUrl,
+  };
+}
+
+const agent = (extra: Record<string, unknown> = {}) => ({
+  kind: "agent",
+  agent: "claude",
+  project: "acme",
+  workspace: "w1",
+  key: "k".repeat(24),
+  prompt: "Fix the login page",
+  timeoutSeconds: 60,
+  ...extra,
+});
+
+setDefaultTimeout(30_000);
+
+/** The error a promise rejects with, or a failure when it resolves. */
+const failure = async (promise: Promise<unknown>): Promise<Error> => {
+  try {
+    await promise;
+  } catch (error) {
+    return error as Error;
+  }
+  throw new Error("it did not fail");
+};
+
+// As root, jobs need a dedicated user: runners-root.spec.ts covers that.
+const asRoot = process.getuid?.() === 0;
+
+describe.skipIf(asRoot)("runners", () => {
+  it("runs an agent job, streams its log redacted, and uploads its outcome", async () => {
+    const ctx = await setup({
+      [JOB]: agent({
+        agentAccount: { env: "CLAUDE_CODE_OAUTH_TOKEN", value: ACCOUNT },
+      }),
+    });
+    try {
+      ctx.send(JOB, "job-run");
+      ctx.start();
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual({ type: "ack", id: JOB, status: "done" });
+      expect(ctx.results[JOB]).toEqual(
+        expect.objectContaining({
+          status: "done",
+          exitCode: 0,
+          result: "all done",
+          totals: { turns: 2, inputTokens: 10, outputTokens: 5 },
+        }),
+      );
+      const stderr = ctx.logOf(JOB, "stderr");
+      expect(stderr).toContain("env account: [redacted]");
+      expect(stderr).toContain("key set: yes");
+      expect(JSON.stringify(ctx.received)).not.toContain(ACCOUNT);
+      expect(ctx.logOf(JOB, "stdout")).toContain('"result":"all done"');
+      // What this host can run is in Lore's inventory and in state.json.
+      await ctx.until(() => ctx.received.some((f) => f.type === "inventory"));
+      const inventory = ctx.received.find((f) => f.type === "inventory");
+      expect(inventory?.data?.runners?.tools).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: "claude", signedIn: true }),
+        ]),
+      );
+      await ctx.until(
+        () => ctx.alepha.inject(StateStore).current.runners?.probedAt,
+      );
+      // The spool is gone once all of it reached Lore.
+      expect(await readdir(join(ctx.paths.dataDir, "jobs"))).toEqual([]);
+
+      // A redelivery gets the same ack, and runs nothing again.
+      const acks = ctx.received.filter(
+        (f) => f.type === "ack" && f.id === JOB,
+      ).length;
+      ctx.send(JOB, "job-run");
+      await ctx.until(
+        () =>
+          ctx.received.filter((f) => f.type === "ack" && f.id === JOB).length >
+          acks,
+      );
+      expect(
+        ctx.received.filter(
+          (f) => f.type === "ack" && f.id === JOB && f.step === "pulling",
+        ),
+      ).toHaveLength(1);
+      expect(
+        ctx.received.findLast((f) => f.type === "ack" && f.id === JOB),
+      ).toEqual(ctx.ack(JOB));
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("cancels a running job by its process group, refuses a third reader past the limit, and writes a message", async () => {
+    const ctx = await setup({
+      [JOB]: agent({ prompt: "sleep-forever" }),
+      [JOB2]: agent({ workspace: "w2", prompt: "sleep-forever" }),
+    });
+    try {
+      ctx.start();
+      await ctx.until(() => ctx.received.some((f) => f.type === "hello"));
+      await ctx.alepha
+        .inject(ConfigStore)
+        .set(ctx.paths.config, "runners:concurrency:read", 1);
+      await ctx.alepha.inject(ConfigStore).reload();
+      ctx.send(JOB, "job-run");
+      await ctx.until(() => ctx.runners.runningIds().includes(JOB));
+      ctx.send(JOB2, "job-run");
+      await ctx.until(() => ctx.ack(JOB2));
+      expect(ctx.ack(JOB2)).toEqual(
+        expect.objectContaining({ status: "failed", step: "busy" }),
+      );
+
+      await ctx.until(() => ctx.logOf(JOB, "stdout").includes("init"));
+      ctx.send(MESSAGE, "job-message", {
+        jobCommandId: JOB,
+        message: "are you there?",
+      });
+      await ctx.until(() => ctx.ack(MESSAGE));
+      expect(ctx.ack(MESSAGE)).toEqual(
+        expect.objectContaining({ status: "done" }),
+      );
+
+      ctx.send(CANCEL, "job-cancel", { jobCommandId: JOB });
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual(
+        expect.objectContaining({ status: "failed", step: "cancelled" }),
+      );
+      expect(ctx.results[JOB].status).toBe("cancelled");
+      // The sleep the agent started went with its group.
+      const left = execFileSync("ps", ["-ax", "-o", "command"]).toString();
+      expect(left).not.toContain("sleep 600");
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("reports a job a restart killed as failed, its log first", async () => {
+    const ctx = await setup({});
+    try {
+      const spool = new JobLog(JOB, JobLog.dir(ctx.paths.dataDir, JOB));
+      spool.write("stdout", "half a run\n");
+      ctx.start();
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual(
+        expect.objectContaining({ status: "failed", reason: LOST_JOB_REASON }),
+      );
+      expect(ctx.logOf(JOB, "stdout")).toBe("half a run\n");
+      const ackAt = ctx.received.findIndex(
+        (f) => f.type === "ack" && f.id === JOB,
+      );
+      const logAt = ctx.received.findIndex(
+        (f) => f.type === "log" && f.id === JOB,
+      );
+      expect(logAt).toBeLessThan(ackAt);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("refuses a job while runners is off", async () => {
+    const ctx = await setup({ [JOB]: agent() });
+    try {
+      await ctx.alepha
+        .inject(ConfigStore)
+        .set(ctx.paths.config, "runners:enabled", false);
+      ctx.send(JOB, "job-run");
+      ctx.start();
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)?.reason).toContain("runners:enabled is off");
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+});
+
+describe.skipIf(asRoot)("workspaces", () => {
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", args, {
+      cwd,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "t",
+        GIT_AUTHOR_EMAIL: "t@example.app",
+        GIT_COMMITTER_NAME: "t",
+        GIT_COMMITTER_EMAIL: "t@example.app",
+      },
+    })
+      .toString()
+      .trim();
+
+  async function repo() {
+    const ctx = await setup({});
+    const origin = join(ctx.dir, "origin.git");
+    const seed = join(ctx.dir, "seed");
+    execFileSync("git", ["init", "--bare", "--quiet", "-b", "main", origin]);
+    execFileSync("git", ["init", "--quiet", "-b", "main", seed]);
+    await writeFile(join(seed, "README.md"), "hello\n");
+    git(seed, "add", ".");
+    git(seed, "commit", "--quiet", "-m", "first");
+    git(seed, "push", "--quiet", origin, "main");
+    const workspaces = ctx.alepha.inject(Workspaces);
+    const user = await ctx.alepha.inject(ProcessRunner).jobsUser();
+    const log = new JobLog(JOB, join(ctx.dir, "log"));
+    return { ...ctx, origin, workspaces, user, log };
+  }
+
+  it("shares a read-only tree between readers, kept while a workspace points at it", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      const spec = {
+        ...agent(),
+        source: { mode: "read", repository: ctx.origin },
+      } as JobSpec;
+      const first = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        spec,
+        ctx.log,
+      );
+      const second = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        { ...spec },
+        ctx.log,
+      );
+      expect(first.commit).toMatch(/^[0-9a-f]{40}$/);
+      expect(await Bun.file(join(first.dir, "src", "README.md")).text()).toBe(
+        "hello\n",
+      );
+      expect(() =>
+        execFileSync(
+          "sh",
+          ["-c", `echo x > ${join(first.dir, "src", "README.md")}`],
+          { stdio: "ignore" },
+        ),
+      ).toThrow();
+      await first.release();
+      await second.release();
+      const kinds = ctx.workspaces
+        .list(ctx.user)
+        .map((w) => w.kind)
+        .sort();
+      expect(kinds).toEqual(["mirror", "tree", "workspace"]);
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("keeps a worktree with unpushed work, refuses to run over it, and removes a delivered one", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      const spec = () =>
+        ({
+          ...agent(),
+          source: {
+            mode: "write",
+            repository: ctx.origin,
+            branch: "fix/login",
+          },
+        }) as JobSpec;
+      const job = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        spec(),
+        ctx.log,
+      );
+      expect(
+        await failure(
+          ctx.workspaces.prepare({ user: ctx.user }, spec(), ctx.log),
+        ),
+      ).toBeInstanceOf(BusyError);
+      await writeFile(join(job.dir, "fix.txt"), "fixed\n");
+      git(job.dir, "add", ".");
+      git(job.dir, "commit", "--quiet", "-m", "fix");
+      expect(await job.release()).toBe("kept acme/w1, 1 unpushed commit(s)");
+      expect(
+        ctx.workspaces.list(ctx.user).find((w) => w.name === "w1")?.kind,
+      ).toBe("kept");
+      expect(
+        (
+          await failure(
+            ctx.workspaces.prepare({ user: ctx.user }, spec(), ctx.log),
+          )
+        ).message,
+      ).toMatch(/kept with work not pushed/);
+
+      // A resumed job runs in it as it was left, and pushing delivers it.
+      const resumed = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        { ...spec(), source: { ...spec().source!, resume: true } },
+        ctx.log,
+      );
+      git(resumed.dir, "push", "--quiet", "origin", "fix/login");
+      expect(await resumed.release()).toBeUndefined();
+      expect(ctx.workspaces.list(ctx.user).some((w) => w.name === "w1")).toBe(
+        false,
+      );
+
+      // The next job continues the pushed branch.
+      const next = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        spec(),
+        ctx.log,
+      );
+      expect(await Bun.file(join(next.dir, "fix.txt")).text()).toBe("fixed\n");
+      await next.release();
+      expect(await ctx.workspaces.remove(ctx.user, "acme")).toBe(0);
+      expect(ctx.workspaces.list(ctx.user)).toEqual([]);
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+});

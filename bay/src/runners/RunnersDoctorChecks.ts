@@ -1,0 +1,96 @@
+import { $inject } from "alepha";
+
+import { ConfigStore } from "../config/ConfigStore.ts";
+import { BayDoctor } from "../core/BayDoctor.ts";
+import { BayPaths } from "../core/BayPaths.ts";
+import { signInCommand } from "./hostChecks.ts";
+import { ProcessRunner } from "./ProcessRunner.ts";
+import { ToolProbes } from "./ToolProbes.ts";
+
+interface Tool {
+  name: string;
+  kind: string;
+  found: boolean;
+  error?: string;
+  signedIn?: boolean;
+}
+
+/**
+ * `bay doctor`'s runners checks: who jobs run as, an agent CLI to run, and
+ * the tools a job needs signed in (and `lore`, which must not be).
+ */
+export class RunnersDoctorChecks {
+  protected readonly doctor = $inject(BayDoctor);
+  protected readonly config = $inject(ConfigStore);
+  protected readonly paths = $inject(BayPaths);
+  protected readonly runner = $inject(ProcessRunner);
+  protected readonly probes = $inject(ToolProbes);
+
+  constructor() {
+    this.doctor.register({
+      name: "runners.user",
+      run: async ({ user }) => {
+        const config = await this.config.load(this.paths.resolve(user).config);
+        if (!config.runners.enabled)
+          return { status: "skip", detail: "runners is off" };
+        try {
+          const jobs = await this.runner.jobsUser();
+          return {
+            status: "ok",
+            detail: jobs.asSelf
+              ? `jobs run as ${jobs.name}, Bay's own user`
+              : `jobs run as ${jobs.name}`,
+          };
+        } catch (error) {
+          return { status: "fail", detail: (error as Error).message };
+        }
+      },
+    });
+
+    this.doctor.register({
+      name: "runners.tools",
+      run: async ({ user }) => {
+        const config = await this.config.load(this.paths.resolve(user).config);
+        if (!config.runners.enabled)
+          return { status: "skip", detail: "runners is off" };
+        let jobs: Awaited<ReturnType<ProcessRunner["jobsUser"]>>;
+        try {
+          jobs = await this.runner.jobsUser();
+        } catch {
+          return { status: "skip", detail: "no jobs user" };
+        }
+        const tools = (await this.probes.readTools(jobs)) as Tool[];
+        const agents = tools.filter(
+          (t) => t.kind === "agent" && t.found && !t.error,
+        );
+        if (agents.length === 0) {
+          return {
+            status: "fail",
+            detail: `no agent CLI is installed for ${jobs.name}`,
+          };
+        }
+        if (tools.some((t) => t.name === "lore" && t.signedIn)) {
+          return {
+            status: "warn",
+            detail: `the jobs user's lore CLI is signed in: a job would reach past its key's pins (lore logout as ${jobs.name})`,
+          };
+        }
+        const out = tools.filter(
+          (t) => t.signedIn === false && t.name !== "lore",
+        );
+        if (out.length > 0) {
+          return {
+            status: "warn",
+            detail: out
+              .map(
+                (t) =>
+                  `${t.name} signed out (${signInCommand(t.name, jobs.name, !jobs.asSelf)})`,
+              )
+              .join("; "),
+          };
+        }
+        return { status: "ok", detail: agents.map((t) => t.name).join(", ") };
+      },
+    });
+  }
+}

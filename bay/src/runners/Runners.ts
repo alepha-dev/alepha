@@ -1,0 +1,563 @@
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+
+import {
+  type MachineAckFrame,
+  type MachineJobOutcome,
+  machineJobCancelPayloadSchema,
+  machineJobMessagePayloadSchema,
+  machineJobWorkspaceRemovePayloadSchema,
+} from "@lore/core/machine";
+import { $inject } from "alepha";
+import { $logger } from "alepha/logger";
+
+import { ConfigStore } from "../config/ConfigStore.ts";
+import { StateStore } from "../config/StateStore.ts";
+import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
+import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { MachineInventory } from "../link/MachineInventory.ts";
+import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
+import { AgentRunner, type RunJob, type RunOutcome } from "./AgentRunner.ts";
+import { IdleError, JobInput } from "./JobInput.ts";
+import { JobLog } from "./JobLog.ts";
+import {
+  type JobGitHub,
+  type JobLane,
+  type JobSpec,
+  JobSpecError,
+  laneOf,
+  parseJobSpec,
+} from "./jobSpec.ts";
+import { cut, type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+import { redactString } from "./redact.ts";
+import { ToolProbes } from "./ToolProbes.ts";
+import { BusyError, STEP_BUSY, Workspaces } from "./Workspaces.ts";
+
+/**
+ * What runs one kind of job. The agent runner runs `agent` and `check`; a
+ * later kind (a CI step) registers its own with {@link Runners.dispatcher},
+ * and shares the lanes, the log, the outcome and the acks.
+ */
+export interface JobDispatcher {
+  kinds: string[];
+  run(job: RunJob): Promise<RunOutcome>;
+}
+
+export const LOST_JOB_REASON =
+  "bay restarted while this job ran, and its agent did not survive it; the job's branch and workspace are kept as the agent left them";
+
+const OUTCOMES_KEPT = 500;
+const TOOLS_TTL_MILLIS = 10 * 60_000;
+
+interface Running {
+  lane: JobLane;
+  controller: AbortController;
+  input: JobInput;
+}
+
+/**
+ * The runners module: one-shot jobs Lore sends a machine, an agent CLI run
+ * on a prompt in a workspace, outside any deploy's mutex.
+ *
+ * There is no sandbox. What bounds a job: `runners:enabled`, off by
+ * default; three lanes with their own limits (`runners:concurrency`), a job
+ * that changes code (write, 1), one that reads it or takes none (read, 8),
+ * a chat (chat, 4), so a reader never waits behind a writer; one write job
+ * per workspace; the spec validated before anything runs, and the command
+ * line built here; a deadline and a cancel that kill the process group.
+ *
+ * A job's log is spooled under Bay's data and streamed as `log` frames; its
+ * outcome is uploaded as the command's result before the terminal ack, and
+ * kept, so a redelivered `job-run` or a late `job-cancel` gets it again. A
+ * spool with no outcome when Bay starts is a job a restart killed: it is
+ * reported failed on the next welcome, its log first.
+ */
+export class Runners {
+  protected readonly log = $logger();
+  protected readonly config = $inject(ConfigStore);
+  protected readonly daemon = $inject(BayDaemon);
+  protected readonly link = $inject(MachineLink);
+  protected readonly control = $inject(ControlServer);
+  protected readonly inventory = $inject(MachineInventory);
+  protected readonly state = $inject(StateStore);
+  protected readonly runner = $inject(ProcessRunner);
+  protected readonly workspaces = $inject(Workspaces);
+  protected readonly agents = $inject(AgentRunner);
+  protected readonly probes = $inject(ToolProbes);
+
+  protected readonly running = new Map<string, Running>();
+  protected readonly dispatchers: JobDispatcher[] = [];
+  protected dataDir?: string;
+  protected lost: string[] = [];
+  protected tools?: { at: number; path?: string; list: unknown[] };
+
+  constructor() {
+    this.dispatchers.push({
+      kinds: ["agent", "check"],
+      run: (job) => this.agents.run(job),
+    });
+    this.daemon.register({
+      name: "runners",
+      start: ({ paths }) => {
+        this.dataDir = paths.dataDir;
+        this.lost = this.recordLostJobs();
+      },
+      stop: () => this.stopAll(),
+    });
+    this.link.onWelcome(() => this.reportLostJobs());
+    this.inventory.register("runners", () => this.inventoryPart());
+    this.link.handle("job-run", (command, context) =>
+      this.jobRun(command.id, context),
+    );
+    this.link.handle("job-cancel", async (command, { ack }) => {
+      const { jobCommandId } = machineJobCancelPayloadSchema.parse(
+        command.payload,
+      );
+      ack("done", { reason: this.cancel(jobCommandId) });
+    });
+    this.link.handle("job-message", async (command, { ack }) => {
+      const { jobCommandId, message } = machineJobMessagePayloadSchema.parse(
+        command.payload,
+      );
+      const job = this.running.get(jobCommandId);
+      if (!job) {
+        ack("failed", { reason: "no such job runs on this bay" });
+        return;
+      }
+      job.input.send(message);
+      ack("done", { reason: "the message was written to the job's input" });
+    });
+    this.link.handle("job-workspace-remove", async (command, { ack }) => {
+      const { project, workspace } =
+        machineJobWorkspaceRemovePayloadSchema.parse(command.payload);
+      const removed = await this.workspaces.remove(
+        await this.runner.jobsUser(),
+        project,
+        workspace,
+      );
+      ack("done", { reason: `removed ${removed} workspace(s)` });
+    });
+    this.control.route("GET", "/v1/runners/workspaces", async () => ({
+      workspaces: this.workspaces.list(await this.runner.jobsUser()),
+    }));
+    this.control.route(
+      "POST",
+      "/v1/runners/workspaces/remove",
+      async ({ body }) => {
+        const { project, workspace } = (body ?? {}) as {
+          project?: string;
+          workspace?: string;
+        };
+        if (typeof project !== "string")
+          throw new ControlRefusal("project is required");
+        try {
+          return {
+            removed: await this.workspaces.remove(
+              await this.runner.jobsUser(),
+              project,
+              workspace || undefined,
+            ),
+          };
+        } catch (error) {
+          throw new ControlRefusal(
+            (error as Error).message,
+            error instanceof BusyError ? 409 : 400,
+          );
+        }
+      },
+    );
+  }
+
+  /** Run another kind of job beside the agent runner's. */
+  public dispatcher(dispatcher: JobDispatcher): void {
+    this.dispatchers.unshift(dispatcher);
+  }
+
+  public runningIds(lane?: JobLane): string[] {
+    return [...this.running.entries()]
+      .filter(([, job]) => !lane || job.lane === lane)
+      .map(([id]) => id)
+      .sort();
+  }
+
+  protected get root(): string {
+    if (!this.dataDir) throw new Error("the runners module has not started");
+    return this.dataDir;
+  }
+
+  protected laneLimit(lane: JobLane): number {
+    return this.config.current.runners.concurrency[lane];
+  }
+
+  protected async jobRun(
+    id: string,
+    { api, ack }: CommandContext,
+  ): Promise<void> {
+    const prior = this.outcome(id);
+    if (prior) {
+      await this.drain(id, 10_000);
+      this.settle(id, prior);
+      return;
+    }
+    const config = this.config.current;
+    if (!config.runners.enabled) {
+      ack("failed", {
+        reason: "this machine runs no jobs: runners:enabled is off",
+      });
+      return;
+    }
+    let spec: JobSpec;
+    try {
+      ack("running", { step: "pulling" });
+      const raw = await api.machineJob({ params: { id } });
+      spec = parseJobSpec(raw, config.lore.url ?? "");
+    } catch (error) {
+      ack("failed", {
+        step: error instanceof JobSpecError ? "validating" : "pulling",
+        reason: cut((error as Error).message, 2000),
+      });
+      return;
+    }
+    const lane = laneOf(spec);
+    const limit = this.laneLimit(lane);
+    if (this.runningIds(lane).length >= limit) {
+      const what =
+        lane === "write"
+          ? "changing code"
+          : lane === "chat"
+            ? "for chat"
+            : "that change no code";
+      ack("failed", {
+        step: STEP_BUSY,
+        reason: `this bay already runs ${limit} job(s) ${what} (${this.runningIds(lane).join(",")}), its limit: bay set runners:concurrency:${lane} raises it`,
+      });
+      return;
+    }
+    const controller = new AbortController();
+    const input = new JobInput();
+    this.running.set(id, { lane, controller, input });
+    const deadline = setTimeout(
+      () => controller.abort("timeout"),
+      spec.timeoutSeconds * 1000,
+    );
+    const dir = JobLog.dir(this.root, id);
+    rmSync(dir, { recursive: true, force: true });
+    const log = new JobLog(id, dir);
+    const secret = spec.agentAccount?.value;
+    log.redact(secret);
+    const streamer = setInterval(() => this.flush(log), JobLog.FLUSH_MILLIS);
+    ack("running", { step: "running" });
+
+    let outcome: RunOutcome = {};
+    let runError: unknown;
+    try {
+      const dispatcher = this.dispatchers.find((d) =>
+        d.kinds.includes(spec.kind),
+      );
+      if (!dispatcher) throw new Error(`this bay runs no ${spec.kind} job`);
+      outcome = await dispatcher.run({
+        id,
+        spec,
+        log,
+        input,
+        signal: controller.signal,
+        dataDir: this.root,
+        renewGitHub: () => this.renewGitHub(api, id),
+      });
+    } catch (error) {
+      runError = error;
+    } finally {
+      clearTimeout(deadline);
+      clearInterval(streamer);
+      this.running.delete(id);
+    }
+
+    const result = this.classify(
+      spec,
+      controller.signal,
+      outcome,
+      runError,
+      log,
+      secret,
+    );
+    if (
+      result.status !== "done" &&
+      outcome.exitCode === undefined &&
+      result.reason
+    ) {
+      log.note(result.reason);
+    }
+    this.record(id, result);
+    try {
+      await api.machineResult({
+        params: { id },
+        body: {
+          file: new File([JSON.stringify(result)], "outcome.json", {
+            type: "application/json",
+          }),
+        },
+      });
+    } catch (error) {
+      this.log.warn("Could not upload a job's outcome", { id, error });
+    }
+    await this.drain(id, 5_000, log);
+    this.settle(id, result);
+  }
+
+  /** The terminal status of a run: a cancel, a deadline, an idle kill, a refusal or the exit. */
+  protected classify(
+    spec: JobSpec,
+    signal: AbortSignal,
+    outcome: RunOutcome,
+    runError: unknown,
+    log: JobLog,
+    secret?: string,
+  ): MachineJobOutcome {
+    const result: MachineJobOutcome = { status: "failed" };
+    if (outcome.exitCode !== undefined) result.exitCode = outcome.exitCode;
+    if (outcome.commit) result.commit = outcome.commit;
+    if (outcome.warning)
+      result.warning = cut(redactString(outcome.warning, secret), 2000);
+    if (outcome.totals) result.totals = outcome.totals;
+    if (outcome.result !== undefined) {
+      const reply = redactString(outcome.result, secret);
+      const max = 512 * 1024;
+      result.result = reply.length > max ? reply.slice(0, max) : reply;
+      if (reply.length > max) result.resultTruncated = true;
+    }
+    const error = runError instanceof Error ? runError : outcome.error;
+    if (signal.aborted && signal.reason === "cancel") {
+      result.status = "cancelled";
+      result.reason = "cancelled by a job-cancel; the process group was killed";
+    } else if (signal.aborted && signal.reason === "timeout") {
+      result.status = "timed_out";
+      result.reason = `the job ran past its ${spec.timeoutSeconds} s timeout; the process group was killed`;
+    } else if (error instanceof IdleError) {
+      result.status = "timed_out";
+      result.reason = error.message;
+    } else if (error) {
+      result.reason = error.message;
+      if (error instanceof BusyError) result.step = STEP_BUSY;
+    } else if (outcome.exitCode === 0) {
+      result.status = "done";
+    } else {
+      result.reason = `the agent exited with status ${outcome.exitCode ?? "unknown"}`;
+      const detail = outcome.errorResult?.trim() || log.stderrTail(400).trim();
+      if (detail) result.reason += `: ${cut(detail, 400)}`;
+    }
+    if (result.reason)
+      result.reason = cut(redactString(result.reason, secret), 2000);
+    return result;
+  }
+
+  /** The ack a job's outcome ends on: done, or failed saying how. */
+  protected settle(id: string, outcome: MachineJobOutcome): void {
+    const frame: MachineAckFrame = {
+      type: "ack",
+      id,
+      status: outcome.status === "done" ? "done" : "failed",
+    };
+    if (outcome.status !== "done") {
+      frame.step =
+        outcome.step ??
+        (outcome.status === "failed" ? undefined : outcome.status);
+      if (outcome.reason) frame.reason = outcome.reason;
+    }
+    if (!frame.step) delete frame.step;
+    this.link.settle(frame);
+  }
+
+  /**
+   * Stop a running job, or answer for one that is not: a job that ended is
+   * acknowledged again, and one this Bay never ran is reported cancelled.
+   */
+  public cancel(jobId: string): string {
+    const job = this.running.get(jobId);
+    if (job) {
+      job.controller.abort("cancel");
+      return "the job's process group is being killed";
+    }
+    const prior = this.outcome(jobId);
+    if (prior) {
+      this.settle(jobId, prior);
+      return `the job had already ended (${prior.status})`;
+    }
+    const cancelled: MachineJobOutcome = {
+      status: "cancelled",
+      reason:
+        "cancelled while this bay ran no such job: it restarted since the job started, or never started it",
+    };
+    this.record(jobId, cancelled);
+    this.settle(jobId, cancelled);
+    return "no such job runs on this bay; it is reported cancelled";
+  }
+
+  protected async renewGitHub(
+    api: CommandContext["api"],
+    id: string,
+  ): Promise<JobGitHub> {
+    const token = await api.machineGitToken({ params: { id } });
+    return {
+      token: token.token,
+      expiresAt: token.expiresAt ?? "",
+      botName: token.botName,
+      botEmail: token.botEmail,
+    };
+  }
+
+  protected flush(log: JobLog, final = false): boolean {
+    return log.flush(
+      (frame) => this.link.sendLive(frame),
+      this.link.generation,
+      final,
+    );
+  }
+
+  /**
+   * Send what is left of a job's log for up to `wait`, and remove the spool
+   * once all of it went: one that could not drain stays, replayed before the
+   * outcome is acked again.
+   */
+  protected async drain(
+    id: string,
+    wait: number,
+    open?: JobLog,
+  ): Promise<void> {
+    const dir = JobLog.dir(this.root, id);
+    let log = open;
+    if (!log) {
+      try {
+        statSync(dir);
+      } catch {
+        return;
+      }
+      log = new JobLog(id, dir);
+    }
+    const until = Date.now() + wait;
+    for (;;) {
+      if (!this.flush(log, true)) {
+        log.remove();
+        return;
+      }
+      if (Date.now() > until) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  protected outcomesDir(): string {
+    return join(this.root, "runners", "outcomes");
+  }
+
+  protected outcome(id: string): MachineJobOutcome | undefined {
+    try {
+      return JSON.parse(
+        readFileSync(join(this.outcomesDir(), `${id}.json`), "utf8"),
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
+  protected record(id: string, outcome: MachineJobOutcome): void {
+    const dir = this.outcomesDir();
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify(outcome), {
+      mode: 0o600,
+    });
+    const files = readdirSync(dir)
+      .map((name) => ({ name, at: statSync(join(dir, name)).mtimeMs }))
+      .sort((a, b) => a.at - b.at);
+    for (const old of files.slice(
+      0,
+      Math.max(0, files.length - OUTCOMES_KEPT),
+    )) {
+      rmSync(join(dir, old.name), { force: true });
+    }
+  }
+
+  /** Spools with no outcome when Bay starts: jobs a restart killed. */
+  public recordLostJobs(): string[] {
+    let entries: string[];
+    try {
+      entries = readdirSync(join(this.root, "jobs"));
+    } catch {
+      return [];
+    }
+    const lost = entries
+      .filter((id) => !this.outcome(id))
+      .map((id) => ({ id, at: statSync(JobLog.dir(this.root, id)).mtimeMs }))
+      .sort((a, b) => a.at - b.at)
+      .map(({ id }) => id);
+    for (const id of lost) {
+      new JobLog(id, JobLog.dir(this.root, id)).note(LOST_JOB_REASON);
+      this.record(id, { status: "failed", reason: LOST_JOB_REASON });
+      this.log.warn(
+        "A job ran when Bay last stopped; reported to Lore as failed",
+        { id },
+      );
+    }
+    return lost;
+  }
+
+  protected async reportLostJobs(): Promise<void> {
+    for (const id of this.lost) {
+      const outcome = this.outcome(id);
+      if (!outcome) continue;
+      await this.drain(id, 10_000);
+      this.settle(id, outcome);
+    }
+    this.lost = [];
+  }
+
+  protected stopAll(): void {
+    for (const job of this.running.values()) job.controller.abort("cancel");
+  }
+
+  /** The runners' part of the inventory: who jobs run as, the lanes, the tools. */
+  protected async inventoryPart(): Promise<
+    Record<string, unknown> | undefined
+  > {
+    const config = this.config.current.runners;
+    if (!config.enabled) return undefined;
+    let user: JobsUser;
+    try {
+      user = await this.runner.jobsUser();
+    } catch (error) {
+      return { error: (error as Error).message };
+    }
+    if (
+      !this.tools ||
+      Date.now() - this.tools.at > TOOLS_TTL_MILLIS ||
+      this.tools.path !== config.path
+    ) {
+      this.tools = {
+        at: Date.now(),
+        path: config.path,
+        list: await this.probes.readTools(user),
+      };
+      // `bay status` and the doctor read what this host can run from here.
+      const probed = {
+        user: user.name,
+        tools: this.tools.list,
+        probedAt: new Date(this.tools.at).toISOString(),
+      };
+      await this.state.update((state) => {
+        state.runners = probed;
+      });
+    }
+    return {
+      user: user.name,
+      asSelf: user.asSelf,
+      running: this.runningIds(),
+      lanes: config.concurrency,
+      tools: this.tools.list,
+    };
+  }
+}

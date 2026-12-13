@@ -109,6 +109,11 @@ export class MachineSocketController {
         case "config-ack":
           await this.service.configAcked(machine, message);
           return;
+        case "log":
+          // A job's output. Machine jobs reach `host_jobs` through the
+          // composite router of #Q4968, which keeps these on their job;
+          // until then no job-run is sent to a machine, so none arrives.
+          return;
       }
     },
   });

@@ -1,0 +1,199 @@
+import type { ResultReader } from "./results.ts";
+import { AcpResult, ClaudeResult } from "./results.ts";
+
+/**
+ * What one run of an agent CLI is asked for. The command line is built
+ * from these fields and the adapter, never taken from Lore.
+ */
+export interface AgentRun {
+  prompt: string;
+  model?: string;
+  mcpUrl?: string;
+  json?: boolean;
+  sessionId?: string;
+  resume?: boolean;
+  /** Read user messages as stream-json on stdin. */
+  input?: boolean;
+  partialMessages?: boolean;
+}
+
+/**
+ * An agent CLI, the one place one is named. The job key travels in the
+ * run's environment only (`LORE_JOB_KEY`), which the CLI expands in its MCP
+ * config, or in an ACP `session/new` header: never on a command line.
+ */
+export interface AgentAdapter {
+  name: string;
+  binary: string;
+  /** Where its installers put it under the user's home. */
+  homeBin: string[];
+  versionArgs: string[];
+  env: Record<string, string>;
+  /** The variables an agent account may sign it in with. */
+  accountEnv: string[];
+  args: (run: AgentRun) => string[];
+  sessions: boolean;
+  messages: boolean;
+  json: boolean;
+  /** Driven over the Agent Client Protocol on its stdin and stdout. */
+  acp: boolean;
+  /** Takes its model in `session/set_model` rather than on the command line. */
+  acpModel: boolean;
+  result: () => ResultReader;
+}
+
+export const JOB_KEY_ENV = "LORE_JOB_KEY";
+export const MCP_SERVER_NAME = "lore";
+
+export const claudeMcpConfig = (url: string): string =>
+  JSON.stringify({
+    mcpServers: {
+      [MCP_SERVER_NAME]: {
+        type: "http",
+        url,
+        headers: { Authorization: `Bearer \${${JOB_KEY_ENV}}` },
+      },
+    },
+  });
+
+export const AGENT_ADAPTERS: Record<string, AgentAdapter> = {
+  antigravity: {
+    name: "antigravity",
+    binary: "agy",
+    homeBin: [".local/bin", "bin"],
+    versionArgs: ["--version"],
+    env: {},
+    accountEnv: [],
+    sessions: true,
+    messages: true,
+    json: true,
+    acp: true,
+    acpModel: true,
+    result: () => new AcpResult(),
+    args: () => [
+      "acp",
+      "--dangerously-skip-permissions",
+      "--disable-telemetry",
+    ],
+  },
+  claude: {
+    name: "claude",
+    binary: "claude",
+    homeBin: [".local/bin", ".claude/local", ".npm-global/bin", "bin"],
+    versionArgs: ["--version"],
+    env: {
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      DISABLE_AUTOUPDATER: "1",
+    },
+    accountEnv: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
+    sessions: true,
+    messages: true,
+    json: true,
+    acp: false,
+    acpModel: false,
+    result: () => new ClaudeResult(),
+    args: (run) => {
+      let args = [
+        "-p",
+        run.prompt,
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-mode",
+        "bypassPermissions",
+      ];
+      if (run.input) {
+        args = [
+          "-p",
+          "--input-format",
+          "stream-json",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--replay-user-messages",
+          "--permission-mode",
+          "bypassPermissions",
+        ];
+        if (run.partialMessages) args.push("--include-partial-messages");
+      }
+      if (run.json) {
+        args = [
+          "-p",
+          run.prompt,
+          "--output-format",
+          "json",
+          "--permission-mode",
+          "bypassPermissions",
+        ];
+      }
+      if (run.model) args.push("--model", run.model);
+      if (run.sessionId && run.resume) args.push("--resume", run.sessionId);
+      else if (run.sessionId) args.push("--session-id", run.sessionId);
+      if (run.mcpUrl) {
+        args.push(
+          "--mcp-config",
+          claudeMcpConfig(run.mcpUrl),
+          "--strict-mcp-config",
+        );
+      }
+      return args;
+    },
+  },
+  copilot: {
+    name: "copilot",
+    binary: "copilot",
+    homeBin: [".npm-global/bin", ".local/bin", "bin"],
+    versionArgs: ["--version"],
+    env: { COPILOT_AUTO_UPDATE: "false" },
+    accountEnv: ["COPILOT_GITHUB_TOKEN"],
+    sessions: true,
+    messages: true,
+    json: true,
+    acp: true,
+    acpModel: false,
+    result: () => new AcpResult(),
+    args: (run) => {
+      const args = [
+        "--acp",
+        "--allow-all-tools",
+        "--no-ask-user",
+        "--no-auto-update",
+        "--disable-builtin-mcps",
+        "--secret-env-vars=COPILOT_GITHUB_TOKEN",
+      ];
+      if (run.model) args.push("--model", run.model);
+      return args;
+    },
+  },
+};
+
+export const adapterNames = (): string[] => Object.keys(AGENT_ADAPTERS).sort();
+
+export const adapterFor = (name: string): AgentAdapter => {
+  const adapter = AGENT_ADAPTERS[name];
+  if (!adapter) {
+    throw new Error(
+      `unknown agent "${name}": this bay runs ${adapterNames().join(", ")}`,
+    );
+  }
+  return adapter;
+};
+
+/** The other tools a job may use, reported in the inventory. */
+export const JOB_TOOLS = [
+  "docker",
+  "node",
+  "bun",
+  "git",
+  "gh",
+  "playwright-cli",
+  "cf",
+  "lore",
+];
+
+/**
+ * Cloudflare's `cf` and Cloud Foundry's share the name: a version from the
+ * wrong one would read as the right tool installed.
+ */
+export const cfIsCloudflares = (out: string): boolean =>
+  out.toLowerCase().includes("cloudflare") || out.includes("cf · v");
