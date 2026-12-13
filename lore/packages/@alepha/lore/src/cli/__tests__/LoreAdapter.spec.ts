@@ -21,8 +21,8 @@ import { LoreSecretsService } from "../services/LoreSecretsService.ts";
  *
  * ⚠️ The two load-bearing cases: the secrets land BEFORE the run starts (a
  * build booting without a secret it needs fails at boot, where the reason is
- * hard to read), and the build asks for the runtime the copy's host accepts
- * (a Cloudflare host runs `workerd`, whatever the workspace defaults to).
+ * hard to read), and the build asks for the runtime the copy's target runs
+ * (a Cloudflare account runs `workerd`, whatever the workspace defaults to).
  */
 describe("LoreAdapter", () => {
   const create = async (
@@ -36,9 +36,18 @@ describe("LoreAdapter", () => {
        * removed.
        */
       /**
-       * The hosts lent to the project, newest first as Lore lists them.
+       * The machines lent to the project, newest first as Lore lists them.
        */
-      lent?: Array<{ id: string; slug: string; acceptedRuntimes?: string[] }>;
+      lent?: Array<{ id: string; slug: string }>;
+      /**
+       * The accounts serving `deploy` in the project.
+       */
+      accounts?: Array<{
+        id: string;
+        name: string;
+        status: string;
+        defaultSetFor?: string[];
+      }>;
       /**
        * What `getApp` throws instead of answering, other than the 404 of a
        * missing copy.
@@ -125,11 +134,9 @@ describe("LoreAdapter", () => {
     };
     let instance =
       options.instance === undefined
-        ? { id: "inst-1", hostId: "cf-1" }
+        ? { id: "inst-1", accountId: "cf-1" }
         : options.instance;
-    const lent = options.lent ?? [
-      { id: "cf-1", slug: "first", acceptedRuntimes: ["workerd"] },
-    ];
+    const lent = options.lent ?? [];
 
     Object.assign(alepha.inject(LoreDeployer) as unknown as object, {
       apps: {
@@ -147,9 +154,13 @@ describe("LoreAdapter", () => {
           instance = { id: "inst-new", app: "docs", env: "production" };
           return instance;
         },
-        updateApp: async ({ body }: { body: { hostId: string } }) => {
-          events.push(`link ${body.hostId}`);
-          instance = { ...instance, hostId: body.hostId };
+        updateApp: async ({
+          body,
+        }: {
+          body: { machineId?: string; accountId?: string };
+        }) => {
+          events.push(`link ${body.machineId ?? body.accountId}`);
+          instance = { ...instance, ...body };
           return instance;
         },
         // Lore's own check: the confirmation must be the copy's `app/env` as
@@ -179,10 +190,11 @@ describe("LoreAdapter", () => {
           );
         },
       },
-      hosts: {
-        listProjectHosts: async () => ({
-          items: lent.map((it) => ({ acceptedRuntimes: ["workerd"], ...it })),
-        }),
+      machines: {
+        listMachines: async () => ({ items: lent }),
+      },
+      accounts: {
+        listAccounts: async () => ({ items: options.accounts ?? [] }),
       },
       deploys: {
         startDeploy: async ({ body }: { body: { tag: string } }) => {
@@ -287,7 +299,7 @@ describe("LoreAdapter", () => {
     expect(keys).toEqual(["secret APP_SECRET on inst-1"]);
   });
 
-  it("builds the runtime the copy's host accepts, with the running binary", async () => {
+  it("builds the runtime the copy's account runs, with the running binary", async () => {
     const { shell, up } = await create();
 
     await up();
@@ -299,21 +311,19 @@ describe("LoreAdapter", () => {
     expect(command).not.toContain("npx");
   });
 
-  it("does not seal the names a Bay host writes itself, and says so (#Q3158)", async () => {
+  it("does not seal the names a machine's Bay writes itself, and says so (#Q3158)", async () => {
     // A freshly scaffolded app declares APP_SECRET; Lore refuses a stored
     // copy of a Bay-owned name, which failed the whole deploy.
     const { events, printed, up } = await create({
-      instance: { id: "inst-1", hostId: "bay-1" },
-      lent: [
-        { id: "bay-1", slug: "vps", type: "bay", acceptedRuntimes: ["node"] },
-      ] as never,
+      instance: { id: "inst-1", machineId: "bay-1" },
+      lent: [{ id: "bay-1", slug: "vps" }],
     });
 
     await up();
 
     expect(events).not.toContain("secret APP_SECRET on inst-1");
     expect(printed.join("\n")).toContain(
-      "Not sealing APP_SECRET for docs/production: the Bay host writes it itself.",
+      "Not sealing APP_SECRET for docs/production: the machine's Bay writes it itself.",
     );
     expect(events.at(-1)).toBe("start latest");
   });
@@ -371,7 +381,7 @@ describe("LoreAdapter", () => {
   describe("down", () => {
     const aCopy = (extra: Record<string, unknown> = {}) => ({
       id: "inst-1",
-      hostId: "cf-1",
+      accountId: "cf-1",
       app: "docs",
       env: "production",
       ...extra,
@@ -441,11 +451,11 @@ describe("LoreAdapter", () => {
       const { status } = await create({
         instance: {
           id: "inst-1",
-          hostId: "cf-1",
+          accountId: "cf-1",
           url: "https://docs.alepha.dev",
           resourceName: "alepha-docs-production",
           version: "0.29.0",
-          host: { slug: "alepha-cf" },
+          account: { name: "alepha-cf" },
         },
       });
 
@@ -458,7 +468,7 @@ describe("LoreAdapter", () => {
           id: "inst-1",
           tag: "0.29.0",
           createdAt: undefined,
-          detail: "https://docs.alepha.dev on host 'alepha-cf'",
+          detail: "https://docs.alepha.dev on account 'alepha-cf'",
         },
       ]);
       expect(state.secrets).toEqual([{ name: "APP_SECRET", deployed: true }]);
@@ -481,10 +491,10 @@ describe("LoreAdapter", () => {
   });
 
   describe("a first up", () => {
-    it("creates the missing copy on the one host lent, then deploys to it", async () => {
+    it("creates the missing copy on the one machine lent, then deploys to it", async () => {
       const { events, printed, up } = await create({
         instance: null,
-        lent: [{ id: "cf-1", slug: "first" }],
+        lent: [{ id: "bay-1", slug: "first" }],
       });
 
       await up();
@@ -492,34 +502,54 @@ describe("LoreAdapter", () => {
       expect(events).toEqual([
         // Nothing optional: no domain, not ephemeral, no sigil.
         'create {"app":"docs","env":"production"}',
+        "link bay-1",
+        "push docs@latest",
+        // No APP_SECRET: the machine's Bay writes it itself.
+        "start latest",
+      ]);
+      expect(printed).toContain("Created docs/production on machine 'first'");
+    });
+
+    it("creates the missing copy on the deploy account when no machine is lent", async () => {
+      const { events, printed, up } = await create({
+        instance: null,
+        accounts: [{ id: "cf-1", name: "cf-main", status: "active" }],
+      });
+
+      await up();
+
+      expect(events).toEqual([
+        'create {"app":"docs","env":"production"}',
         "link cf-1",
         "push docs@latest",
         "secret APP_SECRET on inst-new",
         "start latest",
       ]);
-      expect(printed).toContain("Created docs/production on host 'first'");
+      expect(printed).toContain("Created docs/production on account 'cf-main'");
     });
 
-    it("refuses when several hosts are lent, naming them and how to choose, and creates nothing", async () => {
+    it("refuses when several machines are lent, naming them and how to choose, and creates nothing", async () => {
       // #Q3144: which machine is decided on the Lore side, never guessed.
       const { events, up } = await create({
         instance: null,
         lent: [
-          { id: "cf-2", slug: "newer" },
-          { id: "cf-1", slug: "first" },
+          { id: "bay-2", slug: "newer" },
+          { id: "bay-1", slug: "first" },
         ],
       });
 
       await expect(up()).rejects.toThrow(
-        /Several hosts are lent to this project \(newer, first\)[\s\S]*lore apps instance create --app <app> --env <env> --host <slug>/,
+        /Several machines are lent to this project \(newer, first\)[\s\S]*lore apps instance create --app <app> --env <env> --machine <slug>/,
       );
       expect(events).toEqual([]);
     });
 
-    it("refuses when no host is lent, and creates nothing", async () => {
+    it("refuses when no machine is lent and no account deploys, and creates nothing", async () => {
       const { events, shell, up } = await create({ instance: null, lent: [] });
 
-      await expect(up()).rejects.toThrow(/No host is lent to this project/);
+      await expect(up()).rejects.toThrow(
+        /No machine is lent to this project and no account deploys here/,
+      );
       expect(events).toEqual([]);
       expect(shell.calls).toEqual([]);
     });

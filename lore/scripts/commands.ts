@@ -1,7 +1,5 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 
-import { AlephaError, z } from "alepha";
+import { z } from "alepha";
 import { $command } from "alepha/command";
 
 /**
@@ -34,9 +32,6 @@ export class LoreCommands {
    * tests, then the build and both end-to-end suites. `--fast` stops after
    * the unit tests, the inner loop: it cannot catch a build failure, an SSR
    * regression or anything an e2e covers. Only the Docker image is left to CI.
-   *
-   * `e2e-cli` drives a real Bay, so it needs a Bay checkout: `BAY_DIR`, else
-   * `.bay` (where CI clones it), else a sibling `../bay`.
    */
   public readonly verify = $command({
     aliases: ["v"],
@@ -49,7 +44,7 @@ export class LoreCommands {
         .optional(),
     }),
     exclusive: true,
-    handler: async ({ run, flags, root }) => {
+    handler: async ({ run, flags }) => {
       process.env.CI = "true";
       process.env.YARN_ENABLE_IMMUTABLE_INSTALLS = "false";
 
@@ -68,30 +63,9 @@ export class LoreCommands {
         return;
       }
 
-      process.env.BAY_DIR = this.bayDir(root);
-
       await run("yarn build");
       await run("yarn e2e");
       await run("yarn e2e-cli");
     },
   });
-
-  /**
-   * The Bay checkout `e2e-cli` builds and runs. Refused up front rather than
-   * after the build, since the suite never skips a missing Bay.
-   */
-  protected bayDir(root: string): string {
-    const candidates = [process.env.BAY_DIR, join(root, "..", "bay")].filter(
-      (dir): dir is string => !!dir,
-    );
-
-    const found = candidates.find((dir) => existsSync(join(dir, "go.mod")));
-    if (!found) {
-      throw new AlephaError(
-        `No Bay checkout for e2e-cli (looked in ${candidates.join(", ")}). ` +
-          "Set BAY_DIR, or run yarn v --fast.",
-      );
-    }
-    return found;
-  }
 }

@@ -1,8 +1,9 @@
 # Alepha Bay
 
-**Your own VPS, without the yak shaving.** One static Go binary and a data
-directory: the reverse proxy, the deployer, the container supervisor and the
-backup schedule for every app on a Linux machine you own.
+**Your own VPS, without the yak shaving.** One npm package, `@alepha/bay`,
+run by the Bun it pins, and a data directory: the reverse proxy, the deployer,
+the container supervisor and the backup schedule for every app on a Linux
+machine you own.
 
 An artifact goes in over SSH, an HTTPS URL comes out.
 
@@ -10,14 +11,13 @@ An artifact goes in over SSH, an HTTPS URL comes out.
 curl -sSL https://alepha.dev/bay/install.sh | sudo sh
 ```
 
-On any Linux machine with systemd. The installer sets up Docker when it is
-missing (Bay runs every app in a container), fetches the newest
-[release](https://github.com/alepha-dev/alepha/releases) for the host's
-architecture and verifies its checksum. `bay doctor` checks a host.
+On any 64-bit Linux machine with systemd, or a Mac in user mode. The
+installer downloads the Bun that Bay pins, checks it against Bun's published
+sums, installs `@alepha/bay` from npm at an exact version with its provenance
+checked, and writes the `bay` shim and the service. `bay doctor` checks a
+host. To try it without installing anything: `bunx @alepha/bay`.
 
-**→ [INSTALL.md](./INSTALL.md) is the guide.** Four steps to a running Bay, and
-a fifth, granting a human or a CI job the right to deploy, that is the one
-people miss.
+**→ [Installation](./docs/1-guides/2-installation.md) is the guide.**
 
 ## A deploy, step by step
 
@@ -56,9 +56,9 @@ app that is just a Docker image deploys the same way. See
 over SSH, with no monitoring stack to run:
 
 ```bash
-bay status                       # instances, memory, restarts, backup freshness
-bay logs myapp/production --since 15m --grep ECONN
-bay backup verify --all          # the restore test
+bay apps list                    # instances, memory, restarts, backup freshness
+bay apps logs myapp -n 200
+bay doctor                       # config, Docker, ingress, the Lore link
 ```
 
 ## Three things to know first
@@ -101,8 +101,8 @@ Tutorials: [a first app on a VPS](./docs/2-tutorials/1-first-app-on-a-vps.md),
 
 ## Working on Bay
 
-[CONTRIBUTING.md](./CONTRIBUTING.md) covers the checks, testing ACME without a
-domain and the layout of the code. [DESIGN.md](./DESIGN.md) holds the reasons
+[CONTRIBUTING.md](./CONTRIBUTING.md) covers the checks and the layout of the
+code. [DESIGN.md](./DESIGN.md) holds the reasons
 behind the control socket, the backups, the artifact format and what Bay
 observes.
 

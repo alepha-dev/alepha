@@ -3,7 +3,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { LoreApiClient } from "./LoreApiClient.ts";
-import { LoreHostChoice } from "./LoreHostChoice.ts";
+import { LoreTargetChoice } from "./LoreTargetChoice.ts";
 
 /**
  * One deployed copy, as this client reports it.
@@ -18,7 +18,8 @@ export interface LoreAppInstance {
   app: string;
   env: string;
   url?: string;
-  hostId?: string;
+  machineId?: string;
+  accountId?: string;
   version?: string;
 }
 
@@ -113,19 +114,14 @@ export interface LoreDeployInput {
    */
   ephemeral?: boolean;
   /**
-   * Which host a newly created copy deploys to, **by slug**.
+   * Which machine a newly created copy deploys to, **by slug**.
    *
    * Only read when this call creates the copy; an existing one keeps the
-   * host it already has. Empty or omitted takes the one host lent to this
-   * project, and is refused when several are (#Q3144): naming one here is
-   * choosing it on the Lore side. A project with none lent is an error.
-   *
-   * ⚠️ A slug, never an id, and resolved against the hosts lent to THIS
-   * project. A host belongs to its home project and is lent out, so a client that could
-   * name an arbitrary one could point a deploy at somebody else's cloud
-   * account.
+   * target it already has. Empty or omitted takes the one machine lent to
+   * this project, and is refused when several are (#Q3144). A project with
+   * none lent takes its deploy account.
    */
-  host?: string;
+  machine?: string;
 }
 
 /**
@@ -165,12 +161,12 @@ export interface LoreDeployInput {
  * ⚠️ **Only a 404 creates.** A revoked key, a 403 or an unreachable Lore
  * rethrows, so an outage cannot turn into a burst of copies nobody asked for.
  *
- * ## ⚠️ Five round trips, and none of them names a host on the wire
+ * ## ⚠️ Five round trips, and none of them names a machine on the wire
  *
  * Resolve the project, resolve or create the copy, start the run, poll it,
  * read the URL. The destination is read by Lore from the `app_instances` row
- * every time; the only host this client ever sends is the SLUG
- * {@link LoreDeployInput.host} names when creating a copy, resolved against
+ * every time; the only target this client ever sends is the one
+ * {@link LoreDeployInput.machine} names when creating a copy, resolved against
  * the lending rather than trusted.
  *
  * ## ⚠️ What the caller has to have arranged first
@@ -179,10 +175,10 @@ export interface LoreDeployInput {
  * own words rather than silently:
  *
  * 1. **A build.** `lore apps build` and `lore artifacts push` run in CI, on
- *    the machine holding the source, for the runtime the host accepts. There
+ *    the machine holding the source, for the runtime the target accepts. There
  *    is no build here: Lore's Worker cannot run Vite, and this client is not
  *    where that changes.
- * 2. **A host lent to the project**, and the `ship.deploy` capability on.
+ * 2. **A machine lent to the project, or a deploy account**, and the `ship.deploy` capability on.
  *    The API key's user needs `app:manage` (to create a copy) and
  *    `deploy:manage` (to ship to one).
  */
@@ -269,9 +265,9 @@ export class LoreDeployService {
   /**
    * The copy, made if it is missing.
    *
-   * ⚠️ Two calls rather than one, because `createApp` takes no host: the row
-   * says a copy exists, and pointing it at a host is a separate, validated
-   * act (`AppService.setHost` checks the lending, not the host table).
+   * ⚠️ Two calls rather than one, because `createApp` takes no target: the
+   * row says a copy exists, and pointing it somewhere is a separate,
+   * validated act.
    */
   public async ensureInstance(
     projectId: number,
@@ -298,7 +294,7 @@ export class LoreDeployService {
     // error, leaving the copy behind.
     const domain =
       input.domain === undefined ? undefined : this.assertDomain(input.domain);
-    const hostId = await this.hostFor(projectId, input);
+    const target = await this.targetFor(projectId, input);
     const created = await this.api.request<LoreAppInstance>(
       "POST",
       `/api/projects/${projectId}/apps`,
@@ -322,7 +318,7 @@ export class LoreDeployService {
     const linked = await this.api.request<LoreAppInstance>(
       "PATCH",
       `/api/projects/${projectId}/apps/${encodeURIComponent(created.app)}/${encodeURIComponent(created.env)}`,
-      { hostId },
+      target,
     );
     this.log.info(`Created ${linked.app}/${linked.env}`);
     return linked;
@@ -407,29 +403,62 @@ export class LoreDeployService {
   }
 
   /**
-   * Which host a newly created copy points at.
-   *
-   * The slug when one is named, then the project's default deploy host
-   * (#Q4698), then the one host lent to this project. Several lent with none
-   * named and no default is refused (#Q3144), naming them:
-   * which machine a copy deploys to is decided on the Lore side, and the
-   * oldest-lending default this used to apply was a silent choice of machine.
-   * A project with none lent is an error rather than a copy with nowhere to
-   * deploy: that copy would be created, would fail its deploy, and would be
-   * left behind for somebody to find.
+   * Where a newly created copy points: {@link LoreTargetChoice}'s machine,
+   * else the project's deploy account. A `domain` names a Cloudflare custom
+   * domain, so it takes the account when there is one.
    */
-  protected async hostFor(
+  protected async targetFor(
     projectId: number,
     input: LoreDeployInput,
-  ): Promise<string> {
+  ): Promise<{ machineId: string } | { accountId: string }> {
+    const copy = `${input.app}/${input.env}`;
+    const account =
+      input.domain && !input.machine
+        ? await this.deployAccountOf(projectId)
+        : undefined;
+    if (account) {
+      return { accountId: account };
+    }
     const lent = await this.api.request<{
-      items?: Array<{ id: string; slug: string; defaultDeployHost?: boolean }>;
-    }>("GET", `/api/projects/${projectId}/hosts`);
-    const items = lent?.items ?? [];
+      items?: Array<{ id: string; slug: string }>;
+    }>("GET", `/api/projects/${projectId}/machines`);
+    const machine = LoreTargetChoice.pick(
+      lent?.items ?? [],
+      input.machine,
+      copy,
+    );
+    if (machine) {
+      return { machineId: machine.id };
+    }
+    const fallback = await this.deployAccountOf(projectId);
+    if (fallback) {
+      return { accountId: fallback };
+    }
+    throw LoreTargetChoice.nowhere(copy);
+  }
 
-    // The rule itself is shared with the CLI's infra adapter, which creates
-    // copies too: see `LoreHostChoice`.
-    return LoreHostChoice.pick(items, input.host, `${input.app}/${input.env}`)
-      .id;
+  /**
+   * The project's default deploy account, else the only one serving
+   * `deploy`. A key without `account:read` has none to offer.
+   */
+  protected async deployAccountOf(
+    projectId: number,
+  ): Promise<string | undefined> {
+    const listed = await this.api
+      .request<{
+        items?: Array<{
+          id: string;
+          status?: string;
+          defaultSetFor?: string[];
+        }>;
+      }>("GET", `/api/projects/${projectId}/accounts?capability=deploy`)
+      .catch(() => undefined);
+    const usable = (listed?.items ?? []).filter(
+      (it) => it.status !== "revoked",
+    );
+    return (
+      usable.find((it) => it.defaultSetFor?.includes("deploy")) ??
+      (usable.length === 1 ? usable[0] : undefined)
+    )?.id;
   }
 }

@@ -2,8 +2,7 @@
 
 Why Bay is built the way it is: the decisions behind the control socket, the
 backups, the artifact format and what Bay observes. This page is for someone
-reading or changing the code. To use Bay, read [INSTALL.md](./INSTALL.md) and
-the guides under [docs/](./docs/1-guides/1-introduction.md).
+reading or changing the code. To use Bay, read the guides under [docs/](./docs/1-guides/1-introduction.md).
 
 ## Control and security
 

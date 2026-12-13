@@ -64,7 +64,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   /**
    * The unix group Bay publishes its control socket to.
    *
-   * The group the system Bay gives its socket to; `bay/scripts/install.sh`
+   * The group the system Bay gives its socket to; `bay/install.sh`
    * creates it.
    */
   protected readonly controlGroup = "bay-control";
@@ -413,7 +413,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
         error,
     ).trim();
     const upgrade =
-      "Install or upgrade the TypeScript Bay on the host (bay/scripts/install.sh).";
+      "Install or upgrade the TypeScript Bay on the host (bay/install.sh).";
 
     if (/Alepha application server/i.test(detail)) {
       return new AlephaError(

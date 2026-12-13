@@ -6,7 +6,7 @@ This repository holds three products side by side (#Q2765, folio #F1398 of the A
 | ------------ | --------------------------------------------------- | --------------------- | ------------------------------ |
 | `framework/` | Alepha, the framework (`alepha`, `@alepha/ui`, ...) | `framework/AGENTS.md` | `alepha/*`, `@alepha/*`, `cli` |
 | `lore/`      | Lore, the app, its CLI and its modules              | `lore/AGENTS.md`      | `lore/*`                       |
-| `bay/`       | Bay, the Go application server                      | `bay/AGENTS.md`       | `bay`                          |
+| `bay/`       | Bay, the application server (`@alepha/bay`, on Bun) | `bay/AGENTS.md`       | `bay`                          |
 | `docs/`      | alepha.dev, the site documenting all three          | this file             | `docs`                         |
 
 All three products are planned in ONE Lore project, **Alepha** (`https://lore.alepha.app/alepha`, id `1`), since #E94 (2026-10-27): a quest says which product it is for by its `area`. A change spanning two products takes the area of the one it is for, and names the other in its description. The projects `Lore` (id `74`) and `Bay` (id `75`) are archived; a number either used after 2026-10-01 that project 1 already held was renumbered, and folios #F1422 (Lore) and #F1427 (Bay) map the old number to the new one.
@@ -17,7 +17,7 @@ All three products are planned in ONE Lore project, **Alepha** (`https://lore.al
 - **`yarn v` is scoped by the folder you run it in.** Every fan-out uses `yarn workspaces foreach -W` (the current worktree), never `-A`, which would reach every product. `cd framework && yarn v` checks the framework only, `cd lore && yarn v` Lore only.
 - **Lore builds on the framework's source.** `alepha` and `@alepha/ui` resolve to `framework/packages/*` by `workspace:*`: there is no vendored copy and no sync. A framework change and the Lore change that needs it land in one commit.
 - `resolutions`, `packageManager` and `.yarnrc.yml` exist at the root only: Yarn ignores them anywhere else.
-- Bay is a workspace, `@alepha/bay`, TypeScript on Bun (`cd bay && yarn v`), and until #E207 also the Go module it replaces (`cd bay && go test ./...`). The two halves never import or call each other.
+- Bay is a workspace, `@alepha/bay`, TypeScript on Bun (`cd bay && yarn v`). Its tests run with `bun test`, not Vitest.
 
 ## CI
 
@@ -36,7 +36,7 @@ Four workflows, in the root `.github/workflows/` (#Q3832): **Verify**, **Deploy*
 
 **Release writes nothing to `main`** (#Q3640): it is tag-driven, so it dispatches no Verify and no deploy either, because the commit it tags was verified and deployed when it landed.
 
-**One release for everything** (#Q2776): `release.yml`, dispatched by hand, gives the framework, Lore and Bay one version and one bare `x.y.z` tag. The version is the latest release tag plus the bump, set in the published `package.json` files on the runner only and never committed: the `version` fields on `main` are not the released version, the tag is. It publishes the framework's packages and `@alepha/lore` to npm (trusted publishing names `release.yml` for all of them), pushes `ghcr.io/alepha-dev/lore`, attaches Bay's binaries and `SHA256SUMS` to the GitHub release, publishes the Lore release of that version in projects `alepha`, `lore` and `bay`, and deploys alepha.dev again, so its changelog lists the new release. The release notes are the Lore release (alepha.dev/changelog reads them too); there is no `CHANGELOG.md`. The one thing it pushes is the tag. `dry_run: true` runs every check and build and publishes nothing, listing what would have shipped in the run summary: `gh workflow run release.yml --ref main -f dry_run=true`.
+**One release for everything** (#Q2776): `release.yml`, dispatched by hand, gives the framework, Lore and Bay one version and one bare `x.y.z` tag. The version is the latest release tag plus the bump, set in the published `package.json` files on the runner only and never committed: the `version` fields on `main` are not the released version, the tag is. It publishes the framework's packages, `@alepha/lore` and `@alepha/bay` to npm (trusted publishing names `release.yml` for all of them), pushes `ghcr.io/alepha-dev/lore`, creates the GitHub release (no Bay binary rides on it), publishes the Lore release of that version in projects `alepha`, `lore` and `bay`, and deploys alepha.dev again, so its changelog lists the new release. The release notes are the Lore release (alepha.dev/changelog reads them too); there is no `CHANGELOG.md`. The one thing it pushes is the tag. `dry_run: true` runs every check and build and publishes nothing, listing what would have shipped in the run summary: `gh workflow run release.yml --ref main -f dry_run=true`.
 
 A step's own `working-directory` is relative to the repository root, so it names the product folder (`framework/apps/ui`).
 

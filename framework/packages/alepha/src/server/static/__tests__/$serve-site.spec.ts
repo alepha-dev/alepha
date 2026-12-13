@@ -10,7 +10,7 @@ import { $serve } from "../index.ts";
 
 /**
  * `$serve({ site: true })` (#Q3324): the rules Bay applies to a static site,
- * on the cases Bay's own tests cover (`bay/internal/proxy/static_test.go`).
+ * on the cases Bay's proxy covers (`bay/src/apps/AppProxy.ts`).
  */
 describe("$serve site rules", () => {
   let dir: string;

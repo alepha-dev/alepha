@@ -8,9 +8,8 @@ import type { HeadersRefusal } from "../interfaces/HeadersFile.ts";
 import { HeadersFileReader } from "../services/HeadersFileReader.ts";
 
 /**
- * The conformance fixture Bay's Go reader runs too. Bay's copy
- * (`bay/internal/headers/testdata/`, in this repository) is the authority,
- * and `fixtures/bay-headers/` mirrors it: see its README.
+ * The `_headers` conformance fixture: see its README. Bay reads `_headers`
+ * with this very reader, so this is the one copy.
  */
 const fixture = new URL("./fixtures/bay-headers/", import.meta.url);
 

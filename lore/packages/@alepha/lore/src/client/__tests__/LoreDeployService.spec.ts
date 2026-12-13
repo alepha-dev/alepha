@@ -10,9 +10,9 @@ import { LoreDeployService } from "../services/LoreDeployService.ts";
  *
  * ⚠️ **Two properties carry this file.** A copy that does not exist is created,
  * but ONLY on a 404 - so an outage cannot turn into a burst of copies nobody
- * asked for. And a newly created copy takes a host SLUG resolved against the
+ * asked for. And a newly created copy takes a machine SLUG resolved against the
  * lending, never an id from the caller, because a client that can name an
- * arbitrary host can deploy into somebody else's cloud account.
+ * arbitrary machine can deploy onto somebody else's server.
  */
 
 /**
@@ -88,7 +88,7 @@ const anInstance = (over: Record<string, unknown> = {}) => ({
   id: "inst-1",
   app: "acme",
   env: "riverside",
-  hostId: "est-1",
+  machineId: "est-1",
   ...over,
 });
 
@@ -129,12 +129,12 @@ describe("deploying from another server", () => {
   });
 
   describe("creating one when it is missing", () => {
-    it("refuses to guess among several lent hosts, and creates nothing (#Q3144)", async () => {
+    it("refuses to guess among several lent machines, and creates nothing (#Q3144)", async () => {
       // It used to take the oldest lending: a silent choice of machine. Which
-      // host a copy deploys to is decided on the Lore side, so an unnamed
-      // host among several is refused, naming them.
+      // machine a copy deploys to is decided on the Lore side, so an unnamed
+      // machine among several is refused, naming them.
       const { api, service } = setup({
-        "GET /api/projects/1/hosts": () => ({
+        "GET /api/projects/1/machines": () => ({
           items: [
             { id: "est-new", slug: "newer" },
             { id: "est-old", slug: "the-first-one" },
@@ -145,20 +145,20 @@ describe("deploying from another server", () => {
       await expect(
         service.deploy({ app: "acme", env: "riverside" }),
       ).rejects.toThrow(
-        "Several hosts are lent to this project (newer, the-first-one)",
+        "Several machines are lent to this project (newer, the-first-one)",
       );
       expect(api.calls.some((it) => it.method === "POST")).toBe(false);
     });
 
-    it("takes the named host when one is named", async () => {
+    it("takes the named machine when one is named", async () => {
       const { api, service } = setup({
-        "GET /api/projects/1/hosts": () => ({
+        "GET /api/projects/1/machines": () => ({
           items: [
             { id: "est-new", slug: "newer" },
             { id: "est-old", slug: "the-first-one" },
           ],
         }),
-        "POST /api/projects/1/apps": () => anInstance({ hostId: undefined }),
+        "POST /api/projects/1/apps": () => anInstance({ machineId: undefined }),
         "PATCH /api/projects/1/apps/acme/riverside": () => anInstance(),
         "POST /api/projects/1/apps/inst-1/deployments": () => ({
           id: "dep-1",
@@ -173,21 +173,21 @@ describe("deploying from another server", () => {
         }),
       });
 
-      await service.deploy({ app: "acme", env: "riverside", host: "newer" });
+      await service.deploy({ app: "acme", env: "riverside", machine: "newer" });
 
       const patch = api.calls.find((it) => it.method === "PATCH");
-      expect(patch?.body).toEqual({ hostId: "est-new" });
+      expect(patch?.body).toEqual({ machineId: "est-new" });
     });
 
-    it("reads an empty host as unnamed, not as a name", async () => {
-      // `host: ""` is what an unset config value looks like, and it must
+    it("reads an empty machine as unnamed, not as a name", async () => {
+      // `machine: ""` is what an unset config value looks like, and it must
       // mean "none named" (the only one lent, here) rather than send the
       // client looking for a slug of "".
       const { api, service } = setup({
-        "GET /api/projects/1/hosts": () => ({
+        "GET /api/projects/1/machines": () => ({
           items: [{ id: "est-old", slug: "only" }],
         }),
-        "POST /api/projects/1/apps": () => anInstance({ hostId: undefined }),
+        "POST /api/projects/1/apps": () => anInstance({ machineId: undefined }),
         "PATCH /api/projects/1/apps/acme/riverside": () => anInstance(),
         "POST /api/projects/1/apps/inst-1/deployments": () => ({
           id: "dep-1",
@@ -202,10 +202,10 @@ describe("deploying from another server", () => {
         }),
       });
 
-      await service.deploy({ app: "acme", env: "riverside", host: "  " });
+      await service.deploy({ app: "acme", env: "riverside", machine: "  " });
 
       const patch = api.calls.find((it) => it.method === "PATCH");
-      expect(patch?.body).toEqual({ hostId: "est-old" });
+      expect(patch?.body).toEqual({ machineId: "est-old" });
     });
 
     it("stores the domain as an origin, which is what returns a URL", async () => {
@@ -215,7 +215,7 @@ describe("deploying from another server", () => {
       // A copy created with no domain deploys fine and answers nothing to link
       // to.
       const { api, service } = setup({
-        "GET /api/projects/1/hosts": () => ({
+        "GET /api/projects/1/machines": () => ({
           items: [{ id: "est-1", slug: "only" }],
         }),
         "POST /api/projects/1/apps": () => anInstance(),
@@ -261,7 +261,7 @@ describe("deploying from another server", () => {
       // create a copy whose deploy then fails on Cloudflare's own error,
       // leaving the copy behind for somebody to find.
       const { api, service } = setup({
-        "GET /api/projects/1/hosts": () => ({
+        "GET /api/projects/1/machines": () => ({
           items: [{ id: "est-1", slug: "only" }],
         }),
       });
@@ -274,9 +274,9 @@ describe("deploying from another server", () => {
       ).toEqual([]);
     });
 
-    it("lowercases the host rather than storing what was typed", async () => {
+    it("lowercases the domain rather than storing what was typed", async () => {
       const { api, service } = setup({
-        "GET /api/projects/1/hosts": () => ({
+        "GET /api/projects/1/machines": () => ({
           items: [{ id: "est-1", slug: "only" }],
         }),
         "POST /api/projects/1/apps": () => anInstance(),
@@ -310,10 +310,10 @@ describe("deploying from another server", () => {
       });
     });
 
-    it("refuses a host slug this project was not lent", async () => {
+    it("refuses a machine slug this project was not lent", async () => {
       // ⚠️ A slug resolved against the LENDING, never an id taken on trust.
       const { service } = setup({
-        "GET /api/projects/1/hosts": () => ({
+        "GET /api/projects/1/machines": () => ({
           items: [{ id: "est-1", slug: "mine" }],
         }),
       });
@@ -322,24 +322,75 @@ describe("deploying from another server", () => {
         service.deploy({
           app: "acme",
           env: "riverside",
-          host: "somebody-elses",
+          machine: "somebody-elses",
         }),
-      ).rejects.toThrow(/No host called 'somebody-elses' is lent/);
+      ).rejects.toThrow(/No machine called 'somebody-elses' is lent/);
     });
 
-    it("errors when the project has been lent no host at all", async () => {
+    it("errors when there is no machine lent and no account", async () => {
       // ⚠️ Refused BEFORE the copy is created. Creating it first would leave a
       // copy behind that deploys nowhere, for somebody to find later.
       const { api, service } = setup({
-        "GET /api/projects/1/hosts": () => ({ items: [] }),
+        "GET /api/projects/1/machines": () => ({ items: [] }),
       });
 
       await expect(
         service.deploy({ app: "acme", env: "riverside" }),
-      ).rejects.toThrow(/No host is lent to this project/);
+      ).rejects.toThrow(
+        /No machine is lent to this project and no account deploys here/,
+      );
       expect(
         api.calls.filter((it) => it.path === "/api/projects/1/apps"),
       ).toEqual([]);
+    });
+
+    it("takes the project's deploy account when no machine is lent", async () => {
+      const { api, service } = setup({
+        "GET /api/projects/1/machines": () => ({ items: [] }),
+        "GET /api/projects/1/accounts?capability=deploy": () => ({
+          items: [
+            { id: "acc-1", status: "active", defaultSetFor: ["deploy"] },
+            { id: "acc-2", status: "active" },
+          ],
+        }),
+        "POST /api/projects/1/apps": () => anInstance({ machineId: undefined }),
+        "PATCH /api/projects/1/apps/acme/riverside": () =>
+          anInstance({ machineId: undefined, accountId: "acc-1" }),
+      });
+
+      const copy = await service.ensureInstance(1, {
+        app: "acme",
+        env: "riverside",
+      });
+
+      expect(copy.accountId).toBe("acc-1");
+      const patch = api.calls.find((it) => it.method === "PATCH");
+      expect(patch?.body).toEqual({ accountId: "acc-1" });
+    });
+
+    it("takes the deploy account over a lent machine for a domain", async () => {
+      // A domain is a Cloudflare custom domain, which only an account puts
+      // into effect.
+      const { api, service } = setup({
+        "GET /api/projects/1/machines": () => ({
+          items: [{ id: "est-1", slug: "only" }],
+        }),
+        "GET /api/projects/1/accounts?capability=deploy": () => ({
+          items: [{ id: "acc-1", status: "active" }],
+        }),
+        "POST /api/projects/1/apps": () => anInstance({ machineId: undefined }),
+        "PATCH /api/projects/1/apps/acme/riverside": () =>
+          anInstance({ machineId: undefined, accountId: "acc-1" }),
+      });
+
+      await service.ensureInstance(1, {
+        app: "acme",
+        env: "riverside",
+        domain: "riverside.acme.example",
+      });
+
+      const patch = api.calls.find((it) => it.method === "PATCH");
+      expect(patch?.body).toEqual({ accountId: "acc-1" });
     });
   });
 
@@ -367,7 +418,7 @@ describe("deploying from another server", () => {
 
   describe("what goes on the wire", () => {
     it("sends a tag and nothing else to the deploy endpoint", async () => {
-      // ⚠️ No host on this call, ever: the destination is read by Lore from
+      // ⚠️ No target on this call, ever: the destination is read by Lore from
       // the `app_instances` row. Folio #96 is the hole that closes.
       const { api, service } = setup(shipped());
 

@@ -31,7 +31,7 @@ import { LoreSecretsService } from "../services/LoreSecretsService.ts";
  * It fits the pipeline every adapter runs - authenticate, provision, build,
  * migrate, deploy, secrets - the way the Cloudflare and Bay adapters do, with
  * its secrets riding the deploy. What differs is where the work happens: the
- * machine builds and pushes an artifact, and Lore places it, on the host the
+ * machine builds and pushes an artifact, and Lore places it, on the target the
  * copy is lent, with the secrets Lore keeps sealed.
  *
  * ## ⚠️ One deploy, two front doors
@@ -143,7 +143,7 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
   }
 
   /**
-   * Build the runtime the copy's host accepts, then push it as `latest`.
+   * Build the runtime the copy runs on, then push it as `latest`.
    *
    * The build is `alepha build` run by THIS binary as a subprocess, never
    * `npx alepha` (which could resolve a different version) and never a
@@ -206,7 +206,7 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
           ctx,
           projectId,
           instance.id,
-          await this.deployer.deploysToBay(projectId, instance),
+          this.deployer.deploysToBay(instance),
         );
       },
     });
@@ -279,8 +279,8 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
       return state;
     }
 
-    const where = instance.host?.slug
-      ? ` on host '${instance.host.slug}'`
+    const where = instance.machine?.slug
+      ? ` on machine '${instance.machine.slug}'`
       : instance.account?.name
         ? ` on account '${instance.account.name}'`
         : "";
@@ -430,7 +430,7 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
     instanceId: string,
     onBay = false,
   ): Promise<void> {
-    // On a Bay host the machine writes these into every instance itself,
+    // On a machine, Bay writes these into every instance itself,
     // and Lore refuses a stored copy of one, which failed the whole deploy of
     // a freshly scaffolded app over its APP_SECRET (#Q3158's walk). Dropped
     // here, as `BayAdapter` drops them, and named so nobody wonders why.
@@ -457,7 +457,7 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
       );
       if (owned.length > 0) {
         this.log.info(
-          `Not sealing ${owned.join(", ")} for ${ctx.project}/${ctx.env}: the Bay host writes ${owned.length === 1 ? "it" : "them"} itself.`,
+          `Not sealing ${owned.join(", ")} for ${ctx.project}/${ctx.env}: the machine's Bay writes ${owned.length === 1 ? "it" : "them"} itself.`,
         );
       }
     }

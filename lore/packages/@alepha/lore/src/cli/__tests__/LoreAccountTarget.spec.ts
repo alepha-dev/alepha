@@ -12,12 +12,12 @@ import { LoreDeployer } from "../services/LoreDeployer.ts";
 /**
  * A copy deploying through an account (#Q4959): `lore deploy` builds the
  * Workers target for it, names the account in its line, and a copy created
- * with no host lent takes the project's deploy account.
+ * with no machine lent takes the project's deploy account.
  */
 describe("a copy deploying through an account", () => {
   const create = (
     options: {
-      hosts?: Array<{ id: string; slug: string }>;
+      machines?: Array<{ id: string; slug: string }>;
       accounts?: Array<{
         id: string;
         name: string;
@@ -35,8 +35,8 @@ describe("a copy deploying through an account", () => {
     const deployer = alepha.inject(LoreDeployer);
     const updates: unknown[] = [];
     Object.assign(deployer as unknown as Record<string, unknown>, {
-      hosts: {
-        listProjectHosts: async () => ({ items: options.hosts ?? [] }),
+      machines: {
+        listMachines: async () => ({ items: options.machines ?? [] }),
       },
       accounts: {
         listAccounts: async () => ({ items: options.accounts ?? [] }),
@@ -52,7 +52,9 @@ describe("a copy deploying through an account", () => {
     return { deployer, updates };
   };
 
-  it("builds the Workers target, with no host to ask", async ({ expect }) => {
+  it("builds the Workers target, with no machine to ask", async ({
+    expect,
+  }) => {
     const { deployer } = create();
     expect(
       await deployer.targetForInstance(7, "api", "staging", {
@@ -72,7 +74,7 @@ describe("a copy deploying through an account", () => {
     ).toBe("account 'cf-main'");
   });
 
-  it("creates a copy on the project's deploy account when no host is lent", async ({
+  it("creates a copy on the project's deploy account when no machine is lent", async ({
     expect,
   }) => {
     const { deployer, updates } = create({
@@ -91,7 +93,7 @@ describe("a copy deploying through an account", () => {
     expect(updates).toEqual([{ accountId: "a2" }]);
   });
 
-  it("still refuses with no host lent and no account to choose", async ({
+  it("still refuses with no machine lent and no account to choose", async ({
     expect,
   }) => {
     const { deployer } = create({
@@ -103,13 +105,13 @@ describe("a copy deploying through an account", () => {
       ],
     });
     await expect(deployer.createInstance(7, "api", "staging")).rejects.toThrow(
-      /No host is lent/,
+      /No machine is lent/,
     );
   });
 
-  it("prefers a lent host to any account", async ({ expect }) => {
+  it("prefers a lent machine to any account", async ({ expect }) => {
     const { deployer, updates } = create({
-      hosts: [{ id: "h1", slug: "vps" }],
+      machines: [{ id: "h1", slug: "vps" }],
       accounts: [
         {
           id: "a2",
@@ -121,6 +123,6 @@ describe("a copy deploying through an account", () => {
       ],
     });
     await deployer.createInstance(7, "api", "staging");
-    expect(updates).toEqual([{ hostId: "h1" }]);
+    expect(updates).toEqual([{ machineId: "h1" }]);
   });
 });

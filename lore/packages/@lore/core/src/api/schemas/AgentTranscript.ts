@@ -379,7 +379,7 @@ export class AgentTranscript {
   /**
    * An agent driven over ACP (Copilot CLI, Antigravity CLI; #Q4648, #Q4878):
    * the JSON-RPC stream Bay logs both ways, one message per line
-   * (`bay/cmd/bay/jobacp.go`). Bay's `session/new` is the session, or its
+   * (`bay/src/runners/AcpClient.ts`). Bay's `session/new` is the session, or its
    * `session/load` when the run resumes one (#Q4649), whose replay of the
    * earlier turns is left out up to its answer; `session/set_model` records
    * the chosen model on the session entry; its first `session/prompt` is the
@@ -640,7 +640,7 @@ export class AgentTranscript {
 
   /**
    * Maps ACP `usage` into `{ inputTokens, outputTokens }`, mirroring Bay's
-   * `acpUsageTotals` (`bay/cmd/bay/jobacp.go`): folds `cachedReadTokens` /
+   * `acpUsageTotals` (`bay/src/runners/AcpClient.ts`): folds `cachedReadTokens` /
    * `cachedWriteTokens` into `inputTokens` and `thoughtTokens` into
    * `outputTokens` only when `totalTokens` shows they are not already included.
    */

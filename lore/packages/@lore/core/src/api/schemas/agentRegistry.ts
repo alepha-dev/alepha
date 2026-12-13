@@ -1,7 +1,7 @@
 /*
  * Browser-loadable (#Q4666, epic #E189): the single table of agent CLIs and
  * their account kinds that Lore knows, mirrored against Bay's
- * `bay/cmd/bay/adapters.go`. Both `@lore/core` and `@lore/prompts` (api and
+ * `bay/src/runners/adapters.ts`. Both `@lore/core` and `@lore/prompts` (api and
  * web) read from here instead of branching on `"claude"` or `"copilot"`.
  *
  * Labels stay in the locales, keyed by agent and kind. JSX icons stay in
