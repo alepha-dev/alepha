@@ -408,6 +408,35 @@ export class StacksCommand {
     },
   });
 
+  public readonly scale = $command({
+    name: "scale",
+    description:
+      "Run an app service at N replicas, live; kept until the compose file declares x-lore.replicas",
+    args: z.tuple([
+      keyArg,
+      z.text({ title: "service" }),
+      z.number().int().min(1).max(32).meta({ title: "replicas" }),
+    ]),
+    flags: z.object({ user: userFlag }),
+    handler: async ({ args, flags }) => {
+      const result = await this.call<{
+        key: string;
+        from: number;
+        to: number;
+        applied: boolean;
+      }>(flags.user, "/v1/stacks/scale", {
+        key: args[0],
+        service: args[1],
+        replicas: args[2],
+      });
+      this.out.line(
+        result.applied
+          ? `${result.key}: ${result.from} -> ${result.to} replicas`
+          : `${result.key}: runs at ${result.to} replicas from its next start`,
+      );
+    },
+  });
+
   public readonly stacks = $command({
     name: "stacks",
     description: "The Compose stacks this machine runs (Linux)",
@@ -419,6 +448,7 @@ export class StacksCommand {
       this.stop,
       this.destroy,
       this.logs,
+      this.scale,
       this.env,
       this.route,
       this.backup,

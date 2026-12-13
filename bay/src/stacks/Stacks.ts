@@ -20,6 +20,8 @@ import {
   type AppRecord,
   AppStore,
   appKey,
+  replicaCountOf,
+  sqliteRefusal,
   stackProject,
 } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
@@ -534,6 +536,7 @@ export class Stacks {
           : undefined);
       const domains = this.domainsOf(stack, env, before, lore, base);
       const targets = this.routeTargets(loaded, lore, domains);
+      this.checkReplicas(stack, env, lore);
 
       const hostPorts = { ...before.hostPorts };
       const used = this.claimedPorts();
@@ -907,6 +910,52 @@ export class Stacks {
   }
 
   /**
+   * `x-lore.replicas` above 1 on an app service whose SQLite Bay manages is
+   * refused before anything moves: the stack must bring its own database
+   * (a DATABASE_URL in its variables that is not SQLite). A service not
+   * deployed yet is checked at its first deploy.
+   */
+  protected checkReplicas(
+    stack: string,
+    env: string,
+    lore: Record<string, XLore>,
+  ): void {
+    const url = this.vars(stack, env).DATABASE_URL;
+    if (url && !url.startsWith("sqlite://")) return;
+    for (const [service, x] of Object.entries(lore)) {
+      if (!x.app || (x.replicas ?? 1) <= 1) continue;
+      const key = appKey(memberName(stack, service), env);
+      if (this.store.get(key)?.databasePath)
+        throw new ControlRefusal(sqliteRefusal(key, x.replicas!), 409);
+    }
+  }
+
+  /**
+   * Run an app service at `n` replicas, live. Kept until the compose file
+   * declares another `x-lore.replicas`.
+   */
+  public async scale(stack: string, env: string, service: string, n: number) {
+    const member = this.members(stack, env).find((m) => m.service === service);
+    if (!member)
+      throw new ControlRefusal(
+        `${stackKey(stack, env)} has no service ${service}`,
+        404,
+      );
+    if (member.serviceKind !== "app")
+      throw new ControlRefusal(
+        `${service} is a service Compose runs: only an app service (x-lore.app) has replicas`,
+        409,
+      );
+    const key = appKey(member.name, member.env);
+    const release = this.supervisor.claim(key, "scale");
+    try {
+      return { key, ...(await this.supervisor.scale(member, n)) };
+    } finally {
+      release();
+    }
+  }
+
+  /**
    * An app service: recorded, and started when it can. Blue/green when it
    * runs (new routes, network or variables), a plain start when deployed
    * but stopped, nothing before its first deploy.
@@ -937,6 +986,7 @@ export class Stacks {
         serviceKind: "app",
         stackApp: x.app,
         ...(x.runtime ? { runtimeImage: x.runtime } : {}),
+        ...(x.replicas ? { replicaCount: x.replicas } : {}),
       });
       outcome.pending.push(waiting);
       return;
@@ -948,6 +998,8 @@ export class Stacks {
       a.serviceKind = "app";
       a.stackApp = x.app;
       if (x.runtime) a.runtimeImage = x.runtime;
+      // The file's count wins; with none, the count a scale set is kept.
+      if (x.replicas) a.replicaCount = x.replicas;
     });
     const app = this.store.get(key)!;
     if (!app.release && !app.image) {
@@ -1140,6 +1192,8 @@ export class Stacks {
         kind: string;
         state: string;
         domains: string[];
+        replicas?: number;
+        replicaCount?: number;
       }>;
       tcp: number[];
     }>
@@ -1155,9 +1209,20 @@ export class Stacks {
             service: m.service!,
             kind: m.serviceKind ?? "service",
             domains: m.domains,
-            state: await this.supervisor.docker
-              .state(containerName(appKey(m.name, m.env)))
-              .catch(() => (m.release ? "unknown" : "pending")),
+            state:
+              m.serviceKind === "app"
+                ? m.release
+                  ? await this.supervisor.poolStateOf(m).catch(() => "unknown")
+                  : "pending"
+                : await this.supervisor.docker
+                    .state(containerName(appKey(m.name, m.env)))
+                    .catch(() => (m.release ? "unknown" : "pending")),
+            ...(m.serviceKind === "app"
+              ? {
+                  replicas: m.replicas?.length ?? 0,
+                  replicaCount: replicaCountOf(m),
+                }
+              : {}),
           })),
         ),
       })),

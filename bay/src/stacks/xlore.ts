@@ -1,3 +1,5 @@
+import { MAX_REPLICAS } from "../apps/AppStore.ts";
+
 /**
  * A service's `x-lore` field: the part of a compose file only Bay reads.
  * Named for Lore, never for Bay, because the same field means the same thing
@@ -12,6 +14,8 @@ export interface XLore {
   port?: number;
   /** An app service's runtime image. */
   runtime?: string;
+  /** How many replicas of an app service Bay runs: 1..32. */
+  replicas?: number;
   /** A raw TCP listener for this container port (MQTT, say). */
   tcp?: number;
   /** Bay terminates TLS on `tcp` with the certificate the client names. */
@@ -84,6 +88,16 @@ export const parseXLore = (
         if (typeof value !== "boolean") fail("tls must be true or false");
         x.tls = value as boolean;
         break;
+      case "replicas":
+        if (
+          typeof value !== "number" ||
+          !Number.isInteger(value) ||
+          value < 1 ||
+          value > MAX_REPLICAS
+        )
+          fail(`replicas must be an integer from 1 to ${MAX_REPLICAS}`);
+        x.replicas = value as number;
+        break;
       case "runtime":
         if (typeof value !== "string" || !value || /\s/.test(value))
           fail("runtime must be an image reference");
@@ -98,12 +112,16 @@ export const parseXLore = (
         break;
       default:
         fail(
-          `${key} is not a field Bay knows (app, routes, port, runtime, tcp, tls, backup)`,
+          `${key} is not a field Bay knows (app, routes, port, runtime, replicas, tcp, tls, backup)`,
         );
     }
   }
   if (x.runtime && !x.app)
     fail("runtime only applies to an app service (x-lore.app)");
+  if (x.replicas !== undefined && !x.app)
+    fail(
+      "replicas only applies to an app service (x-lore.app): Compose runs this one",
+    );
   if (x.tls && !x.tcp)
     fail("tls terminates TLS on x-lore.tcp: name the port there");
   if (x.tcp && x.app)

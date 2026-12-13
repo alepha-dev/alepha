@@ -15,11 +15,17 @@ import { $logger } from "alepha/logger";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
 import { allocatePort, instanceDir, swapRelease } from "./AppDeployer.ts";
-import { loadEnvFile } from "./appEnv.ts";
+import { loadEnvFile, stackBringsDatabase } from "./appEnv.ts";
 import {
   type AppRecord,
   AppStore,
   appKey,
+  checkReplicaCount,
+  type ReplicaRecord,
+  type ReplicaSlot,
+  replicaContainer,
+  replicaCountOf,
+  sqliteRefusal,
   stackProject,
   upstreamPort,
 } from "./AppStore.ts";
@@ -42,6 +48,26 @@ export const ROLLBACK_THRESHOLD = 3;
 export const RELAX_WRITABLE_ROOTFS = "writable-rootfs";
 export const RELAX_CAPABILITIES = "capabilities";
 export const RELAXABLE = [RELAX_WRITABLE_ROOTFS, RELAX_CAPABILITIES];
+
+/** The slot a blue/green deploy starts its replicas in: the one not serving. */
+export const otherSlot = (slot?: ReplicaSlot): ReplicaSlot =>
+  slot === "blue" ? "green" : "blue";
+
+/** One replica as `bay apps status` shows it. */
+export interface ReplicaStatus {
+  index: number;
+  port: number;
+  container: string;
+  state: string;
+  restarts: number;
+}
+
+/** The pool's state: what every replica says, "degraded" when some serve and some do not. */
+export const poolState = (states: string[]): string => {
+  if (!states.length) return "absent";
+  if (states.every((s) => s === states[0])) return states[0]!;
+  return states.includes("running") ? "degraded" : states[0]!;
+};
 
 /** No app takes more than half the machine, and never less than one core. */
 export const nanoCpusFor = (cores: number): number =>
@@ -248,6 +274,30 @@ export class AppSupervisor {
     return { ref: selection.ref, warning: selection.warning };
   }
 
+  /**
+   * Whether Bay manages the app's database: the SQLite it provisioned, with
+   * no DATABASE_URL of the user's (its own, or its stack's) replacing it.
+   */
+  public managesDatabase(app: AppRecord): boolean {
+    if (!app.databasePath) return false;
+    if (!app.stack) return true;
+    return !stackBringsDatabase(this.root, stackProject(app.stack, app.env));
+  }
+
+  /** A count Bay can run the app at: 1..32, and 1 while Bay manages its SQLite. */
+  public checkReplicas(app: AppRecord, n: number): void {
+    try {
+      checkReplicaCount(n);
+    } catch (error) {
+      throw new ControlRefusal((error as Error).message);
+    }
+    if (n > 1 && this.managesDatabase(app))
+      throw new ControlRefusal(
+        sqliteRefusal(appKey(app.name, app.env), n),
+        409,
+      );
+  }
+
   /** The uid:gid the container runs as: the app's own when Bay is root, Bay's otherwise. */
   protected async user(app: AppRecord, writable: string[]): Promise<string> {
     if (process.getuid?.() !== 0)
@@ -265,7 +315,40 @@ export class AppSupervisor {
     return `${uid}:${uid}`;
   }
 
+  /**
+   * The container one replica runs: the app's own, with `BAY_REPLICA_INDEX`
+   * (from 1) and `BAY_REPLICAS` (the count when it started) on top.
+   */
   public async containerSpec(
+    app: AppRecord,
+    hostPort?: number,
+    replica: { index: number; count: number } = {
+      index: 1,
+      count: replicaCountOf(app),
+    },
+  ): Promise<ContainerSpec> {
+    const spec = this.withReplica(
+      await this.memberSpec(app, hostPort),
+      replica,
+    );
+    return spec;
+  }
+
+  protected withReplica(
+    spec: ContainerSpec,
+    replica: { index: number; count: number },
+  ): ContainerSpec {
+    return {
+      ...spec,
+      env: {
+        ...spec.env,
+        BAY_REPLICA_INDEX: String(replica.index),
+        BAY_REPLICAS: String(replica.count),
+      },
+    };
+  }
+
+  protected async memberSpec(
     app: AppRecord,
     hostPort?: number,
   ): Promise<ContainerSpec> {
@@ -382,12 +465,114 @@ export class AppSupervisor {
     });
   }
 
+  /** Whether any of its replicas runs. */
   public async running(app: AppRecord): Promise<boolean> {
     if (app.static) return !app.stopped;
-    return this.docker.running(containerName(appKey(app.name, app.env)));
+    const states = await Promise.all(
+      (app.replicas ?? []).map((r) => this.docker.running(r.container)),
+    );
+    return states.some(Boolean);
   }
 
-  /** Start the instance on its current release, published on its own port, and wait until it is ready. */
+  /** Each replica's container state and how often Docker restarted it. */
+  public async replicaStates(app: AppRecord): Promise<ReplicaStatus[]> {
+    return Promise.all(
+      (app.replicas ?? []).map(async (r) => ({
+        index: r.index,
+        port: r.port,
+        container: r.container,
+        state: await this.docker.state(r.container).catch(() => "unknown"),
+        restarts: await this.docker.restartCount(r.container).catch(() => 0),
+      })),
+    );
+  }
+
+  /** The pool's state: "running", "degraded", "exited", ... or "absent" with no replica. */
+  public async poolStateOf(app: AppRecord): Promise<string> {
+    return poolState((await this.replicaStates(app)).map((r) => r.state));
+  }
+
+  /**
+   * Ports for `count` replicas in `slot`: a replica keeping its index and
+   * name keeps its port, any other gets a free one.
+   */
+  protected async allocate(
+    app: AppRecord,
+    slot: ReplicaSlot,
+    indexes: number[],
+    keep: ReplicaRecord[] = [],
+  ): Promise<ReplicaRecord[]> {
+    const key = appKey(app.name, app.env);
+    const used = this.store.usedPorts();
+    const out: ReplicaRecord[] = [];
+    for (const index of indexes) {
+      const container = replicaContainer(key, slot, index);
+      const kept = keep.find(
+        (r) => r.index === index && r.container === container,
+      );
+      const port = kept?.port ?? (await allocatePort(used));
+      used.add(port);
+      out.push({ index, port, container });
+    }
+    return out;
+  }
+
+  /** Create each replica's container, then wait until every one is ready. */
+  protected async launch(
+    app: AppRecord,
+    replicas: ReplicaRecord[],
+    count: number,
+  ): Promise<ContainerSpec | undefined> {
+    let spec: ContainerSpec | undefined;
+    // Every create settles before a failure is thrown: a caller removes the
+    // replicas it launched, and a create still in flight would otherwise
+    // leave a container running on a port the store no longer lists.
+    const created = await Promise.allSettled(
+      replicas.map(async (r) => {
+        const s = await this.containerSpec(app, r.port, {
+          index: r.index,
+          count,
+        });
+        spec ??= s;
+        await this.docker.create(r.container, s);
+      }),
+    );
+    const failed = created.find((c) => c.status === "rejected");
+    if (failed) throw (failed as PromiseRejectedResult).reason;
+    await Promise.all(
+      replicas.map(async (r) => {
+        try {
+          await this.waitReady(app, r.container, r.port);
+        } catch (error) {
+          throw new Error(`replica #${r.index}: ${(error as Error).message}`);
+        }
+      }),
+    );
+    return spec;
+  }
+
+  /** Out of the pool already: let what they serve finish, then stop and remove them. */
+  protected async retire(replicas: ReplicaRecord[]): Promise<void> {
+    await Promise.all(
+      replicas.map(async (r) => {
+        await this.docker.stop(r.container, STOP_GRACE_SECONDS);
+        await this.docker.removeContainer(r.container);
+      }),
+    );
+  }
+
+  /** One replica again, alone, under its own name and port: its siblings keep serving. */
+  public async startReplica(
+    app: AppRecord,
+    replica: ReplicaRecord,
+  ): Promise<void> {
+    await this.launch(app, [replica], replicaCountOf(app));
+  }
+
+  /**
+   * Start the instance's replicas on its current release, each published
+   * on its own loopback port, and wait until every one is ready.
+   */
   public async start(app: AppRecord): Promise<void> {
     const key = appKey(app.name, app.env);
     if (app.static) {
@@ -396,60 +581,159 @@ export class AppSupervisor {
       });
       return;
     }
-    const spec = await this.containerSpec(app, app.port);
-    const name = containerName(key);
-    await this.docker.stop(name, STOP_GRACE_SECONDS);
-    await this.docker.create(name, spec);
-    await this.store.patch(key, (a) => {
-      a.hostPort = app.port;
-      a.image = spec.image;
-      a.stopped = false;
-    });
+    const count = replicaCountOf(app);
+    const old = app.replicas ?? [];
+    const slot = app.slot ?? "blue";
+    const indexes = Array.from({ length: count }, (_, i) => i + 1);
+    // The first replica keeps the port the app always had: a record from
+    // before replicas published its container there.
+    const keep = old.length
+      ? old
+      : [
+          {
+            index: 1,
+            port: app.port,
+            container: replicaContainer(key, slot, 1),
+          },
+        ];
+    // A record from before replicas and host ports names no container: the
+    // one it ran under the old name holds the port the first replica takes.
+    if (!old.length)
+      await this.docker.removeContainer(containerName(key)).catch(() => {});
+    const replicas = await this.allocate(app, slot, indexes, keep);
+    const names = new Set(replicas.map((r) => r.container));
+    await this.retire(old.filter((r) => !names.has(r.container)));
+    let spec: ContainerSpec | undefined;
     try {
-      await this.waitReady(app, name, app.port);
+      await this.store.patch(key, (a) => {
+        a.replicas = replicas;
+        a.slot = slot;
+        a.hostPort = replicas[0]!.port;
+        a.stopped = false;
+      });
+      spec = await this.launch(app, replicas, count);
     } catch (error) {
       throw new Error(
         `${key} did not become ready: ${(error as Error).message}`,
       );
+    } finally {
+      if (spec)
+        await this.store.patch(key, (a) => {
+          a.image = spec!.image;
+        });
     }
   }
 
   /**
-   * Swap the running container for a fresh one with no gap: the next one
-   * starts beside the live one on a free host port, and only once it is
-   * ready are requests held, the store pointed at its port (what the proxy
-   * dials), and the old one drained and removed. A candidate that never
-   * becomes ready is discarded, and the live one never noticed.
+   * Swap the running replicas for fresh ones with no gap: all `count` start
+   * in the other slot beside the live ones, each on a free port, and only
+   * once every one is ready does the store point the pool at them (what the
+   * proxy dials), in one write. The old ones then drain and go. A candidate
+   * that never becomes ready discards them all, and the live pool never
+   * noticed.
    */
-  public async replace(app: AppRecord): Promise<void> {
+  public async replace(
+    app: AppRecord,
+    count = replicaCountOf(app),
+  ): Promise<void> {
     const key = appKey(app.name, app.env);
-    const candidatePort = await allocatePort(this.store.usedPorts());
-    const spec = await this.containerSpec(app, candidatePort);
-    const candidate = candidateName(key);
+    const slot = otherSlot(app.slot);
+    const indexes = Array.from({ length: count }, (_, i) => i + 1);
+    const candidates = await this.allocate(app, slot, indexes);
+    let spec: ContainerSpec | undefined;
     try {
-      await this.docker.create(candidate, spec);
-      await this.waitReady(app, candidate, candidatePort);
+      spec = await this.launch(app, candidates, count);
     } catch (error) {
-      await this.docker.removeContainer(candidate).catch(() => {});
+      await Promise.all(
+        candidates.map((r) =>
+          this.docker.removeContainer(r.container).catch(() => {}),
+        ),
+      );
       throw new Error(
         `${key} never became ready (the previous container is still serving): ${(error as Error).message}`,
       );
     }
-    const release = this.hold(key);
-    try {
+    const old = this.store.get(key)?.replicas ?? app.replicas ?? [];
+    await this.store.patch(key, (a) => {
+      a.replicas = candidates;
+      a.slot = slot;
+      a.replicaCount = count;
+      a.hostPort = candidates[0]!.port;
+      if (spec) a.image = spec.image;
+      a.stopped = false;
+    });
+    await this.retire(old);
+    await this.docker.removeContainer(candidateName(key)).catch(() => {});
+    this.log.info("App ready", {
+      app: key,
+      replicas: count,
+      ports: candidates.map((r) => r.port),
+    });
+  }
+
+  /**
+   * Run the app at `n` replicas. Up: the new ones start in the serving slot
+   * and join the pool once each is ready. Down: the highest indexes leave
+   * the pool first, then drain and stop. The count is kept, so the next
+   * deploy runs at it unless its manifest or compose file says otherwise.
+   * An app not running only records the count.
+   */
+  public async scale(
+    app: AppRecord,
+    n: number,
+  ): Promise<{ from: number; to: number; applied: boolean }> {
+    const key = appKey(app.name, app.env);
+    if (app.static)
+      throw new ControlRefusal(
+        `${key} is a static site: there is no process to replicate`,
+        409,
+      );
+    this.checkReplicas(app, n);
+    const from = app.replicas?.length || replicaCountOf(app);
+    if (app.stopped || !app.replicas?.length || !(await this.running(app))) {
       await this.store.patch(key, (a) => {
-        a.hostPort = candidatePort;
-        a.image = spec.image;
-        a.stopped = false;
+        a.replicaCount = n;
       });
-      const name = containerName(key);
-      await this.docker.stop(name, STOP_GRACE_SECONDS);
-      await this.docker.removeContainer(name);
-      await this.docker.rename(candidate, name);
-    } finally {
-      release();
+      return { from, to: n, applied: false };
     }
-    this.log.info("App ready", { app: key, port: candidatePort });
+    const current = [...app.replicas].sort((a, b) => a.index - b.index);
+    if (n > current.length) {
+      const slot = app.slot ?? "blue";
+      const top = Math.max(...current.map((r) => r.index));
+      const indexes = Array.from(
+        { length: n - current.length },
+        (_, i) => top + i + 1,
+      );
+      const added = await this.allocate(app, slot, indexes);
+      try {
+        await this.launch(app, added, n);
+      } catch (error) {
+        await Promise.all(
+          added.map((r) =>
+            this.docker.removeContainer(r.container).catch(() => {}),
+          ),
+        );
+        throw new Error(
+          `${key} stays at ${current.length}: ${(error as Error).message}`,
+        );
+      }
+      await this.store.patch(key, (a) => {
+        a.replicas = [...current, ...added];
+        a.slot = slot;
+        a.replicaCount = n;
+      });
+    } else {
+      const kept = current.slice(0, n);
+      const dropped = current.slice(n);
+      await this.store.patch(key, (a) => {
+        a.replicas = kept;
+        a.replicaCount = n;
+        a.hostPort = kept[0]!.port;
+      });
+      await this.retire(dropped);
+    }
+    this.log.info("App scaled", { app: key, from, to: n });
+    return { from, to: n, applied: true };
   }
 
   /** Back up on its current release: blue/green when it serves, else a plain start. */
@@ -465,7 +749,11 @@ export class AppSupervisor {
     const key = appKey(app.name, app.env);
     this.cancelWatch(key);
     if (!app.static)
-      await this.docker.park(containerName(key), STOP_GRACE_SECONDS);
+      await Promise.all(
+        (app.replicas ?? []).map((r) =>
+          this.docker.park(r.container, STOP_GRACE_SECONDS),
+        ),
+      );
     await this.store.patch(key, (a) => {
       a.stopped = true;
     });
@@ -477,8 +765,8 @@ export class AppSupervisor {
     this.cancelWatch(key);
     await this.docker.removeContainer(candidateName(key)).catch(() => {});
     if (!app.static) {
-      await this.docker.stop(containerName(key), STOP_GRACE_SECONDS);
-      await this.docker.removeContainer(containerName(key));
+      await this.retire(app.replicas ?? []);
+      await this.docker.removeContainer(containerName(key)).catch(() => {});
     }
     await this.store.remove(key);
   }
@@ -539,10 +827,17 @@ export class AppSupervisor {
         if (signal.aborted) break;
         const current = this.store.get(key);
         try {
-          const problem = await checkHealth(
-            current ? upstreamPort(current) : 0,
-            app.healthPath,
+          // Every replica of the pool: one crash-looping fails the release.
+          const problems = await Promise.all(
+            (current?.replicas?.length
+              ? current.replicas
+              : [{ index: 1, port: 0 }]
+            ).map(async (r) => {
+              const problem = await checkHealth(r.port, app.healthPath);
+              return problem ? `replica #${r.index}: ${problem}` : undefined;
+            }),
           );
+          const problem = problems.find(Boolean);
           if (problem) throw new Error(problem);
           failures = 0;
         } catch (error) {

@@ -35,6 +35,13 @@ interface AppStatus {
   relaxed: string[];
   deployedAt?: string;
   lastRequestAt?: string;
+  replicaCount?: number;
+  replicas?: Array<{
+    index: number;
+    port: number;
+    state: string;
+    restarts: number;
+  }>;
 }
 
 const mib = (bytes?: number) =>
@@ -111,6 +118,14 @@ export class AppsCommand {
       this.out.line(`runtime   ${a.runtime}${a.image ? ` (${a.image})` : ""}`);
       this.out.line(`domains   ${a.domains.join(", ")}`);
       this.out.line(`port      127.0.0.1:${a.port}`);
+      if (a.replicaCount !== undefined) {
+        const up = (a.replicas ?? []).filter((r) => r.state === "running");
+        this.out.line(`replicas  ${up.length}/${a.replicaCount} running`);
+        for (const r of a.replicas ?? [])
+          this.out.line(
+            `  #${r.index}  127.0.0.1:${r.port}  ${r.state}${r.restarts ? `, restarted ${r.restarts}x` : ""}`,
+          );
+      }
       this.out.line(
         `limits    memory ${mib(a.memoryBytes)}, pids ${a.pidsLimit ?? "default"}`,
       );
@@ -176,6 +191,13 @@ export class AppsCommand {
           description: "The backup policy the app declares, as JSON",
         })
         .optional(),
+      replicas: z
+        .number()
+        .int()
+        .min(1)
+        .max(32)
+        .describe("How many replicas it runs (1..32); kept until changed")
+        .optional(),
       json: z.boolean().optional(),
     }),
     handler: async ({ args, flags }) => {
@@ -198,6 +220,7 @@ export class AppsCommand {
           env: flags.env,
           domains: flags.domain,
           secretsText,
+          replicas: flags.replicas,
         };
       } else {
         if (!args)
@@ -224,6 +247,7 @@ export class AppsCommand {
           slice: flags.runtime,
           secretsText,
           backupPolicy,
+          replicas: flags.replicas,
         };
       }
       let result: Record<string, any>;
@@ -285,11 +309,16 @@ export class AppsCommand {
 
   public readonly logs = $command({
     name: "logs",
-    description: "The tail of an app's output",
+    description:
+      "The tail of an app's output: every replica's, prefixed [#1], [#2] ...",
     args: keyArg,
     flags: z.object({
       user: userFlag,
       lines: z.number().int().min(1).max(5000).default(200),
+      replica: z
+        .text({ description: "One replica's index, or all (the default)" })
+        .regex(/^(all|[1-9][0-9]?)$/)
+        .optional(),
     }),
     handler: async ({ args, flags }) => {
       const { lines } = await this.call<{
@@ -297,9 +326,40 @@ export class AppsCommand {
       }>(flags.user, "POST", "/v1/apps/logs", {
         key: args,
         lines: flags.lines,
+        replica:
+          !flags.replica || flags.replica === "all"
+            ? "all"
+            : Number(flags.replica),
       });
       for (const l of lines)
         this.out.line(l.stream === "stderr" ? `! ${l.text}` : l.text);
+    },
+  });
+
+  public readonly scale = $command({
+    name: "scale",
+    description:
+      "Run an app at N replicas, live: new ones join once ready, removed ones drain first",
+    args: z.tuple([
+      keyArg,
+      z.number().int().min(1).max(32).meta({ title: "replicas" }),
+    ]),
+    flags: z.object({ user: userFlag }),
+    handler: async ({ args, flags }) => {
+      const result = await this.call<{
+        key: string;
+        from: number;
+        to: number;
+        applied: boolean;
+      }>(flags.user, "POST", "/v1/apps/scale", {
+        key: args[0],
+        replicas: args[1],
+      });
+      this.out.line(
+        result.applied
+          ? `${result.key}: ${result.from} -> ${result.to} replicas`
+          : `${result.key}: runs at ${result.to} replicas from its next start`,
+      );
     },
   });
 
@@ -691,6 +751,7 @@ export class AppsCommand {
       this.restart,
       this.remove,
       this.logs,
+      this.scale,
       this.env,
       this.secret,
       this.harden,

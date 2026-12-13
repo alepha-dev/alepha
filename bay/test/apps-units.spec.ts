@@ -29,9 +29,11 @@ import {
   unquoteEnvValue,
   writeEnvFile,
 } from "../src/apps/appEnv.ts";
+import { mergeReplicaLogs } from "../src/apps/Apps.ts";
 import { AppsDoctorChecks } from "../src/apps/AppsDoctorChecks.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import {
+  AppSupervisor,
   nanoCpusFor,
   parseMemory,
   parsePids,
@@ -529,6 +531,173 @@ describe("AppDeployer", () => {
     expect(pruned).toHaveLength(2);
     expect(pruned).not.toContain(last.release);
     expect(pruned).not.toContain(last.previous);
+  });
+});
+
+describe("replicas", () => {
+  const setup = async () => {
+    const alepha = Alepha.create();
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    const supervisor = alepha.inject(AppSupervisor);
+    const root = join(dir, "data");
+    supervisor.use(root);
+    return {
+      root,
+      deploy: alepha.inject(AppDeployer),
+      store: alepha.inject(AppStore),
+      supervisor,
+    };
+  };
+
+  it("are refused above 1 while Bay manages the app's SQLite, and out of range", async () => {
+    const { root, deploy, supervisor } = await setup();
+    expect(
+      await failure(() =>
+        deploy.run({
+          root,
+          artifact: archive(serverArtifact({ database: true })),
+          env: "production",
+          baseDomain: "example.app",
+          replicas: 3,
+        }),
+      ),
+    ).toContain(
+      "acme/production cannot run 3 replicas: Bay manages its SQLite database",
+    );
+    for (const bad of [0, 33, 2.5])
+      expect(
+        await failure(() =>
+          deploy.run({
+            root,
+            artifact: archive(serverArtifact({}), `b${bad}.tar.zst`),
+            env: "production",
+            baseDomain: "example.app",
+            replicas: bad,
+          }),
+        ),
+      ).toContain("replicas must be an integer from 1 to 32");
+    // At 1 it deploys, and a scale above 1 is refused the same way.
+    const { app } = await deploy.run({
+      root,
+      artifact: archive(serverArtifact({ database: true }), "c.tar.zst"),
+      env: "production",
+      baseDomain: "example.app",
+    });
+    expect(supervisor.managesDatabase(app)).toBe(true);
+    expect(await failure(() => supervisor.scale(app, 2))).toContain(
+      "Bay manages its SQLite database",
+    );
+  });
+
+  it("are allowed on an app with no database, and on a stack's app service whose stack brings Postgres", async () => {
+    const { root, deploy, store, supervisor } = await setup();
+    const plain = await deploy.run({
+      root,
+      artifact: archive(serverArtifact({})),
+      env: "production",
+      baseDomain: "example.app",
+      replicas: 3,
+    });
+    expect(plain.app.replicaCount).toBe(3);
+    expect(supervisor.managesDatabase(plain.app)).toBe(false);
+
+    // A stack's app service: the stack's variables bring Postgres.
+    await store.upsert({
+      name: "shop.web",
+      env: "production",
+      domains: [],
+      release: "",
+      port: 0,
+      runtime: "node",
+      static: false,
+      stack: "shop",
+      service: "web",
+      serviceKind: "app",
+      stackApp: "acme",
+    });
+    const stackDir = join(root, "stacks", "shop-production");
+    mkdirSync(stackDir, { recursive: true });
+    writeEnvFile(join(stackDir, ".env"), {
+      DATABASE_URL: "postgres://postgres/shop",
+    });
+    const member = await deploy.run({
+      root,
+      artifact: archive(serverArtifact({ database: true }), "d.tar.zst"),
+      name: "shop.web",
+      env: "production",
+      replicas: 2,
+    });
+    expect(member.app.replicaCount).toBe(2);
+    expect(supervisor.managesDatabase(member.app)).toBe(false);
+  });
+
+  it("read a record from before replicas as one replica, its container kept", async () => {
+    const { store } = await setup();
+    await store.upsert({
+      name: "old",
+      env: "production",
+      domains: ["old.example.app"],
+      release: "r1",
+      port: 3000,
+      hostPort: 41234,
+      runtime: "node",
+      static: false,
+    });
+    expect(store.get("old/production")!.replicas).toEqual([
+      { index: 1, port: 41234, container: "bay-old-production" },
+    ]);
+    expect(store.usedPorts().has(41234)).toBe(true);
+  });
+
+  it("merge each replica's lines in time order, [#idx] first", () => {
+    const merged = mergeReplicaLogs(
+      [
+        {
+          index: 1,
+          lines: [
+            { stream: "stdout", text: "2026-12-14T10:00:00.000000001Z a" },
+            { stream: "stdout", text: "2026-12-14T10:00:02.000000000Z c" },
+          ],
+        },
+        {
+          index: 2,
+          lines: [
+            { stream: "stderr", text: "2026-12-14T10:00:01.000000000Z b" },
+          ],
+        },
+      ],
+      10,
+    );
+    expect(merged.map((l) => l.text)).toEqual(["[#1] a", "[#2] b", "[#1] c"]);
+    expect(merged[1]!.stream).toBe("stderr");
+    expect(
+      mergeReplicaLogs(
+        [
+          {
+            index: 1,
+            lines: [{ stream: "stdout", text: "2026-12-14T10:00:00Z only" }],
+          },
+        ],
+        10,
+      ).map((l) => l.text),
+    ).toEqual(["only"]);
+  });
+
+  it("leave BAY_REPLICAS and BAY_REPLICA_INDEX out of the definition's hash, so neither a scale nor a Bay upgrade restarts a replica", () => {
+    const spec = {
+      key: "a/b",
+      image: "x",
+      env: { BAY_REPLICA_INDEX: "1", BAY_REPLICAS: "2" },
+      mounts: [],
+    };
+    expect(specHash(spec)).toBe(
+      specHash({ ...spec, env: { ...spec.env, BAY_REPLICAS: "5" } }),
+    );
+    // A container started before replicas had neither variable.
+    expect(specHash(spec)).toBe(specHash({ ...spec, env: {} }));
+    expect(specHash(spec)).not.toBe(
+      specHash({ ...spec, env: { ...spec.env, A: "1" } }),
+    );
   });
 });
 

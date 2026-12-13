@@ -53,14 +53,16 @@ import {
   appKey,
   domainOf,
   isComposeMember,
+  replicaCountOf,
 } from "./AppStore.ts";
 import {
   AppSupervisor,
   parseMemory,
   parsePids,
+  poolState,
   RELAXABLE,
 } from "./AppSupervisor.ts";
-import { containerName } from "./DockerClient.ts";
+import { containerName, type LogLine } from "./DockerClient.ts";
 import { RUNTIME_IMAGES, imageRef } from "./runtimeImages.ts";
 
 export const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024 * 1024;
@@ -76,7 +78,58 @@ export interface DeployInput {
   appSecretCandidate?: string;
   /** The backup policy the app declares: the `app` layer. */
   backupPolicy?: Record<string, unknown>;
+  /** How many replicas it runs from this deploy on; else the count it ran at. */
+  replicas?: number;
 }
+
+/** A replica's line, merged by time: `[#2] ...` once the app runs more than one. */
+export interface ReplicaLogLine extends LogLine {
+  replica?: number;
+}
+
+/** Docker's RFC 3339 prefix (`timestamps=1`) split off a line. */
+export const splitTimestamp = (text: string): { at: string; text: string } => {
+  const space = text.indexOf(" ");
+  if (space > 0 && /^\d{4}-\d{2}-\d{2}T/.test(text))
+    return { at: text.slice(0, space), text: text.slice(space + 1) };
+  return { at: "", text };
+};
+
+/**
+ * Each replica's lines merged in time order, prefixed `[#idx]` when more
+ * than one replica speaks, the last `lines` of them.
+ */
+export const mergeReplicaLogs = (
+  perReplica: Array<{ index: number; lines: LogLine[] }>,
+  lines: number,
+): ReplicaLogLine[] => {
+  const prefixed = perReplica.length > 1;
+  const all = perReplica.flatMap(({ index, lines: list }) =>
+    list.map((line, order) => {
+      const { at, text } = splitTimestamp(line.text);
+      return {
+        at,
+        order,
+        index,
+        line: {
+          stream: line.stream,
+          text: prefixed ? `[#${index}] ${text}` : text,
+          replica: index,
+        },
+      };
+    }),
+  );
+  all.sort((a, b) =>
+    a.at === b.at
+      ? a.index === b.index
+        ? a.order - b.order
+        : a.index - b.index
+      : a.at < b.at
+        ? -1
+        : 1,
+  );
+  return all.slice(-lines).map((x) => x.line);
+};
 
 export interface DeployOutcome {
   result: DeployResult;
@@ -183,17 +236,41 @@ export class Apps {
       )
         continue;
       const key = appKey(app.name, app.env);
-      try {
-        const spec = await this.supervisor.containerSpec(app);
-        const reason = await this.supervisor.docker.adoptable(
-          containerName(key),
-          spec,
-        );
-        if (!reason) continue;
-        this.log.info("Starting an app on boot", { app: key, reason });
-        await this.supervisor.start(app);
-      } catch (error) {
-        this.log.error("An app did not start on boot", { app: key, error });
+      if (!app.replicas?.length) {
+        try {
+          this.log.info("Starting an app on boot", { app: key });
+          await this.supervisor.start(app);
+        } catch (error) {
+          this.log.error("An app did not start on boot", { app: key, error });
+        }
+        continue;
+      }
+      // Replica by replica: one that is not the container Bay would create
+      // now is started again alone, its siblings serving on.
+      for (const replica of app.replicas) {
+        try {
+          const spec = await this.supervisor.containerSpec(app, replica.port, {
+            index: replica.index,
+            count: replicaCountOf(app),
+          });
+          const reason = await this.supervisor.docker.adoptable(
+            replica.container,
+            spec,
+          );
+          if (!reason) continue;
+          this.log.info("Starting a replica on boot", {
+            app: key,
+            replica: replica.index,
+            reason,
+          });
+          await this.supervisor.startReplica(app, replica);
+        } catch (error) {
+          this.log.error("A replica did not start on boot", {
+            app: key,
+            replica: replica.index,
+            error,
+          });
+        }
       }
     }
   }
@@ -263,6 +340,7 @@ export class Apps {
           slice: input.slice,
           secrets: input.secrets,
           appSecretCandidate: input.appSecretCandidate,
+          replicas: input.replicas,
         });
       } catch (error) {
         hold();
@@ -289,7 +367,7 @@ export class Apps {
         else await this.supervisor.start(app);
       } catch (error) {
         throw await (blueGreen
-          ? this.restoreCandidate(result, error as Error)
+          ? this.restoreCandidate(result, error as Error, existing)
           : this.restoreUnstartable(result, error as Error));
       } finally {
         hold();
@@ -368,12 +446,21 @@ export class Apps {
   protected async restoreCandidate(
     result: DeployResult,
     cause: Error,
+    before?: AppRecord,
   ): Promise<DeployFailure> {
     const key = appKey(result.app.name, result.app.env);
     const detail: DeployFailure["detail"] = {
       release: result.release,
       running: true,
     };
+    // The pool that kept serving keeps its count: a refused `--replicas 8`
+    // must not make the next restart or reboot start eight.
+    await this.store
+      .patch(key, (a) => {
+        if (before?.replicaCount === undefined) delete a.replicaCount;
+        else a.replicaCount = before.replicaCount;
+      })
+      .catch(() => {});
     if (result.previous && result.previous !== result.release) {
       try {
         swapRelease(this.supervisor.instance(result.app), result.previous);
@@ -488,10 +575,52 @@ export class Apps {
     return true;
   }
 
-  public async logs(key: string, lines = 200) {
+  /**
+   * The tail of the app's output: every replica's, merged in time order and
+   * prefixed `[#idx]` when it runs more than one, or the one `replica` names.
+   */
+  public async logs(
+    key: string,
+    lines = 200,
+    replica: number | "all" = "all",
+  ): Promise<ReplicaLogLine[]> {
     const app = this.app(key);
     if (app.static) return [];
-    return this.supervisor.docker.logs(containerName(key), lines);
+    const replicas = (app.replicas ?? []).filter(
+      (r) => replica === "all" || r.index === replica,
+    );
+    if (replica !== "all" && !replicas.length)
+      throw new ControlRefusal(
+        `${key} has no replica #${replica} (it runs ${app.replicas?.length ?? 0})`,
+        404,
+      );
+    const per = await Promise.all(
+      replicas.map(async (r) => ({
+        index: r.index,
+        lines: await this.supervisor.docker.logs(r.container, lines, true),
+      })),
+    );
+    const merged = mergeReplicaLogs(per, lines);
+    // One replica named on a pool of several still says which it is.
+    if (replica !== "all" && (app.replicas?.length ?? 0) > 1)
+      for (const line of merged) line.text = `[#${replica}] ${line.text}`;
+    return merged;
+  }
+
+  /** Run the app at `n` replicas; a service Compose runs is scaled by its compose file. */
+  public async scale(key: string, n: number) {
+    const app = this.app(key);
+    if (isComposeMember(app))
+      throw new ControlRefusal(
+        `${key} is a service Compose runs: only an app service (x-lore.app) has replicas`,
+        409,
+      );
+    const release = this.claim(key, "scale");
+    try {
+      return { key, ...(await this.supervisor.scale(app, n)) };
+    } finally {
+      release();
+    }
   }
 
   /** The app's own variables; Bay-owned keys are shown by name only. */
@@ -639,15 +768,23 @@ export class Apps {
     return Promise.all(
       apps.map(async (app) => {
         const k = appKey(app.name, app.env);
+        // A service Compose runs has no replicas: its one container is it.
+        const compose = isComposeMember(app);
+        const replicas =
+          app.static || compose
+            ? []
+            : await this.supervisor.replicaStates(app).catch(() => []);
         const state = app.static
           ? app.stopped
             ? "stopped"
             : "serving"
           : app.stopped
             ? "stopped"
-            : await this.supervisor.docker
-                .state(containerName(k))
-                .catch(() => "unknown");
+            : compose
+              ? await this.supervisor.docker
+                  .state(containerName(k))
+                  .catch(() => "unknown")
+              : poolState(replicas.map((r) => r.state));
         return {
           key: k,
           name: app.name,
@@ -662,6 +799,14 @@ export class Apps {
           image: app.image,
           state,
           port: app.hostPort ?? app.port,
+          replicaCount:
+            app.static || compose ? undefined : replicaCountOf(app),
+          replicas: replicas.map((r) => ({
+            index: r.index,
+            port: r.port,
+            state: r.state,
+            restarts: r.restarts,
+          })),
           memoryBytes: app.memoryBytes,
           pidsLimit: app.pidsLimit,
           relaxed: app.relaxed ?? [],
@@ -949,6 +1094,7 @@ export class Apps {
               containerPort: Number(input.port),
               healthPath: input.healthPath,
               secrets,
+              replicas: input.replicas,
             });
             return {
               key: appKey(app.name, app.env),
@@ -978,9 +1124,11 @@ export class Apps {
             slice: input.slice,
             secrets,
             backupPolicy: input.backupPolicy,
+            replicas: input.replicas,
           });
           return {
             key: appKey(outcome.result.app.name, outcome.result.app.env),
+            replicas: replicaCountOf(outcome.result.app),
             release: outcome.result.release,
             previous: outcome.result.previous,
             url: outcome.url,
@@ -1011,12 +1159,26 @@ export class Apps {
       );
     }
     this.control.route("POST", "/v1/apps/logs", ({ body }) =>
-      refusing(async () => ({
-        lines: await this.logs(
+      refusing(async () => {
+        const replica = (body as { replica?: unknown })?.replica;
+        return {
+          lines: await this.logs(
+            keyOf(body),
+            Number((body as any)?.lines) || 200,
+            replica === undefined || replica === "all"
+              ? "all"
+              : Number(replica),
+          ),
+        };
+      }),
+    );
+    this.control.route("POST", "/v1/apps/scale", ({ body }) =>
+      refusing(async () =>
+        this.scale(
           keyOf(body),
-          Number((body as any)?.lines) || 200,
+          Number((body as { replicas?: unknown }).replicas),
         ),
-      })),
+      ),
     );
     this.control.route("POST", "/v1/apps/env", ({ body }) =>
       refusing(async () => this.env(keyOf(body))),
