@@ -180,6 +180,11 @@ export class AppSupervisor {
     };
   }
 
+  /** Whether Bay is switching the app on purpose: a refused connection is then retried, not a 502. */
+  public held(key: string): boolean {
+    return this.holds.has(key);
+  }
+
   /** Resolves once the app is not held; at once when it is not. */
   public whenServing(key: string): Promise<void> {
     return this.holds.get(key)?.released ?? Promise.resolve();

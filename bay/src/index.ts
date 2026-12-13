@@ -1,6 +1,7 @@
 import { $module } from "alepha";
 
 import { AppDeployer } from "./apps/AppDeployer.ts";
+import { AppProxy } from "./apps/AppProxy.ts";
 import { Apps } from "./apps/Apps.ts";
 import { AppsDoctorChecks } from "./apps/AppsDoctorChecks.ts";
 import { AppStore } from "./apps/AppStore.ts";
@@ -85,6 +86,7 @@ export const AlephaBay = $module({
     AppDeployer,
     AppSupervisor,
     Apps,
+    AppProxy,
     InstallLayout,
     Provenance,
     BunInstaller,

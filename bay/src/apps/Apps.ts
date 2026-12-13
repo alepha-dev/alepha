@@ -582,6 +582,7 @@ export class Apps {
           pidsLimit: app.pidsLimit,
           relaxed: app.relaxed ?? [],
           deployedAt: app.deployedAt,
+          lastRequestAt: app.lastRequestAt,
         };
       }),
     );
