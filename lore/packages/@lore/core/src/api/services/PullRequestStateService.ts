@@ -1,5 +1,6 @@
 import { $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
 import {
   $repository,
   DbConflictError,
@@ -127,6 +128,7 @@ export class PullRequestStateService {
   protected readonly tokens = $inject(GitHubTokenService);
   protected readonly bound = $inject(BoundParameters);
   protected readonly database = $inject(LoreDatabase);
+  protected readonly log = $logger();
   protected readonly permissions = new Map<
     string,
     { permission: string; until: number }
@@ -534,7 +536,6 @@ export class PullRequestStateService {
       // for the repository's, which attaches quests and jobs by name.
       headRef: this.headRefOf(connection, head),
       baseRef: this.text.text(base?.ref, 255) ?? "",
-      headSha,
       state,
       ...(meta.action === "enqueued" ? { queued: true } : {}),
       ...(meta.action === "dequeued" || state !== "open"
@@ -549,10 +550,8 @@ export class PullRequestStateService {
       ...(this.text.text(data.closed_at, 40)
         ? { closedAt: this.text.text(data.closed_at, 40) }
         : {}),
-      ...(this.text.text(data.updated_at, 40)
-        ? { githubUpdatedAt: this.text.text(data.updated_at, 40) }
-        : {}),
     };
+    const updatedAt = this.text.text(data.updated_at, 40);
     // The author's permission, read until it is known (#Q4368): an author
     // outside the team waits for a member's trust. A backfilled row reads
     // it too, so an old outside pull request is not taken for the team's.
@@ -561,10 +560,17 @@ export class PullRequestStateService {
       : await this.permissionOf(connection, fields.authorLogin);
     let row: PullRequestRow | undefined;
     for (let attempt = 0; !row; attempt++) {
-      const newHead = before !== undefined && before.headSha !== headSha;
+      // GitHub does not order deliveries (#Q5096): a payload older than the
+      // row's last word from GitHub (a later synchronize, or the check that
+      // moved the row, `adoptHead`) never moves its head back, nor its stamp.
+      const stale = this.olderThan(updatedAt, before);
+      const newHead =
+        before !== undefined && !stale && before.headSha !== headSha;
       const patch = before
         ? {
             ...fields,
+            ...(stale ? {} : { headSha }),
+            ...(updatedAt && !stale ? { githubUpdatedAt: updatedAt } : {}),
             ...(newHead
               ? {
                   checks: "pending" as const,
@@ -580,6 +586,8 @@ export class PullRequestStateService {
           }
         : {
             ...fields,
+            headSha,
+            ...(updatedAt ? { githubUpdatedAt: updatedAt } : {}),
             checks: "pending" as const,
             review:
               meta.action === "review_requested"
@@ -609,6 +617,19 @@ export class PullRequestStateService {
       before = found[0];
     }
     if (!row) return undefined;
+    // A commit status names no pull request, so one GitHub delivered before
+    // the synchronize that moves the row to its head found no row and was
+    // dropped (#Q5096): a delivery that moves a row to a head reads that
+    // head's statuses once, here, never on a page read.
+    if (
+      !meta.silent &&
+      meta.event === "pull_request" &&
+      row.headSha &&
+      row.headSha !== before?.headSha &&
+      (row.state === "open" || row.state === "draft")
+    ) {
+      row = (await this.statusesOf(connection, row)) ?? row;
+    }
     await this.notify({
       row,
       ...(before ? { before } : {}),
@@ -621,6 +642,80 @@ export class PullRequestStateService {
       ...(meta.silent ? { silent: true } : {}),
     });
     return row;
+  }
+
+  /**
+   * Whether a pull request payload stamped `updatedAt` is older than the
+   * row's last word from GitHub (#Q5096). Same second is not older: GitHub
+   * stamps to the second, and two events of one second keep their order of
+   * arrival.
+   */
+  protected olderThan(
+    updatedAt: string | undefined,
+    row: PullRequestRow | undefined,
+  ): boolean {
+    if (!updatedAt || !row?.githubUpdatedAt) return false;
+    const at = Date.parse(updatedAt);
+    const known = Date.parse(row.githubUpdatedAt);
+    return !Number.isNaN(at) && !Number.isNaN(known) && at < known;
+  }
+
+  /**
+   * Folds the statuses GitHub holds for the row's head into the row
+   * (#Q5096): the latest per context, the list being newest first. A context
+   * the row already has came by a delivery since the move, and is kept.
+   * Best effort: a failed read leaves the row to its deliveries and the
+   * lander's sweep. Answers the row written, or undefined when nothing was.
+   */
+  protected async statusesOf(
+    connection: ProjectRepository,
+    read: PullRequestRow,
+  ): Promise<PullRequestRow | undefined> {
+    let listed: unknown[];
+    try {
+      const token = await this.repositories.readToken(connection);
+      listed = await this.client.listCommitStatuses(
+        token,
+        { owner: connection.owner, name: connection.name },
+        read.headSha,
+      );
+    } catch (error) {
+      this.log.warn("Commit statuses could not be read", {
+        repository: `${connection.owner}/${connection.name}`,
+        number: read.number,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
+    const found: Record<string, string> = {};
+    for (const it of listed.slice(0, 200)) {
+      const status = this.text.object(it);
+      const name = this.text.text(status?.context, 200);
+      const state = this.text.text(status?.state, 20);
+      if (name && state && !(name in found)) found[name] = state;
+    }
+    if (Object.keys(found).length === 0) return undefined;
+    let row: PullRequestRow | undefined = read;
+    for (let attempt = 0; row; attempt++) {
+      if (attempt >= PullRequestStateService.HEAD_ATTEMPTS) return undefined;
+      if (row.headSha !== read.headSha) return undefined;
+      const statuses = { ...found, ...row.statuses };
+      const checks = this.rollup(row.suites ?? {}, statuses);
+      const updated = await this.writeIfUnchanged(
+        connection,
+        row,
+        { statuses, checks },
+        {},
+      );
+      if (updated) return updated;
+      const id: string = row.id;
+      const again: PullRequestRow[] = await this.database.primary(
+        (): Promise<PullRequestRow[]> =>
+          this.rows.findMany({ where: { id: { eq: id } }, limit: 1 }),
+      );
+      row = again[0];
+    }
+    return undefined;
   }
 
   /**
@@ -1082,7 +1177,7 @@ export class PullRequestStateService {
       if (Number.isNaN(known) || at <= known) continue;
       // Guarded like any check write: a `synchronize` landing first wins,
       // and the read below finds where it left the row.
-      await this.writeIfUnchanged(
+      const moved = await this.writeIfUnchanged(
         connection,
         row,
         {
@@ -1097,6 +1192,12 @@ export class PullRequestStateService {
         },
         {},
       );
+      // A move to a head reads its statuses (#Q5096), here as on a
+      // `synchronize`: the one that follows finds the head its own and
+      // reads nothing, so a status delivered before both would be lost.
+      if (moved) {
+        await this.statusesOf(connection, moved);
+      }
     }
     return await this.database.primary(() =>
       this.heads(connection.repositoryId, sha),
