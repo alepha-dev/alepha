@@ -1,11 +1,13 @@
 import { Control } from "@alepha/ui/form";
-import { useInject } from "alepha/react";
+import { useInject, useStore } from "alepha/react";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
+import { Link, useRouter } from "alepha/react/router";
 import { Tag } from "lucide-react";
 import { useState } from "react";
 
 import { HOST_SLUG_PATTERN } from "../../../../api/schemas/hostSlugSchema.ts";
+import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { HostTypeUiRegistry } from "../../registries/HostTypeUiRegistry.ts";
 import { type I18n } from "../../services/I18n.ts";
 import { type HostCreateDraft, hostDraftSlug } from "./hostCreateDraft.ts";
@@ -61,7 +63,13 @@ const HostCreateFields = (props: HostCreateFieldsProps) => {
   const { tr } = useI18n<I18n, "en">();
   const draft = props.draft;
   const registry = useInject(HostTypeUiRegistry);
-  const types = registry.all();
+  const all = registry.all();
+  const types = all.filter((entry) => !entry.retired);
+  const retired = all.filter((entry) => entry.retired);
+  // A retired type's line links a page of the current project: the
+  // route's name comes from the registry, so the router is untyped here.
+  const router = useRouter<any>();
+  const [project] = useStore(currentProjectAtom);
   const picked = registry.get(draft.type);
   const TypeFields = picked?.CreateFields;
 
@@ -112,6 +120,24 @@ const HostCreateFields = (props: HostCreateFieldsProps) => {
           icon: <entry.icon className="size-3.5" />,
         }))}
       />
+
+      {retired.map((entry) => (
+        <p
+          key={entry.type}
+          className="text-muted-foreground text-xs"
+          data-testid="host-create-retired"
+        >
+          {tr(entry.retired!.messageKey as Parameters<typeof tr>[0])}{" "}
+          <Link
+            href={router.path(entry.retired!.route, {
+              params: { projectSlug: project?.slug },
+            })}
+            className="text-foreground underline underline-offset-2"
+          >
+            {tr(entry.retired!.linkKey as Parameters<typeof tr>[0])}
+          </Link>
+        </p>
+      ))}
 
       <Control
         input={form.input.slug}

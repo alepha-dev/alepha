@@ -1,4 +1,5 @@
 import {
+  AccountProviderUiRegistry,
   hasCapability,
   HostConsoleRegistry,
   HostTypeUiRegistry,
@@ -7,6 +8,7 @@ import { $inject } from "alepha";
 import { Cloud, DoorOpen, Layers } from "lucide-react";
 
 import BayStacksSection from "../components/bay/BayStacksSection.tsx";
+import CloudflareAccountConfigFields from "../components/hosts/CloudflareAccountConfigFields.tsx";
 import CloudflareHostCreateFields from "../components/hosts/CloudflareHostCreateFields.tsx";
 import CloudflareHostDrawerSection from "../components/hosts/CloudflareHostDrawerSection.tsx";
 
@@ -20,6 +22,7 @@ import CloudflareHostDrawerSection from "../components/hosts/CloudflareHostDrawe
 export class DeployHostConsole {
   protected readonly console = $inject(HostConsoleRegistry);
   protected readonly types = $inject(HostTypeUiRegistry);
+  protected readonly accountProviders = $inject(AccountProviderUiRegistry);
 
   constructor() {
     // The `cloudflare` type (#E166): offered in every project, Ship on or
@@ -32,6 +35,25 @@ export class DeployHostConsole {
       icon: Cloud,
       CreateFields: CloudflareHostCreateFields,
       DrawerSection: CloudflareHostDrawerSection,
+      // Cloudflare deploys through an account since #Q4959: no new
+      // Cloudflare host, and the existing ones keep working until #E207.
+      retired: {
+        messageKey: "hosts.cloudflare.legacy",
+        linkKey: "hosts.cloudflare.legacy.link",
+        route: "projectSettingsAccounts",
+      },
+    });
+    // A Cloudflare account's create (#Q4961): its account id and the
+    // token template split by the capabilities ticked.
+    this.accountProviders.register({
+      provider: "cloudflare",
+      order: 10,
+      labelKey: "accounts.provider.cloudflare",
+      capabilities: ["deploy", "ingress"],
+      ConfigFields: CloudflareAccountConfigFields,
+      configOf: (values) => ({ accountId: textOf(values.accountId) }),
+      cliFlags: (values) =>
+        `--account-id ${textOf(values.accountId) || "<account-id>"}`,
     });
     this.console.registerTab({
       route: "bayApps",
@@ -57,3 +79,9 @@ export class DeployHostConsole {
     });
   }
 }
+
+/**
+ * A form value as text: the account id field holds a string, or nothing yet.
+ */
+const textOf = (value: unknown): string =>
+  typeof value === "string" ? value.trim() : "";

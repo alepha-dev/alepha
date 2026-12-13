@@ -4,6 +4,7 @@ import { AlephaServerLinksClient } from "alepha/server/links";
 
 import { LoreAdapter } from "./adapters/LoreAdapter.ts";
 import { AlephaLoreDeploy } from "./AlephaLoreDeploy.ts";
+import { AccountCommand } from "./commands/AccountCommand.ts";
 import { AgentCommand } from "./commands/AgentCommand.ts";
 import { AppInstanceCommand } from "./commands/AppInstanceCommand.ts";
 import { AppsCommand } from "./commands/AppsCommand.ts";
@@ -168,6 +169,8 @@ export const AlephaLoreCli = $module({
     HostCommand,
     // A project's host jobs (#Q3984).
     JobCommand,
+    // A project's accounts: Cloudflare, Claude, Copilot (#Q4961).
+    AccountCommand,
     // The Agent hosts (#Q4225), and the prompts run on them (#Q4282).
     AgentCommand,
     PromptCommand,

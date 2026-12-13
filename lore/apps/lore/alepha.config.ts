@@ -273,10 +273,14 @@ export default defineConfig({
         "admin.role.",
         // A quest's agent assignee (#Q4353): its CLI's name, by adapter.
         "quest.agent.cli.",
-        // Agent account kinds and their dialog labels/hints (#Q4666), by kind.
-        "agentAccounts.kind.",
-        "agentAccounts.addDialog.secret.",
-        "agentAccounts.addDialog.hint.",
+        // Account kinds, providers, capabilities and statuses, and the add
+        // dialog's labels and hints (#Q4666, #Q4961), by value.
+        "accounts.kind.",
+        "accounts.provider.",
+        "accounts.capability.",
+        "accounts.status.",
+        "accounts.addDialog.secret.",
+        "accounts.addDialog.hint.",
         // A reference's hover card names its kind (#Q4349).
         "folios.wikilink.kind.",
         // Settings > Prompts (#Q4280): an arg's type, a check's source and

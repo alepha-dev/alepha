@@ -326,7 +326,7 @@ describe("the leaf crumb of a detail page", () => {
 
     for (const route of [
       "projectSettingsHosts",
-      "projectSettingsAgentAccounts",
+      "projectSettingsAccounts",
       "projectSettingsChatAgents",
     ]) {
       expect(trail.title(route, {}), route).toBe("MCS › Settings › Hosts");

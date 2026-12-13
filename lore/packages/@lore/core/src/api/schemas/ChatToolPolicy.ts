@@ -45,6 +45,16 @@ export class ChatToolPolicy {
    * host chat (Alepha AI's `getEpicRefs` is not an MCP tool).
    */
   public static readonly EXCLUDED: Record<string, string> = {
+    account_default: ChatToolPolicy.SECRET,
+    account_delete: ChatToolPolicy.SECRET,
+    account_get: ChatToolPolicy.SECRET,
+    account_lend: ChatToolPolicy.SECRET,
+    account_list: ChatToolPolicy.SECRET,
+    account_move: ChatToolPolicy.SECRET,
+    account_revoke: ChatToolPolicy.SECRET,
+    account_unlend: ChatToolPolicy.SECRET,
+    account_update: ChatToolPolicy.SECRET,
+    account_verify: ChatToolPolicy.SECRET,
     agent_hosts: ChatToolPolicy.HOST,
     agent_run: ChatToolPolicy.HOST,
     app_instance_create: ChatToolPolicy.HOST,

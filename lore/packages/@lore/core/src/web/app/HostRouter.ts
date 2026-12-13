@@ -1,5 +1,5 @@
 import { $inject, Alepha, z } from "alepha";
-import { $page, NotFound } from "alepha/react/router";
+import { $page, NotFound, Redirection } from "alepha/react/router";
 import { isHttpError, NotFoundError } from "alepha/server";
 import { $client } from "alepha/server/links";
 import { createElement } from "react";
@@ -147,16 +147,32 @@ export class HostRouter {
   });
 
   /**
-   * Settings > Hosts > Accounts (#Q4637, #Q4935): what the project's jobs
-   * sign an agent CLI in with, beside the hosts they run on.
+   * Settings > Hosts > Accounts (#Q4961, epic #E206): every credential the
+   * project deploys, routes and runs agents with, beside the hosts its jobs
+   * run on.
    */
-  projectSettingsAgentAccounts = $pageProjectSettings({
-    name: "projectSettingsAgentAccounts",
-    path: "/agent-accounts",
+  projectSettingsAccounts = $pageProjectSettings({
+    name: "projectSettingsAccounts",
+    path: "/accounts",
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Accounts`,
     }),
     lazy: () =>
-      import("./components/project/settings/ProjectSettingsAgentAccountsPage.tsx"),
+      import("./components/project/settings/ProjectSettingsAccountsPage.tsx"),
+  });
+
+  /**
+   * Where the agent accounts were (#Q4637) until #Q4961: sends a saved link
+   * on to Accounts, until #E207 removes the legacy surfaces.
+   */
+  projectSettingsAgentAccounts = $pageProjectSettings({
+    name: "projectSettingsAgentAccounts",
+    path: "/agent-accounts",
+    loader: ({ url }) => {
+      throw new Redirection({
+        redirect: url.pathname.replace(/\/agent-accounts\/?$/, "/accounts"),
+      });
+    },
+    component: () => null,
   });
 }

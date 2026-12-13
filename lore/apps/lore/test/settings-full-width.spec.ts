@@ -67,13 +67,13 @@ describe("settings tabs fullWidth", () => {
     expect(hostsSection?.labelKey).toBe("project.settings.nav.hosts");
     expect(hostsSection?.tabs.map((tab) => tab.route)).toEqual([
       "projectSettingsHosts",
-      "projectSettingsAgentAccounts",
+      "projectSettingsAccounts",
       "projectSettingsChatAgents",
     ]);
 
-    const accounts = shell.findSettingsTab("projectSettingsAgentAccounts");
+    const accounts = shell.findSettingsTab("projectSettingsAccounts");
     expect(accounts?.section.key).toBe("hosts");
-    expect(accounts?.tab.requires).toBe("agent_account:read");
+    expect(accounts?.tab.requires).toBe("account:read");
     expect(accounts?.tab.fullWidth).toBe(true);
 
     const bots = shell.findSettingsTab("projectSettingsChatAgents");
@@ -89,7 +89,7 @@ describe("settings tabs fullWidth", () => {
       "projectSettingsHosts",
     );
     expect(general?.tabs.map((tab) => tab.route)).not.toContain(
-      "projectSettingsAgentAccounts",
+      "projectSettingsAccounts",
     );
 
     const members = shell

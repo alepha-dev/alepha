@@ -157,11 +157,11 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
         fullWidth: true,
       },
       {
-        // What the jobs sign an agent CLI in with (#Q4637), beside the
-        // hosts they run on.
-        route: "projectSettingsAgentAccounts",
-        labelKey: "project.settings.nav.agentAccounts",
-        requires: "agent_account:read",
+        // Every credential the project deploys, routes and runs agents
+        // with (#Q4961), beside the hosts its jobs run on.
+        route: "projectSettingsAccounts",
+        labelKey: "project.settings.nav.accounts",
+        requires: "account:read",
         fullWidth: true,
       },
     ],

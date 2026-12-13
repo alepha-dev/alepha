@@ -82,9 +82,9 @@ class FakeLinkProvider extends LinkProvider {
 }
 
 class Routes {
-  projectSettingsAgentAccounts = $page({
-    name: "projectSettingsAgentAccounts",
-    path: "/:projectSlug/settings/agent-accounts",
+  projectSettingsAccounts = $page({
+    name: "projectSettingsAccounts",
+    path: "/:projectSlug/settings/accounts",
     component: () => null,
   });
 }
@@ -383,7 +383,7 @@ describe("PromptRunDialog", () => {
       within(notice)
         .getByRole("link", { name: "Add one in Settings" })
         .getAttribute("href"),
-    ).toBe("/acme/settings/agent-accounts");
+    ).toBe("/acme/settings/accounts");
     expect(
       screen.queryByRole("combobox", { name: /Agent account/ }),
     ).toBeNull();

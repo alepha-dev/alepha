@@ -1,0 +1,264 @@
+import { DialogProvider } from "@alepha/ui";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { Alepha } from "alepha";
+import { AlephaDateTime } from "alepha/datetime";
+import { AlephaLogger } from "alepha/logger";
+import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { LinkProvider } from "alepha/server/links";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, it } from "vitest";
+
+import { projectFixture } from "../../../../../testing/projectFixture.ts";
+import { virtualClientFake } from "../../../../../testing/virtualClientFake.ts";
+import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
+import { I18n } from "../../../services/I18n.ts";
+import ProjectSettingsAccountsPage from "./ProjectSettingsAccountsPage.tsx";
+
+const CF = "00000000-0000-4000-8000-0000000000a1";
+const CLAUDE = "00000000-0000-4000-8000-0000000000b1";
+const GONE = "00000000-0000-4000-8000-0000000000c1";
+
+const account = (over: Record<string, unknown>) => ({
+  provider: "claude",
+  capabilities: ["agent"],
+  accountCapabilities: ["agent"],
+  config: {},
+  hint: "abcd",
+  status: "active",
+  createdAt: "2026-11-01T10:00:00.000Z",
+  home: { id: 7, title: "Acme", slug: "acme" },
+  isHome: true,
+  defaultFor: [],
+  lentTo: [],
+  ...over,
+});
+
+const world = {
+  calls: [] as Array<{ action: string; request: unknown }>,
+  defaultAgent: undefined as string | undefined,
+};
+
+class FakeLinkProvider extends LinkProvider {
+  // matches the real client's own loose virtual-action shape
+  override client(): any {
+    const record =
+      (action: string) =>
+      async (request: unknown): Promise<unknown> => {
+        world.calls.push({ action, request });
+        return action === "verifyAccount"
+          ? account({ id: CF, name: "cf-prod", status: "invalid" })
+          : { ok: true };
+      };
+    return virtualClientFake({
+      listAccounts: async () => ({
+        items: [
+          account({
+            id: CF,
+            name: "cf-prod",
+            provider: "cloudflare",
+            capabilities: ["deploy", "ingress"],
+            accountCapabilities: ["deploy", "ingress"],
+            config: { accountId: "0123" },
+            hint: "wxyz",
+            defaultFor: ["deploy"],
+            lentTo: [{ id: 9, title: "Docs", slug: "docs" }],
+          }),
+          account({
+            id: CLAUDE,
+            name: "team-max",
+            config: { kind: "subscription" },
+            defaultFor: ["agent"],
+            home: { id: 8, title: "Infra", slug: "infra" },
+            isHome: false,
+            lentTo: undefined,
+          }),
+          account({
+            id: GONE,
+            name: "old-token",
+            hint: "0000",
+            status: "revoked",
+            revokedAt: "2026-11-20T10:00:00.000Z",
+          }),
+        ],
+      }),
+      listAgentAccounts: async () => ({
+        items: [],
+        ...(world.defaultAgent ? { defaultAgent: world.defaultAgent } : {}),
+      }),
+      listProjectAgentHosts: async () => ({ items: [] }),
+      setDefaultAccount: record("setDefaultAccount"),
+      verifyAccount: record("verifyAccount"),
+      revokeAccount: record("revokeAccount"),
+      deleteAccount: record("deleteAccount"),
+      unlendAccount: record("unlendAccount"),
+    });
+  }
+}
+
+/**
+ * Settings > Hosts > Accounts (#Q4961): one table for every provider, never
+ * a secret, the defaults badged per capability, a revoked one greyed, and
+ * the rank deciding what is offered.
+ */
+describe("ProjectSettingsAccountsPage", () => {
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  let alepha: Alepha | undefined;
+
+  afterEach(async () => {
+    cleanup();
+    world.calls = [];
+    world.defaultAgent = undefined;
+    await alepha?.stop();
+    alepha = undefined;
+  });
+
+  const show = async (lang: "en" | "fr" = "en", permissions?: string[]) => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(I18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang(lang);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({
+        id: 7,
+        title: "Acme",
+        slug: "acme",
+        ...(permissions ? { permissions } : {}),
+      }),
+    );
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectSettingsAccountsPage />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() => {
+      if (screen.queryAllByTestId("account-row").length !== 3) {
+        throw new Error("the three accounts are not drawn yet");
+      }
+    });
+  };
+
+  const rowOf = (name: string) =>
+    [...document.querySelectorAll("tbody tr")].find((row) =>
+      row.textContent?.includes(name),
+    ) as HTMLElement;
+
+  const openRowMenu = async (name: string) => {
+    fireEvent.click(
+      within(rowOf(name)).getByRole("button", { name: /row actions/i }),
+    );
+    return await waitFor(() => {
+      const found = [...document.querySelectorAll('[role="menuitem"]')];
+      if (found.length === 0) throw new Error("the row menu is not open yet");
+      return found;
+    });
+  };
+
+  it("lists every provider in one table: capabilities, masked hint, status, origin and defaults", async ({
+    expect,
+  }) => {
+    await show();
+
+    const cf = rowOf("cf-prod").textContent ?? "";
+    expect(cf).toContain("Cloudflare");
+    expect(cf).toContain("Deploy");
+    expect(cf).toContain("Ingress");
+    expect(cf).toContain("...wxyz");
+    expect(cf).toContain("Active");
+    expect(cf).toContain("This project");
+    expect(cf).toContain("lent to Docs");
+    expect(
+      within(rowOf("cf-prod")).getByTestId("account-default").textContent,
+    ).toBe("Default: Deploy");
+
+    const claude = rowOf("team-max").textContent ?? "";
+    expect(claude).toContain("Claude, Subscription");
+    expect(claude).toContain("Lent by Infra");
+    expect(claude).toContain("Default: Agent");
+
+    expect(rowOf("old-token").textContent).toContain("Revoked");
+    // Never more than the hint: no secret field exists to leak.
+    expect(document.body.textContent).not.toMatch(/token:|secret:/i);
+  });
+
+  it("hides the agent default badge while a host agent is the default (#Q4914)", async ({
+    expect,
+  }) => {
+    world.defaultAgent = "claude";
+    await show();
+    await waitFor(() =>
+      expect(
+        within(rowOf("team-max")).queryByTestId("account-default"),
+      ).toBeNull(),
+    );
+  });
+
+  it("sets a default per capability, verifies, and keeps only Delete on a revoked one", async ({
+    expect,
+  }) => {
+    await show();
+
+    const items = await openRowMenu("cf-prod");
+    const labels = items.map((it) => it.textContent);
+    expect(labels).toContain("Verify again");
+    expect(labels).toContain("Rotate the secret");
+    expect(labels).toContain("Move to a project");
+    fireEvent.click(items.find((it) => it.textContent === "Verify again")!);
+    await waitFor(() =>
+      expect(world.calls.map((it) => it.action)).toContain("verifyAccount"),
+    );
+
+    const revoked = (await openRowMenu("old-token")).map(
+      (it) => it.textContent,
+    );
+    expect(revoked).toEqual(["Delete"]);
+  });
+
+  it("offers a borrowed account only Stop borrowing, and a read-only rank no add", async ({
+    expect,
+  }) => {
+    await show("en", ["account:read"]);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Add an account",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      within(rowOf("team-max")).queryByRole("button", { name: /row actions/i }),
+    ).not.toBeNull();
+    const items = (await openRowMenu("team-max")).map((it) => it.textContent);
+    expect(items).toEqual(["Stop borrowing"]);
+  });
+
+  it("speaks French", async ({ expect }) => {
+    await show("fr");
+    const cf = rowOf("cf-prod").textContent ?? "";
+    expect(cf).toContain("Déploiement");
+    expect(cf).toContain("Actif");
+    expect(cf).toContain("Ce projet");
+    expect(rowOf("team-max").textContent).toContain("Prêté par Infra");
+    expect(
+      screen.getByRole("button", { name: "Ajouter un compte" }),
+    ).toBeTruthy();
+  });
+});

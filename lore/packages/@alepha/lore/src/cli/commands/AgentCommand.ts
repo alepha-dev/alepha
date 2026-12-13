@@ -31,7 +31,8 @@ import { PromptCommand } from "./PromptCommand.ts";
  * printing it, from stdin or the terminal, never from an argument; the other
  * commands name an account and are the `agent_account_*` MCP tools' twins.
  * There is no MCP twin of `add`: a secret passed to a tool lands in the
- * agent's transcript.
+ * agent's transcript. Deprecated since #Q4961 in favour of `lore account`,
+ * which acts on the same rows; #E207 removes it.
  */
 export class AgentCommand {
   /**
@@ -608,7 +609,7 @@ export class AgentCommand {
   public readonly account = $command({
     name: "account",
     description:
-      "The project's agent accounts: what its jobs sign an agent CLI in with",
+      "Deprecated, use lore account: the project's agent accounts, what its jobs sign an agent CLI in with",
     children: [
       this.accountAdd,
       this.accountList,
