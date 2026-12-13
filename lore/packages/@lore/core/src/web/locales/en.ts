@@ -34,6 +34,7 @@ export default {
   "notifications.form.filter.prompt": "Only for this prompt",
   "notifications.form.filter.none": "No filter",
   "notifications.form.filter.anyHost": "Any host",
+  "notifications.form.filter.anyMachine": "Any machine",
   "notifications.form.filter.anyApp": "Any app",
   "notifications.form.filter.anyMonitor": "Any monitor",
   "notifications.form.filter.anyPrompt": "Any prompt",
@@ -115,6 +116,16 @@ export default {
   "notifications.event.host.resource_high": "Host over a resource threshold",
   "notifications.event.host.resource_ok":
     "Host back under a resource threshold",
+  "notifications.event.machine.expired": "Machine past its time to live",
+  "notifications.event.machine.offline": "Machine offline",
+  "notifications.event.machine.online": "Machine back online",
+  "notifications.event.machine.unit_failed": "Watched unit failed on a machine",
+  "notifications.event.machine.unit_recovered":
+    "Watched unit recovered on a machine",
+  "notifications.event.machine.resource_high":
+    "Machine over a resource threshold",
+  "notifications.event.machine.resource_ok":
+    "Machine back under a resource threshold",
   "notifications.resource.mentions": "Mentions",
   "notifications.resource.usecases": "Use cases",
   "notifications.resource.quests": "Quests",

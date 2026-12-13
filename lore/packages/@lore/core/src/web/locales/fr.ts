@@ -41,6 +41,7 @@ export default {
   "notifications.form.filter.prompt": "Seulement pour ce prompt",
   "notifications.form.filter.none": "Aucun filtre",
   "notifications.form.filter.anyHost": "Tous les hôtes",
+  "notifications.form.filter.anyMachine": "Toutes les machines",
   "notifications.form.filter.anyApp": "Toutes les applications",
   "notifications.form.filter.anyMonitor": "Tous les moniteurs",
   "notifications.form.filter.anyPrompt": "Tous les prompts",
@@ -123,6 +124,15 @@ export default {
   "notifications.event.host.unit_recovered": "Unité surveillée rétablie",
   "notifications.event.host.resource_high": "Hôte au-dessus d'un seuil",
   "notifications.event.host.resource_ok": "Hôte revenu sous un seuil",
+  "notifications.event.machine.expired": "Machine expirée",
+  "notifications.event.machine.offline": "Machine hors ligne",
+  "notifications.event.machine.online": "Machine de nouveau en ligne",
+  "notifications.event.machine.unit_failed":
+    "Unité surveillée en échec sur une machine",
+  "notifications.event.machine.unit_recovered":
+    "Unité surveillée rétablie sur une machine",
+  "notifications.event.machine.resource_high": "Machine au-dessus d'un seuil",
+  "notifications.event.machine.resource_ok": "Machine revenue sous un seuil",
   "notifications.resource.mentions": "Mentions",
   "notifications.resource.usecases": "Cas d'usage",
   "notifications.resource.quests": "Quêtes",

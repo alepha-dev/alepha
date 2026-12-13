@@ -75,6 +75,7 @@ import { HostJobJobs } from "./jobs/HostJobJobs.ts";
 import { HostOfflineJobs } from "./jobs/HostOfflineJobs.ts";
 import { HourlyJobs } from "./jobs/HourlyJobs.ts";
 import { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
+import { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";
 import { ProjectEventDeliveryJobs } from "./jobs/ProjectEventDeliveryJobs.ts";
 import { ProjectEventJobs } from "./jobs/ProjectEventJobs.ts";
 import { ProjectExportJobs } from "./jobs/ProjectExportJobs.ts";
@@ -164,10 +165,12 @@ import { LegalPages } from "./services/LegalPages.ts";
 import { LiveQuestRegistry } from "./services/LiveQuestRegistry.ts";
 import { LoreAudits } from "./services/LoreAudits.ts";
 import { LoreAuditService } from "./services/LoreAuditService.ts";
+import { MachineAlerts } from "./services/MachineAlerts.ts";
 import { MachineAuth } from "./services/MachineAuth.ts";
 import { MachineCommandService } from "./services/MachineCommandService.ts";
 import { MachineCommandTransport } from "./services/MachineCommandTransport.ts";
 import { MachineHomeGuards } from "./services/MachineHomeGuards.ts";
+import { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
 import { MachineProjectMerge } from "./services/MachineProjectMerge.ts";
 import { MachineService } from "./services/MachineService.ts";
 import { MachineTokenService } from "./services/MachineTokenService.ts";
@@ -484,6 +487,9 @@ export const LoreCoreApi = $module({
     MachineCommandTransport,
     MachineCommandService,
     MachineService,
+    MachineProjectEvents,
+    MachineAlerts,
+    MachineAlertJobs,
     MachineController,
     MachineSocketController,
     MachineProjectMerge,
@@ -1121,7 +1127,10 @@ export { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 export { AgentAccountProjectEvents } from "./services/AgentAccountProjectEvents.ts";
 export type { LentHostResource } from "./controllers/ProjectHostController.ts";
 export { WebSocketHostCommandTransport } from "./services/WebSocketHostCommandTransport.ts";
+export { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";
+export { MachineAlerts } from "./services/MachineAlerts.ts";
 export { MachineAuth } from "./services/MachineAuth.ts";
+export { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
 export { MachineCommandService } from "./services/MachineCommandService.ts";
 export { MachineService } from "./services/MachineService.ts";
 export { MachineTokenService } from "./services/MachineTokenService.ts";

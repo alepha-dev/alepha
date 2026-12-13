@@ -1,0 +1,125 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f2ef0056-d1b4-40c6-a5ae-0a792d2ba80a",
+  "prevIds": ["8130c84d-0936-4894-9d77-a814adba9f7f"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "machines",
+        "notified_expired_at"
+      ],
+      "writes": [
+        "s|col|public.machines.notified_expired_at",
+        "n|col|public.machines.notified_expired_at",
+        "e|col|public.machines.notified_expired_at"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machines", "alert_disk_percent"],
+      "writes": [
+        "s|col|public.machines.alert_disk_percent",
+        "n|col|public.machines.alert_disk_percent",
+        "e|col|public.machines.alert_disk_percent"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "machines",
+        "alert_memory_percent"
+      ],
+      "writes": [
+        "s|col|public.machines.alert_memory_percent",
+        "n|col|public.machines.alert_memory_percent",
+        "e|col|public.machines.alert_memory_percent"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machines", "resource_alerts"],
+      "writes": [
+        "s|col|public.machines.resource_alerts",
+        "n|col|public.machines.resource_alerts",
+        "e|col|public.machines.resource_alerts"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "notified_expired_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "alert_disk_percent",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "alert_memory_percent",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "resource_alerts",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
