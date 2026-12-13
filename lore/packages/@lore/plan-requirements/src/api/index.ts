@@ -34,7 +34,6 @@ import { RequirementSourceWatcher } from "./services/RequirementSourceWatcher.ts
 import { RequirementsProjectMerge } from "./services/RequirementsProjectMerge.ts";
 import { RequirementsPrompts } from "./services/RequirementsPrompts.ts";
 import { RequirementsReleaseGuard } from "./services/RequirementsReleaseGuard.ts";
-import { RetiredCommentTables } from "./services/RetiredCommentTables.ts";
 import { RunService } from "./services/RunService.ts";
 import { SourceSectionService } from "./services/SourceSectionService.ts";
 import { UseCaseProjectEvents } from "./services/UseCaseProjectEvents.ts";
@@ -72,9 +71,6 @@ export const LorePlanRequirementsApi = $module({
     // injects it.
     RequirementsPrompts,
     RequirementsCommentService,
-    // Keeps the retired `requirements_comments` declared until its drop
-    // (#E185); nothing injects it.
-    RetiredCommentTables,
     UseCaseService,
     // Registers `usecase.validation_requested` (#Q4802).
     UseCaseProjectEvents,

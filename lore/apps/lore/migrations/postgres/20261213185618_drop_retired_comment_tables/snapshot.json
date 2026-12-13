@@ -1,0 +1,219 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6fa5da2a-bc54-4f6c-bc0c-2f811886505d",
+  "prevIds": ["25348513-961b-44db-972f-98267f5c244f"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "feedback_comments"],
+      "writes": [
+        "s|tbl|public.feedback_comments",
+        "n|tbl|public.feedback_comments",
+        "e|tbl|public.feedback_comments",
+        "n|rel|public.feedback_comments",
+        "n|type|public.feedback_comments"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "quest_comments"],
+      "writes": [
+        "s|tbl|public.quest_comments",
+        "n|tbl|public.quest_comments",
+        "e|tbl|public.quest_comments",
+        "n|rel|public.quest_comments",
+        "n|type|public.quest_comments"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "requirements_comments"],
+      "writes": [
+        "s|tbl|public.requirements_comments",
+        "n|tbl|public.requirements_comments",
+        "e|tbl|public.requirements_comments",
+        "n|rel|public.requirements_comments",
+        "n|type|public.requirements_comments"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"feedback_comments\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"quest_comments\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"requirements_comments\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"feedback_comments\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"feedback_comments\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"feedback_comments\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"feedback_comments\",\"feedback_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"feedback_comments\",\"author_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"feedback_comments\",\"body\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"feedback_comments\",\"attachments\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"feedback_comments\",\"edited_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"feedback_comments\",\"source\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_comments\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_comments\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_comments\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_comments\",\"quest_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_comments\",\"author_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_comments\",\"body\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_comments\",\"edited_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_comments\",\"source\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"subject_kind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"subject_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"author_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"body\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"agent_client\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"requirements_comments\",\"by_agent\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_comments\",\"attachments\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"feedback_comments_feedback_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"quest_comments_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"requirements_comments_subject_kind_subject_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"feedback_comments\",\"feedback_comments_feedback_id_feedback_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"feedback_comments\",\"feedback_comments_author_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"quest_comments\",\"quest_comments_quest_id_quests_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"quest_comments\",\"quest_comments_author_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"requirements_comments\",\"requirements_comments_project_id_projects_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"requirements_comments\",\"requirements_comments_author_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"feedback_comments\",\"feedback_comments_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"quest_comments\",\"quest_comments_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"requirements_comments\",\"requirements_comments_pkey\"]"
+    }
+  ]
+}

@@ -81,7 +81,6 @@ import { ReleaseProgressMetric } from "./services/ReleaseProgressMetric.ts";
 import { ReleasePublishGuards } from "./services/ReleasePublishGuards.ts";
 import { ReleasesToPublishMetric } from "./services/ReleasesToPublishMetric.ts";
 import { RemindersDueMetric } from "./services/RemindersDueMetric.ts";
-import { RetiredCommentTables } from "./services/RetiredCommentTables.ts";
 import { TagCompletionMetric } from "./services/TagCompletionMetric.ts";
 import { UnfinishedJobQuests } from "./services/UnfinishedJobQuests.ts";
 import { UntriagedFeedbackMetric } from "./services/UntriagedFeedbackMetric.ts";
@@ -133,9 +132,6 @@ export const LorePlanApi = $module({
     PlanCommentSubjects,
     // Quests and epics in a project export (#E198).
     PlanExportSources,
-    // Keeps the retired comment tables declared until their drop (#E185);
-    // nothing injects it.
-    RetiredCommentTables,
     // What a job key may not read: outside text nobody trusted (#Q4287).
     PlanOutsideText,
     // Quests worked by an agent job that pushes lore/q<n> (#Q3989).

@@ -36,8 +36,8 @@ export const epicReviews = $entity({
     }),
     /**
      * Who filed it, or `null` once they deleted their account. Set-null and
-     * not cascade, for the reason `questComments.authorId` gives: a review
-     * is half of a conversation the owner is still reading.
+     * not cascade, as a comment's author is: a review is half of a
+     * conversation the owner is still reading.
      */
     createdBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
