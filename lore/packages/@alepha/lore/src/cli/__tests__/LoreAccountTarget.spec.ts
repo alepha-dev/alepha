@@ -23,6 +23,7 @@ describe("a copy deploying through an account", () => {
         name: string;
         status: string;
         defaultFor: string[];
+        defaultSetFor?: string[];
       }>;
     } = {},
   ) => {
@@ -77,7 +78,13 @@ describe("a copy deploying through an account", () => {
     const { deployer, updates } = create({
       accounts: [
         { id: "a1", name: "cf-old", status: "active", defaultFor: [] },
-        { id: "a2", name: "cf-main", status: "active", defaultFor: ["deploy"] },
+        {
+          id: "a2",
+          name: "cf-main",
+          status: "active",
+          defaultFor: ["deploy"],
+          defaultSetFor: ["deploy"],
+        },
       ],
     });
     await deployer.createInstance(7, "api", "staging");
@@ -89,7 +96,9 @@ describe("a copy deploying through an account", () => {
   }) => {
     const { deployer } = create({
       accounts: [
-        { id: "a1", name: "cf-1", status: "active", defaultFor: [] },
+        // The oldest stands in as the default, never set by hand: the CLI
+        // does not pick between several on that.
+        { id: "a1", name: "cf-1", status: "active", defaultFor: ["deploy"] },
         { id: "a2", name: "cf-2", status: "active", defaultFor: [] },
       ],
     });
@@ -102,7 +111,13 @@ describe("a copy deploying through an account", () => {
     const { deployer, updates } = create({
       hosts: [{ id: "h1", slug: "vps" }],
       accounts: [
-        { id: "a2", name: "cf-main", status: "active", defaultFor: ["deploy"] },
+        {
+          id: "a2",
+          name: "cf-main",
+          status: "active",
+          defaultFor: ["deploy"],
+          defaultSetFor: ["deploy"],
+        },
       ],
     });
     await deployer.createInstance(7, "api", "staging");

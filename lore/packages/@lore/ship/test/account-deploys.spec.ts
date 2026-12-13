@@ -527,6 +527,31 @@ describe("a copy deploying through an account", () => {
         /another one: its next deploy would create an empty Worker/,
       );
     });
+
+    it("refuses it too when the host is cleared first, in the same request or before", async ({
+      expect,
+    }) => {
+      const w = await onLegacyHost(OTHER_CF);
+      const update = (body: Record<string, unknown>) =>
+        alepha.inject(AppController).updateApp.fetch(
+          {
+            params: {
+              projectId: w.project.id,
+              app: "my-app",
+              env: "east-preview",
+            },
+            body: body as never,
+          },
+          { user: w.user },
+        );
+      await expect(
+        update({ hostId: null, accountId: w.account.id }),
+      ).rejects.toThrow(/another one: its next deploy/);
+      await update({ hostId: null });
+      await expect(pointAt(w, w.account.id)).rejects.toThrow(
+        /another one: its next deploy/,
+      );
+    });
   });
 
   describe("ingress", () => {
