@@ -4,9 +4,10 @@ import {
   lstatSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   realpathSync,
 } from "node:fs";
-import { availableParallelism } from "node:os";
+import { availableParallelism, freemem, platform } from "node:os";
 import { join } from "node:path";
 
 import { $inject } from "alepha";
@@ -45,6 +46,44 @@ export const DEFAULT_PIDS = 256;
 export const ROLLBACK_WINDOW_MILLIS = 2 * 60_000;
 export const ROLLBACK_INTERVAL_MILLIS = 10_000;
 export const ROLLBACK_THRESHOLD = 3;
+/** How long a replica leaving the pool may finish what it serves before it is stopped. */
+export const DRAIN_GRACE_MILLIS = 15_000;
+
+/**
+ * The memory the kernel could give new processes now: `MemAvailable` on
+ * Linux; undefined elsewhere (apps run on Linux only), where the precheck
+ * is skipped.
+ */
+export const availableMemory = (): number | undefined => {
+  if (platform() !== "linux") return undefined;
+  try {
+    const line = readFileSync("/proc/meminfo", "utf8")
+      .split("\n")
+      .find((l) => l.startsWith("MemAvailable:"));
+    const kib = Number(line?.split(/\s+/)[1]);
+    return Number.isFinite(kib) ? kib * 1024 : freemem();
+  } catch {
+    return freemem();
+  }
+};
+
+/**
+ * Blue/green runs 2×N containers at the peak: the N serving, already in
+ * memory, and N new ones at their ceiling. Undefined when they fit, else
+ * the refusal.
+ */
+export const memoryRefusal = (
+  key: string,
+  starting: number,
+  ceiling: number,
+  available: number | undefined,
+): string | undefined => {
+  if (available === undefined) return undefined;
+  const needed = starting * ceiling;
+  if (needed <= available) return undefined;
+  const mib = (n: number) => `${Math.round(n / 1024 / 1024)} MiB`;
+  return `${key}: starting ${starting} replica(s) at ${mib(ceiling)} each needs ${mib(needed)}, and this machine has ${mib(available)} available: lower the count (bay apps scale), the memory ceiling (bay apps harden --memory), or free memory`;
+};
 export const RELAX_WRITABLE_ROOTFS = "writable-rootfs";
 export const RELAX_CAPABILITIES = "capabilities";
 export const RELAXABLE = [RELAX_WRITABLE_ROOTFS, RELAX_CAPABILITIES];
@@ -191,6 +230,16 @@ export class AppSupervisor {
   >();
   protected readonly watches = new Map<string, AbortController>();
   protected readonly claims = new Map<string, string>();
+  /** Loopback ports of replicas the proxy took out of the pool until a probe passes. */
+  public readonly ejected = new Set<number>();
+  /**
+   * Set by the proxy: resolves once nothing it serves goes to `ports`, or
+   * the grace is over. A replica leaving the pool waits on it before it stops.
+   */
+  public drainer?: (ports: number[], graceMillis: number) => Promise<void>;
+  public drainGraceMillis = DRAIN_GRACE_MILLIS;
+  /** Overridden by specs. */
+  public availableMemory: () => number | undefined = availableMemory;
   protected dockerClient?: DockerClient;
   /** Overridden by specs. */
   public readyTimeoutMillis = READY_TIMEOUT_MILLIS;
@@ -296,6 +345,17 @@ export class AppSupervisor {
         sqliteRefusal(appKey(app.name, app.env), n),
         409,
       );
+  }
+
+  /** Refuse to start `starting` more containers than memory holds at their ceiling. */
+  protected checkMemory(app: AppRecord, starting: number): void {
+    const refusal = memoryRefusal(
+      appKey(app.name, app.env),
+      starting,
+      app.memoryBytes || DEFAULT_MEMORY,
+      this.availableMemory(),
+    );
+    if (refusal) throw new ControlRefusal(refusal, 507);
   }
 
   /** The uid:gid the container runs as: the app's own when Bay is root, Bay's otherwise. */
@@ -553,6 +613,12 @@ export class AppSupervisor {
 
   /** Out of the pool already: let what they serve finish, then stop and remove them. */
   protected async retire(replicas: ReplicaRecord[]): Promise<void> {
+    if (!replicas.length) return;
+    await this.drainer?.(
+      replicas.map((r) => r.port),
+      this.drainGraceMillis,
+    );
+    for (const r of replicas) this.ejected.delete(r.port);
     await Promise.all(
       replicas.map(async (r) => {
         await this.docker.stop(r.container, STOP_GRACE_SECONDS);
@@ -637,6 +703,12 @@ export class AppSupervisor {
     count = replicaCountOf(app),
   ): Promise<void> {
     const key = appKey(app.name, app.env);
+    // Only a pool that grows is held to the memory check: a deploy, a
+    // restart or a rollback at the count it already runs never was, and
+    // the watchdog's rollback must not be refused when memory is tight.
+    const running = (this.store.get(key)?.replicas ?? app.replicas ?? [])
+      .length;
+    if (count > Math.max(1, running)) this.checkMemory(app, count);
     const slot = otherSlot(app.slot);
     const indexes = Array.from({ length: count }, (_, i) => i + 1);
     const candidates = await this.allocate(app, slot, indexes);
@@ -704,6 +776,7 @@ export class AppSupervisor {
         { length: n - current.length },
         (_, i) => top + i + 1,
       );
+      this.checkMemory(app, indexes.length);
       const added = await this.allocate(app, slot, indexes);
       try {
         await this.launch(app, added, n);

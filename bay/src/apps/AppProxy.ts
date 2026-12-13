@@ -11,8 +11,14 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { appsRestartOn } from "./appsRestartOn.ts";
 import { type AppRecord, AppStore, appKey, upstreamPort } from "./AppStore.ts";
-import { AppSupervisor } from "./AppSupervisor.ts";
+import { AppSupervisor, checkHealth } from "./AppSupervisor.ts";
 import { PUBLIC_DIR } from "./manifest.ts";
+import {
+  IDEMPOTENT_METHODS,
+  isDialFailure,
+  type PoolMember,
+  ReplicaPool,
+} from "./ReplicaPool.ts";
 
 /** Every answer of Bay's proxy carries it: how an ingress probe knows it reached this Bay. */
 export const INGRESS_HEADER = "bay-ingress";
@@ -34,6 +40,8 @@ export const CONFIG_FILES = new Set([
 ]);
 /** How long a request waits for an app Bay is restarting on purpose. */
 export const HOLD_MILLIS = 60_000;
+/** How often an ejected replica is probed for re-admission. */
+export const PROBE_INTERVAL_MILLIS = 1000;
 /** How often the per-app last-request times are written to state.json. */
 export const LAST_SEEN_FLUSH_MILLIS = 60_000;
 
@@ -101,6 +109,8 @@ export const hashedCacheControl = (path: string): string =>
 
 interface SocketData {
   upstream: string;
+  /** The replica's loopback port: what a drain waits on. */
+  port: number;
   headers: Record<string, string>;
   protocols: string[];
   key: string;
@@ -109,6 +119,42 @@ interface SocketData {
 }
 
 const requestId = (): string => randomBytes(16).toString("hex");
+
+/**
+ * The upstream body, passed through as it comes, with `release` called
+ * once it ends, fails, or the client goes: what keeps a replica's
+ * in-flight count true while a response streams.
+ */
+const counted = (
+  body: ReadableStream<Uint8Array> | null,
+  release: () => void,
+  signal: AbortSignal,
+): ReadableStream<Uint8Array> | null => {
+  if (!body) {
+    release();
+    return null;
+  }
+  signal.addEventListener("abort", release, { once: true });
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          release();
+          controller.close();
+        } else controller.enqueue(value);
+      } catch (error) {
+        release();
+        controller.error(error);
+      }
+    },
+    cancel(reason) {
+      release();
+      return reader.cancel(reason);
+    },
+  });
+};
 
 /**
  * Bay's HTTP and WebSocket proxy, on `apps.proxy` (127.0.0.1:8080): routes
@@ -129,6 +175,8 @@ export class AppProxy {
   protected readonly rulesCache = new Map<string, HeadersRule[] | null>();
   protected readonly lastSeen = new Map<string, string>();
   protected readonly sockets = new Set<ServerWebSocket<SocketData>>();
+  public readonly pool = new ReplicaPool();
+  protected readonly probes = new Map<number, AbortController>();
   protected server?: Server<SocketData>;
   protected readonly extra = new Map<string, Server<SocketData>>();
   protected flusher?: ReturnType<typeof setInterval>;
@@ -141,6 +189,8 @@ export class AppProxy {
   public trustedPeers = new Set<string>();
 
   constructor() {
+    this.supervisor.drainer = (ports, graceMillis) =>
+      this.drain(ports, graceMillis);
     this.daemon.register({
       name: "proxy",
       restartOn: appsRestartOn,
@@ -238,6 +288,8 @@ export class AppProxy {
     if (this.flusher) clearInterval(this.flusher);
     for (const extra of this.extra.values()) void extra.stop(false);
     this.extra.clear();
+    for (const probe of this.probes.values()) probe.abort();
+    this.probes.clear();
     const stopping = server.stop(false);
     const deadline = Date.now() + 30_000;
     while (server.pendingRequests > 0 && Date.now() < deadline)
@@ -329,9 +381,15 @@ export class AppProxy {
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
       await this.supervisor.whenServing(key);
       const current = this.store.get(key) ?? app;
+      const members = this.members(current);
+      const healthy = members.filter(
+        (m) => !this.supervisor.ejected.has(m.port),
+      );
+      const replica = this.pool.next(key, healthy.length ? healthy : members);
+      if (!replica) return this.answer(502, "app unavailable");
       const target = new URL(
         url.pathname + url.search,
-        `ws://127.0.0.1:${upstreamPort(current)}`,
+        `ws://127.0.0.1:${replica.port}`,
       );
       const protocols = (request.headers.get("sec-websocket-protocol") ?? "")
         .split(",")
@@ -346,7 +404,14 @@ export class AppProxy {
         delete headers[name];
       }
       const upgraded = server.upgrade(request, {
-        data: { upstream: target.href, headers, protocols, key, queue: [] },
+        data: {
+          upstream: target.href,
+          port: replica.port,
+          headers,
+          protocols,
+          key,
+          queue: [],
+        },
         headers: {
           [INGRESS_HEADER]: "1",
           ...(protocols[0] ? { "sec-websocket-protocol": protocols[0] } : {}),
@@ -398,10 +463,74 @@ export class AppProxy {
     return headers;
   }
 
+  /** The replicas the app is served by; one at its upstream port for a record with none. */
+  protected members(app: AppRecord): PoolMember[] {
+    return app.replicas?.length
+      ? app.replicas.map((r) => ({ index: r.index, port: r.port }))
+      : [{ index: 1, port: upstreamPort(app) }];
+  }
+
   /**
-   * Forward to the instance's port. A refused connection while Bay holds the
-   * app (a switch it is making) is retried: nothing was written, so a POST
-   * is safe too. Anything else is the app's answer, or a 502.
+   * Out of the pool until a probe on its health path passes: once a
+   * second, for as long as the replica is still in the app's pool.
+   */
+  public eject(key: string, port: number): void {
+    if (this.supervisor.ejected.has(port)) return;
+    this.supervisor.ejected.add(port);
+    this.log.warn("Replica out of the pool", { app: key, port });
+    const controller = new AbortController();
+    this.probes.get(port)?.abort();
+    this.probes.set(port, controller);
+    void (async () => {
+      while (!controller.signal.aborted) {
+        await Bun.sleep(PROBE_INTERVAL_MILLIS);
+        if (controller.signal.aborted) break;
+        const app = this.store.get(key);
+        if (!app || !this.members(app).some((m) => m.port === port)) break;
+        if (!this.supervisor.ejected.has(port)) break;
+        if (!(await checkHealth(port, app.healthPath, 1000))) {
+          this.log.info("Replica back in the pool", { app: key, port });
+          break;
+        }
+      }
+      // Only the newest probe readmits: one aborted by a readmit wakes up
+      // late, after a new failure ejected the port again, and must leave it
+      // out for the probe that ejection started.
+      if (this.probes.get(port) !== controller) return;
+      this.supervisor.ejected.delete(port);
+      this.probes.delete(port);
+    })();
+  }
+
+  /** Back in the pool at once: it just answered. */
+  protected readmit(port: number): void {
+    if (!this.supervisor.ejected.delete(port)) return;
+    this.probes.get(port)?.abort();
+    this.probes.delete(port);
+  }
+
+  /**
+   * Until nothing the proxy serves goes to `ports`, or the grace is over:
+   * requests in flight finish, then the WebSockets still open there are
+   * closed with 1001, so their clients reconnect to the replicas serving now.
+   */
+  public async drain(ports: number[], graceMillis: number): Promise<void> {
+    const set = new Set(ports);
+    const deadline = Date.now() + graceMillis;
+    while (ports.some((p) => this.pool.busy(p) > 0) && Date.now() < deadline)
+      await Bun.sleep(50);
+    for (const ws of this.sockets)
+      if (set.has(ws.data.port)) ws.close(1001, "the app moved");
+  }
+
+  /**
+   * Forward to one of the app's replicas, least busy first. A refused
+   * connection while Bay holds the app (a switch it is making) is retried
+   * on the same terms, as before. Otherwise a replica that fails is taken
+   * out of the pool, and the request is sent once more elsewhere when that
+   * is safe: always after a dial failure, since nothing reached the app;
+   * after a reset only for a GET, HEAD or OPTIONS without a body, never a
+   * write that may have happened. Anything else is a 502.
    */
   protected async forward(
     request: Request,
@@ -410,56 +539,85 @@ export class AppProxy {
     headers: Record<string, string>,
   ): Promise<Response> {
     const body = request.body ? await request.arrayBuffer() : undefined;
+    const bodyless = !body || body.byteLength === 0;
+    const replayable = IDEMPOTENT_METHODS.has(request.method) && bodyless;
     const deadline = Date.now() + HOLD_MILLIS;
+    const tried = new Set<number>();
+    let retried = false;
     for (;;) {
       await this.supervisor.whenServing(key);
       const app = this.store.get(key);
       if (!app) return this.answer(404, "app removed");
+      const members = this.members(app).filter((m) => !tried.has(m.port));
+      const healthy = members.filter(
+        (m) => !this.supervisor.ejected.has(m.port),
+      );
+      // Every replica out of the pool: the next one is tried anyway, so an
+      // app that came back before its probe is served, not refused.
+      const replica = this.pool.pick(key, healthy.length ? healthy : members);
+      if (!replica) {
+        if (
+          this.supervisor.held(key) &&
+          Date.now() < deadline &&
+          !request.signal.aborted
+        ) {
+          tried.clear();
+          await Bun.sleep(200);
+          continue;
+        }
+        return this.answer(502, "app unavailable");
+      }
+      const release = this.pool.acquire(replica.port);
+      let upstream: Response;
       try {
-        const upstream = await fetch(
+        upstream = await fetch(
           new URL(
             url.pathname + url.search,
-            `http://127.0.0.1:${upstreamPort(app)}`,
+            `http://127.0.0.1:${replica.port}`,
           ),
           {
             method: request.method,
             headers,
-            body: body && body.byteLength ? body : undefined,
+            body: bodyless ? undefined : body,
             redirect: "manual",
             decompress: false,
             signal: request.signal,
           } as RequestInit,
         );
-        this.touch(key, upstream.status);
-        const out = new Headers(upstream.headers);
-        for (const name of HOP_BY_HOP) out.delete(name);
-        out.set(INGRESS_HEADER, "1");
-        return new Response(upstream.body, {
-          status: upstream.status,
-          statusText: upstream.statusText,
-          headers: out,
-        });
       } catch (error) {
+        release();
+        if (request.signal.aborted)
+          return this.answer(499, "client closed the request");
         const code = (error as { code?: string }).code ?? "";
-        const refused = code === "ConnectionRefused" || code === "ECONNREFUSED";
-        if (
-          refused &&
-          this.supervisor.held(key) &&
-          Date.now() < deadline &&
-          !request.signal.aborted
-        ) {
+        const dial = isDialFailure(code);
+        if (dial && this.supervisor.held(key) && Date.now() < deadline) {
           await Bun.sleep(200);
           continue;
         }
-        if (request.signal.aborted)
-          return this.answer(499, "client closed the request");
+        this.eject(key, replica.port);
+        tried.add(replica.port);
+        if (!retried && (dial || replayable)) {
+          retried = true;
+          continue;
+        }
         this.log.error("Upstream unreachable", {
           app: key,
-          port: upstreamPort(app),
+          replica: replica.index,
+          port: replica.port,
           code,
         });
         return this.answer(502, "app unavailable");
       }
+      this.readmit(replica.port);
+      this.touch(key, upstream.status);
+      const out = new Headers(upstream.headers);
+      for (const name of HOP_BY_HOP) out.delete(name);
+      out.set(INGRESS_HEADER, "1");
+      return new Response(counted(upstream.body, release, request.signal), {
+        status: upstream.status,
+        statusText: upstream.statusText,
+        headers: out,
+      });
     }
   }
 
@@ -474,12 +632,15 @@ export class AppProxy {
       } as unknown as string[]);
     } catch (error) {
       this.log.warn("WebSocket upstream refused", { app: ws.data.key, error });
+      this.eject(ws.data.key, ws.data.port);
       ws.close(1011, "app unavailable");
       return;
     }
+    let opened = false;
     peer.binaryType = "arraybuffer";
     ws.data.peer = peer;
     peer.addEventListener("open", () => {
+      opened = true;
       for (const message of ws.data.queue) peer.send(message);
       ws.data.queue = [];
     });
@@ -497,6 +658,7 @@ export class AppProxy {
         );
     });
     peer.addEventListener("error", () => {
+      if (!opened) this.eject(ws.data.key, ws.data.port);
       if (ws.readyState === WebSocket.OPEN) ws.close(1011, "app unavailable");
     });
   }

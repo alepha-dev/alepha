@@ -258,6 +258,7 @@ describe.skipIf(!hasDocker)("replicas on Docker", () => {
   let deployer: AppDeployer;
   let store: AppStore;
   let apps: Apps;
+  let proxy: AppProxy;
   const env = `r${process.pid}`;
   const key = `pool/${env}`;
   // Each replica answers its own index, so a test sees which one served.
@@ -285,9 +286,12 @@ describe.skipIf(!hasDocker)("replicas on Docker", () => {
     apps = alepha.inject(Apps);
     supervisor.use(root, new DockerClient(socket));
     supervisor.readyTimeoutMillis = 30_000;
+    proxy = alepha.inject(AppProxy);
+    proxy.start(root, "127.0.0.1", 0);
   });
 
   afterAll(async () => {
+    await proxy?.stop();
     const app = store?.get(key);
     if (app) await supervisor.remove(app).catch(() => {});
     if (dir) rmSync(dir, { recursive: true, force: true });
@@ -369,9 +373,34 @@ describe.skipIf(!hasDocker)("replicas on Docker", () => {
     expect(store.get(key)!.replicaCount).toBe(2);
   });
 
-  it("replaces every replica at once on a redeploy, at the count it kept", async () => {
+  it("replaces every replica at once on a redeploy, at the count it kept, dropping no request", async () => {
     const app = structuredClone(store.get(key)!);
+    let stop = false;
+    const failures: string[] = [];
+    let served = 0;
+    const worker = async () => {
+      while (!stop) {
+        try {
+          const response = await fetch(`http://127.0.0.1:${proxy.port}/load`, {
+            headers: { host: `pool-${env}.example.app` },
+            signal: AbortSignal.timeout(10_000),
+          });
+          await response.text();
+          if (response.status !== 200) failures.push(String(response.status));
+          else served++;
+        } catch (error) {
+          failures.push((error as Error).message);
+        }
+      }
+    };
+    const workers = [worker(), worker(), worker()];
+    await Bun.sleep(200);
     await supervisor.replace(store.get(key)!);
+    await Bun.sleep(300);
+    stop = true;
+    await Promise.all(workers);
+    expect(failures).toEqual([]);
+    expect(served).toBeGreaterThan(20);
     const now = store.get(key)!;
     expect(now.slot).toBe("green");
     expect(now.replicas!.map((r) => r.container)).toEqual([
@@ -380,6 +409,80 @@ describe.skipIf(!hasDocker)("replicas on Docker", () => {
     ]);
     for (const r of app.replicas!)
       expect(await supervisor.docker.inspect(r.container)).toBeUndefined();
+  });
+});
+
+describe.skipIf(!hasDocker)("a pool's whole-release rollback", () => {
+  let dir: string;
+  let root: string;
+  let supervisor: AppSupervisor;
+  let deployer: AppDeployer;
+  let store: AppStore;
+  const env = `w${process.pid}`;
+  const key = `roll/${env}`;
+  const deploy = (script: string, n: number) => {
+    const artifact = join(dir, `a${n}.tar.zst`);
+    writeFileSync(artifact, serverArtifact({ project: "roll", script }));
+    return deployer.run({
+      root,
+      artifact,
+      env,
+      domains: [`roll-${env}.example.app`],
+      replicas: 2,
+    });
+  };
+
+  beforeAll(async () => {
+    dir = mkdtempSync(
+      join(
+        process.platform === "darwin" ? process.env.HOME! : tmpdir(),
+        ".bay-roll-docker-",
+      ),
+    );
+    root = join(dir, "data");
+    const alepha = Alepha.create();
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    supervisor = alepha.inject(AppSupervisor);
+    deployer = alepha.inject(AppDeployer);
+    store = alepha.inject(AppStore);
+    supervisor.use(root, new DockerClient(socket));
+    supervisor.readyTimeoutMillis = 30_000;
+  });
+
+  afterAll(async () => {
+    const app = store?.get(key);
+    if (app) await supervisor.remove(app).catch(() => {});
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("puts every replica back on the previous release when one crash-loops", async () => {
+    const good = await deploy(
+      `require("node:http").createServer((q, r) => r.end("good")).listen(Number(process.env.SERVER_PORT), process.env.SERVER_HOST);`,
+      1,
+    );
+    await supervisor.prepareRuntime(good.app);
+    await supervisor.start(good.app);
+    // Replica 2 of the new release dies after it passed its first check.
+    const bad = await deploy(
+      `const s = require("node:http").createServer((q, r) => r.end("bad")).listen(Number(process.env.SERVER_PORT), process.env.SERVER_HOST); if (process.env.BAY_REPLICA_INDEX === "2") setTimeout(() => process.exit(1), 1500);`,
+      2,
+    );
+    await supervisor.replace(store.get(key)!);
+    supervisor.rollbackWindowMillis = 20_000;
+    supervisor.rollbackIntervalMillis = 700;
+    const verdict = await supervisor.watchAndRollback(
+      store.get(key)!,
+      good.release,
+    );
+    expect(verdict).toBe("rolled-back");
+    const now = store.get(key)!;
+    expect(now.release).toBe(good.release);
+    expect(now.replicas).toHaveLength(2);
+    for (const r of now.replicas!)
+      expect(await (await fetch(`http://127.0.0.1:${r.port}/`)).text()).toBe(
+        "good",
+      );
+    expect(bad.release).not.toBe(good.release);
   });
 });
 
