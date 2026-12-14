@@ -83,6 +83,7 @@ export class ChatToolPolicy {
     job_freeze: ChatToolPolicy.AGENTS,
     job_poke: ChatToolPolicy.HOST,
     job_unfreeze: ChatToolPolicy.AGENTS,
+    machine_apps_scale: ChatToolPolicy.MACHINE,
     machine_commands: ChatToolPolicy.MACHINE,
     machine_config_set: ChatToolPolicy.MACHINE,
     machine_create: ChatToolPolicy.MACHINE,

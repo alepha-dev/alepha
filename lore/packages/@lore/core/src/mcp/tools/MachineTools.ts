@@ -173,6 +173,39 @@ export class MachineTools {
       }),
   });
 
+  machine_apps_scale = $tool({
+    title: "Scale an app of a machine",
+    description:
+      "Run one app of a machine, or a stack's app service, at 1 to 32 replicas, live: new replicas join once healthy, removed ones drain first. `app` and `environment` as the machine's Apps tab lists them (a stack's service is `<stack>.<service>`). Answers the command id at once; the machine's refusal (a service Compose runs, an app whose SQLite it manages) comes back on that command (machine_commands). Needs machine:update.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: machineParams.extend({
+        app: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe(
+            "The app, as the machine names it: `<stack>.<service>` for a stack's.",
+          ),
+        environment: z.string().min(1).max(100).describe("Its environment."),
+        replicas: z.integer().min(1).max(32).describe("How many, 1 to 32."),
+      }),
+      result: z.object({ commandId: z.uuid() }),
+    },
+    handler: async ({ params }) =>
+      this.machines.scaleMachineApp({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+        body: {
+          app: params.app,
+          environment: params.environment,
+          replicas: params.replicas,
+        },
+      }),
+  });
+
   machine_upgrade_all = $tool({
     title: "Upgrade every machine",
     description:

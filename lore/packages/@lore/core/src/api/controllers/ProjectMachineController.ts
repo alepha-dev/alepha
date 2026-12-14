@@ -210,6 +210,39 @@ export class ProjectMachineController {
     },
   });
 
+  scaleMachineApp = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/machines/:machine/apps/scale",
+    description:
+      "Run one app of a machine, or a stack's app service, at 1 to 32 replicas, live",
+    schema: {
+      params: ProjectMachineController.ONE,
+      body: z.object({
+        app: z.string().min(1).max(100),
+        environment: z.string().min(1).max(100),
+        replicas: z.integer().min(1).max(32),
+      }),
+      response: z.object({ commandId: z.uuid() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      const command = await this.console.scaleApp(machine, body, user!.id);
+      await this.audits.machine.logSuccess("scale", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: `${machine.slug}: ${body.app}/${body.environment}`,
+        metadata: { replicas: body.replicas },
+      });
+      return { commandId: command.id };
+    },
+  });
+
   upgradeAllMachines = $action({
     use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
     method: "POST",

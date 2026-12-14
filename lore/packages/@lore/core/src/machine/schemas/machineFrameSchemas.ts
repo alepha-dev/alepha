@@ -272,6 +272,8 @@ export const machineAppDeployPayloadSchema = machineAppPayloadSchema.extend({
   domains: z.array(z.string().min(1).max(253)).max(20).optional(),
   /** The backup policy the app declares: Bay's `app` layer, checked there. */
   backupPolicy: z.record(z.string(), z.any()).optional(),
+  /** How many replicas it runs from this deploy on; absent, the count it ran at. */
+  replicas: z.integer().min(1).max(32).optional(),
 });
 
 export type MachineAppDeployPayload = Infer<
@@ -289,6 +291,13 @@ export const machineAppLogsPayloadSchema = machineAppPayloadSchema.extend({
     })
     .optional(),
 });
+
+/** `scale`: run the app at `replicas` containers, live. */
+export const machineAppScalePayloadSchema = machineAppPayloadSchema.extend({
+  replicas: z.integer().min(1).max(32),
+});
+
+export type MachineAppScalePayload = Infer<typeof machineAppScalePayloadSchema>;
 
 /** `backup`: one backup now, optionally tagged. */
 export const machineAppBackupPayloadSchema = machineAppPayloadSchema.extend({
@@ -384,6 +393,13 @@ export const machineAppOutcomeSchema = z.object({
       }),
     )
     .max(2000)
+    .optional(),
+  /** What a `scale` changed: the replica count before and after. */
+  scale: z
+    .object({
+      from: z.integer().min(0).max(32),
+      to: z.integer().min(1).max(32),
+    })
     .optional(),
   /** What a backup verb reports: the backup taken, the list, the restore. */
   backup: z.record(z.string(), z.any()).optional(),

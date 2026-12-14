@@ -27,8 +27,32 @@ import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
 import { DockerClient, dockerSocket } from "../src/apps/DockerClient.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
+import { MachineLink } from "../src/link/MachineLink.ts";
 import { Stacks } from "../src/stacks/Stacks.ts";
 import { serverArtifact } from "./fixtures/tarball.ts";
+
+/**
+ * The link, never opened: runs a command handler as Lore's frame would.
+ */
+class TestLink extends MachineLink {
+  public async command(kind: string, payload: Record<string, unknown>) {
+    let outcome: Record<string, any> | undefined;
+    const handler = this.handlers.get(kind);
+    if (!handler) throw new Error(`no handler for ${kind}`);
+    await handler(
+      { type: "command", id: crypto.randomUUID(), kind, payload } as any,
+      {
+        ack: () => {},
+        api: {
+          machineResult: async ({ body }: any) => {
+            outcome = JSON.parse(await body.file.text());
+          },
+        },
+      } as any,
+    );
+    return outcome;
+  }
+}
 
 /**
  * The shape a scaled app runs in: a stack with Postgres and Redis, and a Bun
@@ -63,6 +87,7 @@ describe.skipIf(!(socket && existsSync(socket) && hasCompose))(
     let deployer: AppDeployer;
     let supervisor: AppSupervisor;
     let store: AppStore;
+    let link: TestLink;
     let apps: Apps;
     let proxy: AppProxy;
     const env = `x${process.pid}`;
@@ -172,7 +197,11 @@ describe.skipIf(!(socket && existsSync(socket) && hasCompose))(
         ),
       );
       root = join(dir, "data");
-      const alepha = Alepha.create();
+      const alepha = Alepha.create().with({
+        provide: MachineLink,
+        use: TestLink,
+      });
+      link = alepha.inject(TestLink);
       await alepha.inject(StateStore).load(join(dir, "state.json"));
       config = alepha.inject(ConfigStore);
       config.platform = "linux";
@@ -276,6 +305,34 @@ describe.skipIf(!(socket && existsSync(socket) && hasCompose))(
       const seen = new Set<string>();
       for (let i = 0; i < 30; i++) seen.add(await get());
       expect([...seen].sort()).toEqual(["two 1/3", "two 2/3", "two 3/3"]);
+    });
+
+    it("scales the app service from Lore's scale command, and refuses a service Compose runs", async () => {
+      const down = await link.command("scale", {
+        app: "rep.web",
+        environment: env,
+        replicas: 2,
+      });
+      expect(down).toMatchObject({
+        status: "done",
+        scale: { from: 3, to: 2 },
+      });
+      expect(store.get(key)!.replicas!.map((r) => r.index)).toEqual([1, 2]);
+      const up = await link.command("scale", {
+        app: "rep.web",
+        environment: env,
+        replicas: 3,
+      });
+      expect(up).toMatchObject({ status: "done", scale: { from: 2, to: 3 } });
+      expect(store.get(key)!.replicas!.map((r) => r.index)).toEqual([1, 2, 3]);
+
+      const db = await link.command("scale", {
+        app: "rep.db",
+        environment: env,
+        replicas: 2,
+      });
+      expect(db?.status).toBe("failed");
+      expect(db?.reason).toContain("a service Compose runs");
     });
 
     it("keeps the count it serves at when a stack deploy's bigger pool is refused", async () => {

@@ -341,6 +341,50 @@ export class MachineCommand {
     },
   });
 
+  public readonly appsScale = $command({
+    name: "scale",
+    description:
+      "Run one app of a machine, or a stack's app service (<stack>.<service>), at 1 to 32 replicas, live",
+    args: MachineCommand.MACHINE_ARG,
+    flags: z.object({
+      ...MachineCommand.PROJECT_FLAG,
+      app: z.text({
+        description:
+          "The app, as the machine's Apps tab lists it: <stack>.<service> for a stack's.",
+      }),
+      environment: z.text({ aliases: ["e"], description: "Its environment." }),
+      replicas: z.integer().min(1).max(32).describe("How many, 1 to 32."),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
+        const queued = await this.api.scaleMachineApp({
+          params: { projectId, machine: args },
+          body: {
+            app: flags.app,
+            environment: flags.environment,
+            replicas: flags.replicas,
+          },
+        });
+        this.render.written(
+          print,
+          flags.output,
+          queued,
+          `Scaling ${flags.app}/${flags.environment} on ${args} to ${flags.replicas} replicas: \`lore machine commands ${args}\` shows how it went`,
+        );
+      });
+    },
+  });
+
+  public readonly apps = $command({
+    name: "apps",
+    description: "The apps a machine runs",
+    children: [this.appsScale],
+    handler: async ({ help }) => help(),
+  });
+
   public readonly commands = $command({
     name: "commands",
     description: "The commands a machine was sent, newest first",
@@ -775,6 +819,7 @@ export class MachineCommand {
       this.upgrade,
       this.upgradeAll,
       this.commands,
+      this.apps,
       this.jobs,
       this.lend,
       this.unlend,

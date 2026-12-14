@@ -102,7 +102,7 @@ Click a machine's name:
 | Tab          | What it shows                                                                                          |
 | ------------ | ------------------------------------------------------------------------------------------------------ |
 | **Overview** | Bay version, platform, public address, modules, system, and the configuration revision or its refusal. |
-| **Apps**     | The apps it runs: state, release and domains.                                                          |
+| **Apps**     | The apps it runs: state, release, domains, and each replica of an app running several.                 |
 | **Ingress**  | The mode above and its settings.                                                                       |
 | **Metrics**  | CPU, memory, disk and load, over the last hour or the recent samples.                                  |
 | **Runners**  | What its runners module reports.                                                                       |
@@ -111,6 +111,18 @@ Click a machine's name:
 
 A machine lent to the project is read only there: it is managed from its home
 project.
+
+## Scale an app
+
+**Scale replicas**, on a row of the **Apps** tab, runs that app as 1 to 32
+replicas behind its domain, live: new replicas join once they answer, removed
+ones finish their requests first. It is offered on an app or a stack's app
+service, never on a service Compose runs, and the machine has to be online.
+
+The machine answers within seconds, and Lore says what it did or why it
+refused, in its words: an app that keeps its data in SQLite on the machine runs
+one replica, so move it to Postgres first. A stack's compose file can set
+`x-lore.replicas` too; its next deploy puts that count back.
 
 ## Upgrade Bay
 
@@ -173,6 +185,7 @@ lore machine config set ovh-1 '{"apps":{"enabled":true,"baseDomain":"apps.exampl
 lore machine ingress set ovh-1 --mode caddy --acme-email ops@example.com
 lore machine lend ovh-1 --to crm
 lore machine upgrade ovh-1
+lore machine apps scale ovh-1 --app crm.web -e production --replicas 3
 lore machine commands ovh-1
 lore machine delete ovh-1 --yes
 ```

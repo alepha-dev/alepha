@@ -84,6 +84,7 @@ export class DeployTools {
         body: {
           tag: params.tag ?? "latest",
           ...(params.runtime ? { runtime: params.runtime } : {}),
+          ...(params.replicas ? { replicas: params.replicas } : {}),
         },
       });
     },

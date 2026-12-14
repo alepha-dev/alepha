@@ -90,6 +90,12 @@ export class DeployController {
          */
         runtime: z.enum(["node", "bun", "workerd", "static"]).optional(),
         /**
+         * How many replicas a copy on a machine runs from this deploy on, 1
+         * to 32. Absent, the count it ran at. The machine refuses more than
+         * one for an app whose SQLite database it manages.
+         */
+        replicas: z.integer().min(1).max(32).optional(),
+        /**
          * Whether this copy should be given a sigil before it ships.
          *
          * ⚠️ Three states, and **absent is the one to expect**: it means "do
@@ -113,6 +119,7 @@ export class DeployController {
         createdBy: user?.id,
         ...(body.artifactId ? { artifactId: body.artifactId } : {}),
         ...(body.runtime ? { runtime: body.runtime } : {}),
+        ...(body.replicas ? { replicas: body.replicas } : {}),
         ...(body.sigil === undefined ? {} : { sigil: body.sigil }),
       });
 

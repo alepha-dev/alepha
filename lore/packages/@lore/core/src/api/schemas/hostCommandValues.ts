@@ -53,6 +53,12 @@ export const HOST_COMMAND_KINDS = [
   // Bay's `actionRemove` and `actionStackRemove` are their other half.
   "remove",
   "stack-remove",
+  // Run an app, or a stack's app service, at `replicas` containers (#Q4984):
+  // one bounded number, live, as `bay apps scale` does. It starts only more
+  // copies of the release the machine already runs, never new code: Lore
+  // asks machine:update and an app the inventory lists, Bay refuses it with
+  // its apps module off. Bay's `scale` handler is its other half.
+  "scale",
   // Replace Bay's own binary with a released version and hand over to it
   // (#E152). ⚠️ The most powerful verb here: the binary runs as root. What
   // bounds it: the payload is a strict `x.y.z` and nothing else (no URL, no

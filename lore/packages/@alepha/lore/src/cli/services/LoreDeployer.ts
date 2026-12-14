@@ -584,6 +584,7 @@ export class LoreDeployer {
     tag: string,
     sigil?: boolean,
     runtime?: "node" | "bun" | "workerd" | "static",
+    replicas?: number,
   ): Promise<{ id: string; status: string }> {
     const firstAttemptAt = this.dateTime.nowMillis();
     for (let attempt = 1; ; attempt += 1) {
@@ -594,6 +595,7 @@ export class LoreDeployer {
             tag,
             ...(sigil === undefined ? {} : { sigil }),
             ...(runtime === undefined ? {} : { runtime }),
+            ...(replicas === undefined ? {} : { replicas }),
           },
         });
       } catch (error) {

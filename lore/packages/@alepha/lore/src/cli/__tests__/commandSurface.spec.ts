@@ -295,6 +295,7 @@ describe("the Lore CLI command surface", () => {
         "upgrade",
         "upgrade-all",
         "commands",
+        "apps",
         "jobs",
         "lend",
         "unlend",
