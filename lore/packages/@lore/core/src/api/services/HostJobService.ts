@@ -1581,7 +1581,18 @@ export class HostJobService {
     handler: async ({ command }) => {
       if (command.kind !== "job-run") return;
       const job = await this.jobOf(command);
-      if (!job) return;
+      if (!job) {
+        // The sweep ends such a job later (#Q5140); this line says why it
+        // was not ended now (#Q5141).
+        this.log.warn("A job-run command moved, and no job follows it", {
+          commandId: command.id,
+          machineId: command.machineId,
+          status: command.status,
+          step: command.step,
+          jobId: command.payload.jobId,
+        });
+        return;
+      }
       await this.follow(job, command);
     },
   });
@@ -1744,6 +1755,7 @@ export class HostJobService {
       | "startedBy"
       | "subjectType"
       | "subjectId"
+      | "commandId"
     >,
     values: { [K in keyof HostJob]?: HostJob[K] | null },
     from?: HostJob["status"][],
@@ -1754,6 +1766,18 @@ export class HostJobService {
     );
     if (Array.isArray(written) ? written.length === 0 : !written) {
       return false;
+    }
+    if (values.status && values.status !== job.status) {
+      this.log.info("Host job transition", {
+        jobId: job.id,
+        machineId: job.machineId,
+        from: job.status,
+        to: values.status,
+        commandId: values.commandId ?? job.commandId ?? undefined,
+        ...(typeof values.reason === "string"
+          ? { reason: values.reason.slice(0, 400) }
+          : {}),
+      });
     }
     this.announce(job, values.status ?? job.status);
     return true;

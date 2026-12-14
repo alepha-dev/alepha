@@ -170,10 +170,39 @@ export class MachineLink {
    * Record a command's terminal ack as settled and send it: a redelivery of
    * that id then gets it again instead of running the command.
    */
-  public settle(frame: Extract<MachineClientFrame, { type: "ack" }>): void {
+  public settle(
+    frame: Extract<MachineClientFrame, { type: "ack" }>,
+    kind?: string,
+  ): void {
     this.settled.set(frame.id, frame);
     this.trimSettled();
+    this.logAck(frame, kind);
     this.send(frame);
+  }
+
+  /**
+   * One line per ack sent (#Q5141): ids, status, step, and the reason of a
+   * failure, never a payload. With Lore's own ack line, a command's id finds
+   * its whole life on both sides.
+   */
+  protected logAck(
+    frame: Extract<MachineClientFrame, { type: "ack" }>,
+    kind?: string,
+  ): void {
+    const fields = {
+      id: frame.id,
+      ...(kind ? { kind } : {}),
+      status: frame.status,
+      ...(frame.step ? { step: frame.step } : {}),
+      ...(frame.status === "failed" && frame.reason
+        ? { reason: frame.reason }
+        : {}),
+    };
+    if (frame.status === "failed") {
+      this.log.warn("Command ack sent", fields);
+    } else {
+      this.log.info("Command ack sent", fields);
+    }
   }
 
   /**
@@ -364,12 +393,17 @@ export class MachineLink {
   protected async run(command: MachineCommandFrame): Promise<void> {
     const settled = this.settled.get(command.id);
     if (settled) {
+      this.log.info("Command received again, its ack resent", {
+        id: command.id,
+        kind: command.kind,
+      });
       this.send(settled);
       return;
     }
     if (this.running.has(command.id)) {
       return;
     }
+    this.log.info("Command received", { id: command.id, kind: command.kind });
     const handler = this.handlers.get(command.kind);
     const ack: CommandContext["ack"] = (status, detail = {}) => {
       const frame: MachineClientFrame = {
@@ -382,6 +416,7 @@ export class MachineLink {
         this.settled.set(command.id, frame);
         this.trimSettled();
       }
+      this.logAck(frame, command.kind);
       this.send(frame);
     };
     if (!handler) {
@@ -495,6 +530,7 @@ export class MachineLink {
             reason: `Bay ${this.info.version} came back instead of ${upgrade.to}`,
           };
       this.settled.set(upgrade.commandId, frame);
+      this.logAck(frame, "upgrade");
       this.send(frame);
     }
     this.send({

@@ -219,6 +219,17 @@ export class Runners {
       const raw = await api.machineJob({ params: { id } });
       spec = parseJobSpec(raw, config.lore.url ?? "");
     } catch (error) {
+      if (!(error instanceof JobSpecError)) {
+        // What Lore answered (#Q5141), or the network error with no
+        // status: a 404 here is a command Lore does not hold open, which a
+        // stale read once made of a live job.
+        this.log.warn("The job's pull failed", {
+          id,
+          route: "machineJob",
+          status: (error as { status?: number }).status,
+          message: cut((error as Error).message, 400),
+        });
+      }
       ack("failed", {
         step: error instanceof JobSpecError ? "validating" : "pulling",
         reason: cut((error as Error).message, 2000),
@@ -371,7 +382,7 @@ export class Runners {
       if (outcome.reason) frame.reason = outcome.reason;
     }
     if (!frame.step) delete frame.step;
-    this.link.settle(frame);
+    this.link.settle(frame, "job-run");
   }
 
   /**
