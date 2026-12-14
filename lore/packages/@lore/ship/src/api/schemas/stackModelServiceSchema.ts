@@ -66,6 +66,11 @@ export const stackModelServiceSchema = z.object({
     ])
     .optional(),
   runtime: z.string().optional(),
+  /**
+   * How many copies of an app service the target runs, 1 to 32. Absent: the
+   * target keeps the count the service runs at.
+   */
+  replicas: z.integer().min(1).max(32).optional(),
   fixedName: z.boolean(),
   build: z.boolean(),
   privileged: z.boolean(),

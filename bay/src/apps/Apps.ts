@@ -1039,6 +1039,7 @@ export class Apps {
       const lines = await this.logs(
         appKey(instanceName(cmd), cmd.environment),
         cmd.lines ?? cmd.logs?.lines ?? 200,
+        cmd.logs?.replica ?? "all",
       );
       await this.finish(id, context, {
         status: "done",

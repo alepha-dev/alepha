@@ -4,6 +4,7 @@ import { DataTable } from "@alepha/ui/table";
 import { useI18n } from "alepha/react/i18n";
 
 import type { I18n } from "../../services/I18n.ts";
+import ReplicaBadges, { type ReplicaHealth } from "./ReplicaBadges.tsx";
 import { inventoryPart, useMachine } from "./useMachine.ts";
 
 /**
@@ -19,7 +20,21 @@ export interface MachineAppRow {
   release?: string;
   runtime?: string;
   domains?: string[];
+  /** Each replica of an app running several, serving or not. */
+  replicas?: ReplicaHealth[];
 }
+
+/** An inventory row's replicas, or none from a Bay that reports none. */
+const replicasOf = (value: unknown): ReplicaHealth[] | undefined =>
+  Array.isArray(value)
+    ? value
+        .filter((r) => typeof r?.index === "number")
+        .map((r) => ({
+          index: r.index,
+          healthy: r.healthy === true,
+          restarts: typeof r.restarts === "number" ? r.restarts : 0,
+        }))
+    : undefined;
 
 /**
  * A machine's Apps tab (#Q5091): every app and stack service it runs, as
@@ -40,6 +55,9 @@ const MachineApps = () => {
         ...(typeof it.release === "string" ? { release: it.release } : {}),
         ...(typeof it.runtime === "string" ? { runtime: it.runtime } : {}),
         ...(Array.isArray(it.domains) ? { domains: it.domains } : {}),
+        ...(replicasOf(it.replicas)
+          ? { replicas: replicasOf(it.replicas) }
+          : {}),
       }))
     : [];
   return (
@@ -67,15 +85,18 @@ const MachineApps = () => {
           state: {
             label: tr("machine.apps.col.state"),
             cell: (app) => (
-              <Badge
-                variant={
-                  app.state === "running" || app.state === "serving"
-                    ? "secondary"
-                    : "outline"
-                }
-              >
-                {app.state ?? "–"}
-              </Badge>
+              <span className="flex flex-col items-start gap-1">
+                <Badge
+                  variant={
+                    app.state === "running" || app.state === "serving"
+                      ? "secondary"
+                      : "outline"
+                  }
+                >
+                  {app.state ?? "-"}
+                </Badge>
+                <ReplicaBadges replicas={app.replicas} />
+              </span>
             ),
           },
           release: {

@@ -138,6 +138,21 @@ Once an instance is a member, deploying it sends its stored build into its own
 service, blue/green, against the revision the environment already runs. No
 other service is touched and nothing of the Compose file is applied.
 
+To run the app as several replicas, give its service `replicas` in the
+Compose file, from 1 to 32:
+
+```yaml
+web:
+  x-lore:
+    app: crm-api
+    routes: ["@"]
+    replicas: 3
+```
+
+Replicas share only what lives outside them, so Lore refuses the deploy of an
+app that keeps its data in SQLite with more than one replica: give the
+environment a `DATABASE_URL` variable pointing to Postgres first.
+
 An instance joins the environment of its own environment name:
 `crm-api/staging` can join `crm/staging`, never `crm/production`. It belongs to
 one environment at a time, and it takes its machine from that environment, not
@@ -197,6 +212,12 @@ stays open on a reload:
 
 **Logs** on a service's row asks the server for its last 200 lines, and shows
 them once it has answered. They are kept for 24 hours.
+
+An app service running several replicas shows how many serve (`3/3 healthy`)
+under its state, then one chip per replica, red while it is out of the pool;
+hovering a chip says how often that replica restarted. Its logs mix every
+replica's lines, each prefixed `[#1]`, `[#2]`, and the buttons above them read
+one replica's.
 
 ## Variables
 
@@ -283,6 +304,7 @@ lore stack deploy -e staging --revision 4    # a revision already uploaded
 lore stack deploy -e staging --dry-run       # say what would happen
 lore stack rollback -e production --to 2
 lore stack logs web -e production --lines 1000
+lore stack logs web -e production --replica 2   # one replica's lines
 lore stack route add web --domain app.example.com -e production
 ```
 

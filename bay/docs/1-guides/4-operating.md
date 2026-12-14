@@ -55,6 +55,46 @@ client, over the last `-n` lines (200 by default, 2000 at most), so widen `-n`
 for a longer window. A line with no timestamp of its own takes Docker's, so
 `--since` filters it like any other.
 
+An app running several replicas prints every replica's lines, each prefixed
+with its index (`[#1]`, `[#2]`); `--replica 2` reads one.
+
+## Replicas
+
+An app runs one container by default. Past what one process serves, run it as
+several replicas behind the same domain:
+
+```bash
+bay apps scale myapp/production 3     # 1 to 32, live
+bay apps deploy app.tar.gz --name myapp --replicas 3
+```
+
+`scale` changes a running app in place: new replicas join the pool once their
+health check answers, removed ones drain their requests first. The count is
+kept until changed, deploys and restarts included, and a deploy swaps every
+replica in one blue/green step. Each replica gets `BAY_REPLICA_INDEX` (from 1)
+and `BAY_REPLICAS` in its environment.
+
+The proxy sends each HTTP request to the replica with the fewest in flight, and
+WebSockets round-robin. A replica that refuses a connection or resets one is
+taken out of the pool until a probe finds it healthy again, and its request is
+retried once on another replica when retrying is safe: any request that never
+reached the app, and a `GET`, `HEAD` or `OPTIONS` without a body after a reset.
+
+Replicas share nothing but what the app keeps outside its container, so:
+
+- **An app whose SQLite database Bay manages runs one replica**: `scale`
+  refuses more, since SQLite takes one writer. Move it to Postgres first, as a
+  [stack](/bay/docs/guides-stacks) does, with `DATABASE_URL` set.
+- **Migrations run once.** Every replica boots at the same time and runs the
+  app's migrations; on Postgres, Alepha holds an advisory lock while it
+  migrates, so one replica applies them and the others wait.
+- **Cron jobs and queues need shared state**: with Redis, Alepha's locks and
+  queues hand each job to one replica.
+
+A deploy refuses to start replicas the host's free memory cannot hold, before
+it stops anything. `bay apps status` lists each replica, its state and its
+restarts.
+
 ## Environment variables
 
 ```bash

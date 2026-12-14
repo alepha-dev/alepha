@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
   AppController,
+  StackVariableService,
   AppSecretController,
   ArtifactController,
   DeployController,
@@ -40,17 +41,19 @@ const wire = (name: string) =>
     ),
   );
 
-const compose = [
-  "services:",
-  "  cache:",
-  "    image: redis:7-alpine",
-  "  api:",
-  "    depends_on: [cache]",
-  "    x-lore:",
-  "      app: crm-api",
-  '      routes: ["@"]',
-  "",
-].join("\n");
+const composeOf = (replicas?: number) =>
+  [
+    "services:",
+    "  cache:",
+    "    image: redis:7-alpine",
+    "  api:",
+    "    depends_on: [cache]",
+    "    x-lore:",
+    "      app: crm-api",
+    '      routes: ["@"]',
+    ...(replicas ? [`      replicas: ${replicas}`] : []),
+    "",
+  ].join("\n");
 
 describe("an app deploy inside a stack", () => {
   let alepha: Alepha;
@@ -63,7 +66,14 @@ describe("an app deploy inside a stack", () => {
     await alepha.stop();
   });
 
-  const arrange = async (options: { applied?: boolean } = {}) => {
+  const arrange = async (
+    options: {
+      applied?: boolean;
+      replicas?: number;
+      database?: boolean;
+      databaseUrl?: string;
+    } = {},
+  ) => {
     const w = await stackWorld(alepha);
     const { machine, secret } = await enrolledMachine(alepha, w);
     const stack = await createStack(alepha, w, {
@@ -88,7 +98,9 @@ describe("an app deploy inside a stack", () => {
     await alepha.inject(StackController).uploadStackRevision.fetch(
       {
         params: { projectId: w.project.id, stackId: stack.id },
-        body: { file: new File([compose], "compose.yml") },
+        body: {
+          file: new File([composeOf(options.replicas)], "compose.yml"),
+        },
       },
       { user: w.user },
     );
@@ -97,7 +109,10 @@ describe("an app deploy inside a stack", () => {
       await w.rows.environments.updateById(env.id, { revision: 1 });
     }
     const file = await packedArtifact({
-      manifest: { runtimes: [{ runtime: "node" }] },
+      manifest: {
+        runtimes: [{ runtime: "node" }],
+        ...(options.database ? { resources: { hasDatabase: true } } : {}),
+      },
     });
     await alepha.inject(ArtifactController).pushArtifact.fetch(
       {
@@ -113,6 +128,13 @@ describe("an app deploy inside a stack", () => {
       },
       { user: w.user },
     );
+    if (options.databaseUrl) {
+      await alepha.inject(StackVariableService).set({
+        environment: env,
+        key: "DATABASE_URL",
+        value: options.databaseUrl,
+      });
+    }
     return {
       w,
       machineId: machine.id,
@@ -271,6 +293,40 @@ describe("an app deploy inside a stack", () => {
     };
     expect(resource.stack).toMatchObject({ name: "crm", env: "staging" });
     expect(resource.stackEnvironmentId).toBe(a.env.id);
+  });
+
+  it("refuses replicas over a database the machine would manage, and allows them once the stack gives the app its DATABASE_URL", async ({
+    expect,
+  }) => {
+    const sqlite = await arrange({ replicas: 3, database: true });
+    await expect(deploy(sqlite)).rejects.toThrow(
+      "crm.api/staging cannot run 3 replicas: Bay manages its SQLite database",
+    );
+    expect(await sqlite.w.rows.commands.findMany({})).toEqual([]);
+  });
+
+  it("refuses replicas over a DATABASE_URL that is still a SQLite file", async ({
+    expect,
+  }) => {
+    const file = await arrange({
+      replicas: 3,
+      database: true,
+      databaseUrl: "sqlite:///data/crm.db",
+    });
+    await expect(deploy(file)).rejects.toThrow(
+      "crm.api/staging cannot run 3 replicas",
+    );
+  });
+
+  it("deploys replicas of an app whose stack brings Postgres, or of one with no database", async ({
+    expect,
+  }) => {
+    const postgres = await arrange({
+      replicas: 3,
+      database: true,
+      databaseUrl: "postgres://crm:secret@db:5432/crm",
+    });
+    expect((await deploy(postgres)).status).toBe("queued");
   });
 
   it("goes through the Deploy tab's endpoint the same way", async ({

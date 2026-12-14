@@ -68,6 +68,8 @@ export class StackConsoleService {
           restarts: member?.restarts,
           startedAt: member?.startedAt,
           domains: member?.domains,
+          replicaCount: member?.replicaCount,
+          replicas: member?.replicas,
         };
       }),
       volumes: (model?.volumes ?? []).map((name) => ({

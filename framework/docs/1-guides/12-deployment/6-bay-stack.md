@@ -67,6 +67,26 @@ volumes:
 This exact file is applied on a real Docker daemon in Bay's own test suite, with an app reaching
 Postgres and Redis through it.
 
+### More than one replica
+
+With its state in Postgres and Redis, the app can run as several replicas: add `replicas` to its
+`x-lore`.
+
+```yaml
+web:
+  depends_on: [db, redis]
+  x-lore:
+    app: myapp
+    routes: ["@"]
+    replicas: 3
+```
+
+Bay's proxy spreads the requests between them, and a deploy swaps all three at once. The replicas
+share Postgres, so migrations run under an advisory lock, one replica at a time; they share Redis,
+so Alepha's locks and queues give each cron job and each queued job to one replica. Nothing else is
+shared: a file the app writes to its own disk is seen by one replica only, so keep files in a
+bucket. The count lives in the file: `bay stacks scale` changes it live until the next stack deploy.
+
 ## Migrations for Postgres
 
 Every app keeps `migrations/sqlite/` and `migrations/postgres/`: `alepha db migrations create`

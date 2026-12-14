@@ -1215,7 +1215,8 @@ export class Stacks {
         kind: string;
         state: string;
         domains: string[];
-        replicas?: number;
+        /** An app service's replicas, each serving or not. */
+        replicas?: Array<{ index: number; healthy: boolean; restarts: number }>;
         replicaCount?: number;
       }>;
       tcp: number[];
@@ -1242,7 +1243,16 @@ export class Stacks {
                     .catch(() => (m.release ? "unknown" : "pending")),
             ...(m.serviceKind === "app"
               ? {
-                  replicas: m.replicas?.length ?? 0,
+                  replicas: (
+                    await this.supervisor.replicaStates(m).catch(() => [])
+                  ).map((r) => ({
+                    index: r.index,
+                    // Serving: running, and not out of the proxy's pool.
+                    healthy:
+                      r.state === "running" &&
+                      !this.supervisor.ejected.has(r.port),
+                    restarts: r.restarts,
+                  })),
                   replicaCount: replicaCountOf(m),
                 }
               : {}),

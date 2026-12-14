@@ -74,6 +74,8 @@ export const hostCommandPayloadSchema = z.object({
       lines: z.integer().min(1).max(2000),
       sinceSeconds: z.integer().min(0).max(604_800).optional(),
       grep: z.string().max(200).optional(),
+      /** One replica's lines, by its index; absent, every replica's. */
+      replica: z.integer().min(1).max(32).optional(),
     })
     .optional(),
   /**

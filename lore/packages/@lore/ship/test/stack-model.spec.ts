@@ -103,6 +103,25 @@ describe("the stack model", () => {
       expect(model.volumes).toEqual(["pgdata"]);
     });
 
+    it("reads x-lore.replicas on an app service, and leaves it absent when the file sets none", ({
+      expect,
+    }) => {
+      const model = parser.parse(
+        [
+          "services:",
+          "  web:",
+          "    x-lore: {app: acme, routes: ['@'], replicas: 3}",
+          "  worker:",
+          "    x-lore: {app: jobs}",
+        ].join("\n"),
+        [],
+      );
+      const of = (name: string) => model.services.find((s) => s.name === name);
+      expect(of("web")?.replicas).toBe(3);
+      expect(of("worker")?.replicas).toBeUndefined();
+      expect(() => targets.assert(model, ["bay"])).not.toThrow();
+    });
+
     it("sorts a volume's own name from external, in each spelling Compose takes", ({
       expect,
     }) => {
