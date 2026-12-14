@@ -19,8 +19,17 @@ const users = $entity({
   indexes: [{ column: "name", unique: true }],
 });
 
+const documents = $entity({
+  name: "bun_jsonb_documents",
+  schema: z.object({
+    id: db.primaryKey(z.integer()),
+    links: z.array(z.object({ url: z.text() })).optional(),
+  }),
+});
+
 class TestApp {
   userRepo = $repository(users);
+  documentRepo = $repository(documents);
 }
 
 // -------------------------------------------------------------------------------------------------------------------
@@ -138,5 +147,32 @@ describe("BunPostgresProvider", () => {
         (e: unknown) => e,
       );
     expect(error).toBe(reason);
+  });
+
+  /**
+   * Bun.SQL encoded a jsonb parameter the column had already encoded, so a
+   * document landed as a JSON string scalar and SQL reading into it failed
+   * (#Q5127). Drizzle Postgres stores the document itself, on create and on
+   * update.
+   */
+  it("stores a json document, never a JSON string of it", async () => {
+    const app = setup();
+    await alepha.start();
+
+    const created = await app.documentRepo.create({ links: [{ url: "a" }] });
+    await app.documentRepo.create({ links: [{ url: "b" }] });
+    await app.documentRepo.updateById(created.id, {
+      links: [{ url: "a" }, { url: "c" }],
+    });
+
+    const rows = await alepha
+      .inject(DatabaseProvider)
+      .execute(
+        sql`SELECT jsonb_typeof(links) AS type, jsonb_array_length(links) AS count FROM bun_jsonb_documents ORDER BY id`,
+      );
+    expect(rows).toEqual([
+      { type: "array", count: 2 },
+      { type: "array", count: 1 },
+    ]);
   });
 });
