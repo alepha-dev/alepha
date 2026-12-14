@@ -117,7 +117,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "alepha": "0.37.0",
-    "lucide-react": "^1.90.0",
+    "lucide-react": "^1.91.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rolldown": "~1.5.0",
