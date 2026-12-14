@@ -632,6 +632,33 @@ describe("replicas", () => {
     expect(supervisor.managesDatabase(member.app)).toBe(false);
   });
 
+  it("on a stack's app service whose compose file sets x-lore.replicas, keep the file's count over a deploy's", async () => {
+    const { root, deploy, store } = await setup();
+    await store.upsert({
+      name: "shop.web",
+      env: "production",
+      domains: [],
+      release: "",
+      port: 0,
+      runtime: "node",
+      static: false,
+      stack: "shop",
+      service: "web",
+      serviceKind: "app",
+      stackApp: "acme",
+      replicaCount: 2,
+      stackReplicas: 2,
+    });
+    const member = await deploy.run({
+      root,
+      artifact: archive(serverArtifact({})),
+      name: "shop.web",
+      env: "production",
+      replicas: 5,
+    });
+    expect(member.app.replicaCount).toBe(2);
+  });
+
   it("read a record from before replicas as one replica, its container kept", async () => {
     const { store } = await setup();
     await store.upsert({

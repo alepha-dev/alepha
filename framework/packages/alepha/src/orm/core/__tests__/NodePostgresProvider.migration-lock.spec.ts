@@ -1,10 +1,14 @@
 import { randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { Alepha } from "alepha";
 import {
+  AlephaOrm,
+  AlephaOrmTestPostgres,
   DatabaseProvider,
   DbMigrationError,
-  AlephaOrmTestPostgres,
 } from "alepha/orm";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
@@ -144,6 +148,76 @@ describe("Postgres migration lock", () => {
     } finally {
       await holder.unsafe("SELECT pg_advisory_unlock(hashtext($1))", [key]);
       await holder.end();
+    }
+  });
+});
+
+/**
+ * Production's own migrator, from the migrations folder, on one shared
+ * schema: what three replicas of an app do when a multi-replica deploy
+ * starts them together on one Postgres.
+ */
+const replicas = { folder: "" };
+
+class FolderMigrationsProvider extends NodePostgresProvider {
+  protected override getMigrationsFolder(): string {
+    return replicas.folder;
+  }
+}
+
+describe("Postgres migration lock across replicas", () => {
+  it("applies each migration exactly once when three replicas boot together", async () => {
+    const schema = `test_pgrepl_${randomBytes(4).toString("hex")}`;
+    replicas.folder = mkdtempSync(join(tmpdir(), "alepha-replica-migrations-"));
+    for (const [name, statement] of [
+      [
+        "20261213000000_baseline",
+        `CREATE TABLE "notes" ("id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY, "body" text NOT NULL);`,
+      ],
+      ["20261213000100_title", `ALTER TABLE "notes" ADD COLUMN "title" text;`],
+      [
+        "20261213000200_seed",
+        `INSERT INTO "notes" ("body", "title") VALUES ('seeded', 'once');`,
+      ],
+    ]) {
+      mkdirSync(join(replicas.folder, name));
+      writeFileSync(join(replicas.folder, name, "migration.sql"), statement);
+    }
+    const replica = () =>
+      Alepha.create({
+        env: {
+          NODE_ENV: "production",
+          DATABASE_URL: String(process.env.POSTGRES_TEST_URL),
+          POSTGRES_SCHEMA: schema,
+        },
+      })
+        .with({ provide: DatabaseProvider, use: FolderMigrationsProvider })
+        .with(AlephaOrm);
+    const apps = [replica(), replica(), replica()];
+    const admin = postgres(String(process.env.POSTGRES_TEST_URL), {
+      max: 1,
+      onnotice: () => {},
+    });
+    try {
+      await Promise.all(apps.map((app) => app.start()));
+      for (const app of apps) expect(app.isStarted()).toBe(true);
+      const journal = await admin.unsafe(
+        `SELECT name FROM drizzle."migrations_${schema}" ORDER BY name`,
+      );
+      expect(journal.map((row) => row.name)).toEqual([
+        "20261213000000_baseline",
+        "20261213000100_title",
+        "20261213000200_seed",
+      ]);
+      // The seed ran once: a second run would have inserted a second row.
+      const notes = await admin.unsafe(`SELECT body FROM "${schema}"."notes"`);
+      expect(notes).toHaveLength(1);
+    } finally {
+      for (const app of apps) await app.stop().catch(() => {});
+      await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await admin.unsafe(`DROP TABLE IF EXISTS drizzle."migrations_${schema}"`);
+      await admin.end();
+      rmSync(replicas.folder, { recursive: true, force: true });
     }
   });
 });

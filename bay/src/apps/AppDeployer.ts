@@ -287,8 +287,10 @@ export class AppDeployer {
       renameSync(staging, releaseDir);
       placed = releaseDir;
 
+      // A stack member whose compose file sets `x-lore.replicas` keeps the
+      // file's count: the next stack deploy would put it back anyway.
       const replicas =
-        opts.replicas === undefined
+        opts.replicas === undefined || existing?.stackReplicas
           ? existing?.replicaCount
           : checkReplicaCount(opts.replicas);
       let port = 0;
