@@ -237,7 +237,7 @@ describe("ProjectSettingsPromptJobsPage", () => {
     open();
   });
 
-  it("freezes the jobs from an icon-only toolbar button with animated frozen state and tooltip, and no banner (#Q4917, #Q4919)", async ({
+  it("freezes the jobs from an icon-only toolbar button with a still, tinted frozen state and tooltip, and no banner (#Q4917, #Q4919, #Q5124)", async ({
     expect,
   }) => {
     FakeLinkProvider.jobs = [...JOBS, job(4, { status: "queued" })];
@@ -267,9 +267,10 @@ describe("ProjectSettingsPromptJobsPage", () => {
     });
     expect(unfreezeBtn.textContent?.trim()).toBe("");
     expect(unfreezeBtn.className).toContain("text-sky-500");
+    // Frozen reads from its tint and tooltip: nothing on it moves.
     expect(
       unfreezeBtn.querySelector("svg")?.getAttribute("class") ?? "",
-    ).toContain("motion-safe:animate-spin");
+    ).not.toContain("animate-spin");
 
     // Hovering / focusing shows the tooltip with "Jobs frozen <time ago>".
     fireEvent.focus(unfreezeBtn);

@@ -245,8 +245,6 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
                     ),
                     className:
                       "bg-sky-500/10 text-sky-500 hover:bg-sky-500/20 hover:text-sky-600 dark:hover:text-sky-400",
-                    iconClassName:
-                      "motion-safe:animate-spin [animation-duration:6s]",
                     disabled: !freezable,
                     loading: freeze.loading,
                     onClick: () => {
