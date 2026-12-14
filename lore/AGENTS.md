@@ -92,6 +92,13 @@ A machine command's life is logged on both sides, by its id (#Q5141), so one id 
 | Bay  | info  | `Command ack sent` (warn when `failed`)            | `id`, `kind`, `status`, `step`, `reason`                     |
 | Bay  | warn  | `The job's pull failed`                            | `id`, `route`, `status` (none on a network error), `message` |
 
+lore.alepha.app is the Worker `lore-production`, and its logs are in Workers Observability (kept 7 days). Read them with `yarn alepha prod-logs` in `lore/`, which only needs `cf auth login`:
+
+- `--from 2026-12-14T15:36:40Z --to 2026-12-14T15:37:30Z` for a window (UTC), or `--since 15m`; `--path /api/machines` for one route family; `--grep <id>` for a command, job or quest id; `--errors` for errors and warnings only.
+- `--invocations` prints one line per invocation (HTTP request, queue batch, `hibernatableWebSocket` message, Durable Object `jsrpc`), with its outcome and wall time. It is the timeline to read when two invocations race: the queue consumer that writes a row, and a machine's request or socket ack that reads it.
+- Machine socket messages (Bay's acks) run in the socket Durable Object and log only their invocation (`message`): what an ack did is in the database, not in the logs. A path in a request log reads `REDACTED` in the trigger and in full in `data.path`.
+- Production D1 runs `DATABASE_D1_MODE: "sessions"` with read replication on: a request without a bookmark, and a socket message, may read a replica that lags the queue consumer's writes (#Q5140). Suspect that first when a row "was not there" a second after it was written.
+
 ## Lore: the planning memory
 
 Decisions, plans and bug reports live in the Lore project **Alepha** (`https://lore.alepha.app/alepha`, project id `1`, slug `alepha`), with the framework's and Bay's: one project since #E94 (2026-10-27), each product told apart by its quests' `area` (`lore/*` for Lore). Projects `Lore` (id `74`) and `Bay` (id `75`) are archived; a number they used after 2026-10-01 that project 1 already held was renumbered, and folio #F1422 maps the old number to the new one.
