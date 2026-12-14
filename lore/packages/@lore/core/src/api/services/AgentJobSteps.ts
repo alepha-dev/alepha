@@ -22,6 +22,11 @@ export interface AgentJobStepsJob {
  */
 export interface AgentJobStepsReader {
   read(jobs: AgentJobStepsJob[]): Promise<Map<string, AgentJobStepsValue>>;
+  /**
+   * The quests a job holds still in progress (#Q5150), by number: what a
+   * job that exits 0 left unfinished.
+   */
+  held?(job: AgentJobStepsJob): Promise<number[]>;
 }
 
 /**
@@ -50,5 +55,14 @@ export class AgentJobSteps {
   ): Promise<Map<string, AgentJobStepsValue>> {
     if (!this.reader || jobs.length === 0) return new Map();
     return this.reader.read(jobs);
+  }
+
+  /**
+   * The quests a job holds still in progress, by number (#Q5150). Unfilled,
+   * none.
+   */
+  public async held(job: AgentJobStepsJob): Promise<number[]> {
+    if (!this.reader?.held) return [];
+    return this.reader.held(job);
   }
 }

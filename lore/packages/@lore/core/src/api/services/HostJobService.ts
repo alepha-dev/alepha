@@ -71,6 +71,7 @@ import { LoreDatabase } from "./LoreDatabase.ts";
 import { MachineCommandService } from "./MachineCommandService.ts";
 import { MemberFeed } from "./MemberFeed.ts";
 import { ProjectAudience } from "./ProjectAudience.ts";
+import { UnfinishedJobCheck } from "./UnfinishedJobCheck.ts";
 
 /**
  * A job a host socket already resolved from a frame's command id
@@ -150,6 +151,7 @@ export class HostJobService {
   protected readonly files = $inject(FileService);
   protected readonly port = $inject(HostJobs);
   protected readonly stepsPort = $inject(AgentJobSteps);
+  protected readonly unfinished = $inject(UnfinishedJobCheck);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly alepha = $inject(Alepha);
@@ -1869,6 +1871,17 @@ export class HostJobService {
     const job = await this.getRow(jobId);
     if (HOST_JOB_TERMINAL.includes(job.status)) {
       return job;
+    }
+    // A write job that exited 0 with its own work left (#Q5150) is not
+    // reported succeeded: failed, with why, so it is continued.
+    if (outcome.status === "succeeded") {
+      const unfinished = await this.bestEffort.run(
+        "read whether an ended job left its work unfinished",
+        () => this.unfinished.reasonOf(job, this.stepsJobOf(job)),
+      );
+      if (unfinished) {
+        outcome = { ...outcome, status: "failed", reason: unfinished };
+      }
     }
     const startedAt = job.startedAt
       ? undefined

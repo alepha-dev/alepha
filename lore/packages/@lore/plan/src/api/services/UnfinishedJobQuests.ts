@@ -2,6 +2,7 @@ import {
   CommentService,
   type HostJobSummary,
   projectEvents,
+  UnfinishedJobCheck,
 } from "@lore/core/api";
 import { $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -213,9 +214,11 @@ export class UnfinishedJobQuests {
     return [
       `Job \`${job.id.slice(0, 8)}\`, ${name} that accepted this quest, ${how}${reason} before completing it.${kept}`,
       "",
-      handedBack
-        ? "The quest is back in To do, for the next run or for you. **Run again** on the job continues it in its workspace and on its branch, where the work it left is."
-        : "The quest stays in progress, assigned. **Run again** on the job continues it in its workspace and on its branch; otherwise pick it up by hand.",
+      UnfinishedJobCheck.isUnfinishedReason(job.reason)
+        ? "Lore continues such a job by itself, in its workspace and session, at most twice: the continuation accepts the quest again. Past that, the quest waits in To do for the next run or for you."
+        : handedBack
+          ? "The quest is back in To do, for the next run or for you. **Run again** on the job continues it in its workspace and on its branch, where the work it left is."
+          : "The quest stays in progress, assigned. **Run again** on the job continues it in its workspace and on its branch; otherwise pick it up by hand.",
     ].join("\n");
   }
 }
