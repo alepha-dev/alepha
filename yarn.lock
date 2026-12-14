@@ -51,7 +51,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.3"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.5.0"
@@ -102,7 +102,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.3"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     tsdown: "npm:^0.23.10"
     typescript: "npm:^7.0.2"
@@ -270,7 +270,7 @@ __metadata:
     "@base-ui/react": "npm:^1.9.0"
     "@dnd-kit/core": "npm:^6.3.1"
     "@dnd-kit/utilities": "npm:^3.2.2"
-    "@fontsource-variable/inter": "npm:^5.3.1"
+    "@fontsource-variable/inter": "npm:^5.3.2"
     "@fontsource-variable/jetbrains-mono": "npm:^5.3.1"
     "@playwright/test": "npm:^1.66.0"
     "@testing-library/dom": "npm:^10.4.2"
@@ -287,13 +287,13 @@ __metadata:
     highlight.js: "npm:^11.12.0"
     input-otp: "npm:^1.5.0"
     lowlight: "npm:^3.3.0"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-day-picker: "npm:^10.0.2"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
     react-markdown: "npm:^10.1.0"
-    react-resizable-panels: "npm:^4.27.2"
+    react-resizable-panels: "npm:^4.27.3"
     recharts: "npm:^3.11.3"
     remark-gfm: "npm:^4.0.1"
     sonner: "npm:^2.0.8"
@@ -497,21 +497,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/android@npm:8.7.1":
+"@capacitor/android@npm:8.7.1, @capacitor/android@npm:^8.0.2":
   version: 8.7.1
   resolution: "@capacitor/android@npm:8.7.1"
   peerDependencies:
     "@capacitor/core": ^8.7.0
   checksum: 10c0/7160ec36c31a9eb0d9bee94d5df89b1698e885c49dfc136833764c74f5c5b72efe9f8132c013b8bb3933d8ec8f48aa0847dad201d726cfe03fdd53fa1aae3854
-  languageName: node
-  linkType: hard
-
-"@capacitor/android@npm:^8.0.2":
-  version: 8.6.3
-  resolution: "@capacitor/android@npm:8.6.3"
-  peerDependencies:
-    "@capacitor/core": ^8.6.0
-  checksum: 10c0/ea71544237cfbaa29a010234bbae8444ae8016055ea6674176eb11336cded64d1789e6c31bdf13c72758923b70cd349d5386e9e2594317c2d6a599ac9762a0a1
   languageName: node
   linkType: hard
 
@@ -553,21 +544,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/core@npm:8.7.1":
+"@capacitor/core@npm:8.7.1, @capacitor/core@npm:^8.0.2":
   version: 8.7.1
   resolution: "@capacitor/core@npm:8.7.1"
   dependencies:
     tslib: "npm:^2.1.0"
   checksum: 10c0/6e2e32f4bf8addf43eea9a81b7cd1fe89b801ee89277fdda190843ff4e5d75857a83db356ca36ec483cfdd4a58c1cc48620e92dd0ce1adf50ed4013fe1e5eaa8
-  languageName: node
-  linkType: hard
-
-"@capacitor/core@npm:^8.0.2":
-  version: 8.6.3
-  resolution: "@capacitor/core@npm:8.6.3"
-  dependencies:
-    tslib: "npm:^2.1.0"
-  checksum: 10c0/e7e31d68b5a913d92a540728938999abd98d8a0a407259b2f20e1776815976ba83bdc33eca539601e43ec8feb27fc6b25c4b28c23cfd7637d9cd478cb3a629b4
   languageName: node
   linkType: hard
 
@@ -589,21 +571,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/ios@npm:8.7.1":
+"@capacitor/ios@npm:8.7.1, @capacitor/ios@npm:^8.0.2":
   version: 8.7.1
   resolution: "@capacitor/ios@npm:8.7.1"
   peerDependencies:
     "@capacitor/core": ^8.7.0
   checksum: 10c0/b7e70927bb46fd9b15e789576a2ec9c2bfaa0d47fbdc367ff0d58cd37f1c845100a270e9908777edd2e9dbba27342314fa392131caa72286ea3d698611c9a194
-  languageName: node
-  linkType: hard
-
-"@capacitor/ios@npm:^8.0.2":
-  version: 8.6.3
-  resolution: "@capacitor/ios@npm:8.6.3"
-  peerDependencies:
-    "@capacitor/core": ^8.6.0
-  checksum: 10c0/af11c28abb92c60df651b9f4317861bc19c3d62c5f427146bb63cf276569c7617b26f3f208afb35b5ead6e9304749bd421d568aa0bac7a661477a25736e76ba2
   languageName: node
   linkType: hard
 
@@ -1543,10 +1516,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource-variable/inter@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource-variable/inter@npm:5.3.1"
-  checksum: 10c0/2a60ab350b2f0c7dad7efd85eafb8bfa9040dc090cb4c9bf09b5f2f3eea8298a5bf846fb8b7d9eb49ce8981eb42f543bfb629d6fd11ab0057b702bde5041e18a
+"@fontsource-variable/inter@npm:^5.3.2":
+  version: 5.3.2
+  resolution: "@fontsource-variable/inter@npm:5.3.2"
+  checksum: 10c0/611eb8eb357bd8379c4ae65fa791876c22c1044c9516916a043bc1b99da1858b3b9082221c4bcbd8c186d6b88687f1cf93a0ed58c1216e5d145112995cf2e771
   languageName: node
   linkType: hard
 
@@ -2449,7 +2422,7 @@ __metadata:
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.2"
@@ -2478,7 +2451,7 @@ __metadata:
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     miniflare: "npm:5.20261103.0-beta"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
@@ -2505,7 +2478,7 @@ __metadata:
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.2"
@@ -2527,7 +2500,7 @@ __metadata:
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2549,7 +2522,7 @@ __metadata:
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.2"
@@ -2571,7 +2544,7 @@ __metadata:
     "@types/react": "npm:^19.3.3"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.2"
@@ -2594,7 +2567,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
     js-yaml: "npm:5.6.0"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -3546,21 +3519,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tabler/icons-react@npm:^3.57.0":
-  version: 3.57.0
-  resolution: "@tabler/icons-react@npm:3.57.0"
+"@tabler/icons-react@npm:^3.58.0":
+  version: 3.58.0
+  resolution: "@tabler/icons-react@npm:3.58.0"
   dependencies:
-    "@tabler/icons": "npm:3.57.0"
+    "@tabler/icons": "npm:3.58.0"
   peerDependencies:
     react: ">= 16"
-  checksum: 10c0/a33c54dfae75cd9d1c85858efdca36cfa84b540572a7ad3b3d511d375ef0788a0a64b1c15cc63370b727ffa70e61d6b5911b8f72e8731faf9d03b000fc6276c6
+  checksum: 10c0/d0667473ef782c92a775351cb3073d7a8f6bed53fbe84f077258865552b9a65e20cac695ef0fd6777f4538b61bd892e99337f5f1226d28e29805df84042b5d27
   languageName: node
   linkType: hard
 
-"@tabler/icons@npm:3.57.0":
-  version: 3.57.0
-  resolution: "@tabler/icons@npm:3.57.0"
-  checksum: 10c0/84c0919dd2cb9e7c21e8e0bb7aabf472a91aa4c32844d58756f0f615b8aab3b692e344daf1daed3d6939b71c907beaeccf281106ef76150702cd1b563f85c41d
+"@tabler/icons@npm:3.58.0":
+  version: 3.58.0
+  resolution: "@tabler/icons@npm:3.58.0"
+  checksum: 10c0/f4507340f751ab4dfaf15aaf5c09844281e1da2df95a75ec16ae8ebc7168adc18e8b0c893494d266936809280175bfe9bda302a78b8b9a52baa4f6ae6a0a82fd
   languageName: node
   linkType: hard
 
@@ -5815,7 +5788,7 @@ __metadata:
     "@fontsource/jetbrains-mono": "npm:^5.3.1"
     "@fontsource/marcellus": "npm:^5.3.1"
     "@playwright/test": "npm:^1.66.0"
-    "@tabler/icons-react": "npm:^3.57.0"
+    "@tabler/icons-react": "npm:^3.58.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
@@ -7747,13 +7720,13 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     "@types/ws": "npm:^8.18.2"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
     recharts: "npm:^3.11.3"
     tailwindcss: "npm:^4.3.5"
-    tsx: "npm:^4.23.15"
+    tsx: "npm:^4.23.16"
     vite: "npm:^8.4.2"
     vitest: "npm:^5.1.2"
     wrangler: "npm:^4.173.1"
@@ -7786,16 +7759,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-react@npm:^1.90.0":
-  version: 1.90.0
-  resolution: "lucide-react@npm:1.90.0"
+"lucide-react@npm:^1.91.0":
+  version: 1.91.0
+  resolution: "lucide-react@npm:1.91.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/c2b598ddee67b9bab36c4ca7eb413cb85b4281a0a4fc4139830a2ff31ad84e24593d91877d2ac1118741ad0c0fe7c8d1f83e3147ab7cf935780b00c822b00c57
+  checksum: 10c0/1264d8f87142e97578658670c3fa025f0249860c9739788c1bb7c5db5b6aa80340b0b29255f76616ef1579bfbe28c47b2d20c73e27b6ddaa48e85d87c65582b3
   languageName: node
   linkType: hard
 
@@ -9528,7 +9501,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postcss@npm:^8.5.32":
+"postcss@npm:^8.5.32, postcss@npm:^8.5.34, postcss@npm:^8.5.8":
   version: 8.5.35
   resolution: "postcss@npm:8.5.35"
   dependencies:
@@ -9536,17 +9509,6 @@ __metadata:
     picocolors: "npm:^1.1.1"
     source-map-js: "npm:^1.3.0"
   checksum: 10c0/18ccb23e09799740b784e8ed2d17c0a925f5f200b333da39527b6d97ffeac062eff782215c4421f38cfa7b9d1bc7fbe3e9a7a4f211429e62dd6b3b245d95f70a
-  languageName: node
-  linkType: hard
-
-"postcss@npm:^8.5.34, postcss@npm:^8.5.8":
-  version: 8.5.34
-  resolution: "postcss@npm:8.5.34"
-  dependencies:
-    nanoid: "npm:^3.3.20"
-    picocolors: "npm:^1.1.1"
-    source-map-js: "npm:^1.2.4"
-  checksum: 10c0/8345019777ceeda8c4a9b8c3155840b591ebb63e1b659762f9ea88f897b3d29dd1d0915fca9359704a515b6d49c3a0761ec77a13d469090979c3b405699960d0
   languageName: node
   linkType: hard
 
@@ -9788,9 +9750,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-resizable-panels@npm:^4.27.2":
-  version: 4.27.2
-  resolution: "react-resizable-panels@npm:4.27.2"
+"react-resizable-panels@npm:^4.27.3":
+  version: 4.27.3
+  resolution: "react-resizable-panels@npm:4.27.3"
   peerDependencies:
     "@types/react": ^18.2.6 || ^19.0.0
     react: ^18.0.0 || ^19.0.0
@@ -9798,7 +9760,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/0848be62bbe11061d9665211539c6d7305ab28c728557cb5723ecbd0c535a3a78091f0a568d2ad3b173862b9135e2e7198c8b758202c4cb962310f33765a811e
+  checksum: 10c0/5a51128977c5893b567510ad1cb800fdb30eb50c2bb8a5d9814712e6bb71fa83fc5b9ea50257a2ebd7276d237d53ac6f0c004398fa5c2dc9e67a06f9985baf38
   languageName: node
   linkType: hard
 
@@ -10588,7 +10550,7 @@ __metadata:
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
@@ -10742,7 +10704,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"source-map-js@npm:^1.2.1, source-map-js@npm:^1.2.4, source-map-js@npm:^1.3.0":
+"source-map-js@npm:^1.2.1, source-map-js@npm:^1.3.0":
   version: 1.3.0
   resolution: "source-map-js@npm:1.3.0"
   checksum: 10c0/c74634dba914a96d6da21a7adb0a9830f5c42d23e9f63ab7d07d13c1668ea152544ae5ea84de0b111e8c7f1830beb6293587c5649c7e896cb06743b23aba4545
@@ -11100,7 +11062,7 @@ __metadata:
     "@playwright/test": "npm:^1.66.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
@@ -11217,9 +11179,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tsx@npm:^4.23.15":
-  version: 4.23.15
-  resolution: "tsx@npm:4.23.15"
+"tsx@npm:^4.23.16":
+  version: 4.23.16
+  resolution: "tsx@npm:4.23.16"
   dependencies:
     esbuild: "npm:~0.28.0"
     fsevents: "npm:~2.3.3"
@@ -11228,7 +11190,7 @@ __metadata:
       optional: true
   bin:
     tsx: dist/cli.mjs
-  checksum: 10c0/3c5fc53e578da87d3a63565286b1ecbb0e01b9bb646daec1957294ef890d14f22cc67bb4b09b5daffab0e7ce0217b1e7645393feb0f524b1ddf26ae9595d7e75
+  checksum: 10c0/6ed1322e3ddcf7bbed66c8a70ae80fb7408a70611ac2b92211b6de0e23fc1c4baed1c82af5aac8b88541faa0a4961bd51c6b57582d6dac65e9c40cfe5a8fdfad
   languageName: node
   linkType: hard
 
@@ -11441,7 +11403,7 @@ __metadata:
     "@tailwindcss/vite": "npm:^4.3.5"
     "@types/react": "npm:^19.3.3"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.90.0"
+    lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
