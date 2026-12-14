@@ -25,6 +25,13 @@ import { ProjectReaderPermissions } from "./ProjectReaderPermissions.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 /**
+ * Told the values of some cards as soon as they are known: once for what is
+ * decided before any resolver runs, then once per metric group as it
+ * settles, failed groups included (#Q5144). What the dashboard stream emits.
+ */
+export type DashboardValuesListener = (values: DashboardCardValue[]) => void;
+
+/**
  * Turns a whole card list into a whole list of values, in one pass.
  *
  * The computing half of the metric registry; `DashboardMetricCatalog` is the
@@ -154,6 +161,7 @@ export class DashboardMetricRegistry {
     capabilities?: Map<number, ProjectCapability[]>,
     windowDays: number = DashboardMetricRegistry.DEFAULT_WINDOW_DAYS,
     evaluatedAt?: string,
+    onResolved?: DashboardValuesListener,
   ): Promise<DashboardCardValue[]> {
     return this.resolveOn(
       cards,
@@ -163,6 +171,7 @@ export class DashboardMetricRegistry {
       capabilities,
       windowDays,
       evaluatedAt,
+      onResolved,
     );
   }
 
@@ -211,6 +220,7 @@ export class DashboardMetricRegistry {
     preloaded?: Map<number, ProjectCapability[]>,
     windowDays: number = DashboardMetricRegistry.DEFAULT_WINDOW_DAYS,
     evaluatedAt?: string,
+    onResolved?: DashboardValuesListener,
   ): Promise<DashboardCardValue[]> {
     const resolvers = this.resolvers();
     const values = new Map<number, DashboardCardValue>();
@@ -305,6 +315,13 @@ export class DashboardMetricRegistry {
       }
     }
 
+    // What was decided without a resolver (an unknown metric, `noAccess`, an
+    // unresolvable scope) is known now: a streamed board shows it first
+    // (#Q5144).
+    if (onResolved && values.size > 0) {
+      onResolved([...values.values()]);
+    }
+
     await Promise.all(
       [...byMetric].map(async ([metric, group]) => {
         try {
@@ -334,6 +351,9 @@ export class DashboardMetricRegistry {
             );
           }
         }
+        // Outside the try: a listener that throws is the caller's failure,
+        // never this group's.
+        onResolved?.(group.map((entry) => values.get(entry.card.id)!));
       }),
     );
 

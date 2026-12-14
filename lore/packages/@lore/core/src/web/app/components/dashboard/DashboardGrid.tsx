@@ -1,4 +1,4 @@
-import { cn } from "@alepha/ui";
+import { cn, Skeleton } from "@alepha/ui";
 import { useState } from "react";
 
 import type { DashboardCardResource } from "../../../../api/schemas/dashboardCardResourceSchema.ts";
@@ -10,6 +10,11 @@ import DashboardGridBackdropCell from "./DashboardGridBackdropCell.tsx";
 export interface DashboardGridProps {
   cards: DashboardCardResource[];
   values?: DashboardCardValue[];
+  /**
+   * Tiles still being decided (#Q5144): skeletons after the cards, each
+   * becoming a tile or going away as the board streams in.
+   */
+  pending?: number;
   /**
    * The catalogue, by metric key, for each card's label and icon.
    */
@@ -128,6 +133,10 @@ const DashboardGrid = (props: DashboardGridProps) => {
       runs.push({ section: card.section, start: index, cards: [card] });
     }
   });
+  const pending = props.pending ?? 0;
+  if (runs.length === 0 && pending > 0) {
+    runs.push({ start: 0, cards: [] });
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-5">
@@ -220,6 +229,14 @@ const DashboardGrid = (props: DashboardGridProps) => {
                 />
               );
             })}
+            {runIndex === runs.length - 1 &&
+              Array.from({ length: pending }, (_, slot) => (
+                <Skeleton
+                  key={`pending-${slot}`}
+                  data-testid="dashboard-pending-tile"
+                  className="h-full min-h-[168px] w-full rounded-xl"
+                />
+              ))}
           </div>
         </section>
       ))}

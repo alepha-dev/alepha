@@ -4,6 +4,7 @@ import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   $action,
+  $sse,
   BadRequestError,
   NotFoundError,
   okSchema,
@@ -19,6 +20,7 @@ import {
   type DashboardScope,
   dashboardScopeSchema,
 } from "../schemas/dashboardScopeSchema.ts";
+import { dashboardStreamEventSchema } from "../schemas/dashboardStreamEventSchema.ts";
 import { dashboardSummarySchema } from "../schemas/dashboardSummarySchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { DashboardMetricRegistry } from "../services/DashboardMetricRegistry.ts";
@@ -528,6 +530,13 @@ export class ProjectDashboardController {
          * none. Absent means the first. An unknown slug is a 404.
          */
         dashboard: z.string().max(80).optional(),
+        /**
+         * `false`: the layout only, no value read (#Q5144). What the page's
+         * loader asks, so it never waits on a metric: the values follow over
+         * {@link streamProjectDashboardValues}. A computed board answers no
+         * card then, since its tiles are chosen by their values.
+         */
+        values: z.enum(["true", "false"]).optional(),
       }),
       response: z.object({
         /**
@@ -549,27 +558,33 @@ export class ProjectDashboardController {
       }),
     },
     handler: async ({ params, query, user }) => {
-      const project = await this.projectOf(params.projectId);
-      const target = await this.dashboards.targetBySlug(
-        params.projectId,
-        query.dashboard,
-      );
-      const stored = await this.cards.listOn(target);
+      const board = await this.readBoard(params.projectId, query.dashboard);
       const refreshedAt = this.dateTime.now().toISOString();
       const windowDays = Number(query.window ?? 14);
-      const dashboard = this.dashboards.toSummary(target.row, target.first);
-      const dashboards = await this.dashboards.summaries(params.projectId);
+      const layout = {
+        dashboard: board.dashboard,
+        dashboards: board.dashboards,
+        computed: board.computed,
+        ...(board.dormantSince ? { dormantSince: board.dormantSince } : {}),
+      };
 
-      if (stored.length > 0 || !target.first) {
+      if (query.values === "false") {
         return {
-          dashboard,
-          dashboards,
-          computed: false,
-          cards: stored,
+          ...layout,
+          cards: board.computed ? [] : board.stored,
+          values: [],
+          refreshedAt,
+        };
+      }
+
+      if (!board.computed) {
+        return {
+          ...layout,
+          cards: board.stored,
           values: await this.registry.resolveForProject(
-            stored,
+            board.stored,
             user,
-            project,
+            board.project,
             undefined,
             windowDays,
           ),
@@ -579,6 +594,89 @@ export class ProjectDashboardController {
 
       // Dormant (#Q2662): a page of slots that would all collapse becomes one
       // line and what the project shipped last.
+      const computed = await this.slots.compute(
+        board.project,
+        user,
+        windowDays,
+        { dormant: !!board.dormantSince },
+      );
+      return { ...layout, ...computed, refreshedAt };
+    },
+  });
+
+  /**
+   * The values of the board {@link getProjectDashboard} laid out, streamed as
+   * they resolve (#Q5144): the page paints at once, and one slow metric
+   * holds its own tiles rather than the page.
+   *
+   * A stored board (or any dashboard but the first) sends one `values` event
+   * per metric group as it settles. The computed board sends its `slots`
+   * first, then `decisions` as each slot becomes final. Both end on `done`.
+   *
+   * ⚠️ Still ONE request per load, grouped by metric (folio #1057), and
+   * never polled: the page opens it once per load and after a write.
+   */
+  streamProjectDashboardValues = $sse({
+    use: [this.ownsProject("project:read")],
+    path: "/projects/:projectId/dashboard/values",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({
+        window: z.enum(["7", "14", "30"]).optional(),
+        dashboard: z.string().max(80).optional(),
+      }),
+      data: dashboardStreamEventSchema,
+    },
+    handler: async ({ params, query, user, emit, close, signal }) => {
+      const board = await this.readBoard(params.projectId, query.dashboard);
+      const windowDays = Number(query.window ?? 14);
+
+      if (board.computed) {
+        await this.slots.compute(board.project, user, windowDays, {
+          dormant: !!board.dormantSince,
+          signal,
+          listener: {
+            slots: (slots) => emit({ type: "slots", slots }),
+            decided: (decisions) => emit({ type: "decisions", decisions }),
+          },
+        });
+      } else {
+        await this.registry.resolveForProject(
+          board.stored,
+          user,
+          board.project,
+          undefined,
+          windowDays,
+          undefined,
+          (values) => emit({ type: "values", values }),
+        );
+      }
+
+      if (signal.aborted) return;
+      emit({ type: "done", refreshedAt: this.dateTime.now().toISOString() });
+      close();
+    },
+  });
+
+  /**
+   * What a board is before any value is read: the project, the dashboard a
+   * slug names (a 404 when unknown), the project's dashboards, the stored
+   * cards, and whether the computed board answers instead.
+   *
+   * ⚠️ **Stored cards win.** Only the FIRST dashboard with none is computed
+   * (any other answers no card), and only a computed board can be dormant:
+   * no recorded write in {@link DORMANT_AFTER_DAYS} days (#Q2662).
+   */
+  protected async readBoard(projectId: number, slug: string | undefined) {
+    const project = await this.projectOf(projectId);
+    const target = await this.dashboards.targetBySlug(projectId, slug);
+    const stored = await this.cards.listOn(target);
+    const dashboard = this.dashboards.toSummary(target.row, target.first);
+    const dashboards = await this.dashboards.summaries(projectId);
+    const computed = stored.length === 0 && target.first;
+
+    let dormantSince: string | undefined;
+    if (computed) {
       const [last] = await this.recency.lastActivity([
         { id: project.id, updatedAt: project.updatedAt },
       ]);
@@ -587,23 +685,12 @@ export class ProjectDashboardController {
         quietFor >
         ProjectDashboardController.DORMANT_AFTER_DAYS * 86_400_000
       ) {
-        const board = await this.slots.compute(project, user, windowDays, {
-          dormant: true,
-        });
-        return {
-          dashboard,
-          dashboards,
-          computed: true,
-          dormantSince: last!.at,
-          ...board,
-          refreshedAt,
-        };
+        dormantSince = last!.at;
       }
+    }
 
-      const board = await this.slots.compute(project, user, windowDays);
-      return { dashboard, dashboards, computed: true, ...board, refreshedAt };
-    },
-  });
+    return { project, dashboard, dashboards, stored, computed, dormantSince };
+  }
 
   /**
    * The scope as it will be stored, proved against this project.

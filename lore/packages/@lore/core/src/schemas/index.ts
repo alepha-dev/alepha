@@ -75,6 +75,10 @@ export {
   type DashboardCardValue,
 } from "../api/schemas/dashboardCardValueSchema.ts";
 export {
+  type DashboardStreamEvent,
+  dashboardStreamEventSchema,
+} from "../api/schemas/dashboardStreamEventSchema.ts";
+export {
   type DashboardEmptyReason,
   dashboardEmptyReasonSchema,
 } from "../api/schemas/dashboardEmptyReasonSchema.ts";
