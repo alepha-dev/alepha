@@ -1,6 +1,6 @@
 # AGENTS.md: @lore/prompts
 
-**Prompts** (#E175): the prompt engine, its triggers and pins, the start of agent jobs and their pages, and the agent hosts they run on. It imports `@lore/core` only, and nothing imports it (`check:conventions`, `scripts/lore-package-graph.ts`). Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`.
+**Prompts** (#E175): the prompt engine, its triggers and pins, the start of agent jobs and their pages, and the agent hosts they run on. It imports `@lore/core` only, and nothing imports it (`check:conventions`, `scripts/conventions/lore-package-graph.ts`). Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`.
 
 ## Layout
 

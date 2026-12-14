@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /*
- * Each worker's port comes from `e2eWorkerPort` (`scripts/playwright.port.ts`),
+ * Each worker's port comes from `e2eWorkerPort` (`framework/scripts/playwright.port.ts`),
  * called by `web/_fixtures.ts`: the 4300-4999 band reserved for e2e, disjoint
  * from every dev port, a slot derived from the checkout so two worktrees never
  * share a server, bind-tested before use. `E2E_PORT` overrides.

@@ -1,6 +1,6 @@
 # AGENTS.md: @lore/remember
 
-**Remember**, Lore as Obsidian (#E75, folio #F1356; the pillar since #E143): folios, their directories, attachments, revisions and names. It imports `@lore/core` only (`check:conventions`, `scripts/lore-package-graph.ts`), and reaches the other modules only through a core registry or a core link. Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`: the barrels, the registries this package fills, and the conventions every package shares.
+**Remember**, Lore as Obsidian (#E75, folio #F1356; the pillar since #E143): folios, their directories, attachments, revisions and names. It imports `@lore/core` only (`check:conventions`, `scripts/conventions/lore-package-graph.ts`), and reaches the other modules only through a core registry or a core link. Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`: the barrels, the registries this package fills, and the conventions every package shares.
 
 ## Layout
 

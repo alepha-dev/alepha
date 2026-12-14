@@ -21,7 +21,7 @@
  * the match is word-bounded: lowercase at a word start, capitalised anywhere.
  *
  * Read by `scripts/check-conventions.ts` over the whole repository; specified
- * by `scripts/retired-words-rule.spec.ts`.
+ * by `scripts/conventions/retired-words-rule.spec.ts`.
  */
 export class RetiredWordsRule {
   public static readonly WORDS =
@@ -35,7 +35,7 @@ export class RetiredWordsRule {
     /(^|\/)migrations\//,
     /^lore\/packages\/@lore\/ship\/test\/fixtures\/bay\//,
     /^lore\/apps\/lore\/test\/[a-z-]+-become-[a-z-]+-migration\.spec\.ts$/,
-    /^lore\/scripts\/retired-words-rule(\.spec)?\.ts$/,
+    /^lore\/scripts\/conventions\/retired-words-rule(\.spec)?\.ts$/,
   ];
 
   /**

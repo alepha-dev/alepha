@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { Page } from "@playwright/test";
 
-import { e2eWorkerPort } from "../../../scripts/playwright.port.ts";
+import { e2eWorkerPort } from "../../../../framework/scripts/playwright.port.ts";
 import { expect, startLore, test } from "./_fixtures.ts";
 import {
   apiPath,

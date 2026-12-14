@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { e2eWorkerPort } from "../../../scripts/playwright.port.ts";
+import { e2eWorkerPort } from "../../../../framework/scripts/playwright.port.ts";
 import { expect, startLore, test } from "./_fixtures.ts";
 
 /**

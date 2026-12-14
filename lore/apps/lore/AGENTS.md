@@ -373,7 +373,7 @@ UPDATE alepha_sequences SET name = 'feedbackShortId' WHERE name = 'petitionShort
 
 ### Two vitest runners, one file list (2026-08-06 / 2026-08-09)
 
-**Verify with `yarn test` from the repo root**: that is what CI runs. It and `yarn w lore test` collect the same files with the same settings, because the root `vitest.config.ts` spreads each workspace's `projects` and every workspace config names only itself and a `jsdom` flag through `workspaceProjects` (`scripts/vitest.projects.ts`). A runner setting goes there, never in a caller.
+**Verify with `yarn test` from the repo root**: that is what CI runs. It and `yarn w lore test` collect the same files with the same settings, because the root `vitest.config.ts` spreads each workspace's `projects` and every workspace config names only itself, a `jsdom` flag and its `env` through `workspaceProjects` (`framework/scripts/vitest.projects.ts`). A runner setting goes there, never in a caller.
 
 Before that, the two runners diverged twice, once in each direction: a path alias present only in the app config (a spec green in the workspace, dead at import time from the root), and Node ≥ 25's native `localStorage` shadowing jsdom's, disabled only at the root (`useFolioPanes.browser.spec.tsx` red in the workspace while CI stayed green). Both are the shape of the `ADD COLUMN … NOT NULL` trap above, a check that could not have gone red. Guarding the spec instead (`window.localStorage?.clear()`) was rejected: it would pass while running in the wrong environment.
 

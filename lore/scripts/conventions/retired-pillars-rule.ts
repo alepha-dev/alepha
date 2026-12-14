@@ -25,7 +25,7 @@
  * seed a database in its pre-#E143 shape to prove a migration.
  *
  * Read by `scripts/check-conventions.ts` over the whole repository; specified
- * by `scripts/retired-pillars-rule.spec.ts`.
+ * by `scripts/conventions/retired-pillars-rule.spec.ts`.
  */
 export class RetiredPillarsRule {
   public static readonly PATTERNS: RegExp[] = [
@@ -48,7 +48,7 @@ export class RetiredPillarsRule {
   public static readonly FILES: RegExp[] = [
     /(^|\/)migrations\//,
     /^lore\/apps\/lore\/test\/(pillar-capability-keys|feedback-into-plan|automations-on-by-default)-migration\.spec\.ts$/,
-    /^lore\/scripts\/retired-pillars-rule(\.spec)?\.ts$/,
+    /^lore\/scripts\/conventions\/retired-pillars-rule(\.spec)?\.ts$/,
   ];
 
   /**

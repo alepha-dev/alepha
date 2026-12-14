@@ -35,7 +35,7 @@ import { dirname, join, normalize } from "node:path";
  *   a `@/` inside a package silently resolves into `apps/lore/src`.
  *
  * Read by `scripts/check-conventions.ts`; specified by
- * `scripts/lore-package-graph.spec.ts`.
+ * `scripts/conventions/lore-package-graph.spec.ts`.
  */
 export class LorePackageGraph {
   /**
