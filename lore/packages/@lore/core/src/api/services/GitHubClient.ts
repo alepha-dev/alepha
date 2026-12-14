@@ -146,11 +146,21 @@ export class GitHubClient {
 
   /**
    * The App as GitHub has it (#Q4561): who owns it, a user or an
-   * organization, which decides where its settings page lives.
+   * organization, which decides where its settings page lives; and its slug,
+   * name and page, which follow a rename on GitHub (#Q5146).
    */
-  async getApp(): Promise<{ ownerLogin?: string; ownerType?: string }> {
+  async getApp(): Promise<{
+    slug?: string;
+    name?: string;
+    htmlUrl?: string;
+    ownerLogin?: string;
+    ownerType?: string;
+  }> {
     const answer = await this.request("GET", "/app", { auth: { as: "app" } });
     return {
+      slug: this.text(answer.data?.slug, 100) || undefined,
+      name: this.text(answer.data?.name, 100) || undefined,
+      htmlUrl: this.text(answer.data?.html_url, 512) || undefined,
       ownerLogin: this.text(answer.data?.owner?.login, 100) || undefined,
       ownerType: this.text(answer.data?.owner?.type, 32) || undefined,
     };

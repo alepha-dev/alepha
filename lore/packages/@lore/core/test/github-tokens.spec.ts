@@ -260,6 +260,20 @@ describe("installation tokens", () => {
       email: "123456+lore-acme[bot]@users.noreply.github.com",
     });
   });
+
+  it("signs as the bot of the slug GitHub has now, not the configured one (#Q5146)", async ({
+    expect,
+  }) => {
+    const { tokens, github } = await setup();
+    github.on("GET", /^\/app$/, { json: { slug: "acme-lore" } });
+    github.on("GET", /^\/users\/acme-lore\[bot\]$/, {
+      json: { id: 9, login: "acme-lore[bot]" },
+    });
+    expect(await tokens.botIdentity()).toEqual({
+      name: "acme-lore[bot]",
+      email: "9+acme-lore[bot]@users.noreply.github.com",
+    });
+  });
 });
 
 describe("the GitHub client", () => {

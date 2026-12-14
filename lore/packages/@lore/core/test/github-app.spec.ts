@@ -2,6 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 
 import { Alepha } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
@@ -13,6 +14,7 @@ import { githubApps } from "../src/api/entities/githubApps.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { CredentialSealService } from "../src/api/services/CredentialSealService.ts";
 import { GitHubAppService } from "../src/api/services/GitHubAppService.ts";
+import { GitHubTokenService } from "../src/api/services/GitHubTokenService.ts";
 import { GitHubTransport } from "../src/api/services/GitHubTransport.ts";
 import { GitHubWebhookSignature } from "../src/api/services/GitHubWebhookSignature.ts";
 import { CoreTestEntities } from "../src/testing/entities.ts";
@@ -212,6 +214,53 @@ describe("the instance GitHub App", () => {
     expect((await status()).settingsUrl).toBe(
       "https://github.com/settings/apps/lore-acme",
     );
+  });
+
+  it("follows a rename on GitHub: the stored slug and the bot are the App's new ones (#Q5146)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const start = await create(ctx);
+    await ctx.api.completeGitHubAppManifest.fetch(
+      { body: { code: "good-code", state: start.state } },
+      { user: ctx.admin },
+    );
+    const tokens = ctx.alepha.inject(GitHubTokenService);
+
+    // GitHub out of reach: the stored slug signs.
+    expect((await tokens.botIdentity()).name).toBe("lore-acme[bot]");
+
+    ctx.github.on("GET", /^\/app$/, {
+      json: {
+        slug: "acme-lore",
+        name: "Acme Lore",
+        html_url: "https://github.com/apps/acme-lore",
+        owner: { login: "acme", type: "Organization" },
+      },
+    });
+    ctx.github.on("GET", /^\/users\/acme-lore\[bot\]$/, {
+      json: { id: 777, login: "acme-lore[bot]" },
+    });
+    const dateTime = ctx.alepha.inject(DateTimeProvider);
+    await dateTime.travel(GitHubTokenService.BOT_TTL_MS);
+    expect(await tokens.botIdentity()).toEqual({
+      name: "acme-lore[bot]",
+      email: "777+acme-lore[bot]@users.noreply.github.com",
+    });
+    const [row] = await ctx.rows.apps.findMany({});
+    expect(row).toMatchObject({
+      slug: "acme-lore",
+      name: "Acme Lore",
+      htmlUrl: "https://github.com/apps/acme-lore",
+    });
+    const status = (await ctx.api.getGitHubApp.fetch({}, { user: ctx.admin }))
+      .data;
+    expect(status).toMatchObject({
+      slug: "acme-lore",
+      installUrl: "https://github.com/apps/acme-lore/installations/new",
+      settingsUrl:
+        "https://github.com/organizations/acme/settings/apps/acme-lore",
+    });
   });
 
   it("refuses a manifest while PUBLIC_URL is not set", async ({ expect }) => {
