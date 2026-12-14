@@ -69,12 +69,18 @@ export class LiveQuestService {
   public async states(
     projectId: number,
     instanceIds?: string[],
-    links?: QuestLinks,
+    links?: QuestLinks | Promise<QuestLinks>,
   ): Promise<InstanceLiveState[]> {
-    const rows = await this.instances.findMany({
-      where: { projectId: { eq: projectId } },
-      columns: ["id", "app", "env"],
-    });
+    // The recorded commits (#Q5128) are read beside the copies, never after
+    // them: a read that waits on another is one more D1 trip on quest_get.
+    const linking = links ?? this.linksOf(projectId);
+    const [rows] = await Promise.all([
+      this.instances.findMany({
+        where: { projectId: { eq: projectId } },
+        columns: ["id", "app", "env"],
+      }),
+      linking,
+    ]);
     const wanted = instanceIds ? new Set(instanceIds) : undefined;
     const copies = rows.filter((row) => !wanted || wanted.has(row.id));
     const builds = await this.builds.latest(copies.map((row) => row.id));
@@ -92,7 +98,7 @@ export class LiveQuestService {
         return sha ? [{ app: copy.app, sha }] : [];
       }),
     );
-    const linked = links ?? (await this.linksOf(projectId));
+    const linked = await linking;
     for (const set of [...sets.values(), ...appSets.values()]) {
       set.numbers = this.withLinked(set.numbers, linked);
     }
@@ -155,8 +161,9 @@ export class LiveQuestService {
     projectId: number,
     number: number,
   ): Promise<{ instances: LiveQuestInstance[]; settled: boolean }> {
-    const links = await this.linksOf(projectId);
-    const states = await this.states(projectId, undefined, links);
+    const linking = this.linksOf(projectId);
+    const states = await this.states(projectId, undefined, linking);
+    const links = await linking;
     const carrying = states.filter((state) => state.numbers?.has(number));
     const live: LiveQuestInstance[] = [];
     for (const state of carrying) {
@@ -217,9 +224,11 @@ export class LiveQuestService {
     projectId: number,
     instanceId: string,
   ): Promise<InstanceLiveDetail | undefined> {
-    const recorded = await this.registry.recordedCommits(projectId);
-    const links = this.links(recorded);
-    const [state] = await this.states(projectId, [instanceId], links);
+    const reading = this.registry.recordedCommits(projectId);
+    const linking = reading.then((recorded) => this.links(recorded));
+    const [state] = await this.states(projectId, [instanceId], linking);
+    const recorded = await reading;
+    const links = await linking;
     if (!state) {
       return undefined;
     }
@@ -285,10 +294,15 @@ export class LiveQuestService {
     projectId: number,
     instanceIds: string[],
   ): Promise<Map<string, number>> {
-    const recorded = await this.registry.recordedCommits(projectId);
+    const reading = this.registry.recordedCommits(projectId);
     const known = (
-      await this.states(projectId, instanceIds, this.links(recorded))
+      await this.states(
+        projectId,
+        instanceIds,
+        reading.then((recorded) => this.links(recorded)),
+      )
     ).filter((state) => state.merged);
+    const recorded = await reading;
     if (known.length === 0) {
       return new Map();
     }
