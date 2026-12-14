@@ -100,6 +100,19 @@ export const bayEnvironmentOptionsSchema = environmentOptionsSchema.extend({
    * `bay apps harden --pids` after every deploy.
    */
   pids: z.integer().min(64).max(32768).optional(),
+  /**
+   * How many copies of the app Bay runs (1 to 32), sent as
+   * `bay apps deploy --replicas`. Bay balances requests across them and
+   * replaces them all at once on a deploy. Left out, the count the app runs
+   * at stands. `$BAY_REPLICAS` overrides, the same way `$BAY_HOST` overrides
+   * `host`.
+   *
+   * In a stack, a compose file that sets `x-lore.replicas` on the service
+   * wins: the deploy warns when the two differ and keeps the file's count.
+   * Bay refuses more than one replica for an app whose SQLite database it
+   * manages; give the app Postgres first.
+   */
+  replicas: z.integer().min(1).max(32).optional(),
 });
 
 export type BayEnvironmentOptions = Infer<typeof bayEnvironmentOptionsSchema>;

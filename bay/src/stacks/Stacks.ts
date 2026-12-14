@@ -986,7 +986,9 @@ export class Stacks {
         serviceKind: "app",
         stackApp: x.app,
         ...(x.runtime ? { runtimeImage: x.runtime } : {}),
-        ...(x.replicas ? { replicaCount: x.replicas } : {}),
+        ...(x.replicas
+          ? { replicaCount: x.replicas, stackReplicas: x.replicas }
+          : {}),
       });
       outcome.pending.push(waiting);
       return;
@@ -998,17 +1000,38 @@ export class Stacks {
       a.serviceKind = "app";
       a.stackApp = x.app;
       if (x.runtime) a.runtimeImage = x.runtime;
-      // The file's count wins; with none, the count a scale set is kept.
-      if (x.replicas) a.replicaCount = x.replicas;
+      if (x.replicas) a.stackReplicas = x.replicas;
+      else delete a.stackReplicas;
     });
+    // The file's count wins; with none, the count a scale set is kept. A
+    // pool that serves takes it only once the new one is ready (`replace`
+    // records it), so a refused swap leaves the count it runs at.
+    const recordCount = async () => {
+      if (x.replicas)
+        await this.store.patch(key, (a) => {
+          a.replicaCount = x.replicas;
+        });
+    };
     const app = this.store.get(key)!;
     if (!app.release && !app.image) {
+      await recordCount();
       outcome.pending.push(waiting);
       return;
     }
-    if (app.stopped) return;
-    if (await this.supervisor.running(app)) await this.supervisor.replace(app);
-    else await this.supervisor.start(app);
+    if (app.stopped) return recordCount();
+    // The app's own lock, as a scale or a member deploy takes it: two
+    // writers of one pool would each retire what the other started.
+    const release = this.supervisor.claim(key, "stack deploy");
+    try {
+      if (await this.supervisor.running(app))
+        await this.supervisor.replace(app, x.replicas ?? replicaCountOf(app));
+      else {
+        await recordCount();
+        await this.supervisor.start(this.store.get(key)!);
+      }
+    } finally {
+      release();
+    }
   }
 
   protected diff(

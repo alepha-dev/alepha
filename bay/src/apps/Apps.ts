@@ -793,14 +793,14 @@ export class Apps {
           service: app.service,
           serviceKind: app.serviceKind,
           stackApp: app.stackApp,
+          stackReplicas: app.stackReplicas,
           domains: app.domains,
           release: app.release,
           runtime: app.runtime,
           image: app.image,
           state,
           port: app.hostPort ?? app.port,
-          replicaCount:
-            app.static || compose ? undefined : replicaCountOf(app),
+          replicaCount: app.static || compose ? undefined : replicaCountOf(app),
           replicas: replicas.map((r) => ({
             index: r.index,
             port: r.port,

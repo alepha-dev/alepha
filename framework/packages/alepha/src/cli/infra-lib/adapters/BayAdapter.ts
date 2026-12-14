@@ -197,6 +197,38 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
   }
 
   /**
+   * How many replicas this environment asks Bay to run, or undefined to keep
+   * the count the app runs at. `$BAY_REPLICAS` overrides the config, the same
+   * way `$BAY_HOST` overrides {@link host}.
+   */
+  protected replicas(
+    ctx: InfraContext<BayEnvironmentOptions>,
+  ): number | undefined {
+    const fromEnv = process.env.BAY_REPLICAS;
+    const replicas =
+      fromEnv !== undefined && fromEnv !== ""
+        ? /^[0-9]+$/.test(fromEnv)
+          ? Number(fromEnv)
+          : Number.NaN
+        : ctx.options.replicas;
+    if (replicas === undefined) {
+      return undefined;
+    }
+    if (!Number.isInteger(replicas) || replicas < 1 || replicas > 32) {
+      throw new AlephaError(
+        `$BAY_REPLICAS must be an integer from 1 to 32, not "${fromEnv}".`,
+      );
+    }
+    if (replicas > 1 && this.slices.isStaticBuild(this.buildOptions)) {
+      throw new AlephaError(
+        `Environment "${ctx.env}" asks for ${replicas} replicas, but ${ctx.project} is a static site: ` +
+          "Bay serves its files itself, with no process to copy. Remove `replicas` from this environment.",
+      );
+    }
+    return replicas;
+  }
+
+  /**
    * Every app on the Bay, from `bay apps list --json`.
    *
    * Stack members are apps too, named `<stack>.<service>`, and carry their
@@ -243,7 +275,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     ctx: InfraContext<BayEnvironmentOptions>,
     stack: string,
     host: string,
-  ): Promise<string> {
+  ): Promise<BayInstance & { service: string }> {
     const target = `${stack}/${ctx.env}`;
     const services = (await this.listInstances(ctx, host)).filter(
       (instance) =>
@@ -256,7 +288,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     );
     if (mine.length === 1 && mine[0].service) {
       this.assertSafe("service", mine[0].service, this.servicePattern);
-      return mine[0].service;
+      return mine[0] as BayInstance & { service: string };
     }
     if (mine.length > 1) {
       throw new AlephaError(
@@ -744,6 +776,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     this.socket(ctx);
     const backupPolicy = this.backupPolicy(ctx);
     const limits = this.limits(ctx);
+    let replicas = this.replicas(ctx);
 
     await this.validateDeployArtifact(ctx);
     const slice = await this.sliceToName(ctx);
@@ -753,8 +786,20 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     // names no service for this app, is knowable without building anything.
     let name = ctx.project;
     if (stack) {
-      const service = await this.stackService(ctx, stack, host);
+      const member = await this.stackService(ctx, stack, host);
+      const service = member.service;
       name = `${stack}.${service}`;
+      if (member.stackReplicas) {
+        // The compose file's count wins: Bay keeps it on this deploy and
+        // the next stack deploy would put it back anyway.
+        if (replicas !== undefined && replicas !== member.stackReplicas) {
+          this.log.warn(
+            `Not passing replicas ${replicas}: ${stack}/${ctx.env}/${service} sets x-lore.replicas ` +
+              `${member.stackReplicas} in its compose file, which wins. Change it there to scale.`,
+          );
+        }
+        replicas = undefined;
+      }
       this.assertSafe("stack member", name, this.memberNamePattern);
       if (domains.length > 0) {
         // Not passed: a stack service is routed by its stack, and a domain
@@ -819,6 +864,9 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
         }
         if (slice) {
           args.push("--runtime", slice);
+        }
+        if (replicas !== undefined) {
+          args.push("--replicas", String(replicas));
         }
 
         let answer: string;
@@ -1376,4 +1424,8 @@ interface BayInstance {
    * The app an app service runs, its `x-lore.app`.
    */
   stackApp?: string;
+  /**
+   * An app service's `x-lore.replicas`, when its compose file sets one.
+   */
+  stackReplicas?: number;
 }

@@ -77,6 +77,11 @@ export interface AppRecord {
   serviceKind?: "app" | "service";
   /** An app service's `x-lore.app`: kept across every deploy into it. */
   stackApp?: string;
+  /**
+   * An app service's `x-lore.replicas`, when its compose file declares one:
+   * the count the file sets, which a deploy into the member does not change.
+   */
+  stackReplicas?: number;
   /** An app service's `x-lore.runtime`: the image it runs on. */
   runtimeImage?: string;
   /** A Compose service's `x-lore.backup`. */
