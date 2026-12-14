@@ -86,6 +86,8 @@ export class MachineCommandService {
       remove: 120,
       // `compose down` on every service of the environment.
       "stack-remove": 600,
+      // New replicas start and pass their health check; removed ones drain.
+      scale: 300,
       // A download of some tens of megabytes, a checksum, and a handoff that
       // gives the new Bay 60 s to say it is ready.
       upgrade: 300,

@@ -355,6 +355,14 @@ export class AppsCommand {
         "Which runtime variant to deploy when a tag holds several archives the target can run (for example `bun` alongside `node` on a machine).",
       )
       .optional(),
+    replicas: z
+      .integer()
+      .min(1)
+      .max(32)
+      .describe(
+        "How many replicas a copy on a machine runs from this deploy on, 1 to 32. Omitted, the count it ran at.",
+      )
+      .optional(),
     sigil: z
       .boolean()
       .describe(
@@ -599,6 +607,7 @@ export class AppsCommand {
       tag,
       flags.sigil,
       flags.runtime,
+      flags.replicas,
     );
     // The target is said on every deploy (#Q3172): it is chosen once, when
     // the copy is created, and reused silently after.

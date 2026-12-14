@@ -498,6 +498,8 @@ describe("lore apps deploy", () => {
       "domain",
       "env",
       "project",
+      // A count of containers on the copy's own machine, never a target.
+      "replicas",
       "runtime",
       "sigil",
       "tag",

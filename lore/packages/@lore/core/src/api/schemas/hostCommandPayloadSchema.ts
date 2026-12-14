@@ -52,6 +52,12 @@ export const hostCommandPayloadSchema = z.object({
    * runs the archive's declared order, and an older Bay ignores it.
    */
   runtime: z.enum(["node", "bun"]).optional(),
+  /**
+   * How many replicas the app runs: from a `deploy` on (absent, the count it
+   * ran at), or at once on a `scale`. One bounded number; the machine refuses
+   * more than one on an app whose SQLite database it manages.
+   */
+  replicas: z.integer().min(1).max(32).optional(),
   artifact: z
     .object({
       id: z.uuid(),

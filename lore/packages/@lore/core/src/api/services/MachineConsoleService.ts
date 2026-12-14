@@ -346,6 +346,52 @@ export class MachineConsoleService {
   }
 
   /**
+   * Queues running one app of the machine, or a stack's app service, at
+   * `replicas` containers (#Q4984), as `bay apps scale` does. The app is
+   * named as the machine's inventory lists it. Refused offline, like an
+   * upgrade: a scale is a live change, not one to land hours later. Bay
+   * decides the rest (a Compose service, an app whose SQLite it manages) and
+   * its reason comes back on the command.
+   */
+  async scaleApp(
+    machine: Machine,
+    input: { app: string; environment: string; replicas: number },
+    by?: string,
+  ) {
+    if (!this.service.isOnline(machine)) {
+      throw new BadRequestError(
+        `Machine "${machine.slug}" is not connected right now, so ${input.app}/${input.environment} cannot be scaled`,
+      );
+    }
+    const inventory = await this.inventories.findOne({
+      where: { machineId: { eq: machine.id } },
+    });
+    const list = (inventory?.data?.apps as Tree | undefined)?.list;
+    const listed = Array.isArray(list)
+      ? list.some(
+          (it: Tree) => it?.name === input.app && it?.env === input.environment,
+        )
+      : false;
+    if (!listed) {
+      throw new NotFoundError(
+        `Machine "${machine.slug}" runs no app ${input.app}/${input.environment}`,
+      );
+    }
+    return this.commands.enqueue(
+      machine,
+      {
+        kind: "scale",
+        payload: {
+          app: input.app,
+          environment: input.environment,
+          replicas: input.replicas,
+        },
+      },
+      by,
+    );
+  }
+
+  /**
    * The fleet button: every machine of the project's home that runs an older
    * Bay than this Lore installs, upgraded; the rest named with the reason.
    */

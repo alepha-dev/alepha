@@ -2010,6 +2010,9 @@ describe("the deploy gate", () => {
 
     expect(Object.keys(body.shape).sort()).toEqual([
       "artifactId",
+      // How many containers the copy runs on the machine it already has: a
+      // count, not a target.
+      "replicas",
       "runtime",
       "sigil",
       "tag",

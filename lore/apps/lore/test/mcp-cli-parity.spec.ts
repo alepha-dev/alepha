@@ -64,6 +64,8 @@ const ALIASES: Record<string, string> = {
   project_capability_set: "project capability enable",
   // One hyphenated verb, `lore machine upgrade-all` (#Q4951).
   machine_upgrade_all: "machine upgrade-all",
+  // The machine is the positional argument: `lore machine apps scale <machine>`.
+  machine_apps_scale: "machine apps scale",
 };
 
 const GAPS: string[] = [];

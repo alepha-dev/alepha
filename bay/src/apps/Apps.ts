@@ -17,6 +17,7 @@ import {
   machineAppDeployPayloadSchema,
   machineAppLogsPayloadSchema,
   machineAppPayloadSchema,
+  machineAppScalePayloadSchema,
 } from "@lore/core/machine";
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
@@ -963,6 +964,7 @@ export class Apps {
       ),
       appSecretCandidate: current ? undefined : lore.value,
       backupPolicy: cmd.backupPolicy,
+      replicas: cmd.replicas,
     });
     // Escrow: Lore holds the key the instance runs on.
     const running = loadEnvFile(join(instance, ".env")).APP_SECRET;
@@ -1034,6 +1036,14 @@ export class Apps {
         await this.finish(id, context, { status: "done" });
       });
     }
+    handle("scale", async (id, payload, context) => {
+      const cmd = machineAppScalePayloadSchema.parse(payload);
+      const { from, to } = await this.scale(
+        appKey(instanceName(cmd), cmd.environment),
+        cmd.replicas,
+      );
+      await this.finish(id, context, { status: "done", scale: { from, to } });
+    });
     handle("logs", async (id, payload, context) => {
       const cmd = machineAppLogsPayloadSchema.parse(payload);
       const lines = await this.logs(

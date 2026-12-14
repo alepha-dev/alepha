@@ -189,6 +189,22 @@ describe("an app deploy to a machine", () => {
     expect((await frameOf(a, plain)).payload).not.toHaveProperty("runtime");
   });
 
+  it("sends the replica count only when the deploy set one", async ({
+    expect,
+  }) => {
+    const a = await arrange();
+    const three = await alepha.inject(DeployService).queue({
+      projectId: a.w.project.id,
+      instanceId: a.instance.id,
+      tag: "latest",
+      replicas: 3,
+    });
+    expect((await frameOf(a, three)).payload.replicas).toBe(3);
+
+    const kept = await deploy(a);
+    expect((await frameOf(a, kept)).payload).not.toHaveProperty("replicas");
+  });
+
   it("follows the machine's acks to succeeded, and the run job leaves the row alone", async ({
     expect,
   }) => {

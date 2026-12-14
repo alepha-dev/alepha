@@ -59,6 +59,14 @@ export const deployStartParamsSchema = instanceParamsSchema.extend({
     .describe(
       "Which runtime variant of the tag to ship when a tag holds more than one archive this host can run (for example `bun` alongside `node` on a Bay host). Omitted, the host's default runtime wins.",
     ),
+  replicas: z
+    .integer()
+    .min(1)
+    .max(32)
+    .optional()
+    .describe(
+      "How many replicas a copy on a machine runs from this deploy on, 1 to 32. Omitted, the count it ran at. Refused for a copy on Cloudflare, and by the machine for an app whose SQLite database it manages.",
+    ),
 });
 
 export const deployStartResultSchema = z.object({

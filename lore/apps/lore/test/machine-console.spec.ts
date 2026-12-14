@@ -4,7 +4,12 @@ import {
   ProjectMachineController,
   ProjectSecurityService,
 } from "@lore/core/api";
-import { machineCommands, machineProjects, machines } from "@lore/core/schemas";
+import {
+  machineCommands,
+  machineInventories,
+  machineProjects,
+  machines,
+} from "@lore/core/schemas";
 import {
   createTestMemberByProjectId,
   createTestProject,
@@ -42,6 +47,7 @@ class Repos {
   machines = $repository(machines);
   loans = $repository(machineProjects);
   commands = $repository(machineCommands);
+  inventories = $repository(machineInventories);
   instances = $repository(appInstances);
 }
 
@@ -180,6 +186,44 @@ describe("ProjectMachineController", () => {
         { user: ada },
       ),
     ).rejects.toThrow(ForbiddenError);
+  });
+
+  it("queues a scale of an app the machine lists, and refuses one it does not or a machine offline", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const minted = await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+    const params = { projectId: project.id, machine: "box" };
+    const scale = (app: string, replicas = 3) =>
+      ctx.api.scaleMachineApp(
+        { params, body: { app, environment: "next", replicas } },
+        { user: ada },
+      );
+
+    await expect(scale("shop.web")).rejects.toThrow(BadRequestError);
+
+    await online(ctx, minted.machine.id, "1.4.0");
+    await ctx.repos.inventories.create({
+      machineId: minted.machine.id,
+      at: new Date().toISOString(),
+      data: { apps: { list: [{ name: "shop.web", env: "next" }] } },
+    });
+    await expect(scale("shop.api")).rejects.toThrow(
+      /runs no app shop.api\/next/,
+    );
+
+    const { commandId } = await scale("shop.web");
+    const command = await ctx.repos.commands.findById(commandId);
+    expect(command).toMatchObject({ kind: "scale" });
+    expect(command!.payload).toMatchObject({
+      app: "shop.web",
+      environment: "next",
+      replicas: 3,
+    });
   });
 
   it("keeps the configuration secrets a new tree leaves out, and sets the ingress", async ({

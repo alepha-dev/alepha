@@ -95,6 +95,11 @@ export class DeployService {
      */
     runtime?: string;
     /**
+     * How many replicas a copy on a machine runs from this deploy on.
+     * Absent, the count it ran at; a Cloudflare deploy refuses it.
+     */
+    replicas?: number;
+    /**
      * Why Lore queued it itself, written first on the deployment's log
      * ("protection changed", "personas updated").
      */
@@ -120,6 +125,11 @@ export class DeployService {
     // A member of a stack deploys through it: its host is the stack
     // environment's, and only its own service is redeployed (#Q2695).
     if (instance.stackEnvironmentId) {
+      if (input.replicas) {
+        throw new BadRequestError(
+          `${instance.app}/${instance.env} is a service of a stack: its replicas are \`x-lore.replicas\` in the stack's compose file, or a scale from the machine's Apps tab.`,
+        );
+      }
       return await this.stackDeploys.deployMember({
         instance,
         tag: input.tag,
@@ -130,6 +140,11 @@ export class DeployService {
     // that can never run is a row somebody has to explain, and the caller is
     // holding a request that can carry the reason.
     const host = await this.gate.assert(instance);
+    if (input.replicas && host.kind !== "machine") {
+      throw new BadRequestError(
+        `${instance.app}/${instance.env} does not deploy to a machine, so it has no replicas to set.`,
+      );
+    }
 
     // Every variant of this tag, because the refusal has to tell "wrong
     // variant" from "no variant at all" - `artifacts` is unique on
@@ -362,6 +377,7 @@ export class DeployService {
       createdBy?: string;
       reason?: string;
       runtime?: string;
+      replicas?: number;
     },
   ): Promise<Deployment> {
     const { fileId, size } = artifact;
@@ -390,6 +406,7 @@ export class DeployService {
         // The copy's domains as set from Lore, sent on every deploy so Bay
         // converges on them; none set leaves Bay's own (#Q3796).
         ...(instance.domains?.length ? { domains: instance.domains } : {}),
+        ...(input.replicas ? { replicas: input.replicas } : {}),
       },
     };
     const command = await this.onMachines.enqueue(
