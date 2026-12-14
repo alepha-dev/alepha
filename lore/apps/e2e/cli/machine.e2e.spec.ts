@@ -11,7 +11,8 @@
  * Against a Lore booted from `apps/lore/dist` on an in-memory database:
  * enrolment with a one-time token, the machine-only `/api/_links`, the
  * `/ws/machines` link, Lore's configuration applied and acknowledged, metric
- * readings, a Compose stack Lore sends to the machine, an app deployed with
+ * readings, apps the machine turned on itself kept through an ingress set
+ * from Lore, a Compose stack Lore sends to the machine, an app deployed with
  * the installed `bay` (HTTP and WebSocket through Bay's proxy, a SQLite
  * backup to a folder and its restore), and Lore's upgrade to the next
  * version, then to one that never becomes ready, which Bay rolls back.
@@ -478,6 +479,7 @@ interface MachineRow {
 }
 
 interface MachineDetail extends MachineRow {
+  config?: Record<string, unknown>;
   stats: Array<Record<string, unknown>>;
   events: Array<{ kind: string; data?: Record<string, unknown> }>;
   commands: Array<{ id: string; kind: string; status: string }>;
@@ -649,6 +651,136 @@ describe("a machine running the installed @alepha/bay", () => {
     expect(await links()).not.toContain("machineResult");
   });
 
+  it("keeps apps on that the machine turned on itself through an ingress set from Lore (#Q5130)", async () => {
+    // On the machine, as an operator does after install.sh: Lore's copy
+    // of the config starts from what the machine reports (#Q5123).
+    await must(
+      bayCli(["set", "apps:proxy:port", String(proxyPort), "--user"]),
+      "bay set apps:proxy:port",
+    );
+    await must(bayCli(["set", "apps", "true", "--user"]), "bay set apps");
+    await until("Lore's copy to hold apps on", async () => {
+      const apps = (await detail()).config?.apps as
+        | { enabled?: boolean }
+        | undefined;
+      return apps?.enabled === true ? true : undefined;
+    });
+
+    const before = (await detail()).configRevision ?? 0;
+    const [httpPort, httpsPort] = [await freePort(), await freePort()];
+    await ok(
+      call(lore, owner, "setMachineIngress", {
+        params: { projectId, machine: machine.slug },
+        body: {
+          mode: "caddy",
+          acmeEmail: "ops@example.app",
+          httpPort,
+          httpsPort,
+        },
+      }),
+    );
+    await until("the ingress push to be acknowledged", async () => {
+      const row = await detail();
+      if (row.configError) throw new Error(row.configError);
+      const revision = row.configRevision ?? 0;
+      return revision > before && row.configAckRevision === revision
+        ? true
+        : undefined;
+    });
+
+    expect(
+      (await must(bayCli(["get", "apps:enabled", "--user"]), "bay get")).trim(),
+    ).toBe("true");
+    expect(
+      (
+        await must(bayCli(["get", "apps:ingress:mode", "--user"]), "bay get")
+      ).trim(),
+    ).toBe("caddy");
+    const { events, config } = await detail();
+    expect(events.filter((e) => e.kind === "config.overridden")).toEqual([]);
+    expect((config?.apps as { enabled?: boolean } | undefined)?.enabled).toBe(
+      true,
+    );
+
+    // Back to no ingress: the stack below is reached through Bay's proxy.
+    await ok(
+      call(lore, owner, "setMachineIngress", {
+        params: { projectId, machine: machine.slug },
+        body: { mode: "none" },
+      }),
+    );
+    await until("the ingress removal to be acknowledged", async () => {
+      const row = await detail();
+      return row.configAckRevision === row.configRevision &&
+        (row.config?.apps as { ingress?: { mode?: string } } | undefined)
+          ?.ingress?.mode !== "caddy"
+        ? true
+        : undefined;
+    });
+  });
+
+  it("runs the Compose stack Lore sends it, on apps the machine turned on itself", async () => {
+    const stack = await ok<{ id: string }>(
+      call(lore, owner, "createStack", {
+        params: { projectId },
+        body: { name: "shop", machineId: machine.id },
+      }),
+    );
+    const environment = await ok<{ id: string }>(
+      call(lore, owner, "createStackEnvironment", {
+        params: { projectId, stackId: stack.id },
+        body: { env: "production", baseDomain: "shop.e2e.test" },
+      }),
+    );
+    const form = new FormData();
+    form.set(
+      "file",
+      new File(
+        [
+          [
+            "services:",
+            "  web:",
+            "    image: nginx:1.27-alpine",
+            "    x-lore:",
+            "      routes: ['@']",
+            "      port: 80",
+            "",
+          ].join("\n"),
+        ],
+        "compose.yml",
+      ),
+    );
+    await ok(
+      call(lore, owner, "uploadStackRevision", {
+        params: { projectId, stackId: stack.id },
+        form,
+      }),
+    );
+    const params = {
+      projectId,
+      stackId: stack.id,
+      environmentId: environment.id,
+    };
+    await ok(call(lore, owner, "deployStackEnvironment", { params, body: {} }));
+    const status = await until(
+      "the stack deploy to finish",
+      async () => {
+        const { items } = await ok<{ items: Array<{ status: string }> }>(
+          call(lore, owner, "listStackDeployments", { params }),
+        );
+        const last = items[0]?.status;
+        return last === "succeeded" || last === "failed" ? last : undefined;
+      },
+      300_000,
+    );
+    expect(status, bayLog.slice(-3000)).toBe("succeeded");
+    const page = await until("the stack behind the proxy", async () => {
+      const res = await viaProxy(proxyPort, "shop.e2e.test", "/");
+      return res.status === 200 ? res.body : undefined;
+    });
+    expect(page).toContain("nginx");
+  });
+
   it("applies Lore's configuration, and reports metrics", async () => {
     const backups = mkdtempSync(join("/dev/shm", "bay-e2e-backups-"));
     const { revision } = await ok<{ revision: number }>(
@@ -747,68 +879,6 @@ describe("a machine running the installed @alepha/bay", () => {
         })
       ).hits,
     ).toBe(2);
-  });
-
-  it("runs the Compose stack Lore sends it", async () => {
-    const stack = await ok<{ id: string }>(
-      call(lore, owner, "createStack", {
-        params: { projectId },
-        body: { name: "shop", machineId: machine.id },
-      }),
-    );
-    const environment = await ok<{ id: string }>(
-      call(lore, owner, "createStackEnvironment", {
-        params: { projectId, stackId: stack.id },
-        body: { env: "production", baseDomain: "shop.e2e.test" },
-      }),
-    );
-    const form = new FormData();
-    form.set(
-      "file",
-      new File(
-        [
-          [
-            "services:",
-            "  web:",
-            "    image: nginx:1.27-alpine",
-            "    x-lore:",
-            "      routes: ['@']",
-            "      port: 80",
-            "",
-          ].join("\n"),
-        ],
-        "compose.yml",
-      ),
-    );
-    await ok(
-      call(lore, owner, "uploadStackRevision", {
-        params: { projectId, stackId: stack.id },
-        form,
-      }),
-    );
-    const params = {
-      projectId,
-      stackId: stack.id,
-      environmentId: environment.id,
-    };
-    await ok(call(lore, owner, "deployStackEnvironment", { params, body: {} }));
-    const status = await until(
-      "the stack deploy to finish",
-      async () => {
-        const { items } = await ok<{ items: Array<{ status: string }> }>(
-          call(lore, owner, "listStackDeployments", { params }),
-        );
-        const last = items[0]?.status;
-        return last === "succeeded" || last === "failed" ? last : undefined;
-      },
-      300_000,
-    );
-    expect(status, bayLog.slice(-3000)).toBe("succeeded");
-    const page = await until("the stack behind the proxy", async () => {
-      const res = await viaProxy(proxyPort, "shop.e2e.test", "/");
-      return res.status === 200 ? res.body : undefined;
-    });
-    expect(page).toContain("nginx");
   });
 
   it("upgrades to the next version when Lore asks", async () => {
