@@ -151,6 +151,36 @@ describe("WebSocketRoom", () => {
     });
   });
 
+  describe("D1 session", () => {
+    /**
+     * A frame carries no bookmark: a handler acting on a row written moments
+     * before (a command the client was just told about) read a replica that
+     * did not have it yet. Each frame runs in a context of its own, anchored
+     * on the primary.
+     */
+    it("runs every endpoint call in its own context, anchored on the primary", async ({
+      expect,
+    }) => {
+      const alepha = Alepha.create();
+      const ctx = { acceptWebSocket: () => {}, getWebSockets: () => [] };
+      const room = new WebSocketRoom(ctx, {}) as any;
+      const seen: unknown[] = [];
+      const contexts: unknown[] = [];
+
+      await room.onPrimary(alepha, async () => {
+        seen.push(alepha.store.get("alepha.orm.d1.bookmark" as any));
+        contexts.push(alepha.store.get("context" as any));
+      });
+      await room.onPrimary(alepha, async () => {
+        contexts.push(alepha.store.get("context" as any));
+      });
+
+      expect(seen).toEqual(["first-primary"]);
+      expect(alepha.store.get("alepha.orm.d1.bookmark" as any)).toBeUndefined();
+      expect(contexts[0]).not.toBe(contexts[1]);
+    });
+  });
+
   describe("assertReplyRoom", () => {
     /**
      * On Cloudflare, `reply()` always fans out over the CURRENT Durable
