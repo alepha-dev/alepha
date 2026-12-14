@@ -146,6 +146,9 @@ test.describe("Project switch", () => {
     );
     expect(shell).toHaveLength(1);
     expect(actionsOf(shell[0]).split(",")).toContain("getProjectBySlug");
+    // The dashboard the project opens on rides the same batch, rather than
+    // a second round trip once the slug has answered (#Q5151).
+    expect(actionsOf(shell[0]).split(",")).toContain("getProjectDashboard");
     expect(requests.filter((it) => it.includes("/by-slug/"))).toEqual([]);
 
     // The page being left read nothing in the project being opened.

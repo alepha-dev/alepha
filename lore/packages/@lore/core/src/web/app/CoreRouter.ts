@@ -11,7 +11,6 @@ import type { HomeController } from "../../api/controllers/HomeController.ts";
 import type { InvitationController } from "../../api/controllers/InvitationController.ts";
 import type { LegalController } from "../../api/controllers/LegalController.ts";
 import type { ProjectController } from "../../api/controllers/ProjectController.ts";
-import type { ProjectDashboardController } from "../../api/controllers/ProjectDashboardController.ts";
 import type { ProjectGitHubController } from "../../api/controllers/ProjectGitHubController.ts";
 import type { ReportsSummaryController } from "../../api/controllers/ReportsSummaryController.ts";
 import type { HomeBoardResource } from "../../api/schemas/homeBoardSchema.ts";
@@ -44,7 +43,6 @@ export class CoreRouter {
   alepha = $inject(Alepha);
   projectApi = $client<ProjectController>();
   invitationApi = $client<InvitationController>();
-  projectDashboardApi = $client<ProjectDashboardController>();
   router = $inject(ReactRouter);
   projectRouter = $inject(ProjectRouter);
   realmApi = $client<RealmController>();
@@ -543,6 +541,15 @@ export class CoreRouter {
     if (!project) {
       throw new NotFoundError("Project not found");
     }
+    const window = this.alepha.store.get(dashboardWindowAtom).days;
+    // The read the project loader started in its own batch when it knew the
+    // project (#Q5151), taken first so it is never left behind: once only,
+    // and only for this project, dashboard and window.
+    const early = this.projectRouter.takeDashboard(
+      project.id,
+      dashboardKey,
+      window,
+    );
     // An archived project has no board to read (#Q2662): the page renders
     // its notice, and nothing redirects.
     if (project.archivedAt) {
@@ -555,24 +562,17 @@ export class CoreRouter {
       return { dashboardKey };
     }
     // Stored cards when there are any, else the computed default (#Q2652)
-    // on the first dashboard.
-    const board = await this.projectDashboardApi
-      .getProjectDashboard({
-        params: { projectId: project.id },
-        query: {
-          window: this.alepha.store.get(dashboardWindowAtom).days,
-          dashboard: dashboardKey || undefined,
-          // The layout only (#Q5144): the page streams the values, so the
-          // route never waits on a metric.
-          values: "false",
-        },
-      })
-      .catch((error: unknown) => {
-        if (dashboardKey && isHttpError(error, 404)) {
-          throw new NotFoundError("Dashboard not found");
-        }
-        return undefined;
-      });
+    // on the first dashboard. The layout only (#Q5144): the page streams the
+    // values, so the route never waits on a metric.
+    const board = await (
+      early ??
+      this.projectRouter.readDashboard(project.id, dashboardKey, window)
+    ).catch((error: unknown) => {
+      if (dashboardKey && isHttpError(error, 404)) {
+        throw new NotFoundError("Dashboard not found");
+      }
+      return undefined;
+    });
     this.alepha.store.set(projectDashboardAtom, {
       projectId: project.id,
       dashboardKey,

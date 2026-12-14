@@ -7,14 +7,17 @@ import {
   z,
 } from "alepha";
 import type { NotificationInboxController } from "alepha/api/notifications";
+import { DateTimeProvider } from "alepha/datetime";
 import { $page } from "alepha/react/router";
 import { isHttpError, NotFoundError } from "alepha/server";
 import { $client } from "alepha/server/links";
 import { createElement } from "react";
 
 import type { ProjectController } from "../../api/controllers/ProjectController.ts";
+import type { ProjectDashboardController } from "../../api/controllers/ProjectDashboardController.ts";
 import { currentProjectAtom } from "./atoms/currentProjectAtom.ts";
 import { currentProjectMemberAtom } from "./atoms/currentProjectMemberAtom.ts";
+import { dashboardWindowAtom } from "./atoms/dashboardWindowAtom.ts";
 import { userProjectsAtom } from "./atoms/userProjectsAtom.ts";
 import NotFoundPage from "./components/shared/NotFoundPage.tsx";
 import {
@@ -53,6 +56,21 @@ export class ProjectRouter {
   protected readonly projectApi = $client<ProjectController>();
   protected readonly inboxApi = $client<NotificationInboxController>();
   protected readonly loaders = $inject(ProjectLoaderRegistry);
+  protected readonly dashboardApi = $client<ProjectDashboardController>();
+  protected readonly dateTime = $inject(DateTimeProvider);
+
+  /**
+   * The dashboard's layout read, started by the project loader before the
+   * slug has answered and handed to `CoreRouter.loadDashboard` (#Q5151). See
+   * {@link takeDashboard}.
+   */
+  protected pendingDashboard?: {
+    projectId: number;
+    dashboardKey: string;
+    window: string;
+    promise: Promise<ProjectDashboardBoard>;
+    at: number;
+  };
 
   project = $page({
     /**
@@ -95,7 +113,7 @@ export class ProjectRouter {
     viewTransition: ({ meta }) =>
       meta.firstOpen ? { enter: "project-open" } : undefined,
     lazy: () => import("./components/project/ProjectView.tsx"),
-    loader: async ({ params }) => {
+    loader: async ({ params, url }) => {
       // The one slug→id resolution in the app. Every fetch below, and every
       // endpoint any page under this layout calls, still takes the integer
       // id, read off `currentProjectAtom`. That is what keeps slug routing out
@@ -117,9 +135,40 @@ export class ProjectRouter {
       // leave this one's rejection unhandled.
       early?.catch(() => undefined);
 
+      // The dashboard is the page a project opens on, and its loader waits
+      // for this one to answer before it reads the board: a second round
+      // trip. When the URL is a dashboard and the rail knows the project,
+      // its layout read rides this batch too, and `loadDashboard` takes it
+      // (#Q5151). Browser-only, like the home board's: concurrent SSR
+      // requests must never share `pendingDashboard`.
+      this.pendingDashboard = undefined;
+      const dashboardKey = this.alepha.isBrowser()
+        ? dashboardKeyOf(url.pathname)
+        : undefined;
+      if (known && dashboardKey !== undefined) {
+        const window = this.alepha.store.get(dashboardWindowAtom).days;
+        const promise = this.readDashboard(known.id, dashboardKey, window);
+        // Handled here: a pending read nobody takes must not reject unhandled.
+        promise.catch(() => undefined);
+        this.pendingDashboard = {
+          projectId: known.id,
+          dashboardKey,
+          window,
+          promise,
+          at: this.dateTime.nowMillis(),
+        };
+      }
+
       // `quests` is the narrow list kept on the response for published CLIs;
       // the full resources come from Work below.
-      const { member, quests: _assignedWork, ...project } = await resolving;
+      const {
+        member,
+        quests: _assignedWork,
+        ...project
+      } = await resolving.catch((error: unknown) => {
+        this.pendingDashboard = undefined;
+        throw error;
+      });
 
       const [applyModules, unreadEverywhere] = await (early &&
       known &&
@@ -205,6 +254,54 @@ export class ProjectRouter {
   }
 
   /**
+   * The dashboard's layout, without its values: the page streams those
+   * (#Q5144), so the route never waits on a metric. `dashboardKey` is the
+   * dashboard's slug, empty for the project's first.
+   */
+  public readDashboard(
+    projectId: number,
+    dashboardKey: string,
+    window: "7" | "14" | "30",
+  ): Promise<ProjectDashboardBoard> {
+    return this.dashboardApi.getProjectDashboard({
+      params: { projectId },
+      query: {
+        window,
+        dashboard: dashboardKey || undefined,
+        values: "false",
+      },
+    });
+  }
+
+  /**
+   * The layout read this loader started for the same project, dashboard and
+   * window, if it is still fresh, and once only.
+   *
+   * Keyed on the project's id and not on the rail's row: the board is read
+   * by id and answered by the server, so a row that differs from the slug's
+   * answer in anything else still asked the right question. A read for
+   * another id (the slug now names another project) is thrown away.
+   */
+  public takeDashboard(
+    projectId: number,
+    dashboardKey: string,
+    window: string,
+  ): Promise<ProjectDashboardBoard> | undefined {
+    const pending = this.pendingDashboard;
+    this.pendingDashboard = undefined;
+    if (
+      !pending ||
+      pending.projectId !== projectId ||
+      pending.dashboardKey !== dashboardKey ||
+      pending.window !== window ||
+      this.dateTime.nowMillis() - pending.at >= 5_000
+    ) {
+      return undefined;
+    }
+    return pending.promise;
+  }
+
+  /**
    * The slug as the caller may see it.
    *
    * A member gets the project. Anyone else, signed in or not, gets the same
@@ -241,3 +338,29 @@ export class ProjectRouter {
     lazy: () => import("./components/project/settings/ProjectSettings.tsx"),
   });
 }
+
+type ProjectDashboardBoard = Awaited<
+  ReturnType<
+    ReturnType<
+      typeof $client<ProjectDashboardController>
+    >["getProjectDashboard"]
+  >
+>;
+
+/**
+ * The dashboard a project URL opens, by the key `loadDashboard` takes: `""`
+ * for the project root, the slug for `/:project/dashboards/:slug`, and
+ * `undefined` for any other page of the project.
+ */
+export const dashboardKeyOf = (pathname: string): string | undefined => {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts.length === 1) return "";
+  if (parts.length === 3 && parts[1] === "dashboards") {
+    try {
+      return decodeURIComponent(parts[2]);
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+};
