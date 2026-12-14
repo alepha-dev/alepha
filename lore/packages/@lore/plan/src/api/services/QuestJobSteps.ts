@@ -29,7 +29,33 @@ export class QuestJobSteps {
   protected readonly port = $inject(AgentJobSteps);
 
   constructor() {
-    this.port.register({ read: (jobs) => this.read(jobs) });
+    this.port.register({
+      read: (jobs) => this.read(jobs),
+      held: (job) => this.held(job),
+    });
+  }
+
+  /**
+   * The quests the job still holds in progress at its end (#Q5150): stamped
+   * with it (`agentJobId`), accepted, and neither completed, landing, on
+   * hold nor shelved. A quest it handed back or held on purpose is not one.
+   */
+  public async held(job: AgentJobStepsJob): Promise<number[]> {
+    const rows = await this.quests.findMany({
+      where: {
+        projectId: { eq: job.projectId },
+        agentJobId: { eq: job.id },
+        acceptedAt: { isNotNull: true },
+        completedAt: { isNull: true },
+        landingAt: { isNull: true },
+        heldAt: { isNull: true },
+        shelvedAt: { isNull: true },
+      },
+      columns: ["shortId"],
+      orderBy: [{ column: "shortId", direction: "asc" }],
+      limit: 50,
+    });
+    return rows.map((it) => it.shortId);
   }
 
   public async read(

@@ -1,4 +1,5 @@
 import { ProjectCapabilityController } from "@lore/core/api";
+import { comments, pullRequests } from "@lore/core/schemas";
 import {
   ackMachineCommand,
   endTestJob,
@@ -12,6 +13,7 @@ import {
   PromptRunService,
 } from "@lore/prompts/api";
 import { AlephaError } from "alepha";
+import { RepositoryProvider } from "alepha/orm";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
@@ -522,5 +524,217 @@ describe("context-limit auto-continuation", () => {
     expect(quest.id).toBeGreaterThan(0);
     expect(switched.input.agent).toBe("copilot");
     expect(switched.input.model).not.toBe("claude-sonnet-4-6");
+  });
+});
+
+/**
+ * A write job that exits 0 with its own work left (#Q5150): not reported
+ * succeeded, continued in its own session at most twice, then its quests
+ * handed back with a comment.
+ */
+describe("a job that exits 0 unfinished", () => {
+  let w: AutomationWorld;
+  let prompts: PromptController;
+
+  beforeEach(async () => {
+    w = await automationWorld();
+    prompts = w.alepha.inject(PromptController);
+    await w.entities.projects.updateById(w.projectId, {
+      repositoryUrl: "https://github.com/acme/web",
+    });
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const jobOf = (id: string | undefined) =>
+    w.repos.jobs.getOne({ where: { id: { eq: id as string } } });
+
+  /**
+   * The job's agent reported its session, so a continuation resumes it.
+   */
+  const sessionStarted = (jobId: string) =>
+    w.repos.logs.create({
+      jobId,
+      stream: "stdout",
+      offset: 0,
+      data: `${JSON.stringify({ type: "system", subtype: "init", model: "claude-sonnet-4-6", cwd: "/w" })}\n`,
+    });
+
+  /**
+   * The job's key accepted the quest: stamped with the job, in progress.
+   */
+  const holds = (questId: number, jobId: string) =>
+    w.entities.quests.updateById(questId, {
+      acceptedAt: "2026-12-14T21:40:00.000Z",
+      acceptedBy: w.owner.id,
+      agentJobId: jobId,
+      workedByJobId: jobId,
+    } as never);
+
+  /**
+   * Bay reports the job done, its agent having exited 0.
+   */
+  const exitZero = async (jobId: string) => {
+    const row = await jobOf(jobId);
+    if (!row.commandId) throw new AlephaError(`Job ${jobId} never dispatched`);
+    await ackMachineCommand(w.alepha, row.machineId!, {
+      id: row.commandId,
+      status: "running",
+    });
+    await endTestJob(w.alepha, row.machineId!, row.commandId, {
+      status: "done",
+      exitCode: 0,
+    });
+    return jobOf(jobId);
+  };
+
+  const continuationOf = async (jobId: string) =>
+    (
+      await w.repos.jobs.findMany({
+        where: {
+          projectId: { eq: w.projectId },
+          prompt: { eq: "work-loose-quests" },
+        },
+      })
+    ).find(
+      (it) =>
+        it.cause?.kind === "continuation" && it.cause.parentJobId === jobId,
+    );
+
+  it("reads as unfinished with a quest in progress, continues it in its own session twice, then hands the quest back with a comment", async ({
+    expect,
+  }) => {
+    const project = await w.entities.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const quest = await createTestQuest(w.alepha, project);
+    const first = await jobOf(
+      (
+        await prompts.runPrompt.run(
+          {
+            params: { projectId: w.projectId, name: "work-loose-quests" },
+            body: {},
+          },
+          { user: w.owner },
+        )
+      ).jobId,
+    );
+    let current = first;
+    for (
+      let attempt = 1;
+      attempt <= ContextLimitContinuation.MAX_UNFINISHED_ATTEMPTS;
+      attempt++
+    ) {
+      await sessionStarted(current.id);
+      await holds(quest.id, current.id);
+      const ended = await exitZero(current.id);
+      expect(ended.status).toBe("failed");
+      expect(ended.reason).toBe(
+        `unfinished: the agent exited 0 with quest #Q${quest.shortId} still in progress`,
+      );
+      await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+      const next = await continuationOf(current.id);
+      expect(next).toBeDefined();
+      expect(next!.cause).toEqual({
+        kind: "continuation",
+        parentJobId: current.id,
+        attempt,
+        reason: "unfinished",
+        origin: "hand",
+      });
+      // Its own conversation, workspace and branch.
+      expect(next!.input.session).toEqual({
+        id: current.input.session!.id,
+        resume: true,
+      });
+      expect(next!.input.workspace).toBe(current.input.workspace);
+      expect(next!.input.source).toMatchObject({
+        mode: "write",
+        branch: current.input.source!.branch,
+        resume: true,
+      });
+      expect(next!.input.prompt).toContain("ended before its work was done");
+      expect(next!.input.prompt).toContain("quest_accept");
+      current = next!;
+    }
+
+    // Still unfinished past the cap: no third run, the quest back in To do
+    // with a comment naming the job.
+    await sessionStarted(current.id);
+    await holds(quest.id, current.id);
+    expect((await exitZero(current.id)).status).toBe("failed");
+    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+    expect(await continuationOf(current.id)).toBeUndefined();
+    const back = await w.entities.quests.getOne({
+      where: { id: { eq: quest.id } },
+    });
+    expect(back.acceptedAt).toBeUndefined();
+    expect(back.agentJobId).toBeUndefined();
+    const said = await w.alepha
+      .inject(RepositoryProvider)
+      .getRepository(comments)
+      .findMany({ where: { subjectId: { eq: quest.id } } });
+    expect(
+      said.some(
+        (it) =>
+          it.body.includes(current.id.slice(0, 8)) &&
+          it.body.includes("unfinished:"),
+      ),
+    ).toBe(true);
+  });
+
+  it("reads as unfinished with its pull request still a draft, and succeeds once nothing is left", async ({
+    expect,
+  }) => {
+    const done = await jobOf(
+      (
+        await prompts.runPrompt.run(
+          {
+            params: { projectId: w.projectId, name: "work-loose-quests" },
+            body: {},
+          },
+          { user: w.owner },
+        )
+      ).jobId,
+    );
+    expect((await exitZero(done.id)).status).toBe("succeeded");
+    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+
+    const job = await jobOf(
+      (
+        await prompts.runPrompt.run(
+          {
+            params: { projectId: w.projectId, name: "work-loose-quests" },
+            body: {},
+          },
+          { user: w.owner },
+        )
+      ).jobId,
+    );
+    const rows = w.alepha
+      .inject(RepositoryProvider)
+      .getRepository(pullRequests);
+    await rows.create({
+      projectId: w.projectId,
+      repositoryId: 101,
+      repository: "acme/web",
+      githubId: 9555,
+      number: 555,
+      title: "A run of loose quests",
+      url: "https://github.com/acme/web/pull/555",
+      headRef: job.input.source!.branch!,
+      baseRef: "main",
+      headSha: "a".repeat(40),
+      state: "draft",
+      checks: "pending",
+      review: "none",
+    } as never);
+    const ended = await exitZero(job.id);
+    expect(ended.status).toBe("failed");
+    expect(ended.reason).toBe(
+      "unfinished: the agent exited 0 with pull request #555 still a draft",
+    );
   });
 });

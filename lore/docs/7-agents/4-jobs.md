@@ -551,6 +551,14 @@ same machine, with the same account and model, in the same workspace and on
 the same branch, with a fresh session. Its row says **Auto-continued**. A chain
 of such cutoffs is continued 3 times at most.
 
+A job working on quests that stops before its work is done, its agent exiting
+with a quest still in progress or, for the built-in work prompts, its pull
+request still a draft, is not **Succeeded**: it reads **Failed**, its reason
+starting with `unfinished:` and naming what was left. Lore continues it the
+same way, in the same workspace and on the same branch, and resumes its
+conversation, 2 times at most. Past that, its quests wait in **To do** for the
+next run.
+
 A quest a job accepts records the job, and shows it while the job runs. When
 the job ends, every quest it accepted and did not complete goes back to
 **To do**, whatever the job's end. On a failure, a timeout or a cancel, the

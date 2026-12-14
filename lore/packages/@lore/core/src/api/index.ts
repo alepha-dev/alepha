@@ -904,6 +904,7 @@ export type {
   AgentRunResolved,
 } from "./services/AgentJobs.ts";
 export { AgentJobSteps } from "./services/AgentJobSteps.ts";
+export { UnfinishedJobCheck } from "./services/UnfinishedJobCheck.ts";
 export type {
   AgentJobStepsJob,
   AgentJobStepsReader,

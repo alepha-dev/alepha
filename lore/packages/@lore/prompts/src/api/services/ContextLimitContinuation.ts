@@ -1,4 +1,9 @@
-import { AgentJobs, type HostJobSummary, PromptRegistry } from "@lore/core/api";
+import {
+  AgentJobs,
+  type HostJobSummary,
+  PromptRegistry,
+  UnfinishedJobCheck,
+} from "@lore/core/api";
 import {
   agentSpecOf,
   type HostJob,
@@ -36,12 +41,27 @@ import { PromptTriggers } from "./PromptTriggers.ts";
  * prepends a brief continuation note, and enforces a hard retry cap
  * (`MAX_ATTEMPTS`), project/host gates, unfinished-work checks, and duplicate
  * guards.
+ *
+ * It continues the same way a quest or epic job that exited 0 with its own
+ * work unfinished (#Q5150): `HostJobService.end` records it failed with an
+ * `unfinished:` reason (its pull request still a draft, a quest still in
+ * progress). That one resumes its agent session, since its context is not
+ * the problem, at most {@link MAX_UNFINISHED_ATTEMPTS} times, and needs no
+ * further unfinished-work check: the reason is the check. Past the cap the
+ * chain ends, and the quests the job held are back in To do with a comment
+ * (`UnfinishedJobQuests`), for the next run.
  */
 export class ContextLimitContinuation {
   /**
    * Hard cap on automatic context-limit restarts per continuation chain.
    */
   public static readonly MAX_ATTEMPTS = 3;
+
+  /**
+   * Hard cap on automatic continuations of a job that exited 0 unfinished
+   * (#Q5150): once or twice, then its quests wait for the next run.
+   */
+  public static readonly MAX_UNFINISHED_ATTEMPTS = 2;
 
   /**
    * Built-in work prompts that are always in scope even without explicit
@@ -121,6 +141,41 @@ export class ContextLimitContinuation {
   }
 
   /**
+   * Whether a finished job exited 0 with its own work unfinished (#Q5150).
+   */
+  public static isUnfinishedFailure(
+    job: Pick<HostJobSummary, "kind" | "status" | "reason">,
+  ): boolean {
+    return (
+      job.kind === "agent" &&
+      job.status === "failed" &&
+      UnfinishedJobCheck.isUnfinishedReason(job.reason)
+    );
+  }
+
+  /**
+   * Why a finished job would be continued, or undefined when it would not.
+   */
+  public static continuableOf(
+    job: Pick<HostJobSummary, "kind" | "status" | "reason">,
+  ): "context_limit" | "unfinished" | undefined {
+    if (ContextLimitContinuation.isUnfinishedFailure(job)) return "unfinished";
+    if (ContextLimitContinuation.isContextLimitFailure(job)) {
+      return "context_limit";
+    }
+    return undefined;
+  }
+
+  /**
+   * The cap on a chain continued for this reason.
+   */
+  public static capOf(reason: "context_limit" | "unfinished"): number {
+    return reason === "unfinished"
+      ? ContextLimitContinuation.MAX_UNFINISHED_ATTEMPTS
+      : ContextLimitContinuation.MAX_ATTEMPTS;
+  }
+
+  /**
    * Whether a job targets quest or epic work eligible for auto-continuation.
    */
   public static isInScope(
@@ -172,6 +227,28 @@ export class ContextLimitContinuation {
   }
 
   /**
+   * The note a run continuing a job that exited 0 unfinished starts with
+   * (#Q5150): its session is resumed, so it knows the work; what changed
+   * is that Lore handed its quests back.
+   */
+  public static unfinishedNote(
+    previous: Pick<HostJob, "id" | "reason">,
+    attempt: number,
+    maxAttempts: number,
+  ): string {
+    const why = (previous.reason ?? "")
+      .slice(UnfinishedJobCheck.PREFIX.length)
+      .trim();
+    return [
+      "## Automatic continuation (the previous run ended before its work was done)",
+      "",
+      `This run continues job \`${previous.id.slice(0, 8)}\` (auto-continuation ${attempt} of ${maxAttempts}), which ended its turn before finishing: ${why || "its work was left unfinished"}. You are in the **same workspace, git branch and conversation**:`,
+      "- Lore handed any quest it left in progress back to To do: accept each one again (`quest_accept`) before you go on with it.",
+      "- Finish the list your instructions gave you: the quests left, the review, and marking the pull request ready for review. Never end your turn while waiting on CI: wait on it with a bounded watch instead.",
+    ].join("\n");
+  }
+
+  /**
    * Fast synchronous check called from `PromptTriggers.onJobEnded` to decide
    * whether to schedule an async continuation job instead of counting a
    * trigger failure or immediately dequeuing a fresh run.
@@ -182,11 +259,12 @@ export class ContextLimitContinuation {
       "kind" | "status" | "reason" | "prompt" | "args" | "cause"
     >,
   ): boolean {
+    const reason = ContextLimitContinuation.continuableOf(job);
     return (
-      ContextLimitContinuation.isContextLimitFailure(job) &&
+      reason !== undefined &&
       ContextLimitContinuation.isInScope(job) &&
       ContextLimitContinuation.nextAttempt(job.cause) <=
-        ContextLimitContinuation.MAX_ATTEMPTS
+        ContextLimitContinuation.capOf(reason)
     );
   }
 
@@ -237,7 +315,8 @@ export class ContextLimitContinuation {
   ): Promise<{ jobId?: string; skipped?: string; releaseQueue?: boolean }> {
     const name = previous.prompt;
     if (!name) return { skipped: "Job has no prompt" };
-    if (!ContextLimitContinuation.isContextLimitFailure(previous)) {
+    const reason = ContextLimitContinuation.continuableOf(previous);
+    if (!reason) {
       return {
         skipped: "Job did not fail from context limit",
         releaseQueue: true,
@@ -250,7 +329,8 @@ export class ContextLimitContinuation {
       };
     }
     const attempt = ContextLimitContinuation.nextAttempt(previous.cause);
-    if (attempt > ContextLimitContinuation.MAX_ATTEMPTS) {
+    const cap = ContextLimitContinuation.capOf(reason);
+    if (attempt > cap) {
       return { skipped: "Continuation retry cap reached", releaseQueue: true };
     }
     if (!(await this.agents.isOn(previous.projectId))) {
@@ -345,7 +425,11 @@ export class ContextLimitContinuation {
       };
     }
 
-    if (!(await this.hasUnfinishedWork(project, prompt, previous, user.id))) {
+    // A job ended unfinished says what it left: its reason is the check.
+    if (
+      reason === "context_limit" &&
+      !(await this.hasUnfinishedWork(project, prompt, previous, user.id))
+    ) {
       return {
         skipped: "Target has no unfinished work remaining",
         releaseQueue: true,
@@ -359,7 +443,7 @@ export class ContextLimitContinuation {
       kind: "continuation",
       parentJobId: previous.id,
       attempt,
-      reason: "context_limit",
+      reason,
       origin: ContextLimitContinuation.originOf(previous.cause),
     };
     try {
@@ -370,12 +454,17 @@ export class ContextLimitContinuation {
         {
           args,
           continue: previous.id,
-          freshSession: true,
-          continuationNote: ContextLimitContinuation.continuationNote(
-            previous,
-            attempt,
-            ContextLimitContinuation.MAX_ATTEMPTS,
-          ),
+          // A context cutoff starts a fresh session, which would overflow
+          // again; a run that stopped early resumes its own.
+          ...(reason === "context_limit" ? { freshSession: true } : {}),
+          continuationNote:
+            reason === "context_limit"
+              ? ContextLimitContinuation.continuationNote(
+                  previous,
+                  attempt,
+                  cap,
+                )
+              : ContextLimitContinuation.unfinishedNote(previous, attempt, cap),
         },
         cause,
         previous.startedByJobId ?? undefined,
