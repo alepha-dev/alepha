@@ -76,7 +76,13 @@ export class GitHubTokenService {
     string,
     Promise<GitHubInstallationToken>
   >();
-  protected bot?: Promise<GitHubBotIdentity>;
+  protected bot?: { at: number; identity: Promise<GitHubBotIdentity> };
+
+  /**
+   * How long the bot's identity is kept before GitHub is asked again: a
+   * rename of the App on GitHub reaches the next commits within this.
+   */
+  public static readonly BOT_TTL_MS = 60 * 60_000;
 
   async installationToken(input: {
     installationId: number;
@@ -121,24 +127,40 @@ export class GitHubTokenService {
 
   /**
    * The App's bot: `<slug>[bot]` and its noreply address, whose id is read
-   * once from `GET /users/<slug>[bot]`.
+   * from `GET /users/<slug>[bot]`.
+   *
+   * The slug is the one GitHub has now (`GET /app`), not the one stored when
+   * the App was created (#Q5146): renaming the App on GitHub renames its bot,
+   * and the stored row follows. GitHub out of reach falls back to the stored
+   * slug. Kept for {@link BOT_TTL_MS}.
    */
   async botIdentity(): Promise<GitHubBotIdentity> {
-    this.bot ??= (async () => {
-      const app = await this.apps.require();
-      const name = `${app.slug}[bot]`;
-      const id = await this.client.getUserId(name);
-      return {
-        name,
-        email: id
-          ? `${id}+${name}@users.noreply.github.com`
-          : `${name}@users.noreply.github.com`,
-      };
-    })().catch((error) => {
-      this.bot = undefined;
-      throw error;
-    });
-    return await this.bot;
+    const now = this.dateTime.nowMillis();
+    if (!this.bot || now - this.bot.at >= GitHubTokenService.BOT_TTL_MS) {
+      const identity = this.readBotIdentity();
+      const entry = { at: now, identity };
+      this.bot = entry;
+      identity.catch(() => {
+        if (this.bot === entry) this.bot = undefined;
+      });
+    }
+    return await this.bot.identity;
+  }
+
+  protected async readBotIdentity(): Promise<GitHubBotIdentity> {
+    const app = await this.apps.require();
+    const live = await this.client.getApp().catch(() => undefined);
+    if (live?.slug && live.slug !== app.slug) {
+      await this.apps.follow(live).catch(() => undefined);
+    }
+    const name = `${live?.slug ?? app.slug}[bot]`;
+    const id = await this.client.getUserId(name);
+    return {
+      name,
+      email: id
+        ? `${id}+${name}@users.noreply.github.com`
+        : `${name}@users.noreply.github.com`,
+    };
   }
 
   protected fresh(token: GitHubInstallationToken, minLifetimeMs = 0): boolean {

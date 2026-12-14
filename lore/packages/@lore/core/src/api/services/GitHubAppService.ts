@@ -413,6 +413,30 @@ export class GitHubAppService {
   }
 
   /**
+   * The stored App follows what GitHub says it is now (#Q5146): renamed on
+   * GitHub, it has a new slug, so a new bot and install link. The
+   * environment's App is the environment's, and is left alone.
+   */
+  async follow(app: {
+    slug?: string;
+    name?: string;
+    htmlUrl?: string;
+  }): Promise<void> {
+    if (!app.slug || this.fromEnvironment() !== undefined) return;
+    const row = await this.row();
+    if (!row) return;
+    const update: Partial<GitHubAppRow> = {};
+    if (app.slug !== row.slug) update.slug = app.slug;
+    if (app.name && app.name !== row.name) update.name = app.name;
+    if (app.htmlUrl && app.htmlUrl !== row.htmlUrl) {
+      update.htmlUrl = app.htmlUrl;
+    }
+    if (Object.keys(update).length === 0) return;
+    await this.rows.updateById(GitHubAppService.ROW_ID, update);
+    this.cached = undefined;
+  }
+
+  /**
    * GitHub's `ping` reached the webhook: the URL is reachable.
    */
   async recordPing(): Promise<void> {

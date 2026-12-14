@@ -175,8 +175,10 @@ export class AdminGitHubController {
     if (!status.configured || !status.slug) return {};
     try {
       const owner = await this.github.getApp();
+      // Renamed on GitHub: the stored App follows (#Q5146).
+      await this.apps.follow(owner);
       return {
-        settingsUrl: this.apps.settingsUrl(status.slug, {
+        settingsUrl: this.apps.settingsUrl(owner.slug ?? status.slug, {
           login: owner.ownerLogin ?? status.ownerLogin,
           type: owner.ownerType,
         }),
