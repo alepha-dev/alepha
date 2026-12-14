@@ -128,7 +128,14 @@ export class MachineCommandService {
         MachineCommandService.RUN_TIMEOUT_SECONDS[input.kind],
     });
     const transport = this.alepha.inject(MachineCommandTransport);
-    if (await transport.push(machine, this.frameOf(created))) {
+    const pushed = await transport.push(machine, this.frameOf(created));
+    this.log.info("Machine command enqueued", {
+      commandId: created.id,
+      kind: created.kind,
+      machineId: machine.id,
+      pushed,
+    });
+    if (pushed) {
       return await this.markSent(created);
     }
     return created;
@@ -170,8 +177,29 @@ export class MachineCommandService {
       where: { id: { eq: frame.id }, machineId: { eq: machineId } },
     });
     if (!command || command.status === "done" || command.status === "failed") {
+      // Logged, never silent (#Q5141): a dropped ack is how a job was once
+      // left running with nothing to say why.
+      this.log.warn("Machine ack ignored", {
+        commandId: frame.id,
+        machineId,
+        status: frame.status,
+        step: frame.step,
+        why: command
+          ? `the command is already ${command.status}`
+          : "no such command on this machine",
+      });
       return;
     }
+    this.log.info("Machine ack", {
+      commandId: command.id,
+      kind: command.kind,
+      machineId,
+      status: frame.status,
+      step: frame.step,
+      ...(frame.status === "failed" && frame.reason
+        ? { reason: frame.reason.slice(0, 400) }
+        : {}),
+    });
     const now = this.now();
     const updated = await this.commands.updateById(command.id, {
       status: frame.status,

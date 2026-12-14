@@ -76,6 +76,22 @@ Every pull request runs Lore's jobs of **Verify** (`.github/workflows/verify.yml
 
 Lore ships in the repository's one release (#Q2776): `release.yml` at the root sets `apps/lore` and `@alepha/lore` to the release version on its runner (never committed, #Q3640), publishes the package to npm (trusted publishing, which names `release.yml`), pushes `ghcr.io/alepha-dev/lore`, records the artifact and image in project `alepha`, and publishes the Lore release of that version there, all under one bare `x.y.z` tag. The changelog is Lore's own release feature: the quests attached to the release.
 
+## Production logs
+
+A machine command's life is logged on both sides, by its id (#Q5141), so one id finds it whole: Lore's Worker logs in Workers Observability (`lore-production`), Bay's in `journalctl -u bay` on the machine. Ids, statuses, steps and reasons only, never a payload, a prompt or a secret.
+
+| side | level | line                                               | fields                                                       |
+| ---- | ----- | -------------------------------------------------- | ------------------------------------------------------------ |
+| Lore | info  | `Machine command enqueued`                         | `commandId`, `kind`, `machineId`, `pushed`                   |
+| Lore | info  | `Machine ack`                                      | `commandId`, `kind`, `machineId`, `status`, `step`, `reason` |
+| Lore | warn  | `Machine ack ignored`                              | `commandId`, `machineId`, `status`, `step`, `why`            |
+| Lore | info  | `Host job transition`                              | `jobId`, `machineId`, `from`, `to`, `commandId`, `reason`    |
+| Lore | warn  | `A job-run command moved, and no job follows it`   | `commandId`, `machineId`, `status`, `step`, `jobId`          |
+| Lore | warn  | `A running job's command had already ended`        | `jobId`, `commandId`, `commandStatus`, `step` (the sweep)    |
+| Bay  | info  | `Command received` / `Command received again, ...` | `id`, `kind`                                                 |
+| Bay  | info  | `Command ack sent` (warn when `failed`)            | `id`, `kind`, `status`, `step`, `reason`                     |
+| Bay  | warn  | `The job's pull failed`                            | `id`, `route`, `status` (none on a network error), `message` |
+
 ## Lore: the planning memory
 
 Decisions, plans and bug reports live in the Lore project **Alepha** (`https://lore.alepha.app/alepha`, project id `1`, slug `alepha`), with the framework's and Bay's: one project since #E94 (2026-10-27), each product told apart by its quests' `area` (`lore/*` for Lore). Projects `Lore` (id `74`) and `Bay` (id `75`) are archived; a number they used after 2026-10-01 that project 1 already held was renumbered, and folio #F1422 maps the old number to the new one.
