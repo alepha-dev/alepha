@@ -175,6 +175,13 @@ batch, three runs in all. After the third, Lore closes the landing pull
 request with a comment, and each pull request of the batch stays open, its
 quests tagged `needs-answer`.
 
+If the landing pull request is red because the default branch fails the same
+check, the batch is not to blame. The job files the fix as a quest, **holds**
+the batch, and ends. A held batch counts no run and gives up nothing, and a
+green pull request outside it still merges, the fix among them. The next merge
+into the default branch, whichever pull request it is, runs the batch again: a
+run that finds the default branch still red holds it again.
+
 Lore only ever lands a pull request a job of the project opened: on the
 repository's own branch that a job worked, into its default branch, by an
 author on the team or one a member trusted. A pull request opened by a person,

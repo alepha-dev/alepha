@@ -21,7 +21,8 @@ export type LandingBatchStatus = (typeof LANDING_BATCH_STATUSES)[number];
  * - `open` while it lands; `merged` when its landing pull request merged,
  *   `closed` when that one was closed unmerged, `abandoned` when its job
  *   ended without opening one, every source was skipped, or its runs were
- *   spent. Only an `open` batch holds its sources.
+ *   spent. Only an `open` batch holds its sources. An `open` batch may be
+ *   held (`heldAt`) while the base branch is red (#Q5118).
  * - **At most one `open` batch per project**, enforced by the write:
  *   {@link openProjectId} holds the project id while the batch is open and
  *   is cleared when it ends, under a unique index. Two isolates inserting
@@ -65,9 +66,16 @@ export const landingBatches = $entity({
       { onDelete: "set null" },
     ),
     /**
-     * Why it ended `abandoned`, for its job page and the sources' comments.
+     * Why it ended `abandoned`, for its job page and the sources' comments;
+     * while it is held, why the landing run held it.
      */
     reason: z.string().max(1000).optional(),
+    /**
+     * Since when its landing run held it because the base branch fails a
+     * check (#Q5118, `landing_hold`): the lander waits, counts no run and
+     * gives nothing up, and the next merge into the base resumes it.
+     */
+    heldAt: z.string().optional(),
     createdAt: db.createdAt(),
     updatedAt: db.updatedAt(),
     endedAt: z.string().optional(),

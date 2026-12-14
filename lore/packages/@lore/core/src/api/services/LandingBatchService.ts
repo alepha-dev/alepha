@@ -316,6 +316,49 @@ export class LandingBatchService {
   }
 
   /**
+   * Hold an open batch (#Q5118): its landing run found the base branch red
+   * on the check that fails. The run that held it is not counted against
+   * {@link MAX_RUNS}: the red was not the batch's. Answers the batch held,
+   * or `undefined` when it is not open.
+   */
+  async hold(
+    batchId: string,
+    reason: string,
+  ): Promise<LandingBatch | undefined> {
+    const batch = await this.batches.findOne({
+      where: { id: { eq: batchId } },
+    });
+    if (!batch || batch.status !== "open") return undefined;
+    const held = await this.batches.updateMany(
+      { id: { eq: batchId }, status: { eq: "open" }, runs: { eq: batch.runs } },
+      {
+        heldAt: batch.heldAt ?? this.dateTime.nowISOString(),
+        reason: reason.slice(0, 1000),
+        runs: batch.heldAt ? batch.runs : Math.max(batch.runs - 1, 0),
+      },
+    );
+    if (held.length === 0) return undefined;
+    return await this.batches.findOne({ where: { id: { eq: batchId } } });
+  }
+
+  /**
+   * Release a held batch: answers it released, or `undefined` when it was
+   * not held (or another isolate released it first, so one caller acts).
+   */
+  async release(batchId: string): Promise<LandingBatch | undefined> {
+    const released = await this.batches.updateMany(
+      {
+        id: { eq: batchId },
+        status: { eq: "open" },
+        heldAt: { isNotNull: true },
+      },
+      { heldAt: null as never, reason: null as never },
+    );
+    if (released.length === 0) return undefined;
+    return await this.batches.findOne({ where: { id: { eq: batchId } } });
+  }
+
+  /**
    * The job of the batch's latest run, once it started.
    */
   async setJob(batchId: string, jobId: string): Promise<void> {

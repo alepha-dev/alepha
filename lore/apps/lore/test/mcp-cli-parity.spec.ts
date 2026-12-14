@@ -80,6 +80,8 @@ const JOB_KEY_ONLY: Record<string, string> = {
     "Chat-agent job-key only; members edit an agent's memory folio directly via `lore folio update`.",
   landing_skip:
     "The landing job's key only, on a source of its own batch (#Q5100); a member's Land the PR clears a skip.",
+  landing_hold:
+    "The landing job's key only, on its own batch (#Q5118); the next merge into the base releases a hold.",
 };
 
 /**

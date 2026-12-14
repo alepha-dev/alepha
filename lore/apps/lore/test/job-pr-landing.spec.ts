@@ -923,6 +923,86 @@ describe("the landing pull request (#Q5101)", () => {
   });
 });
 
+describe("a landing batch held on the base's red (#Q5118)", () => {
+  it("holds the batch without counting the run or giving it up, merges a green pull request beside it, and runs it again once the base receives a merge", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    await ctx.expire();
+    const landing = ctx.landingPr();
+    ctx.live.set(200, { ...landing, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: landing,
+    });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 90,
+        head_sha: "9".repeat(40),
+        status: "completed",
+        conclusion: "failure",
+      },
+    });
+    let batch = (await ctx.batches.openOf(ctx.project.id))!;
+    expect(batch.runs).toBe(1);
+
+    // The run finds main red on the same check, holds the batch and ends.
+    await ctx.batches.hold(batch.id, "docs-check is red on main too");
+    await ctx.ended(batch.jobId!);
+    batch = (await ctx.batches.openOf(ctx.project.id))!;
+    expect(batch.heldAt).toBeTruthy();
+    expect(batch.runs).toBe(0);
+    // Land now's button stays on: a green pull request merges beside it.
+    expect(await ctx.lander.openLanding(ctx.project.id)).toMatchObject({
+      open: true,
+      held: true,
+    });
+    expect(ctx.agentJobs.builtins).toHaveLength(1);
+    // However often it is looked at, nothing runs and nothing is given up.
+    for (let i = 0; i < 4; i++) {
+      expect(await ctx.lander.checkLanding(ctx.project.id)).toBe("waiting");
+      await ctx.lander.sweep();
+    }
+    expect(ctx.agentJobs.builtins).toHaveLength(1);
+    expect((await ctx.batches.openOf(ctx.project.id))?.id).toBe(batch.id);
+
+    // The base's fix, a job pull request green and clean, merges beside it.
+    await ctx.job("succeeded", "lore/q7");
+    const fix = {
+      id: 9020,
+      number: 140,
+      title: "Fix the docs check (#Q7)",
+      html_url: "https://github.com/acme/web/pull/140",
+      head: { ref: "lore/q7", sha: "c".repeat(40), repo: { id: 101 } },
+    };
+    await ctx.open(fix);
+    expect(await ctx.expire()).toBe("merged");
+    const merged = ctx.merges();
+    expect(merged).toHaveLength(1);
+    expect(merged[0]!.url).toContain("/pulls/140/merge");
+
+    // Its merge reaches main: the batch is released and run again.
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: ctx.pr({
+        ...fix,
+        state: "closed",
+        merged: true,
+        merged_at: "2026-12-14T23:30:00Z",
+      }),
+    });
+    batch = (await ctx.batches.openOf(ctx.project.id))!;
+    expect(batch.heldAt).toBeUndefined();
+    expect(batch.runs).toBe(1);
+    expect(ctx.agentJobs.builtins).toHaveLength(2);
+  });
+});
+
 describe("Land now, and Land the PR (#Q5101, #Q4696, #Q5087)", () => {
   const as = (ctx: Awaited<ReturnType<typeof setup>>) => {
     const controller = ctx.alepha.inject(HostJobController);
