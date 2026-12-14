@@ -649,7 +649,28 @@ export class WebSocketRoom {
     const endpoint = alepha
       .inject(WebSocketServerProvider)
       .getEndpoint(channelPath);
-    if (endpoint) await fn(endpoint);
+    if (endpoint) await this.onPrimary(alepha, () => fn(endpoint));
+  }
+
+  /**
+   * Run `fn` in a context of its own whose D1 session, when sessions are on,
+   * starts on the primary.
+   *
+   * A socket frame carries no bookmark, so the session would otherwise start
+   * `first-unconstrained` and may read a replica that has not yet received
+   * the rows the frame answers: a client told about a row over the socket
+   * reacts in milliseconds, and its reply then found nothing. The queue and
+   * cron handlers start on the primary for the same reason. A context of its
+   * own also keeps one frame's session from serving the next. A no-op when
+   * sessions are off.
+   */
+  protected onPrimary<R>(alepha: Alepha, fn: () => Promise<R>): Promise<R> {
+    return alepha.context.run(() => {
+      alepha.store.set("alepha.orm.d1.bookmark", "first-primary", {
+        skipEvents: true,
+      });
+      return fn();
+    });
   }
 
   /**

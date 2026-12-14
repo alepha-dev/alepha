@@ -374,4 +374,118 @@ describe("an agent job over the machine link", () => {
         )?.status === "sent",
     );
   });
+
+  describe("a lost ack (#Q5140)", () => {
+    /**
+     * The job-run's terminal ack read a stale replica, found no job, and
+     * left it running: its timeout rides on the command, which had ended,
+     * and a cancel's answer is dropped on a terminal command.
+     */
+    const orphan = async (ctx: Ctx) => {
+      const job = await ctx.start();
+      const run = await jobRunOf(ctx, job.id);
+      ctx.send({ type: "ack", id: run.id, status: "running" });
+      await until(
+        "the start",
+        async () => (await ctx.jobRow(job.id)).startedAt,
+      );
+      // What the lost ack wrote, without the hook that ends the job.
+      await ctx.repos.commands.updateById(run.id, {
+        status: "failed",
+        reason: "No such command",
+        finishedAt: new Date().toISOString(),
+      });
+      return { job, run };
+    };
+
+    it("is reconciled by the sweep, which ends the job from its command", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      const { job } = await orphan(ctx);
+      expect((await ctx.jobRow(job.id)).status).toBe("running");
+
+      await ctx.jobs.sweep();
+
+      expect(await ctx.jobRow(job.id)).toMatchObject({
+        status: "failed",
+        reason: "No such command",
+      });
+    });
+
+    it("ends a job once when the sweep and a cancel race for it", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      const { job } = await orphan(ctx);
+      let ended = 0;
+      ctx.lore.events.on("host:job:ended", () => {
+        ended += 1;
+      });
+
+      await Promise.all([ctx.jobs.reconcile(), ctx.jobs.cancel(job.id)]);
+
+      expect(ended).toBe(1);
+      expect(["failed", "cancelled"]).toContain(
+        (await ctx.jobRow(job.id)).status,
+      );
+    });
+
+    it("leaves a job whose command still runs alone", async ({ expect }) => {
+      const ctx = await setup();
+      const job = await ctx.start();
+      const run = await jobRunOf(ctx, job.id);
+      ctx.send({ type: "ack", id: run.id, status: "running" });
+      await until(
+        "the start",
+        async () => (await ctx.jobRow(job.id)).startedAt,
+      );
+
+      expect(await ctx.jobs.reconcile()).toBe(0);
+      expect((await ctx.jobRow(job.id)).status).toBe("running");
+    });
+
+    it("ends a cancelled job at once when its command already ended", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      const { job } = await orphan(ctx);
+
+      const cancelled = await ctx.jobs.cancel(job.id);
+
+      expect(cancelled.status).toBe("cancelled");
+      expect(
+        await ctx.repos.commands.findMany({
+          where: { kind: { eq: "job-cancel" } },
+        }),
+      ).toEqual([]);
+    });
+  });
+
+  describe("a pull racing the send (#Q5140)", () => {
+    it("serves a command still pending, and a running ack is never set back to sent", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      const commands = ctx.lore.inject(MachineCommandService);
+      const job = await ctx.start();
+      const run = await jobRunOf(ctx, job.id);
+      await ctx.repos.commands.updateById(run.id, {
+        status: "pending",
+        sentAt: null,
+      });
+      const pending = await ctx.commandRow(run.id);
+
+      expect((await commands.openFor(ctx.machineId, run.id))?.id).toBe(run.id);
+
+      await commands.ack(ctx.machineId, {
+        type: "ack",
+        id: run.id,
+        status: "running",
+      });
+      const after = await commands.markSent(pending);
+      expect(after.status).toBe("running");
+      expect((await ctx.commandRow(run.id)).status).toBe("running");
+    });
+  });
 });

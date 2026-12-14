@@ -23,7 +23,10 @@ import {
 } from "../../machine/schemas/machineFrameSchemas.ts";
 import { hostJobLogs } from "../entities/hostJobLogs.ts";
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
-import { machineCommands } from "../entities/machineCommands.ts";
+import {
+  type MachineCommand,
+  machineCommands,
+} from "../entities/machineCommands.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
 import { machineProjects } from "../entities/machineProjects.ts";
 import { type Machine, machines } from "../entities/machines.ts";
@@ -759,7 +762,8 @@ export class HostJobService {
 
   /**
    * Cancels a job: a queued one ends at once, a running one is sent a
-   * `job-cancel` and ends when the machine says it has.
+   * `job-cancel` and ends when the machine says it has. A running one whose
+   * command already ended ends at once: nobody would answer the cancel.
    */
   public async cancel(jobId: string, by?: string): Promise<HostJob> {
     const job = await this.getRow(jobId);
@@ -770,6 +774,19 @@ export class HostJobService {
       return this.end(job.id, {
         status: "cancelled",
         reason: "Cancelled before it started",
+      });
+    }
+    // Its command already ended, so no machine will answer a cancel: the
+    // ack that should have ended the job was lost (#Q5140).
+    const command = await this.commandRows.findOne({
+      where: { id: { eq: job.commandId } },
+    });
+    if (!command || command.status === "done" || command.status === "failed") {
+      return this.end(job.id, {
+        status: "cancelled",
+        reason: command
+          ? `Cancelled after its run had already ended (${command.status}${command.reason ? `: ${command.reason}` : ""})`
+          : "Cancelled: its run is gone",
       });
     }
     const machine = await this.machineOf(job);
@@ -1472,6 +1489,9 @@ export class HostJobService {
     for (const machineId of new Set(queued.map((row) => row.machineId))) {
       if (machineId) await this.pump(machineId);
     }
+    await this.bestEffort.run("end the jobs whose command ended", () =>
+      this.reconcile(),
+    );
     await this.bestEffort.run("poke the jobs past their last step", () =>
       this.pokeOverruns(),
     );
@@ -1561,48 +1581,102 @@ export class HostJobService {
     handler: async ({ command }) => {
       if (command.kind !== "job-run") return;
       const job = await this.jobOf(command);
-      if (!job || HOST_JOB_TERMINAL.includes(job.status)) return;
-      if (command.status === "failed" && command.step === "busy") {
-        // Not started yet, not failed (#Q4249): back to the queue, until a
-        // job of this machine ends. Never a retry loop.
-        await this.transition(job, {
-          status: "queued",
-          commandId: null,
-          startedAt: null,
-          busyAt: this.now(),
-        });
-        return;
-      }
-      if (command.status === "running") {
-        if (!job.startedAt) {
-          // Still `running`, told again: a page shows when it started.
-          await this.transition(job, { startedAt: this.now() });
-        }
-        return;
-      }
-      if (command.status !== "done" && command.status !== "failed") return;
-      // The outcome Bay uploaded before its terminal ack (#Q4968): what the
-      // ack's step and reason cannot carry, the reply and the totals.
-      const outcome = await this.outcomeOf(command.resultFileId);
-      const jobOutcome = outcome?.status ?? command.step;
-      const status =
-        jobOutcome === "timed_out" || jobOutcome === "cancelled"
-          ? jobOutcome
-          : command.status === "done"
-            ? "succeeded"
-            : "failed";
-      await this.end(job.id, {
-        status,
-        reason: command.reason ?? outcome?.reason,
-        exitCode: outcome?.exitCode,
-        commit: outcome?.commit,
-        warning: outcome?.warning,
-        result: outcome?.result,
-        resultTruncated: outcome?.resultTruncated,
-        totals: outcome?.totals,
-      });
+      if (!job) return;
+      await this.follow(job, command);
     },
   });
+
+  /**
+   * Moves a job to where its `job-run` command is: started on `running`,
+   * back to the queue on a busy refusal, ended on `done` or `failed`. What
+   * an ack does, and what the sweep does for a job whose ack was lost.
+   */
+  protected async follow(job: HostJob, command: MachineCommand): Promise<void> {
+    if (HOST_JOB_TERMINAL.includes(job.status)) return;
+    if (command.status === "failed" && command.step === "busy") {
+      // Not started yet, not failed (#Q4249): back to the queue, until a
+      // job of this machine ends. Never a retry loop.
+      await this.transition(job, {
+        status: "queued",
+        commandId: null,
+        startedAt: null,
+        busyAt: this.now(),
+      });
+      return;
+    }
+    if (command.status === "running") {
+      if (!job.startedAt) {
+        // Still `running`, told again: a page shows when it started.
+        await this.transition(job, { startedAt: this.now() });
+      }
+      return;
+    }
+    if (command.status !== "done" && command.status !== "failed") return;
+    // The outcome Bay uploaded before its terminal ack (#Q4968): what the
+    // ack's step and reason cannot carry, the reply and the totals.
+    const outcome = await this.outcomeOf(command.resultFileId);
+    const jobOutcome = outcome?.status ?? command.step;
+    const status =
+      jobOutcome === "timed_out" || jobOutcome === "cancelled"
+        ? jobOutcome
+        : command.status === "done"
+          ? "succeeded"
+          : "failed";
+    await this.end(job.id, {
+      status,
+      reason: command.reason ?? outcome?.reason,
+      exitCode: outcome?.exitCode,
+      commit: outcome?.commit,
+      warning: outcome?.warning,
+      result: outcome?.result,
+      resultTruncated: outcome?.resultTruncated,
+      totals: outcome?.totals,
+    });
+  }
+
+  /**
+   * Ends every running job whose `job-run` command already ended (#Q5140):
+   * the ack that should have ended it was lost, or found no job (a read on
+   * a stale replica), and nothing else ever looks again, since the job's
+   * timeout rides on that very command. Each is ended from its command's
+   * status, step and reason, exactly as the ack would have. Answers how
+   * many it ended.
+   */
+  public async reconcile(): Promise<number> {
+    const running = await this.jobs.findMany({
+      where: { status: { eq: "running" }, commandId: { isNotNull: true } },
+    });
+    if (running.length === 0) return 0;
+    // Chunked: D1 refuses more than 100 bound parameters.
+    const ended = await this.bound.collect(
+      running.map((job) => job.commandId as string),
+      (batch) =>
+        this.commandRows.findMany({
+          where: {
+            id: { inArray: batch },
+            status: { inArray: ["done", "failed"] },
+          },
+        }),
+    );
+    const byId = new Map(ended.map((command) => [command.id, command]));
+    let count = 0;
+    for (const job of running) {
+      const command = job.commandId ? byId.get(job.commandId) : undefined;
+      if (!command) continue;
+      this.log.warn("A running job's command had already ended", {
+        jobId: job.id,
+        commandId: command.id,
+        commandStatus: command.status,
+        step: command.step,
+      });
+      const done = await this.bestEffort.run(
+        "end a job its command ended",
+        () => this.follow(job, command).then(() => true),
+      );
+      if (done) count++;
+    }
+    return count;
+  }
 
   /**
    * The `outcome.json` a job-run command's answer holds (#Q4968), or nothing
@@ -1769,42 +1843,57 @@ export class HostJobService {
     },
   ): Promise<HostJob> {
     const job = await this.getRow(jobId);
+    if (HOST_JOB_TERMINAL.includes(job.status)) {
+      return job;
+    }
     const startedAt = job.startedAt
       ? undefined
       : await this.startOf(job, outcome.status);
     const endedAt = this.now();
     const steps = await this.finalSteps(job, startedAt, endedAt);
-    await this.transition(job, {
-      status: outcome.status,
-      endedAt,
-      ...(startedAt ? { startedAt } : {}),
-      ...(steps ? { steps } : {}),
-      ...(outcome.reason ? { reason: outcome.reason.slice(0, 2000) } : {}),
-      ...(outcome.exitCode === undefined ? {} : { exitCode: outcome.exitCode }),
-      ...(outcome.commit ? { commit: outcome.commit } : {}),
-      ...(outcome.warning ? { warning: outcome.warning.slice(0, 2000) } : {}),
-      // The agent's final reply (#Q4288), kept with the job (#Q4275).
-      ...(outcome.result === undefined
-        ? {}
-        : {
-            result: outcome.result.slice(0, 32_768),
-            ...(outcome.resultTruncated ? { resultTruncated: true } : {}),
-          }),
-      // What the run cost, as its agent CLI said (#Q4293): null for a Bay
-      // that sends none, so the job page reads the log instead.
-      ...(outcome.totals?.turns === undefined
-        ? {}
-        : { turns: outcome.totals.turns }),
-      ...(outcome.totals?.inputTokens === undefined
-        ? {}
-        : { inputTokens: outcome.totals.inputTokens }),
-      ...(outcome.totals?.outputTokens === undefined
-        ? {}
-        : { outputTokens: outcome.totals.outputTokens }),
-      ...(outcome.totals?.costUsd === undefined
-        ? {}
-        : { costUsd: outcome.totals.costUsd }),
-    });
+    // A claim, never a plain write (#Q5140): the ack, the sweep's reconcile
+    // and a cancel may each end the same job, and only the first archives
+    // it, revokes its key and raises `host:job:ended`.
+    const ending = await this.transition(
+      job,
+      {
+        status: outcome.status,
+        endedAt,
+        ...(startedAt ? { startedAt } : {}),
+        ...(steps ? { steps } : {}),
+        ...(outcome.reason ? { reason: outcome.reason.slice(0, 2000) } : {}),
+        ...(outcome.exitCode === undefined
+          ? {}
+          : { exitCode: outcome.exitCode }),
+        ...(outcome.commit ? { commit: outcome.commit } : {}),
+        ...(outcome.warning ? { warning: outcome.warning.slice(0, 2000) } : {}),
+        // The agent's final reply (#Q4288), kept with the job (#Q4275).
+        ...(outcome.result === undefined
+          ? {}
+          : {
+              result: outcome.result.slice(0, 32_768),
+              ...(outcome.resultTruncated ? { resultTruncated: true } : {}),
+            }),
+        // What the run cost, as its agent CLI said (#Q4293): null for a Bay
+        // that sends none, so the job page reads the log instead.
+        ...(outcome.totals?.turns === undefined
+          ? {}
+          : { turns: outcome.totals.turns }),
+        ...(outcome.totals?.inputTokens === undefined
+          ? {}
+          : { inputTokens: outcome.totals.inputTokens }),
+        ...(outcome.totals?.outputTokens === undefined
+          ? {}
+          : { outputTokens: outcome.totals.outputTokens }),
+        ...(outcome.totals?.costUsd === undefined
+          ? {}
+          : { costUsd: outcome.totals.costUsd }),
+      },
+      ["queued", "running"],
+    );
+    if (!ending) {
+      return await this.getRow(job.id);
+    }
     await this.archive(job);
     await this.port.revokeKey(job.id);
     const ended = await this.getRow(job.id);

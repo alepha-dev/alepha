@@ -150,14 +150,21 @@ export class MachineCommandService {
     });
   }
 
+  /**
+   * Moves a command from `pending` to `sent`, only while it is still
+   * pending: {@link enqueue} pushes the frame before it writes this, and the
+   * machine's `running` ack can land in between, which an unconditional
+   * write would set back to `sent` (#Q5140).
+   */
   async markSent(command: MachineCommand): Promise<MachineCommand> {
     if (command.status !== "pending") {
       return command;
     }
-    return await this.commands.updateById(command.id, {
-      status: "sent",
-      sentAt: this.now(),
-    });
+    await this.commands.updateMany(
+      { id: { eq: command.id }, status: { eq: "pending" } },
+      { status: "sent", sentAt: this.now() },
+    );
+    return await this.commands.getOne({ where: { id: { eq: command.id } } });
   }
 
   async ack(machineId: string, frame: MachineAckFrame): Promise<void> {
@@ -182,7 +189,11 @@ export class MachineCommandService {
   }
 
   /**
-   * The command a machine may pull for: its own, and still open.
+   * The command a machine may pull for: its own, and still open. `pending`
+   * counts (#Q5140): {@link enqueue} pushes the frame before it marks it
+   * sent, and the machine pulls within milliseconds of receiving it, so a
+   * pull can beat that write. A machine only knows a command's id once it
+   * was sent the frame.
    */
   async openFor(
     machineId: string,
@@ -192,7 +203,7 @@ export class MachineCommandService {
       where: {
         id: { eq: id },
         machineId: { eq: machineId },
-        status: { inArray: ["sent", "running"] },
+        status: { inArray: ["pending", "sent", "running"] },
       },
     });
   }
