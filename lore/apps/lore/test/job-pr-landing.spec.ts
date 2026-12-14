@@ -657,6 +657,88 @@ describe("the lander: the wait, then one decision (#Q5101)", () => {
     expect(sent[0]!.url).toContain("/repos/acme/web/pulls/118/merge");
   });
 
+  it("lands a pull request of the App's own bot read as `none` under an old name, once the wait ran out (#Q5142)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded", "lore/job-52bd9176");
+    const data = ctx.pr({
+      head: { ref: "lore/job-52bd9176", sha: HEAD, repo: { id: 101 } },
+    });
+    ctx.live.set(118, { ...data, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 77,
+        head_sha: HEAD,
+        status: "completed",
+        conclusion: "success",
+      },
+    });
+    // Read while the bot went by another name: GitHub answered `none`.
+    const [row] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 118 } },
+    });
+    await ctx.rows.pullRequests.updateById(row!.id, {
+      authorPermission: "none",
+    });
+    await ctx.job("succeeded", "lore/job-52bd9176");
+    await ctx.lander.arm(ctx.project.id);
+    expect(await ctx.expire()).toBe("merged");
+    const [after] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 118 } },
+    });
+    expect(after!.authorPermission).toBe("app");
+    expect(ctx.merges()).toHaveLength(1);
+  });
+
+  it("reads a lone pull request's pending checks again after the wait when their delivery is lost, and lands it (#Q5142)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    const data = ctx.pr();
+    ctx.live.set(118, { ...data, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
+    // GitHub has nothing yet: the checks still run.
+    ctx.github.on("GET", /^\/repos\/acme\/web\/commits\/a+\/statuses$/, {
+      json: [],
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/commits\/a+\/check-runs$/, {
+      json: { total_count: 0, check_runs: [] },
+    });
+    expect(await ctx.expire()).toBe("waiting");
+    const [row] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 118 } },
+    });
+    // Nothing armed: the recheck looks, not the wait.
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+    // Their completion is never delivered; GitHub, asked, says green.
+    ctx.github.on("GET", /^\/repos\/acme\/web\/commits\/a+\/check-runs$/, {
+      json: {
+        total_count: 1,
+        check_runs: [
+          {
+            id: 500,
+            name: "checks",
+            status: "completed",
+            conclusion: "success",
+            check_suite: { id: 81 },
+          },
+        ],
+      },
+    });
+    expect(await ctx.lander.recheckLone(ctx.project.id, row!.id)).toBe(
+      "merged",
+    );
+    expect(ctx.merges()).toHaveLength(1);
+    // A recheck of a row no longer pending decides nothing.
+    expect(await ctx.lander.recheckLone(ctx.project.id, row!.id)).toBe(
+      "nothing",
+    );
+  });
+
   it("refuses a draft, a person's pull request, a fork and a job that failed, and lands nothing under the review policy", async ({
     expect,
   }) => {

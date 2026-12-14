@@ -85,8 +85,10 @@ export interface LandNowOutcome {
  *
  * - one ready pull request, green and `clean`, is merged by the App
  *   (`lore`) or given GitHub's auto-merge (`github`), and no job starts;
- *   pending checks wait for their delivery, which decides again; red,
- *   `dirty` or `behind` gets the landing job, as a batch of one;
+ *   pending checks wait for their delivery, which decides again, and the
+ *   wait reads them again from GitHub for a few hours in case it was
+ *   lost; red, `dirty` or `behind` gets the landing job, as a batch of
+ *   one;
  * - more, and that one when it needs work, open a batch (the one open batch
  *   per project is the claim across isolates) and start the
  *   `land-pull-requests` built-in on it. A refused start (no Agent host,
@@ -141,6 +143,14 @@ export class JobPullRequestLander {
   public static readonly ORPHAN_HOURS = 6;
 
   /**
+   * How long after its job ended a lone pull request whose checks still
+   * read pending has them read again at each wait (#Q5142): a check
+   * delivery can be lost, and a repository with no CI reads pending for
+   * good.
+   */
+  public static readonly PENDING_HOURS = 6;
+
+  /**
    * What the App asks for a merge: no more.
    */
   public static readonly MERGE_PERMISSIONS = {
@@ -175,6 +185,22 @@ export class JobPullRequestLander {
     retention: { ok: { days: 2 }, error: { days: 14 } },
     handler: async ({ payload }) => {
       await this.landDue(payload.projectId);
+    },
+  });
+
+  /**
+   * A lone pull request whose checks read pending, looked at again (#Q5142):
+   * their delivery can be lost, and the decision reads them from GitHub.
+   * Only while nothing else decides: no wait armed, no batch open.
+   */
+  public readonly recheck = $job({
+    name: "pull-requests.landing-recheck",
+    description:
+      "Reads again the checks of a lone job pull request still pending, and lands it once they are green.",
+    schema: z.object({ projectId: z.integer(), pullRequestId: z.text() }),
+    retention: { ok: { days: 2 }, error: { days: 14 } },
+    handler: async ({ payload }) => {
+      await this.recheckLone(payload.projectId, payload.pullRequestId);
     },
   });
 
@@ -373,6 +399,35 @@ export class JobPullRequestLander {
   }
 
   /**
+   * The recheck of a lone pull request whose checks read pending: decided
+   * again unless a wait is armed or a batch is open, which decide instead,
+   * or the row left pending meanwhile (its delivery decided).
+   */
+  async recheckLone(
+    projectId: number,
+    pullRequestId: string,
+  ): Promise<JobPullRequestLanding> {
+    const row = await this.rows.findOne({
+      where: { id: { eq: pullRequestId } },
+    });
+    if (!row || row.state !== "open" || row.checks !== "pending") {
+      return "nothing";
+    }
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    if (!project || project.landingDueAt) return "nothing";
+    if (await this.batches.openOf(projectId)) return "nothing";
+    if (!(await this.isReady(projectId, row))) return "nothing";
+    try {
+      return (await this.land(projectId)).outcome;
+    } catch (error) {
+      this.log.info("Job pull request not rechecked", { projectId, error });
+      return "nothing";
+    }
+  }
+
+  /**
    * Every five minutes: a wait whose job was lost, and the landing pull
    * request of every open batch, whose mergeable state no delivery
    * announces. Arms nothing.
@@ -469,6 +524,11 @@ export class JobPullRequestLander {
     if (!connection) return [];
     const out: JobPullRequest[] = [];
     for (const it of await this.jobPullRequests.open(projectId)) {
+      // An author read as outside is read again (#Q5142): the App's own
+      // bot, read as `none` under an old name, is the team's.
+      if (this.states.outside(it.row) && this.eligibleBut(connection, it.row)) {
+        it.row = await this.states.rereadAuthor(connection, it.row);
+      }
       if (!this.eligible(connection, it.row)) continue;
       if (it.row.id !== include && it.job.status !== "succeeded") continue;
       if (
@@ -495,14 +555,24 @@ export class JobPullRequestLander {
    * default branch, open, and not from outside the team.
    */
   eligible(connection: ProjectRepository, row: PullRequestRow): boolean {
+    return this.eligibleBut(connection, row) && !this.states.outside(row);
+  }
+
+  /**
+   * {@link eligible} but for the author: what decides whether reading the
+   * author's permission again is worth a call.
+   */
+  protected eligibleBut(
+    connection: ProjectRepository,
+    row: PullRequestRow,
+  ): boolean {
     return (
       row.state === "open" &&
       row.repositoryId === connection.repositoryId &&
       row.headRef.startsWith("lore/") &&
       row.headRef !== JobPullRequestLander.LANDING_BRANCH &&
       !row.headRef.includes(":") &&
-      row.baseRef === connection.defaultBranch &&
-      !this.states.outside(row)
+      row.baseRef === connection.defaultBranch
     );
   }
 
@@ -537,12 +607,28 @@ export class JobPullRequestLander {
         await this.arm(projectId);
         return { outcome: "waiting" };
       }
+      if (lone === "pending" && this.recentlyEnded(ready[0]!.job)) {
+        // Its checks still pending: their delivery decides, and a recheck
+        // reads them again from GitHub in case it was lost (#Q5142), for
+        // {@link PENDING_HOURS} after its job ended, so a repository with
+        // no CI is not read forever.
+        await this.recheck.push(
+          { projectId, pullRequestId: ready[0]!.row.id },
+          {
+            // One per pull request and wait: the decisions of one stretch
+            // of five minutes push one recheck.
+            key: `landing-recheck:${ready[0]!.row.id}:${Math.floor(this.dateTime.nowMillis() / (JobPullRequestLander.WAIT_MINUTES * 60_000))}`,
+            delay: [JobPullRequestLander.WAIT_MINUTES * 60, "seconds"],
+          },
+        );
+      }
       // A member asked to land a pull request whose job did not succeed: it
       // is ready for this call only, so the landing job waits on its
       // checks rather than a later delivery that would not take it.
       const asked = options.include === ready[0]!.row.id;
-      if (lone !== "work" && !(lone === "waiting" && asked)) {
-        return { outcome: lone };
+      const waiting = lone === "waiting" || lone === "pending";
+      if (lone !== "work" && !(waiting && asked)) {
+        return { outcome: waiting ? "waiting" : lone };
       }
     }
     const carriers = await this.batches.carriersOf(
@@ -585,7 +671,9 @@ export class JobPullRequestLander {
     connection: ProjectRepository,
     policy: JobMergePolicy,
     row: PullRequestRow,
-  ): Promise<"merged" | "auto-merge" | "waiting" | "settling" | "work"> {
+  ): Promise<
+    "merged" | "auto-merge" | "waiting" | "pending" | "settling" | "work"
+  > {
     const fresh = await this.refresh(connection, row);
     if (!fresh) return "waiting";
     if (fresh.headSha !== row.headSha) return "waiting";
@@ -593,9 +681,25 @@ export class JobPullRequestLander {
     if (fresh.mergeable === "dirty" || fresh.mergeable === "behind") {
       return "work";
     }
+    if (fresh.checks === "pending") return "pending";
     if (fresh.checks !== "passing") return "waiting";
     if (fresh.mergeable !== "clean") return "settling";
     return await this.mergeByPolicy(connection, policy, row);
+  }
+
+  /**
+   * Whether a job ended less than {@link PENDING_HOURS} ago: while it did,
+   * its pull request's pending checks are read again at each wait.
+   */
+  protected recentlyEnded(job: HostJob): boolean {
+    if (!job.endedAt) return true;
+    return this.dateTime
+      .now()
+      .isBefore(
+        this.dateTime
+          .of(job.endedAt)
+          .add(JobPullRequestLander.PENDING_HOURS, "hour"),
+      );
   }
 
   /**

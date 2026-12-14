@@ -479,6 +479,22 @@ export class PullRequestStateService {
     );
   }
 
+  /**
+   * The author's permission read again for a row still outside the team
+   * and not trusted (#Q5142): what the lander asks before it leaves a job's
+   * pull request out. A row read as `none` while the App's bot went by an
+   * old name is the App's own again. Unchanged when GitHub cannot say.
+   */
+  async rereadAuthor(
+    connection: ProjectRepository,
+    row: PullRequestRow,
+  ): Promise<PullRequestRow> {
+    if (!this.outside(row)) return row;
+    const permission = await this.permissionOf(connection, row.authorLogin);
+    if (!permission || permission === row.authorPermission) return row;
+    return await this.setAuthorPermission(row, permission);
+  }
+
   async setAuthorPermission(
     row: PullRequestRow,
     permission: string,
@@ -555,9 +571,13 @@ export class PullRequestStateService {
     // The author's permission, read until it is known (#Q4368): an author
     // outside the team waits for a member's trust. A backfilled row reads
     // it too, so an old outside pull request is not taken for the team's.
-    const authorPermission = before?.authorPermission
-      ? undefined
-      : await this.permissionOf(connection, fields.authorLogin);
+    // One still outside is read again (#Q5142): a `none` read while the
+    // App's bot went by an old name would otherwise keep its own pull
+    // requests outside for good.
+    const authorPermission =
+      before?.authorPermission && !this.outside(before)
+        ? undefined
+        : await this.permissionOf(connection, fields.authorLogin);
     let row: PullRequestRow | undefined;
     for (let attempt = 0; !row; attempt++) {
       // GitHub does not order deliveries (#Q5096): a payload older than the
@@ -964,7 +984,7 @@ export class PullRequestStateService {
     if (!login) return undefined;
     try {
       const bot = await this.tokens.botIdentity();
-      if (login === bot.name) return "app";
+      if (login.toLowerCase() === bot.name.toLowerCase()) return "app";
     } catch {
       // No App: the permission below fails the same way.
     }
