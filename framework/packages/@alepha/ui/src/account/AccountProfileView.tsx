@@ -244,7 +244,8 @@ export const AccountProfileView = (props: AccountProfileViewProps) => {
   // own switch read through the mechanism that cannot drift from it. Checking
   // a flag mirrored into the client instead would let the picker render
   // against endpoints that answer 404.
-  const canEditAvatar = avatarApi.updateMyAvatar.can();
+  const canEditAvatar =
+    props.avatar !== false && avatarApi.updateMyAvatar.can();
 
   return (
     <AccountPage variant="form" className={props.className}>
