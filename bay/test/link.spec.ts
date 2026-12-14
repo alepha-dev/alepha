@@ -101,6 +101,8 @@ async function setup(
   const daemon = alepha.inject(BayDaemon);
   const config = alepha.inject(ConfigStore);
   const state = alepha.inject(StateStore);
+  // Apps run on Linux only: a config that enables them loads on macOS too.
+  config.platform = "linux";
   await config.load(paths.config);
   await state.load(paths.state);
   let runs = 0;

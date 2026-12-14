@@ -114,7 +114,7 @@ export class NativeIdentity {
   ): Promise<Array<{ path: string; content: string }>> {
     if (await this.fs.exists(this.fs.join(root, "ios", "App", "Podfile"))) {
       throw new AlephaError(
-        "ios/App/Podfile exists: the native identity writer supports the Swift Package Manager project Capacitor 8 creates, not CocoaPods. Recreate ios/ with alepha capacitor init.",
+        "ios/App/Podfile exists: the native identity writer supports the Swift Package Manager project Capacitor creates, not CocoaPods. Recreate ios/ with alepha capacitor init.",
       );
     }
 

@@ -12,6 +12,6 @@
   },
   "devDependencies": {
     "drizzle-orm": "1.0.0-rc.6",
-    "miniflare": "5.20261103.0-beta"
+    "miniflare": "5.20261208.1"
   }
 }

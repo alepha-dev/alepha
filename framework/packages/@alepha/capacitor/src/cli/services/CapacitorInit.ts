@@ -82,7 +82,7 @@ export class CapacitorInit {
         this.log.debug(`${platform}/ exists, not adding it again`);
         continue;
       }
-      // SPM for iOS, Capacitor 8's default, named so a CLI default changing
+      // SPM for iOS, Capacitor's default since 8, named so a CLI default changing
       // under us cannot silently produce a CocoaPods project.
       const args =
         platform === "ios" ? "add ios --packagemanager SPM" : "add android";
