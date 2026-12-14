@@ -1920,6 +1920,33 @@ describe("the land-pull-requests prompt (#Q5100)", () => {
     expect(source?.outcome).toBe("skipped");
     expect(source?.reason).toBe("conflicts with #119 on the login route");
   });
+  it("lets only the batch's own job hold it, and tells the run to (#Q5118)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    expect(prompt(ctx).text).toContain("landing_hold");
+    const { batch, jobId } = await openBatch(ctx);
+    const hold = (user: unknown) =>
+      ctx.alepha.context.run(() => {
+        ctx.alepha.store.set(currentUserAtom, user as never);
+        ctx.alepha.store.set("alepha.http.request", { user } as never);
+        return (ctx.alepha.inject(JobTools).landing_hold as any).execute({
+          project: ctx.project.id,
+          reason: "docs-check is red on main too",
+        });
+      });
+    const member = { id: ctx.project.createdBy!, roles: ["user"] };
+    await expect(hold(member)).rejects.toThrow(
+      "Only the job landing the project's open batch holds it",
+    );
+    expect(await hold(await asKey(ctx, jobId))).toEqual({ held: true });
+    const held = await ctx.alepha
+      .inject(LandingBatchService)
+      .openOf(ctx.project.id);
+    expect(held?.id).toBe(batch.id);
+    expect(held?.heldAt).toBeTruthy();
+    expect(held?.reason).toBe("docs-check is red on main too");
+  });
 });
 
 describe("a job's pull request waiting on a person (#Q4691, #Q5103)", () => {

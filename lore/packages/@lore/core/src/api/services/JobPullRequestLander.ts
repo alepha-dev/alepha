@@ -97,6 +97,16 @@ export interface LandNowOutcome {
  * While a batch is open nothing else merges, lone pull requests included:
  * each merge to the base would put the landing pull request behind again.
  *
+ * ## A batch held on the base's red (#Q5118)
+ *
+ * A landing run that finds its red is the base's (the base fails the same
+ * check) records it with `landing_hold` and ends. The batch stays open and
+ * held: no run is counted for it, nothing is given up, and a green and
+ * clean pull request outside it still merges beside it (the base's fix
+ * among them). The next merge into the base releases it: its landing
+ * pull request is looked at again, and run again when still not
+ * mergeable.
+ *
  * ## The landing pull request
  *
  * Once its job ended, a green and `clean` landing pull request is merged by
@@ -210,6 +220,21 @@ export class JobPullRequestLander {
       this.states.onPullRequest(async (change) => {
         if (change.silent) return;
         const { row, before } = change;
+        if (
+          row.state === "merged" &&
+          before?.state !== "merged" &&
+          row.headRef !== JobPullRequestLander.LANDING_BRANCH
+        ) {
+          // The base moved: a batch held on its red runs again (#Q5118).
+          await this.resumeHeld(change.connection.projectId, row).catch(
+            (error) =>
+              this.log.warn("Held landing batch not resumed", {
+                projectId: change.connection.projectId,
+                number: row.number,
+                error,
+              }),
+          );
+        }
         if (!row.headRef.startsWith("lore/")) return;
         await this.onRow(change.connection.projectId, row, before).catch(
           (error) =>
@@ -281,7 +306,7 @@ export class JobPullRequestLander {
         where: { id: { eq: projectId } },
       });
       if (project?.landingDueAt) return;
-      if (await this.batches.openOf(projectId)) return;
+      if (!(await this.free(projectId))) return;
       if (!(await this.isReady(projectId, row))) return;
       await this.land(projectId);
     }
@@ -306,6 +331,8 @@ export class JobPullRequestLander {
     if (job.subjectType === JobPullRequestLander.LANDING_SUBJECT) {
       const batch = await this.batchOfRun(job);
       if (!batch || batch.status !== "open") return;
+      // Held on the base's red: the next merge into the base resumes it.
+      if (batch.heldAt) return;
       if (!batch.landingPullRequestId) {
         // Every source skipped, or the run stopped before opening one.
         // Never re-armed from here: a failing run would loop.
@@ -417,7 +444,7 @@ export class JobPullRequestLander {
       where: { id: { eq: projectId } },
     });
     if (!project || project.landingDueAt) return "nothing";
-    if (await this.batches.openOf(projectId)) return "nothing";
+    if (!(await this.free(projectId))) return "nothing";
     if (!(await this.isReady(projectId, row))) return "nothing";
     try {
       return (await this.land(projectId)).outcome;
@@ -471,7 +498,7 @@ export class JobPullRequestLander {
    * Ended `abandoned`, which frees the project.
    */
   protected async endOrphan(batch: LandingBatch): Promise<boolean> {
-    if (batch.landingPullRequestId) return false;
+    if (batch.landingPullRequestId || batch.heldAt) return false;
     if (batch.jobId) {
       const job = await this.jobs.findOne({
         where: { id: { eq: batch.jobId } },
@@ -596,7 +623,18 @@ export class JobPullRequestLander {
     if (policy === "review") return { outcome: "nothing" };
     const connection = await this.repositories.connectionOf(projectId);
     if (!connection) return { outcome: "nothing" };
-    if (await this.batches.openOf(projectId)) return { outcome: "nothing" };
+    const open = await this.batches.openOf(projectId);
+    if (open?.heldAt) {
+      return {
+        outcome: await this.landBesideHeld(
+          connection,
+          policy,
+          open,
+          options.include,
+        ),
+      };
+    }
+    if (open) return { outcome: "nothing" };
     const ready = await this.ready(projectId, options.include);
     if (ready.length === 0) return { outcome: "nothing" };
     if (ready.length === 1) {
@@ -688,6 +726,75 @@ export class JobPullRequestLander {
   }
 
   /**
+   * Whether nothing holds the project's merges: no batch open, or one held
+   * on the base's red (#Q5118), beside which a lone pull request merges.
+   */
+  protected async free(projectId: number): Promise<boolean> {
+    const open = await this.batches.openOf(projectId);
+    return !open || !!open.heldAt;
+  }
+
+  /**
+   * Beside a batch held on the base's red (#Q5118): its landing pull
+   * request goes nowhere until the base moves, so each ready pull request
+   * outside it that is green and clean merges, the base's fix among them.
+   * Nothing else: a red one waits for the batch, no job starts.
+   */
+  protected async landBesideHeld(
+    connection: ProjectRepository,
+    policy: JobMergePolicy,
+    batch: LandingBatch,
+    include?: string,
+  ): Promise<JobPullRequestLanding> {
+    const held = new Set(
+      (await this.batches.sourcesOf(batch.id)).map((it) => it.pullRequestId),
+    );
+    let outcome: JobPullRequestLanding = "nothing";
+    for (const it of await this.ready(batch.projectId, include)) {
+      if (held.has(it.row.id)) continue;
+      const lone = await this.lone(connection, policy, it.row);
+      if (lone === "merged" || lone === "auto-merge") {
+        outcome = outcome === "merged" ? outcome : lone;
+      } else if (outcome === "nothing") {
+        outcome = "waiting";
+      }
+    }
+    return outcome;
+  }
+
+  /**
+   * A pull request merged into the base: a batch held on the base's red
+   * (#Q5118) is released and runs again, or merges if its landing pull
+   * request turned green and clean meanwhile.
+   */
+  async resumeHeld(
+    projectId: number,
+    row: PullRequestRow,
+  ): Promise<JobPullRequestLanding> {
+    const batch = await this.batches.openOf(projectId);
+    if (!batch?.heldAt) return "nothing";
+    const connection = await this.repositories.connectionOf(projectId);
+    if (!connection || row.baseRef !== connection.defaultBranch) {
+      return "nothing";
+    }
+    if (row.repositoryId !== connection.repositoryId) return "nothing";
+    const released = await this.batches.release(batch.id);
+    if (!released) return "nothing";
+    this.log.info("Held landing batch resumed", {
+      projectId,
+      batchId: batch.id,
+      number: row.number,
+    });
+    if (released.landingPullRequestId) {
+      return await this.checkLanding(projectId);
+    }
+    const startedBy =
+      (await this.startedByOf(released)) ?? (await this.ownerOf(projectId));
+    const jobId = await this.startRun(released, startedBy ? { startedBy } : {});
+    return jobId ? "landing" : "nothing";
+  }
+
+  /**
    * Whether a job ended less than {@link PENDING_HOURS} ago: while it did,
    * its pull request's pending checks are read again at each wait.
    */
@@ -756,6 +863,9 @@ export class JobPullRequestLander {
   async checkLanding(projectId: number): Promise<JobPullRequestLanding> {
     const batch = await this.batches.openOf(projectId);
     if (!batch?.landingPullRequestId) return "nothing";
+    // Held on the base's red (#Q5118): no run is counted and nothing given
+    // up until a merge into the base resumes it.
+    if (batch.heldAt) return "waiting";
     if (batch.jobId) {
       const job = await this.jobs.findOne({
         where: { id: { eq: batch.jobId } },
@@ -1129,7 +1239,9 @@ export class JobPullRequestLander {
 
   protected async refuseOpenBatch(projectId: number): Promise<void> {
     const batch = await this.batches.openOf(projectId);
-    if (!batch) return;
+    // A batch held on the base's red lets a green pull request merge beside
+    // it (#Q5118): the base's fix may be the one asked for.
+    if (!batch || batch.heldAt) return;
     const landing = batch.landingPullRequestId
       ? await this.rows.findOne({
           where: { id: { eq: batch.landingPullRequestId } },
@@ -1202,6 +1314,7 @@ export class JobPullRequestLander {
    */
   async openLanding(projectId: number): Promise<{
     open: boolean;
+    held?: boolean;
     jobId?: string;
     landingPullRequest?: { number: number; url: string };
   }> {
@@ -1212,6 +1325,7 @@ export class JobPullRequestLander {
       : undefined;
     return {
       open: true,
+      ...(batch.heldAt ? { held: true } : {}),
       ...(batch.jobId ? { jobId: batch.jobId } : {}),
       ...(landing
         ? { landingPullRequest: { number: landing.number, url: landing.url } }

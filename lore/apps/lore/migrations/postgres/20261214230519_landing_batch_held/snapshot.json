@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2f135232-1335-41be-a776-8ffdc23acf13",
+  "prevIds": ["c1c557a6-0d5b-4a58-8023-a217e1e8394d"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "landing_batches", "held_at"],
+      "writes": [
+        "s|col|public.landing_batches.held_at",
+        "n|col|public.landing_batches.held_at",
+        "e|col|public.landing_batches.held_at"
+      ],
+      "reads": ["n|tbl|public.landing_batches", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "landing_batches",
+        "name": "held_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -22,6 +22,8 @@ import {
   jobLandingNowResultSchema,
   jobPullRequestLandParamsSchema,
   jobPullRequestLandResultSchema,
+  landingHoldParamsSchema,
+  landingHoldResultSchema,
   landingSkipParamsSchema,
   landingSkipResultSchema,
 } from "../schemas/jobSchemas.ts";
@@ -183,29 +185,8 @@ export class JobTools {
       result: landingSkipResultSchema,
     },
     handler: async ({ params }) => {
-      const key = await this.keys.current();
-      const projectId = await this.projects.resolveProjectId(
-        params.project,
-        params.project_name,
-      );
-      const open = await this.batches.openOf(projectId);
-      let batch = key && open?.jobId === key.jobId ? open : undefined;
-      if (key && open && !batch) {
-        // A run that started queued behind another is adopted here, by the
-        // batch its job names as its subject.
-        const keyJob = await this.hostJobs.findOne({
-          where: { id: { eq: key.jobId } },
-        });
-        const adopted = keyJob
-          ? await this.lander.batchOfRun(keyJob)
-          : undefined;
-        if (adopted?.id === open.id) batch = adopted;
-      }
-      if (!key || !batch) {
-        throw new ForbiddenError(
-          "Only the job landing the project's open batch records a skip",
-        );
-      }
+      const batch = await this.ownBatch(params, "records a skip");
+      const projectId = batch.projectId;
       const row = await this.pullRequestRows.findOne({
         where: { projectId: { eq: projectId }, number: { eq: params.number } },
       });
@@ -220,6 +201,60 @@ export class JobTools {
       return { number: params.number, skipped: true as const };
     },
   });
+
+  /**
+   * The landing job records that the base branch is red on the check its
+   * landing pull request fails (#Q5118): Lore holds the batch, counts no
+   * run and gives nothing up, until a merge into the base resumes it.
+   */
+  landing_hold = $tool({
+    title: "Hold the landing batch while the base is red",
+    description:
+      "Records that the landing pull request is red because the base branch fails the same check: Lore holds the open batch, counts this run against none of its retries, skips none of its sources, and runs it again once the base branch receives a merge. Only the key of the job landing the project's open batch may call it.",
+    schema: {
+      params: landingHoldParamsSchema,
+      result: landingHoldResultSchema,
+    },
+    handler: async ({ params }) => {
+      const batch = await this.ownBatch(params, "holds it");
+      if (!(await this.batches.hold(batch.id, params.reason))) {
+        throw new BadRequestError("The landing batch is no longer open");
+      }
+      return { held: true as const };
+    },
+  });
+
+  /**
+   * The open batch the calling key lands, adopting a run that started
+   * queued behind another; refused under any other key or none.
+   */
+  protected async ownBatch(
+    params: { project?: number; project_name?: string },
+    act: string,
+  ) {
+    const key = await this.keys.current();
+    const projectId = await this.projects.resolveProjectId(
+      params.project,
+      params.project_name,
+    );
+    const open = await this.batches.openOf(projectId);
+    let batch = key && open?.jobId === key.jobId ? open : undefined;
+    if (key && open && !batch) {
+      // A run that started queued behind another is adopted here, by the
+      // batch its job names as its subject.
+      const keyJob = await this.hostJobs.findOne({
+        where: { id: { eq: key.jobId } },
+      });
+      const adopted = keyJob ? await this.lander.batchOfRun(keyJob) : undefined;
+      if (adopted?.id === open.id) batch = adopted;
+    }
+    if (!key || !batch) {
+      throw new ForbiddenError(
+        `Only the job landing the project's open batch ${act}`,
+      );
+    }
+    return batch;
+  }
 
   job_freeze = $tool({
     title: "Freeze a project's jobs",

@@ -383,6 +383,11 @@ export class HostJobController {
       params: z.object({ projectId: z.integer() }),
       response: z.object({
         open: z.boolean(),
+        /**
+         * Held while the base branch is red (#Q5118): Land now still lands
+         * a green pull request beside it.
+         */
+        held: z.boolean().optional(),
         jobId: z.uuid().optional(),
         landingPullRequest: z
           .object({ number: z.integer(), url: z.string() })

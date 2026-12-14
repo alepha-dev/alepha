@@ -137,3 +137,17 @@ export const landingSkipResultSchema = z.object({
   number: z.integer(),
   skipped: z.literal(true),
 });
+
+export const landingHoldParamsSchema = projectParamsSchema.extend({
+  reason: z
+    .string()
+    .min(1)
+    .max(1000)
+    .describe(
+      "Which check the base branch fails too, and the base's run that shows it (its URL).",
+    ),
+});
+
+export const landingHoldResultSchema = z.object({
+  held: z.literal(true),
+});

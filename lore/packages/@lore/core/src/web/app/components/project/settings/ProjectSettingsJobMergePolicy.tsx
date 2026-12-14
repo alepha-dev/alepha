@@ -82,7 +82,8 @@ const ProjectSettingsJobMergePolicy = () => {
     },
     [jobApi, project?.id],
   );
-  const busy = landing.data?.open === true;
+  // A batch held on the base's red lets Land now merge beside it (#Q5118).
+  const busy = landing.data?.open === true && !landing.data.held;
   const busyReason = landing.data?.landingPullRequest
     ? tr("project.github.landNow.busyPr", {
         args: [String(landing.data.landingPullRequest.number)],

@@ -1,0 +1,1 @@
+ALTER TABLE `landing_batches` ADD `held_at` text;
