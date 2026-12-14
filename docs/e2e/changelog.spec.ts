@@ -10,6 +10,13 @@ import { expect, test } from "@playwright/test";
  * other. Each test reads what the page shows and checks how the page treats
  * it.
  */
+/**
+ * The namespaces a change's scope names: `analytics,ui/admin` is in
+ * `analytics` and `ui`, which is how the page groups it.
+ */
+const namespacesOf = (scope: string): string[] =>
+  scope.split(",").map((part) => part.trim().split("/")[0]);
+
 test.describe("Changelog", () => {
   test("shows the most recent releases, ten at most, the latest open", async ({
     page,
@@ -36,6 +43,13 @@ test.describe("Changelog", () => {
   }) => {
     await page.goto("/changelog");
     const before = await page.locator("article li").count();
+    const latest = await page.locator("article h2").first().textContent();
+    // The latest release may hold Bay changes only (1.2.1 held one, #Q5129):
+    // then the filter has nothing to take out of it. And with no Bay change,
+    // the release opened below is an older one, not comparable.
+    const outsideBay = (
+      await page.locator("article li > span:first-child").allTextContents()
+    ).some((scope) => !namespacesOf(scope).includes("bay"));
 
     await page.getByRole("radio", { name: "Bay" }).click();
     await expect(page).toHaveURL(/\?scope=bay$/);
@@ -64,9 +78,12 @@ test.describe("Changelog", () => {
       .allTextContents();
     expect(scopes.length).toBeGreaterThan(0);
     for (const scope of scopes) {
-      expect(scope.split("/")[0]).toBe("bay");
+      expect(namespacesOf(scope)).toContain("bay");
     }
-    expect(scopes.length).toBeLessThan(before);
+    const opened = await page.locator("article h2").first().textContent();
+    if (outsideBay && opened === latest) {
+      expect(scopes.length).toBeLessThan(before);
+    }
 
     // All puts it back, and takes the param out of the URL with it.
     await page.getByRole("radio", { name: "All" }).click();
@@ -78,15 +95,24 @@ test.describe("Changelog", () => {
     page,
   }) => {
     // Take a real scope off the page rather than naming one, and one no button
-    // names: `cli`, `ui`, `lore` and `bay` are groups, read more widely.
+    // names: `cli`, `ui`, `lore` and `bay` are groups, read more widely. The
+    // latest release alone may name none (1.2.1 was one Bay change, #Q5129),
+    // so every release on the page is opened and read.
     await page.goto("/changelog");
+    for (const trigger of await page
+      .locator('article [data-slot="collapsible-trigger"]')
+      .all()) {
+      if ((await trigger.getAttribute("aria-expanded")) === "false") {
+        await trigger.click();
+      }
+    }
     const groups = new Set(["framework", "cli", "ui", "lore", "bay"]);
     const token = (
       await page.locator("article li > span:first-child").allTextContents()
     )
-      .map((scope) => scope.trim().split("/")[0])
+      .flatMap(namespacesOf)
       .find((namespace) => !groups.has(namespace));
-    expect(token).toBeTruthy();
+    test.skip(!token, "no release on the page names a scope outside the groups");
 
     await page.goto(`/changelog?scope=${token}`);
     // The filter applies after hydration: wait for the button it shows.
@@ -105,7 +131,7 @@ test.describe("Changelog", () => {
       .allTextContents();
     expect(shown.length).toBeGreaterThan(0);
     for (const each of shown) {
-      expect(each.split("/")).toContain(token!);
+      expect(each.split(/[,/]/).map((part) => part.trim())).toContain(token!);
     }
 
     await page.goto("/changelog?scope=no-such-scope");
