@@ -57,6 +57,12 @@ export const projectDashboardAtom = $atom({
     dormantSince: z.string().optional(),
     cards: z.array(dashboardCardResourceSchema),
     values: z.array(dashboardCardValueSchema).optional(),
+    /**
+     * The computed board's slots in reading order, and those not decided
+     * yet, while its values stream in (#Q5144). Absent on a stored board.
+     */
+    slots: z.array(z.string()).optional(),
+    pendingSlots: z.array(z.string()).optional(),
     refreshedAt: z.string().optional(),
   }),
   default: { cards: [] },

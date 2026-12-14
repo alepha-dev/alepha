@@ -70,6 +70,11 @@ class FakeLinkProvider extends LinkProvider {
         deletedCards: 2,
       })),
       resetProjectDashboard: record("resetProjectDashboard"),
+      // The values stream in after the layout (#Q5144): here, none.
+      streamProjectDashboardValues: async () =>
+        (async function* () {
+          yield { type: "done", refreshedAt: "2026-11-11T10:00:00.000Z" };
+        })(),
     });
   }
 }
@@ -159,7 +164,6 @@ describe("ProjectDashboardSelector", () => {
       dashboards: options.dashboards ?? [FIRST, WORK],
       computed: options.computed,
       cards: options.cards ?? [card(1), card(2)],
-      values: [],
     });
     const fake = alepha.inject(FakeLinkProvider);
     const pushed: string[] = [];

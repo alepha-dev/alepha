@@ -24,6 +24,7 @@ import DashboardCatalogue from "../../dashboard/DashboardCatalogue.tsx";
 import { projectAnswers } from "../../dashboard/dashboardEligibility.ts";
 import DashboardGrid from "../../dashboard/DashboardGrid.tsx";
 import { useRank } from "../../shared/useRank.ts";
+import { applyDashboardStreamEvent } from "./applyDashboardStreamEvent.ts";
 import ProjectDashboardArchived from "./ProjectDashboardArchived.tsx";
 import ProjectDashboardDormant from "./ProjectDashboardDormant.tsx";
 import ProjectDashboardEmpty from "./ProjectDashboardEmpty.tsx";
@@ -200,43 +201,93 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
   }, [cards, values, editMode]);
 
   /**
-   * The board, in one request: stored cards and their values, or the
-   * computed default when the project has none (#Q2652).
+   * The board: its layout, then its values streamed in as each metric
+   * resolves (#Q5144), so one slow metric holds its own tiles and never the
+   * page. Stored cards, or the computed default when the project has none
+   * (#Q2652), whose tiles arrive slot by slot.
    *
-   * Runs on mount only when the route loader did not already fill the store
-   * for this project (a client-side navigation whose loader failed, say), and
-   * after every mutation through `refetch`. A project change supersedes the
-   * run in flight, and the `signal` check keeps its late answer out.
+   * The layout is read here only when the route loader has not just laid
+   * this board out (values still unread): after every mutation, a window
+   * change, or a client-side navigation whose loader failed. A newer run
+   * (a refetch, a project or dashboard change) aborts the stream in flight,
+   * and every event is dropped once the store holds another board.
    *
    * ⚠️ Reads the store, never a dependency it writes: keying this on state
    * it sets is precisely how a loader turns into a request loop (folio #1057).
+   * One stream per load, never an interval.
    */
   const loadAction = useAction<[], void>(
     {
       handler: async ({ signal }) => {
         if (!projectId) return;
-        const board = await boardApi.getProjectDashboard({
-          params: { projectId },
-          query: {
-            window: alepha.store.get(dashboardWindowAtom).days,
-            dashboard: dashboardKey || undefined,
-          },
-        });
-        if (signal.aborted) return;
-        alepha.store.set(projectDashboardAtom, {
-          projectId,
-          dashboardKey,
-          dashboard: board.dashboard,
-          dashboards: board.dashboards,
-          computed: board.computed,
-          dormantSince: board.dormantSince,
-          cards: board.cards,
-          values: board.values,
-          refreshedAt: board.refreshedAt,
-        });
+        const holds = () => {
+          const held = alepha.store.get(projectDashboardAtom);
+          return (
+            !signal.aborted &&
+            held.projectId === projectId &&
+            (held.dashboardKey ?? "") === dashboardKey
+          );
+        };
+        const query = {
+          window: alepha.store.get(dashboardWindowAtom).days,
+          dashboard: dashboardKey || undefined,
+        };
+
+        const laidOut = alepha.store.get(projectDashboardAtom);
+        if (
+          !holds() ||
+          laidOut.values !== undefined ||
+          laidOut.pendingSlots !== undefined
+        ) {
+          const layout = await boardApi.getProjectDashboard({
+            params: { projectId },
+            query: { ...query, values: "false" },
+          });
+          if (signal.aborted) return;
+          const held = alepha.store.get(projectDashboardAtom);
+          const same =
+            held.projectId === projectId &&
+            (held.dashboardKey ?? "") === dashboardKey;
+          // A stored card keeps its number until the stream replaces it,
+          // rather than flashing back to a skeleton after every edit.
+          const ids = new Set(layout.cards.map((card) => card.id));
+          const kept =
+            same && !layout.computed
+              ? held.values?.filter((value) => ids.has(value.cardId))
+              : undefined;
+          alepha.store.set(projectDashboardAtom, {
+            projectId,
+            dashboardKey,
+            dashboard: layout.dashboard,
+            dashboards: layout.dashboards,
+            computed: layout.computed,
+            dormantSince: layout.dormantSince,
+            cards: layout.cards,
+            values: kept,
+            slots: undefined,
+            pendingSlots: undefined,
+            refreshedAt: same ? held.refreshedAt : undefined,
+          });
+        }
+
+        const stream = await boardApi.streamProjectDashboardValues(
+          { params: { projectId }, query },
+          { request: { signal } },
+        );
+        for await (const event of stream) {
+          if (!holds()) return;
+          alepha.store.set(
+            projectDashboardAtom,
+            applyDashboardStreamEvent(
+              alepha.store.get(projectDashboardAtom),
+              event,
+            ),
+          );
+        }
       },
       // Quiet on purpose: a board that cannot load renders its empty state,
-      // and error reporting still sees it.
+      // and error reporting still sees it. A tile the stream never reached
+      // stops loading rather than staying a skeleton forever.
       onError: () => {
         if (!projectId) return;
         const held = alepha.store.get(projectDashboardAtom);
@@ -249,13 +300,23 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
           dashboardKey,
           computed: same ? held.computed : undefined,
           cards: same ? held.cards : [],
-          values: [],
+          // Every card the stream never reached reads as failed.
+          values: same
+            ? held.cards.map(
+                (card) =>
+                  held.values?.find((value) => value.cardId === card.id) ?? {
+                    cardId: card.id,
+                    ok: false,
+                    detail: {},
+                    scopeNames: [],
+                  },
+              )
+            : [],
+          pendingSlots: same && held.pendingSlots ? [] : undefined,
         });
       },
-      // Only when the route loader did not fill the store for this project.
       // Never for an archived project: it has no board to load (#Q2662).
-      runOnInit:
-        !!projectId && !project?.archivedAt && (!mine || !board.values),
+      runOnInit: !!projectId && !project?.archivedAt,
     },
     [alepha, boardApi, projectId, dashboardKey],
   );
@@ -718,8 +779,16 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
   // ⚠️ Only once the atom holds THIS project's board: before the first read
   // lands `cards` is `[]` too, and treating that as empty flashed the
   // centred Add card on every open. That state is `loading`.
-  const loading = !mine;
-  const empty = !loading && cards.length === 0;
+  /**
+   * The computed slots still deciding, each drawn as a skeleton tile
+   * (#Q5144). A computed board whose stream has not named its slots yet is
+   * still loading: its tiles are chosen by their values.
+   */
+  const pending = mine ? (board.pendingSlots?.length ?? 0) : 0;
+  const loading =
+    !mine ||
+    (computed && values === undefined && board.pendingSlots === undefined);
+  const empty = !loading && cards.length === 0 && pending === 0;
 
   // An archived project has no board (#Q2662): a notice and a link to what
   // it kept, rendered here, never a redirect.
@@ -820,6 +889,7 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
           <DashboardGrid
             cards={shown}
             values={values}
+            pending={pending}
             metrics={metrics}
             boardProjectId={projectId}
             canEdit={editMode}

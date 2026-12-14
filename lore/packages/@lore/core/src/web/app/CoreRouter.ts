@@ -487,12 +487,13 @@ export class CoreRouter {
    * state - and a gate on the project root would lock people out of their own
    * project.
    *
-   * The loader reads the whole board, values included, in one request
-   * (`getProjectDashboard`): the stored cards, or the default board computed
-   * from the project's capabilities and data when it has none (#E77). The
-   * page does not fetch again on mount. It catches to an empty board rather
-   * than failing the route: a board that could not be read costs a board,
-   * and this is the page the project opens on.
+   * The loader reads the board's layout, no value, in one request
+   * (`getProjectDashboard` with `values=false`): the stored cards, or the
+   * word that the default board is computed from the project's capabilities
+   * and data (#E77). The page then streams the values in (#Q5144), so the
+   * route never waits on a metric. It catches to an empty board rather than
+   * failing the route: a board that could not be read costs a board, and
+   * this is the page the project opens on.
    */
   projectDashboard = $pageProject({
     path: "/",
@@ -528,8 +529,8 @@ export class CoreRouter {
   });
 
   /**
-   * The loader both dashboard routes share: the whole board, values
-   * included, and the project's dashboards, in the one request a load makes.
+   * The loader both dashboard routes share: the board's layout and the
+   * project's dashboards, in one request, with no value read (#Q5144).
    *
    * An unknown slug is the 404 page. A read that fails for any other reason
    * costs a board and not the route, as it always has: this is the page the
@@ -561,6 +562,9 @@ export class CoreRouter {
         query: {
           window: this.alepha.store.get(dashboardWindowAtom).days,
           dashboard: dashboardKey || undefined,
+          // The layout only (#Q5144): the page streams the values, so the
+          // route never waits on a metric.
+          values: "false",
         },
       })
       .catch((error: unknown) => {
@@ -577,7 +581,10 @@ export class CoreRouter {
       computed: board?.computed,
       dormantSince: board?.dormantSince,
       cards: board?.cards ?? [],
-      values: board?.values,
+      // Unread: every tile a skeleton until the page's stream fills it.
+      values: undefined,
+      slots: undefined,
+      pendingSlots: undefined,
       refreshedAt: board?.refreshedAt,
     });
     return { dashboardKey };

@@ -1,6 +1,12 @@
 import { DialogProvider, Toaster } from "@alepha/ui";
 import { ActionErrorToaster } from "@alepha/ui/shell";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -21,6 +27,44 @@ import { I18n } from "../../../services/I18n.ts";
 import ProjectDashboard from "./ProjectDashboard.tsx";
 
 /**
+ * A value stream the spec feeds event by event, and ends when it says.
+ */
+const channel = () => {
+  const queue: unknown[] = [];
+  let wake: (() => void) | undefined;
+  let closed = false;
+  let failure: Error | undefined;
+  return {
+    push(event: unknown) {
+      queue.push(event);
+      wake?.();
+    },
+    end() {
+      closed = true;
+      wake?.();
+    },
+    fail(error: Error) {
+      failure = error;
+      wake?.();
+    },
+    async *events() {
+      for (;;) {
+        if (failure) throw failure;
+        if (queue.length > 0) {
+          yield queue.shift();
+          continue;
+        }
+        if (closed) return;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+        wake = undefined;
+      }
+    },
+  };
+};
+
+/**
  * Answers the board's resolve, and refuses the reorder.
  */
 class FakeLinkProvider extends LinkProvider {
@@ -29,14 +73,30 @@ class FakeLinkProvider extends LinkProvider {
    * What an action answers in place of its default, by name.
    */
   answers: Record<string, unknown> = {};
+  /**
+   * What the value stream sends (#Q5144): by default, `done` at once.
+   */
+  stream: () => AsyncIterable<unknown> = async function* () {
+    yield { type: "done", refreshedAt: "2026-09-14T10:00:00.000Z" };
+  };
+  /**
+   * The signal each stream was opened with, in order.
+   */
+  streamSignals: AbortSignal[] = [];
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return new Proxy({} as Record<string, unknown>, {
       get: (_target, name: string) =>
         Object.assign(
-          async () => {
+          async (_args: unknown, options?: { request?: RequestInit }) => {
             this.calls.push(name);
+            if (name === "streamProjectDashboardValues") {
+              if (options?.request?.signal) {
+                this.streamSignals.push(options.request.signal);
+              }
+              return this.stream();
+            }
             if (name in this.answers) return this.answers[name];
             if (name === "reorderProjectDashboardCards") {
               throw new Error("The board order could not be saved (spec)");
@@ -98,10 +158,10 @@ describe("ProjectDashboard", () => {
     await alepha.inject(I18nProvider).setLang("en");
     const project = projectFixture();
     alepha.store.set(currentProjectAtom, project);
+    // As the route loader leaves it: the layout, values to stream in.
     alepha.store.set(projectDashboardAtom, {
       projectId: project.id,
       cards: [card(1), card(2)],
-      values: [],
     });
     const fake = alepha.inject(FakeLinkProvider);
 
@@ -331,5 +391,187 @@ describe("ProjectDashboard", () => {
     expect(screen.queryByTestId("dashboard-card")).toBeNull();
     // Rendered, never redirected (#Q2662), and nothing to resolve.
     expect(fake.calls).not.toContain("getProjectDashboard");
+  });
+  /**
+   * The board paints at once and each tile fills as its metric resolves
+   * (#Q5144): one slow metric holds its own tile, never the page.
+   */
+  describe("streamed values", () => {
+    const boot = async () => {
+      const app = Alepha.create()
+        .with(AlephaLogger)
+        .with(AlephaDateTime)
+        .with({ provide: LinkProvider, use: FakeLinkProvider })
+        .with(AlephaReact)
+        .with(AlephaReactRouter)
+        .with(AlephaReactI18n);
+      app.inject(I18n);
+      app.inject(DashboardMetricCatalog);
+      app.inject(DashboardPickerRegistry);
+      await app.start();
+      await app.inject(I18nProvider).setLang("en");
+      alepha = app;
+      const links = app.inject(LinkProvider) as FakeLinkProvider;
+      const values = channel();
+      links.stream = () => values.events();
+      return { app, links, values };
+    };
+
+    const mount = (app: Alepha) =>
+      render(
+        <AlephaContext.Provider value={app}>
+          <DialogProvider>
+            <ProjectDashboard />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+
+    const value = (cardId: number, n: number) => ({
+      cardId,
+      ok: true,
+      value: n,
+      detail: {},
+      scopeNames: [],
+    });
+
+    it("paints the stored board at once, then fills a fast tile before a slow one", async () => {
+      const { app, links, values } = await boot();
+      const project = projectFixture();
+      app.store.set(currentProjectAtom, project);
+      // As the route loader leaves it: the layout, no value read.
+      app.store.set(projectDashboardAtom, {
+        projectId: project.id,
+        dashboardKey: "",
+        computed: false,
+        cards: [card(1), card(2)],
+      });
+
+      mount(app);
+
+      const tiles = await screen.findAllByTestId("dashboard-card");
+      expect(tiles).toHaveLength(2);
+      // The loader laid it out: no second layout read.
+      expect(links.calls).not.toContain("getProjectDashboard");
+
+      values.push({ type: "values", values: [value(2, 42)] });
+      await waitFor(() => expect(tiles[1]!.textContent).toContain("42"));
+      expect(tiles[0]!.textContent).not.toContain("17");
+
+      values.push({ type: "values", values: [value(1, 17)] });
+      values.push({ type: "done", refreshedAt: "2026-09-14T10:00:00.000Z" });
+      values.end();
+      await waitFor(() => expect(tiles[0]!.textContent).toContain("17"));
+    });
+
+    it("grows the computed board slot by slot, a dropped slot leaving no tile", async () => {
+      const { app, values } = await boot();
+      const project = projectFixture();
+      app.store.set(currentProjectAtom, project);
+      app.store.set(projectDashboardAtom, {
+        projectId: project.id,
+        dashboardKey: "",
+        computed: true,
+        cards: [],
+      });
+
+      mount(app);
+
+      expect(screen.getByTestId("dashboard-loading")).toBeTruthy();
+      values.push({ type: "slots", slots: ["headline", "flow", "plan"] });
+      await waitFor(() =>
+        expect(screen.getAllByTestId("dashboard-pending-tile")).toHaveLength(3),
+      );
+      expect(screen.queryByTestId("dashboard-empty")).toBeNull();
+
+      values.push({
+        type: "decisions",
+        decisions: [
+          {
+            slot: "flow",
+            card: { ...card(-2), slot: "flow" },
+            value: value(-2, 9),
+          },
+        ],
+      });
+      await waitFor(() =>
+        expect(screen.getAllByTestId("dashboard-card")).toHaveLength(1),
+      );
+      expect(screen.getAllByTestId("dashboard-pending-tile")).toHaveLength(2);
+
+      values.push({
+        type: "decisions",
+        decisions: [{ slot: "headline" }, { slot: "plan" }],
+      });
+      values.push({ type: "done", refreshedAt: "2026-09-14T10:00:00.000Z" });
+      values.end();
+      await waitFor(() =>
+        expect(screen.queryAllByTestId("dashboard-pending-tile")).toHaveLength(
+          0,
+        ),
+      );
+      expect(screen.getAllByTestId("dashboard-card")).toHaveLength(1);
+    });
+
+    it("drops the stream of a project left before its tiles loaded", async () => {
+      const { app, links, values } = await boot();
+      // The second project's stream is its own, and never ends here.
+      let opens = 0;
+      links.stream = () => (opens++ === 0 ? values : channel()).events();
+      const first = projectFixture();
+      const second = { ...projectFixture(), id: first.id + 1 };
+      app.store.set(currentProjectAtom, first);
+      app.store.set(projectDashboardAtom, {
+        projectId: first.id,
+        dashboardKey: "",
+        computed: false,
+        cards: [card(1)],
+      });
+      mount(app);
+      await waitFor(() => expect(links.streamSignals).toHaveLength(1));
+
+      // The reader opens another project before the first one's tiles load.
+      links.answers.getProjectDashboard = {
+        computed: false,
+        cards: [card(5)],
+        values: [],
+      };
+      act(() => {
+        app.store.set(currentProjectAtom, second);
+      });
+
+      await waitFor(() => expect(links.streamSignals[0]!.aborted).toBe(true));
+      values.push({ type: "values", values: [value(1, 99)] });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const held = app.store.get(projectDashboardAtom);
+      expect(held.projectId).toBe(second.id);
+      expect(held.values?.some((it) => it.cardId === 1) ?? false).toBe(false);
+    });
+
+    it("shows a tile failed rather than loading forever when the stream breaks", async () => {
+      const { app, values } = await boot();
+      const project = projectFixture();
+      app.store.set(currentProjectAtom, project);
+      app.store.set(projectDashboardAtom, {
+        projectId: project.id,
+        dashboardKey: "",
+        computed: false,
+        cards: [card(1), card(2)],
+      });
+
+      mount(app);
+      const tiles = await screen.findAllByTestId("dashboard-card");
+      values.push({ type: "values", values: [value(1, 17)] });
+      await waitFor(() => expect(tiles[0]!.textContent).toContain("17"));
+      values.fail(new Error("The stream broke (spec)"));
+
+      await waitFor(() =>
+        expect(
+          app.store
+            .get(projectDashboardAtom)
+            .values?.find((it) => it.cardId === 2)?.ok,
+        ).toBe(false),
+      );
+      expect(tiles[0]!.textContent).toContain("17");
+    });
   });
 });

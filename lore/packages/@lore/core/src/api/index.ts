@@ -786,7 +786,10 @@ export { DashboardCardService } from "./services/DashboardCardService.ts";
 export { ProjectDashboardCardService } from "./services/ProjectDashboardCardService.ts";
 export { ProjectDashboardPresets } from "./services/ProjectDashboardPresets.ts";
 export { ProjectDashboardService } from "./services/ProjectDashboardService.ts";
-export { DashboardMetricRegistry } from "./services/DashboardMetricRegistry.ts";
+export {
+  DashboardMetricRegistry,
+  type DashboardValuesListener,
+} from "./services/DashboardMetricRegistry.ts";
 export { DashboardReadShare } from "./services/DashboardReadShare.ts";
 export { ProjectMomentumService } from "./services/ProjectMomentumService.ts";
 export { UserDockService } from "./services/UserDockService.ts";
@@ -799,8 +802,10 @@ export {
 } from "./services/DashboardAttentionRegistry.ts";
 export {
   type ComputedDashboard,
+  type DashboardComputeListener,
   type DashboardSlot,
   type DashboardSlotCandidate,
+  type DashboardSlotDecision,
   DashboardSlotRegistry,
 } from "./services/DashboardSlotRegistry.ts";
 export type {
