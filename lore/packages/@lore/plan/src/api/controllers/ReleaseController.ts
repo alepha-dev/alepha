@@ -201,6 +201,35 @@ export class ReleaseController {
   });
 
   /**
+   * {@link getReleases} without the frozen changelog: what a project reads
+   * when it opens (`WorkProjectLoader`, #Q5152), for its pickers, the quests
+   * table's Release column and the badges. None of them shows a changelog,
+   * and on a project with twenty published releases `changelog` and
+   * `changelogGroups` were 780 KB of a 790 KB answer, paid on every project
+   * navigation. The changelog tab reads its own.
+   *
+   * Same rows, same order, same progress rollup: only the two columns are
+   * left out of the select, so the list stays a `releaseResourceSchema`
+   * array, whose changelog fields are optional.
+   */
+  getReleaseRefs = $action({
+    path: "/getReleaseRefs/:projectId",
+    method: "GET",
+    use: [
+      this.ownsProject("release:read"),
+      $etag({ control: { private: true, noCache: true } }),
+    ],
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+      }),
+      response: z.array(releaseResourceSchema),
+    },
+    handler: async ({ params }) =>
+      this.listReleases(params.projectId, { refs: true }),
+  });
+
+  /**
    * The project's OPEN releases with `completed` / `total`, in creation
    * order: the planning index `project_context` shows. Gated like
    * {@link getReleases}, and answered by
@@ -250,13 +279,24 @@ export class ReleaseController {
    * answer it: `getReleases`, and `setDefaultRelease`, which returns the
    * repainted list so the default chip moves without a second request.
    */
+  /**
+   * Every column of a release but its frozen changelog, for
+   * {@link getReleaseRefs}. Derived by exclusion, so a column added to
+   * `releases` is read by default.
+   */
+  protected static readonly REF_COLUMNS = (
+    Object.keys(releases.schema.shape) as Array<keyof Release>
+  ).filter((column) => column !== "changelog" && column !== "changelogGroups");
+
   protected async listReleases(
     projectId: number,
+    options: { refs?: boolean } = {},
   ): Promise<Array<Infer<typeof releaseResourceSchema>>> {
-    const rows = await this.releases.findMany({
+    const rows: Release[] = await this.releases.findMany({
       where: {
         projectId: { eq: projectId },
       },
+      columns: options.refs ? ReleaseController.REF_COLUMNS : undefined,
       orderBy: [{ column: "number", direction: "desc" }],
     });
 

@@ -45,8 +45,11 @@ export class WorkProjectLoader {
               .catch(() => []),
 
             // No `.catch`: a failure here rejects the loader, as it always
-            // did when the releases were awaited first.
-            this.releaseApi.getReleases({ params: { projectId } }),
+            // did when the releases were awaited first. The refs, without
+            // the frozen changelog nothing here shows (#Q5152): 780 KB of
+            // the 790 KB `getReleases` answered on a project with twenty
+            // published releases.
+            this.releaseApi.getReleaseRefs({ params: { projectId } }),
 
             // Pending-feedback count for the sidebar badge. Fetched once per
             // project navigation instead of polled: accept/reject/remove

@@ -142,7 +142,7 @@ test.describe("Project switch", () => {
     const actionsOf = (request: string) =>
       new URLSearchParams(request.split("?")[1] ?? "").get("actions") ?? "";
     const shell = requests.filter((it) =>
-      actionsOf(it).split(",").includes("getReleases"),
+      actionsOf(it).split(",").includes("getReleaseRefs"),
     );
     expect(shell).toHaveLength(1);
     expect(actionsOf(shell[0]).split(",")).toContain("getProjectBySlug");
@@ -188,7 +188,7 @@ test.describe("Project switch", () => {
       const actions = (
         new URL(request.url()).searchParams.get("actions") ?? ""
       ).split(",");
-      if (actions.includes("getReleases")) shell.push(actions);
+      if (actions.includes("getReleaseRefs")) shell.push(actions);
     });
 
     await page
