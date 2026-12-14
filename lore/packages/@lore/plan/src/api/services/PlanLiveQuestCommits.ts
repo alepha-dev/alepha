@@ -31,19 +31,47 @@ export class PlanLiveQuestCommits {
       columns: ["shortId", "commits", "completedAt"],
     });
     return rows.flatMap((row) => {
-      const shas = (row.commits ?? [])
-        .map((commit) => commit.sha.toLowerCase())
-        .filter((sha) => sha.length >= 7);
-      return shas.length === 0
-        ? []
-        : [
-            {
-              number: row.shortId,
-              shas,
-              completed: row.completedAt != null,
-              ...(row.completedAt ? { completedAt: row.completedAt } : {}),
-            },
-          ];
+      const commits = (row.commits ?? []).filter(
+        (commit) => commit.sha.length >= 7,
+      );
+      if (commits.length === 0) {
+        return [];
+      }
+      const linkedShas: string[] = [];
+      const linkedTo = new Set<number>();
+      for (const commit of commits) {
+        const named = this.named(commit.message);
+        if (named.has(row.shortId)) {
+          continue;
+        }
+        linkedShas.push(commit.sha.toLowerCase());
+        // One quest named, or none of them: a message naming several (a fix
+        // that cites an older quest) says nothing about which one it is.
+        if (named.size === 1) {
+          linkedTo.add([...named][0] as number);
+        }
+      }
+      return [
+        {
+          number: row.shortId,
+          shas: commits.map((commit) => commit.sha.toLowerCase()),
+          completed: row.completedAt != null,
+          ...(row.completedAt ? { completedAt: row.completedAt } : {}),
+          ...(linkedShas.length > 0 ? { linkedShas } : {}),
+          ...(linkedTo.size > 0 ? { linkedTo: [...linkedTo] } : {}),
+        },
+      ];
     });
+  }
+
+  /**
+   * The quests a commit message names, `#Q<n>`.
+   */
+  protected named(message: string | undefined): Set<number> {
+    const named = new Set<number>();
+    for (const match of (message ?? "").matchAll(/#Q(\d+)\b/g)) {
+      named.add(Number(match[1]));
+    }
+    return named;
   }
 }

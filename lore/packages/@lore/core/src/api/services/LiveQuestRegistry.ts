@@ -86,6 +86,19 @@ export interface RecordedQuestCommits {
    * against every copy.
    */
   completedAt?: string;
+  /**
+   * The recorded shas whose message does not name this quest, or is not
+   * known: a commit linked after the fact (#Q5128), such as an earlier fix
+   * named as the one that closed it. A push only finds the quest through a
+   * walk that reads that commit, so a read also counts the quest wherever
+   * another quest recording the same commit is.
+   */
+  linkedShas?: string[];
+  /**
+   * The other quest each of those commits' messages names, when it names
+   * exactly one: the quest is in a history wherever that one is (#Q5128).
+   */
+  linkedTo?: number[];
 }
 
 export interface LiveQuestReader {

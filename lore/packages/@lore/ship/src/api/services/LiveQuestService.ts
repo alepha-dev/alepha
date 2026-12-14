@@ -69,6 +69,7 @@ export class LiveQuestService {
   public async states(
     projectId: number,
     instanceIds?: string[],
+    links?: QuestLinks,
   ): Promise<InstanceLiveState[]> {
     const rows = await this.instances.findMany({
       where: { projectId: { eq: projectId } },
@@ -91,6 +92,10 @@ export class LiveQuestService {
         return sha ? [{ app: copy.app, sha }] : [];
       }),
     );
+    const linked = links ?? (await this.linksOf(projectId));
+    for (const set of [...sets.values(), ...appSets.values()]) {
+      set.numbers = this.withLinked(set.numbers, linked);
+    }
 
     return copies.map((copy): InstanceLiveState => {
       const base = { instanceId: copy.id, app: copy.app, env: copy.env };
@@ -150,11 +155,12 @@ export class LiveQuestService {
     projectId: number,
     number: number,
   ): Promise<{ instances: LiveQuestInstance[]; settled: boolean }> {
-    const states = await this.states(projectId);
+    const links = await this.linksOf(projectId);
+    const states = await this.states(projectId, undefined, links);
     const carrying = states.filter((state) => state.numbers?.has(number));
     const live: LiveQuestInstance[] = [];
     for (const state of carrying) {
-      const since = await this.since(projectId, state, number);
+      const since = await this.since(projectId, state, number, links);
       live.push({
         instanceId: state.instanceId,
         app: state.app,
@@ -211,11 +217,13 @@ export class LiveQuestService {
     projectId: number,
     instanceId: string,
   ): Promise<InstanceLiveDetail | undefined> {
-    const [state] = await this.states(projectId, [instanceId]);
+    const recorded = await this.registry.recordedCommits(projectId);
+    const links = this.links(recorded);
+    const [state] = await this.states(projectId, [instanceId], links);
     if (!state) {
       return undefined;
     }
-    const history = await this.history(projectId, state);
+    const history = await this.history(projectId, state, links);
     const runs = history.runs.map((run, i): InstanceRunDiff => {
       const previous = history.runs[i + 1];
       const set = run.numbers;
@@ -242,7 +250,7 @@ export class LiveQuestService {
     if (state.merged) {
       const merged = state.merged;
       const first = (await this.firstCommitRuns([instanceId])).get(instanceId);
-      behind = (await this.registry.recordedCommits(projectId))
+      behind = recorded
         .filter(
           (quest) => this.owedSince(quest, first) && !merged.has(quest.number),
         )
@@ -277,18 +285,17 @@ export class LiveQuestService {
     projectId: number,
     instanceIds: string[],
   ): Promise<Map<string, number>> {
-    const known = (await this.states(projectId, instanceIds)).filter(
-      (state) => state.merged,
-    );
+    const recorded = await this.registry.recordedCommits(projectId);
+    const known = (
+      await this.states(projectId, instanceIds, this.links(recorded))
+    ).filter((state) => state.merged);
     if (known.length === 0) {
       return new Map();
     }
     const first = await this.firstCommitRuns(
       known.map((state) => state.instanceId),
     );
-    const done = (await this.registry.recordedCommits(projectId)).filter(
-      (quest) => quest.completed,
-    );
+    const done = recorded.filter((quest) => quest.completed);
     return new Map(
       known.map((state) => {
         const since = first.get(state.instanceId);
@@ -301,6 +308,83 @@ export class LiveQuestService {
         ];
       }),
     );
+  }
+
+  /**
+   * {@link links}, read for a project: one read of its recorded commits.
+   */
+  protected async linksOf(projectId: number): Promise<QuestLinks> {
+    return this.links(await this.registry.recordedCommits(projectId));
+  }
+
+  /**
+   * Who each quest's commits linked after the fact point at (#Q5128): the
+   * other quests named by their messages, and the other quests recording
+   * the same sha. A push never reaches such a quest unless its walk reads
+   * that commit, and a link made after the push reaches no set at all.
+   */
+  protected links(recorded: RecordedQuestCommits[]): QuestLinks {
+    const owners = new Map<string, Array<{ sha: string; number: number }>>();
+    for (const quest of recorded) {
+      // Only a quest's own commits make it an owner: a commit linked to two
+      // quests after the fact must not vouch for either.
+      const linked = new Set(quest.linkedShas ?? []);
+      for (const sha of quest.shas) {
+        if (linked.has(sha)) continue;
+        const key = sha.slice(0, 7);
+        const list = owners.get(key);
+        const entry = { sha, number: quest.number };
+        if (list) {
+          list.push(entry);
+        } else {
+          owners.set(key, [entry]);
+        }
+      }
+    }
+    const links: QuestLinks = new Map();
+    for (const quest of recorded) {
+      const to = new Set(quest.linkedTo ?? []);
+      for (const sha of quest.linkedShas ?? []) {
+        for (const owner of owners.get(sha.slice(0, 7)) ?? []) {
+          const same =
+            owner.sha.length < sha.length
+              ? sha.startsWith(owner.sha)
+              : owner.sha.startsWith(sha);
+          if (same) {
+            to.add(owner.number);
+          }
+        }
+      }
+      to.delete(quest.number);
+      if (to.size > 0) {
+        links.set(quest.number, to);
+      }
+    }
+    return links;
+  }
+
+  /**
+   * A set with every quest whose linked commit belongs to a quest of it
+   * (#Q5128): a triage that closes a duplicate on the commit that fixed the
+   * original puts the duplicate wherever the original runs.
+   */
+  protected withLinked(numbers: Set<number>, links: QuestLinks): Set<number> {
+    if (links.size === 0) {
+      return numbers;
+    }
+    const extended = new Set(numbers);
+    for (const [number, to] of links) {
+      if (extended.has(number)) {
+        continue;
+      }
+      for (const other of to) {
+        if (numbers.has(other)) {
+          extended.add(number);
+          break;
+        }
+      }
+    }
+    return extended;
   }
 
   /**
@@ -359,8 +443,9 @@ export class LiveQuestService {
     projectId: number,
     copy: { instanceId: string; app: string },
     number: number,
+    links?: QuestLinks,
   ): Promise<string | undefined> {
-    const { runs } = await this.history(projectId, copy);
+    const { runs } = await this.history(projectId, copy, links);
     let since: string | undefined;
     for (const run of runs) {
       if (!run.numbers?.has(number)) {
@@ -379,6 +464,7 @@ export class LiveQuestService {
   protected async history(
     projectId: number,
     copy: { instanceId: string; app: string },
+    links?: QuestLinks,
   ): Promise<{ runs: HistoryRun[] }> {
     const rows = await this.runs.findMany({
       where: {
@@ -398,6 +484,10 @@ export class LiveQuestService {
       projectId,
       shas.map((sha) => ({ app: copy.app, sha })),
     );
+    const linked = links ?? (await this.linksOf(projectId));
+    for (const set of [...sets.values(), ...appSets.values()]) {
+      set.numbers = this.withLinked(set.numbers, linked);
+    }
     return {
       runs: rows.map((row) => {
         const scoped = row.commitSha
@@ -418,6 +508,12 @@ export class LiveQuestService {
     };
   }
 }
+
+/**
+ * Each quest with commits linked after the fact, to the quests those
+ * commits belong to.
+ */
+type QuestLinks = Map<number, Set<number>>;
 
 interface HistoryRun {
   id: string;
