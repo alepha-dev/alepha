@@ -327,6 +327,23 @@ alepha.events.on("react:render:caught", ({ error, componentStack, state }) => {
 navigation names the page it happened on. `@alepha/lore` reports these the same
 way as a hydration mismatch.
 
+## Pages replaced by their error handler
+
+A page whose loader throws, or whose lazy component fails to load, renders what
+its `errorHandler` (its own, or the nearest parent's) returns in its place. No
+boundary caught anything and the navigation itself succeeded, so neither event
+above fires. Alepha announces it on `react:layer:error`, with the error, the
+name of the page whose layer failed, and the router state:
+
+```typescript
+alepha.events.on("react:layer:error", ({ error, route, state }) => {
+  console.error(`${route} failed on ${state.url.pathname}`, error);
+});
+```
+
+It fires for every replaced layer, a 404 page included: filter on the error's
+`status` when only crashes matter, as `@alepha/lore` does when it reports them.
+
 ## Data fetching and cache invalidation
 
 `useQuery` (from `alepha/react`) is `useAction` pre-wired for reads: it runs on mount and whenever its dependency list changes, and returns `{ data, loading, error, refetch, cancel, isStale }`. It works without a cache - pass a handler, get `data` / `loading` / `error` / `refetch`. Pass a `key` and it joins a shared cache.

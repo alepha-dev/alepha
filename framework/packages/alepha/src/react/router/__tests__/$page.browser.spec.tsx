@@ -330,6 +330,39 @@ describe("$page browser tests", () => {
         ).toBe("Error: Something went wrong");
       });
     });
+
+    it("announces the failed layer it replaced with react:layer:error", async () => {
+      class App {
+        errorPage = $page({
+          name: "failing",
+          path: "/failing",
+          loader: () => {
+            throw new Error("loader timed out");
+          },
+          errorHandler: () => <div data-testid="error">Oh no</div>,
+          component: () => <div>Should not render</div>,
+        });
+      }
+
+      alepha = Alepha.create().with(AlephaReact).with(App);
+      const seen: Array<{ message: string; route?: string }> = [];
+      alepha.events.on("react:layer:error", (ev) => {
+        seen.push({ message: ev.error.message, route: ev.route });
+      });
+      await alepha.start();
+
+      await act(async () => {
+        await alepha.inject(ReactRouter).push("/failing");
+      });
+
+      await waitFor(() => {
+        expect(document.querySelector('[data-testid="error"]')).not.toBeNull();
+      });
+      expect(seen).toContainEqual({
+        message: "loader timed out",
+        route: "failing",
+      });
+    });
   });
 
   describe("parent-child hierarchy", () => {

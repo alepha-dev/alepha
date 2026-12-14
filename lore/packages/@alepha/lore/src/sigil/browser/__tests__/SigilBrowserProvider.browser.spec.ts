@@ -456,6 +456,48 @@ describe("SigilBrowserProvider", () => {
     });
   });
 
+  /**
+   * #Q5147. A page whose loader threw, replaced by the route's error page,
+   * reported nothing: no boundary caught it and no transition failed.
+   */
+  describe("a page layer replaced by its error page is reported", () => {
+    const startedProvider = async () => {
+      const alepha = prodAlepha();
+      const provider = alepha.inject(SigilBrowserProvider);
+      await alepha.start();
+      alepha.store.set(sigilClientAtom, {
+        enabled: { views: true, errors: true, vitals: true },
+        feedbackButtonExcludedPaths: [],
+        configAt: Date.now(),
+      });
+      return { alepha, provider };
+    };
+
+    it("reports a loader's failure", async () => {
+      const { alepha, provider } = await startedProvider();
+      await (alepha.events as any).emit("react:layer:error", {
+        error: Object.assign(new Error("getEpicByNumber: timed out"), {
+          status: 500,
+        }),
+        route: "projectEpic",
+        state: {},
+      });
+      expect(provider.debugPendingErrors()).toEqual([
+        "getEpicByNumber: timed out",
+      ]);
+    });
+
+    it("drops a 404 page like every other source", async () => {
+      const { alepha, provider } = await startedProvider();
+      await (alepha.events as any).emit("react:layer:error", {
+        error: Object.assign(new Error("Epic not found"), { status: 404 }),
+        route: "projectEpic",
+        state: {},
+      });
+      expect(provider.debugPendingErrors()).toEqual([]);
+    });
+  });
+
   it("attaches the referrer host to the landing pageview", async () => {
     const restore = withReferrer("https://news.ycombinator.com/item?id=42");
     try {

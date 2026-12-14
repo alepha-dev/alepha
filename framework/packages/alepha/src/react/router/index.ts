@@ -177,6 +177,19 @@ declare module "alepha" {
       componentStack?: string;
       state?: ReactRouterState;
     };
+    /**
+     * A page layer failed (its loader threw, or its lazy component would not
+     * load or build) and the route's `errorHandler` answered with an element
+     * in its place: the visitor sees an error page, a 404 page included. No
+     * boundary caught it and no transition failed, so without this event
+     * that page is the only trace the failure leaves. `route` is the name of
+     * the page whose layer failed.
+     */
+    "react:layer:error": {
+      error: Error;
+      route?: string;
+      state: ReactRouterState;
+    };
     // -----------------------------------------------------------------------------------------------------------------
     // SPECIFIC: Route transitions
     /**

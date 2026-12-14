@@ -774,6 +774,17 @@ export class ReactPageProvider {
             element = this.renderError(it.error);
           }
 
+          // Shown in the layer's place: reported, since nothing else will.
+          await this.alepha.events
+            .emit("react:layer:error", {
+              error: it.error,
+              ...(it.route.name ? { route: it.route.name } : {}),
+              state,
+            })
+            .catch((error) =>
+              this.log.error("Failed to emit react:layer:error", { error }),
+            );
+
           state.layers.push({
             props,
             error: it.error,

@@ -251,6 +251,17 @@ export class SigilBrowserProvider {
         this.reportRenderError(ev),
       );
 
+      /*
+       * A page layer that failed (its loader threw, its lazy chunk would not
+       * load) and that the route's `errorHandler` replaced with an error
+       * page: no boundary caught it and no transition failed, so before this
+       * listener the visitor saw "Something went wrong" and nothing was
+       * reported. A 404 page is not a crash: `isCrash` leaves it out.
+       */
+      this.alepha.events.on("react:layer:error", (ev) =>
+        this.reportRenderError(ev),
+      );
+
       window.addEventListener("error", (e) => {
         if (!this.wants("errors")) return;
         const error = e.error ?? e;
@@ -676,6 +687,7 @@ export class SigilBrowserProvider {
     };
     this.alepha.events.on("react:render:recovered", caught);
     this.alepha.events.on("react:render:caught", caught);
+    this.alepha.events.on("react:layer:error", caught);
     window.addEventListener("error", (e) => {
       const error = e.error ?? e;
       if (this.isCrash(error)) this.trailError(error);
