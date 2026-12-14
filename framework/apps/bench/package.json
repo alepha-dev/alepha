@@ -12,12 +12,12 @@
     "alepha": "workspace:*",
     "compression": "^1.8.2",
     "express": "^5.3.0",
-    "helmet": "^8.3.1",
+    "helmet": "^9.0.0",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "miniflare": "5.20261103.0-beta",
+    "miniflare": "5.20261208.1",
     "vite": "^8.4.2"
   }
 }

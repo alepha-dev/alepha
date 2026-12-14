@@ -12,10 +12,10 @@ with the platform's chrome around them.
 ## Requirements
 
 - **iOS**: macOS with Xcode, and the iOS platform its SDK names (Xcode > Settings > Components). The
-  iOS project uses the Swift Package Manager, Capacitor 8's default; CocoaPods projects are refused.
+  iOS project uses the Swift Package Manager, Capacitor's default; CocoaPods projects are refused.
 - **Android**: a JDK 21 (Android Studio's `Contents/jbr/Contents/Home` works as `JAVA_HOME`) and the
   Android SDK (`ANDROID_HOME`).
-- Capacitor 8.5, pinned by the package. A free Apple account is enough to run on your own iPhone
+- Capacitor 9.2, pinned by the package. A free Apple account is enough to run on your own iPhone
   (the signature lasts 7 days); nothing here needs a paid account or submits to a store.
 
 Proven so far on an iOS 26.5 simulator, an Android 16 emulator and a Pixel 7a on Android 17; not

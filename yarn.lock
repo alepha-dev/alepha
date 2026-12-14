@@ -40,13 +40,13 @@ __metadata:
   dependencies:
     "@alepha/ui": "workspace:*"
     "@aparajita/capacitor-secure-storage": "npm:8.0.1"
-    "@capacitor/app": "npm:8.1.2"
-    "@capacitor/core": "npm:8.7.1"
-    "@capacitor/device": "npm:8.0.3"
-    "@capacitor/haptics": "npm:8.0.2"
-    "@capacitor/splash-screen": "npm:8.0.2"
-    "@capgo/capacitor-updater": "npm:8.54.3"
-    "@capgo/cli": "npm:8.127.0"
+    "@capacitor/app": "npm:9.0.2"
+    "@capacitor/core": "npm:9.2.0"
+    "@capacitor/device": "npm:9.0.2"
+    "@capacitor/haptics": "npm:9.0.0"
+    "@capacitor/splash-screen": "npm:9.0.2"
+    "@capgo/capacitor-updater": "npm:9.1.2"
+    "@capgo/cli": "npm:8.129.0"
     "@types/bun": "npm:^1.4.5"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.3"
@@ -63,12 +63,12 @@ __metadata:
   peerDependencies:
     "@alepha/ui": ^0.37.0
     "@aparajita/capacitor-secure-storage": ^8.0.0
-    "@capacitor/app": ^8.0.0
-    "@capacitor/core": ^8.4.0
-    "@capacitor/device": ^8.0.0
-    "@capacitor/haptics": ^8.0.0
-    "@capacitor/splash-screen": ^8.0.0
-    "@capgo/capacitor-updater": 8.54.3
+    "@capacitor/app": ^9.0.0
+    "@capacitor/core": ^9.0.0
+    "@capacitor/device": ^9.0.0
+    "@capacitor/haptics": ^9.0.0
+    "@capacitor/splash-screen": ^9.0.0
+    "@capgo/capacitor-updater": 9.1.2
     alepha: ^0.37.0
     lucide-react: ^1.52.0
   peerDependenciesMeta:
@@ -289,7 +289,7 @@ __metadata:
     lowlight: "npm:^3.3.0"
     lucide-react: "npm:^1.91.0"
     react: "npm:^19.3.1"
-    react-day-picker: "npm:^10.0.2"
+    react-day-picker: "npm:^10.0.3"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
     react-markdown: "npm:^10.1.0"
@@ -497,31 +497,32 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/android@npm:8.7.1, @capacitor/android@npm:^8.0.2":
-  version: 8.7.1
-  resolution: "@capacitor/android@npm:8.7.1"
+"@capacitor/android@npm:9.2.0":
+  version: 9.2.0
+  resolution: "@capacitor/android@npm:9.2.0"
   peerDependencies:
-    "@capacitor/core": ^8.7.0
-  checksum: 10c0/7160ec36c31a9eb0d9bee94d5df89b1698e885c49dfc136833764c74f5c5b72efe9f8132c013b8bb3933d8ec8f48aa0847dad201d726cfe03fdd53fa1aae3854
+    "@capacitor/core": ^9.2.0
+  checksum: 10c0/2d1f6a8851fa5c28a532d62d2cbd5d3b1e9cec7977635c26248ad9694e0783e8c462bf267ab809900e85658b01e7f109f08988777c9479e37cbd4394b9794bf3
   languageName: node
   linkType: hard
 
-"@capacitor/app@npm:8.1.2, @capacitor/app@npm:^8.0.0":
-  version: 8.1.2
-  resolution: "@capacitor/app@npm:8.1.2"
+"@capacitor/app@npm:9.0.2":
+  version: 9.0.2
+  resolution: "@capacitor/app@npm:9.0.2"
   peerDependencies:
-    "@capacitor/core": ">=8.0.0"
-  checksum: 10c0/4c92a23b0ce0b4c7272d6c3cd0443ff3102309c07e7e494a86ca00984d14f9bed333f7908ae0bc184a536435b487d8e36850382ff8e60b46e29a614de4e075da
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/06f918e9e12da95f9cf618f159023b7cf2203c1aa07ebd3526d59976bef6e0b014db514cc647d717e2cf99d32e2201b1154940d2f6463a8379488527e9e6a1f4
   languageName: node
   linkType: hard
 
-"@capacitor/cli@npm:8.7.1":
-  version: 8.7.1
-  resolution: "@capacitor/cli@npm:8.7.1"
+"@capacitor/cli@npm:9.2.0":
+  version: 9.2.0
+  resolution: "@capacitor/cli@npm:9.2.0"
   dependencies:
     "@ionic/cli-framework-output": "npm:^2.2.8"
     "@ionic/utils-subprocess": "npm:^3.0.1"
     "@ionic/utils-terminal": "npm:^2.3.5"
+    agent-cli-detector: "npm:^0.1.7"
     commander: "npm:^12.1.0"
     debug: "npm:^4.4.0"
     env-paths: "npm:^2.2.0"
@@ -540,70 +541,70 @@ __metadata:
   bin:
     cap: bin/capacitor
     capacitor: bin/capacitor
-  checksum: 10c0/aa6b6e0234746833c0c35fbfab2317b02c01a9f4ccc199c9bc76047ee71d4e756208366914fd907f5581f280c451bcf7e6ba336f31f8ad4a5d7ff250aca15aeb
+  checksum: 10c0/70756d091f626cedccbc3b31d560ba826e8361a9777cb3c8d20a6d79ed6e0290984f5d0dc61e97e3784fdd7543b488d65bb59492382a7007470a044cac7acd2a
   languageName: node
   linkType: hard
 
-"@capacitor/core@npm:8.7.1, @capacitor/core@npm:^8.0.2":
-  version: 8.7.1
-  resolution: "@capacitor/core@npm:8.7.1"
+"@capacitor/core@npm:9.2.0":
+  version: 9.2.0
+  resolution: "@capacitor/core@npm:9.2.0"
   dependencies:
     tslib: "npm:^2.1.0"
-  checksum: 10c0/6e2e32f4bf8addf43eea9a81b7cd1fe89b801ee89277fdda190843ff4e5d75857a83db356ca36ec483cfdd4a58c1cc48620e92dd0ce1adf50ed4013fe1e5eaa8
+  checksum: 10c0/f8b3bc210f9ad87523a42bae198a1862fe397a8758a91e8a3bff51ad82f9dcf00c80f47be5001c75f4fadbf49fabe8e97d28ba6cd7978055d87b9bcd8a249b7e
   languageName: node
   linkType: hard
 
-"@capacitor/device@npm:8.0.3":
-  version: 8.0.3
-  resolution: "@capacitor/device@npm:8.0.3"
+"@capacitor/device@npm:9.0.2":
+  version: 9.0.2
+  resolution: "@capacitor/device@npm:9.0.2"
   peerDependencies:
-    "@capacitor/core": ">=8.0.0"
-  checksum: 10c0/697eb65c2d314b04145c43021bfe5559ecd9fb4d7c5185f4a5757d6afa62650ef9da3ab9ad4e69562dc1560dfd8c1e151da6bbe4559e1917f37aca17f9a89b9b
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/a1053b0ea452e70ce2f5a6e5889eed0dc307eb55d318f2665efe335cf189c74f2f98e2bfac0e674c51f81e6d08486d9cf8af47dd9002fbefb1c6f3ed891bd524
   languageName: node
   linkType: hard
 
-"@capacitor/haptics@npm:8.0.2":
-  version: 8.0.2
-  resolution: "@capacitor/haptics@npm:8.0.2"
+"@capacitor/haptics@npm:9.0.0":
+  version: 9.0.0
+  resolution: "@capacitor/haptics@npm:9.0.0"
   peerDependencies:
-    "@capacitor/core": ">=8.0.0"
-  checksum: 10c0/cf6c9c0c6035dc66cf6e483aa513d69a147cafde70d9c3bf8792704322478eb0cc7cee6a4179ebea7c5b6effce85a4753ab10a7f0007375527676bf4e2827c6b
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/6912f70392bfa6de65601142f1a0db25e676ae11fa3e65503a7edc2d10a44c00dcff8f3060538613e62f88c63364fb63677fb350baa89fee4cad5f89e07a6b23
   languageName: node
   linkType: hard
 
-"@capacitor/ios@npm:8.7.1, @capacitor/ios@npm:^8.0.2":
-  version: 8.7.1
-  resolution: "@capacitor/ios@npm:8.7.1"
+"@capacitor/ios@npm:9.2.0":
+  version: 9.2.0
+  resolution: "@capacitor/ios@npm:9.2.0"
   peerDependencies:
-    "@capacitor/core": ^8.7.0
-  checksum: 10c0/b7e70927bb46fd9b15e789576a2ec9c2bfaa0d47fbdc367ff0d58cd37f1c845100a270e9908777edd2e9dbba27342314fa392131caa72286ea3d698611c9a194
+    "@capacitor/core": ^9.2.0
+  checksum: 10c0/8aa5eb1ea3a826fb0a49d173acfcddaafa5c59d430f36049ff237527c29087e2c6cca51d9810eef9c4afa09bbbb2a262738f9fde4a46777314ed1752a0e9acad
   languageName: node
   linkType: hard
 
-"@capacitor/keyboard@npm:^8.0.0":
-  version: 8.0.6
-  resolution: "@capacitor/keyboard@npm:8.0.6"
+"@capacitor/keyboard@npm:9.0.0":
+  version: 9.0.0
+  resolution: "@capacitor/keyboard@npm:9.0.0"
   peerDependencies:
-    "@capacitor/core": ">=8.0.0"
-  checksum: 10c0/00f0599f2ffe08e9fc09c0fdcd0a3d3ef27099fb91f246a2dfcc102407006f027dc640eec0d017359c6ec4b5b18ef608d35df271e9ccdde0fe1b1352b8cbdc17
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/f3f0d692f7e4142776b932f110adf9df8d3b9d795a2452c2d78d0985a1d88eefdb9f865915fcada9be11f485283da1c999c72c59a00e39e605ede044cafb2000
   languageName: node
   linkType: hard
 
-"@capacitor/splash-screen@npm:8.0.2":
-  version: 8.0.2
-  resolution: "@capacitor/splash-screen@npm:8.0.2"
+"@capacitor/splash-screen@npm:9.0.2":
+  version: 9.0.2
+  resolution: "@capacitor/splash-screen@npm:9.0.2"
   peerDependencies:
-    "@capacitor/core": ">=8.0.0"
-  checksum: 10c0/be89d7841bb826647ddccbc12fc289f93b171cb929769a9fbc8396886abc18b42251f0e73c2fb7d54a5a5d2d4060bceacec14ccfea83459e72fba892d8c19ea2
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/1c6b9a67151cb956008f355be37e886ccd47f4fcd1ff55b4b06e1236fc6cfec380067bfe0a1c0aa31d004607f31fdaa1b5c96b71314ac2766df90dcb6cfa905d
   languageName: node
   linkType: hard
 
-"@capgo/capacitor-updater@npm:8.54.3":
-  version: 8.54.3
-  resolution: "@capgo/capacitor-updater@npm:8.54.3"
+"@capgo/capacitor-updater@npm:9.1.2":
+  version: 9.1.2
+  resolution: "@capgo/capacitor-updater@npm:9.1.2"
   peerDependencies:
-    "@capacitor/core": ^8.0.0
-  checksum: 10c0/72aab115cb8d70326ea863fd5a89c0896ffe84aeea22d14693ee3d4c4b8bd8b3867a670fd01e2b9fe2c7e3c9a66ab87f9d891585e5c9024b3c6e435d2467a818
+    "@capacitor/core": ^9.0.0
+  checksum: 10c0/b23dcadb7632ceb1fda8c82cb0c680507b78b16297aaf918247a72ed61b30da1359f2d30f4556ab5c13bc09d454e53251c6f90de5a716bba3c7eb93361c9809b
   languageName: node
   linkType: hard
 
@@ -621,9 +622,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/cli@npm:8.127.0":
-  version: 8.127.0
-  resolution: "@capgo/cli@npm:8.127.0"
+"@capgo/cli@npm:8.129.0":
+  version: 8.129.0
+  resolution: "@capgo/cli@npm:8.129.0"
   dependencies:
     "@capgo/cli-helper-darwin-arm64": "npm:^1.1.1"
     "@capgo/cli-helper-darwin-x64": "npm:^1.1.1"
@@ -656,7 +657,7 @@ __metadata:
       optional: true
   bin:
     capgo: dist/index.js
-  checksum: 10c0/e62ac0b711d3e7221583acf48f917974f406044350920d516707fb5a15ea2e438a931d94d5c4bf59df09ee881426a4221efc3b2ba5eb3683462a284c8ba5ef1c
+  checksum: 10c0/91ad9916cee383db5a025f07fd21de68fe71e708642fc958218c1f56cd1bdd8675e2343e2d22ccba7d63ab8d47e9ed4faaf55374b24f355dedfe66d2e500e47d
   languageName: node
   linkType: hard
 
@@ -680,24 +681,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-darwin-64@npm:1.20261103.1":
-  version: 1.20261103.1
-  resolution: "@cloudflare/workerd-darwin-64@npm:1.20261103.1"
-  conditions: os=darwin & cpu=x64
-  languageName: node
-  linkType: hard
-
 "@cloudflare/workerd-darwin-64@npm:1.20261208.1":
   version: 1.20261208.1
   resolution: "@cloudflare/workerd-darwin-64@npm:1.20261208.1"
   conditions: os=darwin & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@cloudflare/workerd-darwin-arm64@npm:1.20261103.1":
-  version: 1.20261103.1
-  resolution: "@cloudflare/workerd-darwin-arm64@npm:1.20261103.1"
-  conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
@@ -708,13 +695,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-linux-64@npm:1.20261103.1":
-  version: 1.20261103.1
-  resolution: "@cloudflare/workerd-linux-64@npm:1.20261103.1"
-  conditions: os=linux & cpu=x64
-  languageName: node
-  linkType: hard
-
 "@cloudflare/workerd-linux-64@npm:1.20261208.1":
   version: 1.20261208.1
   resolution: "@cloudflare/workerd-linux-64@npm:1.20261208.1"
@@ -722,24 +702,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-linux-arm64@npm:1.20261103.1":
-  version: 1.20261103.1
-  resolution: "@cloudflare/workerd-linux-arm64@npm:1.20261103.1"
-  conditions: os=linux & cpu=arm64
-  languageName: node
-  linkType: hard
-
 "@cloudflare/workerd-linux-arm64@npm:1.20261208.1":
   version: 1.20261208.1
   resolution: "@cloudflare/workerd-linux-arm64@npm:1.20261208.1"
   conditions: os=linux & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@cloudflare/workerd-windows-64@npm:1.20261103.1":
-  version: 1.20261103.1
-  resolution: "@cloudflare/workerd-windows-64@npm:1.20261103.1"
-  conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
@@ -1199,7 +1165,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@date-fns/tz@npm:^1.4.1":
+"@date-fns/tz@npm:^1.5.0":
   version: 1.5.0
   resolution: "@date-fns/tz@npm:1.5.0"
   checksum: 10c0/4ef25eedd55924938fa81b23b949a3425201597e2007f5323db54d50fc19283eca5e2a7963c3d82c99b3adf273e9ea9bc7adfd1c9076e15badd99c593a984ffa
@@ -2452,7 +2418,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
     lucide-react: "npm:^1.91.0"
-    miniflare: "npm:5.20261103.0-beta"
+    miniflare: "npm:5.20261208.1"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2664,24 +2630,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-android-arm-eabi@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-android-arm-eabi@npm:0.81.0"
-  conditions: os=android & cpu=arm
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-android-arm-eabi@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-android-arm-eabi@npm:0.82.0"
   conditions: os=android & cpu=arm
-  languageName: node
-  linkType: hard
-
-"@oxfmt/binding-android-arm64@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-android-arm64@npm:0.81.0"
-  conditions: os=android & cpu=arm64
   languageName: node
   linkType: hard
 
@@ -2692,24 +2644,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-darwin-arm64@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-darwin-arm64@npm:0.81.0"
-  conditions: os=darwin & cpu=arm64
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-darwin-arm64@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-darwin-arm64@npm:0.82.0"
   conditions: os=darwin & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@oxfmt/binding-darwin-x64@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-darwin-x64@npm:0.81.0"
-  conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
@@ -2720,13 +2658,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-freebsd-x64@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-freebsd-x64@npm:0.81.0"
-  conditions: os=freebsd & cpu=x64
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-freebsd-x64@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-freebsd-x64@npm:0.82.0"
@@ -2734,23 +2665,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm-gnueabihf@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-arm-gnueabihf@npm:0.81.0"
-  conditions: os=linux & cpu=arm
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-linux-arm-gnueabihf@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-linux-arm-gnueabihf@npm:0.82.0"
-  conditions: os=linux & cpu=arm
-  languageName: node
-  linkType: hard
-
-"@oxfmt/binding-linux-arm-musleabihf@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-arm-musleabihf@npm:0.81.0"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
@@ -2762,24 +2679,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm64-gnu@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-arm64-gnu@npm:0.81.0"
-  conditions: os=linux & cpu=arm64 & libc=glibc
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-linux-arm64-gnu@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-linux-arm64-gnu@npm:0.82.0"
   conditions: os=linux & cpu=arm64 & libc=glibc
-  languageName: node
-  linkType: hard
-
-"@oxfmt/binding-linux-arm64-musl@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-arm64-musl@npm:0.81.0"
-  conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
 
@@ -2790,24 +2693,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-ppc64-gnu@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-ppc64-gnu@npm:0.81.0"
-  conditions: os=linux & cpu=ppc64 & libc=glibc
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-linux-ppc64-gnu@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-linux-ppc64-gnu@npm:0.82.0"
   conditions: os=linux & cpu=ppc64 & libc=glibc
-  languageName: node
-  linkType: hard
-
-"@oxfmt/binding-linux-riscv64-gnu@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-riscv64-gnu@npm:0.81.0"
-  conditions: os=linux & cpu=riscv64 & libc=glibc
   languageName: node
   linkType: hard
 
@@ -2818,24 +2707,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-riscv64-musl@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-riscv64-musl@npm:0.81.0"
-  conditions: os=linux & cpu=riscv64 & libc=musl
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-linux-riscv64-musl@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-linux-riscv64-musl@npm:0.82.0"
   conditions: os=linux & cpu=riscv64 & libc=musl
-  languageName: node
-  linkType: hard
-
-"@oxfmt/binding-linux-s390x-gnu@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-s390x-gnu@npm:0.81.0"
-  conditions: os=linux & cpu=s390x & libc=glibc
   languageName: node
   linkType: hard
 
@@ -2846,24 +2721,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-x64-gnu@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-x64-gnu@npm:0.81.0"
-  conditions: os=linux & cpu=x64 & libc=glibc
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-linux-x64-gnu@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-linux-x64-gnu@npm:0.82.0"
   conditions: os=linux & cpu=x64 & libc=glibc
-  languageName: node
-  linkType: hard
-
-"@oxfmt/binding-linux-x64-musl@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-linux-x64-musl@npm:0.81.0"
-  conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
 
@@ -2874,24 +2735,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-openharmony-arm64@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-openharmony-arm64@npm:0.81.0"
-  conditions: os=openharmony & cpu=arm64
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-openharmony-arm64@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-openharmony-arm64@npm:0.82.0"
   conditions: os=openharmony & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@oxfmt/binding-win32-arm64-msvc@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-win32-arm64-msvc@npm:0.81.0"
-  conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
@@ -2902,24 +2749,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-win32-ia32-msvc@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-win32-ia32-msvc@npm:0.81.0"
-  conditions: os=win32 & cpu=ia32
-  languageName: node
-  linkType: hard
-
 "@oxfmt/binding-win32-ia32-msvc@npm:0.82.0":
   version: 0.82.0
   resolution: "@oxfmt/binding-win32-ia32-msvc@npm:0.82.0"
   conditions: os=win32 & cpu=ia32
-  languageName: node
-  linkType: hard
-
-"@oxfmt/binding-win32-x64-msvc@npm:0.81.0":
-  version: 0.81.0
-  resolution: "@oxfmt/binding-win32-x64-msvc@npm:0.81.0"
-  conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
@@ -4447,6 +4280,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"agent-cli-detector@npm:^0.1.7":
+  version: 0.1.8
+  resolution: "agent-cli-detector@npm:0.1.8"
+  bin:
+    agent-cli-detector: dist/cli.js
+  checksum: 10c0/1d686317a6f18b1a2849b6da2bd881cebafc7304933019876b0a93686e29921f12f1aa41a4416360ab4a4615e59b370d39fd28501992106eff7e127aebe6853b
+  languageName: node
+  linkType: hard
+
 "agentkeepalive@npm:^4.2.1":
   version: 4.6.0
   resolution: "agentkeepalive@npm:4.6.0"
@@ -4552,12 +4394,12 @@ __metadata:
     drizzle-kit: "npm:1.0.0-rc.6"
     drizzle-orm: "npm:1.0.0-rc.6"
     jose: "npm:^6.3.1"
-    jsdom: "npm:^31.2.0"
+    jsdom: "npm:^31.3.0"
     magic-string: "npm:^1.4.5"
-    miniflare: "npm:5.20261103.0-beta"
-    nodemailer: "npm:^10.6.6"
+    miniflare: "npm:5.20261208.1"
+    nodemailer: "npm:^10.6.7"
     openid-client: "npm:^6.9.1"
-    oxfmt: "npm:^0.81.0"
+    oxfmt: "npm:^0.82.0"
     oxlint: "npm:^1.97.0"
     oxlint-tsgolint: "npm:^7.0.2009"
     playwright-core: "npm:^1.66.0"
@@ -4815,7 +4657,7 @@ __metadata:
     alepha: "workspace:*"
     compression: "npm:^1.8.2"
     express: "npm:^5.3.0"
-    helmet: "npm:^8.3.1"
+    helmet: "npm:^9.0.0"
     pino: "npm:^10.4.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
@@ -4830,8 +4672,8 @@ __metadata:
     alepha: "workspace:*"
     compression: "npm:^1.8.2"
     express: "npm:^5.3.0"
-    helmet: "npm:^8.3.1"
-    miniflare: "npm:5.20261103.0-beta"
+    helmet: "npm:^9.0.0"
+    miniflare: "npm:5.20261208.1"
     pino: "npm:^10.4.0"
     vite: "npm:^8.4.2"
     zod: "npm:^4.6.7"
@@ -5037,14 +4879,14 @@ __metadata:
     "@alepha/capacitor": "workspace:*"
     "@alepha/ui": "workspace:*"
     "@aparajita/capacitor-secure-storage": "npm:8.0.1"
-    "@capacitor/android": "npm:8.7.1"
-    "@capacitor/app": "npm:8.1.2"
-    "@capacitor/cli": "npm:8.7.1"
-    "@capacitor/core": "npm:8.7.1"
-    "@capacitor/device": "npm:8.0.3"
-    "@capacitor/haptics": "npm:8.0.2"
-    "@capacitor/ios": "npm:8.7.1"
-    "@capacitor/splash-screen": "npm:8.0.2"
+    "@capacitor/android": "npm:9.2.0"
+    "@capacitor/app": "npm:9.0.2"
+    "@capacitor/cli": "npm:9.2.0"
+    "@capacitor/core": "npm:9.2.0"
+    "@capacitor/device": "npm:9.0.2"
+    "@capacitor/haptics": "npm:9.0.0"
+    "@capacitor/ios": "npm:9.2.0"
+    "@capacitor/splash-screen": "npm:9.0.2"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
     react: "npm:^19.3.1"
@@ -5144,7 +4986,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"character-entities@npm:^2.0.0":
+"character-entities@npm:^2.0.0, character-entities@npm:^2.0.2":
   version: 2.0.2
   resolution: "character-entities@npm:2.0.2"
   checksum: 10c0/b0c645a45bcc90ff24f0e0140f4875a8436b8ef13b6bcd31ec02cfb2ca502b680362aa95386f7815bdc04b6464d48cf191210b3840d7c04241a149ede591a308
@@ -5799,7 +5641,7 @@ __metadata:
     fuse.js: "npm:^7.5.0"
     graphre: "npm:^0.1.3"
     highlight.js: "npm:^11.12.0"
-    jsdom: "npm:^31.2.0"
+    jsdom: "npm:^31.3.0"
     marked: "npm:^18.4.1"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
@@ -6012,7 +5854,7 @@ __metadata:
   dependencies:
     ajv: "npm:8.20.0"
     alepha: "workspace:^"
-    miniflare: "npm:5.20261103.0-beta"
+    miniflare: "npm:5.20261208.1"
     vite: "npm:^8.4.2"
     vitest: "npm:^5.1.2"
   languageName: unknown
@@ -6843,10 +6685,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"helmet@npm:^8.3.1":
-  version: 8.3.1
-  resolution: "helmet@npm:8.3.1"
-  checksum: 10c0/206713452d45ac26550faeae494003a5d832214547a4eb94f2348a4b757906ed5af50229d6d5a75b0cdeef3d3b0c76d13bd4fa0aa5acfc3ea94462b6fa4638fe
+"helmet@npm:^9.0.0":
+  version: 9.0.0
+  resolution: "helmet@npm:9.0.0"
+  checksum: 10c0/42e58dc4521550e026bb0c3d3c316cdea276c5b93bfe3969bef5d96fc2043b378a7ffab306be8984a2ceae4d9e4fc089087bfec49e6fabf71e358b985ad1f2fb
   languageName: node
   linkType: hard
 
@@ -7341,13 +7183,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsdom@npm:^31.2.0":
-  version: 31.2.0
-  resolution: "jsdom@npm:31.2.0"
+"jsdom@npm:^31.3.0":
+  version: 31.3.0
+  resolution: "jsdom@npm:31.3.0"
   dependencies:
     "@exodus/bytes": "npm:^1.16.0"
     bcp-47: "npm:^3.0.1"
     bcp-47-match: "npm:^3.0.0"
+    character-entities: "npm:^2.0.2"
     data-urls: "npm:^8.0.0"
     decimal.js: "npm:^10.6.0"
     html-encoding-sniffer: "npm:^7.0.0"
@@ -7356,19 +7199,19 @@ __metadata:
     parse5: "npm:^8.1.1"
     parse5-parser-stream: "npm:^8.1.1"
     saxes: "npm:^6.0.0"
-    tough-cookie: "npm:^6.1.0"
+    tough-cookie: "npm:^6.1.1"
     undici: "npm:^8.14.1"
     w3c-xmlserializer: "npm:^6.0.0"
     webidl-conversions: "npm:^8.0.1"
     whatwg-mimetype: "npm:^5.0.0"
-    whatwg-url: "npm:^17.3.1"
+    whatwg-url: "npm:^17.3.2"
     xml-name-validator: "npm:^5.0.0"
   peerDependencies:
     "@napi-rs/canvas": ^1.0.13
   peerDependenciesMeta:
     "@napi-rs/canvas":
       optional: true
-  checksum: 10c0/8519d9cff28a24d608702f04e4966e28208f9fa3c32cc79b1357551dbba4d8bb5955b13b7a629cf445e1d77a20d30723a0bfa9c622293ef2c33dc5c220c96d5c
+  checksum: 10c0/c08a6eb0554796cbaadd7a37eeff97d0be6164ed95b3c05f9fa01fb15f015fb41646909f89a5df94e1c6d570e277db3c1137a41cfa9ad6d66bc8c6cd30c48b4a
   languageName: node
   linkType: hard
 
@@ -8469,20 +8312,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"miniflare@npm:5.20261103.0-beta":
-  version: 5.20261103.0-beta
-  resolution: "miniflare@npm:5.20261103.0-beta"
-  dependencies:
-    "@cspotcode/source-map-support": "npm:0.8.1"
-    sharp: "npm:0.35.5"
-    undici: "npm:7.30.1"
-    workerd: "npm:1.20261103.1"
-    ws: "npm:8.21.0"
-    youch: "npm:4.1.0-beta.10"
-  checksum: 10c0/dca45acdcab40aeccc2bcb19d427b7b3bf91709facd952dd21fd9c7e6f27cb3054ca33e88504451ee304141ad867caf7ff93686d3cc005fe51b31d2ced7eb3fe
-  languageName: node
-  linkType: hard
-
 "miniflare@npm:5.20261208.1":
   version: 5.20261208.1
   resolution: "miniflare@npm:5.20261208.1"
@@ -8622,15 +8451,15 @@ __metadata:
     "@alepha/capacitor": "workspace:*"
     "@alepha/ui": "workspace:*"
     "@aparajita/capacitor-secure-storage": "npm:8.0.1"
-    "@capacitor/android": "npm:8.7.1"
-    "@capacitor/app": "npm:8.1.2"
-    "@capacitor/cli": "npm:8.7.1"
-    "@capacitor/core": "npm:8.7.1"
-    "@capacitor/device": "npm:8.0.3"
-    "@capacitor/haptics": "npm:8.0.2"
-    "@capacitor/ios": "npm:8.7.1"
-    "@capacitor/splash-screen": "npm:8.0.2"
-    "@capgo/capacitor-updater": "npm:8.54.3"
+    "@capacitor/android": "npm:9.2.0"
+    "@capacitor/app": "npm:9.0.2"
+    "@capacitor/cli": "npm:9.2.0"
+    "@capacitor/core": "npm:9.2.0"
+    "@capacitor/device": "npm:9.0.2"
+    "@capacitor/haptics": "npm:9.0.0"
+    "@capacitor/ios": "npm:9.2.0"
+    "@capacitor/splash-screen": "npm:9.0.2"
+    "@capgo/capacitor-updater": "npm:9.1.2"
     "@playwright/test": "npm:^1.66.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
@@ -8838,10 +8667,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:^10.6.6":
-  version: 10.6.6
-  resolution: "nodemailer@npm:10.6.6"
-  checksum: 10c0/431d7b5eb30eb26da923e43bb94a9e7b0dad719ef81db5a71e3a57366757646c23bfad777c6e3d628ef095b187902389fea16102533e092a544345b9d26dd4df
+"nodemailer@npm:^10.6.7":
+  version: 10.6.7
+  resolution: "nodemailer@npm:10.6.7"
+  checksum: 10c0/1934eda4d79a7c0767ef2a964bcd312eb1d38e578da4e29500935b029b5e146d7e8eb995f64b2305bae92156a063603d80b176ab352e355d31d5e45580851b06
   languageName: node
   linkType: hard
 
@@ -8948,86 +8777,6 @@ __metadata:
     jose: "npm:^6.2.18"
     oauth4webapi: "npm:^3.8.9"
   checksum: 10c0/9a3c90e9368420b345b06572432090267decae11b8253b07c4e4364b57f1165f49ea97040e5e498e0a1f90ab3b1173ea924b51e8d67fbc4083039f049ae7a3f0
-  languageName: node
-  linkType: hard
-
-"oxfmt@npm:^0.81.0":
-  version: 0.81.0
-  resolution: "oxfmt@npm:0.81.0"
-  dependencies:
-    "@oxfmt/binding-android-arm-eabi": "npm:0.81.0"
-    "@oxfmt/binding-android-arm64": "npm:0.81.0"
-    "@oxfmt/binding-darwin-arm64": "npm:0.81.0"
-    "@oxfmt/binding-darwin-x64": "npm:0.81.0"
-    "@oxfmt/binding-freebsd-x64": "npm:0.81.0"
-    "@oxfmt/binding-linux-arm-gnueabihf": "npm:0.81.0"
-    "@oxfmt/binding-linux-arm-musleabihf": "npm:0.81.0"
-    "@oxfmt/binding-linux-arm64-gnu": "npm:0.81.0"
-    "@oxfmt/binding-linux-arm64-musl": "npm:0.81.0"
-    "@oxfmt/binding-linux-ppc64-gnu": "npm:0.81.0"
-    "@oxfmt/binding-linux-riscv64-gnu": "npm:0.81.0"
-    "@oxfmt/binding-linux-riscv64-musl": "npm:0.81.0"
-    "@oxfmt/binding-linux-s390x-gnu": "npm:0.81.0"
-    "@oxfmt/binding-linux-x64-gnu": "npm:0.81.0"
-    "@oxfmt/binding-linux-x64-musl": "npm:0.81.0"
-    "@oxfmt/binding-openharmony-arm64": "npm:0.81.0"
-    "@oxfmt/binding-win32-arm64-msvc": "npm:0.81.0"
-    "@oxfmt/binding-win32-ia32-msvc": "npm:0.81.0"
-    "@oxfmt/binding-win32-x64-msvc": "npm:0.81.0"
-    tinypool: "npm:2.2.0"
-  peerDependencies:
-    "@astrojs/compiler-rs": ^0.5.0
-    svelte: ^5.0.0
-    vite-plus: "*"
-  dependenciesMeta:
-    "@oxfmt/binding-android-arm-eabi":
-      optional: true
-    "@oxfmt/binding-android-arm64":
-      optional: true
-    "@oxfmt/binding-darwin-arm64":
-      optional: true
-    "@oxfmt/binding-darwin-x64":
-      optional: true
-    "@oxfmt/binding-freebsd-x64":
-      optional: true
-    "@oxfmt/binding-linux-arm-gnueabihf":
-      optional: true
-    "@oxfmt/binding-linux-arm-musleabihf":
-      optional: true
-    "@oxfmt/binding-linux-arm64-gnu":
-      optional: true
-    "@oxfmt/binding-linux-arm64-musl":
-      optional: true
-    "@oxfmt/binding-linux-ppc64-gnu":
-      optional: true
-    "@oxfmt/binding-linux-riscv64-gnu":
-      optional: true
-    "@oxfmt/binding-linux-riscv64-musl":
-      optional: true
-    "@oxfmt/binding-linux-s390x-gnu":
-      optional: true
-    "@oxfmt/binding-linux-x64-gnu":
-      optional: true
-    "@oxfmt/binding-linux-x64-musl":
-      optional: true
-    "@oxfmt/binding-openharmony-arm64":
-      optional: true
-    "@oxfmt/binding-win32-arm64-msvc":
-      optional: true
-    "@oxfmt/binding-win32-ia32-msvc":
-      optional: true
-    "@oxfmt/binding-win32-x64-msvc":
-      optional: true
-  peerDependenciesMeta:
-    "@astrojs/compiler-rs":
-      optional: true
-    svelte:
-      optional: true
-    vite-plus:
-      optional: true
-  bin:
-    oxfmt: bin/oxfmt
-  checksum: 10c0/7880d9d4ddf0ad2da38fdb3bd50a2bb7430200968f5bdbef73270c4e4efa1bf7163613c01a15ff8e28f4f52a9b514e6219910fe4dbc60648e0f66a1117fbaa1c
   languageName: node
   linkType: hard
 
@@ -9657,11 +9406,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-day-picker@npm:^10.0.2":
-  version: 10.0.2
-  resolution: "react-day-picker@npm:10.0.2"
+"react-day-picker@npm:^10.0.3":
+  version: 10.0.3
+  resolution: "react-day-picker@npm:10.0.3"
   dependencies:
-    "@date-fns/tz": "npm:^1.4.1"
+    "@date-fns/tz": "npm:^1.5.0"
     date-fns: "npm:^4.1.0"
   peerDependencies:
     "@types/react": ">=16.8.0"
@@ -9669,7 +9418,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/3baa75fa21625357656b15425384b21729796c0ae5b2e638d4e7a08f01c3d31db051a1fb21da784f87862ce917383fddfe713164718b3899cc7b47314e46f4ec
+  checksum: 10c0/a199be839296edd7e3a95f6e364a8f51679d2ce7a3e4fdf04776cb9bd95c94fa5111b8058010c84c8fc0e33a96c766714ba572b1774413fb109d58974c05a62a
   languageName: node
   linkType: hard
 
@@ -9859,7 +9608,7 @@ __metadata:
   dependencies:
     alepha: "npm:^0.37.0"
     drizzle-orm: "npm:1.0.0-rc.6"
-    miniflare: "npm:5.20261103.0-beta"
+    miniflare: "npm:5.20261208.1"
   languageName: unknown
   linkType: soft
 
@@ -11071,12 +10820,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"tough-cookie@npm:^6.1.0":
-  version: 6.1.0
-  resolution: "tough-cookie@npm:6.1.0"
+"tough-cookie@npm:^6.1.1":
+  version: 6.1.1
+  resolution: "tough-cookie@npm:6.1.1"
   dependencies:
     tldts: "npm:^7.0.5"
-  checksum: 10c0/704607363dcf905301048f3412afe17e05c5e8e1c377e6b22ebc96d3d5a7f1727992677ff1c05fa2d411d580ccf9ddbd2ed62c1cab44ef06fdd4026fedc8b896
+  checksum: 10c0/bce670428d736c3f86b2a0be0c0a9797c15ab6cbe38ec53be6353681266e35a8f116ecc23b2e0794e08d7c39332fb249b2e3683f4a08d4994ac2727884e12fd8
   languageName: node
   linkType: hard
 
@@ -11440,13 +11189,6 @@ __metadata:
   version: 8.9.0
   resolution: "undici-types@npm:8.9.0"
   checksum: 10c0/51c712c20c087368f62c6fc0f2bc49fa76bfe5dec28ff01584bb677ff29b0622569783c02d43e151143808c48c0503f804093bd2c491b10f2a830138034cb451
-  languageName: node
-  linkType: hard
-
-"undici@npm:7.30.1":
-  version: 7.30.1
-  resolution: "undici@npm:7.30.1"
-  checksum: 10c0/c838089b010e8e28a9a5358d4bf4621e0c8d7bb70058b23e819667349c4c0b6791a7c8bc9bbe94ff0923db132faae0d9d9592b9743eda4f2b49466fa57482213
   languageName: node
   linkType: hard
 
@@ -11824,7 +11566,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"whatwg-url@npm:^17.1.2, whatwg-url@npm:^17.3.1":
+"whatwg-url@npm:^17.1.2":
   version: 17.3.1
   resolution: "whatwg-url@npm:17.3.1"
   dependencies:
@@ -11832,6 +11574,17 @@ __metadata:
     tr46: "npm:^7.0.0"
     webidl-conversions: "npm:^8.0.1"
   checksum: 10c0/bcd064aee3c86c8fa6514b57768fac99c916f8b327b18c73645121ab437022061cbf5377d348c20a436db028b33a2e93106a65adbf968a1dded69d1654952788
+  languageName: node
+  linkType: hard
+
+"whatwg-url@npm:^17.3.2":
+  version: 17.3.2
+  resolution: "whatwg-url@npm:17.3.2"
+  dependencies:
+    "@exodus/bytes": "npm:^1.16.0"
+    tr46: "npm:^7.0.0"
+    webidl-conversions: "npm:^8.0.1"
+  checksum: 10c0/fc449ed5d7dad8986757edfb61a8d24af84bb5fdafbecf9d0013c5d3fdaabad303a9f5c3a3578d001683cdb0b3ad110630927237de01ff830edd5575c246e93c
   languageName: node
   linkType: hard
 
@@ -11950,32 +11703,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"workerd@npm:1.20261103.1":
-  version: 1.20261103.1
-  resolution: "workerd@npm:1.20261103.1"
-  dependencies:
-    "@cloudflare/workerd-darwin-64": "npm:1.20261103.1"
-    "@cloudflare/workerd-darwin-arm64": "npm:1.20261103.1"
-    "@cloudflare/workerd-linux-64": "npm:1.20261103.1"
-    "@cloudflare/workerd-linux-arm64": "npm:1.20261103.1"
-    "@cloudflare/workerd-windows-64": "npm:1.20261103.1"
-  dependenciesMeta:
-    "@cloudflare/workerd-darwin-64":
-      optional: true
-    "@cloudflare/workerd-darwin-arm64":
-      optional: true
-    "@cloudflare/workerd-linux-64":
-      optional: true
-    "@cloudflare/workerd-linux-arm64":
-      optional: true
-    "@cloudflare/workerd-windows-64":
-      optional: true
-  bin:
-    workerd: bin/workerd
-  checksum: 10c0/216ee268892a058c756b81c2faa372ec1673ab20d6853e26b2d92668640b06611382fc91e4e2bd9200ee7f4d1d2f4b8c65be01958b76d97882362db0a2bb69d0
-  languageName: node
-  linkType: hard
-
 "workerd@npm:1.20261208.1":
   version: 1.20261208.1
   resolution: "workerd@npm:1.20261208.1"
@@ -12068,21 +11795,6 @@ __metadata:
   version: 1.0.2
   resolution: "wrappy@npm:1.0.2"
   checksum: 10c0/56fece1a4018c6a6c8e28fbc88c87e0fbf4ea8fd64fc6c63b18f4acc4bd13e0ad2515189786dd2c30d3eec9663d70f4ecf699330002f8ccb547e4a18231fc9f0
-  languageName: node
-  linkType: hard
-
-"ws@npm:8.21.0":
-  version: 8.21.0
-  resolution: "ws@npm:8.21.0"
-  peerDependencies:
-    bufferutil: ^4.0.1
-    utf-8-validate: ">=5.0.2"
-  peerDependenciesMeta:
-    bufferutil:
-      optional: true
-    utf-8-validate:
-      optional: true
-  checksum: 10c0/ef4a243476283fc49bc7550966c4af4aa0eef56273837211e700de3b664e08604a760cdddcb5ba43c049140e74ccfec5b0ee0bb439e08c2adf9138902fdde5f9
   languageName: node
   linkType: hard
 
