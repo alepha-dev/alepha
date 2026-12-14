@@ -26,6 +26,7 @@ import {
 
 import {
   McpError,
+  McpErrorCodes,
   McpInputRequiredSignal,
   McpInvalidParamsError,
   McpMethodNotFoundError,
@@ -42,7 +43,9 @@ import {
   createInternalError,
   createResponse,
   isLegacyProtocolVersion,
+  JsonRpcErrorCodes,
   MCP_LEGACY_PROTOCOL_VERSION,
+  McpProtocolErrorCodes,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from "../helpers/jsonrpc.ts";
 import { McpActionTool } from "../helpers/McpActionTool.ts";
@@ -107,6 +110,26 @@ export class McpServerProvider {
    * registered without importing this module (#Q3406).
    */
   public static readonly id: string = "alepha.mcp.McpServerProvider";
+
+  /**
+   * The JSON-RPC codes that say the CALLER got it wrong: a malformed
+   * request, an unknown method, tool, resource or prompt, invalid params, a
+   * header or protocol version the server refuses, or a missing credential
+   * or permission. Answered, and logged as a warning: an error-level entry
+   * becomes an error group in an app that reports its errors, and a stale
+   * client calling a removed tool is no fault of the server (#Q5126).
+   */
+  public static readonly CALLER_FAULT_CODES: ReadonlySet<number> = new Set([
+    JsonRpcErrorCodes.PARSE_ERROR,
+    JsonRpcErrorCodes.INVALID_REQUEST,
+    JsonRpcErrorCodes.METHOD_NOT_FOUND,
+    JsonRpcErrorCodes.INVALID_PARAMS,
+    McpProtocolErrorCodes.HEADER_MISMATCH,
+    McpProtocolErrorCodes.MISSING_REQUIRED_CLIENT_CAPABILITY,
+    McpProtocolErrorCodes.UNSUPPORTED_PROTOCOL_VERSION,
+    McpErrorCodes.UNAUTHORIZED,
+    McpErrorCodes.FORBIDDEN,
+  ]);
 
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
@@ -902,7 +925,7 @@ export class McpServerProvider {
           await this.toInputRequiredResult(request, context, session, error),
         );
       }
-      this.log.error("MCP request failed", error);
+      this.logFailure(error);
       // Preserve error code from McpError instances
       if (error instanceof McpError) {
         return createErrorResponse(id, this.toJsonRpcError(error));
@@ -1187,6 +1210,26 @@ export class McpServerProvider {
       }
     }
     return undefined;
+  }
+
+  /**
+   * Logs a request that failed: a caller's mistake
+   * ({@link CALLER_FAULT_CODES}, or arguments a schema refused) as a warning
+   * with its name and message, anything else as an error with its stack.
+   */
+  protected logFailure(error: unknown): void {
+    const callerFault =
+      (error instanceof McpError &&
+        McpServerProvider.CALLER_FAULT_CODES.has(error.data.code)) ||
+      error instanceof SchemaValidationError;
+    if (callerFault) {
+      this.log.warn("MCP request refused", {
+        name: (error as Error).name,
+        message: (error as Error).message,
+      });
+      return;
+    }
+    this.log.error("MCP request failed", error);
   }
 
   /**
