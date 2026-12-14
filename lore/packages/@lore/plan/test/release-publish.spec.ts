@@ -284,6 +284,56 @@ describe("ReleaseController: publishing is a one-way freeze", () => {
     }).toEqual({ completed: 1, inProgress: 1, shelved: 0, total: 2 });
   });
 
+  it("getReleaseRefs answers getReleases' rows without the frozen changelog (#Q5152)", async ({
+    expect,
+  }) => {
+    const user = await createTestUser(ctx);
+    const project = await createTestProject(ctx, user);
+    const published = await ctx.releaseController.createRelease.fetch(
+      { params: { projectId: project.id }, body: { tag: "0.28.0" } },
+      { user },
+    );
+    const done = await completeQuest(ctx, user, project.id, {
+      title: "Shipped",
+      area: "orm",
+      priority: "high",
+    });
+    await attach(ctx, done.id, published.data.id);
+    await ctx.releaseController.publishRelease.fetch(
+      { params: { id: published.data.id }, body: {} },
+      { user },
+    );
+    await ctx.releaseController.createRelease.fetch(
+      { params: { projectId: project.id }, body: { tag: "0.29.0" } },
+      { user },
+    );
+
+    const full = (
+      await ctx.releaseController.getReleases.fetch(
+        { params: { projectId: project.id } },
+        { user },
+      )
+    ).data;
+    const refs = (
+      await ctx.releaseController.getReleaseRefs.fetch(
+        { params: { projectId: project.id } },
+        { user },
+      )
+    ).data;
+
+    expect(full[0].changelog).toContain("Shipped");
+    expect(full[0].changelogGroups).toBeDefined();
+    expect(
+      refs.map((it) => [it.tag, it.changelog, it.changelogGroups]),
+    ).toEqual([
+      ["0.28.0", undefined, undefined],
+      ["0.29.0", undefined, undefined],
+    ]);
+    expect(refs).toEqual(
+      full.map(({ changelog: _c, changelogGroups: _g, ...rest }) => rest),
+    );
+  });
+
   it("does NOT recompute the counts after publishing", async ({ expect }) => {
     const user = await createTestUser(ctx);
     const project = await createTestProject(ctx, user);
