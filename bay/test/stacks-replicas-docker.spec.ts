@@ -233,6 +233,16 @@ describe.skipIf(!(socket && existsSync(socket) && hasCompose))(
         replicaCount: 3,
         stackReplicas: 3,
       });
+      // What Lore's inventory reads: each replica, serving or not.
+      const web = (await stacks.status())
+        .find((e) => e.key === `rep/${env}`)!
+        .services.find((m) => m.service === "web")!;
+      expect(web.replicaCount).toBe(3);
+      expect(web.replicas).toEqual([
+        { index: 1, healthy: true, restarts: 0 },
+        { index: 2, healthy: true, restarts: 0 },
+        { index: 3, healthy: true, restarts: 0 },
+      ]);
     });
 
     it("loses no request when a replica dies under load, and takes it back once it answers", async () => {

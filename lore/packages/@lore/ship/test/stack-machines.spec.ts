@@ -157,7 +157,7 @@ describe("stacks on machines", () => {
       { user: w.user },
     );
     await api.requestStackLogs.fetch(
-      { params, body: { service: "web", lines: 50 } } as never,
+      { params, body: { service: "web", lines: 50, replica: 2 } } as never,
       { user: w.user },
     );
     const removal = (
@@ -181,7 +181,7 @@ describe("stacks on machines", () => {
     expect(commands[2].payload).toMatchObject({
       app: "shop.web",
       environment: "production",
-      logs: { lines: 50 },
+      logs: { lines: 50, replica: 2 },
     });
     expect(commands[3].payload).toMatchObject({
       app: "",

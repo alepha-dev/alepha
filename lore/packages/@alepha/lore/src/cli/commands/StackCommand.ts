@@ -952,6 +952,12 @@ export class StackCommand {
         .integer()
         .describe("Keep only the lines of the last this many seconds")
         .optional(),
+      replica: z
+        .integer()
+        .describe(
+          "One replica's lines, by its index (an app service running several); every replica's by default",
+        )
+        .optional(),
     }),
     handler: async ({ args, flags, print }) => {
       const context: LoreRefusalContext = {};
@@ -969,6 +975,7 @@ export class StackCommand {
             ...(flags["since-seconds"] === undefined
               ? {}
               : { sinceSeconds: flags["since-seconds"] }),
+            ...(flags.replica === undefined ? {} : { replica: flags.replica }),
           },
         });
         const answer = await this.stacks.awaitLogs(target.params, request);

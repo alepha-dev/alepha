@@ -102,6 +102,19 @@ bay({ host: "deploy@bay.example.com", memory: "384m", pids: 256 });
 `memory` takes `768m`, `2g` or `default`; `pids` a count from 64 to 32768. Left out, Bay's own
 defaults stand.
 
+`replicas` runs the app as 1 to 32 containers behind its domain, with Bay's proxy spreading requests
+between them. Exporting `BAY_REPLICAS` overrides it for one deploy:
+
+```typescript
+bay({ host: "deploy@bay.example.com", replicas: 3 });
+```
+
+Left out, a deploy keeps the count the app runs at, so a `bay apps scale` on the host survives the
+next deploy. More than one replica needs state the replicas share: an app whose SQLite database Bay
+manages is refused, so give it Postgres and Redis first, as a
+[stack](/docs/guides-deployment-bay-stack) does. Into a stack's app service whose compose file sets
+`x-lore.replicas`, the file's count wins, and the deploy says so rather than passing its own.
+
 ## Prerequisites on the host
 
 Bay itself, installed and running (see above), and two things outside Alepha:
@@ -318,6 +331,10 @@ The adapter's separate migrate step is a no-op, including `alepha infra db migra
 Migrations are the app's own business here: Alepha runs them during its own boot as soon as a
 `migrations/` directory sits next to the bundle, and `alepha pack` always includes one. Redeploying
 the app _is_ migrating it.
+
+With several replicas every one of them boots, and migrates, at the same time. On Postgres, Alepha
+takes an advisory lock around its migrations, so one replica applies them while the others wait for
+it, then find nothing left to do.
 
 ## Status and teardown
 

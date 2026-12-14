@@ -125,6 +125,8 @@ export class StackDeployController {
         grep: z.string().max(200).optional(),
         /** Only the lines of the last this many seconds. */
         sinceSeconds: z.integer().min(0).max(604_800).optional(),
+        /** One replica's lines, by its index; absent, every replica's. */
+        replica: z.integer().min(1).max(32).optional(),
       }),
       response: z.object({ request: z.uuid() }),
     },
@@ -135,6 +137,7 @@ export class StackDeployController {
         lines: body.lines,
         grep: body.grep,
         sinceSeconds: body.sinceSeconds,
+        replica: body.replica,
         createdBy: user?.id,
       });
       return { request: command.id };

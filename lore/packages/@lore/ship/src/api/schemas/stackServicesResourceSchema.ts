@@ -23,6 +23,18 @@ export const stackServicesResourceSchema = z.object({
       restarts: z.integer().optional(),
       startedAt: z.string().optional(),
       domains: z.array(z.string()).optional(),
+      /** How many replicas an app service runs at. */
+      replicaCount: z.integer().optional(),
+      /** Each replica of an app service: serving or not, and its restarts. */
+      replicas: z
+        .array(
+          z.object({
+            index: z.integer(),
+            healthy: z.boolean(),
+            restarts: z.integer(),
+          }),
+        )
+        .optional(),
     }),
   ),
   volumes: z.array(

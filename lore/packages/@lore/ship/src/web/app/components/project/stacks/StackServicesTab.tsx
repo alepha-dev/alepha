@@ -7,7 +7,7 @@ import {
   useDialog,
   useToast,
 } from "@alepha/ui";
-import { type I18n, useRank } from "@lore/core/web";
+import { type I18n, ReplicaBadges, useRank } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
@@ -36,7 +36,8 @@ const StackServicesTab = (props: StackServicesTabProps) => {
   const api = useClient<StackDeployController>();
   const { data, loading } = useStackServices(props.target);
   const [logsOf, setLogsOf] = useState<
-    { service: string; request: string } | undefined
+    | { service: string; request: string; replicas?: number; replica?: number }
+    | undefined
   >();
 
   const verb = useAction<
@@ -75,14 +76,21 @@ const StackServicesTab = (props: StackServicesTabProps) => {
     [api, dialog, toaster, tr, props.target],
   );
 
-  const logs = useAction<[service: string], boolean>(
+  const logs = useAction<
+    [service: string, replicas?: number, replica?: number],
+    boolean
+  >(
     {
-      handler: async (_ctx, service) => {
+      handler: async (_ctx, service, replicas, replica) => {
         const { request } = await api.requestStackLogs({
           params: props.target,
-          body: { service, lines: 200 },
+          body: {
+            service,
+            lines: 200,
+            ...(replica === undefined ? {} : { replica }),
+          },
         });
-        setLogsOf({ service, request });
+        setLogsOf({ service, request, replicas, replica });
         return true;
       },
     },
@@ -152,9 +160,14 @@ const StackServicesTab = (props: StackServicesTabProps) => {
                   </td>
                   <td className="py-2">
                     {service.state ? (
-                      <Badge variant={service.running ? "default" : "outline"}>
-                        {service.state}
-                      </Badge>
+                      <span className="flex flex-col items-start gap-1">
+                        <Badge
+                          variant={service.running ? "default" : "outline"}
+                        >
+                          {service.state}
+                        </Badge>
+                        <ReplicaBadges replicas={service.replicas} />
+                      </span>
                     ) : (
                       <span className="text-muted-foreground">
                         {tr("stacks.services.unreported")}
@@ -205,7 +218,7 @@ const StackServicesTab = (props: StackServicesTabProps) => {
                           data-testid={`stack-service-${service.name}-logs`}
                           onClick={() =>
                             runOn(`${service.name}-logs`, () =>
-                              logs.run(service.name),
+                              logs.run(service.name, service.replicas?.length),
                             )
                           }
                         >
@@ -225,6 +238,11 @@ const StackServicesTab = (props: StackServicesTabProps) => {
           target={props.target}
           service={logsOf.service}
           request={logsOf.request}
+          replicas={logsOf.replicas}
+          replica={logsOf.replica}
+          onReplica={(replica) =>
+            void logs.run(logsOf.service, logsOf.replicas, replica)
+          }
           onClose={() => setLogsOf(undefined)}
         />
       ) : null}

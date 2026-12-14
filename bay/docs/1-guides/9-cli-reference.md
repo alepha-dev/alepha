@@ -39,7 +39,8 @@ stack's service is the instance `stack.service/env`, as in
 | `bay deploy <stack>/<env>/<service> (FILE\|-\|--image ...)`                 | deploy into a stack's app service                |
 | `bay list`                                                  | every instance, as a JSON array                                          |
 | `bay status [--json] [--backup-interval D]`                 | releases, process, traffic, backup freshness, warnings; exits 1 on a warning. `D` judges staleness against another schedule. Says where each app's `APP_SECRET` came from (`kept`, `snapshot`, `lore`, `minted`, `replaced`), and warns while one minted over restored data runs |
-| `bay logs (<name/env>\|--name N [--env E]) [-n\|--lines 200] [--since 15m] [--grep RE] [--json]` | the container's log, at most 2000 lines; `--since` and `--grep` filter those on the client |
+| `bay logs (<name/env>\|--name N [--env E]) [-n\|--lines 200] [--since 15m] [--grep RE] [--replica N\|all] [--json]` | the container's log, at most 2000 lines; `--since` and `--grep` filter those on the client; every replica's lines, prefixed `[#N]`, unless `--replica` names one |
+| `bay apps scale <name/env> <replicas>`                      | run 1 to 32 replicas, live; `bay apps deploy --replicas N` sets it at deploy |
 | `bay stop <name/env>`                                       | out of service until `start` or a deploy; survives reboots               |
 | `bay start <name/env>`                                      | back into service                                                        |
 | `bay remove <name/env> [--purge]`                           | unregister; data kept unless `--purge`                                   |
@@ -99,6 +100,7 @@ See [Backups](/bay/docs/guides-backups).
 | `bay stack ps <stack>/<env>`                                         | services, kind, state, domains                           |
 | `bay stack logs <stack>/<env> <service> [-n 200]`                    | a service's log                                          |
 | `bay stack restart <stack>/<env> <service>`                          | app services blue/green, others in place                 |
+| `bay stacks scale <stack>/<env> <service> <replicas>`                | an app service at 1 to 32 replicas, live; the next stack deploy applies the file's `x-lore.replicas` again |
 | `bay stack volumes <stack>/<env>`                                    | named volumes, sizes, and which no backup covers         |
 | `bay stack exec <stack>/<env> <service> <cmd...>`                    | `docker exec -it` in a service: needs a terminal and Docker access |
 | `bay stack env set\|list\|unset <stack>/<env> ...`                   | stack variables; values from stdin or a file             |

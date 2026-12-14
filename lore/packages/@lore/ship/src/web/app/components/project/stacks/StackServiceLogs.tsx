@@ -11,6 +11,11 @@ export interface StackServiceLogsProps {
   target: StackTarget;
   service: string;
   request: string;
+  /** How many replicas the service runs: past one, a filter by replica. */
+  replicas?: number;
+  /** The replica read, or undefined for every replica's lines. */
+  replica?: number;
+  onReplica?: (replica: number | undefined) => void;
   onClose: () => void;
 }
 
@@ -55,7 +60,31 @@ const StackServiceLogs = (props: StackServiceLogsProps) => {
           {tr("stacks.logs.close")}
         </Button>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-3">
+        {(props.replicas ?? 0) > 1 && props.onReplica ? (
+          <div
+            className="flex flex-wrap gap-1"
+            data-testid="stack-logs-replicas"
+          >
+            {[
+              undefined,
+              ...Array.from({ length: props.replicas ?? 0 }, (_, i) => i + 1),
+            ].map((replica) => (
+              <Button
+                key={replica ?? "all"}
+                size="sm"
+                variant={props.replica === replica ? "outlined" : "minimal"}
+                aria-pressed={props.replica === replica}
+                data-testid={`stack-logs-replica-${replica ?? "all"}`}
+                onClick={() => props.onReplica?.(replica)}
+              >
+                {replica === undefined
+                  ? tr("stacks.logs.replica.all")
+                  : `#${replica}`}
+              </Button>
+            ))}
+          </div>
+        ) : null}
         {!settled ? (
           <p className="text-muted-foreground text-sm">
             {tr("stacks.logs.waiting")}

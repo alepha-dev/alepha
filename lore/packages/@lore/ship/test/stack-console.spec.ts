@@ -129,6 +129,45 @@ describe("the stack console", () => {
     expect(after.reportedAt).toBeDefined();
   });
 
+  it("carries each replica of a service the machine runs several of, serving or not", async ({
+    expect,
+  }) => {
+    const { w, machineId, params } = await arrange();
+    const replicated = structuredClone(stacksPart);
+    Object.assign(replicated.list[0]!.services[1]!, {
+      kind: "app",
+      state: "degraded",
+      replicaCount: 3,
+      replicas: [
+        { index: 1, healthy: true, restarts: 0 },
+        { index: 2, healthy: false, restarts: 4 },
+        { index: 3, healthy: true, restarts: 0 },
+      ],
+    });
+    // A Bay from before the list reported a bare count where it goes.
+    Object.assign(replicated.list[0]!.services[0]!, { replicas: 2 });
+    await w.rows.inventories.create({
+      machineId,
+      at: new Date().toISOString(),
+      data: { stacks: replicated },
+    });
+    const { services } = (
+      await alepha
+        .inject(StackDeployController)
+        .listStackServices.fetch({ params }, { user: w.user })
+    ).data;
+    expect(services.find((s) => s.name === "umami")).toMatchObject({
+      state: "degraded",
+      replicaCount: 3,
+      replicas: [
+        { index: 1, healthy: true, restarts: 0 },
+        { index: 2, healthy: false, restarts: 4 },
+        { index: 3, healthy: true, restarts: 0 },
+      ],
+    });
+    expect(services.find((s) => s.name === "db")?.replicas).toBeUndefined();
+  });
+
   it("restarts, stops and starts one service by its member name, and refuses one the revision lacks", async ({
     expect,
   }) => {

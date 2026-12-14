@@ -281,7 +281,13 @@ export type MachineAppDeployPayload = Infer<
 export const machineAppLogsPayloadSchema = machineAppPayloadSchema.extend({
   lines: z.integer().min(1).max(2000).optional(),
   /** The host queue's spelling of `lines`, which the stack console sends. */
-  logs: z.object({ lines: z.integer().min(1).max(2000).optional() }).optional(),
+  logs: z
+    .object({
+      lines: z.integer().min(1).max(2000).optional(),
+      /** One replica's lines, by its index; absent, every replica's. */
+      replica: z.integer().min(1).max(32).optional(),
+    })
+    .optional(),
 });
 
 /** `backup`: one backup now, optionally tagged. */

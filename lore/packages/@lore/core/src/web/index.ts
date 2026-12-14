@@ -168,6 +168,10 @@ export {
   metricUnavailableKey,
 } from "./app/components/dashboard/dashboardEligibility.ts";
 export { dashboardFilterFields } from "./app/components/dashboard/dashboardFilterFields.ts";
+export {
+  default as ReplicaBadges,
+  type ReplicaHealth,
+} from "./app/components/machine/ReplicaBadges.tsx";
 export { default as ProjectPageSkeleton } from "./app/components/project/ProjectPageSkeleton.tsx";
 export { default as ProjectAiContextPublisher } from "./app/components/project/ProjectAiContextPublisher.tsx";
 export { useProjectAiContext } from "./app/components/project/useProjectAiContext.ts";

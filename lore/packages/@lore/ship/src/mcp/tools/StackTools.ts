@@ -224,6 +224,7 @@ export class StackTools {
           ...(params.sinceSeconds === undefined
             ? {}
             : { sinceSeconds: params.sinceSeconds }),
+          ...(params.replica === undefined ? {} : { replica: params.replica }),
         },
       });
       return { request, status: "pending" };

@@ -212,3 +212,19 @@
         image: eclipse-mosquitto:2
         x-lore:
           tls: true
+
+- name: replicas-out-of-range
+  stage: parse
+  expect: "service web: x-lore.replicas must be an integer from 1 to 32"
+  compose: |
+    services:
+      web:
+        x-lore: {app: acme, replicas: 33}
+- name: replicas-on-a-compose-service
+  stage: parse
+  expect: "replicas only applies to an app service (x-lore.app): Compose runs this one"
+  compose: |
+    services:
+      db:
+        image: postgres:17-alpine
+        x-lore: {replicas: 2}

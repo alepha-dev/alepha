@@ -264,11 +264,19 @@ describe("lore stack operations", () => {
     expect(printed).toContain("  not backed up: volume pgdata");
     await run(["logs"], "db --lines 50");
     expect(printed).toContain("listening on 3000");
+    await run(["logs"], "web --replica 2");
     await run(["restart"], "db");
     expect(calls).toEqual([
       {
         name: "requestLogs",
         request: { params: target, body: { service: "db", lines: 50 } },
+      },
+      {
+        name: "requestLogs",
+        request: {
+          params: target,
+          body: { service: "web", lines: 200, replica: 2 },
+        },
       },
       {
         name: "action",

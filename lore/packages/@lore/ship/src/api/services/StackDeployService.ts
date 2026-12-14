@@ -369,6 +369,12 @@ export class StackDeployService {
         `${instance.app} has no archive tagged '${input.tag}'. Push one with \`lore artifacts push\`, or deploy a tag that exists.`,
       );
     }
+    await this.refuseManagedDatabase(
+      environment.id,
+      service.replicas ?? 1,
+      artifact.manifest,
+      `${stack.name}.${service.name}/${environment.env}`,
+    );
     const memberDeploy = {
       kind: "deploy" as const,
       payload: {
@@ -410,6 +416,48 @@ export class StackDeployService {
   }
 
   /**
+   * Refuses an app service at more than one replica whose database the host
+   * would manage: a build that declares a database, in a stack whose
+   * variables give it no `DATABASE_URL`, gets a SQLite file the host keeps,
+   * and one process at a time writes it. Bay refuses it too; saying so here
+   * spares a queued deploy that can only fail, in Bay's own words.
+   *
+   * A build pushed before Lore read manifests has none: unknown, so allowed,
+   * and the host has the last word.
+   */
+  protected async refuseManagedDatabase(
+    environmentId: string,
+    replicas: number,
+    manifest: string | undefined,
+    member: string,
+  ): Promise<void> {
+    if (replicas <= 1 || !manifest) {
+      return;
+    }
+    let hasDatabase = false;
+    try {
+      const parsed = JSON.parse(manifest) as {
+        resources?: { hasDatabase?: unknown };
+      };
+      hasDatabase = parsed.resources?.hasDatabase === true;
+    } catch {
+      return;
+    }
+    if (!hasDatabase) {
+      return;
+    }
+    // Opened as the deploy opens it: a `sqlite://` URL is still a file one
+    // process writes, so it is refused like none, as Bay does.
+    const url = (await this.variables.open(environmentId)).DATABASE_URL;
+    if (url && !url.startsWith("sqlite:")) {
+      return;
+    }
+    throw new BadRequestError(
+      `${member} cannot run ${replicas} replicas: Bay manages its SQLite database, which one process at a time writes. Put Postgres in the stack and give the app its DATABASE_URL (and REDIS_URL for shared cache, locks and sessions), then scale it`,
+    );
+  }
+
+  /**
    * Asks the host for the tail of one service's logs: a `logs` command for
    * the member `<stack>.<service>`, which is how Bay keys it. Answers the
    * command id to read the answer with. A read, so it does not need the
@@ -423,6 +471,7 @@ export class StackDeployService {
     lines: number;
     grep?: string;
     sinceSeconds?: number;
+    replica?: number;
     createdBy?: string;
   }): Promise<HostCommand> {
     const stack = await this.stacks.get(input.projectId, input.stackId);
@@ -457,6 +506,7 @@ export class StackDeployService {
             ...(input.sinceSeconds === undefined
               ? {}
               : { sinceSeconds: input.sinceSeconds }),
+            ...(input.replica === undefined ? {} : { replica: input.replica }),
           },
         },
       },

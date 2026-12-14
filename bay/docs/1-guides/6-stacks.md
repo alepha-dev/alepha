@@ -65,6 +65,7 @@ volumes:
 | `routes`     | labels under the environment's base domain: `"@"` is the base domain itself, `"auth"` is `auth.<base>`  |
 | `port`       | the container port routes reach, when the service publishes several or none                              |
 | `runtime`    | an app service's runtime image, instead of the one Bay picks                                             |
+| `replicas`   | how many replicas an app service runs, 1 to 32 (see [Replicas](/bay/docs/guides-operating#replicas)). A deploy into the service cannot change it, and `bay stacks scale` holds only until the stack is deployed again |
 | `tcp`        | open this port on every host interface and forward it raw to the same container port. A Compose service only; no TLS and no `Host` routing, so the service guards it itself (MQTT over TLS, for example) |
 | `tls`        | with `tcp`: Bay terminates TLS on that port with the certificate of the name the client asks for, and forwards plain TCP to the same container port. A client that names none gets the environment's first route. Renewals are Bay's, so the service holds no certificate |
 | `backup`     | how to dump the service: `{postgres: {user, db}}`, or `{command, restore}`                               |
@@ -219,6 +220,7 @@ bay stack list                              # every stack environment
 bay stack ps crm/production                 # services, kind, state, domains
 bay stack logs crm/production db -n 500
 bay stack restart crm/production web        # an app service blue/green, others in place
+bay stacks scale crm/production web 3       # an app service at 3 replicas, live
 bay stack exec crm/production db psql -U app app
 ```
 

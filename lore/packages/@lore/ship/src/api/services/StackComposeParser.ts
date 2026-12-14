@@ -40,6 +40,7 @@ export class StackComposeParser {
     "routes",
     "port",
     "runtime",
+    "replicas",
     "tcp",
     "tls",
     "backup",
@@ -158,6 +159,7 @@ export class StackComposeParser {
       environment: this.environment(svc.environment),
       backup: lore.backup,
       runtime: lore.runtime,
+      replicas: lore.replicas,
       fixedName: "container_name" in svc,
       build: "build" in svc,
       privileged: svc.privileged === true,
@@ -177,13 +179,13 @@ export class StackComposeParser {
     say: (message: string) => void,
   ): Pick<
     StackModelService,
-    "app" | "port" | "tcp" | "tls" | "runtime" | "backup"
+    "app" | "port" | "tcp" | "tls" | "runtime" | "replicas" | "backup"
   > & {
     routes?: string[];
   } {
     const out: Pick<
       StackModelService,
-      "app" | "port" | "tcp" | "tls" | "runtime" | "backup"
+      "app" | "port" | "tcp" | "tls" | "runtime" | "replicas" | "backup"
     > & {
       routes?: string[];
     } = {};
@@ -248,6 +250,18 @@ export class StackComposeParser {
             out.runtime = value;
           }
           break;
+        case "replicas":
+          if (
+            typeof value !== "number" ||
+            !Number.isInteger(value) ||
+            value < 1 ||
+            value > 32
+          ) {
+            say("x-lore.replicas must be an integer from 1 to 32");
+          } else {
+            out.replicas = value;
+          }
+          break;
         case "backup":
           out.backup = this.backup(value, say);
           break;
@@ -262,6 +276,11 @@ export class StackComposeParser {
     }
     if (out.runtime && !out.app) {
       say("x-lore.runtime only applies to an app service (x-lore.app)");
+    }
+    if (out.replicas !== undefined && !out.app) {
+      say(
+        "x-lore.replicas only applies to an app service (x-lore.app): Compose runs this one",
+      );
     }
     return out;
   }

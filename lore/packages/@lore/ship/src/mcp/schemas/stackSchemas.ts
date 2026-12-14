@@ -186,6 +186,14 @@ export const stackLogsParamsSchema = projectParamsSchema.extend({
     .max(604_800)
     .optional()
     .describe("Keep only the lines of the last this many seconds."),
+  replica: z
+    .integer()
+    .min(1)
+    .max(32)
+    .optional()
+    .describe(
+      "One replica's lines, by its index, for an app service running several; omit it for every replica's, each line prefixed [#n].",
+    ),
   request: z
     .uuid()
     .optional()

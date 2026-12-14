@@ -335,6 +335,12 @@ export class StackMachines {
           memoryBytes?: number;
           restarts?: number;
           startedAt?: string;
+          replicaCount?: number;
+          replicas?: Array<{
+            index: number;
+            healthy: boolean;
+            restarts: number;
+          }>;
         }>;
         stacks: Array<{
           stack: string;
@@ -377,10 +383,37 @@ export class StackMachines {
           state: typeof svc.state === "string" ? svc.state : undefined,
           running: svc.state === "running",
           domains: Array.isArray(svc.domains) ? svc.domains : undefined,
+          ...StackMachines.replicasOf(svc),
         });
       }
     }
     return { reportedAt: row.at, apps, stacks };
+  }
+
+  /**
+   * An app service's replicas as Bay reports them: a count, and each one
+   * serving or not. A Bay from before replicas reports neither, or a bare
+   * count where the list goes, and reads as none.
+   */
+  static replicasOf(svc: Tree): {
+    replicaCount?: number;
+    replicas?: Array<{ index: number; healthy: boolean; restarts: number }>;
+  } {
+    const count =
+      typeof svc.replicaCount === "number" ? svc.replicaCount : undefined;
+    const list = Array.isArray(svc.replicas)
+      ? (svc.replicas as Tree[])
+          .filter((r) => typeof r.index === "number")
+          .map((r) => ({
+            index: r.index as number,
+            healthy: r.healthy === true,
+            restarts: typeof r.restarts === "number" ? r.restarts : 0,
+          }))
+      : undefined;
+    return {
+      ...(count === undefined ? {} : { replicaCount: count }),
+      ...(list ? { replicas: list } : {}),
+    };
   }
 
   async enqueue(
