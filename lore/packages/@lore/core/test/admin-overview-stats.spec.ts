@@ -1,7 +1,7 @@
 import { AdminProjectController, ProjectController } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { Alepha, z } from "alepha";
-import { audits } from "alepha/api/audits";
+import { AdminAuditController, audits } from "alepha/api/audits";
 import { AdminUserController, AlephaApiUsers, users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -165,6 +165,33 @@ describe("getAdminOverviewStats", () => {
         current: 2,
         previous: 1,
       });
+
+      // The tile's link lists the rows it counted (#Q5143): status=failed
+      // and its seven UTC days, as the Audit log asks for them.
+      const from = ctx.atUtc(6, "00:00:00.000Z");
+      const to = ctx.atUtc(0, "23:59:59.999Z");
+      const listed = await ctx.alepha
+        .inject(AdminAuditController)
+        .findAudits.fetch(
+          { query: { success: false, from, to, page: 0, size: 25 } },
+          { user: adminUser },
+        );
+      expect(listed.data.page.totalElements).toBe(
+        res.data.failedAudits!.current,
+      );
+      // So do the Projects and Users tiles' links (`?archived=exclude`, and
+      // `?filters=none`, every user).
+      const projectsListed = await ctx.adminProjects.findProjects.fetch(
+        { query: { archived: "exclude", page: 0, size: 25 } },
+        { user: adminUser },
+      );
+      expect(projectsListed.data.page.totalElements).toBe(
+        res.data.projects!.total,
+      );
+      const usersListed = await ctx.alepha
+        .inject(AdminUserController)
+        .findUsers.fetch({ query: { page: 0, size: 25 } }, { user: adminUser });
+      expect(usersListed.data.page.totalElements).toBe(res.data.users!.total);
     } finally {
       await ctx.alepha.stop();
     }
