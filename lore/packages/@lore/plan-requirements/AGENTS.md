@@ -10,7 +10,7 @@
 
 ## The package graph: one way only
 
-`"plan-requirements": ["core", "plan", "remember", "ship"]` (`scripts/lore-package-graph.ts`). It is the first package with sibling edges, because it writes Ship's errors, reads Ship's telemetry and reads Remember's folio revisions, which `@lore/plan` may not. **Plan, Remember and Ship never import it**: what they must ask of it goes through a registry they own and it fills (Plan's `ReleasePublishGuards`), or a hook it subscribes to (Remember's `folio:revision:created`). `lore-package-graph.spec.ts` pins both directions.
+`"plan-requirements": ["core", "plan", "remember", "ship"]` (`scripts/conventions/lore-package-graph.ts`). It is the first package with sibling edges, because it writes Ship's errors, reads Ship's telemetry and reads Remember's folio revisions, which `@lore/plan` may not. **Plan, Remember and Ship never import it**: what they must ask of it goes through a registry they own and it fills (Plan's `ReleasePublishGuards`), or a hook it subscribes to (Remember's `folio:revision:created`). `lore-package-graph.spec.ts` pins both directions.
 
 ## The link graph mirrors, it does not store
 

@@ -20,7 +20,7 @@ It left the Alepha monorepo on 2026-10-01 (epic #E72 of the Alepha project) and 
 
 Each package exports `./api`, `./mcp`, `./web` and `./schemas` (core also `./testing`), and declares three modules, `Lore<Pkg>Api`, `Lore<Pkg>Mcp` and `Lore<Pkg>Web`, registered by `apps/lore`'s entries after every entry-level substitution, core first; the entries are the only place they meet. Scenario specs boot them the same way, through `bootLore()` in `apps/lore/test/fixtures/bootLore.ts`. `./web` is registered by BOTH entries.
 
-⚠️ **The rule** (`check:conventions`, graph table in `scripts/lore-package-graph.ts`):
+⚠️ **The rule** (`check:conventions`, graph table in `scripts/conventions/lore-package-graph.ts`):
 
 ```
 core <- plan
@@ -106,9 +106,9 @@ Lore's user documentation is `docs/`, published at `alepha.dev/lore/docs/<slug>`
 
 ## Testing
 
-Vitest with globals. Specs live in `__tests__/` or `test/`, or co-located as `*.spec.ts`. `*.browser.spec.ts(x)` runs under jsdom, everything else under node. Every workspace with specs owns a `vitest.config.ts` calling `workspaceProjects` from `scripts/vitest.projects.ts`, and the root `vitest.config.ts` spreads them.
+Vitest with globals. Specs live in `__tests__/` or `test/`, or co-located as `*.spec.ts`. `*.browser.spec.ts(x)` runs under jsdom, everything else under node. Every workspace with specs owns a `vitest.config.ts` calling `workspaceProjects` from `framework/scripts/vitest.projects.ts` with `env: { DATABASE_URL: ":memory:" }` (Lore's specs reach no test service), and the root `vitest.config.ts` spreads them.
 
-E2E ports come from `e2ePort` / `e2eWorkerPort` in `scripts/playwright.port.ts` (the 4300-4999 band, derived from the checkout path, bind-tested). Lore's dev server is on 3303.
+E2E ports come from `e2ePort` / `e2eWorkerPort` in `framework/scripts/playwright.port.ts` (the 4300-4999 band, derived from the checkout path, bind-tested). Lore's dev server is on 3303.
 
 ### Patterns
 

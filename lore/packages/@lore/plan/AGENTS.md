@@ -1,6 +1,6 @@
 # AGENTS.md: @lore/plan
 
-**Plan**, Lore as Jira (#E75, folio #F1356; the pillar since #E143): quests, epics, releases, areas, the kanban and feedback. It imports `@lore/core` only (`check:conventions`, `scripts/lore-package-graph.ts`), and reaches the other modules only through a core registry or a core link. Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`: the barrels, the registries this package fills, and the conventions every package shares.
+**Plan**, Lore as Jira (#E75, folio #F1356; the pillar since #E143): quests, epics, releases, areas, the kanban and feedback. It imports `@lore/core` only (`check:conventions`, `scripts/conventions/lore-package-graph.ts`), and reaches the other modules only through a core registry or a core link. Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`: the barrels, the registries this package fills, and the conventions every package shares.
 
 ## Layout
 

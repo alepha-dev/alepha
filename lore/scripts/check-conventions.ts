@@ -16,10 +16,10 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
-import { JobNameRule } from "./job-name-rule.ts";
-import { LorePackageGraph } from "./lore-package-graph.ts";
-import { RetiredPillarsRule } from "./retired-pillars-rule.ts";
-import { RetiredWordsRule } from "./retired-words-rule.ts";
+import { JobNameRule } from "./conventions/job-name-rule.ts";
+import { LorePackageGraph } from "./conventions/lore-package-graph.ts";
+import { RetiredPillarsRule } from "./conventions/retired-pillars-rule.ts";
+import { RetiredWordsRule } from "./conventions/retired-words-rule.ts";
 
 /**
  * One row of `yarn workspaces list --json`.
@@ -745,7 +745,7 @@ if (transactionalViolations.length > 0) {
  * collide with an application's, so everything under `packages/` is
  * `system.*` and nothing under `apps/` is, except `packages/@lore/`: Lore
  * itself, split into modules, whose jobs keep their application names. The
- * per-file check is `JobNameRule` (`scripts/job-name-rule.ts`).
+ * per-file check is `JobNameRule` (`scripts/conventions/job-name-rule.ts`).
  *
  * The name has to be a string literal inside the `$job({ ... })` call, or this
  * rule cannot read it. Specs are exempt: they declare jobs for pretend
@@ -822,7 +822,7 @@ if (jobTimeoutViolations.length > 0) {
  * `plan`, `remember` and `ship` import `@lore/core` and nothing else of
  * Lore's; `core` imports none of them. The graph, and the four rules that go
  * with it (no deep import, type-only server imports from `./web`, no app, no
- * `@/`), are `scripts/lore-package-graph.ts`, which reads the allowed edges
+ * `@/`), are `scripts/conventions/lore-package-graph.ts`, which reads the allowed edges
  * from one table.
  */
 const lorePackageExports: Record<string, string[]> = {};
@@ -855,7 +855,7 @@ if (lorePackageViolations.length > 0) {
       "plan, remember and ship import @lore/core only, and core imports no\n" +
       "other @lore package. A feature spanning two modules goes through a core\n" +
       "registry or a core link. The graph is LorePackageGraph.GRAPH in\n" +
-      "scripts/lore-package-graph.ts.\n",
+      "scripts/conventions/lore-package-graph.ts.\n",
   );
   process.exit(1);
 }
@@ -893,7 +893,7 @@ if (retiredWordViolations.length > 0) {
       "Lore says error and host (#E147), in code, UI, docs and data alike.\n" +
       "A survivor that has to stay (Bay wire v1, a stored name) goes in\n" +
       "RetiredWordsRule's allowlist, in\n" +
-      "scripts/retired-words-rule.ts, with its reason.\n",
+      "scripts/conventions/retired-words-rule.ts, with its reason.\n",
   );
   process.exit(1);
 }
@@ -927,7 +927,7 @@ if (retiredPillarViolations.length > 0) {
       "Lore's packages are @lore/plan, @lore/remember and @lore/ship, and its\n" +
       "capabilities plan, remember and ship; feedback is the option\n" +
       "plan.feedback (#E143). History is RetiredPillarsRule's allowlist, in\n" +
-      "scripts/retired-pillars-rule.ts.\n",
+      "scripts/conventions/retired-pillars-rule.ts.\n",
   );
   process.exit(1);
 }

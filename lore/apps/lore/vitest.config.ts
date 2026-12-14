@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-import { workspaceProjects } from "../../scripts/vitest.projects.ts";
+import { workspaceProjects } from "../../../framework/scripts/vitest.projects.ts";
 
 /**
  * This workspace's Vitest projects.
@@ -11,6 +11,7 @@ import { workspaceProjects } from "../../scripts/vitest.projects.ts";
  */
 export const projects = workspaceProjects(import.meta.url, {
   name: "lore",
+  env: { DATABASE_URL: ":memory:" },
   jsdom: true,
 });
 

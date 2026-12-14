@@ -16,7 +16,7 @@
  * prevent.
  *
  * Read by `scripts/check-conventions.ts`; specified by
- * `scripts/job-name-rule.spec.ts`.
+ * `scripts/conventions/job-name-rule.spec.ts`.
  */
 export class JobNameRule {
   public static readonly JOB_NAME =

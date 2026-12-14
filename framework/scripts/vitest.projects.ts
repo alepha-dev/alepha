@@ -44,11 +44,10 @@ export const workspaceProjects = (
       extends: false,
       resolve: { alias },
       test: {
-        ...sharedTestOptions(),
+        ...sharedTestOptions(options),
         name: options.name,
         root,
         environment: "node",
-        ...(options.testTimeout ? { testTimeout: options.testTimeout } : {}),
         ...(options.include ? { include: options.include } : {}),
         exclude: [
           ...sharedExclude,
@@ -77,8 +76,14 @@ export const workspaceProjects = (
       ...jsdom,
       extends: false,
       resolve: { ...jsdom.resolve, alias },
+      // Vite serves files under the nearest `workspaces` root only, which is
+      // `lore/` for a Lore workspace, while the jsdom setup file lives in
+      // `framework/` (#Q2765): the repository root is allowed as a whole.
+      server: {
+        fs: { allow: [resolve(fileURLToPath(import.meta.url), "../../..")] },
+      },
       test: {
-        ...sharedTestOptions(),
+        ...sharedTestOptions(options),
         ...jsdom.test,
         name: `${options.name}:jsdom`,
         root,
@@ -124,7 +129,7 @@ export interface WorkspaceProjectsOptions {
   include?: string[];
 
   /**
-   * The node project's test timeout, in place of the shared 10 s.
+   * The test timeout, in place of the shared 10 s.
    *
    * For a workspace whose specs each build a whole database schema inside
    * the test: there, a slow moment of the shared Postgres server lands on the
@@ -132,13 +137,38 @@ export interface WorkspaceProjectsOptions {
    * takes on a runner.
    */
   testTimeout?: number;
+
+  /**
+   * The environment the specs see, in place of the test services' (the
+   * Postgres and S3 of `compose.yml`). `TZ` is set either way.
+   *
+   * Lore passes `{ DATABASE_URL: ":memory:" }`: its specs reach no service,
+   * and an `S3_ENDPOINT` would move every `$bucket` onto S3.
+   */
+  env?: Record<string, string>;
 }
+
+/**
+ * A timeout set for the whole run, in milliseconds, through
+ * `TEST_TIMEOUT`, for both tests and hooks.
+ *
+ * ⚠️ `--hookTimeout` and `--testTimeout` on the command line do NOT reach
+ * these projects: each is `extends: false`, and CLI flags land on the root
+ * config only (measured: a hook under `--hookTimeout=60000` still died at
+ * 10 s). A CI step that needs a longer budget, such as Nightly's Postgres
+ * suite, sets this variable instead (#Q4750).
+ */
+const runTimeout = (): number | undefined => {
+  const ms = Number(process.env.TEST_TIMEOUT);
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+};
 
 /**
  * Everything a project needs regardless of which workspace it belongs to.
  */
-const sharedTestOptions = () => ({
-  testTimeout: 10_000,
+const sharedTestOptions = (options: WorkspaceProjectsOptions) => ({
+  testTimeout: runTimeout() ?? options.testTimeout ?? 10_000,
+  hookTimeout: runTimeout() ?? 10_000,
   globals: true,
   onConsoleLog: (log: string) => {
     if (log.includes("was not wrapped in act(")) {
@@ -158,22 +188,29 @@ const sharedTestOptions = () => ({
     // fails only on a machine that is not already in Europe/Paris, which is
     // to say it passes locally and fails on CI.
     TZ: "Europe/Paris",
-    // No DATABASE_URL: a spec runs on in-memory SQLite unless it names its
-    // database. A spec that runs on Postgres registers
-    // `AlephaOrmTestPostgres`, which reads this one (#Q3470), the way
-    // REDIS_URL left this list in #E79.
-    POSTGRES_TEST_URL: "postgres://postgres:postgres@127.0.0.1:15432/postgres",
-    S3_ENDPOINT: "http://127.0.0.1:19090",
-    // Not us-east-1: s3mini's createBucket always sends a LocationConstraint,
-    // and a real S3 server refuses one naming the default region. It must
-    // match VGW_REGION on the `s3` service in compose.yml and the CI workflows.
-    S3_REGION: "eu-west-1",
-    S3_ACCESS_KEY_ID: "mock",
-    S3_SECRET_ACCESS_KEY: "mock",
-    // The bucket the S3 specs create on the `s3` service before they run.
-    S3_BUCKET_NAME: "alepha-test",
+    ...(options.env ?? serviceEnv),
   },
 });
+
+/**
+ * The test services' environment, which `env` replaces.
+ */
+const serviceEnv: Record<string, string> = {
+  // No DATABASE_URL: a spec runs on in-memory SQLite unless it names its
+  // database. A spec that runs on Postgres registers
+  // `AlephaOrmTestPostgres`, which reads this one (#Q3470), the way
+  // REDIS_URL left this list in #E79.
+  POSTGRES_TEST_URL: "postgres://postgres:postgres@127.0.0.1:15432/postgres",
+  S3_ENDPOINT: "http://127.0.0.1:19090",
+  // Not us-east-1: s3mini's createBucket always sends a LocationConstraint,
+  // and a real S3 server refuses one naming the default region. It must
+  // match VGW_REGION on the `s3` service in compose.yml and the CI workflows.
+  S3_REGION: "eu-west-1",
+  S3_ACCESS_KEY_ID: "mock",
+  S3_SECRET_ACCESS_KEY: "mock",
+  // The bucket the S3 specs create on the `s3` service before they run.
+  S3_BUCKET_NAME: "alepha-test",
+};
 
 const sharedExclude = ["**/node_modules/**", "**/dist/**", "**/e2e/**"];
 

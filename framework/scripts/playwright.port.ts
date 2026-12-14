@@ -22,8 +22,9 @@ import { createE2ePortAllocator } from "alepha/testing/playwright";
  * ⚠️ Numbers are not reshuffled when a suite goes away. Slot 2 was
  * `apps/examples/playground`, retired once `apps/ui` replaced it; slots 1, 7
  * and 8 were Lore's suite and the Bay end-to-end, which left with Lore and Bay
- * for their own repositories (#E72). Renumbering the survivors would move
- * every other suite's derived port for no gain.
+ * for their own repositories (#E72); Lore's suites came back on 11 to 13 when
+ * it dropped its own copy of this file (#Q5145). Renumbering the survivors
+ * would move every other suite's derived port for no gain.
  */
 export const E2E_SLOTS = {
   docs: 0,
@@ -37,6 +38,14 @@ export const E2E_SLOTS = {
   oidc: 8,
   "mobile-api": 9,
   totp: 10,
+  // Lore's e2e (lore/apps/e2e), which boots one instance per worker.
+  lore: 11,
+  // A Lore instance with no mail, booted for the sign-in page it shows
+  // (lore/apps/e2e/web/login-no-mail.spec.ts).
+  "lore-no-mail": 12,
+  // A Lore instance booted for one test, whose first page request must be
+  // the test's own (lore/apps/e2e/web/feedback.spec.ts).
+  "lore-fresh": 13,
 } as const;
 
 export type E2eApp = keyof typeof E2E_SLOTS;
@@ -84,3 +93,14 @@ export const E2E_BAND_END = e2ePort.band.end;
  */
 export const candidatePorts = (root: string, app: E2eApp): number[] =>
   e2ePort.candidates(root, app);
+
+/**
+ * A port for ONE Playwright worker of a suite that boots a server per worker.
+ *
+ * Lore's e2e does: each worker boots its own instance on its own in-memory
+ * database, which is what lets its specs run `fullyParallel` (see
+ * `lore/apps/e2e/web/_fixtures.ts`). Never memoised; see
+ * `E2ePortAllocator.worker`.
+ */
+export const e2eWorkerPort = (app: E2eApp, workerIndex: number): number =>
+  e2ePort.worker(app, workerIndex);

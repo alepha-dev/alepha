@@ -118,7 +118,7 @@ Vitest with globals. Specs live in `__tests__/` or co-located as `*.spec.ts`. `*
 
 ### One Vitest project per workspace
 
-Every workspace holding specs owns a `vitest.config.ts` calling `workspaceProjects` from `scripts/vitest.projects.ts`; the root config imports and spreads them, so `yarn test` is the union and `yarn w <workspace> test` exactly one. The helper holds the shared settings (service env, Paris timezone, timeout, `globals`, jsdom via `jsdomProject` from `alepha/testing/vitest`) and turns the workspace's tsconfig `paths` into aliases, skipping a path prefixed by the workspace's own package name. Enforced by `check:conventions`:
+Every workspace holding specs owns a `vitest.config.ts` calling `workspaceProjects` from `scripts/vitest.projects.ts`; the root config imports and spreads them, so `yarn test` is the union and `yarn w <workspace> test` exactly one. Lore's and docs' workspaces call it too. The helper holds the shared settings (service env, which `env` replaces, Paris timezone, a timeout `TEST_TIMEOUT` overrides for a whole run, `globals`, jsdom via `jsdomProject` from `alepha/testing/vitest`) and turns the workspace's tsconfig `paths` into aliases, skipping a path prefixed by the workspace's own package name. Enforced by `check:conventions`:
 
 - A workspace with spec files owns a `vitest.config.ts`, and the root config imports it.
 - `jsdom: true` is passed if and only if the workspace has `*.browser.spec.*` files. It yields two projects, `<name>` and `<name>:jsdom`, selected together with `--project '<name>*'`.
