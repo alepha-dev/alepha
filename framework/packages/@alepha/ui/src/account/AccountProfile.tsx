@@ -25,6 +25,14 @@ export interface AccountProfileProps {
    * own row on `useVisionMode()`, there.
    */
   display?: boolean;
+
+  /**
+   * Draw the Profile picture card (avatar upload/remove) at the top of the
+   * page when the realm enables avatars. Default `true`. An app that exposes
+   * avatar editing elsewhere while keeping `MyAvatarController` registered
+   * passes `false`.
+   */
+  avatar?: boolean;
 }
 
 /**
