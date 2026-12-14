@@ -120,6 +120,8 @@ describe("live quests across Plan and Ship", () => {
         shas: [walked.slice(0, 10)],
         completed: true,
         completedAt: "2026-11-01T00:00:00.000Z",
+        // Its message is not known: it may be another quest's commit.
+        linkedShas: [walked.slice(0, 10)],
       },
     ]);
 
@@ -144,5 +146,82 @@ describe("live quests across Plan and Ship", () => {
       await alepha.inject(CommitQuestSetService).setsOf(project.id, [head])
     ).get(head);
     expect([...(set?.numbers ?? [])]).toEqual([quest.shortId]);
+  });
+
+  it("names the other quests a commit linked after the fact belongs to, and leaves a quest's own commits out (#Q5128)", async ({
+    expect,
+  }) => {
+    const created = await alepha.inject(AdminUserController).createUser.fetch(
+      {
+        body: {
+          ...alepha.inject(FakeProvider).generate(userDataSchema),
+          roles: ["user"],
+        },
+      },
+      { user: adminUser },
+    );
+    const user = { id: created.data.id, roles: created.data.roles };
+    const project = (
+      await alepha.inject(ProjectController).createProject.fetch(
+        {
+          body: {
+            title: `Seam ${crypto.randomUUID().slice(0, 8)}`,
+            capabilities: [{ key: "plan" as const }],
+          },
+        },
+        { user },
+      )
+    ).data;
+    const quest = (
+      await alepha.inject(QuestController).createQuest.fetch(
+        {
+          body: {
+            projectId: project.id,
+            title: "A duplicate",
+            description: "",
+            area: "api",
+            priority: "medium",
+            objectives: [],
+            attachments: [],
+          },
+        },
+        { user },
+      )
+    ).data;
+    const own = "1".repeat(40);
+    const other = "2".repeat(40);
+    await alepha.inject(QuestRows).quests.updateById(quest.id, {
+      commits: [
+        {
+          sha: own,
+          message: `fix: the duplicate's own commit #Q${quest.shortId}, after #Q7`,
+          at: "2026-11-01T00:00:00.000Z",
+          by: user.id,
+        },
+        {
+          sha: other,
+          message: "fix: the original #Q12",
+          at: "2026-11-01T00:00:00.000Z",
+          by: user.id,
+        },
+        {
+          // Names two quests: it says nothing about which one it is.
+          sha: "3".repeat(40),
+          message: "fix: #Q14, the way #Q15 did",
+          at: "2026-11-01T00:00:00.000Z",
+          by: user.id,
+        },
+      ],
+    } as never);
+
+    const [recorded] = await alepha
+      .inject(LiveQuestRegistry)
+      .recordedCommits(project.id);
+    expect(recorded).toMatchObject({
+      number: quest.shortId,
+      shas: [own, other, "3".repeat(40)],
+      linkedShas: [other, "3".repeat(40)],
+      linkedTo: [12],
+    });
   });
 });

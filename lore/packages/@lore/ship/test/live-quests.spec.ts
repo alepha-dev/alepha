@@ -1032,6 +1032,69 @@ describe("live quests", () => {
       expect(detail?.behind).toEqual([2]);
     });
 
+    it("counts a quest linked after the fact to another quest's commit as live wherever that quest is, and never behind (#Q5128)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const live = alepha.inject(LiveQuestService);
+      alepha.inject(TestRecordedCommits).recorded = [
+        // The original, found by the push through its commit's message.
+        { number: 1, shas: [sha("1")], completed: true },
+        // Closed by triage on the original's commit, abbreviated: a link
+        // made after the push, which reaches no set.
+        {
+          number: 2,
+          shas: [sha("1").slice(0, 9)],
+          completed: true,
+          linkedShas: [sha("1").slice(0, 9)],
+        },
+        // Closed on a commit naming another quest, by its message only.
+        {
+          number: 3,
+          shas: [sha("3")],
+          completed: true,
+          linkedShas: [sha("3")],
+          linkedTo: [4],
+        },
+        // Linked to a commit of a quest the copy does not run.
+        {
+          number: 5,
+          shas: [sha("6")],
+          completed: true,
+          linkedShas: [sha("6")],
+        },
+        { number: 6, shas: [sha("6")], completed: true },
+        // Two quests sharing a commit both linked after the fact: a linked
+        // commit vouches for nobody, so neither runs where quest 4 runs.
+        {
+          number: 7,
+          shas: [sha("7")],
+          completed: true,
+          linkedShas: [sha("7")],
+        },
+        {
+          number: 8,
+          shas: [sha("7")],
+          completed: true,
+          linkedShas: [sha("7")],
+          linkedTo: [9],
+        },
+      ];
+      await record(w.project.id, sha("a"), [1, 4]);
+      await ran(w, { commitSha: sha("a"), at: "2026-11-01T00:00:00.000Z" });
+
+      const detail = await live.instance(w.project.id, w.instance.id);
+
+      expect(detail?.live).toEqual([1, 2, 3, 4]);
+      expect(detail?.behind).toEqual([5, 6, 7, 8]);
+      expect(
+        (await live.behindCounts(w.project.id, [w.instance.id])).get(
+          w.instance.id,
+        ),
+      ).toBe(4);
+      expect((await live.whereLive(w.project.id, 2)).length).toBe(1);
+    });
+
     it("is not behind on a quest completed before the copy first deployed a commit", async ({
       expect,
     }) => {
