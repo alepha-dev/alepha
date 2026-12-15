@@ -1,10 +1,11 @@
 import { $inject, Alepha, z } from "alepha";
-import { $page, NotFound } from "alepha/react/router";
+import { $page, NotFound, Redirection } from "alepha/react/router";
 import { isHttpError } from "alepha/server";
 import { createElement } from "react";
 
 import { $pageProject, $pageProjectSettings } from "./$pageProject.ts";
 import ProjectPageSkeleton from "./components/project/ProjectPageSkeleton.tsx";
+import RedirectPage from "./components/shared/RedirectPage.tsx";
 
 /**
  * The machines' pages (#E205): the machine console with its tabs, and
@@ -16,7 +17,7 @@ export class HostRouter {
   /**
    * The console for one machine, the TypeScript Bay (#Q5091), under the
    * project at `/:projectSlug/machines/:machineSlug`: Overview, Apps,
-   * Ingress, Metrics, Runners, Commands and Settings, on the Machine API
+   * Metrics, Runners, Commands and Settings (which holds the ingress), on the Machine API
    * (`ProjectMachineController`). A lent machine opens too, read-only: what
    * a member may change is the API's answer (`can`), the home project's.
    *
@@ -54,12 +55,22 @@ export class HostRouter {
     lazy: () => import("./components/machine/MachineApps.tsx"),
   });
 
+  /**
+   * The Ingress tab moved into Settings (#Q5213): the route stays for the
+   * links people hold, and lands on the Settings tab.
+   */
   machineIngress = $page({
     parent: this.machine,
     name: "machineIngress",
     nav: { hidden: true, label: "Ingress" },
     path: "/ingress",
-    lazy: () => import("./components/machine/MachineIngress.tsx"),
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect: url.pathname.replace(/\/ingress\/?$/, "/settings"),
+      });
+    },
   });
 
   /**

@@ -1,7 +1,7 @@
 import { z } from "alepha";
 
 /**
- * The Ingress tab's form (#Q5091): `machineIngressBodySchema` as fields
+ * The ingress form of a machine's Settings (#Q5091, #Q5213): `machineIngressBodySchema` as fields
  * a person types, every optional one a string the tab reads back.
  */
 export const machineIngressFormSchema = z.object({
