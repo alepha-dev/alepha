@@ -389,6 +389,11 @@ partial, rather than claim a quest is missing from it.
 
 ## What a quest cost
 
+Cost shows in a project that turns on the Plan option **Cost**, in
+**Settings ▸ Plan**. It is off by default. Usage is recorded either way, by
+jobs, `lore quest usage add` and the `quest_usage_add` tool, so turning the
+option on later shows the history.
+
 The quest's rail shows a **Cost** row once anything recorded what working it
 cost: the dollars, then who spent them, such as `3 sessions: Opus, Copilot,
 Antigravity`. Hover it for every entry: the agent and its model, its tokens
@@ -416,7 +421,8 @@ changes nothing already priced, and adding a model's row prices the entries
 still unknown for it.
 
 An epic's page shows the cost of its quests under **Cost**, and the
-dashboard has a **Cost per quest** and a **Cost by agent** card.
+dashboard has a **Cost per quest** and a **Cost by agent** card, offered only
+with the **Cost** option.
 
 ## From the command line
 

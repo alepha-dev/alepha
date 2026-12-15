@@ -45,16 +45,17 @@ will never use. An option that is off hides its menu entry and its fields.
 A list of quests and a board are always there when Plan is on. See
 [Quests](/lore/docs/plan-quests).
 
-| Option                                | What it adds                                                                                                              |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Epics**                             | Bounded initiatives that group quests. See [Epics](/lore/docs/plan-epics).                                                |
-| **Releases**                          | Named versions that ship. See [Releases](/lore/docs/plan-releases).                                                       |
-| **Estimates**                         | A planned duration on each quest.                                                                                         |
-| **Timer**                             | The time a quest actually took.                                                                                           |
-| **Reminders**                         | A nudge to whoever holds a quest that has gone quiet.                                                                     |
-| **Feedback**                          | A request form for your users and an inbox to triage what they send. See [Feedback](/lore/docs/plan-feedback).            |
-| **Requirements**                      | Personas, use cases and requirements, verified by runs. See [Requirements](/lore/docs/plan-requirements).                 |
-| **Block a release on a failing Must** | Refuses to publish a release while one of its Must requirements fails; off, it is only a warning. Needs **Requirements**. |
+| Option                                | What it adds                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Epics**                             | Bounded initiatives that group quests. See [Epics](/lore/docs/plan-epics).                                                           |
+| **Releases**                          | Named versions that ship. See [Releases](/lore/docs/plan-releases).                                                                  |
+| **Estimates**                         | A planned duration on each quest.                                                                                                    |
+| **Timer**                             | The time a quest actually took.                                                                                                      |
+| **Reminders**                         | A nudge to whoever holds a quest that has gone quiet.                                                                                |
+| **Cost**                              | What working each quest cost, on quests, epics and the dashboard. See [What a quest cost](/lore/docs/plan-quests#what-a-quest-cost). |
+| **Feedback**                          | A request form for your users and an inbox to triage what they send. See [Feedback](/lore/docs/plan-feedback).                       |
+| **Requirements**                      | Personas, use cases and requirements, verified by runs. See [Requirements](/lore/docs/plan-requirements).                            |
+| **Block a release on a failing Must** | Refuses to publish a release while one of its Must requirements fails; off, it is only a warning. Needs **Requirements**.            |
 
 **Remember** has no option: everything it adds comes with the capability.
 

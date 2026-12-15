@@ -230,6 +230,15 @@ export class CapabilityRegistry {
           preselected: false,
         },
         {
+          // What quests cost (#E212), shown only where a project asks
+          // (#Q5219): usage is recorded either way.
+          key: "cost",
+          labelKey: "project.capability.plan.option.cost.label",
+          descriptionKey: "project.capability.plan.option.cost.description",
+          wizard: false,
+          preselected: false,
+        },
+        {
           // Support until #E143: the public request form, the triage inbox
           // and feedback comments, folded into Plan as one switch. Offered in
           // the wizard, never preselected, as the capability was not.

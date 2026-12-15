@@ -254,7 +254,8 @@ export class WorkDashboardMetrics {
       presentation: "scalar",
       scopeKinds: ["projects"],
       filters: costPerQuestFiltersSchema,
-      needs: { capability: "plan" },
+      // Offered and computed only with the Cost option (#Q5219).
+      needs: { capability: "plan", option: "cost" },
       link: (_scope, target) =>
         target.projectSlug
           ? {
@@ -276,7 +277,8 @@ export class WorkDashboardMetrics {
       presentation: "list",
       scopeKinds: ["projects"],
       filters: costByAgentFiltersSchema,
-      needs: { capability: "plan" },
+      // Offered and computed only with the Cost option (#Q5219).
+      needs: { capability: "plan", option: "cost" },
       defaultSize: { size: 1, height: 2 },
       link: (_scope, target) =>
         target.projectSlug

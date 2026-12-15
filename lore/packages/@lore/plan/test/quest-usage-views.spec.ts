@@ -1,4 +1,8 @@
-import type { DashboardResolvable } from "@lore/core/api";
+import {
+  DashboardMetricRegistry,
+  type DashboardResolvable,
+} from "@lore/core/api";
+import { DashboardMetricCatalog } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -143,5 +147,31 @@ describe("quest usage views", () => {
       ["copilot · gpt-5", "?"],
     ]);
     expect(value.detail).toMatchObject({ selfReportedUsd: 0.8 });
+  });
+
+  it("offers and computes the cost tiles only in a project with the Cost option (#Q5219)", async ({
+    expect,
+  }) => {
+    const catalog = alepha.inject(DashboardMetricCatalog);
+    const registry = alepha.inject(DashboardMetricRegistry);
+    const plan = (options: Record<string, boolean>) =>
+      new Map([[7, [{ key: "plan", options }]]]) as never;
+    for (const key of ["costPerQuest", "costByAgent"]) {
+      const descriptor = catalog.get(key);
+      expect(descriptor.needs).toEqual({ capability: "plan", option: "cost" });
+      expect(registry.answers(descriptor, 7, plan({}))).toBe(false);
+      expect(registry.answers(descriptor, 7, plan({ cost: false }))).toBe(
+        false,
+      );
+      expect(registry.answers(descriptor, 7, plan({ cost: true }))).toBe(true);
+    }
+  });
+
+  it("records usage with the option off, so turning it on shows the history (#Q5219)", async ({
+    expect,
+  }) => {
+    // Seeded projects have no Cost option: recording works all the same.
+    const { epic, usage } = await seed();
+    expect((await usage.epicUsageOf(epic)).quests).toBe(2);
   });
 });

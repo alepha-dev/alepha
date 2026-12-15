@@ -152,17 +152,17 @@ The **Add card** panel lists them in these groups.
 
 **Quests**
 
-| Card                 | What it shows                                                            |
-| -------------------- | ------------------------------------------------------------------------ |
-| **Active quests**    | Open quests in the project: to do plus in progress                       |
-| **On hold**          | How many of those are parked, waiting on something                       |
-| **Tag completion**   | Completed over total for one quest tag                                   |
-| **Your quests**      | What the reader is working on, then what is assigned to them and up next |
-| **Reminders due**    | The reader's reminders in the next seven days                            |
-| **Due soon**         | Open quests due in the next seven days                                   |
-| **Recently shipped** | The last completions, with their message                                 |
-| **Cost per quest**   | What a quest completed in the window cost, in dollars, on average        |
-| **Cost by agent**    | The window's dollars by agent and model, dearest first                   |
+| Card                 | What it shows                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| **Active quests**    | Open quests in the project: to do plus in progress                                          |
+| **On hold**          | How many of those are parked, waiting on something                                          |
+| **Tag completion**   | Completed over total for one quest tag                                                      |
+| **Your quests**      | What the reader is working on, then what is assigned to them and up next                    |
+| **Reminders due**    | The reader's reminders in the next seven days                                               |
+| **Due soon**         | Open quests due in the next seven days                                                      |
+| **Recently shipped** | The last completions, with their message                                                    |
+| **Cost per quest**   | What a quest completed in the window cost, in dollars, on average; with the **Cost** option |
+| **Cost by agent**    | The window's dollars by agent and model, dearest first; with the **Cost** option            |
 
 **Flow**
 

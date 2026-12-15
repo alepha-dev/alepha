@@ -1621,6 +1621,9 @@ export default {
   "project.capability.plan.option.reminder.label": "Reminders",
   "project.capability.plan.option.reminder.description":
     "Nudge whoever holds a quest that has gone quiet.",
+  "project.capability.plan.option.cost.label": "Cost",
+  "project.capability.plan.option.cost.description":
+    "Show what working each quest cost, on quests, epics and the dashboard.",
   "project.capability.plan.option.feedback.label": "Feedback",
   "project.capability.plan.option.feedback.description":
     "A request form for any signed-in Lore account, and a triage inbox.",
