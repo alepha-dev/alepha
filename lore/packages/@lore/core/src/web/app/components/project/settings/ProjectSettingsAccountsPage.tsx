@@ -18,7 +18,6 @@ import {
   ArrowRightLeft,
   Ban,
   Blocks,
-  Cloud,
   Layers,
   KeyRound,
   Link2,
@@ -45,6 +44,7 @@ import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import type { I18n } from "../../../services/I18n.ts";
 import { AgentAvatar } from "../../shared/AgentAvatar.tsx";
 import { AgentQuotaBar } from "../../shared/AgentQuotaBar.tsx";
+import { ProviderAvatar } from "../../shared/ProviderAvatar.tsx";
 import { useRank } from "../../shared/useRank.ts";
 import AccountQuotaCell from "./AccountQuotaCell.tsx";
 import ProjectSettingsAccountAddDialog from "./ProjectSettingsAccountAddDialog.tsx";
@@ -676,7 +676,7 @@ const ProjectSettingsAccountsPage = () => {
                   {agentSpecOf(provider) ? (
                     <AgentAvatar agent={provider} className="size-6" />
                   ) : (
-                    <Cloud className="text-muted-foreground size-5" />
+                    <ProviderAvatar provider={provider} className="size-6" />
                   )}
                   <span className="truncate">{row.name}</span>
                   {defaults.map((capability) => (
