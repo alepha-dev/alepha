@@ -57,7 +57,7 @@ core <- prompts
 
 ⚠️ **CI on the pull request is the gate. A green terminal is not. Nothing reaches `main` except through a pull request (#Q3633).**
 
-The repository's workflow is "The workflow" in `../framework/AGENTS.md` (#Q3706): one pull request for an epic, one for a run of loose quests, one per quest otherwise; one commit per quest, naming its `#Q<n>`; `gh pr merge --auto --rebase` through the merge queue, so `main` receives every quest's commit; the commit `main` received recorded with `quest_commit_add` after the merge. A worktree goes under `.worktrees/` at the repository root, never in a sibling folder such as `../alepha-<name>`. A small edit (a few lines, no decision anyone would look for later) needs no quest, but still lands through a pull request.
+The repository's workflow is "The workflow" in `../framework/AGENTS.md` (#Q3706): one pull request for an epic, one for a run of loose quests, one per quest otherwise; one commit per quest, naming its `#Q<n>`; the pull request opened ready and left to Lore's lander, the only merger (#Q5201), which rebase-merges it through the merge queue, so `main` receives every quest's commit; the commit `main` received recorded with `quest_commit_add` after the merge. A worktree goes under `.worktrees/` at the repository root, never in a sibling folder such as `../alepha-<name>`. A small edit (a few lines, no decision anyone would look for later) needs no quest, but still lands through a pull request.
 
 Every pull request runs Lore's jobs of **Verify** (`.github/workflows/verify.yml` at the root: `lore-checks`, `lore-test` x6, `lore-test-postgres` x3, `lore-e2e` x6, `lore-e2e-cli`, `lore-docker`, closed by `gate (lore)`).
 
