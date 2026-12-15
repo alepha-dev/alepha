@@ -93,6 +93,51 @@ describe("$serviceWorker", () => {
       await alepha.stop();
     });
 
+    it("names the file the build bundled a TypeScript entry into", async ({
+      expect,
+    }) => {
+      class App {
+        offline = createPrimitive(BuiltServiceWorker, {
+          importScripts: ["src/sw/sync.ts", "/push.js"],
+        });
+        home = $page({ path: "/", component: () => "Home" });
+      }
+      const alepha = Alepha.create({ env: { SERVER_PORT: 0 } })
+        .with(AlephaReactOffline)
+        .with(App);
+      alepha.store.set("alepha.react.offline.importScripts", {
+        "src/sw/sync.ts": "asset.0a1b2c3d.js",
+      });
+      await alepha.start();
+
+      const worker = alepha.inject(App).offline;
+      const config = worker.workerConfig(worker.shell());
+
+      expect(config?.importScripts).toEqual(["/asset.0a1b2c3d.js", "/push.js"]);
+      await alepha.stop();
+    });
+
+    it("refuses a TypeScript entry the build did not bundle", async ({
+      expect,
+    }) => {
+      class App {
+        offline = createPrimitive(BuiltServiceWorker, {
+          importScripts: ["src/sw/sync.ts"],
+        });
+        home = $page({ path: "/", component: () => "Home" });
+      }
+      const alepha = Alepha.create({ env: { SERVER_PORT: 0 } })
+        .with(AlephaReactOffline)
+        .with(App);
+      await alepha.start();
+
+      const worker = alepha.inject(App).offline;
+      expect(() => worker.workerConfig(worker.shell())).toThrow(
+        /did not bundle/,
+      );
+      await alepha.stop();
+    });
+
     it("answers the worker that removes itself with no build (alepha dev)", async ({
       expect,
     }) => {

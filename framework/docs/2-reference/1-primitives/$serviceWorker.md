@@ -28,9 +28,9 @@ and its `/sw.js` removes any worker a build left on the same origin.
 
 ## Options
 
-| Option          | Type       | Required | Description                                                                                                           |
-| --------------- | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| `importScripts` | `string[]` | No       | Plain files of `public/` loaded at the top of the worker, for handlers of the app's own (a `sync` or `push` listener) |
+| Option          | Type       | Required | Description                                                                                          |
+| --------------- | ---------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| `importScripts` | `string[]` | No       | Scripts loaded at the top of the worker, for handlers of the app's own (a `sync` or `push` listener) |
 
 ## Examples
 

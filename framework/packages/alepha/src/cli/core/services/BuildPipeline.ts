@@ -20,6 +20,7 @@ import { BuildMcpViewsTask } from "../tasks/BuildMcpViewsTask.ts";
 import { BuildPrerenderTask } from "../tasks/BuildPrerenderTask.ts";
 import { BuildSbomTask } from "../tasks/BuildSbomTask.ts";
 import { BuildServerTask } from "../tasks/BuildServerTask.ts";
+import { BuildServiceWorkerScriptsTask } from "../tasks/BuildServiceWorkerScriptsTask.ts";
 import { BuildStaticTask } from "../tasks/BuildStaticTask.ts";
 import type { BuildTask, BuildTaskContext } from "../tasks/BuildTask.ts";
 import { AppSurfaceCollector } from "./AppSurfaceCollector.ts";
@@ -85,6 +86,9 @@ export class BuildPipeline {
    */
   protected readonly tasks: BuildTask[] = [
     $inject(BuildClientTask),
+    // After the client, which empties `dist/public`, and before the server
+    // and the prerender, which both read the files it wrote.
+    $inject(BuildServiceWorkerScriptsTask),
     // Before the server: each MCP Apps view is built into the HTML the
     // server bundle embeds in place of its import.
     $inject(BuildMcpViewsTask),

@@ -102,6 +102,14 @@ export interface BuildTaskContext {
   mcpViews?: Map<string, string>;
 
   /**
+   * The TypeScript `importScripts` entries of `$serviceWorker` that
+   * `BuildServiceWorkerScriptsTask` bundled, each mapped to its file in
+   * `dist/public` (`asset.<hash>.js`). `BuildServerTask` bakes it into the
+   * server bundle. Absent when there is none.
+   */
+  serviceWorkerScripts?: Record<string, string>;
+
+  /**
    * Constants the caller adds to the client bundle's Vite `define`, already
    * encoded as source text. Absent for `alepha build`, whose client bundle
    * then carries exactly what it always did.
