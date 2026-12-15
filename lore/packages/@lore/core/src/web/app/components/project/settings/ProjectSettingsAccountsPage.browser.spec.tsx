@@ -219,6 +219,15 @@ describe("ProjectSettingsAccountsPage", () => {
     expect(
       within(rowOf("cf-prod")).getByTestId("account-default").textContent,
     ).toBe("Default: Deploy");
+    // Cloudflare's own mark, not the generic cloud (#Q5156).
+    expect(
+      within(rowOf("cf-prod"))
+        .getByTestId("provider-avatar")
+        .getAttribute("data-provider"),
+    ).toBe("cloudflare");
+    expect(
+      within(rowOf("cf-prod")).getByTestId("provider-avatar-icon"),
+    ).toBeTruthy();
 
     const claude = rowOf("team-max").textContent ?? "";
     expect(claude).toContain("Claude, Subscription");
