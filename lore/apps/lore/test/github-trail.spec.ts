@@ -1081,7 +1081,9 @@ describe("pull requests from GitHub", () => {
     expect((await ctx.questOf(ctx.quest5.id))!.commits).toEqual([
       expect.objectContaining({
         sha: "2".repeat(40),
-        message: "fix(web): the login redirect #Q5",
+        // The body's #Q12 kept in the subject (#Q5159): on #Q12's trail it
+        // is #Q12's own commit, never a late link.
+        message: "fix(web): the login redirect #Q5 (#Q12)",
         repo: "acme/web",
         source: "github",
       }),

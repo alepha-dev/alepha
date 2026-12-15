@@ -287,6 +287,7 @@ export const LorePlanApi = $module({
 // Everything else stays internal, reached by relative import.
 
 export { feedbackOptionsAtom } from "./atoms/feedbackOptionsAtom.ts";
+export { PlanCommitReferences } from "./services/PlanCommitReferences.ts";
 export { AreaController } from "./controllers/AreaController.ts";
 export { EpicController } from "./controllers/EpicController.ts";
 export { EpicReviewController } from "./controllers/EpicReviewController.ts";
