@@ -1,7 +1,9 @@
 import {
   SIGIL_FEEDBACK_POSITIONS,
   SIGIL_FEEDBACK_SHAPES,
+  SIGIL_FEEDBACK_THEME_COLORS,
   SIGIL_FEEDBACK_THEMES,
+  type SigilFeedbackTheme,
 } from "@alepha/lore/sigil";
 import { useDialog, useToast } from "@alepha/ui";
 import { AutoForm } from "@alepha/ui/form";
@@ -235,24 +237,19 @@ const AppSigilFeatures = (props: AppSigilFeaturesProps) => {
           feedbackButtonTheme: {
             label: tr("app.sigil.feedbackButtonTheme"),
             description: tr("app.sigil.feedbackButtonTheme.desc"),
-            items: [
-              {
-                value: "indigo",
-                label: tr("app.sigil.feedbackButtonTheme.indigo"),
-              },
-              {
-                value: "red",
-                label: tr("app.sigil.feedbackButtonTheme.red"),
-              },
-              {
-                value: "ink",
-                label: tr("app.sigil.feedbackButtonTheme.ink"),
-              },
-              {
-                value: "light",
-                label: tr("app.sigil.feedbackButtonTheme.light"),
-              },
-            ],
+            // Each theme with a swatch of its button's colour, read from the
+            // stylesheet's own constants, before its name (#Q5172); the
+            // closed select shows the picked one's.
+            items: SIGIL_FEEDBACK_THEMES.map((theme) => ({
+              value: theme,
+              label: {
+                indigo: tr("app.sigil.feedbackButtonTheme.indigo"),
+                red: tr("app.sigil.feedbackButtonTheme.red"),
+                ink: tr("app.sigil.feedbackButtonTheme.ink"),
+                light: tr("app.sigil.feedbackButtonTheme.light"),
+              }[theme],
+              icon: <ThemeSwatch theme={theme} />,
+            })),
           },
           feedbackButtonExcludedPaths: {
             label: tr("app.sigil.excludedPaths"),
@@ -269,5 +266,21 @@ const AppSigilFeatures = (props: AppSigilFeaturesProps) => {
     </div>
   );
 };
+
+/**
+ * A round swatch of a feedback button theme's fill, ringed in the menu's
+ * border colour so the white of Light still reads on a white menu.
+ */
+const ThemeSwatch = (props: { theme: SigilFeedbackTheme }) => (
+  <span
+    aria-hidden="true"
+    data-testid="sigil-theme-swatch"
+    data-theme={props.theme}
+    className="border-border inline-block size-3.5 shrink-0 rounded-full border"
+    style={{
+      backgroundColor: SIGIL_FEEDBACK_THEME_COLORS[props.theme].bg,
+    }}
+  />
+);
 
 export default AppSigilFeatures;

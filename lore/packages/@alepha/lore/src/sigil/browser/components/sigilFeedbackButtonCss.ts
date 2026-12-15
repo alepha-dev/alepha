@@ -1,3 +1,22 @@
+import {
+  SIGIL_FEEDBACK_THEME_COLORS,
+  SIGIL_FEEDBACK_THEME_DEFAULT,
+  SIGIL_FEEDBACK_THEMES,
+  type SigilFeedbackThemeColors,
+} from "../../shared/sigilFeedbackTheme.ts";
+
+/**
+ * A theme's colours as the custom properties every rule below reads.
+ */
+const themeVariables = (colors: SigilFeedbackThemeColors): string =>
+  [
+    `  --fb-bg: ${colors.bg};`,
+    `  --fb-hover: ${colors.hover};`,
+    `  --fb-fg: ${colors.fg};`,
+    `  --fb-ring: ${colors.ring};`,
+    `  --fb-edge: ${colors.edge};`,
+  ].join("\n");
+
 /**
  * The feedback button's whole stylesheet, rendered by the button itself in a
  * `<style>` element.
@@ -12,7 +31,9 @@
  *
  * ## Why it is a constant
  *
- * Nothing from the app's config is ever interpolated into it. The shape, the
+ * Nothing from the app's config is ever interpolated into it: the theme
+ * colours come from the constant {@link SIGIL_FEEDBACK_THEME_COLORS}, which the
+ * settings page's swatches read too. The shape, the
  * theme and the side arrive as `data-*` attributes holding values already
  * narrowed to a known list, and every rule below is selected by them. A config
  * value therefore cannot write CSS on a third-party page, whatever it holds.
@@ -25,11 +46,7 @@
  */
 export const SIGIL_FEEDBACK_BUTTON_CSS = `
 button.alepha-sigil-fb[data-shape] {
-  --fb-bg: #4f46e5;
-  --fb-hover: #4338ca;
-  --fb-fg: #ffffff;
-  --fb-ring: rgba(79, 70, 229, 0.45);
-  --fb-edge: rgba(255, 255, 255, 0.18);
+${themeVariables(SIGIL_FEEDBACK_THEME_COLORS[SIGIL_FEEDBACK_THEME_DEFAULT])}
   position: fixed;
   z-index: 2147483000;
   display: inline-flex;
@@ -77,24 +94,11 @@ button.alepha-sigil-fb[data-shape] svg {
   height: 16px;
 }
 
-button.alepha-sigil-fb[data-theme="red"] {
-  --fb-bg: #dc2626;
-  --fb-hover: #b91c1c;
-  --fb-ring: rgba(220, 38, 38, 0.45);
-}
-button.alepha-sigil-fb[data-theme="ink"] {
-  --fb-bg: #18181b;
-  --fb-hover: #27272a;
-  --fb-ring: rgba(113, 113, 122, 0.6);
-  --fb-edge: rgba(255, 255, 255, 0.14);
-}
-button.alepha-sigil-fb[data-theme="light"] {
-  --fb-bg: #ffffff;
-  --fb-hover: #f4f4f5;
-  --fb-fg: #18181b;
-  --fb-ring: rgba(113, 113, 122, 0.5);
-  --fb-edge: rgba(0, 0, 0, 0.12);
-}
+${SIGIL_FEEDBACK_THEMES.map(
+  (theme) => `button.alepha-sigil-fb[data-theme="${theme}"] {
+${themeVariables(SIGIL_FEEDBACK_THEME_COLORS[theme])}
+}`,
+).join("\n")}
 
 button.alepha-sigil-fb[data-shape="circle"],
 button.alepha-sigil-fb[data-shape="pill"] {

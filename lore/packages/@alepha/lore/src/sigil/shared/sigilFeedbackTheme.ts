@@ -25,6 +25,58 @@ export const SIGIL_FEEDBACK_THEMES: SigilFeedbackTheme[] = [
 export const SIGIL_FEEDBACK_THEME_DEFAULT: SigilFeedbackTheme = "indigo";
 
 /**
+ * One theme's colours, as the button's stylesheet sets them: its fill, its
+ * hover shade, its label, its focus ring and the hairline inside its edge.
+ */
+export interface SigilFeedbackThemeColors {
+  bg: string;
+  hover: string;
+  fg: string;
+  ring: string;
+  edge: string;
+}
+
+/**
+ * Every theme's colours, in one place: the button's stylesheet is written
+ * from it, and a settings page that shows a swatch of a theme reads its `bg`
+ * here, so the two never drift. Constants only: nothing from an
+ * app's config ever reaches the stylesheet.
+ */
+export const SIGIL_FEEDBACK_THEME_COLORS: Record<
+  SigilFeedbackTheme,
+  SigilFeedbackThemeColors
+> = {
+  indigo: {
+    bg: "#4f46e5",
+    hover: "#4338ca",
+    fg: "#ffffff",
+    ring: "rgba(79, 70, 229, 0.45)",
+    edge: "rgba(255, 255, 255, 0.18)",
+  },
+  red: {
+    bg: "#dc2626",
+    hover: "#b91c1c",
+    fg: "#ffffff",
+    ring: "rgba(220, 38, 38, 0.45)",
+    edge: "rgba(255, 255, 255, 0.18)",
+  },
+  ink: {
+    bg: "#18181b",
+    hover: "#27272a",
+    fg: "#ffffff",
+    ring: "rgba(113, 113, 122, 0.6)",
+    edge: "rgba(255, 255, 255, 0.14)",
+  },
+  light: {
+    bg: "#ffffff",
+    hover: "#f4f4f5",
+    fg: "#18181b",
+    ring: "rgba(113, 113, 122, 0.5)",
+    edge: "rgba(0, 0, 0, 0.12)",
+  },
+};
+
+/**
  * Narrow an arbitrary string to a theme, falling back to the default.
  *
  * `undefined` is the normal case: an app that sets no
