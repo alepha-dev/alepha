@@ -389,6 +389,10 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
             // everything the handler calls inherits it (#E85).
             signal: request.signal,
             [ServerRouterProvider.ROUTE_KEY]: route.path,
+            // What the request spends on the database and other resources,
+            // filled by the layers that do the work and written out by
+            // `ServerRequestMetricsProvider` (#Q5164).
+            "alepha.request.metrics": {},
             // Retains this request's log entries so that a `server:request:error`
             // consumer can ship them as breadcrumbs. Contributes nothing to
             // the context when buffering is disabled.

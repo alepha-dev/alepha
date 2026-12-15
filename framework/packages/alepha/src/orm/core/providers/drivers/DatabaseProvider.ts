@@ -282,8 +282,9 @@ export abstract class DatabaseProvider {
       inTransaction: boolean;
       timeout?: DurationLike | false;
     },
-    fn: () => Promise<R>,
+    run: () => Promise<R>,
   ): Promise<R> {
+    const fn = () => this.measured(run);
     if (options.inTransaction) {
       options.signal?.throwIfAborted();
       return fn();
@@ -915,7 +916,7 @@ export abstract class DatabaseProvider {
    */
   public execute(statement: SQLLike): Promise<Record<string, unknown>[]> {
     if (!this.tracer.recording) {
-      return this.executeStatement(statement);
+      return this.measured(() => this.executeStatement(statement));
     }
     // One `query` span per raw statement (#E86), inside a trace only. The
     // SQL text and its bound values are never recorded.
@@ -925,8 +926,33 @@ export abstract class DatabaseProvider {
         requireParent: true,
         attributes: { "db.system.name": this.systemName },
       },
-      () => this.executeStatement(statement),
+      () => this.measured(() => this.executeStatement(statement)),
     );
+  }
+
+  /**
+   * Run one round trip to the database and add it to the current request's
+   * `db` metric (`State["alepha.request.metrics"]`): one more
+   * statement, and its duration. Outside a request there is no carrier and
+   * nothing is measured. A failed statement still counts: it was a round
+   * trip.
+   *
+   * A driver that sends several statements in one round trip (D1's `batch`)
+   * measures that call once.
+   */
+  protected async measured<R>(fn: () => Promise<R>): Promise<R> {
+    const metrics = this.alepha.store.getUntracked("alepha.request.metrics");
+    if (!metrics) {
+      return fn();
+    }
+    const started = this.dateTime.nowMillis();
+    try {
+      return await fn();
+    } finally {
+      const entry = (metrics.db ??= { count: 0, durationMs: 0 });
+      entry.count += 1;
+      entry.durationMs += this.dateTime.nowMillis() - started;
+    }
   }
 
   /**
