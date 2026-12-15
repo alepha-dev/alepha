@@ -45,6 +45,7 @@ import { formatQuestSize } from "./questSize.ts";
 import type { QuestStatusMoves } from "./questStatusMoves.ts";
 import QuestStatusPicker from "./QuestStatusPicker.tsx";
 import QuestViewDuplicateButton from "./QuestViewDuplicateButton.tsx";
+import QuestViewEditButton from "./QuestViewEditButton.tsx";
 import QuestViewRailEpicLink from "./QuestViewRailEpicLink.tsx";
 import QuestViewRailRow from "./QuestViewRailRow.tsx";
 import QuestViewRailSlot from "./QuestViewRailSlot.tsx";
@@ -78,6 +79,12 @@ export interface QuestViewRailProps {
    * A lifecycle write is in flight: the picker waits, as every verb does.
    */
   statusBusy?: boolean;
+  /**
+   * The edit sheet's state, the page's: the description's "(no
+   * description)" opens it too. Edit is the first action row (#Q5173).
+   */
+  showEdit?: boolean;
+  setShowEdit?: (show: boolean) => void;
 }
 
 /**
@@ -357,6 +364,16 @@ const QuestViewRail = (props: QuestViewRailProps) => {
           is what makes it the only one that stands out. */}
       {!quest.completedAt && (
         <div className="flex flex-col gap-1.5 border-t pt-4">
+          {/* Edit first, above Duplicate (#Q5173): it was the header's pen
+              beside Accept, and editing a quest is not the same kind of act
+              as taking it. On every mount, the dialog's included. */}
+          <QuestViewEditButton
+            quest={quest}
+            onUpdate={props.onUpdate}
+            showDialog={props.showEdit}
+            setShowDialog={props.setShowEdit}
+          />
+
           <QuestViewDuplicateButton quest={quest} />
 
           {offerReady && (

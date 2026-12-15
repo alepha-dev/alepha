@@ -34,37 +34,19 @@ const QuestViewEditButton = (props: QuestViewEditButtonProps) => {
 
   return (
     <>
-      {/* A borderless pen with a tooltip (feedback #P2175), reversing the
-          labelled full-size form this used to carry.
-
-          ⚠️ **That form was defended here, and the defence was checked
-          against the running page before it was dropped.** It read: a 28px
-          icon-only ghost button "read as a hint next to the lifecycle button
-          rather than its peer". That objection was about the PAIR, so the
-          pair was measured on the quest header - Edit 32x32, Agent Prompts
-          32x32, and the lifecycle button (Accept/Complete/Unhold, all
-          `size="default"`) 158.71x32. **The same height**, since `size-8`
-          and `h-8` are one number: what separates them is width and weight,
-          never scale, and "hint" was about the old 28px square sitting a
-          notch below the row it was in. Edit is deliberately the quieter of
-          the two now - editing a quest is not the same kind of act as taking
-          or completing one - and the owner has ruled it should not look like
-          it.
-
-          The tooltip is not a reversal, it dissolves. #P2003 removed it
-          because it said "Edit" beside a button already saying "Edit"; with
-          no visible label there is nothing left to duplicate, and `title` is
-          the only thing naming this to a pointer. `aria-label` was always
-          here and stays: it is what names it to a reader, at every width. */}
+      {/* The labelled row of the rail's action list, first above
+          Duplicate (#Q5173). It was a borderless pen in the quest header,
+          beside Accept; editing a quest is not the same kind of act as
+          taking one, and the rail holds the other verbs on the quest. */}
       <Button
         type="button"
         variant="minimal"
-        size="icon"
-        aria-label={tr("quest.view.edit")}
-        title={tr("quest.view.edit")}
+        className="[&_svg]:text-muted-foreground justify-start gap-3"
+        data-testid="quest-edit"
         onClick={() => setShowDialog(true)}
       >
         <Pencil className="size-4" />
+        {tr("quest.view.edit")}
       </Button>
 
       <Sheet open={showDialog} onOpenChange={setShowDialog}>
