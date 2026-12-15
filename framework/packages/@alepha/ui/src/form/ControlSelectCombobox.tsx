@@ -267,6 +267,17 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
       : emptyLabel;
 
   /**
+   * The selected option's own icon, drawn on a single select's trigger before
+   * its label, as the option draws it in the list: a colour swatch or an
+   * avatar says which value is picked before the word does. A multi-select's
+   * trigger names several values, so it draws none.
+   */
+  const selectedIcon =
+    !props.multi && selected[0]
+      ? options.find((o) => o.value === selected[0])?.icon
+      : undefined;
+
+  /**
    * The `x` that puts a `clearable` field back to empty in one click.
    *
    * ⚠️ This is the affordance the injected clear ROW used to be, moved to
@@ -486,6 +497,14 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
                     sizeClasses.icon,
                   )}
                 />
+              )}
+              {selectedIcon && (
+                <span
+                  data-slot="trigger-option-icon"
+                  className="flex shrink-0 items-center"
+                >
+                  {selectedIcon}
+                </span>
               )}
               {/*
               The prefix rides in the SAME text run as the label, separated by
