@@ -161,6 +161,8 @@ The **Add card** panel lists them in these groups.
 | **Reminders due**    | The reader's reminders in the next seven days                            |
 | **Due soon**         | Open quests due in the next seven days                                   |
 | **Recently shipped** | The last completions, with their message                                 |
+| **Cost per quest**   | What a quest completed in the window cost, in dollars, on average        |
+| **Cost by agent**    | The window's dollars by agent and model, dearest first                   |
 
 **Flow**
 

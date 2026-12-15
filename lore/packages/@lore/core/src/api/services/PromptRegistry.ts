@@ -208,6 +208,14 @@ export interface BuiltinPrompt {
    */
   text: string;
   /**
+   * What a copy of it says that a run of it does not (#Q5139): appended to
+   * the text `render` answers (Copy, `prompt_render`, `lore prompt render`),
+   * which an interactive session pastes, and never to an agent job's. A work
+   * prompt's tells the session to record its own usage, which a job must
+   * not: Lore records a job's from its agent's totals.
+   */
+  copyNote?: string;
+  /**
    * Bare placeholders it fills from the project itself, at each render and
    * run (#Q4752): for a built-in with no arg whose words still need the
    * project's items, `test-stale-use-cases`' stale use cases and env block.

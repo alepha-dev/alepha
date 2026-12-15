@@ -142,6 +142,10 @@ Connecting is the easy part. What makes an agent useful is what it finds:
   [Quests](/lore/docs/plan-quests).
 - **Use [agent prompts](/lore/docs/agents-prompts)** to hand an agent a quest
   or an epic with one click, with the instructions your team agreed on.
+- **Have it record what a quest cost.** Before closing a quest, an agent runs
+  `lore quest usage add <quest>` in its session, which measures the session's
+  own log; a copied work prompt already says so. See
+  [What a quest cost](/lore/docs/plan-quests#what-a-quest-cost).
 
 ## Next
 

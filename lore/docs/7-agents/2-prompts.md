@@ -168,6 +168,11 @@ or only a member, copies at once.
 Paste it into your agent. The agent needs access to the project to act on it:
 see [Connecting an agent](/lore/docs/agents-connecting).
 
+A copied work prompt (**Work on a quest**, an epic, feedback or loose quests)
+ends on **What it cost**, which tells the session to record each quest's
+usage with `lore quest usage add` before closing it. A run of the same prompt
+does not carry it: Lore records a job's usage itself.
+
 A copy reads each item with your own permissions, and a prompt never reads
 text written outside the team that no member trusted: a report from outside
 is named, never quoted, until a member trusts it.

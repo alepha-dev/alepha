@@ -365,6 +365,28 @@ describe("prompts", () => {
     expect(byName.triage!.text).toContain("It is not `needs-answer`");
   });
 
+  it("tells a copied work prompt, never a job's text, to record its usage (#Q5139)", async ({
+    expect,
+  }) => {
+    const byName = Object.fromEntries(
+      (await list()).map((it) => [it.name, it]),
+    );
+    for (const name of [
+      "work-quest",
+      "work-epic",
+      "work-loose-quests",
+      "work-feedback",
+    ]) {
+      // The text a run renders: no word of usage.
+      expect(byName[name]!.text).not.toContain("lore quest usage add");
+    }
+    const copied = await render("work-loose-quests", {});
+    expect(copied.text).toContain(
+      `lore quest usage add <quest> -p ${project.slug}`,
+    );
+    expect(copied.text).toContain("Never invent numbers");
+  });
+
   it("hands a quest left on a question back to todo, and has a run of loose quests reread the needs-answer ones (#Q4347)", async ({
     expect,
   }) => {
