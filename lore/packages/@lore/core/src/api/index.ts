@@ -24,6 +24,7 @@ import { AdminGitHubController } from "./controllers/AdminGitHubController.ts";
 import { AdminMcpController } from "./controllers/AdminMcpController.ts";
 import { AdminProjectController } from "./controllers/AdminProjectController.ts";
 import { AgentHostController } from "./controllers/AgentHostController.ts";
+import { CodeRepositoryController } from "./controllers/CodeRepositoryController.ts";
 import { DashboardController } from "./controllers/DashboardController.ts";
 import { GitHubWebhookController } from "./controllers/GitHubWebhookController.ts";
 import { HomeController } from "./controllers/HomeController.ts";
@@ -66,6 +67,7 @@ import { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 import { DefaultRankJobs } from "./jobs/DefaultRankJobs.ts";
 import { GitHubCodeAccountBackfillJobs } from "./jobs/GitHubCodeAccountBackfillJobs.ts";
 import { GitHubDeliveryJobs } from "./jobs/GitHubDeliveryJobs.ts";
+import { GitLabDeliveryJobs } from "./jobs/GitLabDeliveryJobs.ts";
 import { HostJobJobs } from "./jobs/HostJobJobs.ts";
 import { HourlyJobs } from "./jobs/HourlyJobs.ts";
 import { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
@@ -139,6 +141,10 @@ import { GitHubCodeForgeProvider } from "./services/GitHubCodeForgeProvider.ts";
 import { GitHubDeliveryService } from "./services/GitHubDeliveryService.ts";
 import { GitHubStateService } from "./services/GitHubStateService.ts";
 import { GitHubWebhookHandlers } from "./services/GitHubWebhookHandlers.ts";
+import { GitLabCodeAccounts } from "./services/GitLabCodeAccounts.ts";
+import { GitLabCodeForgeProvider } from "./services/GitLabCodeForgeProvider.ts";
+import { GitLabDeliveryService } from "./services/GitLabDeliveryService.ts";
+import { GitLabRepositoryService } from "./services/GitLabRepositoryService.ts";
 import { HostJobs } from "./services/HostJobs.ts";
 import { HostJobService } from "./services/HostJobService.ts";
 import { HostsMetric } from "./services/HostsMetric.ts";
@@ -463,6 +469,14 @@ export const LoreCoreApi = $module({
     GitHubCodeForgeProvider,
     GitHubCodeAccountBackfill,
     GitHubCodeAccountBackfillJobs,
+    // GitLab as a code account and a forge (#Q4971): gitlab.com and
+    // self-hosted, its routed webhooks and their sweep.
+    GitLabCodeAccounts,
+    GitLabCodeForgeProvider,
+    GitLabRepositoryService,
+    GitLabDeliveryService,
+    GitLabDeliveryJobs,
+    CodeRepositoryController,
     AccountService,
     AccountQuotaService,
     AccountCreditService,
@@ -695,6 +709,22 @@ export { GitHubCodeAccountBackfill } from "./services/GitHubCodeAccountBackfill.
 export { GitHubCodeAccounts } from "./services/GitHubCodeAccounts.ts";
 export { GitHubCodeForgeProvider } from "./services/GitHubCodeForgeProvider.ts";
 export { GitHubCodeAccountBackfillJobs } from "./jobs/GitHubCodeAccountBackfillJobs.ts";
+export { GitLabDeliveryJobs } from "./jobs/GitLabDeliveryJobs.ts";
+export { CodeRepositoryController } from "./controllers/CodeRepositoryController.ts";
+export {
+  GitLabClient,
+  type GitLabMergeRequest,
+  type GitLabProject,
+  type GitLabTokenSelf,
+} from "./services/GitLabClient.ts";
+export { GitLabCodeAccounts } from "./services/GitLabCodeAccounts.ts";
+export { GitLabCodeForgeProvider } from "./services/GitLabCodeForgeProvider.ts";
+export {
+  GitLabDeliveryService,
+  type GitLabDeliveryAnswer,
+} from "./services/GitLabDeliveryService.ts";
+export { GitLabRepositoryService } from "./services/GitLabRepositoryService.ts";
+export { GitLabTransport } from "./services/GitLabTransport.ts";
 export {
   type CodeForgeGitToken,
   type CodeForgeProvider,

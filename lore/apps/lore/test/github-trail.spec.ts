@@ -1099,6 +1099,39 @@ describe("pull requests from GitHub", () => {
     expect((await ctx.questOf(ctx.quest5.id))!.commits).toHaveLength(1);
   });
 
+  it("attaches a GitLab push's commits with GitLab as their source and the project's full path (#Q4971)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const [github] = await ctx.rows.repositories.findMany({});
+    // One connection a project: the GitHub one goes.
+    await ctx.rows.repositories.deleteById(github.id);
+    const connection = await ctx.rows.repositories.create({
+      id: crypto.randomUUID(),
+      projectId: ctx.project.id,
+      codeProvider: "gitlab",
+      baseUrl: "https://gitlab.com",
+      repositoryId: 101,
+      owner: "acme/dept",
+      name: "web",
+      fullPath: "acme/dept/web",
+      defaultBranch: "main",
+      connectedAt: "2026-12-02T10:00:00.000Z",
+    });
+    await ctx.states.pushed({
+      connection,
+      ref: "refs/heads/main",
+      commits: [{ sha: "4".repeat(40), message: "fix: the login #Q5" }],
+    });
+    expect((await ctx.questOf(ctx.quest5.id))!.commits).toEqual([
+      expect.objectContaining({
+        sha: "4".repeat(40),
+        repo: "acme/dept/web",
+        source: "gitlab",
+      }),
+    ]);
+  });
+
   it("backfills open and recently merged pull requests at connect, attaching with no event", async ({
     expect,
   }) => {

@@ -102,6 +102,7 @@ const NOT_MOVED: Record<string, string> = {
   // A GitHub delivery's log line (#Q4364), kept three days: it says which
   // project it was handled for then, and moves with nothing.
   github_deliveries: "a delivery's log line, as it was handled",
+  code_deliveries: "a delivery's log line, as it was handled",
   // A pull request of the source's repository (#Q4367): the target keeps its
   // own connection, and the records that moved with the quests read nothing
   // until the source's repository is connected to the target.

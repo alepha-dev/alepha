@@ -40,6 +40,10 @@ export class CodeAccountUsage {
   protected readonly audits = $inject(LoreAudits);
   protected readonly dateTime = $inject(DateTimeProvider);
 
+  protected readonly releasedListeners: Array<
+    (row: ProjectRepository) => Promise<unknown>
+  > = [];
+
   constructor() {
     this.usage.registerReferences((accountId) => this.references(accountId));
     this.usage.onUnlent(async (accountId, projectId) => {
@@ -77,6 +81,14 @@ export class CodeAccountUsage {
   }
 
   /**
+   * Runs, best effort, for each connection a release of its account ended:
+   * a forge removing what Lore wrote there (GitLab's webhook).
+   */
+  onReleased(listener: (row: ProjectRepository) => Promise<unknown>): void {
+    this.releasedListeners.push(listener);
+  }
+
+  /**
    * Disconnects the repositories reached through an account, in one project
    * or in all.
    */
@@ -104,6 +116,16 @@ export class CodeAccountUsage {
         description: row.fullPath,
         metadata: { reason, provider: row.codeProvider },
       });
+      for (const listener of this.releasedListeners) {
+        try {
+          await listener(row);
+        } catch (error) {
+          this.log.warn("a released connection's cleanup failed", {
+            repository: row.fullPath,
+            error,
+          });
+        }
+      }
     }
     return rows.length;
   }

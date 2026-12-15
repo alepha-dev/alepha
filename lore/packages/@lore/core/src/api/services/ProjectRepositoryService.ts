@@ -97,6 +97,49 @@ export class ProjectRepositoryService {
     (row: ProjectRepository) => Promise<unknown>
   > = [];
 
+  protected readonly disconnectedListeners: Array<
+    (row: ProjectRepository) => Promise<unknown>
+  > = [];
+
+  /**
+   * Runs after a member disconnects, in the background: a forge removing
+   * what Lore wrote there (GitLab's webhook, #Q4971).
+   */
+  onDisconnected(listener: (row: ProjectRepository) => Promise<unknown>): void {
+    this.disconnectedListeners.push(listener);
+  }
+
+  /**
+   * Tells the disconnect listeners, in the background, that a connection
+   * ended: by a member, a release of its account, or another connect of
+   * its project replacing it.
+   */
+  ended(row: ProjectRepository): void {
+    for (const listener of this.disconnectedListeners) {
+      this.background.defer(async () => {
+        await this.bestEffort.run("repository disconnected", () =>
+          listener(row),
+        );
+      });
+    }
+  }
+
+  /**
+   * Makes way for a project's new connection: deletes the rows holding
+   * the repository (a disconnected one of another project) and the
+   * project's own, and tells the listeners that a live one ended.
+   */
+  async makeWay(projectId: number, key: RepositoryKey): Promise<void> {
+    const own = await this.rows.findMany({
+      where: { projectId: { eq: projectId } },
+    });
+    await this.rows.deleteMany(this.keyWhere(key));
+    await this.rows.deleteMany({ projectId: { eq: projectId } });
+    for (const row of own) {
+      if (!row.disconnectedAt) this.ended(row);
+    }
+  }
+
   /**
    * Runs after every connect, in the background (#Q4367's backfill).
    */
@@ -466,10 +509,11 @@ export class ProjectRepositoryService {
     if (row.installationId !== undefined) {
       this.tokens.forget(row.installationId);
     }
+    this.ended(row);
     await this.audits.github.logSuccess("disconnect", {
       ...this.audits.actor(user),
       ...this.audits.scope(projectId),
-      resourceType: "github-repository",
+      resourceType: `${row.codeProvider}-repository`,
       resourceId: String(row.repositoryId),
       description: row.fullPath,
     });
@@ -668,8 +712,7 @@ export class ProjectRepositoryService {
     });
     // A disconnected row of another project, and this project's own row
     // whatever it holds, make way for the new one.
-    await this.rows.deleteMany(this.keyWhere(key));
-    await this.rows.deleteMany({ projectId: { eq: input.projectId } });
+    await this.makeWay(input.projectId, key);
     let row: ProjectRepository;
     try {
       row = await this.rows.create({
@@ -763,7 +806,7 @@ export class ProjectRepositoryService {
     return row;
   }
 
-  protected async resource(
+  public async resource(
     row: ProjectRepository,
   ): Promise<ProjectGitHubConnection> {
     let connectedBy: ProjectGitHubConnection["connectedBy"];

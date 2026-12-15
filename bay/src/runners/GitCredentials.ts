@@ -88,9 +88,11 @@ export class GitCredentials {
     creds.write(creds.token, github.token, 0o600);
     creds.write(
       creds.helper,
-      `#!/bin/sh\n# A job's git credential helper (Bay): prints the job's token.\n[ "$1" = get ] || exit 0\nprintf 'username=x-access-token\\npassword=%s\\n' "$(cat ${shellQuote(creds.token)})"\n`,
+      `#!/bin/sh\n# A job's git credential helper (Bay): prints the job's token.\n[ "$1" = get ] || exit 0\nprintf 'username=%s\\npassword=%s\\n' ${shellQuote(github.username ?? "x-access-token")} "$(cat ${shellQuote(creds.token)})"\n`,
       0o700,
     );
+    // gh is GitHub's CLI: another forge's token never reaches it.
+    if (github.provider !== undefined) return creds;
     try {
       const real = runner.lookPath(user.home, "gh");
       creds.gh = join(creds.bin, "gh");
@@ -105,9 +107,9 @@ export class GitCredentials {
     return creds;
   }
 
-  /** What makes git use the job's helper for github.com: paths only. */
+  /** What makes git use the job's helper for its forge's host: paths only. */
   public gitEnv(): Record<string, string> {
-    const key = "credential.https://github.com.helper";
+    const key = `credential.https://${this.bot.host ?? "github.com"}.helper`;
     return {
       GIT_CONFIG_COUNT: "2",
       GIT_CONFIG_KEY_0: key,

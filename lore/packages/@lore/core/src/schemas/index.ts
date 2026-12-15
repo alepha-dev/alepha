@@ -212,6 +212,23 @@ export {
 } from "../api/entities/githubDeliveries.ts";
 export { githubRedeliveries } from "../api/entities/githubRedeliveries.ts";
 export {
+  codeDeliveries,
+  type CodeDelivery,
+  CODE_DELIVERY_STATUSES,
+} from "../api/entities/codeDeliveries.ts";
+export {
+  codeConnectBodySchema,
+  type CodeConnectBody,
+} from "../api/schemas/codeConnectBodySchema.ts";
+export {
+  codeConnectResultSchema,
+  type CodeConnectResult,
+} from "../api/schemas/codeConnectResultSchema.ts";
+export {
+  codeRepositorySchema,
+  type CodeRepository,
+} from "../api/schemas/codeRepositorySchema.ts";
+export {
   githubDeliveryResourceSchema,
   type GitHubDeliveryResource,
 } from "../api/schemas/githubDeliveryResourceSchema.ts";

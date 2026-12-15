@@ -23,13 +23,14 @@ Each account comes from one **provider** and serves one or more
 | **Claude**     | A subscription token or an Anthropic API key                  | `agent`             |
 | **Copilot**    | A fine-grained GitHub token with the Copilot permission       | `agent`             |
 | **GitHub**     | Nothing: created by installing the GitHub App from Lore       | `code`              |
+| **GitLab**     | An access token, with the GitLab address it belongs to        | `code`              |
 
 | Capability  | What it is for                                                                                                        |
 | ----------- | --------------------------------------------------------------------------------------------------------------------- |
 | **agent**   | Signing in the agent CLI of an [agent job](/lore/docs/agents-jobs) or a [chat agent](/lore/docs/project-chat-agents). |
 | **deploy**  | Deploying a copy of an app as a Cloudflare Worker (see [Deploying](/lore/docs/ship-deploying)).                       |
 | **ingress** | The Cloudflare tunnel of a machine's [ingress](/lore/docs/project-hosts#ingress).                                     |
-| **code**    | Reaching the repository the project is connected to (see [GitHub](/lore/docs/project-github)).                        |
+| **code**    | Reaching the repository the project is connected to, on GitHub (see [GitHub](/lore/docs/project-github)) or GitLab.   |
 
 A Cloudflare account may serve both of its capabilities, or one: a token for
 `ingress` only needs no Workers permission at all.
@@ -40,6 +41,12 @@ connected repository alone. It is never added by hand, since naming an
 installation proves nothing: installing the App from the project's GitHub
 settings, or connecting a repository there, creates it once GitHub confirms
 you reach the installation. Its installation never changes.
+
+A **GitLab** account is an access token of one GitLab: gitlab.com, or your
+own at its `https://` address (a path such as `https://git.example.com/gitlab`
+is kept). Its address never changes. Jobs clone and push with the token
+itself, and Lore asks for it again within the hour, so a revoked or unlent
+account stops there. See [The GitLab token](#the-gitlab-token).
 
 **Antigravity** has no account. It signs in on the Agent host itself, with a
 personal Google subscription, and appears beside the accounts as
@@ -100,6 +107,31 @@ account-owned token (`cfat_`), which belongs to a team account and survives
 the person who made it leaving. Everything else about the token, how to make
 one by hand and what each error means, is in
 [The Cloudflare token](/lore/docs/ship-cloudflare-token).
+
+### The GitLab token
+
+Prefer a **project access token**, made in the GitLab project under
+**Settings ▸ Access tokens**:
+
+| Setting    | Value                                                                  |
+| ---------- | ---------------------------------------------------------------------- |
+| **Role**   | **Developer** at least, so jobs may push their branch                  |
+| **Scopes** | `api`: Lore lists projects, reads members and writes its webhook       |
+| **Expiry** | Your choice: Lore reads it, and stops using the account once it passes |
+
+A token with only `read_repository` and `write_repository` is refused: Git over
+https alone cannot list projects or read merge requests. Writing the webhook
+takes the **Maintainer** role; with **Developer**, Lore hands you the webhook's
+address and secret once, to add under the project's **Settings ▸ Webhooks**
+yourself.
+
+⚠️ A **group** or **personal** access token reaches every project it can see,
+not one. Lending such an account lends all of them: whoever borrows it can
+connect, clone and push any project the token reaches.
+
+A GitLab older than 15.5 cannot tell Lore a token's scopes. Lore then saves
+the account as **Active**, says the scopes are unverified, and a missing scope
+shows on the first connect or job.
 
 ## Status
 
@@ -190,7 +222,8 @@ through it. Lending hands the secret to the borrower's work, so it needs
 
 Lending a **GitHub** account lends the whole installation, not one
 repository: the borrower can connect any repository the App is installed
-on.
+on. A **GitLab** account lends whatever its token reaches: one project for a
+project access token, every project of the group or person otherwise.
 
 The home ends a loan with **Stop lending**; the borrower with **Stop
 borrowing**. A loan the borrower still deploys through is refused until its

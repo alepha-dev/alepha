@@ -18,6 +18,14 @@ export interface AgentJobGitHubCredential {
   expiresAt: string;
   botName: string;
   botEmail: string;
+  /**
+   * Another forge's credential (#Q4971): its provider, the host the git
+   * credential helper answers for, and the username it gives. Absent, it
+   * is GitHub's (`github.com`, `x-access-token`).
+   */
+  provider?: string;
+  host?: string;
+  username?: string;
 }
 
 /**
@@ -89,6 +97,40 @@ export class AgentJobGitHub {
       botName: token.botName,
       botEmail: token.botEmail,
     };
+  }
+
+  /**
+   * A job spec's forge credential, whatever the forge of the project's
+   * repository (#Q4971): GitHub's as {@link credentialFor}, another forge's
+   * with the host and username its git credential helper needs.
+   */
+  async forgeCredentialFor(
+    job: Pick<HostJob, "id" | "projectId" | "input">,
+  ): Promise<AgentJobGitHubCredential | undefined> {
+    const token = await this.gitTokenFor(job);
+    if (!token) return undefined;
+    return {
+      token: token.token,
+      expiresAt: token.expiresAt ?? "",
+      botName: token.botName,
+      botEmail: token.botEmail,
+      ...(token.provider !== "github"
+        ? {
+            provider: token.provider,
+            host: token.host,
+            username: token.username,
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Whether the project's repository is connected through a forge other
+   * than GitHub (#Q4971), whose jobs carry its credential too.
+   */
+  async onOtherForge(projectId: number): Promise<boolean> {
+    const connection = await this.repositories.connectionOf(projectId);
+    return connection !== undefined && connection.codeProvider !== "github";
   }
 
   /**
