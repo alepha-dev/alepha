@@ -316,11 +316,18 @@ export class ExclusiveProvider {
         // local filesystem is atomic and immediately visible, which is what
         // `tmpdir()` gives on every platform the CLI runs on.
         //
-        // Sort order settles the winner, and both sides compute the same
-        // answer from the same data, so exactly one survives.
+        // ⚠️ The check is symmetric: ANY other claim seen here wins, wherever
+        // it sorts. The cycle argument needs each side to yield to whatever
+        // claim it reads; it used to yield only to a claim sorting before its
+        // own, and that let two in (#Q5167): B sorting first but landing after
+        // A's first read, A claimed and checked before B's claim reached the
+        // disk and went in, then B's check read A holding, ignored it because
+        // A sorts after B, and went in beside it for a whole hold. Both sides
+        // yielding at once is safe: both go back to waiting, and only the head
+        // of the queue claims on the next poll.
         const claimed = await this.readTickets(dir);
         const rival = claimed.find(
-          (it) => it.ticket.holding && it.file !== name && it.file < name,
+          (it) => it.ticket.holding && it.file !== name,
         );
         if (!rival) {
           return;
