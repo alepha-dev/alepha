@@ -1,7 +1,7 @@
 import { $atom, $hook, $inject, $store, type Infer, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { FileSystemProvider } from "alepha/system";
+import { DataDirectory, FileSystemProvider } from "alepha/system";
 
 import { EmailError } from "../errors/EmailError.ts";
 import type {
@@ -20,10 +20,12 @@ export const localEmailOptions = $atom({
   schema: z.object({
     directory: z
       .string()
-      .describe("Directory path where email files will be stored"),
+      .describe(
+        "Directory path where email files will be stored. Empty: <DataDirectory.root>/emails.",
+      ),
   }),
   default: {
-    directory: "node_modules/.alepha/emails",
+    directory: "",
   },
   serverOnly: true,
 });
@@ -42,23 +44,30 @@ export class LocalEmailProvider implements EmailProvider {
   protected readonly log = $logger();
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly dataDir = $inject(DataDirectory);
   protected readonly options = $store(localEmailOptions);
 
-  protected get directory(): string {
-    return this.options.directory;
+  /**
+   * Where email files are written: the configured directory, else
+   * `<DATA_DIR>/emails` (`DataDirectory`).
+   */
+  public get directory(): string {
+    return this.options.directory || this.dataDir.resolve("emails");
   }
 
   protected onStart = $hook({
     on: "start",
     handler: async () => {
+      // Read once, inside the try: on a runtime with no local disk the getter
+      // throws, and the catch must not read it again to log.
+      let at: string | undefined;
       try {
-        await this.fs.mkdir(this.directory, { recursive: true });
-        this.log.info("Email directory OK", {
-          at: this.directory,
-        });
+        at = this.directory;
+        await this.fs.mkdir(at, { recursive: true });
+        this.log.info("Email directory OK", { at });
       } catch (error) {
         const message = `Failed to create email directory: ${error instanceof Error ? error.message : String(error)}`;
-        this.log.error(message, { at: this.directory });
+        this.log.error(message, { at });
         throw new EmailError(message, {
           cause: error instanceof Error ? error : undefined,
         });

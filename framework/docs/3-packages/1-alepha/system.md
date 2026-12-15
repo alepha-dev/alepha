@@ -18,6 +18,7 @@ System-level abstractions for portable code across runtimes.
 - Shell command execution
 - File type detection and MIME utilities
 - Memory implementations for testing
+- `DataDirectory`: the app's local data root (`DATA_DIR`)
 
 ## API Reference
 

@@ -4,10 +4,7 @@ import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { describe, expect, it } from "vitest";
 
 import { EmailError } from "../errors/EmailError.ts";
-import {
-  LocalEmailProvider,
-  localEmailOptions,
-} from "../providers/LocalEmailProvider.ts";
+import { LocalEmailProvider } from "../providers/LocalEmailProvider.ts";
 
 /**
  * A clock stopped at one instant, so a timestamp built into a filename is
@@ -31,7 +28,8 @@ class StoppedClock extends DateTimeProvider {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-const DEFAULT_DIRECTORY = localEmailOptions.options.default.directory;
+// The atom is empty by default: the provider falls back to `<DATA_DIR>/emails`.
+const DEFAULT_DIRECTORY = "node_modules/.alepha/emails";
 
 describe("LocalEmailProvider", () => {
   describe("send", () => {

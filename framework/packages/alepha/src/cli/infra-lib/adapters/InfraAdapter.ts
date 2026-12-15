@@ -11,7 +11,7 @@ export interface ExportDbOptions {
   /**
    * Destination file for the local snapshot. Adapter-specific default  -
    * Cloudflare/D1 writes the dev SQLite at
-   * `node_modules/.alepha/sqlite.db`.
+   * `<DATA_DIR>/sqlite.db`, the file `alepha dev` opens.
    */
   output?: string;
   /**

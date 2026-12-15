@@ -12,6 +12,7 @@ import {
   type Infer,
   z,
 } from "alepha";
+import { DataDirectory } from "alepha/system";
 import type { SQLiteBunDatabase } from "drizzle-orm/bun-sqlite";
 import type { PgAsyncDatabase } from "drizzle-orm/pg-core";
 
@@ -79,6 +80,7 @@ declare module "alepha" {
  */
 export class BunSqliteProvider extends DatabaseProvider {
   protected readonly env = $env(envSchema);
+  protected readonly dataDir = $inject(DataDirectory);
   /**
    * @internal Driver plumbing, outside semver.
    */
@@ -121,16 +123,17 @@ export class BunSqliteProvider extends DatabaseProvider {
     if (this.alepha.isProduction()) {
       if (!this.isMigrationRun()) {
         throw new AlephaError(
-          "DATABASE_URL is required in production. Without it the SQLite provider falls back to 'node_modules/.alepha/bun-sqlite.db', a development scratch file: it is deleted by 'npm ci', it is not backed up, and it already holds the schema 'alepha dev' pushed with an empty migrations journal, so migrations replay and fail. Set DATABASE_URL to a path outside the bundle (e.g. 'sqlite:///var/lib/myapp/db.sqlite') or to a postgres:// URL.",
+          `DATABASE_URL is required in production. Without it the SQLite provider falls back to '${this.dataDir.resolve("bun-sqlite.db")}', a development scratch file: it is deleted by 'npm ci', it is not backed up, and it already holds the schema 'alepha dev' pushed with an empty migrations journal, so migrations replay and fail. Set DATABASE_URL to a path outside the bundle (e.g. 'sqlite:///var/lib/myapp/db.sqlite') or to a postgres:// URL.`,
         );
       }
 
       this.log.warn(
-        "Migrating 'node_modules/.alepha/bun-sqlite.db', the development scratch database. Set DATABASE_URL if this was meant to migrate a deployed one.",
+        `Migrating '${this.dataDir.resolve("bun-sqlite.db")}', the development scratch database. Set DATABASE_URL if this was meant to migrate a deployed one.`,
       );
     }
 
-    return "node_modules/.alepha/bun-sqlite.db";
+    // `<DATA_DIR>/bun-sqlite.db`, beside the app's other local data.
+    return this.dataDir.resolve("bun-sqlite.db");
   }
 
   /**

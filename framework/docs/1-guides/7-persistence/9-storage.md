@@ -264,6 +264,35 @@ inside the deployed bundle, so a host that unpacks each release into its own
 directory loses every file on redeploy. Point it outside the bundle with
 `STORAGE_PATH`, or `DATA_DIR` (blobs then land in `<DATA_DIR>/buckets`).
 
+### The app's own files, beside the blobs
+
+`DataDirectory` (`alepha/system`) is the one place that reads `DATA_DIR`. The
+local file storage, the dev email and SMS outboxes and the dev SQLite database
+all live under its `root` (`DATA_DIR`, else `node_modules/.alepha`). An app
+that writes files of its own (a generated archive, an export) asks it for a
+folder, so they land on the same disk and follow `DATA_DIR` wherever the host
+puts it:
+
+```typescript
+import { $inject } from "alepha";
+import { DataDirectory } from "alepha/system";
+
+class AlbumExport {
+  protected readonly dataDir = $inject(DataDirectory);
+
+  async zipPath(albumId: string): Promise<string> {
+    // <DATA_DIR>/exports, created if missing
+    const dir = await this.dataDir.path("exports");
+    return `${dir}/${albumId}.zip`;
+  }
+}
+```
+
+`resolve(...segments)` returns the path without touching the disk, and both
+refuse a segment that climbs out of the root (`..`, or an absolute path). On a
+runtime with no local disk (a Cloudflare Worker, another serverless host, the
+browser) reading the root throws: keep files in a `$storage` there.
+
 | Provider                    | Description                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------- |
 | `MemoryFileStorageProvider` | In-memory, for tests                                                            |

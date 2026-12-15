@@ -7,7 +7,7 @@ import {
   type LogEntry,
   MemoryDestinationProvider,
 } from "alepha/logger";
-import { FileSystemProvider } from "alepha/system";
+import { DataDirectory, FileSystemProvider } from "alepha/system";
 
 import { DEV_LOG_RESTART_TYPE } from "../schemas/DevLogMarker.ts";
 
@@ -38,6 +38,7 @@ export class DevLogStoreProvider {
   protected readonly destination = $inject(LogDestinationProvider);
   protected readonly json = $inject(JsonFormatterProvider);
   protected readonly fs = $inject(FileSystemProvider);
+  protected readonly dataDir = $inject(DataDirectory);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -92,8 +93,14 @@ export class DevLogStoreProvider {
   protected disabled = false;
 
   protected get dir(): string {
-    const dataDir = String(this.alepha.env.DATA_DIR || "node_modules/.alepha");
-    return this.fs.join(dataDir, "devtools");
+    // A runtime with no local disk has no data root: keep the old literal so
+    // the advertised path stays a string, and let the first write fail the
+    // way it always has (`disabled`).
+    try {
+      return this.dataDir.resolve("devtools");
+    } catch {
+      return this.fs.join(DataDirectory.DEFAULT_ROOT, "devtools");
+    }
   }
 
   protected get file(): string {
