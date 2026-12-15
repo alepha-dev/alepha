@@ -186,6 +186,69 @@ describe("result readers", () => {
       costUsd: 0.5,
       inputTokens: 100,
       outputTokens: 7,
+      cacheReadTokens: 90,
+    });
+  });
+
+  it("reads Claude's cache apart and its per-model usage (#Q5135)", () => {
+    const reader = new ClaudeResult();
+    reader.line(
+      JSON.stringify({
+        type: "result",
+        is_error: false,
+        result: "done",
+        num_turns: 9,
+        total_cost_usd: 1.5,
+        usage: {
+          input_tokens: 10,
+          cache_read_input_tokens: 1000,
+          cache_creation_input_tokens: 200,
+          output_tokens: 70,
+        },
+        modelUsage: {
+          "claude-opus-4-5-20251101": {
+            inputTokens: 8,
+            outputTokens: 60,
+            cacheReadInputTokens: 1000,
+            cacheCreationInputTokens: 200,
+            costUSD: 1.4,
+            contextWindow: 200000,
+          },
+          "claude-haiku-4-5-20251001": {
+            inputTokens: 2,
+            outputTokens: 10,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            costUSD: 0.1,
+          },
+        },
+      }),
+    );
+    expect(reader.totals()).toEqual({
+      turns: 9,
+      costUsd: 1.5,
+      inputTokens: 1210,
+      outputTokens: 70,
+      cacheReadTokens: 1000,
+      cacheWriteTokens: 200,
+      models: [
+        {
+          model: "claude-opus-4-5-20251101",
+          inputTokens: 8,
+          outputTokens: 60,
+          cacheReadTokens: 1000,
+          cacheWriteTokens: 200,
+          costUsd: 1.4,
+        },
+        {
+          model: "claude-haiku-4-5-20251001",
+          inputTokens: 2,
+          outputTokens: 10,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+          costUsd: 0.1,
+        },
+      ],
     });
   });
 
@@ -250,6 +313,7 @@ describe("result readers", () => {
     ).toEqual({
       inputTokens: 10,
       outputTokens: 1,
+      cacheReadTokens: 5,
     });
   });
 });

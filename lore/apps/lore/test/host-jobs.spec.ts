@@ -731,7 +731,12 @@ describe("HostJobService", () => {
         turns: 3,
         inputTokens: 1_000,
         outputTokens: 200,
+        cacheReadTokens: 700,
+        cacheWriteTokens: 100,
         costUsd: 0.05,
+        agent: "claude",
+        accountEnv: "CLAUDE_CODE_OAUTH_TOKEN",
+        models: [{ model: "claude-opus-5-5", inputTokens: 200 }],
       },
     });
     const row = await commandOf(w, job.id);
@@ -747,8 +752,11 @@ describe("HostJobService", () => {
       result: "Triaged three reports.",
       resultTruncated: true,
       turns: 3,
+      // Inclusive as it always was, the cache's part apart (#Q5135).
       inputTokens: 1_000,
       outputTokens: 200,
+      cacheReadTokens: 700,
+      cacheWriteTokens: 100,
       costUsd: 0.05,
     });
   });
