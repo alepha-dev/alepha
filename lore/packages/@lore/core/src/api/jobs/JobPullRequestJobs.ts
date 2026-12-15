@@ -11,7 +11,7 @@ export class JobPullRequestJobs {
   /**
    * The lander's safety net (#Q5101): a wait whose delayed job was lost,
    * and each open batch's landing pull request, whose mergeable state no
-   * delivery announces. It arms no wait.
+   * delivery announces. It arms no wait: the daily {@link rearm} does.
    *
    * ⚠️ `*\/5 * * * *`, the expression Ship's deploy jobs already use, so it
    * adds no Cloudflare cron trigger (#F1325).
@@ -26,6 +26,32 @@ export class JobPullRequestJobs {
       const counts = await this.lander.sweep();
       if (counts.merged + counts["auto-merge"] + counts.landing > 0) {
         this.log.info("Job pull requests landed", counts);
+      }
+    },
+  });
+
+  /**
+   * The daily re-arm (#Q5176): a project with a ready job pull request, no
+   * wait armed and no batch open gets its wait, so a lost readiness edge
+   * never strands a pull request. The count is logged, so a lost edge
+   * shows instead of passing silently.
+   *
+   * ⚠️ `0 3 * * *`, the daily expression other jobs already use, so it
+   * adds no Cloudflare cron trigger (#F1325).
+   */
+  public readonly rearm = $job({
+    name: "pull-requests.rearm-landing",
+    description:
+      "Once a day, arms the landing wait of every project with a ready job pull request and no wait or batch, in case its readiness edge was lost.",
+    cron: "0 3 * * *",
+    timeout: [4, "minutes"],
+    handler: async () => {
+      const armed = await this.lander.rearm();
+      if (armed.length > 0) {
+        this.log.info("Landing waits re-armed", {
+          projects: armed.length,
+          projectIds: armed,
+        });
       }
     },
   });
