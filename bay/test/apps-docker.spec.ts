@@ -8,7 +8,6 @@ import {
 } from "bun:test";
 import { createHash } from "node:crypto";
 import {
-  existsSync,
   mkdtempSync,
   realpathSync as realpath,
   rmSync,
@@ -26,26 +25,21 @@ import { AppProxy } from "../src/apps/AppProxy.ts";
 import { Apps } from "../src/apps/Apps.ts";
 import { AppStore, upstreamPort } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
-import { DockerClient, dockerSocket } from "../src/apps/DockerClient.ts";
+import { DockerClient } from "../src/apps/DockerClient.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { AlephaBay } from "../src/index.ts";
+import { reachableDocker } from "./fixtures/docker.ts";
 import { serverArtifact } from "./fixtures/tarball.ts";
 
 /**
  * Real containers, through the Docker socket this machine has; skipped
  * where there is none (a CI job inside a container).
  */
-const socket = (() => {
-  try {
-    return dockerSocket();
-  } catch {
-    return undefined;
-  }
-})();
-const hasDocker = Boolean(socket && existsSync(socket));
+const socket = await reachableDocker();
+const hasDocker = Boolean(socket);
 
 setDefaultTimeout(240_000);
 
@@ -134,10 +128,12 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
   it("replaces it blue/green with no failed request", async () => {
     const second = await deploy(script("two"));
     let stop = false;
+    // A step that hangs never reaches the finally below: the loop also ends when the test times out.
+    const until = Date.now() + 240_000;
     const failures: string[] = [];
     const seen = new Set<string>();
     const probe = (async () => {
-      while (!stop) {
+      while (!stop && Date.now() < until) {
         try {
           seen.add(await get());
         } catch (error) {
@@ -146,10 +142,14 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
         await Bun.sleep(20);
       }
     })();
-    await supervisor.replace(second.app);
-    await Bun.sleep(300);
-    stop = true;
-    await probe;
+    try {
+      await supervisor.replace(second.app);
+      await Bun.sleep(300);
+    } finally {
+      // A failed replace must not leave the probe running past the test.
+      stop = true;
+      await probe;
+    }
     expect(failures).toEqual([]);
     expect(seen.has("two")).toBe(true);
     expect(await get()).toBe("two");
@@ -376,10 +376,12 @@ describe.skipIf(!hasDocker)("replicas on Docker", () => {
   it("replaces every replica at once on a redeploy, at the count it kept, dropping no request", async () => {
     const app = structuredClone(store.get(key)!);
     let stop = false;
+    // A step that hangs never reaches the finally below: the loop also ends when the test times out.
+    const until = Date.now() + 240_000;
     const failures: string[] = [];
     let served = 0;
     const worker = async () => {
-      while (!stop) {
+      while (!stop && Date.now() < until) {
         try {
           const response = await fetch(`http://127.0.0.1:${proxy.port}/load`, {
             headers: { host: `pool-${env}.example.app` },
@@ -394,11 +396,15 @@ describe.skipIf(!hasDocker)("replicas on Docker", () => {
       }
     };
     const workers = [worker(), worker(), worker()];
-    await Bun.sleep(200);
-    await supervisor.replace(store.get(key)!);
-    await Bun.sleep(300);
-    stop = true;
-    await Promise.all(workers);
+    try {
+      await Bun.sleep(200);
+      await supervisor.replace(store.get(key)!);
+      await Bun.sleep(300);
+    } finally {
+      // A failed replace must not leave the workers running past the test.
+      stop = true;
+      await Promise.all(workers);
+    }
     expect(failures).toEqual([]);
     expect(served).toBeGreaterThan(20);
     const now = store.get(key)!;

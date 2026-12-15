@@ -8,21 +8,15 @@ import {
   setDefaultTimeout,
 } from "bun:test";
 import { randomBytes } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { S3mini } from "s3mini";
 
-import { dockerSocket } from "../src/apps/DockerClient.ts";
 import { BackupStore, installBundle } from "../src/backups/BackupStore.ts";
 import { S3Target } from "../src/backups/BackupTarget.ts";
+import { reachableDocker } from "./fixtures/docker.ts";
 
 /**
  * The backups against a real S3 server (Garage, digest-pinned, in Docker):
@@ -32,14 +26,7 @@ import { S3Target } from "../src/backups/BackupTarget.ts";
 const GARAGE =
   "dxflrs/garage@sha256:4c9b34c113e61358466e83fd6e7d66e6d18657ede14b776eb78a93ee8da7cf6a";
 
-const socket = (() => {
-  try {
-    return dockerSocket();
-  } catch {
-    return undefined;
-  }
-})();
-const hasDocker = Boolean(socket && existsSync(socket));
+const hasDocker = Boolean(await reachableDocker());
 
 setDefaultTimeout(180_000);
 
