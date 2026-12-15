@@ -20,6 +20,11 @@ export interface RailOverflowProps {
    */
   children: ReactNode;
   testId: string;
+  /**
+   * Which edge of the line the card lines up with: `end` in the quest rail,
+   * whose values are right-aligned, `start` where they are not.
+   */
+  align?: "start" | "end";
 }
 
 /**
@@ -64,7 +69,7 @@ const RailOverflow = (props: RailOverflowProps) => {
       </HoverCardTrigger>
       <HoverCardContent
         side="bottom"
-        align="end"
+        align={props.align ?? "end"}
         className="flex w-auto max-w-80 min-w-56 flex-col gap-1.5"
         data-testid={`${props.testId}-card`}
       >

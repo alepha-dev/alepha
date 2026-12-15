@@ -130,7 +130,8 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
       value: <EpicReleaseControl epic={props.epic} onChange={props.onChange} />,
     },
     // What the epic shipped through (#Q3707), recorded by the agent that
-    // opened it. Omitted until one is, like every other row.
+    // opened it. Omitted until one is, like every other row. More than one
+    // reads as the quest rail's does (#Q5190): one line, `+N`, a card.
     ...(props.epic.pullRequests?.length
       ? [
           {
@@ -140,6 +141,7 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
                 <PullRequestLinks
                   pullRequests={props.epic.pullRequests}
                   align="start"
+                  collapse
                 />
               </span>
             ),
