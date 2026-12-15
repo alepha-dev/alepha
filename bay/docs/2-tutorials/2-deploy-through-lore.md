@@ -6,83 +6,102 @@ holds the copy of your app, deploys it to the machine, and collects its page
 views, Web Vitals and errors.
 
 The machine connects **out** to Lore and holds a websocket open, so no port
-opens on it and no SSH access is handed to anyone. SSH keeps working beside it.
+opens for it and no SSH access is handed to anyone. SSH keeps working beside it.
 
-You need a Lore account with a project you can deploy from, and everything the
-first tutorial asks for.
+You need a Lore account, and everything the first tutorial asks for. Commands
+marked **local** run on your machine; **server** commands run as root on the
+server.
 
-## 1. Create the app and set up the server
+## 1. Create the app, linked to Lore
 
-Follow steps 1 to 4 of [Your first app on a VPS](/bay/docs/tutorials-first-app-on-a-vps):
-create the app, pick a base domain, install Bay and run it as a service. Step 5,
-the deploy user, is not needed: Lore drives Bay through its connector.
-
-## 2. Link the app to a Lore project
-
-**Local**, in the app's folder:
-
-```bash
-npm install @alepha/lore
-npx lore login
-npx lore project create myapp
-```
-
-`project create` writes `.alepha/lore.json`, so the commands that follow know
-the project. For an existing project, `npx lore project link <slug>` does the
-same.
-
-A new project can deploy but does not collect telemetry yet: turn on **Track
-apps** under **Settings → General → Capabilities**, in the **Deploy and watch
-apps** capability.
-
-## 3. Enrol the server as a host
-
-An **host** is a machine that belongs to a project, which lends it to the
-projects that deploy onto it. Run this in the project's directory, or pass
-`-p <project>`, and the host is created in that project and lent there.
 **Local:**
 
 ```bash
-npx lore host add myvps --label "My VPS" --allow-deploys
+npm create alepha myapp -- --infra lore
+cd myapp
+npx lore login
+npx lore project create myapp
+npx lore project capability enable ship --option track
 ```
 
-It prints the command to run on the machine, with a secret shown **once**.
-**Server**, as root, adding the data root and the socket of the service from
-the first tutorial:
+`--infra lore` adds `@alepha/lore`, writes a `lore({ project: "myapp" })`
+environment into `alepha.config.ts`, and mounts the telemetry module in both
+entry files. It deploys through `https://lore.alepha.app` unless you name your
+own instance with `--lore-url https://lore.example.com` (and
+`npx lore login https://lore.example.com`).
+
+`project create` creates the project with **Deploy apps** on and links the
+folder to it (`.alepha/lore.json`), so the commands that follow know the
+project; for an existing one, `npx lore project link <slug>` does the same.
+`capability enable` adds **Track apps**, which collects the telemetry, and
+keeps the options already on.
+
+## 2. Add the machine
+
+**Local:**
 
 ```bash
-bay connector set https://lore.example.com est_...
-bay connector show
+npx lore machine create myvps --label "My VPS"
 ```
 
-Clear that line from the shell history: it carries the secret. Back **local**,
-the host shows as connected:
+The machine belongs to the project and is lent to it. The command prints the
+one line to run on the server, with a one-time token valid 30 minutes:
+
+```txt
+Created machine myvps. On the machine, within 30 minutes, run:
+  curl -sSL https://alepha.dev/bay/install.sh | sudo LORE_URL=https://lore.alepha.app LORE_TOKEN=mch_enr_... sh
+```
+
+## 3. Install Bay, linked
+
+**Server:** Docker first, as in the first tutorial, then the line Lore printed:
 
 ```bash
-npx lore host list
+curl -fsSL https://get.docker.com | sh
+curl -sSL https://alepha.dev/bay/install.sh | sudo LORE_URL=https://lore.alepha.app LORE_TOKEN=mch_enr_... sh
+```
+
+Clear that line from the shell history. On its first start Bay trades the
+one-time token for the machine's own and keeps the link open. **Local:**
+
+```bash
+npx lore machine get myvps
+```
+
+The machine reads `online`, with its Bay version and public IP.
+
+On the server from the first tutorial, where Bay already runs, link it instead
+of installing again:
+
+```bash
+bay set lore:url https://lore.alepha.app
+echo mch_enr_... | bay set lore:token -
+bay restart
 ```
 
 [Lore connector](/bay/docs/guides-lore-connector) covers what the machine
 reports and the commands Lore may send it.
 
-## 4. Turn telemetry on
+## 4. Turn its apps on, from Lore
 
-Register the sigil module in **both** entry files, `src/main.server.ts` and
-`src/main.browser.ts`: the server half reports errors and forwards what the
-browser half collects (page views, Web Vitals, errors in the page).
+**Local:**
 
-```typescript
-import { AlephaSigil } from "@alepha/lore/sigil";
-
-alepha.with(AlephaSigil);
+```bash
+npx lore machine config set myvps '{"apps":{"enabled":true,"baseDomain":"apps.example.com"}}'
+npx lore machine ingress set myvps --mode caddy --acme-email you@example.com
 ```
 
-Nothing else: the build declares that it reports, and the first deploy creates
-the copy's key (`SIGIL_KEY`) and stores it in the copy's environment.
+The first sends the machine its configuration, which replaces the server's
+`config.json` but for the link to Lore, the secrets it leaves out and the
+runner keys that are facts of the host; the second gives it public HTTPS on :80
+and :443 through Caddy. Each answers with what it sent
+(`Sent configuration revision 1 to myvps`,
+`myvps now takes public traffic through caddy`). The same two are on the
+machine's **Settings** and **Ingress** tabs, under **Settings → Machines**.
 
 ## 5. Deploy
 
-**Local:** in `alepha.config.ts`:
+**Local:** `alepha.config.ts` already holds the environment:
 
 ```typescript
 import { lore } from "@alepha/lore/cli";
@@ -93,7 +112,7 @@ export default defineConfig({
   plugins: [
     infra({
       environments: {
-        production: lore({ project: "myapp" }),
+        production: lore({ project: "myapp", url: "https://lore.alepha.app" }),
       },
     }),
   ],
@@ -104,18 +123,20 @@ export default defineConfig({
 npx alepha deploy --env production
 ```
 
-The first deploy creates the copy `myapp/production` in Lore, on the host lent
-to the project. It then builds what the host runs, pushes the build to Lore,
-seals the local secrets into the copy, and deploys, following the run in the
-terminal until the machine reports done. The app answers at
-`https://myapp.<base-domain>`:
+The first deploy creates the copy `myapp/production` in Lore, on the one
+machine lent to the project. It then builds what the machine runs, pushes the
+build to Lore, seals the local secrets into the copy, creates the copy's
+telemetry key, and deploys, following the run in the terminal until the machine
+reports done. It ends with the address:
 
 ```bash
-curl https://myapp.apps.example.com/version
+curl https://myapp-myapp.apps.example.com/version
 ```
 
-Later deploys reuse the copy. `npx lore deploy -e production` does the same from
-the Lore CLI, and `--tag` deploys a stored build without building:
+On a machine Lore names the copy after the project and the app
+(`<project>-<app>`), so two projects' apps never share a name on one machine.
+Later deploys reuse the copy. `npx lore deploy -e production` does the same
+from the Lore CLI, and `--tag` deploys a stored build without building:
 [Deploying an app](/lore/docs/ship-deploying).
 
 ## 6. Watch it
@@ -131,15 +152,11 @@ npx lore error list
 `insights read` gives page views, unique visitors, Web Vitals and the error
 budget; `error list` gives the app's failures, one row per root cause. The
 same is on the project's **Apps** and **Errors** pages, with the server's CPU
-and memory on the host's page. [Telemetry](/lore/docs/ship-telemetry)
-explains each number.
+and memory on the machine's **Metrics** tab.
+[Telemetry](/lore/docs/ship-telemetry) explains each number.
 
-The app's server sends what it collected when a new event arrives at least ten
-seconds after the oldest one it holds, with no timer: on an app nobody visits
-yet, the first numbers appear with the next visits, not at once.
-
-To go back to an earlier release, use **Roll back** on the copy's Deploy tab, or
-`npx lore deploy rollback -e production`.
+To go back to an earlier release, use **Roll back** on the copy's **Deploy**
+tab, or `npx lore deploy rollback --deployment <id>` with a successful run's id.
 
 ## 7. Take it down
 
@@ -150,26 +167,31 @@ To go back to an earlier release, use **Roll back** on the copy's Deploy tab, or
    npx lore apps destroy -e production --confirm myapp/production
    ```
 
-   To delete its data too, run `bay remove <name>/production --purge` on the
-   server **instead**: Lore never asks a machine to delete data.
-   `npx lore apps destroy -e production --confirm myapp/production --purge`
-   prints the exact command.
+   Lore never asks a machine to delete data: with `--purge` it sends nothing
+   and prints the `bay apps remove` to run on the server instead, and the
+   folder to delete there afterwards.
 
-2. **Forget the copy in Lore.** This deletes its key and everything it reported,
-   and Lore refuses it while the server still runs the copy:
+2. **Forget the copy in Lore.** This deletes its key and everything it
+   reported, and Lore refuses it while the server still runs the copy:
 
    ```bash
-   npx lore apps instance delete --app myapp -e production --yes
+   npx lore apps instance delete --app myapp --env production --yes
    ```
 
-3. In Lore, delete the host from its page under **Account → Hosts**, or
-   with `npx lore host delete <slug> --yes`.
+3. **Forget the machine**, which Lore refuses while an app, a stack or a job
+   still names it. Nothing on the server stops:
+
+   ```bash
+   npx lore machine delete myvps --yes
+   ```
+
 4. Delete the server with your provider, which is what stops the bill.
 
 ## Next
 
 - [Stacks](/bay/docs/guides-stacks): a database or a queue deployed beside the
   app, from Lore.
-- [Hosts](/lore/docs/project-hosts): lending one machine to several projects.
+- [Machines](/lore/docs/project-hosts): lending one machine to several
+  projects.
 - [A throwaway server, from a shell](/bay/docs/tutorials-a-throwaway-server): the
   same loop with no web page, for a server bought for an hour.

@@ -5,7 +5,7 @@ steps. Each step is short and links to the guide that covers it in full.
 
 You need:
 
-- a Linux server with a public IP, on `amd64` or `arm64` (any VPS with Ubuntu
+- a Linux server with a public IP, on `x64` or `arm64` (any VPS with Ubuntu
   24.04 works), with ports 80 and 443 open;
 - root access to it over SSH, with your key;
 - Node.js on your machine.
@@ -37,66 +37,67 @@ wildcard DNS record at the server:
 ```
 
 For a quick test with no DNS of your own, a wildcard DNS service that maps an IP
-to a name works too: `203.0.113.10.sslip.io` resolves every subdomain to
+to a name works too: `203-0-113-10.sslip.io` resolves every subdomain to
 `203.0.113.10`.
 
-## 3. Install Bay
+## 3. Install Docker and Bay
 
-**Server:**
-
-```bash
-curl -sSL https://alepha.dev/bay/install.sh | sudo sh
-sudo bay doctor
-```
-
-The installer sets up Docker when it is missing and installs the binary, and
-stops there: running Bay as a service is the next step.
-[Installation](/bay/docs/guides-installation) lists what it lays out and the
-variables it takes.
-
-## 4. Run Bay as a service
-
-**Server:** write `/etc/systemd/system/bay.service`, with your base domain:
-
-```ini
-[Unit]
-Description=Bay - Alepha application server
-After=network-online.target docker.service
-Wants=network-online.target
-
-[Service]
-Type=simple
-Restart=always
-RestartSec=2
-WorkingDirectory=/opt/bay
-RuntimeDirectory=bay
-RuntimeDirectoryMode=0755
-ExecStart=/opt/bay/bin/bay serve \
-  --root /opt/bay/data \
-  --base-domain apps.example.com \
-  --addr :80 \
-  --tls --tls-addr :443 \
-  --control-socket /run/bay/control.sock
-
-[Install]
-WantedBy=multi-user.target
-```
+Bay runs every app in a container, so the server needs Docker Engine with its
+compose plugin. The installer does not set it up. **Server:**
 
 ```bash
-systemctl daemon-reload && systemctl enable --now bay
-bay status
+curl -fsSL https://get.docker.com | sh
 ```
 
-A fresh Bay hosts no app yet (`no apps deployed`). Certificates come from Let's
-Encrypt on the first request to each domain; add `--acme-email you@example.com`
-to give the certificate authority a contact address. The unit's options are
-explained in [Installation](/bay/docs/guides-installation#2-run-it-under-systemd).
+Then Bay, with the address the certificate authority writes to:
+
+```bash
+curl -sSL https://alepha.dev/bay/install.sh | BAY_INGRESS=caddy BAY_ACME_EMAIL=you@example.com sh
+```
+
+The installer sets up Bun and Bay, creates the `bay-control` group, writes the
+systemd unit `/etc/systemd/system/bay.service` and starts it. It ends with:
+
+```txt
+Group bay-control created: add a deploy user to it to reach the control socket
+Bay service started (/etc/systemd/system/bay.service)
+```
+
+`BAY_INGRESS=caddy` gives the server public HTTPS on :80 and :443 through a
+Caddy that Bay runs and configures itself, with a Let's Encrypt certificate for
+each domain an app answers on. On a Bay installed without it:
+
+```bash
+bay set apps:ingress:caddy:acmeEmail you@example.com
+bay set apps:ingress:mode caddy
+```
+
+[Installation](/bay/docs/guides-installation#install) lists what the installer
+writes and the variables it takes.
+
+## 4. Turn apps on
+
+A new Bay runs no apps until it is told to. **Server:**
+
+```bash
+bay set apps:baseDomain apps.example.com
+bay set apps true
+bay doctor
+```
+
+Each `bay set` checks the value, writes `/etc/bay/config.json` and reloads the
+running Bay (`apps:enabled set, Bay reloaded`). `bay doctor` prints one line
+per check; you want `ok` on `apps.docker`, which names Docker's version, and on
+`apps.ingress`, which reads `caddy: 0 domain(s), 0 certificate(s)` until the
+first deploy. Bay starts Caddy when apps turn on, so run it again if
+`apps.ingress` says Caddy is not running yet. It exits non-zero on any `FAIL`.
+[Modules](/bay/docs/guides-installation#modules) lists what else Bay can run.
 
 ## 5. Give a user the right to deploy
 
-Deploys run over SSH as an ordinary user in the `bay-control` group, which Bay
-creates when it starts. Membership of that group **is** the permission: there
-is no token.
+Deploys run over SSH as an ordinary user in the `bay-control` group, which may
+open Bay's control socket, `/run/bay/control.sock`. Membership of that group
+**is** the permission: there is no token.
 
 **Server:**
 
@@ -112,10 +113,12 @@ your own key if root accepts others.
 **Local:**
 
 ```bash
-ssh deploy@203.0.113.10 'groups; bay status'
+ssh deploy@203.0.113.10 'groups; bay apps list'
 ```
 
-You want `bay-control` among the groups and no permission error.
+You want `bay-control` among the groups, then `no apps`, with no permission
+error. [Grant a user the right to deploy](/bay/docs/guides-installation#grant-a-user-the-right-to-deploy)
+covers an existing user.
 
 ## 6. Deploy
 
@@ -129,10 +132,7 @@ export default defineConfig({
   plugins: [
     infra({
       environments: {
-        production: bay({
-          host: "deploy@203.0.113.10",
-          socket: "/run/bay/control.sock",
-        }),
+        production: bay({ host: "deploy@203.0.113.10" }),
       },
     }),
   ],
@@ -144,16 +144,19 @@ npx alepha infra login --env production
 npx alepha deploy --env production
 ```
 
-`infra login` checks the key, the group and Bay itself, and changes nothing.
-`deploy` builds the app for Node, packs it with its migrations, and streams it
-over SSH to Bay, which starts the release, waits for `/health`, then switches
-traffic to it. The deploy prints the address, and the app answers there:
+`infra login` checks the key, the group and Bay itself with a real
+`bay apps list`, and changes nothing. `deploy` builds the app, packs it with its
+migrations, and streams it over SSH into `bay apps deploy`, which starts the
+release in a container, waits until it is healthy, then switches traffic to
+it. The deploy prints the address, and the app answers there:
 
 ```bash
 curl https://myapp.apps.example.com/version
 ```
 
-`/version` reports the app's name, version, build date and runtime.
+Caddy asks for the domain's certificate when the app first answers on it, so
+give the first `curl` a few seconds. `/version` reports the app's name,
+version, build date and runtime.
 
 Secrets come from `.env.production` and `.env.production.local`, limited to the
 keys the app declares; migrations run when the app starts. Both are covered in
@@ -165,12 +168,15 @@ keys the app declares; migrations run when the app starts. Both are covered in
 
 ```bash
 npx alepha infra status --env production
-ssh deploy@203.0.113.10 'bay logs myapp/production -n 200'
+ssh deploy@203.0.113.10 'bay apps status myapp/production'
+ssh deploy@203.0.113.10 'bay apps logs myapp/production --lines 200'
 ```
 
-To go back to an earlier release, deploy it again: Bay rolls back by itself only
-when a new release never becomes healthy. [Operating](/bay/docs/guides-operating)
-covers logs, restarts and upgrades.
+`bay apps status` gives the app's state, release, domains and limits; `bay apps
+logs` the tail of its output, a line on stderr marked `!`. To go back to an
+earlier release, deploy it again: a release that never becomes healthy is never
+switched to, and the one serving keeps serving.
+[Operating](/bay/docs/guides-operating) covers logs, restarts and upgrades.
 
 When you are done:
 
@@ -178,9 +184,11 @@ When you are done:
 npx alepha infra down --env production
 ```
 
-It asks for confirmation; `--yes` skips the question in a script. The app is
-removed from Bay, while its database and uploads stay on the server. Then delete
-the server with your provider, which is what stops the bill.
+It asks for confirmation; `--yes` skips the question in a script. It runs
+`bay apps remove`: Bay stops serving the app and forgets it, while its
+database, uploads and `.env` stay on the server, in
+`/var/lib/bay/apps/myapp-production`. Then delete the server with your
+provider, which is what stops the bill.
 
 ## Next
 
