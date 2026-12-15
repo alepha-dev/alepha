@@ -3,6 +3,7 @@ import { SettingsSection } from "@alepha/ui/settings";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ExternalLink, GitPullRequest } from "lucide-react";
+import { useState } from "react";
 
 import type { AdminGitHubController } from "../../../../../api/controllers/AdminGitHubController.ts";
 import type { ProjectGitHubController } from "../../../../../api/controllers/ProjectGitHubController.ts";
@@ -11,6 +12,7 @@ import { loreDocsUrl } from "../../../services/docsUrl.ts";
 import type { I18n } from "../../../services/I18n.ts";
 import { canInProject } from "../../../services/projectRank.ts";
 import ProjectSettingsJobMergePolicy from "./ProjectSettingsJobMergePolicy.tsx";
+import ProjectSettingsRepositoryConnectDialog from "./ProjectSettingsRepositoryConnectDialog.tsx";
 
 /**
  * Settings > General's GitHub card (#Q4362): the repository the project is
@@ -21,6 +23,11 @@ import ProjectSettingsJobMergePolicy from "./ProjectSettingsJobMergePolicy.tsx";
  * Unavailable while the instance has no GitHub App, with a link to Admin >
  * GitHub for an instance admin. A connection GitHub ended (uninstalled,
  * suspended, repository removed) says so, and offers to connect again.
+ *
+ * Since #Q4972 it is the project's repository on any forge: **Connect
+ * through an account** picks a GitHub or GitLab code account the project
+ * holds, its own or lent, then one of its repositories. How a job's pull
+ * request lands stays GitHub's.
  */
 const ProjectSettingsGitHubSection = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -30,6 +37,7 @@ const ProjectSettingsGitHubSection = () => {
   const dialog = useDialog();
   const projectId = project?.id;
   const canEdit = canInProject(project, "project:update");
+  const [picking, setPicking] = useState(false);
 
   const status = useQuery(
     {
@@ -61,7 +69,7 @@ const ProjectSettingsGitHubSection = () => {
   const disconnect = useAction<[], void>(
     {
       handler: async () => {
-        const name = status.data?.connection?.fullName ?? "";
+        const name = status.data?.connection?.fullPath ?? "";
         const sure = await dialog.confirm({
           title: tr("project.github.disconnect.confirm", { args: [name] }),
           confirmLabel: tr("project.github.disconnect"),
@@ -92,11 +100,23 @@ const ProjectSettingsGitHubSection = () => {
   if (!project || !status.data) return null;
   const { available, connection } = status.data;
   const busy = connect.loading || disconnect.loading;
+  const onGitLab = connection?.codeProvider === "gitlab";
+  const throughAccount = canEdit && (
+    <Button
+      type="button"
+      variant="outlined"
+      disabled={busy}
+      onClick={() => setPicking(true)}
+      data-testid="project-settings-repository-account"
+    >
+      {tr("project.repository.throughAccount")}
+    </Button>
+  );
 
   return (
     <SettingsSection
       id="github"
-      title={tr("project.github.title")}
+      title={tr("project.repository.title")}
       description={
         <a
           href={loreDocsUrl("project-github")}
@@ -124,9 +144,16 @@ const ProjectSettingsGitHubSection = () => {
                 data-testid="project-settings-github-repository"
               >
                 <GitPullRequest className="size-4" />
-                {connection.fullName}
+                {connection.fullPath}
                 <ExternalLink className="size-3" />
               </a>
+              <span data-testid="project-settings-repository-forge">
+                <Badge variant="tint">
+                  {onGitLab
+                    ? tr("accounts.provider.gitlab")
+                    : tr("accounts.provider.github")}
+                </Badge>
+              </span>
               <span className="text-muted-foreground">
                 {tr("project.github.defaultBranch", {
                   args: [connection.defaultBranch],
@@ -159,11 +186,14 @@ const ProjectSettingsGitHubSection = () => {
             <span className="text-muted-foreground">
               {tr("project.github.unavailable")}
             </span>
-            {admin.getGitHubApp.can() && (
-              <a href="/admin/github" className="underline">
-                {tr("project.github.unavailable.admin")}
-              </a>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {admin.getGitHubApp.can() && (
+                <a href="/admin/github" className="underline">
+                  {tr("project.github.unavailable.admin")}
+                </a>
+              )}
+              {throughAccount}
+            </div>
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -183,6 +213,7 @@ const ProjectSettingsGitHubSection = () => {
             </div>
             {canEdit && (
               <div className="flex flex-wrap items-center gap-2">
+                {throughAccount}
                 <Button
                   type="button"
                   variant="outlined"
@@ -208,7 +239,17 @@ const ProjectSettingsGitHubSection = () => {
         )}
       </CardContent>
       {/* How a job's pull request lands (#Q4690), once connected. */}
-      {connection?.connected && <ProjectSettingsJobMergePolicy />}
+      {connection?.connected && !onGitLab && <ProjectSettingsJobMergePolicy />}
+      {picking && (
+        <ProjectSettingsRepositoryConnectDialog
+          open={picking}
+          onOpenChange={setPicking}
+          projectId={project.id}
+          onConnected={() => {
+            void status.refetch();
+          }}
+        />
+      )}
     </SettingsSection>
   );
 };

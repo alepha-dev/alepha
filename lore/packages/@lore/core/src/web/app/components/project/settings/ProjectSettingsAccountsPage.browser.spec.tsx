@@ -19,6 +19,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 import { projectFixture } from "../../../../../testing/projectFixture.ts";
 import { virtualClientFake } from "../../../../../testing/virtualClientFake.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
+import { AccountProviderUiRegistry } from "../../../registries/AccountProviderUiRegistry.ts";
 import { I18n } from "../../../services/I18n.ts";
 import ProjectSettingsAccountsPage from "./ProjectSettingsAccountsPage.tsx";
 
@@ -107,6 +108,16 @@ class FakeLinkProvider extends LinkProvider {
       revokeAccount: record("revokeAccount"),
       deleteAccount: record("deleteAccount"),
       unlendAccount: record("unlendAccount"),
+      getProjectGitHubAccountInstallLink: async (request: unknown) => {
+        world.calls.push({
+          action: "getProjectGitHubAccountInstallLink",
+          request,
+        });
+        return {
+          url: "https://github.com/apps/lore-acme/installations/new?state=s",
+          expiresAt: "2026-12-15T10:10:00.000Z",
+        };
+      },
     });
   }
 }
@@ -149,7 +160,8 @@ describe("ProjectSettingsAccountsPage", () => {
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(AccountProviderUiRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
     alepha.store.set(
@@ -524,6 +536,33 @@ describe("ProjectSettingsAccountsPage", () => {
       await showMixed();
       await pick("Capability", "Ingress");
       await expectRows(["cf-prod"]);
+    });
+  });
+
+  it("adds a GitLab account with its address and token kind, and a GitHub one through the App (#Q4972)", async ({
+    expect,
+  }) => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Add an account" }));
+    const dialog = await screen.findByTestId("account-add-dialog");
+    fireEvent.click(within(dialog).getByText("GitLab", { exact: true }));
+    await within(dialog).findByText("GitLab address");
+    expect(
+      within(dialog).getByText(/reaches one project: the one to prefer/),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByText("Group", { exact: true }));
+    await within(dialog).findByText(/lending the account lends all of them/);
+
+    fireEvent.click(within(dialog).getByText("GitHub", { exact: true }));
+    const install = await within(dialog).findByRole("button", {
+      name: "Install the GitHub App",
+    });
+    expect(within(dialog).queryByText("GitLab address")).toBeNull();
+    fireEvent.click(install);
+    await waitFor(() => {
+      expect(world.calls.map((it) => it.action)).toContain(
+        "getProjectGitHubAccountInstallLink",
+      );
     });
   });
 

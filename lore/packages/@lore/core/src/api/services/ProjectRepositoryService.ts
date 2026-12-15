@@ -500,7 +500,7 @@ export class ProjectRepositoryService {
   ): Promise<ProjectGitHubStatus> {
     const row = await this.connectionOf(projectId);
     if (!row)
-      throw new NotFoundError("This project is not connected to GitHub");
+      throw new NotFoundError("This project is not connected to a repository");
     await this.rows.updateById(row.id, {
       disconnectedAt: this.dateTime.nowISOString(),
       disconnectReason: "member",

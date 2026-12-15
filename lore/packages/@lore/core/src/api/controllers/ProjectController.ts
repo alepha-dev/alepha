@@ -1275,7 +1275,7 @@ export class ProjectController {
             .connectionOf(project.id))
         ) {
           throw new ConflictError(
-            "This project is connected to GitHub: its repository URL is the connected repository's. Disconnect GitHub in Settings to change it.",
+            "This project is connected to a repository: its repository URL is the connected repository's. Disconnect the repository in Settings to change it.",
           );
         }
         project.repositoryUrl = next;

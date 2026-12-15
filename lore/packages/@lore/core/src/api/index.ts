@@ -119,6 +119,7 @@ import { ChatRoomPosts } from "./services/ChatRoomPosts.ts";
 import { ChatSkillDirectory } from "./services/ChatSkillDirectory.ts";
 import { CodeAccountUsage } from "./services/CodeAccountUsage.ts";
 import { CodeForgeRegistry } from "./services/CodeForgeRegistry.ts";
+import { CodeRepositoryService } from "./services/CodeRepositoryService.ts";
 import { CommentService } from "./services/CommentService.ts";
 import { CommitReferenceRegistry } from "./services/CommitReferenceRegistry.ts";
 import { CoreBuckets } from "./services/CoreBuckets.ts";
@@ -476,6 +477,7 @@ export const LoreCoreApi = $module({
     GitLabRepositoryService,
     GitLabDeliveryService,
     GitLabDeliveryJobs,
+    CodeRepositoryService,
     CodeRepositoryController,
     AccountService,
     AccountQuotaService,
@@ -724,6 +726,7 @@ export {
   type GitLabDeliveryAnswer,
 } from "./services/GitLabDeliveryService.ts";
 export { GitLabRepositoryService } from "./services/GitLabRepositoryService.ts";
+export { CodeRepositoryService } from "./services/CodeRepositoryService.ts";
 export { GitLabTransport } from "./services/GitLabTransport.ts";
 export {
   type CodeForgeGitToken,

@@ -1,4 +1,7 @@
-import type { AccountController } from "@lore/core/api";
+import type {
+  AccountController,
+  ProjectGitHubController,
+} from "@lore/core/api";
 import type { AccountResource } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
@@ -32,6 +35,10 @@ export class AccountCommand {
    * below it sees `undefined`.
    */
   protected readonly api = $client<AccountController>(this.client.scope());
+
+  protected readonly github = $client<ProjectGitHubController>(
+    this.client.scope(),
+  );
 
   protected readonly projectFlag = z
     .text({
@@ -252,13 +259,13 @@ export class AccountCommand {
   public readonly create = $command({
     name: "create",
     description:
-      "Add an account: --provider cloudflare (with --account-id), claude (with --kind subscription or api_key) or copilot. The secret is read from stdin or typed at the terminal without echo, never from an argument, and never printed",
+      "Add an account: --provider cloudflare (with --account-id), claude (with --kind subscription or api_key), copilot, gitlab (with --base-url for a self-hosted GitLab) or github (prints the GitHub App's install link: GitHub's answer creates the account, named after its owner). The secret is read from stdin or typed at the terminal without echo, never from an argument, and never printed",
     args: z.text({ title: "name", description: "The account's name" }),
     flags: z.object({
       project: this.projectFlag,
       provider: z.text({
         maxLength: 32,
-        description: "cloudflare, claude or copilot",
+        description: "cloudflare, claude, copilot, gitlab or github",
       }),
       kind: z
         .text({
@@ -273,11 +280,57 @@ export class AccountCommand {
           description: "For cloudflare: the Cloudflare account id",
         })
         .optional(),
+      "base-url": z
+        .text({
+          maxLength: 2000,
+          description:
+            "For gitlab: the instance's https address, gitlab.com when absent",
+        })
+        .optional(),
+      "token-scope": z
+        .text({
+          maxLength: 16,
+          description:
+            "For gitlab: project (recommended), group or personal: a group or personal token reaches, and lends, every project it sees",
+        })
+        .optional(),
       capabilities: this.capabilitiesFlag,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
+      if (flags.provider === "github") {
+        // No secret to paste: only GitHub's answer proves the installation.
+        await this.inProject(flags.project, async (projectId) => {
+          const link = await this.github.getProjectGitHubAccountInstallLink({
+            params: { projectId },
+          });
+          if (flags.output === "json") {
+            this.render.json(print, link);
+            return;
+          }
+          print(
+            "Open this link to install the GitHub App; GitHub sends you back to Lore, which adds one account per installation you reach:",
+          );
+          print(link.url);
+          if (link.authorizeUrl) {
+            print("");
+            print(
+              "Already installed on the account or organization? Open instead:",
+            );
+            print(link.authorizeUrl);
+          }
+          print("");
+          print(
+            `The account is named after its GitHub owner, not "${args}". Lending it lends every repository of the installation.`,
+          );
+        });
+        return;
+      }
       const config: Record<string, string> = {};
+      if (flags.provider === "gitlab") {
+        if (flags["base-url"]) config.baseUrl = flags["base-url"];
+        config.tokenScope = flags["token-scope"] ?? "project";
+      }
       if (flags.provider === "cloudflare") {
         if (!flags["account-id"]) {
           throw new UsageError(
