@@ -268,23 +268,24 @@ export class AccountCreditService {
       where: { id: { eq: ref.id } },
     });
     if (!account || account.revokedAt) return false;
-    const now = this.dateTime.nowISOString();
+    // One read of the clock (#Q5185): `at` and `retryAt` come from the same
+    // instant, so a fresh exhaustion's retry is exactly its backoff away.
+    const now = this.dateTime.now();
     const known = account.exhaustion ?? undefined;
     // While it holds, a stop says nothing new: several runs stopped by the
     // same empty balance count once. Once its retry came, only a job queued
     // since then is a probe, and only the first probe to stop pushes the
     // retry on: one strike per window, however many tried.
     if (known) {
-      if (Date.parse(known.retryAt) > this.dateTime.nowMillis()) return false;
+      if (Date.parse(known.retryAt) > now.valueOf()) return false;
       if (job.queuedAt < known.retryAt) return false;
     }
     const strikes = known ? known.strikes + 1 : 1;
-    const retryAt = this.dateTime
-      .now()
+    const retryAt = now
       .add(AccountCreditService.backoffMinutes(strikes), "minute")
       .toISOString();
     const exhaustion: AccountExhaustion = {
-      at: known?.at ?? now,
+      at: known?.at ?? now.toISOString(),
       reason: (job.reason ?? "").slice(0, 500),
       jobId: job.id,
       retryAt,
