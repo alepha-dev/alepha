@@ -19,6 +19,7 @@ import {
 import { ArtifactDetailService } from "../services/ArtifactDetailService.ts";
 import { ArtifactLimits } from "../services/ArtifactLimits.ts";
 import { ArtifactService } from "../services/ArtifactService.ts";
+import { CommitAncestryService } from "../services/CommitAncestryService.ts";
 import { CommitQuestSetService } from "../services/CommitQuestSetService.ts";
 import { DeployBuckets } from "../services/DeployBuckets.ts";
 
@@ -47,6 +48,7 @@ export class ArtifactController {
   protected readonly artifacts = $inject(ArtifactService);
   protected readonly details = $inject(ArtifactDetailService);
   protected readonly questSets = $inject(CommitQuestSetService);
+  protected readonly ancestry = $inject(CommitAncestryService);
   protected readonly files = $inject(FileService);
   protected readonly ranks = $inject(RankService);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
@@ -256,6 +258,7 @@ export class ArtifactController {
             })
           : undefined;
 
+      let pending: string[] | undefined;
       if (quests && body.commitSha) {
         await this.questSets.landed({
           projectId: params.projectId,
@@ -264,6 +267,11 @@ export class ArtifactController {
           defaultBranch: body.defaultBranch,
           numbers: quests.numbers,
         });
+        // What the pusher's clone can answer and the set cannot (#Q5186).
+        // Never a failed push: the artifact is stored already.
+        pending = await this.ancestry
+          .pending(params.projectId, body.commitSha, quests.numbers)
+          .catch(() => undefined);
       }
 
       return {
@@ -282,6 +290,7 @@ export class ArtifactController {
               quests: { count: quests.numbers.size, complete: quests.complete },
             }
           : {}),
+        ...(pending?.length ? { pending } : {}),
       };
     },
   });

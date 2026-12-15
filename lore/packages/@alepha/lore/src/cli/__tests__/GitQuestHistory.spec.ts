@@ -118,6 +118,32 @@ describe("GitQuestHistory", () => {
     expect(asked[0]).toEqual(shas.toReversed());
   });
 
+  it("tells which recorded shas are in a commit's history, and leaves out one the clone does not hold (#Q5186)", async ({
+    expect,
+  }) => {
+    const { root, shas } = await repository(["one", "two"]);
+    // A commit on another branch: not in main's history.
+    await git(root, "checkout", "-q", "-b", "side", shas[0]!);
+    writeFileSync(join(root, "side.txt"), "side\n");
+    await git(root, "add", "side.txt");
+    await git(root, "commit", "-q", "-m", "side");
+    const side = await git(root, "rev-parse", "HEAD");
+    await git(root, "checkout", "-q", "main");
+
+    const answer = await alepha
+      .inject(GitQuestHistory)
+      .ancestors(root, shas[1]!, [
+        shas[0]!.slice(0, 9),
+        side,
+        "f".repeat(40),
+        "not-a-sha",
+      ]);
+    expect(answer).toEqual({
+      checked: [shas[0]!.slice(0, 9), side],
+      ancestors: [shas[0]!.slice(0, 9)],
+    });
+  });
+
   it("walks only from the newest complete base Lore knows", async ({
     expect,
   }) => {
