@@ -3,7 +3,10 @@ import { DateTimeProvider } from "alepha/datetime";
 
 import type { CapabilityKey } from "../schemas/capabilityKeySchema.ts";
 import type { ReportsQuery } from "../schemas/reportsQuerySchema.ts";
-import type { ReportsSummaryLine } from "../schemas/reportsSummarySchema.ts";
+import type {
+  ReportsSummaryGroup,
+  ReportsSummaryLine,
+} from "../schemas/reportsSummarySchema.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 /**
@@ -53,6 +56,7 @@ export class ReportsSummaryRegistry {
         return now.map(({ snapshot, ...line }) => ({
           ...line,
           capability: source.capability,
+          group: source.group,
           ...(snapshot ? {} : { previous: earlier.get(line.key) }),
         }));
       }),
@@ -80,6 +84,11 @@ export interface ReportsSummarySource {
    * one: Feedback's lines need `plan.feedback`.
    */
   option?: string;
+  /**
+   * What its lines measure, for the reader (#Q5175): the Summary tab groups
+   * and titles them by it, never by the capability.
+   */
+  group: ReportsSummaryGroup;
   read: (
     projectId: number,
     query: ReportsQuery,
@@ -88,7 +97,7 @@ export interface ReportsSummarySource {
 
 export type ReportsSummarySourceLine = Omit<
   ReportsSummaryLine,
-  "capability" | "previous"
+  "capability" | "group" | "previous"
 > & {
   /**
    * The figure is the state now, whatever the period: it has no previous one.
