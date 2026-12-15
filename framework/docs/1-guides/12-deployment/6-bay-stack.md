@@ -59,8 +59,8 @@ volumes:
   socket only, before it creates `POSTGRES_DB`, so a socket check (`pg_isready` without `-h`)
   reports healthy while the database does not exist yet. The temporary server never listens on
   TCP.
-- **`x-lore.backup`** tells Bay how to dump Postgres, under the same schedule as an app's SQLite
-  database. See [what backups cover](#what-backups-cover).
+- **`x-lore.backup`** tells Bay how to dump Postgres, when you or Lore ask for a dump. See
+  [what backups cover](#what-backups-cover).
 - **`${POSTGRES_PASSWORD}`** comes from the stack environment's variables, below. A variable the
   file uses and the environment lacks is refused at deploy rather than left empty.
 
@@ -208,9 +208,11 @@ every app deploy.
 
 ## What backups cover
 
-- **Postgres** is dumped with `pg_dump` inside its container, on Bay's backup schedule, because the
-  file declares `x-lore.backup`. `bay stacks backups crm/production db` lists the dumps and
-  `bay stacks restore crm/production db --backup <key>` restores one, on the host.
+- **Postgres** is dumped with `pg_dump` inside its container, because the file declares
+  `x-lore.backup`. Service dumps are not scheduled: Bay takes one when you, or Lore, ask for it, with
+  `bay stacks backup crm/production db` on the host. `bay stacks backups crm/production db` lists
+  the dumps and `bay stacks restore crm/production db --backup <key>` restores one. The app
+  service's own SQLite databases, if it has any, follow the apps' backup schedule and policy.
 - **Redis** is not backed up: it holds caches, sessions and locks that the app rebuilds. Declare a
   `x-lore.backup` command for it if yours holds anything else.
 - **Uploads** go where they go on a lone app: Bay's apps bucket when one is configured, else the

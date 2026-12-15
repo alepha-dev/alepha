@@ -11,17 +11,17 @@ import type { RetentionRules } from "./retention.ts";
  * operator (`bay apps backup <app> --policy`), each field taking the last
  * layer that sets it.
  */
+const scheduleSchema = z.object({
+  /** Five-field cron, in the machine's local time. */
+  cron: z.string().optional(),
+  /** A duration instead of a cron: `6h`. */
+  every: z.string().optional(),
+});
+
 export const backupPolicySchema = z
   .object({
     enabled: z.boolean().optional(),
-    schedule: z
-      .object({
-        /** Five-field cron, in the machine's local time. */
-        cron: z.string().optional(),
-        /** A duration instead of a cron: `6h`. */
-        every: z.string().optional(),
-      })
-      .optional(),
+    schedule: scheduleSchema.optional(),
     /** A backup tagged `pre-deploy` before every deploy of a running app. */
     onDeploy: z.boolean().optional(),
     retention: z
@@ -47,6 +47,21 @@ export const backupPolicySchema = z
   .strict();
 
 export type BackupPolicy = Infer<typeof backupPolicySchema>;
+
+/**
+ * A policy as a person or Lore writes one now (`readPolicy`): strict down to
+ * `schedule` and `retention`, so a key Bay does not run (`at`, `timezone`,
+ * `jitter`) is refused with its name, never dropped for the default
+ * schedule. The host's own `config.json` keeps reading the looser
+ * {@link backupPolicySchema}: a key an older Bay accepted there must not stop
+ * the daemon from starting.
+ */
+export const strictBackupPolicySchema = backupPolicySchema
+  .extend({
+    schedule: scheduleSchema.strict().optional(),
+    retention: backupPolicySchema.shape.retention.unwrap().strict().optional(),
+  })
+  .strict();
 
 export type PolicySource = "built-in" | "global" | "app" | "operator";
 
@@ -105,7 +120,7 @@ export const checkPolicy = (p: BackupPolicy): void => {
 
 /** Parse and check a policy a person or Lore wrote. */
 export const readPolicy = (raw: unknown): BackupPolicy => {
-  const parsed = backupPolicySchema.safeParse(raw);
+  const parsed = strictBackupPolicySchema.safeParse(raw);
   if (!parsed.success)
     throw new Error(
       parsed.error.issues

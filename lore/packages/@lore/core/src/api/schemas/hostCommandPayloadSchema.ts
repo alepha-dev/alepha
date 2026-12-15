@@ -183,8 +183,8 @@ export const hostCommandPayloadSchema = z.object({
     .optional(),
   /**
    * A `backup-policy`'s operator layer, the policy Bay reads in
-   * `internal/backuppolicy` (`schedule`, `retention`, `window`, `onDeploy`,
-   * `prune`, `verify`…). Bay validates it field by field and refuses the
+   * `src/backups/policy.ts` (`enabled`, `schedule`, `onDeploy`, `retention`,
+   * `prune`, `verify`). Bay validates it field by field and refuses the
    * command with its own words, so Lore bounds only its size here. `null`
    * removes the layer, and the app's own policy applies again.
    */

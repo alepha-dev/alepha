@@ -4,18 +4,19 @@ import { type Infer, z } from "alepha";
   The backup policy an app declares for one Bay environment, sent with each
   deploy as `bay apps deploy --backup-policy <json>`.
 
-  It mirrors Bay's `backuppolicy.Policy` field for field, so the JSON is sent
-  as-is. Bay is the authority: it treats this layer as untrusted input (keep
-  at most 365 per rule, never "keep everything", never bucket-lifecycle
-  pruning) and refuses the deploy with the reason when a value is out of
-  bounds. The checks here only catch the shape early, before a pack.
+  It mirrors the app layer of Bay's backup policy (`backupPolicySchema` in
+  Bay's `src/backups/policy.ts`) field for field, so the JSON is sent as-is
+  and Bay applies all of it: a field Bay does not run is not offered here.
+  Bay is the authority: it treats this layer as untrusted input and refuses
+  the deploy with the reason when a value is out of bounds. The checks here
+  only catch the shape early, before a pack.
 
   Objects are strict because Bay's decoder refuses unknown fields: a typo
   (`retension`) must fail here, not be silently dropped and then missed.
 
   What an app can NOT choose is deliberate: the bucket and its credentials
-  are the host's (`bay config s3:backups`, `bay config s3:apps`), and what is
-  backed up is always the SQLite databases under the app's `data/`.
+  are the host's (`bay set apps:backup...`), and what is backed up is always
+  the SQLite databases under the app's `data/`.
 */
 
 const count = (max: number) => z.integer().min(0).max(max).optional();
@@ -23,34 +24,18 @@ const count = (max: number) => z.integer().min(0).max(max).optional();
 export const bayBackupScheduleSchema = z
   .object({
     /**
-     * Interval between two backups, e.g. `"6h"`, `"1d"` (5m to 31d).
+     * Interval between two backups, e.g. `"6h"`, `"1d"` (at least 5m).
      */
     every: z.text().optional(),
     /**
-     * Wall-clock times in `timezone`, e.g. `["03:00", "15:00"]`.
-     */
-    at: z.array(z.text()).min(1).optional(),
-    /**
-     * Five-field cron expression, in `timezone`.
+     * Five-field cron expression, in the host's local time.
      */
     cron: z.text().optional(),
-    /**
-     * IANA timezone (`"Europe/Paris"`). Also where a day, week and month
-     * begin for retention. Default UTC.
-     */
-    timezone: z.text().optional(),
-    /**
-     * Spreads instances sharing a schedule over this span (at most 6h), by a
-     * fixed offset per instance.
-     */
-    jitter: z.text().optional(),
   })
   .strict()
-  .refine(
-    (it) =>
-      [it.every, it.at, it.cron].filter((v) => v !== undefined).length <= 1,
-    { message: "every, at and cron are alternatives; set only one" },
-  );
+  .refine((it) => it.every === undefined || it.cron === undefined, {
+    message: "every and cron are alternatives; set only one",
+  });
 
 export const bayBackupRetentionSchema = z
   .object({
@@ -80,7 +65,7 @@ export const bayBackupRetentionSchema = z
     yearly: count(365),
     /**
      * Removes backups older than this whatever else keeps them (`"180d"`, at
-     * least a day); `"0"` lifts a limit set by the host.
+     * least a day).
      */
     maxAge: z.text().optional(),
     /**
@@ -91,6 +76,11 @@ export const bayBackupRetentionSchema = z
      * Keeps backups given a name (`bay backup --tag`) out of pruning.
      */
     keepTagged: z.boolean().optional(),
+    /**
+     * IANA timezone (`"Europe/Paris"`) the hours, days and weeks of the
+     * rules above are counted in. Default UTC.
+     */
+    timezone: z.text().optional(),
   })
   .strict();
 
@@ -101,19 +91,9 @@ export const bayBackupOptionsSchema = z
      */
     enabled: z.boolean().optional(),
     /**
-     * When backups are taken: one of `every`, `at` or `cron`.
+     * When backups are taken: `every` or `cron`.
      */
     schedule: bayBackupScheduleSchema.optional(),
-    /**
-     * Restricts when a scheduled backup may start, `"HH:MM-HH:MM"` in the
-     * schedule's timezone (`"01:00-06:00"`); `"any"` lifts the host's window.
-     */
-    window: z.text().optional(),
-    /**
-     * Skips a scheduled slot that comes this soon after the last backup,
-     * whatever took it (at most 24h).
-     */
-    minGap: z.text().optional(),
     /**
      * Takes a backup (tagged pre-deploy) before each deploy of an instance
      * that already has data, so a release whose migrations go wrong has its
@@ -126,9 +106,10 @@ export const bayBackupOptionsSchema = z
     retention: bayBackupRetentionSchema.optional(),
     /**
      * The restore test: how often the newest backup is downloaded and
-     * checked as a restore would check it (`"168h"`, or `"off"`).
+     * checked as a restore would check it (`"7d"`, at least `"1h"`, or
+     * `"off"`).
      */
-    verify: z.object({ every: z.text().optional() }).strict().optional(),
+    verify: z.text().optional(),
   })
   .strict();
 

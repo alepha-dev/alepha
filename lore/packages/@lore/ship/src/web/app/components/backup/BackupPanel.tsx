@@ -825,9 +825,9 @@ const RESULT_KINDS = new Set<HostBackupCommandBody["kind"]>([
 ]);
 
 const POLICY_EXAMPLE = `{
-  "schedule": { "every": "6h", "timezone": "Europe/Paris" },
-  "retention": { "hourly": 24, "daily": 7, "weekly": 4, "monthly": 6 },
-  "verify": { "every": "24h" }
+  "schedule": { "every": "6h" },
+  "retention": { "hourly": 24, "daily": 7, "weekly": 4, "monthly": 6, "timezone": "Europe/Paris" },
+  "verify": "24h"
 }`;
 
 /** The gap between two reads of the command. */

@@ -98,7 +98,7 @@ From `alepha/cli/infra`. Node only.
 | `socket`  | `string`          | Absolute path of Bay's control socket - required on any host whose Bay root isn't `$HOME/bay-data`. See the [Bay guide](/docs/guides-deployment-bay).                                                                              |
 | `stack`   | `string`          | Bay stack the app is deployed into: redeploys only the service whose `x-lore: { app }` names it, in the stack environment named like this environment. `BAY_STACK` overrides it. See the [Bay guide](/docs/guides-deployment-bay). |
 | `runtime` | `"node" \| "bun"` | The runtime Bay runs the app on, `"node"` by default. `"bun"` builds and ships the `bun` slice, which Bay runs in its `oven/bun` image. Ignored for a static site.                                                                 |
-| `backup`  | `object`          | This app's backup policy on the Bay (schedule, window, `onDeploy`, retention, restore test), sent with each deploy as `--backup-policy`. Unknown keys are refused. See the [Bay guide](/docs/guides-deployment-bay#backups).       |
+| `backup`  | `object`          | This app's backup policy on the Bay (schedule, `onDeploy`, retention, restore test), sent with each deploy as `--backup-policy`. Unknown keys are refused. See the [Bay guide](/docs/guides-deployment-bay#backups).       |
 
 ```typescript check filename=alepha.config.ts
 import { defineConfig } from "alepha/cli/config";

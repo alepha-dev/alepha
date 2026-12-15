@@ -209,7 +209,7 @@ export class LoadedStack {
     const missing = unsetVariables(text, vars);
     if (missing.length)
       throw new ComposeRefusal(
-        `the compose file uses ${missing.map((n) => `\${${n}}`).join(", ")} with no value and no default: set ${missing.length === 1 ? "it" : "them"} with \`bay stacks env set\`, or give a default (\${NAME:-value})`,
+        `the compose file uses ${missing.map((n) => `\${${n}}`).join(", ")} with no value and no default: set ${missing.length === 1 ? "it" : "them"} with \`bay stacks env <stack/env> --set NAME=value\`, or give a default (\${NAME:-value})`,
       );
     let doc: Tree;
     try {
@@ -256,7 +256,7 @@ export class LoadedStack {
     for (const key of Object.keys(vars).sort())
       if (key.startsWith("COMPOSE_"))
         problems.push(
-          `variable ${key} is not allowed: a COMPOSE_ name configures Compose itself: unset it with \`bay stacks env unset\``,
+          `variable ${key} is not allowed: a COMPOSE_ name configures Compose itself: unset it with \`bay stacks env <stack/env> --unset ${key}\``,
         );
     if (problems.length)
       throw new ComposeRefusal(

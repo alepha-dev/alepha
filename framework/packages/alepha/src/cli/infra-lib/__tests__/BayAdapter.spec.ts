@@ -1983,11 +1983,10 @@ describe("BayAdapter  -  the backup policy that rides the deploy", () => {
 
   const policy = {
     enabled: true,
-    schedule: { every: "6h", timezone: "Europe/Paris" },
-    window: "01:00-06:00",
+    schedule: { every: "6h" },
     onDeploy: true,
-    retention: { keep: 10, daily: 7, weekly: 4, monthly: 6 },
-    verify: { every: "168h" },
+    retention: { keep: 10, daily: 7, weekly: 4, monthly: 6, timezone: "UTC" },
+    verify: "168h",
   };
 
   it("sends the environment's `backup` as inline JSON on `bay apps deploy`", async () => {
@@ -2015,10 +2014,28 @@ describe("BayAdapter  -  the backup policy that rides the deploy", () => {
   it("keeps a value with a quote literal for the remote shell", async () => {
     const { adapter, shell } = await setup();
 
-    await adapter.deploy(withBackup({ window: "it's" }), run);
+    await adapter.deploy(withBackup({ verify: "it's" }), run);
 
     const [call] = shell.getCallsMatching(/bay apps deploy -/);
-    expect(call.command).toContain(`--backup-policy '{"window":"it'\\''s"}'`);
+    expect(call.command).toContain(`--backup-policy '{"verify":"it'\\''s"}'`);
+  });
+
+  it("offers only the schedule Bay runs: `at`, `timezone` and `jitter` are refused, not dropped", () => {
+    const accepts = (backup: unknown) =>
+      bayEnvironmentOptionsSchema.safeParse({
+        host: "deploy@bay.example.com",
+        backup,
+      }).success;
+
+    expect(accepts(policy)).toBe(true);
+    expect(accepts({ schedule: { cron: "0 3 * * *" } })).toBe(true);
+    expect(accepts({ schedule: { at: ["03:00"] } })).toBe(false);
+    expect(accepts({ schedule: { every: "6h", timezone: "UTC" } })).toBe(false);
+    expect(accepts({ schedule: { every: "6h", jitter: "10m" } })).toBe(false);
+    expect(accepts({ schedule: { every: "6h", cron: "0 3 * * *" } })).toBe(
+      false,
+    );
+    expect(accepts({ window: "01:00-06:00" })).toBe(false);
   });
 
   it("refuses `backup` for a static site before packing anything", async () => {

@@ -24,6 +24,7 @@ import { S3Target } from "../src/backups/BackupTarget.ts";
 import {
   checkPolicy,
   isDue,
+  backupPolicySchema,
   readPolicy,
   resolvePolicy,
 } from "../src/backups/policy.ts";
@@ -290,6 +291,24 @@ describe("policy", () => {
     );
     expect(() => readPolicy({ retention: { keep: -1 } })).toThrow(/keep/);
     expect(() => readPolicy({ surprise: true })).toThrow();
+  });
+
+  it("refuses a schedule or retention key it does not run, rather than dropping it", () => {
+    expect(() => readPolicy({ schedule: { at: ["03:00"] } })).toThrow(
+      /schedule/,
+    );
+    expect(() =>
+      readPolicy({ schedule: { every: "6h", timezone: "Europe/Paris" } }),
+    ).toThrow(/schedule/);
+    expect(() => readPolicy({ retention: { retension: 3 } })).toThrow(
+      /retention/,
+    );
+    // The host's config.json reads the looser schema: a key an older Bay
+    // took there never stops the daemon from starting.
+    expect(
+      backupPolicySchema.safeParse({ schedule: { every: "6h", at: ["03:00"] } })
+        .success,
+    ).toBe(true);
   });
 
   it("is due once the cron fired after the last backup, or the duration elapsed", () => {

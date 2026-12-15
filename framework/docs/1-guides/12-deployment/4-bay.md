@@ -289,16 +289,21 @@ bay({
   host: "deploy@bay.example.com",
   backup: {
     enabled: true,
-    // One of every, at (times of day) or cron, read in timezone.
-    schedule: { every: "6h", timezone: "Europe/Paris" },
-    // Scheduled backups start only inside this range.
-    window: "01:00-06:00",
+    // Either every (a duration) or cron (in the host's local time).
+    schedule: { every: "6h" },
     // A backup tagged pre-deploy before each deploy of an app with data.
     onDeploy: true,
-    // A backup survives when any rule keeps it.
-    retention: { keep: 10, daily: 7, weekly: 4, monthly: 6, maxAge: "400d" },
+    // A backup survives when any rule keeps it; days count in timezone.
+    retention: {
+      keep: 10,
+      daily: 7,
+      weekly: 4,
+      monthly: 6,
+      maxAge: "400d",
+      timezone: "Europe/Paris",
+    },
     // How often the newest backup is downloaded and checked like a restore.
-    verify: { every: "7d" },
+    verify: "7d",
   },
 });
 ```
