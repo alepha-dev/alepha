@@ -405,6 +405,12 @@ export class HostJobService {
   public static readonly BUSY_WAIT_MS = 15 * 60_000;
 
   /**
+   * How a job sent back to the queue after its pull failed starts its
+   * reason (#Q5204): read again, it is never sent back twice.
+   */
+  public static readonly PULL_RETRY = "Queued again, its first pull failed:";
+
+  /**
    * What a `job-run` command gets beyond its job's own time before the
    * sweep fails it (#Q4718): Bay's deadline covers the clone and the run,
    * and its kill, its wait for the output and its last log drain take
@@ -1625,6 +1631,39 @@ export class HostJobService {
         startedAt: null,
         busyAt: this.now(),
       });
+      return;
+    }
+    if (
+      command.status === "failed" &&
+      command.step === "pulling" &&
+      !job.reason?.startsWith(HostJobService.PULL_RETRY)
+    ) {
+      // The machine could not read the job's spec (#Q5204): nothing ran, so
+      // it is not the job's failure. Back to the queue once, saying why;
+      // a second refusal ends it.
+      this.log.warn("A job's pull failed: queued again once", {
+        jobId: job.id,
+        commandId: command.id,
+        reason: command.reason,
+      });
+      await this.transition(job, {
+        status: "queued",
+        commandId: null,
+        startedAt: null,
+        reason:
+          `${HostJobService.PULL_RETRY} ${command.reason ?? "the machine could not read the job"}`.slice(
+            0,
+            2000,
+          ),
+      });
+      if (job.machineId) {
+        await this.pump(job.machineId).catch((error) =>
+          this.log.warn("A job queued again was not offered", {
+            jobId: job.id,
+            error,
+          }),
+        );
+      }
       return;
     }
     if (command.status === "running") {

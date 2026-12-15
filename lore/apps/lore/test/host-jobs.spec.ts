@@ -536,6 +536,34 @@ describe("HostJobService", () => {
     expect(again.commandId).not.toBe(busyCommand.id);
   });
 
+  it("offers a job whose pull failed once more, then fails it on a second refusal (#Q5204)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const first = await commandOf(w, job.id);
+    await ack(w, {
+      id: first.id,
+      status: "failed",
+      step: "pulling",
+      reason: "No such command",
+    });
+    // Back in the queue and offered again at once, on a new command.
+    const again = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(again.status).toBe("running");
+    expect(again.reason).toContain("its first pull failed: No such command");
+    const second = await commandOf(w, job.id);
+    expect(second.id).not.toBe(first.id);
+    await ack(w, {
+      id: second.id,
+      status: "failed",
+      step: "pulling",
+      reason: "No such command",
+    });
+    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(ended.status).toBe("failed");
+    expect(ended.reason).toBe("No such command");
+  });
+
   it("refuses a machine that runs no job, and says why when it reports a reason", async ({
     expect,
   }) => {
