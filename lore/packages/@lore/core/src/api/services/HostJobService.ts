@@ -1948,6 +1948,12 @@ export class HostJobService {
         ...(outcome.totals?.outputTokens === undefined
           ? {}
           : { outputTokens: outcome.totals.outputTokens }),
+        ...(outcome.totals?.cacheReadTokens === undefined
+          ? {}
+          : { cacheReadTokens: outcome.totals.cacheReadTokens }),
+        ...(outcome.totals?.cacheWriteTokens === undefined
+          ? {}
+          : { cacheWriteTokens: outcome.totals.cacheWriteTokens }),
         ...(outcome.totals?.costUsd === undefined
           ? {}
           : { costUsd: outcome.totals.costUsd }),
@@ -1962,6 +1968,10 @@ export class HostJobService {
     const ended = await this.getRow(job.id);
     await this.alepha.events.emit("host:job:ended", {
       job: this.summary(ended),
+      // What it cost and the quests it worked (#Q5135): Plan writes them to
+      // its quests as usage entries.
+      ...(outcome.totals ? { totals: outcome.totals } : {}),
+      ...(steps ? { steps } : {}),
     });
     if (!job.machineId) return ended;
     // A job of this machine ended: what it acked busy may start now (#Q4249).

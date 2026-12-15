@@ -1,10 +1,12 @@
 import { AlephaError } from "alepha";
 
+import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import type {
   HostJobToolModel,
   HostJobToolQuota,
 } from "../schemas/hostInventoryJobsSchema.ts";
 import type { HostJobSource } from "../schemas/hostJobInputSchema.ts";
+import type { HostJobTotals } from "../schemas/hostJobTotalsSchema.ts";
 import type { HostJobKind, HostJobStatus } from "../schemas/hostJobValues.ts";
 import type { PromptJobArg } from "../schemas/promptJobArgSchema.ts";
 import type { PromptJobCause } from "../schemas/promptJobCauseSchema.ts";
@@ -16,7 +18,20 @@ declare module "alepha" {
      * cancelled or timed out. Emitted by the queue; core revokes the job's
      * key, and a check's end sets its Agent host's state.
      */
-    "host:job:ended": { job: HostJobSummary };
+    "host:job:ended": {
+      job: HostJobSummary;
+      /**
+       * What the run cost, as Bay sent it (#Q5135): absent from an older
+       * Bay, a run with no final line, and every job ended without an
+       * outcome (a cancel, the sweep).
+       */
+      totals?: HostJobTotals;
+      /**
+       * The steps it ended with: the quests it accepted, each with its
+       * accept-to-complete window.
+       */
+      steps?: AgentJobStepsValue;
+    };
     /**
      * A new log chunk was stored for a running host job (#Q4893): chat
      * sessions consume stdout past their saved offset to stream and finalize

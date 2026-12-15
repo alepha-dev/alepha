@@ -254,7 +254,14 @@ describe.skipIf(asRoot)("runners", () => {
           status: "done",
           exitCode: 0,
           result: "all done",
-          totals: { turns: 2, inputTokens: 10, outputTokens: 5 },
+          // With the agent that ran and its account variable (#Q5135).
+          totals: {
+            turns: 2,
+            inputTokens: 10,
+            outputTokens: 5,
+            agent: "claude",
+            accountEnv: "CLAUDE_CODE_OAUTH_TOKEN",
+          },
         }),
       );
       const stderr = ctx.logOf(JOB, "stderr");

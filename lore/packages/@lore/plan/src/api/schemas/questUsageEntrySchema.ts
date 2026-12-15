@@ -23,6 +23,12 @@ export const questUsageEntrySchema = z.object({
   source: questUsageSourceSchema,
   authorId: z.uuid().optional(),
   jobId: z.uuid().optional(),
+  split: z
+    .enum(["time"])
+    .describe(
+      "A job entry cut from a job that worked several quests, and how: `time`, each quest got the share of the job matching the time it spent on it.",
+    )
+    .optional(),
   priceRef: z.string().optional(),
 });
 

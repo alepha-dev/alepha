@@ -69,6 +69,7 @@ import { QuestFlowService } from "./services/QuestFlowService.ts";
 import { QuestHoldLifts } from "./services/QuestHoldLifts.ts";
 import { QuestHoldTime } from "./services/QuestHoldTime.ts";
 import { QuestJobSteps } from "./services/QuestJobSteps.ts";
+import { QuestJobUsage } from "./services/QuestJobUsage.ts";
 import { QuestLandingService } from "./services/QuestLandingService.ts";
 import { QuestProjectDeletion } from "./services/QuestProjectDeletion.ts";
 import { QuestReminders } from "./services/QuestReminders.ts";
@@ -259,6 +260,8 @@ export const LorePlanApi = $module({
     // What a quest cost (#E212).
     QuestUsageController,
     QuestUsageService,
+    // An agent job's totals, on the quests it worked (#Q5135).
+    QuestJobUsage,
     FeedbackCommentController,
     ReleaseController,
     EpicController,

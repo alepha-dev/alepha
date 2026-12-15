@@ -197,12 +197,37 @@ export const machineJobOutcomeSchema = z.object({
     .max(512 * 1024)
     .optional(),
   resultTruncated: z.boolean().optional(),
+  /**
+   * What the run cost, as its agent said (#Q4293). `inputTokens` counts the
+   * cache's reads and writes; `cacheReadTokens` and `cacheWriteTokens` say
+   * how much of it they were, `models` splits it per model (Claude's
+   * `modelUsage`, fresh input apart), `agent` is the adapter that ran and
+   * `accountEnv` the variable its account signed in with (#Q5135). An older
+   * Bay sends none of these.
+   */
   totals: z
     .object({
       turns: z.integer().optional(),
       inputTokens: z.integer().optional(),
       outputTokens: z.integer().optional(),
+      cacheReadTokens: z.integer().optional(),
+      cacheWriteTokens: z.integer().optional(),
       costUsd: z.number().optional(),
+      models: z
+        .array(
+          z.object({
+            model: z.string().max(128),
+            inputTokens: z.integer().optional(),
+            outputTokens: z.integer().optional(),
+            cacheReadTokens: z.integer().optional(),
+            cacheWriteTokens: z.integer().optional(),
+            costUsd: z.number().optional(),
+          }),
+        )
+        .max(16)
+        .optional(),
+      agent: z.string().max(32).optional(),
+      accountEnv: z.string().max(64).optional(),
     })
     .optional(),
 });

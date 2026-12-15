@@ -137,6 +137,13 @@ export const hostJobs = $entity({
     turns: z.integer().optional(),
     inputTokens: z.integer().optional(),
     outputTokens: z.integer().optional(),
+    /**
+     * How much of `inputTokens` was the cache's reads and writes (#Q5135),
+     * when Bay said: `inputTokens` keeps counting them, so older rows and
+     * the job page stay right. Null for an older Bay: cache unknown.
+     */
+    cacheReadTokens: z.integer().optional(),
+    cacheWriteTokens: z.integer().optional(),
     costUsd: z.number().optional(),
     /**
      * The steps the job ended with (#Q4433, epic #E181), written once by
