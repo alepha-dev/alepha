@@ -98,6 +98,22 @@ export * from "./services/FileSettings.ts";
  * stored.id; // hand this to GET /api/files/:id
  * ```
  *
+ * **Mounted routes**, under the API prefix (`/api` by default):
+ *
+ * | Route                       | Guard               | Default policy                                  |
+ * | --------------------------- | ------------------- | ----------------------------------------------- |
+ * | `POST /api/files`           | `file:create`       | `default`, or a `clientUploads: true` `?bucket=` |
+ * | `GET /api/files/:id`        | `file:read`         | `assertReadable`: uploader or admin only         |
+ * | `GET /api/public/files/:id` | anonymous           | `assertPublic`: deny-all (404)                   |
+ * | `GET /api/files`            | `admin:file:read`   | listing                                         |
+ * | `GET /api/files/stats`      | `admin:file:read`   | statistics                                      |
+ * | `PATCH /api/files/:id`      | `admin:file:update` | metadata                                        |
+ * | `DELETE /api/files/:id`     | `admin:file:delete` | one file                                        |
+ * | `POST /api/files/delete`    | `admin:file:delete` | several files                                   |
+ *
+ * Both read routes are closed out of the box. Override `FileAccessProvider`
+ * (`assertReadable`, `assertPublic`) to open a storage by its name.
+ *
  * **Features:**
  * - `$storage` primitive with MIME/size constraints and default TTL
  * - Upload/download HTTP endpoints, ETag-aware

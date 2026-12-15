@@ -15,7 +15,7 @@ export class AdminFileStatsController {
   protected readonly fileService = $inject(FileService);
 
   /**
-   * GET /files/stats - Gets storage statistics.
+   * GET /api/files/stats - Gets storage statistics.
    * Returns aggregated data including total size, file count,
    * and breakdowns by bucket and MIME type.
    */

@@ -31,6 +31,24 @@ import { FileSettings } from "../services/FileSettings.ts";
  * makes `ttl`, `tags` and creator tracking work at all. That is why `$storage`
  * lives in `alepha/api/files` and needs an ORM connection.
  *
+ * **Routes it mounts.** Declaring a `$storage` brings in `AlephaApiFiles`,
+ * which mounts, under the API prefix (`/api` by default):
+ *
+ * - `POST /api/files` (`file:create`): uploads to `default`, or to the storage
+ *   `?bucket=` names when it sets `clientUploads: true` (403 otherwise).
+ * - `GET /api/files/:id` (`file:read`): then
+ *   `FileAccessProvider.assertReadable`, by default the uploader or an admin
+ *   only. `Cache-Control: private`.
+ * - `GET /api/public/files/:id` (anonymous): `FileAccessProvider.assertPublic`,
+ *   by default deny-all (404). `Cache-Control: public`, a week.
+ * - `GET /api/files`, `GET /api/files/stats` (`admin:file:read`),
+ *   `PATCH /api/files/:id` (`admin:file:update`), `DELETE /api/files/:id` and
+ *   `POST /api/files/delete` (`admin:file:delete`).
+ *
+ * Both read routes are closed by default. To open a storage, substitute a
+ * subclass of `FileAccessProvider` that lets its `bucket` through in
+ * `assertReadable` and/or `assertPublic`.
+ *
  * **Need blobs without a database?** Inject `FileStorageProvider` from
  * `alepha/bucket` directly. You get `upload`/`download`/`delete`/`list`
  * against S3, R2 or disk, and you give up metadata, expiry, querying and the

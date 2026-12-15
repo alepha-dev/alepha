@@ -101,6 +101,54 @@ A storage the app writes to from server code (build artifacts, exports) stays
 closed to clients, whatever its name. `$storage.upload()` and
 `FileService.uploadFile()` are not affected.
 
+## Mounted routes and access control
+
+Using `$storage` brings in `AlephaApiFiles`, which mounts these endpoints under
+the API prefix (`/api` by default):
+
+| Route                       | Guard                          | Default policy                                                                                |
+| --------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------- |
+| `POST /api/files`           | `file:create` permission       | Uploads to `default`; `?bucket=` must name a storage with `clientUploads: true`, else **403** |
+| `GET /api/files/:id`        | `file:read` permission         | `FileAccessProvider.assertReadable`: the uploader or an admin only, else **403**              |
+| `GET /api/public/files/:id` | none (anonymous)               | `FileAccessProvider.assertPublic`: deny-all, every file answers **404**                       |
+| `GET /api/files`            | `admin:file:read` permission   | Paginated listing of every file                                                               |
+| `GET /api/files/stats`      | `admin:file:read` permission   | Storage statistics                                                                            |
+| `PATCH /api/files/:id`      | `admin:file:update` permission | Edits a file's metadata                                                                       |
+| `DELETE /api/files/:id`     | `admin:file:delete` permission | Deletes one file                                                                              |
+| `POST /api/files/delete`    | `admin:file:delete` permission | Deletes several files                                                                         |
+
+Both read routes are closed by default: a signed-in user reads only the files
+they uploaded, and nobody reads anything anonymously. An app with private
+files has nothing to add. The private route answers with
+`Cache-Control: private, max-age=31536000, immutable`, the public one with
+`Cache-Control: public, max-age=604800, immutable`, so a shared cache only
+ever keeps what you made public.
+
+To open a storage, override `FileAccessProvider` and match on the file's
+`bucket` (the storage name):
+
+```typescript
+import { Alepha } from "alepha";
+import { FileAccessProvider, type FileEntity } from "alepha/api/files";
+import type { UserAccountToken } from "alepha/security";
+
+class AppFileAccess extends FileAccessProvider {
+  // Any signed-in user may read an avatar.
+  async assertReadable(file: FileEntity, user: UserAccountToken | undefined) {
+    if (file.bucket === "avatars" && user) return;
+    return super.assertReadable(file, user);
+  }
+
+  // Avatars are also served anonymously, edge-cacheable.
+  async assertPublic(file: FileEntity) {
+    if (file.bucket === "avatars") return;
+    return super.assertPublic(file);
+  }
+}
+
+Alepha.create().with({ provide: FileAccessProvider, use: AppFileAccess });
+```
+
 ## A storage is a prefix, not a bucket
 
 Every backend keys objects as `{prefix}/{storage}/{fileId}` inside

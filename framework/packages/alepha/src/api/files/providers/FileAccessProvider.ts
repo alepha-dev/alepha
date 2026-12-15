@@ -4,11 +4,19 @@ import { ForbiddenError, NotFoundError } from "alepha/server";
 import type { FileEntity } from "../entities/files.ts";
 
 /**
- * Authorization policy for file reads served through `FileController.streamFile`.
+ * Authorization policy for the two file read routes `AlephaApiFiles` mounts:
  *
- * Default: the caller must be the uploader (`file.creator === user.id`). Any
- * other access path - public buckets, shared attachments, avatars - must be
- * opted in by overriding this provider in the consuming app:
+ * - `GET /api/files/:id` (`FileController.streamFile`, `file:read`
+ *   permission) asks {@link FileAccessProvider.assertReadable}. Default: the
+ *   caller must be the uploader (`file.creator === user.id`), or a privileged
+ *   identity with no ownership scope (an admin).
+ * - `GET /api/public/files/:id` (`FileController.streamPublicFile`,
+ *   anonymous) asks {@link FileAccessProvider.assertPublic}. Default:
+ *   deny-all, every file answers 404.
+ *
+ * Both are closed out of the box. Any other access path - public buckets,
+ * shared attachments, avatars - must be opted in by overriding this provider
+ * in the consuming app:
  *
  * ```ts
  * class MyAccess extends FileAccessProvider {
@@ -53,7 +61,7 @@ export class FileAccessProvider {
 
   /**
    * Throws when `file` may not be served through the anonymous
-   * `/public/files/:id` route. The default is deny-all: nothing is public
+   * `GET /api/public/files/:id` route. The default is deny-all: nothing is public
    * unless this method is overridden. Throws `NotFoundError` (not 403) so the
    * endpoint doesn't leak the existence of private file ids.
    *
