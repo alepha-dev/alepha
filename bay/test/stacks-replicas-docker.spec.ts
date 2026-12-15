@@ -7,13 +7,7 @@ import {
   setDefaultTimeout,
 } from "bun:test";
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -24,11 +18,12 @@ import { AppProxy } from "../src/apps/AppProxy.ts";
 import { Apps } from "../src/apps/Apps.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
-import { DockerClient, dockerSocket } from "../src/apps/DockerClient.ts";
+import { DockerClient } from "../src/apps/DockerClient.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
 import { Stacks } from "../src/stacks/Stacks.ts";
+import { reachableDocker } from "./fixtures/docker.ts";
 import { serverArtifact } from "./fixtures/tarball.ts";
 
 /**
@@ -59,13 +54,7 @@ class TestLink extends MachineLink {
  * app service at `x-lore.replicas: 3`, on a Bay with no Lore link. Real
  * containers through this machine's Docker and Compose; skipped without them.
  */
-const socket = (() => {
-  try {
-    return dockerSocket();
-  } catch {
-    return undefined;
-  }
-})();
+const socket = await reachableDocker();
 const hasCompose = (() => {
   try {
     execFileSync("docker", ["compose", "version"], { stdio: "ignore" });
@@ -77,7 +66,7 @@ const hasCompose = (() => {
 
 setDefaultTimeout(300_000);
 
-describe.skipIf(!(socket && existsSync(socket) && hasCompose))(
+describe.skipIf(!(socket && hasCompose))(
   "a 3-replica Bun app in a stack with Postgres and Redis",
   () => {
     let dir: string;
@@ -169,10 +158,12 @@ describe.skipIf(!(socket && existsSync(socket) && hasCompose))(
     /** GET load from 4 workers while `during` runs; every failure is kept. */
     const underLoad = async (during: () => Promise<void>) => {
       let stop = false;
+      // A step that hangs never reaches the finally below: the loop also ends when the test times out.
+      const until = Date.now() + 300_000;
       const failures: string[] = [];
       const answers: string[] = [];
       const worker = async () => {
-        while (!stop) {
+        while (!stop && Date.now() < until) {
           try {
             answers.push(await get("/load"));
           } catch (error) {
@@ -181,11 +172,15 @@ describe.skipIf(!(socket && existsSync(socket) && hasCompose))(
         }
       };
       const workers = [worker(), worker(), worker(), worker()];
-      await Bun.sleep(200);
-      await during();
-      await Bun.sleep(300);
-      stop = true;
-      await Promise.all(workers);
+      try {
+        await Bun.sleep(200);
+        await during();
+        await Bun.sleep(300);
+      } finally {
+        // A failed step must not leave the workers running past the test.
+        stop = true;
+        await Promise.all(workers);
+      }
       return { failures, answers };
     };
 
