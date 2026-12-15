@@ -46,6 +46,7 @@ import type { QuestStatusMoves } from "./questStatusMoves.ts";
 import QuestStatusPicker from "./QuestStatusPicker.tsx";
 import QuestViewDuplicateButton from "./QuestViewDuplicateButton.tsx";
 import QuestViewEditButton from "./QuestViewEditButton.tsx";
+import QuestViewRailCost from "./QuestViewRailCost.tsx";
 import QuestViewRailEpicLink from "./QuestViewRailEpicLink.tsx";
 import QuestViewRailRow from "./QuestViewRailRow.tsx";
 import QuestViewRailSlot from "./QuestViewRailSlot.tsx";
@@ -346,6 +347,10 @@ const QuestViewRail = (props: QuestViewRailProps) => {
             </span>
           ) : undefined}
         </QuestViewRailRow>
+
+        {/* What working it cost (#E212): no row until something recorded
+            usage on it. */}
+        <QuestViewRailCost quest={quest} />
       </div>
 
       <QuestViewRailTags quest={quest} onUpdate={props.onUpdate} />

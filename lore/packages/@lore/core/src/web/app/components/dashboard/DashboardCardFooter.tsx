@@ -46,6 +46,37 @@ const DashboardCardFooter = (props: DashboardCardFooterProps) => {
     number | boolean | string | null | undefined
   >;
   const line = (() => {
+    // What quests cost (#Q5138): self-reported dollars apart, never in the
+    // figure, and entries with no known dollars counted, never as $0.
+    if (props.metric === "costPerQuest" || props.metric === "costByAgent") {
+      const usd = (value: unknown) =>
+        "$" +
+        l(Number(value ?? 0), {
+          number: { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+        });
+      const parts = [
+        props.metric === "costPerQuest"
+          ? tr("dashboard.footer.cost.quests", {
+              args: [usd(detail.totalUsd), String(detail.quests ?? 0)],
+            })
+          : tr("dashboard.footer.cost.total", { args: [usd(detail.totalUsd)] }),
+      ];
+      if (Number(detail.selfReportedUsd ?? 0) > 0) {
+        parts.push(
+          tr("dashboard.footer.cost.selfReported", {
+            args: [usd(detail.selfReportedUsd)],
+          }),
+        );
+      }
+      if (Number(detail.unpriced ?? 0) > 0) {
+        parts.push(
+          tr("dashboard.footer.cost.unpriced", {
+            args: [String(detail.unpriced)],
+          }),
+        );
+      }
+      return parts.join(" · ");
+    }
     if (props.metric === "activeQuests") {
       return tr("dashboard.footer.questSplit", {
         args: [

@@ -1,11 +1,13 @@
-import { JobKeyService } from "@lore/core/api";
+import { BoundParameters, JobKeyService } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
-import type { Quest } from "../entities/quests.ts";
+import type { Epic } from "../entities/epics.ts";
+import { type Quest, quests } from "../entities/quests.ts";
 import { type QuestUsage, questUsage } from "../entities/questUsage.ts";
+import type { EpicUsage } from "../schemas/epicUsageSchema.ts";
 import type { QuestUsageEntry } from "../schemas/questUsageEntrySchema.ts";
 import type { QuestUsageInput } from "../schemas/questUsageInputSchema.ts";
 import type { QuestUsageResource } from "../schemas/questUsageResourceSchema.ts";
@@ -34,6 +36,8 @@ export class QuestUsageService {
 
   protected readonly alepha = $inject(Alepha);
   protected readonly rows = $repository(questUsage);
+  protected readonly quests = $repository(quests);
+  protected readonly bound = $inject(BoundParameters);
   protected readonly prices = $inject(ModelPriceService);
 
   /**
@@ -154,14 +158,32 @@ export class QuestUsageService {
   }
 
   /**
-   * The entries of several quests, keyed by quest id: an epic's total, a
-   * dashboard's period. Chunked by the caller under D1's bound parameters.
+   * The entries of several quests: an epic's total, a dashboard's period.
+   * Chunked under D1's bound parameters.
    */
   public async entriesOf(questIds: number[]): Promise<QuestUsage[]> {
     if (questIds.length === 0) return [];
-    return await this.rows.findMany({
-      where: { questId: { inArray: questIds } },
+    return await this.bound.collect(questIds, (batch) =>
+      this.rows.findMany({ where: { questId: { inArray: batch } } }),
+    );
+  }
+
+  /**
+   * An epic's total over its quests (#Q5138), its deleted ones
+   * aside: what the epic shipped, not a job run on the epic itself.
+   */
+  public async epicUsageOf(
+    epic: Pick<Epic, "id" | "projectId">,
+  ): Promise<EpicUsage> {
+    const rows = await this.quests.findMany({
+      where: { projectId: { eq: epic.projectId }, epicId: { eq: epic.id } },
+      columns: ["id"],
     });
+    const entries = await this.entriesOf(rows.map((it) => it.id));
+    return {
+      total: this.totalOf(entries.map((it) => this.entryOf(it))),
+      quests: new Set(entries.map((it) => it.questId)).size,
+    };
   }
 
   /**
