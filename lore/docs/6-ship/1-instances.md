@@ -101,6 +101,15 @@ from the commit its newest successful deployment shipped, as Lore recorded it
 when that build was pushed
 ([What a push records](/lore/docs/ship-artifacts#what-a-push-records)).
 
+A commit recorded on a quest after the build that holds it was pushed (a
+quest closed on an earlier fix, say) is in no history Lore recorded. When the
+project is connected to a GitHub repository, Lore asks GitHub whether that
+commit is in the one the copy runs, once per pair of commits, and counts the
+quest as run rather than behind. Without a connected repository such a quest
+stays behind. For an app that declares its paths, such a quest leaves the
+behind count but is not listed among the quests the copy runs, since which
+paths its commit touched is not known.
+
 - **Unknown**, never a count, when Lore cannot say: the build was pushed before
   Lore recorded commits, from a shallow clone, or with no commit at all. The
   card says which, and the Apps list shows no badge.

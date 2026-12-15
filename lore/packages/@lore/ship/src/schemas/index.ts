@@ -17,6 +17,7 @@ export {
   personaModeSchema,
 } from "../api/schemas/personaModeSchema.ts";
 export { artifacts } from "../api/entities/artifacts.ts";
+export { commitAncestries } from "../api/entities/commitAncestries.ts";
 export { commitQuestSets } from "../api/entities/commitQuestSets.ts";
 export { projectErrors } from "../api/entities/projectErrors.ts";
 export { projectErrorEvents } from "../api/entities/projectErrorEvents.ts";

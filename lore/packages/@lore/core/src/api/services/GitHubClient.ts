@@ -564,6 +564,45 @@ export class GitHubClient {
     }
   }
 
+  /**
+   * Whether `base` is in `head`'s history: GitHub's compare of the two says
+   * `ahead` (head has commits base lacks) or `identical`; `behind` and
+   * `diverged` are not. `undefined` when GitHub cannot say yet: a 404 for a
+   * head it does not hold (a commit deployed before it was pushed). A 404
+   * for a base the repository does not hold, while it holds the head, is
+   * `false`. One commit per page: only the status is read.
+   */
+  async isAncestor(
+    token: string,
+    repo: { owner: string; name: string },
+    base: string,
+    head: string,
+  ): Promise<boolean | undefined> {
+    try {
+      const answer = await this.request<{ status?: string }>(
+        "GET",
+        `/repos/${this.slug(repo)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
+        { auth: { as: "token", token }, query: { per_page: 1 } },
+      );
+      return (
+        answer.data.status === "ahead" || answer.data.status === "identical"
+      );
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 404) throw error;
+    }
+    try {
+      await this.request(
+        "GET",
+        `/repos/${this.slug(repo)}/commits/${encodeURIComponent(head)}`,
+        { auth: { as: "token", token } },
+      );
+      return false;
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) return undefined;
+      throw error;
+    }
+  }
+
   async dispatchWorkflow(
     token: string,
     repo: { owner: string; name: string },

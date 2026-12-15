@@ -1,0 +1,234 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e35f4a52-41e5-435c-8be5-e59fb2b1e626",
+  "prevIds": ["dd20dae4-0393-4c30-a51e-5fd5a8110c04"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "commit_ancestries"],
+      "writes": [
+        "s|tbl|public.commit_ancestries",
+        "n|tbl|public.commit_ancestries",
+        "e|tbl|public.commit_ancestries",
+        "n|rel|public.commit_ancestries",
+        "n|type|public.commit_ancestries",
+        "n|rel|public.commit_ancestries_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "commit_ancestries",
+        "commit_ancestries_project_id_head_sha_commit_sha_idx"
+      ],
+      "writes": [
+        "s|idx|public.commit_ancestries_project_id_head_sha_commit_sha_idx",
+        "n|idx|public.commit_ancestries_project_id_head_sha_commit_sha_idx",
+        "e|idx|public.commit_ancestries_project_id_head_sha_commit_sha_idx",
+        "n|rel|public.commit_ancestries_project_id_head_sha_commit_sha_idx"
+      ],
+      "reads": [
+        "n|tbl|public.commit_ancestries",
+        "n|sch|public",
+        "n|col|public.commit_ancestries.project_id",
+        "n|col|public.commit_ancestries.head_sha",
+        "n|col|public.commit_ancestries.commit_sha"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "commit_ancestries"],
+      "writes": [
+        "s|fk|public.commit_ancestries.commit_ancestries_project_id_projects_id_fkey",
+        "n|fk|public.commit_ancestries.commit_ancestries_project_id_projects_id_fkey",
+        "e|fk|public.commit_ancestries.commit_ancestries_project_id_projects_id_fkey",
+        "n|con|public.commit_ancestries.commit_ancestries_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.commit_ancestries",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.commit_ancestries.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "commit_ancestries",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "commit_ancestries",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "commit_ancestries",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "commit_ancestries",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "commit_ancestries",
+        "name": "commit_sha",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "commit_ancestries",
+        "name": "head_sha",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "commit_ancestries",
+        "name": "ancestor",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "commit_ancestries",
+        "name": "commit_ancestries_project_id_head_sha_commit_sha_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "head_sha",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "commit_sha",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "commit_ancestries",
+        "name": "commit_ancestries_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "commit_ancestries",
+        "name": "commit_ancestries_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
