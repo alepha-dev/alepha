@@ -60,6 +60,11 @@
       "import": "./src/csv/index.ts",
       "default": "./src/csv/index.ts"
     },
+    "./usage": {
+      "types": "./src/usage/index.ts",
+      "import": "./src/usage/index.ts",
+      "default": "./src/usage/index.ts"
+    },
     "./playwright": {
       "types": "./src/playwright/index.ts",
       "import": "./src/playwright/index.ts",
@@ -109,6 +114,11 @@
         "types": "./dist/csv/index.d.ts",
         "import": "./dist/csv/index.js",
         "default": "./dist/csv/index.js"
+      },
+      "./usage": {
+        "types": "./dist/usage/index.d.ts",
+        "import": "./dist/usage/index.js",
+        "default": "./dist/usage/index.js"
       },
       "./playwright": {
         "types": "./dist/playwright/index.d.ts",
