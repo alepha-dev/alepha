@@ -6,6 +6,32 @@ import { MCP_SERVER_NAME } from "./adapters.ts";
 export const ACP_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 export const CHAT_IDLE_MILLIS = 3 * 60_000;
 
+/**
+ * Why a run given Lore's server cannot go on with the agent whose
+ * `initialize` answered `result`, or "" when it can (#Q5197). Lore's server
+ * is an `http` one, and an ACP agent takes one only when it declares
+ * `agentCapabilities.mcpCapabilities.http`: one that does not drops it
+ * without a word, and the job would run with no Lore tool and end green, as
+ * Copilot CLI 1.0.20 did. A run given no server needs no capability.
+ */
+export const acpMcpRefusal = (
+  mcpUrl: string | undefined,
+  result: any,
+): string => {
+  if (!mcpUrl) return "";
+  if (result?.agentCapabilities?.mcpCapabilities?.http === true) return "";
+  const info = result?.agentInfo ?? {};
+  const agent =
+    [info.name, info.version]
+      .filter((part) => typeof part === "string" && part)
+      .join(" ") || "the agent";
+  return (
+    `${agent} declares no MCP server over HTTP (agentCapabilities.mcpCapabilities.http), ` +
+    "so it would run without Lore's tools: update the agent CLI for the jobs user " +
+    "(copilot update for Copilot), then run the job again"
+  );
+};
+
 export class JobInputClosed extends Error {
   constructor() {
     super(
@@ -164,6 +190,10 @@ export class AcpClient {
       case "initialize":
         if (error !== undefined)
           return this.fail(`the agent refused initialize: ${error}`);
+        {
+          const why = acpMcpRefusal(this.options.mcpUrl, message.result);
+          if (why) return this.fail(why);
+        }
         if (this.options.session?.resume) return this.loadSession();
         return this.openSession("session/new", {});
       case "session/new": {
