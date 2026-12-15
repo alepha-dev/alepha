@@ -1,5 +1,4 @@
 import { Card, CardContent } from "@alepha/ui";
-import { AccountPage } from "@alepha/ui/account";
 import { useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -8,13 +7,13 @@ import MachineIngressForm from "./MachineIngressForm.tsx";
 import { useMachine } from "./useMachine.ts";
 
 /**
- * A machine's Ingress tab (#Q5091): how its apps are reached, a Cloudflare
- * tunnel through an account serving `ingress`, Caddy with ACME
- * certificates, or none, and what the machine last reported of it. Saved
- * with `setMachineIngress`, which the machine applies from its next config
- * frame; a lent machine reads it only.
+ * A machine's ingress, a card of its Settings tab (#Q5091, #Q5213): how its
+ * apps are reached, a Cloudflare tunnel through an account serving
+ * `ingress`, Caddy with ACME certificates, or none, and what the machine
+ * last reported of it. Saved with `setMachineIngress`, which the machine
+ * applies from its next config frame; a lent machine reads it only.
  */
-const MachineIngress = () => {
+const MachineIngressCard = () => {
   const { tr } = useI18n<I18n, "en">();
   const { api, project, slug, machine } = useMachine();
   const query = useQuery(
@@ -35,7 +34,7 @@ const MachineIngress = () => {
   }
   const ingress = query.data;
   return (
-    <AccountPage variant="form" className="max-w-3xl gap-4">
+    <>
       <MachineIngressForm
         key={ingress.accountId ?? ""}
         ingress={ingress}
@@ -54,8 +53,8 @@ const MachineIngress = () => {
           </CardContent>
         </Card>
       )}
-    </AccountPage>
+    </>
   );
 };
 
-export default MachineIngress;
+export default MachineIngressCard;

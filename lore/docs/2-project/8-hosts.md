@@ -85,7 +85,8 @@ it. Without it, a first deploy needs a domain
 
 ## Ingress
 
-The **Ingress** tab says how apps are reached from outside:
+The **Ingress** card, on the machine's **Settings** tab, says how apps are
+reached from outside:
 
 | Mode                  | How it serves                                                               |
 | --------------------- | --------------------------------------------------------------------------- |
@@ -113,11 +114,10 @@ Click a machine's name:
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Overview** | Bay version, platform, public address, modules, system, and the configuration revision or its refusal.                                                                                                                                                                                                                                                                 |
 | **Apps**     | The apps it runs: state, release, domains, and each replica of an app running several.                                                                                                                                                                                                                                                                                 |
-| **Ingress**  | The mode above and its settings.                                                                                                                                                                                                                                                                                                                                       |
 | **Metrics**  | The page to watch a machine by: its state, last reading, uptime and Bay, then one card per gauge (CPU, memory, disk, load) with its current value, its min, mean and max, and its chart, over the last hour, 24 hours, 7 or 30 days. The last 1440 readings are kept (a day at one a minute), and an hourly roll-up 31 days; a stretch with no reading shows as a gap. |
 | **Runners**  | What its runners module reports.                                                                                                                                                                                                                                                                                                                                       |
 | **Commands** | What Lore asked of it, when, with the status and the reason.                                                                                                                                                                                                                                                                                                           |
-| **Settings** | Rename it, send its configuration, lend it.                                                                                                                                                                                                                                                                                                                            |
+| **Settings** | Rename it, send its configuration, set its ingress (the mode above), lend it.                                                                                                                                                                                                                                                                                          |
 
 A machine lent to the project is read only there: it is managed from its home
 project.
