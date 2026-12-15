@@ -1,6 +1,7 @@
 import { $inject } from "alepha";
 import {
   type ResourceGrantsDecision,
+  type ResourceGrantsPrepareRequest,
   ResourceGrantsProvider,
   type ResourceGrantsRequest,
 } from "alepha/security";
@@ -9,6 +10,21 @@ import { RankService } from "../services/RankService.ts";
 
 export class RankGrantsProvider extends ResourceGrantsProvider {
   protected readonly ranks = $inject(RankService);
+
+  /**
+   * The organization's rank definitions depend on the organization alone, so
+   * they are read beside the membership row instead of after it: the same
+   * request memo `check` reads them through (`RankService.definitionsOf`).
+   */
+  public override prepare(request: ResourceGrantsPrepareRequest): void {
+    if (
+      typeof request.resourceId !== "string" ||
+      request.user.ownership === false
+    ) {
+      return;
+    }
+    this.ranks.prefetch(request.resourceId);
+  }
 
   public override async check(
     request: ResourceGrantsRequest,

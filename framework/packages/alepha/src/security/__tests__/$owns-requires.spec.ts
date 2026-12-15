@@ -9,6 +9,7 @@ import { $role } from "../primitives/$role.ts";
 import { ResourceGateMemoProvider } from "../providers/ResourceGateMemoProvider.ts";
 import {
   type ResourceGrantsDecision,
+  type ResourceGrantsPrepareRequest,
   ResourceGrantsProvider,
   type ResourceGrantsRequest,
 } from "../providers/ResourceGrantsProvider.ts";
@@ -40,6 +41,7 @@ const members = $entity({
  */
 class TestGrantsProvider extends ResourceGrantsProvider {
   public seen: ResourceGrantsRequest[] = [];
+  public prepared: Array<{ resourceId: string | number; checked: number }> = [];
   public definitionReads = 0;
   protected readonly memo = $inject(ResourceGateMemoProvider);
 
@@ -48,6 +50,13 @@ class TestGrantsProvider extends ResourceGrantsProvider {
     contributor: ["project:read", "quest:create"],
     viewer: ["project:read"],
   };
+
+  public override prepare(request: ResourceGrantsPrepareRequest): void {
+    this.prepared.push({
+      resourceId: request.resourceId,
+      checked: this.seen.length,
+    });
+  }
 
   public override async check(
     request: ResourceGrantsRequest,
@@ -382,6 +391,40 @@ describe("$owns requires", () => {
       rank: "contributor",
     });
     expect(grants.seen[0].requires).toEqual(["quest:create"]);
+  });
+
+  it("prepares the provider with the membership's resource id before the membership read, only when a permission is required", async ({
+    expect,
+  }) => {
+    const { alepha, app } = createApp({ ranks: true });
+    await alepha.start();
+    await seed(app, "contributor");
+    await app.projects.create({
+      id: "p2",
+      createdBy: "u1",
+      title: "Beta",
+      organizationId: "o1",
+    });
+    await app.members.create({
+      id: "m2",
+      projectId: "o1",
+      userId: "u2",
+      rank: "contributor",
+    });
+    const grants = alepha.inject(ResourceGrantsProvider) as TestGrantsProvider;
+
+    await app.readProject.run({ params: { id: "p1" } }, { user: app.token() });
+    expect(grants.prepared).toEqual([]);
+
+    await app.createQuest.run({ params: { id: "p1" } }, { user: app.token() });
+    // Before its check, keyed as the membership read is.
+    expect(grants.prepared).toEqual([{ resourceId: "p1", checked: 0 }]);
+
+    await app.readOrganizationContainer.run(
+      { params: { id: "p2" } },
+      { user: app.token() },
+    );
+    expect(grants.prepared.at(-1)).toEqual({ resourceId: "o1", checked: 1 });
   });
 
   it("still refuses a non-member before the provider is consulted", async ({

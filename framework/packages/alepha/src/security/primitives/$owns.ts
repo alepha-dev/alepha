@@ -296,6 +296,17 @@ export function $owns(options: OwnsOptions): SecureMiddleware {
           );
         }
 
+        // The grants provider starts what it reads off the resource alone
+        // (a rank table, say) now, beside this read rather than after it:
+        // one trip fewer whenever its cache is cold.
+        if (requires.length) {
+          grants.prepare({
+            user: ctx.user,
+            authority,
+            resourceId: membershipResourceId as string | number,
+          });
+        }
+
         // The key is built by `ResourceGateMemoProvider` rather than written
         // here, so an imperative read of the same membership row lands on the
         // same entry. See that method for why the columns are in the key.
