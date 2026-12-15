@@ -361,7 +361,7 @@ export class LiveQuestService {
     recorded: RecordedQuestCommits[],
     links: QuestLinks,
   ): Promise<void> {
-    const done = recorded.filter((quest) => quest.completed);
+    const done = recorded.filter((quest) => quest.completed && !quest.landing);
     if (done.length === 0) return;
     // Each deployed commit, with the copies running it.
     const heads = new Map<string, string[]>();
@@ -490,12 +490,14 @@ export class LiveQuestService {
    * and not before the copy first deployed a commit. What was done before
    * that is not something this copy was ever waiting for. A quest with no
    * completion time counts, as does every quest on a copy with no such run.
+   * A quest still landing (its pull request open, #Q5221) never counts: no
+   * deploy can ship commits the default branch has not merged.
    */
   protected owedSince(
     quest: RecordedQuestCommits,
     since: number | undefined,
   ): boolean {
-    if (!quest.completed) {
+    if (!quest.completed || quest.landing) {
       return false;
     }
     if (since === undefined || !quest.completedAt) {

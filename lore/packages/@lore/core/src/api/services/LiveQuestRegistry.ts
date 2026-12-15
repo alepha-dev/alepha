@@ -87,6 +87,12 @@ export interface RecordedQuestCommits {
    */
   completedAt?: string;
   /**
+   * Completed with its pull request still open (`landing`, #Q5099): its
+   * commits are on no branch the default branch merged yet, so no deploy
+   * can ship them and no copy is behind on it (#Q5221).
+   */
+  landing?: boolean;
+  /**
    * The recorded shas whose message does not name this quest, or is not
    * known: a commit linked after the fact (#Q5128), such as an earlier fix
    * named as the one that closed it. A push only finds the quest through a

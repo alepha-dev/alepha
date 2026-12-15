@@ -127,6 +127,12 @@ export const pullRequests = $entity({
       )
       .max(20)
       .optional(),
+    /**
+     * When the pull request last turned from a draft to ready for review,
+     * as GitHub's delivery dated it (#Q5221): a job's draft a member marks
+     * ready after its job ended is the lander's whatever that job's end.
+     */
+    readyAt: z.string().optional(),
     mergedAt: z.string().optional(),
     closedAt: z.string().optional(),
     githubUpdatedAt: z.string().optional(),

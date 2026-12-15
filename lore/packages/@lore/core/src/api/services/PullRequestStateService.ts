@@ -634,6 +634,10 @@ export class PullRequestStateService {
             ...(stale && !read ? {} : fields),
             ...(stale ? {} : { headSha }),
             ...(updatedAt && !stale ? { githubUpdatedAt: updatedAt } : {}),
+            // A draft turned ready (#Q5221): when, for the lander.
+            ...((!stale || read) && before.state === "draft" && state === "open"
+              ? { readyAt: updatedAt ?? this.dateTime.nowISOString() }
+              : {}),
             ...(newHead
               ? {
                   checks: "pending" as const,

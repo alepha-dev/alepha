@@ -1641,6 +1641,77 @@ describe("the pull requests nothing moves (#Q5203, #Q5205)", () => {
   });
 });
 
+describe("a job's draft a member marks ready after its job ended (#Q5221)", () => {
+  it("is ready whatever the job's end: armed by its edge, re-armed daily, landed, and no longer stalled", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const job = await ctx.job("failed");
+    const ended = new Date(Date.now() - 60 * 60_000).toISOString();
+    await ctx.rows.jobs.updateById(job.id, {
+      endedAt: ended,
+      reason:
+        "unfinished: the agent exited 0 with pull request #118 still a draft",
+    });
+    await ctx.open({ draft: true, updated_at: ended });
+    expect(await ctx.lander.ready(ctx.project.id)).toEqual([]);
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+
+    const at = new Date().toISOString();
+    const ready = ctx.pr({ draft: false, updated_at: at });
+    ctx.live.set(118, { ...ready, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", {
+      action: "ready_for_review",
+      pull_request: ready,
+    });
+    const row = await ctx.rows.pullRequests.getOne({
+      where: { number: { eq: 118 } },
+    });
+    expect(row.readyAt).toBe(at);
+    expect(
+      (await ctx.lander.ready(ctx.project.id)).map((it) => it.row.number),
+    ).toEqual([118]);
+    // The edge armed the wait.
+    expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
+    expect(
+      (await ctx.lander.stalled(ctx.project.id)).map((it) => it.why),
+    ).not.toContain("failed");
+
+    // The edge lost: the daily re-arm takes it too.
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      landingDueAt: null as never,
+    });
+    expect(await ctx.lander.rearm()).toEqual([ctx.project.id]);
+    expect(await ctx.expire()).toBe("merged");
+    expect(ctx.merges()).toHaveLength(1);
+  });
+
+  it("keeps waiting a failed job's pull request the job opened ready itself, and one marked ready while a new job runs on its branch", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("failed");
+    await ctx.open();
+    expect(await ctx.lander.ready(ctx.project.id)).toEqual([]);
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+
+    const failed = await ctx.job("failed", "lore/q6");
+    await ctx.rows.jobs.updateById(failed.id, {
+      endedAt: new Date(Date.now() - 60 * 60_000).toISOString(),
+    });
+    await ctx.open({ ...ctx.second(), draft: true });
+    await ctx.job("running", "lore/q6");
+    await ctx.deliver("pull_request", {
+      action: "ready_for_review",
+      pull_request: {
+        ...ctx.pr(ctx.second()),
+        updated_at: new Date().toISOString(),
+      },
+    });
+    expect(await ctx.lander.ready(ctx.project.id)).toEqual([]);
+  });
+});
+
 describe("the daily re-arm (#Q5176)", () => {
   it("arms the wait of a ready pull request whose edge was lost, which then lands, and a second pass the same day arms nothing", async ({
     expect,

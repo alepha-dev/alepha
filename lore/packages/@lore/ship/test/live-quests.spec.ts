@@ -1086,6 +1086,28 @@ describe("live quests", () => {
       expect(detail?.behind).toEqual([2]);
     });
 
+    it("never counts behind a quest still landing, its pull request open (#Q5221)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const live = alepha.inject(LiveQuestService);
+      alepha.inject(TestRecordedCommits).recorded = [
+        { number: 1, shas: [sha("1")], completed: true },
+        { number: 2, shas: [sha("2")], completed: true, landing: true },
+      ];
+      await record(w.project.id, sha("a"), [4]);
+      await ran(w, { commitSha: sha("a"), at: "2026-11-01T00:00:00.000Z" });
+
+      expect(
+        (await live.instance(w.project.id, w.instance.id))?.behind,
+      ).toEqual([1]);
+      expect(
+        (await live.behindCounts(w.project.id, [w.instance.id])).get(
+          w.instance.id,
+        ),
+      ).toBe(1);
+    });
+
     it("counts a quest linked after the fact to another quest's commit as live wherever that quest is, and never behind (#Q5128)", async ({
       expect,
     }) => {
