@@ -18,21 +18,25 @@ Each tab appears with the capability behind it, so a project with everything
 off still has Summary and Team. See
 [Capabilities](/lore/docs/project-capabilities).
 
-| Tab           | Needs           | Answers                                                                     |
-| ------------- | --------------- | --------------------------------------------------------------------------- |
-| **Summary**   | -               | Every capability's period against the one before, with a link to explain it |
-| **Flow**      | Plan            | How work moved: throughput, cycle and lead time, WIP, what is aging         |
-| **Backlog**   | Plan            | The open work as it stands: by area, tag, priority, size, age, blockers     |
-| **Planning**  | Plan            | Epics and releases: timeline, burn-up, scope change, forecast, slip         |
-| **Support**   | Plan (Feedback) | Feedback from intake to shipped                                             |
-| **Knowledge** | Remember        | Folio activity, stale pages, orphans, the link graph                        |
-| **Delivery**  | Ship            | The four DORA keys and reliability: errors, incidents, uptime               |
-| **Quality**   | Quality option  | Coverage and tests CI pushed: see [Quality](/lore/docs/project-quality)     |
-| **Team**      | -               | Load and contribution per member, how work arrives, agents                  |
+| Tab           | Needs           | Answers                                                                  |
+| ------------- | --------------- | ------------------------------------------------------------------------ |
+| **Summary**   | -               | Each figure's period against the one before, grouped by what it measures |
+| **Flow**      | Plan            | How work moved: throughput, cycle and lead time, WIP, what is aging      |
+| **Backlog**   | Plan            | The open work as it stands: by area, tag, priority, size, age, blockers  |
+| **Planning**  | Plan            | Epics and releases: timeline, burn-up, scope change, forecast, slip      |
+| **Support**   | Plan (Feedback) | Feedback from intake to shipped                                          |
+| **Knowledge** | Remember        | Folio activity, stale pages, orphans, the link graph                     |
+| **Delivery**  | Ship            | The four DORA keys and reliability: errors, incidents, uptime            |
+| **Quality**   | Quality option  | Coverage and tests CI pushed: see [Quality](/lore/docs/project-quality)  |
+| **Team**      | -               | Load and contribution per member, how work arrives, agents               |
 
-Start with **Summary**. Each of its lines links to the tab that explains it,
-and **Copy as status update** copies the whole summary as Markdown, ready to
-paste into a message.
+Start with **Summary**. Its figures are grouped by what they measure:
+**Work** (quests, cycle time, epics, releases), **Feedback**,
+**Operations** (deploys, errors, uptime), **Knowledge** (folios) and
+**Quality** (coverage), each there when its capability is on. Each figure
+links to the tab that explains it, and **Copy as status update** copies the
+whole summary as Markdown, under the same group titles, ready to paste into a
+message.
 
 ## Choosing the period and the filters
 

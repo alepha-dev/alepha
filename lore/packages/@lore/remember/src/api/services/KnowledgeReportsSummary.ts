@@ -17,6 +17,7 @@ export class KnowledgeReportsSummary {
   constructor() {
     this.summary.register({
       capability: "remember",
+      group: "knowledge",
       read: (projectId, query) => this.read(projectId, query),
     });
   }

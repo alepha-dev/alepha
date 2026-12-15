@@ -1732,6 +1732,22 @@ export default {
   "reports.summary.copy": "Copier comme point d’avancement",
   "reports.summary.copied": "Point d’avancement copié",
   "reports.summary.empty": "Aucune capacité à présenter.",
+  "reports.summary.period": "Face à la période précédente",
+  "reports.summary.group.work": "Travail",
+  "reports.summary.group.work.definition":
+    "Le travail terminé sur la période : quêtes, leur durée, epics et versions.",
+  "reports.summary.group.feedback": "Retours",
+  "reports.summary.group.feedback.definition":
+    "Les retours reçus et triés sur la période, et ceux qui attendent un tri.",
+  "reports.summary.group.operations": "Exploitation",
+  "reports.summary.group.operations.definition":
+    "Les applications en production : déploiements, leur réussite, disponibilité et erreurs ouvertes.",
+  "reports.summary.group.knowledge": "Connaissance",
+  "reports.summary.group.knowledge.definition":
+    "Ce que le projet a consigné sur la période : folios créés et révisés.",
+  "reports.summary.group.quality": "Qualité",
+  "reports.summary.group.quality.definition":
+    "La couverture de tests du code, au dernier passage.",
   "reports.summary.definition":
     "Chaque chiffre sur la période, face à la période de même durée qui la précède.",
   "reports.summary.line.throughput": "Quêtes terminées",

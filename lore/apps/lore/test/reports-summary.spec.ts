@@ -69,6 +69,31 @@ describe("ReportsSummaryRegistry", () => {
     );
   });
 
+  it("puts each line in the group it measures, never named after a capability (#Q5175)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha, {
+      capabilities: [
+        { key: "plan", options: { feedback: true } },
+        { key: "remember" },
+        { key: "ship" },
+      ],
+    });
+
+    const lines = await alepha
+      .inject(ReportsSummaryRegistry)
+      .lines(project.id, {});
+    const groupOf = new Map(lines.map((line) => [line.key, line.group]));
+
+    expect(groupOf.get("throughput")).toBe("work");
+    expect(groupOf.get("releasesShipped")).toBe("work");
+    expect(groupOf.get("feedbackIn")).toBe("feedback");
+    expect(groupOf.get("feedbackTriaged")).toBe("feedback");
+    expect(groupOf.get("feedbackPending")).toBe("feedback");
+    expect(groupOf.get("foliosCreated")).toBe("knowledge");
+    expect(groupOf.get("deploys")).toBe("operations");
+  });
+
   it("gives a period figure a previous one, and a snapshot none", async ({
     expect,
   }) => {
@@ -89,25 +114,55 @@ describe("ReportsSummaryRegistry", () => {
 });
 
 describe("ReportsSummaryMarkdown", () => {
-  it("renders the lines as a list, with the previous figure", ({ expect }) => {
+  it("renders the lines under their group's title, in the tab's order, with the previous figure (#Q5175)", ({
+    expect,
+  }) => {
     const text = new ReportsSummaryMarkdown().render(
       "Lore",
       [
         {
+          key: "foliosCreated",
+          capability: "remember",
+          group: "knowledge",
+          value: 2,
+          format: "count",
+        },
+        {
           key: "throughput",
           capability: "plan",
+          group: "work",
           value: 4,
           previous: 2,
           format: "count",
         },
-        { key: "wip", capability: "plan", value: 3, format: "count" },
+        {
+          key: "wip",
+          capability: "plan",
+          group: "work",
+          value: 3,
+          format: "count",
+        },
       ],
       {
+        group: (group) => group.toUpperCase(),
         line: (key) => key.toUpperCase(),
         format: (_line, value) => String(value),
       },
     );
 
-    expect(text).toBe("## Lore\n\n- THROUGHPUT: 4 (was 2)\n- WIP: 3");
+    expect(text).toBe(
+      [
+        "## Lore",
+        "",
+        "### WORK",
+        "",
+        "- THROUGHPUT: 4 (was 2)",
+        "- WIP: 3",
+        "",
+        "### KNOWLEDGE",
+        "",
+        "- FOLIOSCREATED: 2",
+      ].join("\n"),
+    );
   });
 });
