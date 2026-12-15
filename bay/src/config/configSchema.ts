@@ -125,6 +125,24 @@ export const appsConfigSchema = z
   })
   .loose();
 
+/**
+ * What `runners:memoryMax` takes: `off`, a share of the host's memory from
+ * `1%` to `100%`, or a size of 64 MB or more (`16G`, `512M`, a number of
+ * bytes). Less would kill every job as it starts.
+ */
+export const MEMORY_MAX_PATTERN =
+  /^(?:off|(?:100(?:\.0+)?|[1-9]\d?(?:\.\d+)?)%|\d+(?:\.\d+)?\s*[KMGT]?)$/i;
+
+/** The smallest size `runners:memoryMax` takes, in bytes. */
+export const MEMORY_MAX_FLOOR = 64 * 1024 * 1024;
+
+const memoryMaxBytes = (value: string): number | undefined => {
+  const size = /^(\d+(?:\.\d+)?)\s*([KMGT]?)$/i.exec(value.trim());
+  if (!size) return undefined;
+  const power = size[2] ? "KMGT".indexOf(size[2].toUpperCase()) + 1 : 0;
+  return Number(size[1]) * 1024 ** power;
+};
+
 export const runnersConfigSchema = z
   .object({
     enabled: z.boolean().default(false),
@@ -148,6 +166,25 @@ export const runnersConfigSchema = z
       .loose()
       .prefault({}),
     idleTimeout: duration.default("30m"),
+    /**
+     * The most memory one agent job may use (#Q5210), its processes
+     * together: a share of the host's memory (`50%`), a size (`16G`, `512M`)
+     * or `off`. A job past it is killed alone by the kernel and fails
+     * saying so. Applies on Linux when Bay's cgroup is delegated to it
+     * (`Delegate=yes`, which `bay install` writes).
+     */
+    memoryMax: z
+      .string()
+      .regex(
+        MEMORY_MAX_PATTERN,
+        "a share of the host's memory (50%), a size (16G, 512M) or off",
+      )
+      .refine(
+        (value) =>
+          (memoryMaxBytes(value) ?? MEMORY_MAX_FLOOR) >= MEMORY_MAX_FLOOR,
+        "a job needs at least 64M",
+      )
+      .default("50%"),
   })
   .loose();
 
