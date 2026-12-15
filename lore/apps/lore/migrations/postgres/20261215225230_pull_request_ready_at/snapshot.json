@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3f97529c-cc5d-44d2-a9a1-81ca2f267ac8",
+  "prevIds": ["3bf42964-42a1-4548-94a9-2d1ed6ec1297"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "pull_requests", "ready_at"],
+      "writes": [
+        "s|col|public.pull_requests.ready_at",
+        "n|col|public.pull_requests.ready_at",
+        "e|col|public.pull_requests.ready_at"
+      ],
+      "reads": ["n|tbl|public.pull_requests", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "pull_requests",
+        "name": "ready_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

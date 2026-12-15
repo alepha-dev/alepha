@@ -1,0 +1,1 @@
+ALTER TABLE "pull_requests" ADD COLUMN "ready_at" text;

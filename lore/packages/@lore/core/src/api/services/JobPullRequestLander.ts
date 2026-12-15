@@ -107,7 +107,9 @@ export interface LandNowOutcome {
  *
  * A job's pull request (a `lore/*` branch a write job was given) is ready
  * once the newest job of its branch succeeded and none is queued or
- * running. A member's own pull request (#Q5189) has no job to wait for: the
+ * running, or once it was marked ready after that job ended, whatever its
+ * end (#Q5221): a member turning a job's draft ready is as good as Land the
+ * PR, for the edge and for the daily re-arm alike. A member's own pull request (#Q5189) has no job to wait for: the
  * team's authors are trusted, so what they open, green, is landed.
  *
  * ## The wait
@@ -823,7 +825,7 @@ export class JobPullRequestLander {
         }
         continue;
       }
-      if (job && job.status !== "succeeded") {
+      if (job && job.status !== "succeeded" && !this.readiedAfter(it)) {
         out.push({
           row,
           job,
@@ -872,7 +874,12 @@ export class JobPullRequestLander {
         it.row = await this.states.rereadAuthor(connection, it.row);
       }
       if (!this.eligible(connection, it.row)) continue;
-      if (it.job && it.row.id !== include && it.job.status !== "succeeded") {
+      if (
+        it.job &&
+        it.row.id !== include &&
+        it.job.status !== "succeeded" &&
+        !this.readiedAfter(it)
+      ) {
         continue;
       }
       if (
@@ -922,6 +929,20 @@ export class JobPullRequestLander {
     return it.job
       ? (it.job.endedAt ?? it.job.queuedAt)
       : (it.row.createdAt ?? "");
+  }
+
+  /**
+   * Whether a job's pull request was marked ready after its job ended
+   * (#Q5221): a member's fix of a draft the job left (`unfinished`) or of a
+   * failed job's, as good as Land the PR. A job still queued or running
+   * keeps it waiting, and a pull request its job opened ready, then failed,
+   * is not one.
+   */
+  protected readiedAfter(it: LandablePullRequest): boolean {
+    const { row, job } = it;
+    if (!job?.endedAt || !row.readyAt) return false;
+    if (job.status === "queued" || job.status === "running") return false;
+    return Date.parse(row.readyAt) > Date.parse(job.endedAt);
   }
 
   protected async isReady(
