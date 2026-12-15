@@ -11,7 +11,8 @@ import { type Infer, z } from "alepha";
  * triage inbox, a capability of its own (Support) until #E143 folded it in.
  * `requirements` is personas, use cases and requirements (#E153), whose code
  * lives in `@lore/plan-requirements` and registers under Plan.
- * Quest reminders are the `reminder` option (#Q3893).
+ * Quest reminders are the `reminder` option (#Q3893). What quests cost is
+ * the `cost` option (#Q5219).
  *
  * ⚠️ **`releases` is what `features.milestones` became.** That key could never
  * be fixed in place: renaming a required key inside `projects.features` leaves
@@ -36,6 +37,12 @@ export const planCapabilityOptionsSchema = z.object({
   estimate: z.boolean().default(false),
   chrono: z.boolean().default(false),
   reminder: z.boolean().default(false),
+  /**
+   * What quests cost (#E212) shown: the quest rail's Cost row, the epic
+   * aside's, and the cost dashboard tiles (#Q5219). Usage is recorded
+   * either way, so turning it on later shows the history.
+   */
+  cost: z.boolean().default(false),
   feedback: z.boolean().default(false),
   requirements: z.boolean().default(false),
   /**

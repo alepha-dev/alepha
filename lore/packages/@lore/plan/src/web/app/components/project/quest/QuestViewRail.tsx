@@ -118,6 +118,7 @@ const QuestViewRail = (props: QuestViewRailProps) => {
   const questChronoEnabled = capabilityOption(project, "plan", "chrono");
   const questReminderEnabled = capabilityOption(project, "plan", "reminder");
   const questEstimateEnabled = capabilityOption(project, "plan", "estimate");
+  const questCostEnabled = capabilityOption(project, "plan", "cost");
   const epicsEnabled = capabilityOption(project, "plan", "epics");
   const releasesEnabled = capabilityOption(project, "plan", "releases");
 
@@ -349,8 +350,9 @@ const QuestViewRail = (props: QuestViewRailProps) => {
         </QuestViewRailRow>
 
         {/* What working it cost (#E212): no row until something recorded
-            usage on it. */}
-        <QuestViewRailCost quest={quest} />
+            usage on it, and none in a project without the Cost option
+            (#Q5219). */}
+        {questCostEnabled && <QuestViewRailCost quest={quest} />}
       </div>
 
       <QuestViewRailTags quest={quest} onUpdate={props.onUpdate} />

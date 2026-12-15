@@ -107,6 +107,7 @@ describe("Project capabilities", () => {
       estimate: false,
       chrono: false,
       reminder: false,
+      cost: false,
       feedback: false,
       requirements: false,
       blockFailingMust: false,

@@ -1,5 +1,5 @@
-import { virtualClientFake } from "@lore/core/testing";
-import { I18n } from "@lore/core/web";
+import { projectFixture, virtualClientFake } from "@lore/core/testing";
+import { currentProjectAtom, I18n } from "@lore/core/web";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -18,12 +18,28 @@ import ProjectEpicAside from "./ProjectEpicAside.tsx";
  * Nothing here writes, so the client is never reached; the seam exists so
  * the release control's `useClient` has something to hand out.
  */
+let actions: Record<string, unknown> = {};
 class FakeLinkProvider extends LinkProvider {
   // matches the real client's own loose virtual-action shape
   override client(): any {
-    return virtualClientFake({});
+    return virtualClientFake(actions);
   }
 }
+
+const sum = (costUsd: number) => ({
+  entries: costUsd ? 1 : 0,
+  costUsd,
+  billedUsd: costUsd,
+  apiEquivalentUsd: 0,
+  unpriced: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  requests: 0,
+  turns: 0,
+  durationSec: 0,
+});
 
 const title =
   "Static files carry the app's headers on every host, the compiled binary included";
@@ -45,7 +61,11 @@ const anEpic = {
  * title to one line; a row's value wraps.
  */
 describe("ProjectEpicAside", () => {
-  const mount = async (lang: "en" | "fr", epic: EpicResource = anEpic) => {
+  const mount = async (
+    lang: "en" | "fr",
+    epic: EpicResource = anEpic,
+    planOptions: Record<string, boolean> = { cost: false },
+  ) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -57,6 +77,10 @@ describe("ProjectEpicAside", () => {
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
     alepha.store.set(currentReleasesAtom, []);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ options: { plan: planOptions } }),
+    );
 
     const view = render(
       <AlephaContext.Provider value={alepha}>
@@ -169,6 +193,33 @@ describe("ProjectEpicAside", () => {
     expect(labels).not.toContain("Pull requests");
 
     await alepha.stop();
+  });
+
+  it("shows what its quests cost only with the Plan option Cost (#Q5219)", async ({
+    expect,
+  }) => {
+    let asked = 0;
+    actions = {
+      getEpicUsage: async () => {
+        asked++;
+        return { total: { ...sum(4), selfReported: sum(0) }, quests: 2 };
+      },
+    };
+    try {
+      const off = await mount("en");
+      expect(off.view.queryByTestId("epic-cost")).toBeNull();
+      expect(asked).toBe(0);
+      await off.alepha.stop();
+      off.view.unmount();
+
+      const on = await mount("en", anEpic, { cost: true });
+      const row = await on.view.findByTestId("epic-cost");
+      expect(row.textContent).toContain("$4.00");
+      expect(asked).toBe(1);
+      await on.alepha.stop();
+    } finally {
+      actions = {};
+    }
   });
 
   it("labels the two rows in French too", async ({ expect }) => {

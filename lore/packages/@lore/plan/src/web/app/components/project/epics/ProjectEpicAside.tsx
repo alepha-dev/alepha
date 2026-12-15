@@ -1,8 +1,13 @@
 import { Badge, Progress, cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
-import { type I18n, formatReference } from "@lore/core/web";
+import {
+  capabilityOption,
+  currentProjectAtom,
+  type I18n,
+  formatReference,
+} from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
-import { useClient, useInject, useQuery } from "alepha/react";
+import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 
@@ -50,14 +55,18 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
   const StatusIcon = chip.icon;
   const blockedBy = epicBlockedBy(props.epic);
   const usageApi = useClient<QuestUsageController>();
+  const [project] = useStore(currentProjectAtom);
+  // Cost is a Plan option (#Q5219): off, the epic says nothing of it.
+  const costEnabled = capabilityOption(project, "plan", "cost");
   const usage = useQuery(
     {
       key: ["epic-usage", props.epic.id],
       handler: () => usageApi.getEpicUsage({ params: { id: props.epic.id } }),
+      enabled: costEnabled,
       // The epic's page without its cost is still the epic's page.
       onError: () => {},
     },
-    [usageApi, props.epic.id],
+    [usageApi, props.epic.id, costEnabled],
   );
 
   const rows: DetailAsideRow[] = [
@@ -164,7 +173,7 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
   ];
 
   // What its quests cost (#E212): no row until one recorded usage.
-  if (usage.data && usage.data.quests > 0) {
+  if (costEnabled && usage.data && usage.data.quests > 0) {
     rows.push({
       label: tr("epic.aside.cost"),
       value: (
