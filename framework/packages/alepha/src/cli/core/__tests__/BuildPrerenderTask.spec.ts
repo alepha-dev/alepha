@@ -1,6 +1,6 @@
 import { Alepha, AlephaError } from "alepha";
 import { $serviceWorker, AlephaReactOffline } from "alepha/react/offline";
-import { AlephaReactRouter } from "alepha/react/router";
+import { $page, AlephaReactRouter } from "alepha/react/router";
 import { $sitemap, AlephaReactSitemap } from "alepha/react/sitemap";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { describe, it } from "vitest";
@@ -174,6 +174,43 @@ describe("BuildPrerenderTask", () => {
 
       expect(fs.wasWritten("/project/dist/public/sw.js")).toBe(false);
       expect(fs.wasWritten("/project/dist/public/sw-shell.html")).toBe(false);
+    });
+  });
+
+  describe("a devOnly page", () => {
+    it("is not prerendered, nor any page nested under it", async ({
+      expect,
+    }) => {
+      class StaticPages extends BuildPrerenderTask {
+        public pagesOf(alepha: Alepha) {
+          return this.getStaticPages({ alepha } as any).map(
+            (it: any) => it.name,
+          );
+        }
+      }
+
+      class App {
+        home = $page({ path: "/", static: true, component: () => "home" });
+        styleGuide = $page({
+          path: "/style-guide",
+          static: true,
+          devOnly: true,
+          component: () => "guide",
+        });
+        lab = $page({ path: "/lab", devOnly: true, children: () => [this.a] });
+        a = $page({ path: "/a", static: true, component: () => "a" });
+        b = $page({
+          path: "/b",
+          static: true,
+          parent: this.lab,
+          component: () => "b",
+        });
+      }
+
+      const alepha = Alepha.create().with(AlephaReactRouter);
+      alepha.inject(App);
+
+      expect(alepha.inject(StaticPages).pagesOf(alepha)).toEqual(["home"]);
     });
   });
 });

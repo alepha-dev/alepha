@@ -355,6 +355,26 @@ Default props passed to the component; props returned by the `loader` override t
 props: () => ({ pageSize: 25 });
 ```
 
+### devOnly
+
+A page for development only, such as a style guide or a component gallery. Under `alepha dev` and in tests it is a page like any other; a production build drops it and everything nested under it, so its path answers 404 and it appears in no navigation, sitemap or prerendered output.
+
+```typescript
+import { $page } from "alepha/react/router";
+
+class AppRouter {
+  styleGuide = $page({
+    path: "/style-guide",
+    devOnly: true,
+    lazy: () => import("./StyleGuide.tsx"),
+  });
+}
+```
+
+The build also leaves the page's code out of the bundles: no chunk is emitted for its `lazy` import, `component`, `loading` or `overlay`, so it needs no `build.preload.allowUnresolved` entry. That stripping reads the source, so it needs `devOnly: true` written as the literal `true`; a computed value still keeps the page out of the routes at runtime, but its code ships.
+
+To make a whole section dev-only, mark its parent: `$page({ devOnly: true, children: [...] })` drops every child with it.
+
 ## Nested Routing
 
 Define parent-child relationships between pages using `parent` on the child or `children` on the parent. Parent pages render child content using the `<NestedView />` component.
