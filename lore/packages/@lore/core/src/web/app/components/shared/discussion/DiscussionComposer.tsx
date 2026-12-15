@@ -97,7 +97,7 @@ const DiscussionComposer = (props: DiscussionComposerProps) => {
     <div data-slot="discussion-composer" className="flex gap-3 px-1 pt-3">
       <UserAvatar
         public
-        fileId={(auth.user as { picture?: string } | undefined)?.picture}
+        user={auth.user}
         className="mt-1 size-7 shrink-0"
         alt=""
       />

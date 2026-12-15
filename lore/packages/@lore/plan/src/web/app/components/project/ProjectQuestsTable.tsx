@@ -579,14 +579,7 @@ const ProjectQuestsTable = () => {
 
   const renderAvatar = (userId?: string) => {
     const user = userId ? users.find((u) => u.id === userId) : undefined;
-    return (
-      <UserAvatar
-        public
-        fileId={user?.picture}
-        className="size-6"
-        alt="user avatar"
-      />
-    );
+    return <UserAvatar public user={user} className="size-6" />;
   };
 
   if (!project) return null;

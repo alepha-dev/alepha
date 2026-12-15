@@ -54,7 +54,12 @@ class FakeLinkProvider extends LinkProvider {
   /**
    * The project's members, for the assignee picker.
    */
-  users: Array<{ id: string; username: string }> = [];
+  users: Array<{
+    id: string;
+    username: string;
+    firstName?: string;
+    lastName?: string;
+  }> = [];
 
   /**
    * The draft verbs and accept, in the order they were sent (#E178).
@@ -484,6 +489,60 @@ describe("QuestView", () => {
 
     await mount(["bug"]);
     expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
+  });
+
+  /**
+   * A member with no picture shows their initials, in the trigger and in
+   * every option, never the generic person glyph (#Q5206).
+   */
+  it("draws a member without a picture as their initials", async () => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaFake)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactRouter)
+      .with(AlephaReactI18n);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(WorkShell);
+    alepha.inject(ResourceRailRegistry);
+    alepha.inject(PinnedPromptsSlot);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(currentProjectAtom, projectFixture());
+    const fake = alepha.inject(FakeLinkProvider);
+    const ADA = "00000000-0000-4000-8000-0000000000a1";
+    fake.users = [
+      { id: ADA, username: "ada", firstName: "Ada", lastName: "Lovelace" },
+    ];
+    const quest = fake.quest();
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <QuestView
+            quest={{
+              ...quest,
+              acceptedAt: undefined,
+              acceptedBy: ADA,
+              metadata: { ...quest.metadata, status: "todo" },
+            }}
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const picker = await screen.findByTestId("quest-assignee-picker");
+    await waitFor(() => expect(within(picker).getByText("AL")).toBeTruthy());
+    await waitFor(() =>
+      expect((picker as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(picker);
+    const option = await screen.findByTestId("quest-assignee-option");
+    expect(within(option).getByText("AL")).toBeTruthy();
+    expect(option.querySelector("svg.lucide-user")).toBeNull();
   });
 
   it("offers no Unassigned entry on a quest nobody holds", async () => {

@@ -120,12 +120,7 @@ const QuestAssigneePicker = (props: QuestAssigneePickerProps) => {
             className="hover:bg-hover -mx-1 -my-0.5 inline-flex items-center gap-1.5 rounded px-1 py-0.5 align-top disabled:opacity-60"
           >
             {quest.acceptedBy ? (
-              <UserAvatar
-                public
-                fileId={assignee?.picture}
-                className="size-4"
-                alt="user avatar"
-              />
+              <UserAvatar public user={assignee} className="size-4" alt="" />
             ) : (
               <UserMinus className="text-muted-foreground size-4" />
             )}
@@ -155,12 +150,7 @@ const QuestAssigneePicker = (props: QuestAssigneePickerProps) => {
                 data-user-id={member.id}
                 onClick={() => void assignAction.run(member.id)}
               >
-                <UserAvatar
-                  public
-                  fileId={member.picture}
-                  className="size-4"
-                  alt="user avatar"
-                />
+                <UserAvatar public user={member} className="size-4" alt="" />
                 <span className="truncate">
                   {displayName(member, member.id)}
                 </span>

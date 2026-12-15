@@ -17,6 +17,22 @@ export interface ReportsTeamProps {
 }
 
 /**
+ * The avatar's user for a member row, which carries its display name rather
+ * than the name's parts: "Jane Doe" splits back into Jane and Doe, so a
+ * member with no picture shows their initials on their own colour, as
+ * everywhere else, and a lone username keeps its first two letters.
+ */
+const avatarUser = (member: ReportsTeamData["members"][number]) => {
+  const [firstName, ...rest] = member.name.split(" ");
+  return {
+    id: member.userId,
+    firstName,
+    lastName: rest.join(" "),
+    picture: member.picture,
+  };
+};
+
+/**
  * Reports "Team" tab (#Q3013): balance, not output. There is no rank column
  * and no sort by anything a member produced, on purpose.
  */
@@ -149,9 +165,9 @@ const ReportsTeam = (props: ReportsTeamProps) => {
                       <span className="flex items-center gap-2">
                         <UserAvatar
                           public
-                          fileId={member.picture}
+                          user={avatarUser(member)}
                           className="size-6"
-                          alt={member.name}
+                          alt=""
                         />
                         <span className="truncate">{member.name}</span>
                       </span>

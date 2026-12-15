@@ -628,7 +628,6 @@ const ProjectFeedbackRequest = () => {
   }
 
   const userLabel = displayName(auth.user, "");
-  const userPicture = auth.user.picture as string | undefined;
 
   return (
     <>
@@ -651,7 +650,12 @@ const ProjectFeedbackRequest = () => {
             <CardContent className="px-4">
               <div className="border-border bg-muted/30 mb-4 flex items-center justify-between gap-3 rounded-md border px-3 py-2">
                 <div className="flex min-w-0 items-center gap-3">
-                  <UserAvatar public fileId={userPicture} className="size-8" />
+                  <UserAvatar
+                    public
+                    user={auth.user}
+                    className="size-8"
+                    alt=""
+                  />
                   {/* The label leads: "Submitting as" reads before the name. */}
                   <div className="flex min-w-0 flex-col">
                     <span className="text-muted-foreground truncate text-xs">
