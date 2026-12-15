@@ -71,6 +71,7 @@ The browser side follows the same rule: core's web code (`ProjectView`, the edit
 | `DocumentSinkRegistry`     | where a generated document is saved (folios)                                                                            |
 | `DashboardPickerRegistry`  | the dashboard's app, tag, epic and release pickers                                                                      |
 | `AccountDeletionRegistry`  | the lines the account deletion dialog warns with                                                                        |
+| `SettingsEntriesRegistry`  | the sections of Settings > Plan > Entries: Plan's trusted reporters, Ship's error trust and Ignore rules (#Q5174)       |
 
 ⚠️ An entry that carries a HOOK (`useReferences`, `useCollection`, `useOptions`, `useLine`...) is called once per entry, in a loop. That is legal only because these registries freeze the first time they are read: register from a shell's constructor, at boot, never later. A badge, a predicate or a breadcrumb reads module state through `ProjectShellContext.get`, never a hook, and declares the atoms it reads in `reads`. A module's account page is its own `$pageAccount` class (`WorkAccountRouter`, `DeployAccountRouter`), and filing across modules goes through core's `ResourceFilingController`. Browser-loadable runtime values (`CapabilityRegistry`, `DashboardMetricCatalog`, `KanbanColumnConfig`, `ProjectSlugService`, constants) live in `api/schemas/`, never in `api/entities` or `api/services`.
 

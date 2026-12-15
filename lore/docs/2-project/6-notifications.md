@@ -287,7 +287,7 @@ Two events fire when a number crosses a line you set:
 
 - **Coverage under its threshold**: set on **Settings ▸ General ▸ Quality**. It is checked
   when a push on `main` reports its coverage.
-- **Open errors over their threshold**: set on **Settings ▸ Plan ▸ Errors**. It
+- **Open errors over their threshold**: set on **Settings ▸ Plan ▸ Entries**. It
   is checked every hour.
 
 Each fires once when the line is crossed, and again only after the value has

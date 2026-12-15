@@ -13,6 +13,7 @@ import {
   capabilityOption,
   currentProjectAtom,
   AssistantSuggestionRegistry,
+  SettingsEntriesRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
 import { AppWindow, Bug, Layers, Package, Rocket } from "lucide-react";
@@ -40,6 +41,7 @@ export class DeployShell {
   protected readonly blockers = $inject(ProjectBlockerRegistry);
   protected readonly reports = $inject(ReportsTabRegistry);
   protected readonly suggestions = $inject(AssistantSuggestionRegistry);
+  protected readonly entries = $inject(SettingsEntriesRegistry);
 
   constructor() {
     // The assistant's prompts on the Apps list and on an app's every tab,
@@ -134,13 +136,17 @@ export class DeployShell {
       },
     ]);
 
-    // The Errors inbox sits in the sidebar's Plan group, so its settings do
-    // too (#Q3703): a tab of Plan's section, while Ship is on. The page and
-    // the rules are Ship's, which is why Ship adds it.
-    this.shell.registerSettingsTab("plan", {
-      route: "projectSettingsErrors",
-      labelKey: "project.settings.tab.errors",
-      capability: "ship",
+    // Ship's half of Settings > Plan > Entries (#Q5174): whether server
+    // errors are trusted on arrival and the Ignore rules, Ship's code lent
+    // to the tab Plan lists, so Plan never imports it.
+    this.entries.register({
+      key: "errors",
+      order: 20,
+      visible: (project) => hasCapability(project, "ship"),
+      component: lazyPart(
+        () =>
+          import("../components/project/settings/ProjectSettingsErrorsPage.tsx"),
+      ),
     });
 
     // After New Release, matching the sidebar's Work then Ops order: an app
