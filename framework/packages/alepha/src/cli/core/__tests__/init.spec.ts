@@ -156,6 +156,13 @@ describe("alepha init", () => {
       expect(fs.wasWrittenMatching("/project/alepha.config.ts", /build:/)).toBe(
         true,
       );
+      // Active, not commented: dropping a dialect is deleting one word.
+      expect(
+        fs.wasWrittenMatching(
+          "/project/alepha.config.ts",
+          /^ {2}db: \{ dialects: \["sqlite", "postgres"\] \},$/m,
+        ),
+      ).toBe(true);
     });
 
     it("should create .vscode/settings.json pointing at the embedded tsdk", async () => {

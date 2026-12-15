@@ -89,9 +89,11 @@ bucket. The count lives in the file: `bay stacks scale` changes it live until th
 
 ## Migrations for Postgres
 
-Every app keeps `migrations/sqlite/` and `migrations/postgres/`: `alepha db migrations create`
-writes both, with no database to connect to, and `alepha db migrations check` fails when either
-drifts. An app that predates the second folder gets its first Postgres baseline with:
+An app keeps `migrations/sqlite/` and `migrations/postgres/` unless `db.dialects` in
+`alepha.config.ts` lists one: `alepha db migrations create` writes every kept folder, with no
+database to connect to, and `alepha db migrations check` fails when one drifts. An app built
+with `db: { dialects: ["sqlite"] }` refuses to start on the stack's Postgres `DATABASE_URL`, so
+the release never passes `/ready`: list `"postgres"` before moving it onto a stack. An app that predates the second folder gets its first Postgres baseline with:
 
 ```bash
 alepha db baseline create --provider postgres

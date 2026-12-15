@@ -274,4 +274,75 @@ describe("the worker-side Cloudflare adapter on Postgres", () => {
 
     expect(adapter.testSecretsFor(ctx)).toEqual({ API_KEY: "k" });
   });
+
+  describe("db.dialects, from the build's manifest", () => {
+    const writeManifest = (
+      fs: MemoryFileSystemProvider,
+      dialects: Array<"sqlite" | "postgres">,
+    ) =>
+      fs.writeFile(
+        "/deploy/manifest.json",
+        JSON.stringify({
+          manifestVersion: 2,
+          project: "my-app",
+          runtimes: [{ runtime: "workerd", entry: "index.workerd.js" }],
+          resources: {
+            hasDatabase: true,
+            hasBucket: false,
+            hasAnalytics: false,
+            hasKV: false,
+            hasQueue: false,
+            hasCron: false,
+            hasWebSocket: false,
+            hasDurableObjects: false,
+          },
+          crons: [],
+          secrets: [],
+          variables: [],
+          dialects,
+        }),
+      );
+
+    it("refuses Hyperdrive for a sqlite-only app before provisioning anything", async ({
+      expect,
+    }) => {
+      const { adapter, ctx, fs } = setup();
+      await writeManifest(fs, ["sqlite"]);
+      await fs.writeFile(
+        "/deploy/migrations/postgres/20261112000000_baseline/migration.sql",
+        'CREATE TABLE "notes" ("id" integer PRIMARY KEY);',
+      );
+      adapter
+        .use({ apiToken: "t", accountId: "a" })
+        .withSecrets({ DATABASE_URL: "postgres://app:pw@db.example.app/app" });
+
+      await expect(adapter.provision(ctx, run)).rejects.toThrow(
+        /Postgres through Hyperdrive, and db\.dialects in alepha\.config\.ts lists sqlite only.*Nothing was provisioned/,
+      );
+      expect(adapter.memory.calls).toEqual([]);
+    });
+
+    it("refuses D1 for a postgres-only app before provisioning anything", async ({
+      expect,
+    }) => {
+      const { adapter, ctx, fs } = setup();
+      await writeManifest(fs, ["postgres"]);
+      adapter.use({ apiToken: "t", accountId: "a" }).withSecrets({});
+
+      await expect(adapter.provision(ctx, run)).rejects.toThrow(
+        /D1 \(SQLite\), and db\.dialects in alepha\.config\.ts lists postgres only/,
+      );
+      expect(adapter.memory.calls).toEqual([]);
+    });
+
+    it("provisions D1 when the manifest lists sqlite", async ({ expect }) => {
+      const { adapter, ctx, fs } = setup();
+      await writeManifest(fs, ["sqlite"]);
+      adapter.use({ apiToken: "t", accountId: "a" }).withSecrets({});
+
+      await adapter.provision(ctx, run);
+
+      expect(adapter.memory.calls).toEqual([`ensureD1 ${ctx.naming.d1()}`]);
+    });
+  });
 });

@@ -12,6 +12,7 @@ import { $module } from "alepha";
 import { appEntryOptions } from "./atoms/appEntryOptions.ts";
 import { buildOptions } from "./atoms/buildOptions.ts";
 import { checkOptions } from "./atoms/checkOptions.ts";
+import { dbOptions } from "./atoms/dbOptions.ts";
 import { desktopOptions } from "./atoms/desktopOptions.ts";
 import { devOptions } from "./atoms/devOptions.ts";
 import { fmtOptions } from "./atoms/fmtOptions.ts";
@@ -79,6 +80,7 @@ export * from "./alephaPackageJson.ts";
 export * from "./atoms/appEntryOptions.ts";
 export * from "./atoms/buildOptions.ts";
 export * from "./atoms/checkOptions.ts";
+export * from "./atoms/dbOptions.ts";
 export * from "./atoms/devOptions.ts";
 export * from "./atoms/desktopOptions.ts";
 export * from "./atoms/fmtOptions.ts";
@@ -181,6 +183,7 @@ export const AlephaCliServices = $module({
   atoms: [
     buildOptions,
     checkOptions,
+    dbOptions,
     desktopOptions,
     fmtOptions,
     imageOptions,

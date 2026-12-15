@@ -156,6 +156,44 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
   }
 
   /**
+   * The migration dialects the build keeps, from its manifest's `dialects`
+   * (`db.dialects` in `alepha.config.ts`). Undefined when the build recorded
+   * none, which keeps both.
+   */
+  protected async keptDialects(
+    ctx: InfraContext<EnvironmentOptions>,
+  ): Promise<Array<"sqlite" | "postgres"> | undefined> {
+    const manifest = await this.manifestReader.readOptional(
+      this.fs.join(ctx.root, "manifest.json"),
+    );
+    return manifest?.dialects;
+  }
+
+  /**
+   * That the app keeps migrations for the database this copy is about to
+   * get, before anything is provisioned: D1 runs `migrations/sqlite`,
+   * Hyperdrive `migrations/postgres`.
+   */
+  protected async assertDialectKept(
+    ctx: InfraContext<EnvironmentOptions>,
+    dialect: "sqlite" | "postgres",
+  ): Promise<void> {
+    const kept = await this.keptDialects(ctx);
+    if (!kept || kept.includes(dialect)) {
+      return;
+    }
+    const database =
+      dialect === "sqlite" ? "D1 (SQLite)" : "Postgres through Hyperdrive";
+    const fix =
+      dialect === "sqlite"
+        ? "Give this copy a Postgres DATABASE_URL"
+        : "Leave the Postgres DATABASE_URL out of this copy's secrets to get D1";
+    throw new AlephaError(
+      `This copy would run on ${database}, and db.dialects in alepha.config.ts lists ${kept.join(", ")} only: the app keeps no ${dialect} migrations. ${fix}, or add "${dialect}" to db.dialects. Nothing was provisioned.`,
+    );
+  }
+
+  /**
    * That the artifact carries `migrations/postgres/` before anything is
    * provisioned (#Q3509). A build made before both folders existed would
    * provision Hyperdrive, migrate nothing and fail every request behind a
@@ -286,6 +324,9 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
     const postgres = ctx.resources.hasDatabase
       ? await this.postgresUrl()
       : undefined;
+    if (ctx.resources.hasDatabase) {
+      await this.assertDialectKept(ctx, postgres ? "postgres" : "sqlite");
+    }
     if (postgres) {
       await this.assertPostgresMigrations(ctx);
       // A Postgres instance (#Q3510): a Hyperdrive config instead of a D1

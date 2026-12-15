@@ -3,6 +3,7 @@ import {
   appEntryOptions,
   buildOptions,
   checkOptions,
+  dbOptions,
   desktopOptions,
   devOptions,
   fmtOptions,
@@ -33,6 +34,7 @@ export class CliConfigValidator {
       check: StrictConfigSchema.from(
         checkOptions.schema.omit({ enabled: true }),
       ).optional(),
+      db: StrictConfigSchema.from(dbOptions.schema).optional(),
       dev: StrictConfigSchema.from(devOptions.schema).optional(),
       lint: StrictConfigSchema.from(lintOptions.schema).optional(),
       fmt: StrictConfigSchema.from(fmtOptions.schema).optional(),

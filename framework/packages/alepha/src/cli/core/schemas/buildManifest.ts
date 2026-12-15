@@ -184,6 +184,13 @@ export const buildManifestSchema = z
      */
     inspect: z.boolean().optional(),
     /**
+     * The migration dialects the app keeps, as `db.dialects` lists them in
+     * `alepha.config.ts`, so a deployer refuses a database the app has no
+     * migrations for without reading the config. Absent when the config
+     * lists none, which keeps both.
+     */
+    dialects: z.array(z.enum(["sqlite", "postgres"])).optional(),
+    /**
      * A hash of the resolved build options this artifact was built with: the
      * runtime declaration, its slices in declared order, and `inspect`.
      * `alepha build --if-stale` compares it, so a build for other runtimes is

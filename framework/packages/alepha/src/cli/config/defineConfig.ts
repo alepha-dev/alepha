@@ -6,6 +6,8 @@ import {
   buildOptions,
   type CheckOptions,
   checkOptions,
+  type DbOptions,
+  dbOptions,
   type DesktopOptions,
   desktopOptions,
   type DevOptions,
@@ -53,6 +55,17 @@ export interface AlephaCliConfig {
    * @example check: { rules: { "no-module-code": "off" }, ignore: ["src/legacy/**"] }
    */
   check?: false | Omit<CheckOptions, "enabled">;
+
+  /**
+   * The database: which migration dialects the app keeps.
+   *
+   * `alepha init` writes both. An app that only ever runs one database lists
+   * that one, and `alepha db` stops generating and checking the other's
+   * folder; the built server then refuses to start on the dialect it left out.
+   *
+   * @example db: { dialects: ["sqlite"] }
+   */
+  db?: DbOptions;
 
   /**
    * Configure Alepha dev command.
@@ -164,6 +177,10 @@ export const defineConfig = (input: AlephaCliConfig) => {
       alepha.set(checkOptions, { enabled: false });
     } else if (config.check) {
       alepha.set(checkOptions, { ...config.check, enabled: true });
+    }
+
+    if (config.db) {
+      alepha.set(dbOptions, config.db);
     }
 
     if (config.dev) {

@@ -9,6 +9,7 @@ import {
 } from "alepha/system";
 import { describe, it } from "vitest";
 
+import { dbOptions } from "../atoms/dbOptions.ts";
 import { DbCommand } from "../commands/db.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
 
@@ -59,11 +60,14 @@ class App {
  * and checked together whatever `DATABASE_URL` says (#Q3506).
  */
 describe("alepha db migrations, both dialects", () => {
-  const setup = async () => {
+  const setup = async (dialects?: Array<"sqlite" | "postgres">) => {
     const alepha = Alepha.create()
       .with({ provide: AlephaCliUtils, use: FakeCliUtils })
       .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
       .with({ provide: ShellProvider, use: MemoryShellProvider });
+    if (dialects) {
+      alepha.set(dbOptions, { dialects });
+    }
     const fs = alepha.inject(MemoryFileSystemProvider);
     await fs.writeFile("/project/src/main.server.ts", "export default {};");
 
@@ -273,6 +277,66 @@ describe("alepha db migrations, both dialects", () => {
         it.command.includes(" push --config="),
       );
       expect(pushes).toHaveLength(1);
+    });
+  });
+
+  /**
+   * `db.dialects` in `alepha.config.ts`: an app that lists one dialect keeps
+   * one folder, and nothing asks it for the other.
+   */
+  describe("db.dialects", () => {
+    it("generates only the listed folder", async ({ expect }) => {
+      const { cli, cmd, shell } = await setup(["sqlite"]);
+
+      await cli.run(cmd.testCreate, { root: "/project", argv: "--custom" });
+
+      const generates = shell.calls.filter((it) =>
+        it.command.includes(" generate --config="),
+      );
+      expect(generates).toHaveLength(1);
+    });
+
+    it("checks the listed folder and asks for no twin baseline", async ({
+      expect,
+    }) => {
+      const { cli, cmd, fs, user } = await setup(["sqlite"]);
+      await writeUpToDate(fs, user, "sqlite");
+
+      await expect(
+        cli.run(cmd.testCheck, { root: "/project", argv: "" }),
+      ).resolves.not.toThrow();
+    });
+
+    it("still fails on drift in the listed folder", async ({ expect }) => {
+      const { cli, cmd } = await setup(["postgres"]);
+
+      await expect(
+        cli.run(cmd.testCheck, { root: "/project", argv: "" }),
+      ).rejects.toThrow(/migrations are not up to date \(postgres\)\./);
+    });
+
+    it("refuses a --provider the config does not list", async ({ expect }) => {
+      const { cli, cmd } = await setup(["sqlite"]);
+
+      await expect(
+        cli.run(cmd.testCreate, {
+          root: "/project",
+          argv: "--provider postgres",
+        }),
+      ).rejects.toThrow(/db\.dialects in alepha\.config\.ts/);
+    });
+
+    it("lets a custom migration live in one folder", async ({ expect }) => {
+      const { cli, cmd, fs, user } = await setup(["sqlite"]);
+      await writeUpToDate(fs, user, "sqlite");
+      await fs.writeFile(
+        "/project/migrations/sqlite/20261112010000_backfill/migration.sql",
+        "-- Custom SQL migration file, put your code below! --\nUPDATE widgets SET name = lower(name);",
+      );
+
+      await expect(
+        cli.run(cmd.testCheck, { root: "/project", argv: "" }),
+      ).resolves.not.toThrow();
     });
   });
 });
