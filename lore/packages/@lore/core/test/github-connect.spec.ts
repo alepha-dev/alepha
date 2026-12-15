@@ -8,6 +8,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { describe, it } from "vitest";
 
+import { CodeRepositoryController } from "../src/api/controllers/CodeRepositoryController.ts";
 import { ProjectController } from "../src/api/controllers/ProjectController.ts";
 import { ProjectGitHubController } from "../src/api/controllers/ProjectGitHubController.ts";
 import { accountProjects } from "../src/api/entities/accountProjects.ts";
@@ -268,7 +269,7 @@ describe("connecting a project to its GitHub repository", () => {
         },
         { user: ctx.owner },
       ),
-    ).rejects.toThrow(/connected to GitHub/);
+    ).rejects.toThrow(/connected to a repository/);
   });
 
   it("offers the repositories the member reaches, and connects the one picked, never another", async ({
@@ -783,6 +784,76 @@ describe("github code accounts", () => {
       where: { projectId: { eq: ctx.project.id } },
     });
     expect(row.codeAccountId).toBe(account.id);
+  });
+
+  it("reads, connects and disconnects through the account, whatever the forge (#Q4972)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const state = await install(ctx);
+    const result = (await back(ctx, { state, code: "good", installationId: 7 }))
+      .data;
+    await ctx.api.connectProjectGitHub.fetch(
+      {
+        params: { projectId: ctx.project.id },
+        body: { pick: result.pick!, repositoryId: 101 },
+      },
+      { user: ctx.owner },
+    );
+    const [account] = await githubAccounts(ctx);
+    const code = ctx.alepha.inject(CodeRepositoryController);
+    const params = { projectId: ctx.project.id };
+
+    const listed = (
+      await code.listCodeRepositories.fetch(
+        { params, query: { account: account.name } },
+        { user: ctx.owner },
+      )
+    ).data;
+    expect(listed.map((it) => it.fullPath)).toEqual(["acme/web", "acme/api"]);
+
+    const off = (
+      await code.disconnectCodeRepository.fetch({ params }, { user: ctx.owner })
+    ).data;
+    expect(off.connection?.connected).toBe(false);
+
+    const connected = (
+      await code.connectCodeRepository.fetch(
+        { params, body: { account: account.name, fullPath: "acme/api" } },
+        { user: ctx.owner },
+      )
+    ).data;
+    expect(connected.webhook).toBeUndefined();
+    expect(connected.connection).toMatchObject({
+      codeProvider: "github",
+      codeAccountId: account.id,
+      repositoryId: 102,
+      fullPath: "acme/api",
+      connected: true,
+    });
+    const status = (
+      await code.getCodeRepository.fetch({ params }, { user: ctx.owner })
+    ).data;
+    expect(status.connection?.fullPath).toBe("acme/api");
+
+    // An account of another provider names no repository.
+    await ctx.alepha.inject(AccountService).create(
+      ctx.project.id,
+      {
+        name: "team-copilot",
+        provider: "copilot",
+        secret: "github_pat_not_a_real_token_0000",
+      },
+      ctx.owner,
+    );
+    await expect(
+      code.connectCodeRepository.fetch(
+        { params, body: { account: "team-copilot", repositoryId: 101 } },
+        { user: ctx.owner },
+      ),
+    ).rejects.toThrow(
+      /a repository connects through a GitHub or GitLab account/,
+    );
   });
 
   it("refuses a github account created from a body, and never changes its installation", async ({

@@ -1,12 +1,15 @@
 import { AlephaError } from "alepha";
 import type { ComponentType } from "react";
 
+import GitLabAccountConfigFields from "../components/project/settings/GitLabAccountConfigFields.tsx";
+
 /**
  * What Settings > Accounts knows of each provider (#Q4961, epic #E206):
  * its label, the capabilities it can serve, the kinds of secret it takes,
  * and the fields its create asks for beyond a name and a secret.
  *
- * Core registers the agent providers (`claude`, `copilot`); Ship registers
+ * Core registers the agent providers (`claude`, `copilot`) and the code
+ * ones (`github`, `gitlab`, #Q4972); Ship registers
  * `cloudflare` from `LoreShipWeb`'s `register()`, so its token template
  * stays beside the probes it is pinned to. It freezes on first read, as
  * `HostTypeUiRegistry` does: register at boot, never later.
@@ -26,6 +29,42 @@ export class AccountProviderUiRegistry {
       labelKey: "accounts.provider.copilot",
       capabilities: ["agent"],
       kinds: ["github_token"],
+    },
+    {
+      provider: "github",
+      order: 40,
+      labelKey: "accounts.provider.github",
+      capabilities: ["code"],
+      install: true,
+    },
+    {
+      provider: "gitlab",
+      order: 50,
+      labelKey: "accounts.provider.gitlab",
+      capabilities: ["code"],
+      ConfigFields: GitLabAccountConfigFields,
+      configOf: (values) => ({
+        ...(typeof values.baseUrl === "string" && values.baseUrl.trim()
+          ? { baseUrl: values.baseUrl.trim() }
+          : {}),
+        tokenScope:
+          typeof values.tokenScope === "string" && values.tokenScope
+            ? values.tokenScope
+            : "project",
+      }),
+      cliFlags: (values) =>
+        [
+          typeof values.baseUrl === "string" && values.baseUrl.trim()
+            ? `--base-url ${values.baseUrl.trim()}`
+            : "",
+          typeof values.tokenScope === "string" &&
+          values.tokenScope &&
+          values.tokenScope !== "project"
+            ? `--token-scope ${values.tokenScope}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
     },
   ];
   protected frozen = false;
@@ -62,6 +101,12 @@ export interface AccountProviderUi {
    * there are two. None for a provider with one kind of secret.
    */
   kinds?: readonly string[];
+  /**
+   * Added through the forge's own install flow, never a pasted secret
+   * (GitHub, #Q4970): the dialog offers the install button instead of the
+   * form.
+   */
+  install?: boolean;
   /**
    * What its create asks for beyond a name, a kind and a secret, written
    * into `config` under the field's own name.

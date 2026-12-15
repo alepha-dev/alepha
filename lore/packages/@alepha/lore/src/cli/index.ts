@@ -37,6 +37,7 @@ import { QualityCommand } from "./commands/QualityCommand.ts";
 import { QuestCommand } from "./commands/QuestCommand.ts";
 import { RegistryCommand } from "./commands/RegistryCommand.ts";
 import { ReleaseCommand } from "./commands/ReleaseCommand.ts";
+import { RepoCommand } from "./commands/RepoCommand.ts";
 import { RequirementCommand } from "./commands/RequirementCommand.ts";
 import { RootCommand } from "./commands/RootCommand.ts";
 import { SecretsCommand } from "./commands/SecretsCommand.ts";
@@ -178,6 +179,8 @@ export const AlephaLoreCli = $module({
     CommitsCommand,
     // The GitHub App and a project's repository (epic #E177).
     GitHubCommand,
+    // A project's repository on any forge, through a code account (#Q4972).
+    RepoCommand,
     PullRequestCommand,
     WorkflowCommand,
     RegistryCommand,

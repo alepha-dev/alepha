@@ -1282,7 +1282,6 @@ export default {
   "jobs.landingBatch.outcome.taken": "Taken",
   "jobs.landingBatch.outcome.landed": "Landed",
   "jobs.landingBatch.outcome.skipped": "Skipped",
-  "project.github.title": "GitHub",
   "project.github.guide": "The GitHub guide",
   "project.github.notConnected": "Not connected",
   "project.github.connect": "Connect GitHub",
@@ -1313,6 +1312,20 @@ export default {
   "project.github.reason.uninstalled": "The GitHub App was uninstalled from $1",
   "project.github.reason.suspended": "The GitHub App was suspended on $1",
   "project.github.reason.removed": "$1 was removed from the GitHub App",
+  "project.repository.title": "Repository",
+  "project.repository.throughAccount": "Connect through an account",
+  "project.repository.connected": "Connected $1",
+  "project.repository.connectDialog.title": "Connect a repository",
+  "project.repository.connectDialog.account": "Code account",
+  "project.repository.connectDialog.repository": "Repository",
+  "project.repository.connectDialog.noAccount":
+    "This project holds no GitHub or GitLab account yet: add one in Settings, Accounts, or ask another project to lend one.",
+  "project.repository.connectDialog.submit": "Connect",
+  "project.repository.webhook.manual":
+    "The account's token may not write webhooks. Add this one in the GitLab project's Settings, Webhooks, with push and merge request events. The secret is shown this once.",
+  "project.repository.webhook.url": "Webhook URL",
+  "project.repository.webhook.secret": "Secret token",
+  "project.repository.webhook.done": "Done",
   "github.connect.title": "Connect GitHub",
   "github.connect.working": "Connecting…",
   "github.connect.requested":
@@ -5884,6 +5897,9 @@ export default {
   "accounts.provider.cloudflare": "Cloudflare",
   "accounts.provider.claude": "Claude",
   "accounts.provider.copilot": "Copilot",
+  "accounts.provider.github": "GitHub",
+  "accounts.provider.gitlab": "GitLab",
+  "accounts.capability.code": "Code",
   "accounts.capability.agent": "Agent",
   "accounts.capability.deploy": "Deploy",
   "accounts.capability.ingress": "Ingress",
@@ -5969,6 +5985,23 @@ export default {
     "A fine-grained GitHub token with the Copilot permission. Never shown again.",
   "accounts.addDialog.hint.cloudflare":
     "A token with the permissions of the capabilities ticked above. Never shown again.",
+  "accounts.addDialog.secret.gitlab": "GitLab access token",
+  "accounts.addDialog.hint.gitlab":
+    "Developer role or above, with the api scope. Never shown again.",
+  "accounts.gitlab.baseUrl": "GitLab address",
+  "accounts.gitlab.baseUrl.hint":
+    "Your own GitLab's https address. Leave it empty for gitlab.com.",
+  "accounts.gitlab.tokenScope": "Token",
+  "accounts.gitlab.tokenScope.project": "Project",
+  "accounts.gitlab.tokenScope.group": "Group",
+  "accounts.gitlab.tokenScope.personal": "Personal",
+  "accounts.gitlab.tokenScope.hint":
+    "A project access token reaches one project: the one to prefer.",
+  "accounts.gitlab.tokenScope.wide":
+    "This token reaches every project it sees: lending the account lends all of them, to jobs too.",
+  "accounts.github.install": "Install the GitHub App",
+  "accounts.github.install.hint":
+    "GitHub accounts are added by installing the GitHub App: GitHub sends you back here, and Lore adds one account per installation you reach. Lending one lends every repository of its installation.",
   "accounts.addDialog.cli": "Or from a terminal, without pasting it",
   "accounts.addDialog.copy": "Copy the command",
   "accounts.addDialog.copied": "Command copied",

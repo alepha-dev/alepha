@@ -359,17 +359,17 @@ describe("gitlab repositories", () => {
       connected: true,
     });
     expect(result.connection.installationId).toBeUndefined();
-    expect(result.webhook.installed).toBe(true);
-    expect(result.webhook.secret).toBeUndefined();
+    expect(result.webhook!.installed).toBe(true);
+    expect(result.webhook!.secret).toBeUndefined();
     const [row] = await ctx.rows.repositories.findMany({});
-    expect(result.webhook.url).toBe(
+    expect(result.webhook!.url).toBe(
       `https://lore.example.app/api/code/webhooks/gitlab/${row.hookId}`,
     );
     const hook = JSON.parse(
       ctx.gitlab.sent("POST", /^gitlab\.com\/projects\/101\/hooks$/)[0].body!,
     );
     expect(hook).toMatchObject({
-      url: result.webhook.url,
+      url: result.webhook!.url,
       push_events: true,
       merge_requests_events: true,
     });
@@ -404,11 +404,11 @@ describe("gitlab repositories", () => {
       account: "gitlab-acme",
       repositoryId: 101,
     });
-    expect(result.webhook.installed).toBe(false);
-    expect(result.webhook.secret).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.webhook!.installed).toBe(false);
+    expect(result.webhook!.secret).toMatch(/^[0-9a-f]{64}$/);
     const [row] = await ctx.rows.repositories.findMany({});
     expect(row.webhookSecretHash).toBe(
-      await GitLabCodeForgeProvider.hash(result.webhook.secret!),
+      await GitLabCodeForgeProvider.hash(result.webhook!.secret!),
     );
   });
 
@@ -531,7 +531,7 @@ describe("gitlab repositories", () => {
     ctx.gitlab.on("GET", /^gitlab\.com\/projects\/101\/hooks$/, {
       json: [
         { id: 76, url: "https://ci.example.com/hook" },
-        { id: 77, url: webhook.url },
+        { id: 77, url: webhook!.url },
       ],
     });
     ctx.gitlab.on("DELETE", /^gitlab\.com\/projects\/101\/hooks\/77$/, {
@@ -590,7 +590,7 @@ describe("gitlab webhooks", () => {
       repositoryId: 101,
     });
     const [row] = await ctx.rows.repositories.findMany({});
-    return { ctx, secret: webhook.secret!, hookId: row.hookId! };
+    return { ctx, secret: webhook!.secret!, hookId: row.hookId! };
   };
 
   it("refuses a delivery without the hook's token, before storing anything", async ({

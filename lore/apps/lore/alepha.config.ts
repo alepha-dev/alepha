@@ -281,6 +281,8 @@ export default defineConfig({
         "accounts.status.",
         "accounts.addDialog.secret.",
         "accounts.addDialog.hint.",
+        // A GitLab token's scope (#Q4972), by value.
+        "accounts.gitlab.tokenScope.",
         // A reference's hover card names its kind (#Q4349).
         "folios.wikilink.kind.",
         // Settings > Prompts (#Q4280): an arg's type, a check's source and

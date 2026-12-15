@@ -1271,7 +1271,6 @@ export default {
   "jobs.landingBatch.outcome.taken": "Pris",
   "jobs.landingBatch.outcome.landed": "Fusionné",
   "jobs.landingBatch.outcome.skipped": "Écarté",
-  "project.github.title": "GitHub",
   "project.github.guide": "Le guide GitHub",
   "project.github.notConnected": "Non connecté",
   "project.github.connect": "Connecter GitHub",
@@ -1303,6 +1302,20 @@ export default {
   "project.github.reason.uninstalled": "L'App GitHub a été désinstallée de $1",
   "project.github.reason.suspended": "L'App GitHub a été suspendue sur $1",
   "project.github.reason.removed": "$1 a été retiré de l'App GitHub",
+  "project.repository.title": "Dépôt",
+  "project.repository.throughAccount": "Connecter via un compte",
+  "project.repository.connected": "$1 connecté",
+  "project.repository.connectDialog.title": "Connecter un dépôt",
+  "project.repository.connectDialog.account": "Compte de code",
+  "project.repository.connectDialog.repository": "Dépôt",
+  "project.repository.connectDialog.noAccount":
+    "Ce projet n'a encore aucun compte GitHub ou GitLab : ajoutez-en un dans Paramètres, Comptes, ou demandez à un autre projet de vous en prêter un.",
+  "project.repository.connectDialog.submit": "Connecter",
+  "project.repository.webhook.manual":
+    "Le jeton du compte ne peut pas écrire de webhook. Ajoutez celui-ci dans Paramètres, Webhooks du projet GitLab, avec les événements push et merge request. Le secret n'est affiché qu'une fois.",
+  "project.repository.webhook.url": "URL du webhook",
+  "project.repository.webhook.secret": "Jeton secret",
+  "project.repository.webhook.done": "Terminé",
   "github.connect.title": "Connecter GitHub",
   "github.connect.working": "Connexion…",
   "github.connect.requested":
@@ -5946,6 +5959,9 @@ export default {
   "accounts.provider.cloudflare": "Cloudflare",
   "accounts.provider.claude": "Claude",
   "accounts.provider.copilot": "Copilot",
+  "accounts.provider.github": "GitHub",
+  "accounts.provider.gitlab": "GitLab",
+  "accounts.capability.code": "Code",
   "accounts.capability.agent": "Agent",
   "accounts.capability.deploy": "Déploiement",
   "accounts.capability.ingress": "Entrée",
@@ -6032,6 +6048,23 @@ export default {
     "Un jeton GitHub à granularité fine avec la permission Copilot. Jamais réaffiché.",
   "accounts.addDialog.hint.cloudflare":
     "Un jeton avec les permissions des capacités cochées plus haut. Jamais réaffiché.",
+  "accounts.addDialog.secret.gitlab": "Jeton d'accès GitLab",
+  "accounts.addDialog.hint.gitlab":
+    "Rôle Developer ou plus, avec la portée api. Jamais réaffiché.",
+  "accounts.gitlab.baseUrl": "Adresse GitLab",
+  "accounts.gitlab.baseUrl.hint":
+    "L'adresse https de votre propre GitLab. Laissez vide pour gitlab.com.",
+  "accounts.gitlab.tokenScope": "Jeton",
+  "accounts.gitlab.tokenScope.project": "Projet",
+  "accounts.gitlab.tokenScope.group": "Groupe",
+  "accounts.gitlab.tokenScope.personal": "Personnel",
+  "accounts.gitlab.tokenScope.hint":
+    "Un jeton d'accès de projet n'atteint qu'un projet : c'est celui à préférer.",
+  "accounts.gitlab.tokenScope.wide":
+    "Ce jeton atteint tous les projets qu'il voit : prêter le compte les prête tous, aux jobs aussi.",
+  "accounts.github.install": "Installer l'App GitHub",
+  "accounts.github.install.hint":
+    "Les comptes GitHub s'ajoutent en installant l'App GitHub : GitHub vous renvoie ici, et Lore ajoute un compte par installation que vous atteignez. En prêter un prête tous les dépôts de son installation.",
   "accounts.addDialog.cli": "Ou depuis un terminal, sans le coller",
   "accounts.addDialog.copy": "Copier la commande",
   "accounts.addDialog.copied": "Commande copiée",

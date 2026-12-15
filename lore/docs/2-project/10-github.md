@@ -12,7 +12,7 @@ admin creates it once (see [Setting up the GitHub App](#setting-up-the-github-ap
 
 ## Connecting a project
 
-In **Settings ▸ General**, the **GitHub** card shows the repository the
+In **Settings ▸ General**, the **Repository** card shows the repository the
 project is connected to, or **Connect GitHub**. Connecting needs the
 `project:update` permission.
 
@@ -30,6 +30,11 @@ back to Lore, which lists the repositories your GitHub account can push to
 wherever the App is installed (at most 200): pick the one to connect. If the
 repository is not in the list, the App is not installed on it: ask whoever
 manages the installation to add it, or use **Connect GitHub**.
+
+Once the project holds a GitHub account, its own or lent by another project
+(see [Accounts](/lore/docs/project-accounts)), **Connect through an account**
+picks the account, then one of the repositories its installation holds,
+without going through GitHub again.
 
 A project holds one repository, and a repository belongs to one project. To
 change it, press **Disconnect**, then connect the other one. Disconnecting
@@ -233,6 +238,8 @@ its pull requests for review, has no Agent host, or Prompts is off.
 lore github status
 lore github install          # prints the install link, and the one for an App already installed
 lore github disconnect
+lore repo status             # the same repository, on GitHub or GitLab
+lore repo connect --account github-acme --repo acme/web
 lore pull-request trust 118
 lore workflow list
 lore workflow run --workflow-id 4242 --ref main --inputs bump=minor
@@ -243,7 +250,8 @@ lore workflow cancel --run-id 9001
 ## From an agent
 
 The MCP tools `github_status`, `github_install`, `github_connect`,
-`github_disconnect`, `pull_request_trust`, `workflow_list`, `workflow_run`,
+`github_disconnect`, `repo_status`, `repo_repositories`, `repo_connect`,
+`repo_disconnect`, `pull_request_trust`, `workflow_list`, `workflow_run`,
 `workflow_rerun` and `workflow_cancel` do what the commands above do.
 
 ## Setting up the GitHub App

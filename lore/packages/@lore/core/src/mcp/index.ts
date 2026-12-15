@@ -16,6 +16,7 @@ import { JobTools } from "./tools/JobTools.ts";
 import { MachineTools } from "./tools/MachineTools.ts";
 import { NotificationTools } from "./tools/NotificationTools.ts";
 import { ProjectTools } from "./tools/ProjectTools.ts";
+import { RepoTools } from "./tools/RepoTools.ts";
 import { ThresholdTools } from "./tools/ThresholdTools.ts";
 
 /**
@@ -54,6 +55,8 @@ export const LoreCoreMcp = $module({
     ThresholdTools,
     // A project's GitHub repository (#Q4362).
     GitHubTools,
+    // A project's repository on any forge, through a code account (#Q4972).
+    RepoTools,
     // A project's dashboards and their cards (#Q4206).
     DashboardTools,
     // A project's accounts, never their secrets (#Q4961).
@@ -82,6 +85,7 @@ export { CapabilityTools } from "./tools/CapabilityTools.ts";
 export { NotificationTools } from "./tools/NotificationTools.ts";
 export { DashboardTools } from "./tools/DashboardTools.ts";
 export { GitHubTools } from "./tools/GitHubTools.ts";
+export { RepoTools } from "./tools/RepoTools.ts";
 export { ThresholdTools } from "./tools/ThresholdTools.ts";
 export { AccountTools } from "./tools/AccountTools.ts";
 

@@ -98,6 +98,7 @@ describe("the Lore CLI command surface", () => {
       "quest",
       "registry",
       "releases",
+      "repo",
       "requirement",
       "secrets",
       "sigil",
@@ -253,6 +254,7 @@ describe("the Lore CLI command surface", () => {
       ],
       commits: ["push"],
       github: ["status", "install", "connect", "disconnect", "app", "rotate"],
+      repo: ["status", "repositories", "connect", "disconnect"],
       "pull-request": ["trust"],
       workflow: ["list", "run", "rerun", "cancel"],
       persona: [

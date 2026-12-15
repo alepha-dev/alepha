@@ -9,25 +9,57 @@ import {
 import { codeConnectBodySchema } from "../schemas/codeConnectBodySchema.ts";
 import { codeConnectResultSchema } from "../schemas/codeConnectResultSchema.ts";
 import { codeRepositorySchema } from "../schemas/codeRepositorySchema.ts";
+import { projectGitHubStatusSchema } from "../schemas/projectGitHubStatusSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
+import { CodeRepositoryService } from "../services/CodeRepositoryService.ts";
 import { GitLabDeliveryService } from "../services/GitLabDeliveryService.ts";
-import { GitLabRepositoryService } from "../services/GitLabRepositoryService.ts";
+import { ProjectRepositoryService } from "../services/ProjectRepositoryService.ts";
 
 /**
- * A project's repository through a code account (#Q4971, epic #E208): the
- * repositories an account reaches, the connect, and GitLab's routed
- * webhook. GitHub's own install flow stays on `ProjectGitHubController`.
+ * A project's repository through a code account (#Q4971, #Q4972, epic
+ * #E208), whatever its forge: its status, the repositories an account
+ * reaches, the connect and the disconnect, and GitLab's routed webhook.
+ * GitHub's own install flow stays on `ProjectGitHubController`.
  */
 export class CodeRepositoryController {
-  protected readonly gitlab = $inject(GitLabRepositoryService);
+  protected readonly code = $inject(CodeRepositoryService);
+  protected readonly repositories = $inject(ProjectRepositoryService);
   protected readonly deliveries = $inject(GitLabDeliveryService);
+
+  getCodeRepository = $action({
+    use: [$ownsProject({ param: "projectId", requires: "project:read" })],
+    method: "GET",
+    path: "/projects/:projectId/code",
+    description:
+      "The repository the project is connected to, on GitHub or GitLab, and whether this instance offers GitHub",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: projectGitHubStatusSchema,
+    },
+    handler: async ({ params }) =>
+      await this.repositories.status(params.projectId),
+  });
+
+  disconnectCodeRepository = $action({
+    use: [$ownsProject({ param: "projectId", requires: "project:update" })],
+    method: "POST",
+    path: "/projects/:projectId/code/disconnect",
+    description:
+      "Disconnect the project's repository, on GitHub or GitLab: its links keep working, its events and job tokens stop",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: projectGitHubStatusSchema,
+    },
+    handler: async ({ params, user }) =>
+      await this.repositories.disconnect(params.projectId, user),
+  });
 
   listCodeRepositories = $action({
     use: [$ownsProject({ param: "projectId", requires: "project:update" })],
     method: "GET",
     path: "/projects/:projectId/code/repositories",
     description:
-      "The repositories a GitLab code account the project holds can push to",
+      "The repositories a GitHub or GitLab code account the project holds can push to",
     schema: {
       params: z.object({ projectId: z.integer() }),
       query: z.object({
@@ -37,7 +69,7 @@ export class CodeRepositoryController {
       response: z.array(codeRepositorySchema),
     },
     handler: async ({ params, query }) =>
-      await this.gitlab.repositoriesOf(
+      await this.code.repositoriesOf(
         params.projectId,
         query.account,
         query.search,
@@ -49,20 +81,14 @@ export class CodeRepositoryController {
     method: "POST",
     path: "/projects/:projectId/code/connect",
     description:
-      "Connect the project to a GitLab repository through a code account it holds, and write Lore's webhook there",
+      "Connect the project to a repository through a GitHub or GitLab code account it holds (its own or lent); on GitLab, write Lore's webhook there",
     schema: {
       params: z.object({ projectId: z.integer() }),
       body: codeConnectBodySchema,
       response: codeConnectResultSchema,
     },
-    handler: async ({ params, body, user }) => {
-      if (body.repositoryId === undefined && !body.fullPath) {
-        throw new BadRequestError(
-          "Name the repository: repositoryId or fullPath",
-        );
-      }
-      return await this.gitlab.connect(params.projectId, user!, body);
-    },
+    handler: async ({ params, body, user }) =>
+      await this.code.connect(params.projectId, user!, body),
   });
 
   /**

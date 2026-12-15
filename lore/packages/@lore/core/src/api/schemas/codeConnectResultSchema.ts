@@ -10,11 +10,17 @@ import { projectGitHubConnectionSchema } from "./projectGitHubConnectionSchema.t
  */
 export const codeConnectResultSchema = z.object({
   connection: projectGitHubConnectionSchema,
-  webhook: z.object({
-    url: z.string(),
-    installed: z.boolean(),
-    secret: z.string().optional(),
-  }),
+  /**
+   * Lore's webhook on the repository: GitLab's, written per connection.
+   * Absent on GitHub, whose App carries one webhook for every repository.
+   */
+  webhook: z
+    .object({
+      url: z.string(),
+      installed: z.boolean(),
+      secret: z.string().optional(),
+    })
+    .optional(),
 });
 
 export type CodeConnectResult = Infer<typeof codeConnectResultSchema>;

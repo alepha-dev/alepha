@@ -94,6 +94,13 @@ describe("lore account", () => {
         revokeAccount: record("revoke"),
         deleteAccount: record("delete", { ok: true }),
       },
+      github: {
+        getProjectGitHubAccountInstallLink: record("github-install", {
+          url: "https://github.com/apps/lore-acme/installations/new?state=s",
+          authorizeUrl: "https://github.com/login/oauth/authorize?state=s",
+          expiresAt: "2026-12-15T10:10:00Z",
+        }),
+      },
     });
     const run = async (cmd: keyof AccountCommand, argv: string) => {
       await alepha.inject(CliProvider).run(command[cmd] as never, { argv });
@@ -128,6 +135,51 @@ describe("lore account", () => {
     const out = printed.join("\n");
     expect(out).not.toContain("SECRET");
     expect(out).toContain("...oken");
+  });
+
+  it("creates a GitLab account on a self-hosted address, the token read from stdin (#Q4972)", async ({
+    expect,
+  }) => {
+    const { run, printed, calls, input } = create();
+    input.content = "glpat-SPEC-SECRET-0123456789\n";
+    await run(
+      "create",
+      "acme-gitlab --provider gitlab --base-url https://git.example.com --project hello",
+    );
+    expect(calls).toEqual([
+      {
+        name: "create",
+        request: {
+          params: { projectId: 7 },
+          body: {
+            name: "acme-gitlab",
+            provider: "gitlab",
+            config: {
+              baseUrl: "https://git.example.com",
+              tokenScope: "project",
+            },
+            secret: "glpat-SPEC-SECRET-0123456789",
+          },
+        },
+      },
+    ]);
+    expect(printed.join("\n")).not.toContain("SECRET");
+  });
+
+  it("prints the GitHub App's install link for a GitHub account, and reads no secret (#Q4972)", async ({
+    expect,
+  }) => {
+    const { run, printed, calls } = create();
+    await run("create", "ignored --provider github --project hello");
+    expect(calls).toEqual([
+      { name: "github-install", request: { params: { projectId: 7 } } },
+    ]);
+    const out = printed.join("\n");
+    expect(out).toContain(
+      "https://github.com/apps/lore-acme/installations/new?state=s",
+    );
+    expect(out).toContain("https://github.com/login/oauth/authorize?state=s");
+    expect(out).toContain("lends every repository of the installation");
   });
 
   it("refuses a Cloudflare account with no account id before reading any secret", async ({

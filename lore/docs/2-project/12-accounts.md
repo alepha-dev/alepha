@@ -260,6 +260,14 @@ lore account create team-max --provider claude --kind subscription
 ```
 
 ```bash
+lore account create acme-gitlab --provider gitlab --base-url https://git.example.com
+```
+
+```bash
+lore account create github --provider github   # prints the GitHub App's install link
+```
+
+```bash
 lore account list
 ```
 
