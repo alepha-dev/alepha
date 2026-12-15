@@ -2,6 +2,7 @@ import { type Infer, z } from "alepha";
 import { organizations } from "alepha/api/organizations";
 import { $entity, db } from "alepha/orm";
 
+import { codeProviderSchema } from "../schemas/codeProviderSchema.ts";
 import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
 import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
@@ -76,6 +77,13 @@ export const projects = $entity({
      */
     jobsFrozenAt: z.string().optional(),
     repositoryUrl: z.string().max(200).optional(),
+    /**
+     * The forge of the connected repository (#E208), written with
+     * `repositoryUrl` on connect: a self-hosted GitLab's host says nothing,
+     * so the links are built from this when it is set
+     * (`repositoryForge.ts`). Absent, the forge is read from the host.
+     */
+    repositoryProvider: codeProviderSchema.meta({ mode: "text" }).optional(),
     /**
      * The agent account a run takes when it names none (#Q4636), kept beside
      * the account's own default mark for #Q4879's rule

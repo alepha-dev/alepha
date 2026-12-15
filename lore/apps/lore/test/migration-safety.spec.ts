@@ -124,6 +124,10 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // Code accounts (#Q4969): `project_repositories` is a leaf, rebuilt to make
+  // `installation_id` nullable and key it by forge, every row copied.
+  // `pull_requests` has children and changes in place in the same migration.
+  "20261215020550_code_accounts": ["project_repositories"],
   // The comment tables #E185 retired: every row was copied to `comments`
   // and the counts matched on the 2026-12-10 production backup (#Q4928).
   // Leaves, referenced by nothing.

@@ -4,7 +4,12 @@ import {
   projectEvents,
   SourceRepository,
 } from "@lore/core/api";
-import { projects, type Project } from "@lore/core/schemas";
+import {
+  projects,
+  type Project,
+  pullRequestNumberInUrl,
+  pullRequestRepositoryUrl,
+} from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { $repository } from "alepha/orm";
@@ -136,7 +141,7 @@ export class WorkEventSources {
     const { row } = target;
     const already = (row.pullRequests ?? []).some((it) => it.url === url);
     const seen = already || (await this.recorded(row.projectId, url));
-    const number = Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? 0);
+    const number = pullRequestNumberInUrl(url) ?? 0;
     // A backfill at connect attaches with no event (the epic review's answer
     // to item 26 of #E177): history must not start review-pr on every pull
     // request a project ever had.
@@ -156,7 +161,7 @@ export class WorkEventSources {
         project: project.title,
         title: row.title,
         number,
-        repository: url.replace(/\/pull\/\d+.*$/, ""),
+        repository: pullRequestRepositoryUrl(url),
         pull_request_url: url,
         ...(target.kind === "quest"
           ? { quest_shortId: target.row.shortId }

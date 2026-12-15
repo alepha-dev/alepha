@@ -1,3 +1,4 @@
+import { codeProviderSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
@@ -32,9 +33,10 @@ export const questCommitSchema = z.object({
    */
   by: z.uuid().optional(),
   /**
-   * `github` when a push to the default branch attached it (#Q4367).
+   * The forge whose push to the default branch attached it, `github`
+   * (#Q4367) or `gitlab` (#E208).
    */
-  source: z.enum(["github"]).optional(),
+  source: codeProviderSchema.optional(),
 });
 
 export type QuestCommit = Infer<typeof questCommitSchema>;

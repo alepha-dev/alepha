@@ -197,7 +197,9 @@ export class GitHubDeliveryService {
       connection =
         row.repositoryId === undefined
           ? undefined
-          : await this.repositories.byRepositoryId(row.repositoryId);
+          : await this.repositories.byRepositoryId(
+              this.repositories.githubKey(row.repositoryId),
+            );
       if (!connection) {
         await this.finish(
           row,

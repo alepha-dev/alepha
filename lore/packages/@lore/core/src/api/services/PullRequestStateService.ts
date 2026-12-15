@@ -8,7 +8,10 @@ import {
 } from "alepha/orm";
 import { ConflictError } from "alepha/server";
 
-import type { ProjectRepository } from "../entities/projectRepositories.ts";
+import type {
+  ProjectRepository,
+  RepositoryKey,
+} from "../entities/projectRepositories.ts";
 import { type PullRequestRow, pullRequests } from "../entities/pullRequests.ts";
 import type { PullRequestState } from "../schemas/pullRequestStateSchema.ts";
 import { BoundParameters } from "./BoundParameters.ts";
@@ -188,25 +191,22 @@ export class PullRequestStateService {
     projectId: number,
     urls: string[],
   ): Promise<PullRequestState[]> {
-    // No GitHub pull request URL, no read: most quests record none.
-    const parsed = urls.slice(0, 50).flatMap((url) => {
-      const match =
-        /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/i.exec(
-          url.trim(),
-        );
-      return match ? [{ url, repo: match[1], number: Number(match[2]) }] : [];
-    });
-    if (parsed.length === 0) return [];
+    // No pull request URL, no read: most quests record none.
+    const some = urls.slice(0, 50);
+    if (!some.some((url) => this.repositories.looksLikePullRequest(url))) {
+      return [];
+    }
     const row = await this.repositories.latestOf(projectId);
     if (!row) return [];
     const wanted = new Map<number, string>();
-    for (const it of parsed) {
-      if (this.repositories.names(row, it.repo)) wanted.set(it.number, it.url);
+    for (const url of some) {
+      const number = this.repositories.pullRequestNumberOf(row, url);
+      if (number !== undefined) wanted.set(number, url);
     }
     if (wanted.size === 0) return [];
     const rows = await this.rows.findMany({
       where: {
-        repositoryId: { eq: row.repositoryId },
+        ...this.keyWhere(row),
         number: { inArray: [...wanted.keys()] },
       },
     });
@@ -221,19 +221,15 @@ export class PullRequestStateService {
    */
   async openOf(projectId: number, urls: string[]): Promise<Set<string>> {
     const open = new Set<string>();
-    const parsed = urls.flatMap((url) => {
-      const match =
-        /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/i.exec(
-          url.trim(),
-        );
-      return match ? [{ url, repo: match[1], number: Number(match[2]) }] : [];
-    });
-    if (parsed.length === 0) return open;
+    if (!urls.some((url) => this.repositories.looksLikePullRequest(url))) {
+      return open;
+    }
     const connection = await this.repositories.latestOf(projectId);
     if (!connection) return open;
-    const mine = parsed.filter((it) =>
-      this.repositories.names(connection, it.repo),
-    );
+    const mine = urls.flatMap((url) => {
+      const number = this.repositories.pullRequestNumberOf(connection, url);
+      return number === undefined ? [] : [{ url, number }];
+    });
     if (mine.length === 0) return open;
     // Batched under D1's 100 bound parameters: a board or the epic list
     // passes every pull request the project ever recorded.
@@ -242,7 +238,7 @@ export class PullRequestStateService {
       (batch) =>
         this.rows.findMany({
           where: {
-            repositoryId: { eq: connection.repositoryId },
+            ...this.keyWhere(connection),
             number: { inArray: batch },
             state: { inArray: ["open", "draft"] },
           },
@@ -290,7 +286,9 @@ export class PullRequestStateService {
     const wanted = jobs.flatMap((job): Wanted[] => {
       const source = job.input.source;
       if (!source || source.mode === "none") return [];
-      const pull = /^pull\/(\d+)\/head$/.exec(source.ref ?? "");
+      const pull = /^(?:pull|merge-requests)\/(\d+)\/head$/.exec(
+        source.ref ?? "",
+      );
       if (pull) return [{ job, number: Number(pull[1]) }];
       if (source.branch) return [{ job, branch: source.branch }];
       return [];
@@ -317,7 +315,7 @@ export class PullRequestStateService {
         );
         return this.rows.findMany({
           where: {
-            repositoryId: { eq: connection.repositoryId },
+            ...this.keyWhere(connection),
             or: [
               ...(numbers.length ? [{ number: { inArray: numbers } }] : []),
               ...(branches.length ? [{ headRef: { inArray: branches } }] : []),
@@ -428,13 +426,26 @@ export class PullRequestStateService {
     return count;
   }
 
+  /**
+   * A repository's identity on its forge (#E208): a bare `repositoryId` is
+   * not one, since a GitLab project and a GitHub repository may share a
+   * number. A connection and a row are both one.
+   */
+  keyWhere(key: RepositoryKey) {
+    return {
+      codeProvider: { eq: key.codeProvider },
+      baseUrl: { eq: key.baseUrl },
+      repositoryId: { eq: key.repositoryId },
+    };
+  }
+
   async byNumber(
-    repositoryId: number,
+    key: RepositoryKey,
     number: number,
   ): Promise<PullRequestRow | undefined> {
     const [row] = await this.rows.findMany({
       where: {
-        repositoryId: { eq: repositoryId },
+        ...this.keyWhere(key),
         number: { eq: number },
       },
       limit: 1,
@@ -464,7 +475,7 @@ export class PullRequestStateService {
    */
   async trust(row: PullRequestRow, userId: string): Promise<PullRequestRow> {
     if (row.trustedAt) return row;
-    const connection = await this.repositories.byRepositoryId(row.repositoryId);
+    const connection = await this.repositories.byRepositoryId(row);
     if (!connection) {
       return await this.rows.updateById(row.id, {
         trustedBy: userId,
@@ -514,13 +525,13 @@ export class PullRequestStateService {
     meta: { event: string; action?: string; silent?: boolean },
   ): Promise<PullRequestRow | undefined> {
     const number = this.text.integer(data.number);
-    const githubId = this.text.integer(data.id);
-    if (number === undefined || githubId === undefined) return undefined;
+    const externalId = this.text.integer(data.id);
+    if (number === undefined || externalId === undefined) return undefined;
     const head = this.text.object(data.head);
     const base = this.text.object(data.base);
     const user = this.text.object(data.user);
     const headSha = this.text.text(head?.sha, 64) ?? "";
-    let before = await this.byNumber(connection.repositoryId, number);
+    let before = await this.byNumber(connection, number);
     const merged = Boolean(data.merged) || Boolean(data.merged_at);
     const state: PullRequestRow["state"] =
       data.state === "closed"
@@ -533,9 +544,11 @@ export class PullRequestStateService {
     const mergeable = this.text.text(data.mergeable_state, 20);
     const fields = {
       projectId: connection.projectId,
+      codeProvider: connection.codeProvider,
+      baseUrl: connection.baseUrl,
       repositoryId: connection.repositoryId,
-      repository: `${connection.owner}/${connection.name}`,
-      githubId,
+      repository: connection.fullPath,
+      externalId,
       number,
       title: this.text.text(data.title, 500) ?? `#${number}`,
       url:
@@ -919,7 +932,7 @@ export class PullRequestStateService {
           return await this.rows.create(insert);
         } catch (error) {
           if (!(error instanceof DbConflictError)) throw error;
-          const raced = await this.byNumber(next.repositoryId, next.number);
+          const raced = await this.byNumber(next, next.number);
           if (!raced) throw error;
           return await this.rows.updateById(raced.id, data);
         }
@@ -927,12 +940,17 @@ export class PullRequestStateService {
       try {
         return await this.sources.sourceCreate(
           insert,
-          { repositoryId: next.repositoryId, number: next.number },
+          {
+            codeProvider: next.codeProvider,
+            baseUrl: next.baseUrl,
+            repositoryId: next.repositoryId,
+            number: next.number,
+          },
           event,
         );
       } catch (error) {
         if (!(error instanceof ConflictError)) throw error;
-        const raced = await this.byNumber(next.repositoryId, next.number);
+        const raced = await this.byNumber(next, next.number);
         if (!raced) throw error;
         return await this.rows.updateById(raced.id, data);
       }
@@ -988,7 +1006,7 @@ export class PullRequestStateService {
     } catch {
       // No App: the permission below fails the same way.
     }
-    const key = `${connection.repositoryId}:${login}`;
+    const key = `${connection.codeProvider}:${connection.baseUrl}:${connection.repositoryId}:${login}`;
     const now = this.dateTime.nowMillis();
     const known = this.permissions.get(key);
     if (known && known.until > now) return known.permission;
@@ -1216,7 +1234,7 @@ export class PullRequestStateService {
     head?: DeliveredHead,
   ): Promise<void> {
     const connection = context.connection!;
-    let rows = await this.heads(connection.repositoryId, sha);
+    let rows = await this.heads(connection, sha);
     if (rows.length === 0 && head && head.numbers.length > 0) {
       rows = await this.adoptHead(connection, sha, head);
     }
@@ -1302,7 +1320,7 @@ export class PullRequestStateService {
     const at = head.at ? Date.parse(head.at) : Number.NaN;
     if (Number.isNaN(at)) return [];
     for (const number of head.numbers) {
-      const row = await this.byNumber(connection.repositoryId, number);
+      const row = await this.byNumber(connection, number);
       if (!row || row.headSha === sha) continue;
       if (row.state !== "open" && row.state !== "draft") continue;
       const known = row.githubUpdatedAt
@@ -1333,9 +1351,7 @@ export class PullRequestStateService {
         await this.statusesOf(connection, moved);
       }
     }
-    return await this.database.primary(() =>
-      this.heads(connection.repositoryId, sha),
-    );
+    return await this.database.primary(() => this.heads(connection, sha));
   }
 
   /**
@@ -1350,12 +1366,12 @@ export class PullRequestStateService {
    * The pull requests of a repository whose head is `sha`.
    */
   protected async heads(
-    repositoryId: number,
+    key: RepositoryKey,
     sha: string,
   ): Promise<PullRequestRow[]> {
     return await this.rows.findMany({
       where: {
-        repositoryId: { eq: repositoryId },
+        ...this.keyWhere(key),
         headSha: { eq: sha },
       },
       limit: 20,

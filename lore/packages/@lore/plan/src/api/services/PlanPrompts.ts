@@ -11,6 +11,7 @@ import {
 import {
   AGENT_JOB_LONG_TIMEOUT_SECONDS,
   PROMPT_NEEDS_HUMAN_TAG,
+  pullRequestNumberInUrl,
   pullRequests,
 } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
@@ -431,7 +432,7 @@ export class PlanPrompts {
     const seen = new Map<number, string>();
     for (const row of [...quests, ...epics]) {
       for (const pr of row.pullRequests ?? []) {
-        const number = Number(/\/pull\/(\d+)/.exec(pr.url)?.[1] ?? 0);
+        const number = pullRequestNumberInUrl(pr.url) ?? 0;
         if (number && !seen.has(number)) {
           seen.set(number, `#${number} ${pr.title ?? row.title}`);
         }

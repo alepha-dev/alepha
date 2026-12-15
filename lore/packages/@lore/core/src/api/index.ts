@@ -114,6 +114,8 @@ import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
 import { ChatRoomPosts } from "./services/ChatRoomPosts.ts";
 import { ChatSkillDirectory } from "./services/ChatSkillDirectory.ts";
+import { CodeAccountUsage } from "./services/CodeAccountUsage.ts";
+import { CodeForgeRegistry } from "./services/CodeForgeRegistry.ts";
 import { CommentService } from "./services/CommentService.ts";
 import { CommitReferenceRegistry } from "./services/CommitReferenceRegistry.ts";
 import { CoreBuckets } from "./services/CoreBuckets.ts";
@@ -448,6 +450,9 @@ export const LoreCoreApi = $module({
     // register themselves.
     AccountProviderRegistry,
     AccountUsageRegistry,
+    // Repositories connected through a `code` account (#E208).
+    CodeAccountUsage,
+    CodeForgeRegistry,
     AccountService,
     AccountQuotaService,
     AccountCreditService,
@@ -675,6 +680,16 @@ export { AdminMcpController } from "./controllers/AdminMcpController.ts";
 export { GitHubWebhookController } from "./controllers/GitHubWebhookController.ts";
 export { ProjectGitHubController } from "./controllers/ProjectGitHubController.ts";
 export { ProjectRepositoryService } from "./services/ProjectRepositoryService.ts";
+export { CodeAccountUsage } from "./services/CodeAccountUsage.ts";
+export {
+  type CodeForgeGitToken,
+  type CodeForgeProvider,
+  type CodeForgePullRequest,
+  type CodeForgePullRequestCheck,
+  CodeForgeRegistry,
+  type CodeForgeRepository,
+  type CodeForgeWebhookInput,
+} from "./services/CodeForgeRegistry.ts";
 export { PullRequestController } from "./controllers/PullRequestController.ts";
 export {
   PullRequestStateService,

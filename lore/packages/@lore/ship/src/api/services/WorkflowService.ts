@@ -247,7 +247,10 @@ export class WorkflowService {
   ): Promise<string> {
     return (
       await this.tokens.installationToken({
-        installationId: connection.installationId,
+        installationId: this.repositories.installationOf(
+          connection,
+          "Workflows",
+        ),
         repositoryId: connection.repositoryId,
         permissions: GitHubTokenService.DISPATCH,
       })

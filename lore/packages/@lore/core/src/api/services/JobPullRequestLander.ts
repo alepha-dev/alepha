@@ -647,7 +647,7 @@ export class JobPullRequestLander {
   ): boolean {
     return (
       row.state === "open" &&
-      row.repositoryId === connection.repositoryId &&
+      this.repositories.sameRepository(row, connection) &&
       row.headRef.startsWith("lore/") &&
       row.headRef !== JobPullRequestLander.LANDING_BRANCH &&
       !row.headRef.includes(":") &&
@@ -1054,7 +1054,10 @@ export class JobPullRequestLander {
     row: PullRequestRow,
   ): Promise<"merged" | "queue" | "waiting"> {
     const token = await this.tokens.installationToken({
-      installationId: connection.installationId,
+      installationId: this.repositories.installationOf(
+        connection,
+        "The pull request lander",
+      ),
       repositoryId: connection.repositoryId,
       permissions: { ...JobPullRequestLander.MERGE_PERMISSIONS },
     });
@@ -1223,7 +1226,7 @@ export class JobPullRequestLander {
     const branch =
       job.input.source?.mode === "write" ? job.input.source.branch : undefined;
     const row = branch
-      ? await this.states.byNumber(connection.repositoryId, request.number)
+      ? await this.states.byNumber(connection, request.number)
       : undefined;
     if (!row || row.headRef !== branch) {
       throw new NotFoundError(
@@ -1330,7 +1333,7 @@ export class JobPullRequestLander {
       await this.states.ofProject(job.projectId, { headRefs: [branch] })
     ).filter(
       (row) =>
-        row.repositoryId === connection.repositoryId &&
+        this.repositories.sameRepository(row, connection) &&
         (row.state === "open" || row.state === "draft"),
     );
     if (rows.length === 0) return [];

@@ -1,6 +1,8 @@
 import { describe, it } from "vitest";
 
 import {
+  pullRequestNumberInUrl,
+  pullRequestRepositoryUrl,
   repositoryLinks,
   repositoryWebUrl,
 } from "../src/api/schemas/repositoryForge.ts";
@@ -10,6 +12,47 @@ import {
  * it names by the forge its host is on (#Q4217). GitHub is the one forge
  * implemented; any other host links nothing rather than a guess.
  */
+describe("repositoryLinks on GitLab", () => {
+  it("builds gitlab.com's links from its host", ({ expect }) => {
+    const links = repositoryLinks("https://gitlab.com/acme/dept/api");
+    expect(links?.forge).toBe("gitlab");
+    expect(links?.commit("abc")).toBe(
+      "https://gitlab.com/acme/dept/api/-/commit/abc",
+    );
+    expect(links?.pullRequest(4)).toBe(
+      "https://gitlab.com/acme/dept/api/-/merge_requests/4",
+    );
+  });
+
+  it("builds a self-hosted GitLab's links when the provider is passed in", ({
+    expect,
+  }) => {
+    expect(
+      repositoryLinks("https://git.example.app/acme/api", "gitlab")?.commit(
+        "abc",
+      ),
+    ).toBe("https://git.example.app/acme/api/-/commit/abc");
+    expect(repositoryLinks("https://git.example.app/acme/api")).toBeUndefined();
+  });
+
+  it("reads a pull request's or a merge request's number and repository", ({
+    expect,
+  }) => {
+    expect(pullRequestNumberInUrl("https://github.com/acme/api/pull/9")).toBe(
+      9,
+    );
+    expect(
+      pullRequestNumberInUrl("https://git.example.app/a/b/-/merge_requests/3"),
+    ).toBe(3);
+    expect(pullRequestNumberInUrl("https://example.app/pulls")).toBeUndefined();
+    expect(
+      pullRequestRepositoryUrl(
+        "https://git.example.app/a/b/-/merge_requests/3",
+      ),
+    ).toBe("https://git.example.app/a/b");
+  });
+});
+
 describe("repositoryLinks", () => {
   it("builds GitHub's commit and pull request links from the repository's root", ({
     expect,

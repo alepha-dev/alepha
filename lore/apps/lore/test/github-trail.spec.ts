@@ -20,6 +20,7 @@ import {
   jobKeys,
   projectRepositories,
   pullRequests,
+  type RepositoryKey,
 } from "@lore/core/schemas";
 import { MemoryGitHubTransport } from "@lore/core/testing";
 import { EpicController, QuestController } from "@lore/plan/api";
@@ -67,8 +68,8 @@ class RacingStates extends PullRequestStateService {
   racing = 0;
   protected arrived: Array<() => void> = [];
 
-  protected override async heads(repositoryId: number, sha: string) {
-    const rows = await super.heads(repositoryId, sha);
+  protected override async heads(key: RepositoryKey, sha: string) {
+    const rows = await super.heads(key, sha);
     if (this.racing > 0) {
       await new Promise<void>((resolve) => {
         this.arrived.push(resolve);
@@ -90,8 +91,8 @@ class RacingStates extends PullRequestStateService {
 class SlowReadStates extends PullRequestStateService {
   hold?: { reached: () => void; release: Promise<void> };
 
-  override async byNumber(repositoryId: number, number: number) {
-    const row = await super.byNumber(repositoryId, number);
+  override async byNumber(key: RepositoryKey, number: number) {
+    const row = await super.byNumber(key, number);
     const hold = this.hold;
     if (hold) {
       this.hold = undefined;
@@ -164,6 +165,7 @@ const setup = async (
     repositoryId: 101,
     owner: "acme",
     name: "web",
+    fullPath: "acme/web",
     defaultBranch: "main",
     connectedBy: project.createdBy,
     connectedAt: "2026-11-28T10:00:00.000Z",

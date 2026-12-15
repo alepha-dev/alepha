@@ -3,14 +3,16 @@
  * built from the one repository URL a project names
  * (`projects.repositoryUrl`).
  *
- * One entry per forge, found from the URL's host. Forges differ only by the
- * paths a commit and a pull request take under the repository's root, so
- * adding one (GitLab's `/-/commit/` and `/-/merge_requests/`, Azure DevOps'
- * `/commit/` and `/pullrequest/`) is a row here, never a branch in a
- * component. GitHub is the one implemented for commits and pull requests; on
- * any other host they link nothing, since a link that 404s is worse than
- * none (quest #1571). The repository's own page (`repositoryWebUrl`) is the
- * URL itself, so it is linked on any forge.
+ * One entry per forge, found from the URL's host, or named by the project's
+ * connected repository (`projects.repositoryProvider`, #E208): a
+ * self-hosted GitLab's host says nothing, so the provider is passed in, never
+ * guessed. Forges differ only by the paths a commit and a pull request take
+ * under the repository's root, so adding one (Azure DevOps' `/commit/` and
+ * `/pullrequest/`) is a row here, never a branch in a component. GitHub and
+ * GitLab are the ones implemented; on any other host commits and pull
+ * requests link nothing, since a link that 404s is worse than none (quest
+ * #1571). The repository's own page (`repositoryWebUrl`) is the URL itself,
+ * so it is linked on any forge.
  *
  * ⚠️ Relative imports only, none at all today: the api and the web both
  * import this file.
@@ -35,7 +37,32 @@ export const REPOSITORY_FORGES: RepositoryForge[] = [
     commitPath: (sha) => `/commit/${sha}`,
     pullRequestPath: (number) => `/pull/${number}`,
   },
+  {
+    name: "gitlab",
+    matches: (url) => url.hostname.toLowerCase() === "gitlab.com",
+    commitPath: (sha) => `/-/commit/${sha}`,
+    pullRequestPath: (number) => `/-/merge_requests/${number}`,
+  },
 ];
+
+/**
+ * The number a recorded pull request URL ends in: GitHub's `/pull/<n>` or a
+ * GitLab merge request's `/-/merge_requests/<iid>`, on any host, or
+ * undefined.
+ */
+export const pullRequestNumberInUrl = (url: string): number | undefined => {
+  const match = /(?:\/pull|\/-\/merge_requests)\/(\d+)(?:[/?#]|$)/.exec(
+    url.trim(),
+  );
+  return match ? Number(match[1]) : undefined;
+};
+
+/**
+ * The repository a recorded pull request URL is of: the URL up to its
+ * `/pull/<n>` or `/-/merge_requests/<iid>`.
+ */
+export const pullRequestRepositoryUrl = (url: string): string =>
+  url.replace(/(?:\/pull|\/-\/merge_requests)\/\d+.*$/, "");
 
 /**
  * The links of a repository on its forge, or `undefined` when the URL is
@@ -87,6 +114,7 @@ export const repositoryWebUrl = (
 
 export const repositoryLinks = (
   repositoryUrl: string | null | undefined,
+  provider?: string | null,
 ): RepositoryLinks | undefined => {
   if (!repositoryUrl) return undefined;
   let url: URL;
@@ -96,7 +124,9 @@ export const repositoryLinks = (
     return undefined;
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
-  const forge = REPOSITORY_FORGES.find((entry) => entry.matches(url));
+  const forge = provider
+    ? REPOSITORY_FORGES.find((entry) => entry.name === provider)
+    : REPOSITORY_FORGES.find((entry) => entry.matches(url));
   if (!forge) return undefined;
   // The root without a trailing slash, whatever was stored before the write
   // schema stripped it.

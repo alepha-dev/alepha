@@ -219,6 +219,7 @@ export {
   projectRepositories,
   type ProjectRepository,
   PROJECT_REPOSITORY_DISCONNECT_REASONS,
+  type RepositoryKey,
 } from "../api/entities/projectRepositories.ts";
 export {
   projectGitHubConnectionSchema,
@@ -392,6 +393,18 @@ export {
   type AccountProject,
   accountProjects,
 } from "../api/entities/accountProjects.ts";
+export {
+  pullRequestNumberInUrl,
+  pullRequestRepositoryUrl,
+} from "../api/schemas/repositoryForge.ts";
+export {
+  CODE_CAPABILITY,
+  CODE_PROVIDERS,
+  type CodeProvider,
+  codeProviderSchema,
+  GITHUB_BASE_URL,
+  GITLAB_BASE_URL,
+} from "../api/schemas/codeProviderSchema.ts";
 export {
   ACCOUNT_NO_DEFAULT_CAPABILITIES,
   type AccountStatus,

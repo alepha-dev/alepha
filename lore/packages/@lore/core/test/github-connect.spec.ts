@@ -681,7 +681,7 @@ describe("a connection GitHub ends or renames", () => {
     expect,
   }) => {
     const ctx = await connected();
-    await ctx.service.repositoryRenamed(201, {
+    await ctx.service.repositoryRenamed(ctx.service.githubKey(201), {
       owner: "acme-labs",
       name: "solo2",
     });

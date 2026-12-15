@@ -22,7 +22,8 @@ export interface CommitLinkProps {
 /**
  * A commit's short sha, linked to its page on the project's forge when the
  * project names a repository Lore knows how to link (#Q4217,
- * `repositoryForge.ts`), and plain text otherwise: a sha that looks
+ * `repositoryForge.ts`, on the forge its connected repository names, #E208),
+ * and plain text otherwise: a sha that looks
  * clickable and is not is worse than one that does not (quest #1571).
  *
  * One component for every place a commit shows (the quest rail, the
@@ -37,7 +38,10 @@ export interface CommitLinkProps {
  */
 const CommitLink = (props: CommitLinkProps) => {
   const [project] = useStore(currentProjectAtom);
-  const links = repositoryLinks(project?.repositoryUrl);
+  const links = repositoryLinks(
+    project?.repositoryUrl,
+    project?.repositoryProvider,
+  );
   const short = props.sha.slice(0, 7);
 
   if (!links) {

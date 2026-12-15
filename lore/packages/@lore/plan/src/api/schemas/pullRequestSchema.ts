@@ -1,3 +1,4 @@
+import { type CodeProvider, codeProviderSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
@@ -48,10 +49,10 @@ export const pullRequestSchema = z.object({
    */
   by: z.uuid().optional(),
   /**
-   * `github` when the webhook attached it (#Q4367); absent when somebody
-   * recorded it.
+   * The forge whose webhook attached it, `github` (#Q4367) or `gitlab`
+   * (#E208); absent when somebody recorded it.
    */
-  source: z.enum(["github"]).optional(),
+  source: codeProviderSchema.optional(),
 });
 
 export type PullRequest = Infer<typeof pullRequestSchema>;
@@ -104,7 +105,7 @@ export const appendPullRequests = (
   incoming: PullRequestInput[],
   userId: string | undefined,
   at: string,
-  source?: "github",
+  source?: CodeProvider,
 ): PullRequest[] => {
   const trail = [...(existing ?? [])];
   const seen = new Set(trail.map((pr) => normalizeUrl(pr.url).toLowerCase()));
