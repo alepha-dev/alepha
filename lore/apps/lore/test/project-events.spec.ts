@@ -120,6 +120,7 @@ describe.skipIf(onPostgres)("Project events", () => {
     expect(catalog.map((event) => event.name).sort()).toEqual([
       "account.created",
       "account.deleted",
+      "account.exhausted",
       "account.invalid",
       "account.revoked",
       "agent.job.failed",
