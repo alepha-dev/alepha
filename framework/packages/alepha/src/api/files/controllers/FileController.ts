@@ -22,7 +22,7 @@ export class FileController {
   protected readonly dateTimeProvider = $inject(DateTimeProvider);
 
   /**
-   * GET /files - Lists files with optional filtering and pagination.
+   * GET /api/files - Lists files with optional filtering and pagination.
    * Supports filtering by bucket and tags.
    */
   public readonly findFiles = $action({
@@ -39,7 +39,7 @@ export class FileController {
   });
 
   /**
-   * DELETE /files/:id - Deletes a file from both storage and database.
+   * DELETE /api/files/:id - Deletes a file from both storage and database.
    * Removes the file from the bucket and cleans up the database record.
    */
   public readonly deleteFile = $action({
@@ -58,7 +58,7 @@ export class FileController {
   });
 
   /**
-   * POST /files/delete - Delete many files in one request, batching the
+   * POST /api/files/delete - Delete many files in one request, batching the
    * underlying bucket calls per bucket (R2/S3 batch where supported).
    */
   public readonly deleteFiles = $action({
@@ -82,7 +82,11 @@ export class FileController {
   });
 
   /**
-   * Uploads a file, taking its bytes as they arrive.
+   * POST /api/files - Uploads a file, taking its bytes as they arrive.
+   *
+   * Requires `file:create`. The upload lands in the `default` storage unless
+   * `?bucket=` names a `$storage` declared with `clientUploads: true`; any
+   * other name answers 403.
    *
    * `z.stream()` rather than `z.file()`, and it costs the caller nothing: a
    * `FileLike` is re-readable, so declaring one obliges the framework to hold
@@ -180,7 +184,7 @@ export class FileController {
   }
 
   /**
-   * PATCH /files/:id - Updates file metadata.
+   * PATCH /api/files/:id - Updates file metadata.
    * Allows updating name, tags, and expiration date without modifying file content.
    */
   public readonly updateFile = $action({
@@ -204,7 +208,7 @@ export class FileController {
   });
 
   /**
-   * GET /files/:id - Streams/downloads a file by its ID.
+   * GET /api/files/:id - Streams/downloads a file by its ID.
    * Returns the file content with appropriate Content-Type header.
    *
    * Authorization is delegated to `FileAccessProvider.assertReadable`. The
@@ -243,7 +247,8 @@ export class FileController {
   });
 
   /**
-   * GET /public/files/:id - Anonymous, edge-cacheable download.
+   * GET /api/public/files/:id - Anonymous, edge-cacheable download (the
+   * `$action` path `/public/files/:id` mounts under the API prefix).
    *
    * Authorization is delegated to `FileAccessProvider.assertPublic`. The
    * default policy is deny-all (throws `NotFoundError`), so consuming apps
@@ -252,7 +257,7 @@ export class FileController {
    *
    * Cache-Control is `public, immutable, max-age=1w` so Cloudflare's edge
    * cache and any intermediary proxy can serve subsequent hits without
-   * touching the Worker. The split URL prefix (vs `/files/:id`) is what
+   * touching the Worker. The split URL prefix (vs `/api/files/:id`) is what
    * makes this safe: edge cache is URL-keyed, so public and private files
    * live in separate cache lanes.
    *

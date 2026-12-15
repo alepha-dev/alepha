@@ -8,11 +8,19 @@ import { FileAccessProvider } from "alepha/api/files";
 
 ## Overview
 
-Authorization policy for file reads served through `FileController.streamFile`.
+Authorization policy for the two file read routes `AlephaApiFiles` mounts:
 
-Default: the caller must be the uploader (`file.creator === user.id`). Any
-other access path - public buckets, shared attachments, avatars - must be
-opted in by overriding this provider in the consuming app:
+- `GET /api/files/:id` (`FileController.streamFile`, `file:read`
+  permission) asks `FileAccessProvider.assertReadable`. Default: the
+  caller must be the uploader (`file.creator === user.id`), or a privileged
+  identity with no ownership scope (an admin).
+- `GET /api/public/files/:id` (`FileController.streamPublicFile`,
+  anonymous) asks `FileAccessProvider.assertPublic`. Default:
+  deny-all, every file answers 404.
+
+Both are closed out of the box. Any other access path - public buckets,
+shared attachments, avatars - must be opted in by overriding this provider
+in the consuming app:
 
 ```ts
 class MyAccess extends FileAccessProvider {
