@@ -1,6 +1,6 @@
 import { virtualClientFake } from "@lore/core/testing";
 import { I18n } from "@lore/core/web";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -119,6 +119,43 @@ describe("ProjectEpicAside", () => {
       view.container.querySelector<HTMLAnchorElement>(`a[href="${url}"]`)
         ?.textContent,
     ).toBe("#118");
+
+    await alepha.stop();
+  });
+
+  it("reads several as the quest rail does: one line, +N and a card listing each with its title (#Q5190)", async ({
+    expect,
+  }) => {
+    const pr = (number: number, title: string, at: string) => ({
+      url: `https://github.com/acme/crm/pull/${number}`,
+      number,
+      title,
+      at,
+      by: "00000000-0000-4000-8000-000000000001",
+    });
+    const { alepha, view } = await mount("en", {
+      ...anEpic,
+      pullRequests: [
+        pr(34, "3D views: IsoScene", "2026-09-12T10:00:00.000Z"),
+        pr(35, "3D views: lighting", "2026-09-13T10:00:00.000Z"),
+        pr(37, "Land: 3D views", "2026-09-14T10:00:00.000Z"),
+      ],
+    });
+
+    const summary = view.getByTestId("pull-requests-summary");
+    expect(summary.querySelectorAll("a")).toHaveLength(1);
+    expect(summary.querySelector("a")?.textContent).toBe("#37");
+    expect(view.getByTestId("pull-requests-more").textContent).toBe("+2");
+    expect(view.queryByText("3D views: IsoScene")).toBeNull();
+
+    act(() => view.getByTestId("pull-requests-more").focus());
+    const card = await waitFor(() => view.getByTestId("pull-requests-card"));
+    const items = within(card).getAllByTestId("pull-requests-card-item");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "#343D views: IsoScene",
+      "#353D views: lighting",
+      "#37Land: 3D views",
+    ]);
 
     await alepha.stop();
   });
