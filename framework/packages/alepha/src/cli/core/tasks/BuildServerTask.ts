@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join } from "node:path";
 
-import { $inject, Alepha, AlephaError, type AppSurface } from "alepha";
+import { $inject, $store, Alepha, AlephaError, type AppSurface } from "alepha";
 import type { ActorHostDeclaration } from "alepha/actor";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
@@ -10,6 +10,7 @@ import type * as vite from "vite";
 import type { UserConfig } from "vite";
 
 import type { BuildRuntime } from "../atoms/buildOptions.ts";
+import { dbOptions } from "../atoms/dbOptions.ts";
 import { ActorHostCollection } from "../services/ActorHostCollection.ts";
 import { BuildSlices } from "../services/BuildSlices.ts";
 import { LazyControllerPlugin } from "../services/LazyControllerPlugin.ts";
@@ -66,6 +67,7 @@ export class BuildServerTask extends BuildTask {
   protected readonly preloadTable = $inject(PreloadTableBuilder);
   protected readonly slices = $inject(BuildSlices);
   protected readonly mcpViewPlugin = $inject(McpViewPlugin);
+  protected readonly dbOptions = $store(dbOptions);
 
   /**
    * The actor hosts whose Durable Object class is re-exported through the
@@ -412,6 +414,7 @@ export class BuildServerTask extends BuildTask {
               __ALEPHA_SURFACE__: JSON.stringify(JSON.stringify(opts.surface)),
             }
           : {}),
+        ...this.viteUtils.dialectsDefine(this.dbOptions),
       },
       resolve: {
         dedupe: [

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { delimiter, dirname, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { type Alepha, $inject, z } from "alepha";
+import { type Alepha, $inject, $store, z } from "alepha";
 import { $command, CommandError } from "alepha/command";
 import { $logger } from "alepha/logger";
 import type {
@@ -13,6 +13,7 @@ import type {
 } from "alepha/orm";
 import { FileSystemProvider } from "alepha/system";
 
+import { configuredDialects, dbOptions } from "../atoms/dbOptions.ts";
 import {
   type AppEntry,
   AppEntryProvider,
@@ -37,6 +38,7 @@ export class DbCommand {
   protected readonly oxcConfig = $inject(OxcConfigService);
   protected readonly entryProvider = $inject(AppEntryProvider);
   protected readonly viteUtil = $inject(ViteUtils);
+  protected readonly dbOptions = $store(dbOptions);
 
   /**
    * Check if database migrations are up to date.
@@ -81,9 +83,9 @@ export class DbCommand {
       // for every provider whether or not its schema has moved.
       const destructive: Array<{ provider: string; offenders: string[] }> = [];
 
-      // Every app keeps both folders (#Q3506): the dialect the URL names,
-      // and the other one, whose model is rebuilt offline (#Q3471).
-      // `--provider` narrows to one of them.
+      // Every folder `db.dialects` keeps, both by default (#Q3506): the
+      // dialect the URL names, and the other one, whose model is rebuilt
+      // offline (#Q3471). `--provider` narrows to one of them.
       const dialects = this.dialectsFor(flags.provider);
       // A folder with no migrations while its twin has history: an app that
       // predates the second dialect. One clear error, not a drift report
@@ -122,6 +124,7 @@ export class DbCommand {
           }
 
           if (
+            this.keepsBothDialects() &&
             (await this.countMigrations(migrationDir, entries)) === 0 &&
             (await this.countMigrations(
               this.fs.join(rootDir, "migrations", otherName),
@@ -180,7 +183,7 @@ export class DbCommand {
       // empty twin would otherwise pass every check, and "both" would be in
       // name only.
       const twins =
-        dialects.length === 2
+        dialects.length === 2 && this.keepsBothDialects()
           ? await this.findUnmatchedCustomMigrations(rootDir)
           : [];
 
@@ -190,7 +193,7 @@ export class DbCommand {
           `No ${providerName}/ baseline: run 'alepha db baseline create --provider ${providerName}'.`,
         );
         this.log.info(
-          `Every app keeps migrations/sqlite and migrations/postgres; this one has ${other}/ history only.`,
+          `db.dialects in alepha.config.ts keeps migrations/sqlite and migrations/postgres; this one has ${other}/ history only. List only ${other} there if the app never runs ${providerName}.`,
         );
       }
 
@@ -341,7 +344,7 @@ export class DbCommand {
       }
       const commandFlags = parts.length > 0 ? parts.join(" ") : undefined;
 
-      // Both folders, in one run, whatever DATABASE_URL says (#Q3506): the
+      // Every kept folder, in one run, whatever DATABASE_URL says (#Q3506): the
       // other dialect's model is built offline, so nothing connects.
       for (const dialect of this.dialectsFor(flags.provider)) {
         await this.runDrizzleKitCommand({
@@ -1083,29 +1086,57 @@ if (typeof registerHooks === "function") {
   }
 
   /**
-   * The dialects a migrations command covers: both by default (#Q3506), or
-   * the one `--provider` names. `d1` and `hyperdrive` name their dialect's
-   * folder, since D1 runs `sqlite/` and Hyperdrive `postgres/`.
+   * The dialects a migrations command covers: those `db.dialects` lists in
+   * `alepha.config.ts`, both when it lists none (#Q3506), or the one
+   * `--provider` names. `d1` and `hyperdrive` name their dialect's folder,
+   * since D1 runs `sqlite/` and Hyperdrive `postgres/`. A `--provider` the
+   * config leaves out is refused: its folder is not kept.
    */
   protected dialectsFor(
     provider: string | undefined,
   ): Array<"sqlite" | "postgresql"> {
+    const configured = this.configuredDialects();
     if (!provider) {
-      return ["sqlite", "postgresql"];
+      return configured;
     }
+    let dialect: "sqlite" | "postgresql";
     if (provider === "sqlite" || provider === "d1") {
-      return ["sqlite"];
-    }
-    if (
+      dialect = "sqlite";
+    } else if (
       provider === "postgres" ||
       provider === "postgresql" ||
       provider === "hyperdrive"
     ) {
-      return ["postgresql"];
+      dialect = "postgresql";
+    } else {
+      throw new CommandError(
+        `Unknown --provider '${provider}'. Use 'sqlite' or 'postgres', or leave it out for both.`,
+      );
     }
-    throw new CommandError(
-      `Unknown --provider '${provider}'. Use 'sqlite' or 'postgres', or leave it out for both.`,
+    if (!configured.includes(dialect)) {
+      throw new CommandError(
+        `--provider '${provider}' names the ${this.folderOf(dialect)} dialect, which db.dialects in alepha.config.ts does not list (${configured.map((it) => this.folderOf(it)).join(", ")}). Add it there to keep migrations/${this.folderOf(dialect)}.`,
+      );
+    }
+    return [dialect];
+  }
+
+  /**
+   * The dialects `db.dialects` lists in `alepha.config.ts`, both by default,
+   * spelled as drizzle-kit names them.
+   */
+  protected configuredDialects(): Array<"sqlite" | "postgresql"> {
+    return configuredDialects(this.dbOptions).map((it) =>
+      it === "postgres" ? "postgresql" : "sqlite",
     );
+  }
+
+  /**
+   * Whether the app keeps both dialects, the only case where a folder must
+   * have a twin and a custom migration both SQLs.
+   */
+  protected keepsBothDialects(): boolean {
+    return this.configuredDialects().length === 2;
   }
 
   /**

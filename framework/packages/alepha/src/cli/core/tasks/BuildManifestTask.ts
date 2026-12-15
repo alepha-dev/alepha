@@ -1,7 +1,8 @@
-import { $inject } from "alepha";
+import { $inject, $store } from "alepha";
 import { SEND_EMAIL_DEFAULT_BINDING } from "alepha/email/cloudflare";
 import { FileSystemProvider } from "alepha/system";
 
+import { configuredDialects, dbOptions } from "../atoms/dbOptions.ts";
 import {
   type BuildManifest,
   buildManifestSchema,
@@ -42,6 +43,7 @@ export class BuildManifestTask extends BuildTask {
   protected readonly freshness = $inject(BuildFreshness);
   protected readonly slices = $inject(BuildSlices);
   protected readonly tables = $inject(BuildTables);
+  protected readonly dbOptions = $store(dbOptions);
 
   async run(ctx: BuildTaskContext): Promise<void> {
     // Prebuilt mode re-reads an existing manifest and would only rewrite the
@@ -387,6 +389,9 @@ export class BuildManifestTask extends BuildTask {
       variables: envOf(false),
       browser: browserKeys.length > 0 ? browserKeys.sort() : undefined,
       inspect: ctx.options.inspect ? true : undefined,
+      dialects: this.dbOptions.dialects
+        ? configuredDialects(this.dbOptions)
+        : undefined,
       optionsHash: this.freshness.optionsHash(ctx.options),
       surface: ctx.surface as unknown as BuildManifest["surface"],
       // Only what a Worker deploy reads, and only when there is a Worker slice

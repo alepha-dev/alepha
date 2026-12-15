@@ -1,7 +1,9 @@
 import { stat } from "node:fs/promises";
 
 import {
+  $hook,
   $inject,
+  $store,
   Alepha,
   AlephaError,
   type Infer,
@@ -20,6 +22,10 @@ import {
 } from "drizzle-orm/pg-core";
 import type { PgTransactionConfig } from "drizzle-orm/pg-core/session";
 
+import {
+  bakedDatabaseDialects,
+  databaseDialects,
+} from "../../atoms/databaseDialects.ts";
 import { DbError } from "../../errors/DbError.ts";
 import { DbTimeoutError } from "../../errors/DbTimeoutError.ts";
 import { DbTransactionUnsupportedError } from "../../errors/DbTransactionUnsupportedError.ts";
@@ -51,6 +57,41 @@ export abstract class DatabaseProvider {
    * @internal Driver plumbing, outside semver.
    */
   protected readonly kit = $inject(DrizzleKitProvider);
+  protected readonly configuredDialects = $store(databaseDialects);
+
+  /**
+   * Refuse to start on a dialect `db.dialects` leaves out: the app keeps no
+   * migrations for it, so the schema would never be created. Checked before
+   * the driver connects or migrates, whatever `DATABASE_SYNC` says.
+   *
+   * Not in tests, and not on an in-memory database, so a Postgres-only app
+   * can still run its specs on SQLite `:memory:`.
+   */
+  protected readonly dialectGuard = $hook({
+    on: "start",
+    priority: "first",
+    handler: () => this.assertConfiguredDialect(),
+  });
+
+  protected assertConfiguredDialect(): void {
+    if (this.alepha.isTest()) {
+      return;
+    }
+    const dialects =
+      this.configuredDialects.dialects ?? bakedDatabaseDialects();
+    const folder = this.dialect === "postgresql" ? "postgres" : "sqlite";
+    if (!dialects || dialects.includes(folder)) {
+      return;
+    }
+    // Read last: resolving the URL may itself throw on a misconfigured app,
+    // and that error belongs to the driver's own start.
+    if (this.url.includes(":memory:")) {
+      return;
+    }
+    throw new AlephaError(
+      `The database is ${folder}, which db.dialects in alepha.config.ts does not list (${dialects.join(", ")}): the app keeps no ${folder} migrations. Point DATABASE_URL at a ${dialects.join(" or ")} database, or add "${folder}" to db.dialects.`,
+    );
+  }
 
   /**
    * The drizzle database this provider drives.

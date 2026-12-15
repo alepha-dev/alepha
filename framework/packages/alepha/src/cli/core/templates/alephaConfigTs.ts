@@ -61,6 +61,11 @@ export default defineConfig({
   //
   // meta: { version: "1.2.0" },
   //
+  // The database dialects the app keeps migrations for, one folder each
+  // under migrations/. An app that only ever runs one database lists that
+  // one, and \`alepha db\` stops generating the other's.
+  db: { dialects: ["sqlite", "postgres"] },
+  //
   // \`alepha deploy\` targets the configured default (production unless
   // overridden): authenticate, provision, build, migrate, deploy, secrets.
   // Cloudflare can open its login flow automatically. Init does not log in.

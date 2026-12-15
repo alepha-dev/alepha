@@ -16,6 +16,7 @@ import { $logger, ConsoleColorProvider } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 import type { Logger, Plugin, PluginOption, ViteDevServer } from "vite";
 
+import { dbOptions } from "../atoms/dbOptions.ts";
 import { metaOptions } from "../atoms/metaOptions.ts";
 import { McpViewPlugin } from "../services/McpViewPlugin.ts";
 import { MetaResolver } from "../services/MetaResolver.ts";
@@ -107,6 +108,7 @@ export class ViteDevServerProvider {
   protected readonly metaResolver = $inject(MetaResolver);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly metaOverride = $store(metaOptions);
+  protected readonly dbOptions = $store(dbOptions);
 
   /**
    * This dev session's build metadata, resolved once when the server starts.
@@ -384,6 +386,17 @@ export class ViteDevServerProvider {
     // global binding reaches it, as it does for the prerender.
     this.metaResolver.install(this.devMeta);
 
+    // `db.dialects`, for the database driver's start guard. The same two
+    // channels as the metadata above: `define` for the modules Vite
+    // transforms, a global for an externalized `alepha`.
+    // Cleared first: a config reload restarts the server in this process, and
+    // a list since removed from the config must not outlive it.
+    delete (globalThis as Record<string, unknown>).__ALEPHA_DB_DIALECTS__;
+    const dialects = this.viteUtils.dialectsDefine(this.dbOptions);
+    for (const [key, value] of Object.entries(dialects)) {
+      (globalThis as Record<string, unknown>)[key] = JSON.parse(value);
+    }
+
     this.server = await createServer({
       root: this.options.root,
       plugins,
@@ -394,6 +407,7 @@ export class ViteDevServerProvider {
       // anywhere, since the token is simply never substituted.
       define: {
         ...this.metaResolver.define(this.devMeta),
+        ...dialects,
         ...this.options.define,
       },
       resolve: {

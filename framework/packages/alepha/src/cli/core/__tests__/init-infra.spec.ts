@@ -62,6 +62,7 @@ describe("init --infra", () => {
         expect(config).not.toContain("// import { cloudflare, infra }");
         expect(config).toContain("production: cloudflare(),");
         expect(config).not.toContain("preview: cloudflare()");
+        expect(config).toContain('db: { dialects: ["sqlite", "postgres"] },');
         expect(config).not.toMatch(/^\s*(?:name|project|default|runtime):/m);
       });
     }
