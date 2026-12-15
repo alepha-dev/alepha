@@ -853,7 +853,7 @@ describe("AiChat", () => {
     expect(box.value).toBe("");
   });
 
-  it("folds a run of tool calls into one line that opens on every step, and names only the call in flight", async () => {
+  it("folds a run of tool calls into one line that opens on every step, and names the call in flight beside it", async () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -886,11 +886,14 @@ describe("AiChat", () => {
     );
     await say("find it");
 
-    // In flight: one line, naming the running call only.
+    // In flight: one line, the calls that ended, then the running call.
     await waitFor(() =>
-      expect(view.getByTestId("ai-chat-tool-trace-line").textContent).toBe(
-        "Reading a quest",
+      expect(view.getByTestId("ai-chat-tool-trace-activity").textContent).toBe(
+        "·Reading a quest",
       ),
+    );
+    expect(view.getByTestId("ai-chat-tool-trace-line").textContent).toBe(
+      "Searched 4 times, read a quest",
     );
     expect(view.getAllByTestId("ai-chat-tool-trace")).toHaveLength(1);
     expect(view.queryAllByTestId("ai-chat-tool")).toHaveLength(0);
@@ -910,6 +913,85 @@ describe("AiChat", () => {
       "Searched the projectsearch",
       "Read a questquest_get",
     ]);
+  });
+
+  it("keeps one trace row for the whole turn as each call starts and ends, saying Thinking… inside it between calls", async () => {
+    let releaseFirst = () => {};
+    let releaseGap = () => {};
+    let releaseSecond = () => {};
+    const first = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const gap = new Promise<void>((resolve) => {
+      releaseGap = resolve;
+    });
+    const second = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    const { view, say } = await mount(
+      (l) => {
+        l.streams.push([
+          { type: "conversation", conversationId },
+          { type: "tool_call", callId: "w1", name: "web_fetch", input: {} },
+          { wait: first },
+          { type: "tool_result", callId: "w1", name: "web_fetch" },
+          { wait: gap },
+          { type: "tool_call", callId: "q1", name: "quest_get", input: {} },
+          { wait: second },
+          { type: "tool_result", callId: "q1", name: "quest_get" },
+          { type: "text", text: "All read." },
+          { type: "end", reason: "stop" },
+        ]);
+      },
+      {
+        toolLabel: (name, state) =>
+          name === "web_fetch"
+            ? state === "running"
+              ? "Reading a web page"
+              : "Read a web page"
+            : state === "running"
+              ? "Reading a quest"
+              : "Read a quest",
+      },
+    );
+    await say("read both");
+    const trace = () => view.getAllByTestId("ai-chat-tool-trace");
+    const activity = () =>
+      view.getByTestId("ai-chat-tool-trace-activity").textContent;
+
+    // The first call starts: the trace names it, with no line before it.
+    await waitFor(() => expect(activity()).toBe("Reading a web page"));
+    expect(trace()).toHaveLength(1);
+    expect(view.queryByTestId("ai-chat-tool-trace-line")).toBeNull();
+    expect(view.queryByTestId("ai-chat-thinking")).toBeNull();
+    const row = trace()[0];
+
+    // It ends: the same row sums it and says Thinking…, no row added.
+    releaseFirst();
+    await waitFor(() => expect(activity()).toBe("·Thinking…"));
+    expect(trace()[0]).toBe(row);
+    expect(trace()).toHaveLength(1);
+    expect(view.getByTestId("ai-chat-tool-trace-line").textContent).toBe(
+      "Read a web page",
+    );
+    expect(view.queryByTestId("ai-chat-thinking")).toBeNull();
+
+    // The next call starts: still that row, naming the new call.
+    releaseGap();
+    await waitFor(() => expect(activity()).toBe("·Reading a quest"));
+    expect(trace()[0]).toBe(row);
+    expect(trace()).toHaveLength(1);
+    expect(view.queryByTestId("ai-chat-thinking")).toBeNull();
+
+    // The turn ends: the row is the run's summary alone.
+    releaseSecond();
+    await view.findByText("All read.");
+    expect(trace()[0]).toBe(row);
+    expect(trace()).toHaveLength(1);
+    expect(view.queryByTestId("ai-chat-tool-trace-activity")).toBeNull();
+    expect(view.getByTestId("ai-chat-tool-trace-line").textContent).toBe(
+      "Used 2 tools",
+    );
   });
 
   it("says how many tools ran when the app gives no summary", async () => {

@@ -12,9 +12,16 @@ import { AiChatToolStepDetails } from "./AiChatToolStepDetails.tsx";
 export interface AiChatToolTraceProps {
   /**
    * The calls of one run of tools, in order. A `running` one is the call in
-   * flight: while there is one, the line names it alone.
+   * flight: the line names it after the summary of the calls that ended.
    */
   tools: ReadonlyArray<AiChatToolStep>;
+  /**
+   * The turn this run belongs to is still working, between two calls: the
+   * line keeps its place and says "Thinking…" where the call in flight
+   * would be named, so the thread neither grows nor shrinks a row as each
+   * call starts and ends.
+   */
+  busy?: boolean;
   /**
    * The words of one step, as `AiChat`'s `toolLabel`.
    */
@@ -70,9 +77,11 @@ export type AiChatToolSummary = (
 /**
  * A run of tool calls as one line that opens on every step: "Used 4 tools",
  * or the app's own summary. Folded, nothing shows under that line; open,
- * each step shows once. While a call runs, the line names that call only,
- * with a spinner. The AI chat and Lore's chat rooms both draw their
- * tool calls with it.
+ * each step shows once. While a call runs, or the turn is still `busy`,
+ * the same line carries a spinner and what happens now (the call in flight,
+ * or "Thinking…") after the summary of the calls that ended: one row for
+ * the whole turn. The AI chat and Lore's chat rooms both draw their tool
+ * calls with it.
  */
 export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
   const { tr } = useI18n();
@@ -100,15 +109,26 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
 
   const running = props.tools.findLast((step) => step.state === "running");
   const failed = props.tools.some((step) => step.state === "failed");
-  const line = running
-    ? labelOf(running)
-    : (props.summary?.(props.tools) ??
-      (props.tools.length === 1
-        ? labelOf(props.tools[0])
-        : tr("ai.chat.toolsUsed", {
-            default: "Used $1 tools",
-            args: [String(props.tools.length)],
-          })));
+  const working = Boolean(running) || Boolean(props.busy);
+  const summaryOf = (tools: ReadonlyArray<AiChatToolStep>) =>
+    props.summary?.(tools) ??
+    (tools.length === 1
+      ? labelOf(tools[0])
+      : tr("ai.chat.toolsUsed", {
+          default: "Used $1 tools",
+          args: [String(tools.length)],
+        }));
+  // While the turn works, the line sums the calls that ended and names
+  // what happens now beside it, in the same row (#Q5215).
+  const ended = working
+    ? props.tools.filter((step) => step.state !== "running")
+    : props.tools;
+  const line = ended.length > 0 ? summaryOf(ended) : undefined;
+  const activity = working
+    ? running
+      ? labelOf(running)
+      : tr("ai.chat.thinking", { default: "Thinking…" })
+    : undefined;
 
   return (
     <div data-testid="ai-chat-tool-trace" className="px-0.5">
@@ -119,15 +139,27 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
         onClick={() => setOpen((value) => !value)}
         className={cn(
           "text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded text-start text-xs",
-          failed && !running && "text-danger-text",
+          failed && !working && "text-danger-text",
         )}
       >
-        {running ? (
+        {working ? (
           <Spinner className="size-3.5 shrink-0" />
         ) : (
           <Wrench className="size-3.5 shrink-0" aria-hidden="true" />
         )}
-        <span data-testid="ai-chat-tool-trace-line">{line}</span>
+        {line !== undefined && (
+          <span data-testid="ai-chat-tool-trace-line">{line}</span>
+        )}
+        {activity !== undefined && (
+          <span
+            data-testid="ai-chat-tool-trace-activity"
+            aria-live="polite"
+            className="flex items-center gap-1.5"
+          >
+            {line !== undefined && <span aria-hidden="true">·</span>}
+            {activity}
+          </span>
+        )}
         <ChevronRight
           className={cn(
             "size-3 shrink-0 transition-transform rtl:-scale-x-100",
