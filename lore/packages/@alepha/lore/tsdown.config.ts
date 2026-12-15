@@ -122,6 +122,18 @@ export default defineConfig([
     dts: true,
     deps,
   },
+  // What an agent's local session log says it cost (#E212), shared by the
+  // CLI and Bay. Imports nothing, like `./csv`.
+  {
+    entry: "src/usage/index.ts",
+    format: ["esm"],
+    platform: "neutral",
+    sourcemap: true,
+    fixedExtension: false,
+    outDir: "dist/usage",
+    dts: true,
+    deps,
+  },
   // The Playwright reporter (#E153): plain `fetch`, Playwright's types only.
   {
     entry: "src/playwright/index.ts",
