@@ -6126,7 +6126,7 @@ export default {
   "accounts.gitlab.tokenScope.hint":
     "Un jeton d'accès de projet n'atteint qu'un projet : c'est celui à préférer.",
   "accounts.gitlab.tokenScope.wide":
-    "Ce jeton atteint tous les projets qu'il voit : prêter le compte les prête tous, aux jobs aussi.",
+    "Ce jeton atteint tous les projets qu'il voit : prêter le compte les prête tous, aux jobs aussi. Un job reçoit le jeton lui-même et le garde jusqu'à ce qu'il expire ou soit révoqué sur GitLab : retirer le prêt ou révoquer le compte ici ne reprend rien. Préférez un jeton d'accès de projet à courte expiration.",
   "accounts.github.install": "Installer l'App GitHub",
   "accounts.github.install.hint":
     "Les comptes GitHub s'ajoutent en installant l'App GitHub : GitHub vous renvoie ici, et Lore ajoute un compte par installation que vous atteignez. En prêter un prête tous les dépôts de son installation.",

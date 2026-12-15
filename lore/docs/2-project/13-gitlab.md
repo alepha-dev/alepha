@@ -59,6 +59,13 @@ and pushes with the account's token, given for the repository's GitLab only,
 and asked for again within the hour: a revoked or unlent account stops there.
 The job's commits are authored as the token's own user.
 
+⚠️ The job receives the account's token itself, not a short-lived one made for
+it: as its git credential and as `GITLAB_TOKEN`. Unlending or revoking the
+account in Lore stops the next request for it, and takes nothing back from a
+job that already ran. The token stays valid at GitLab, with everything it
+reaches, until it expires or is revoked there. Prefer a project access token,
+with the shortest expiry your team can live with.
+
 ## What Lore does not do on GitLab yet
 
 - It runs no GitLab CI pipeline from Lore: **Workflows** are GitHub's.
