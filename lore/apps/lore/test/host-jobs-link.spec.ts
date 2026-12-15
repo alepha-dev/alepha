@@ -8,12 +8,14 @@ import {
   hostJobLogs,
   hostJobs,
   machineCommands,
+  machineInventories,
   machines,
 } from "@lore/core/schemas";
 import { LoreShipApi } from "@lore/ship/api";
 import { createTestProject, DeployTestEntities } from "@lore/ship/testing";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
@@ -38,6 +40,7 @@ class Repos {
   jobs = $repository(hostJobs);
   logs = $repository(hostJobLogs);
   commands = $repository(machineCommands);
+  inventories = $repository(machineInventories);
 }
 
 type Frame = Record<string, any>;
@@ -459,6 +462,114 @@ describe("an agent job over the machine link", () => {
           where: { kind: { eq: "job-cancel" } },
         }),
       ).toEqual([]);
+    });
+  });
+
+  describe("a job its machine lost (#Q5211)", () => {
+    /** A running job, silent since `minutes` ago. */
+    const silent = async (ctx: Ctx, minutes: number) => {
+      const job = await ctx.start();
+      const run = await jobRunOf(ctx, job.id);
+      ctx.send({ type: "ack", id: run.id, status: "running" });
+      await until(
+        "the start",
+        async () => (await ctx.jobRow(job.id)).startedAt,
+      );
+      const at = new Date(Date.now() - minutes * 60_000).toISOString();
+      await ctx.repos.jobs.updateById(job.id, {
+        startedAt: at,
+        lastEventAt: at,
+      });
+      return { job, run };
+    };
+
+    const inventory = async (ctx: Ctx, running: string[]) => {
+      const before = await ctx.repos.inventories.getOne({
+        where: { machineId: { eq: ctx.machineId } },
+      });
+      ctx.send({
+        type: "inventory",
+        at: new Date().toISOString(),
+        data: { runners: { user: "bay-jobs", running } },
+      });
+      await until("the inventory", async () => {
+        const row = await ctx.repos.inventories.getOne({
+          where: { machineId: { eq: ctx.machineId } },
+        });
+        return row.updatedAt !== before.updatedAt;
+      });
+    };
+
+    it("ends a job silent for ten minutes that its machine's later inventory does not list", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      const { job } = await silent(ctx, 11);
+      await inventory(ctx, []);
+
+      await ctx.jobs.sweep();
+
+      const row = await ctx.jobRow(job.id);
+      expect(row.status).toBe("failed");
+      expect(row.reason).toMatch(
+        /^lost: no event from the host for 10 minutes/,
+      );
+    });
+
+    it("leaves a silent job its machine still lists, one silent for less, and one whose machine said nothing since", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      // A long tool run prints nothing, and its machine still runs it.
+      const listed = await silent(ctx, 30);
+      await inventory(ctx, [listed.run.id]);
+      expect(await ctx.jobs.endLost()).toBe(0);
+      expect((await ctx.jobRow(listed.job.id)).status).toBe("running");
+      await ctx.jobs.cancel(listed.job.id);
+      ctx.send({
+        type: "ack",
+        id: listed.run.id,
+        status: "failed",
+        step: "cancelled",
+      });
+      await until(
+        "the cancel",
+        async () => (await ctx.jobRow(listed.job.id)).status !== "running",
+      );
+
+      const recent = await silent(ctx, 5);
+      await inventory(ctx, []);
+      expect(await ctx.jobs.endLost()).toBe(0);
+      expect((await ctx.jobRow(recent.job.id)).status).toBe("running");
+
+      // A machine that lists nothing (its runners part off, or failed to
+      // report) says nothing about the job.
+      await ctx.repos.jobs.updateById(recent.job.id, {
+        lastEventAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+      });
+      ctx.send({
+        type: "inventory",
+        at: new Date().toISOString(),
+        data: { runners: { error: "no jobs user" } },
+      });
+      await until("the inventory without a list", async () => {
+        const row = await ctx.repos.inventories.getOne({
+          where: { machineId: { eq: ctx.machineId } },
+        });
+        return row.data?.runners?.error === "no jobs user";
+      });
+      expect(await ctx.jobs.endLost()).toBe(0);
+      expect((await ctx.jobRow(recent.job.id)).status).toBe("running");
+
+      // Its machine said nothing since its last event (offline, say), and
+      // ten minutes went by: nothing to go by yet.
+      const clock = ctx.lore.inject(DateTimeProvider);
+      await ctx.repos.jobs.updateById(recent.job.id, {
+        lastEventAt: new Date(clock.nowMillis() + 1_000).toISOString(),
+      });
+      await clock.travel(11, "minutes");
+      expect(await ctx.jobs.endLost()).toBe(0);
+      expect((await ctx.jobRow(recent.job.id)).status).toBe("running");
     });
   });
 
