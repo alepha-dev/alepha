@@ -15,9 +15,10 @@ permissions:
 # saves. It deploys nothing by itself: Deploy (`deploy.yml`) does, on the push
 # to `main`.
 #
-# A change runs this twice: on its pull request, then in the merge queue on
-# top of `main`. The push to `main` that follows is the commit the queue
-# tested, and it starts Deploy, not a third Verify.
+# A change runs this once, on its pull request (#Q5208, epic #E213). Lore's
+# lander merges only a head that holds the tip of `main` (#Q5207), so the
+# push to `main` carries the very tree this run tested, and it starts
+# Deploy, not a second Verify.
 #
 # Four workflows in all: Verify (this one), Deploy, Release and Nightly.
 # ────────────────────────────────────────────────────────────────────────
@@ -29,11 +30,8 @@ on:
   pull_request:
     branches:
       - main
-  # The merge queue (#Q3688): a pull request is tested again on top of main
-  # and of every pull request queued ahead of it, and merges only if that is
-  # green too. Two pull requests green alone can be red together (four
-  # migrations on one snapshot, 2026-11-15). This is the run Deploy looks for
-  # before it ships a push to `main`.
+  # Until `main`'s ruleset drops its merge queue (#Q5208): the queue waits
+  # for this run, so it goes once the queue has.
   merge_group:
     types: [checks_requested]
   # By hand, on any ref. `product` narrows the run to one product, and
@@ -94,7 +92,7 @@ env:
 
 jobs:
   # ⚠️ Every product job carries the same `if`: its product, or `all`. An
-  # event with no input (a pull request, a merge queue group) reads as `all`.
+  # event with no input (a pull request) reads as `all`.
   # A job with no `if` would run on a dispatch narrowed to another product.
 
   # ══════════════════════════════════════════════════════════════════════
@@ -872,7 +870,7 @@ jobs:
         run: yarn e2e
 
   # ══════════════════════════════════════════════════════════════════════
-  # The gates: the four checks the `main` ruleset and the merge queue require
+  # The gates: the four checks the `main` ruleset requires
   # (#Q3633), by these exact names. Each always runs, so a dispatch narrowed
   # to one product still reports the other three, and fails when any job of
   # its product failed or was cancelled. A skipped job is a pass.
@@ -951,7 +949,7 @@ jobs:
   # ══════════════════════════════════════════════════════════════════════
   # Verify, then deploy, by hand (#Q3869): `-f deploy=<target>` on a dispatch
   # from `main` calls Deploy once every gate is green. Nothing else reaches
-  # this job: not a pull request, not a merge queue group, not Nightly's call
+  # this job: not a pull request, not Nightly's call
   # (whose run carries Nightly's name and has no `deploy` input). A push to
   # `main` starts Deploy by itself.
   #
