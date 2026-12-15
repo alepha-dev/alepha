@@ -1,5 +1,5 @@
 import { Alepha, AlephaError } from "alepha";
-import { FileSystemProvider } from "alepha/system";
+import { FileSystemProvider, NodeFileSystemProvider } from "alepha/system";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -170,5 +170,31 @@ describe("LocalFileStorageProvider sidecars", () => {
         ),
       ).rejects.toThrow(/Invalid file id/);
     }
+  });
+});
+
+describe("LocalFileStorageProvider downloads from disk", () => {
+  // On Node a download is a FileLike over the blob's path: it knows its size
+  // without reading the file, and a Range request reads only its slice.
+  test("should download a path-backed, sliceable FileLike", async () => {
+    const app = Alepha.create()
+      .with({ provide: FileSystemProvider, use: NodeFileSystemProvider })
+      .with({ provide: FileStorageProvider, use: LocalFileStorageProvider })
+      .with(AlephaBucket);
+    const local = app.inject(LocalFileStorageProvider);
+    const fs = app.inject(FileSystemProvider);
+    await app.start();
+
+    const fileId = await local.upload(
+      "archives",
+      fs.createFile({ text: "0123456789", name: "album.zip" }),
+    );
+    const file = await local.download("archives", fileId);
+
+    expect(file.filepath).toBeDefined();
+    expect(file.size).toBe(10);
+    expect(file.name).toBe("album.zip");
+    expect(await file.slice!(3, 6).text()).toBe("345");
+    await app.stop();
   });
 });

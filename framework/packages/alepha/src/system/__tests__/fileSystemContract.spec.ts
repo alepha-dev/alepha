@@ -382,6 +382,61 @@ for (const impl of implementations) {
         expect(await streamToString(file.stream())).toBe("again");
       });
 
+      it("reports the size of a file on disk", async () => {
+        const { fs, base } = await setup();
+        await fs.writeFile(join(base, "sized.txt"), "0123456789");
+        expect(fs.createFile({ path: join(base, "sized.txt") }).size).toBe(10);
+      });
+
+      it("reads only [start, end] of a path, end inclusive and clamped", async () => {
+        const { fs, base } = await setup();
+        const path = join(base, "range.txt");
+        await fs.writeFile(path, "0123456789");
+
+        const middle = fs.createFile({ path, start: 2, end: 5 });
+        expect(middle.size).toBe(4);
+        expect(await middle.text()).toBe("2345");
+        expect(await streamToString(middle.stream())).toBe("2345");
+        expect(new Uint8Array(await middle.arrayBuffer())).toEqual(
+          new TextEncoder().encode("2345"),
+        );
+
+        const tail = fs.createFile({ path, start: 7, end: 99 });
+        expect(tail.size).toBe(3);
+        expect(await tail.text()).toBe("789");
+
+        const past = fs.createFile({ path, start: 20 });
+        expect(past.size).toBe(0);
+        expect(await streamToString(past.stream())).toBe("");
+      });
+
+      it("slices a FileLike half-open, like Blob.slice", async () => {
+        const { fs, base } = await setup();
+        const path = join(base, "slice.txt");
+        await fs.writeFile(path, "0123456789");
+
+        for (const file of [
+          fs.createFile({ path }),
+          fs.createFile({ text: "0123456789" }),
+          fs.createFile({ buffer: Buffer.from("0123456789") }),
+        ]) {
+          expect(file.slice).toBeTypeOf("function");
+          const part = file.slice!(2, 5);
+          expect(part.size).toBe(3);
+          expect(await part.text()).toBe("234");
+          expect(await streamToString(part.stream())).toBe("234");
+          // A slice of a slice is relative to the slice.
+          const inner = (part as FileLike).slice!(1, 2);
+          expect(await inner.text()).toBe("3");
+          expect(file.slice!(8, 100).size).toBe(2);
+          expect(file.slice!(5, 5).size).toBe(0);
+          // A negative bound is 0, on every source alike: never counted
+          // from the end, as Uint8Array.subarray would.
+          expect(await file.slice!(-3).text()).toBe("0123456789");
+          expect(await file.slice!(0, -3).text()).toBe("");
+        }
+      });
+
       it("reads the size of a response from its content-length", async () => {
         const { fs } = await setup();
         const file = fs.createFile({
