@@ -39,10 +39,11 @@ import { currentEpicsAtom } from "../../../atoms/currentEpicsAtom.ts";
 import PullRequestLinks from "../../shared/PullRequestLinks.tsx";
 import RailOverflow from "../../shared/RailOverflow.tsx";
 import QuestAssigneePicker from "./QuestAssigneePicker.tsx";
-import { QUEST_STATUS_LABEL_KEYS } from "./questChips.ts";
 import { formatEstimate } from "./questEstimate.ts";
 import QuestReleaseControl from "./QuestReleaseControl.tsx";
 import { formatQuestSize } from "./questSize.ts";
+import type { QuestStatusMoves } from "./questStatusMoves.ts";
+import QuestStatusPicker from "./QuestStatusPicker.tsx";
 import QuestViewDuplicateButton from "./QuestViewDuplicateButton.tsx";
 import QuestViewRailEpicLink from "./QuestViewRailEpicLink.tsx";
 import QuestViewRailRow from "./QuestViewRailRow.tsx";
@@ -68,12 +69,22 @@ export interface QuestViewRailProps {
   unassignDisabled?: boolean;
   readyDisabled?: boolean;
   draftDisabled?: boolean;
+  /**
+   * The verbs the Status row's picker offers (#Q5187), the page's own runs.
+   * Without them the row reads as plain text.
+   */
+  statusVerbs?: QuestStatusMoves;
+  /**
+   * A lifecycle write is in flight: the picker waits, as every verb does.
+   */
+  statusBusy?: boolean;
 }
 
 /**
  * The quest page's metadata rail: what the quest *is*, next to what it says.
  *
- * Every row is read-only except the tags, the reminder and the release —
+ * Every row is read-only except the status, the assignee, the tags, the
+ * reminder and the release —
  * editing goes through the edit drawer, which is one write path with one set
  * of failure states instead of nine inline editors. The release is an
  * exception on purpose: it is a scheduling decision made while reading the
@@ -144,8 +155,6 @@ const QuestViewRail = (props: QuestViewRailProps) => {
   const pullRequestsFromEpic =
     ownPullRequests.length === 0 && pullRequests.length > 0;
 
-  const statusLabel = tr(QUEST_STATUS_LABEL_KEYS[quest.metadata.status]);
-
   // Draft by hand on a loose quest only (#E178): a quest filed under an epic
   // is a draft while its epic is, and the epic is where that changes, so
   // its page offers neither verb and says where to go instead.
@@ -163,8 +172,14 @@ const QuestViewRail = (props: QuestViewRailProps) => {
 
       <div className="divide-border/60 flex flex-col divide-y">
         <QuestViewRailRow icon={CircleDot} label={tr("board.table.status")}>
-          {/* The agent job working it is drawn with its assignee (#Q4353). */}
-          {statusLabel}
+          {/* The agent job working it is drawn with its assignee (#Q4353).
+              A picker of the statuses the quest may move to (#Q5187), each
+              through the page's own verb. */}
+          <QuestStatusPicker
+            quest={quest}
+            verbs={props.statusVerbs ?? {}}
+            busy={props.statusBusy}
+          />
         </QuestViewRailRow>
 
         {/* The third editable row, after tags and the reminder. Handing

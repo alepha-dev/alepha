@@ -1197,6 +1197,11 @@ export default {
   "quest.status.onHold": "En attente",
   "quest.rail.estimate": "Estimation",
   "quest.rail.assign.unassigned": "Non assignée",
+  "quest.rail.status.final":
+    "Une quête terminée l'est pour de bon : elle ne se rouvre pas.",
+  "quest.rail.status.byEpic": "Son epic fixe ce statut.",
+  "quest.rail.status.none": "Aucun autre statut d'ici.",
+  "quest.rail.status.stop": "Arrêter, toujours assignée",
   "quest.rail.size": "Taille",
   "quest.rail.epic": "Epic",
   "quest.rail.live": "En ligne",
