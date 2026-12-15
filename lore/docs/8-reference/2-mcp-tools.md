@@ -420,7 +420,7 @@ job's own key, every workflow write is refused.
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `github_status`                       | Whether the instance offers GitHub, and the repository the project is connected to.                                   |
 | `github_install`                      | The App's install link for the project, and the link for an App already installed, for a person to open in a browser. |
-| `github_connect`, `github_disconnect` | Connect a repository of an installation a member already connected through; disconnect it.                            |
+| `github_connect`, `github_disconnect` | Connect a repository of an installation whose GitHub account the project holds; disconnect it.                        |
 | `pull_request_trust`                  | Trust a pull request from outside the team, so prompt triggers act on it.                                             |
 | `workflow_list`                       | The workflows that declare `workflow_dispatch`, with their inputs, and the recent runs.                               |
 | `workflow_run`                        | Start a workflow on a branch or tag, its `inputs` checked against what it declares.                                   |

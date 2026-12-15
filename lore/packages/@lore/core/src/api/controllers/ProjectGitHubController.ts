@@ -9,6 +9,7 @@ import { githubInstallLinkSchema } from "../schemas/githubInstallLinkSchema.ts";
 import { projectGitHubConnectionSchema } from "../schemas/projectGitHubConnectionSchema.ts";
 import { projectGitHubStatusSchema } from "../schemas/projectGitHubStatusSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
+import { GitHubCodeAccounts } from "../services/GitHubCodeAccounts.ts";
 import { ProjectRepositoryService } from "../services/ProjectRepositoryService.ts";
 
 /**
@@ -20,6 +21,7 @@ import { ProjectRepositoryService } from "../services/ProjectRepositoryService.t
  */
 export class ProjectGitHubController {
   protected readonly service = $inject(ProjectRepositoryService);
+  protected readonly codeAccounts = $inject(GitHubCodeAccounts);
 
   getProjectGitHub = $action({
     use: [$ownsProject({ param: "projectId", requires: "project:read" })],
@@ -46,6 +48,25 @@ export class ProjectGitHubController {
     },
     handler: async ({ params, user }) =>
       await this.service.installLink(params.projectId, user!.id),
+  });
+
+  getProjectGitHubAccountInstallLink = $action({
+    use: [
+      $ownsProject({
+        param: "projectId",
+        requires: GitHubCodeAccounts.PERMISSION,
+      }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/github/account-install",
+    description:
+      "The GitHub App's install and authorization pages that add GitHub code accounts to this project, one per installation the member proves they reach, valid ten minutes",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: githubInstallLinkSchema,
+    },
+    handler: async ({ params, user }) =>
+      await this.codeAccounts.installLink(params.projectId, user!.id),
   });
 
   completeGitHubInstall = $action({

@@ -62,6 +62,7 @@ import {
 import { type AgentJobStepsJob, AgentJobSteps } from "./AgentJobSteps.ts";
 import { BestEffort } from "./BestEffort.ts";
 import { BoundParameters } from "./BoundParameters.ts";
+import type { CodeForgeGitToken } from "./CodeForgeRegistry.ts";
 import { CoreBuckets } from "./CoreBuckets.ts";
 import {
   HostJobs,
@@ -619,16 +620,17 @@ export class HostJobService {
   }
 
   /**
-   * A fresh token for a running job (#Q4361's renewal), with the job's own
-   * permission set; undefined once the job ended or when it carries none.
+   * A fresh forge-neutral token for a running job (`/git-token`, #Q4970),
+   * minted by the forge of its project's repository; undefined once the job
+   * ended or when it carries none.
    */
-  public async renewGitHub(
+  public async renewGitToken(
     job: HostJob,
-  ): Promise<AgentJobGitHubCredential | undefined> {
+  ): Promise<CodeForgeGitToken | undefined> {
     if (job.status !== "running" || job.input.credential !== "app") {
       return undefined;
     }
-    return await this.github.credentialFor(job);
+    return await this.github.gitTokenFor(job);
   }
 
   /**

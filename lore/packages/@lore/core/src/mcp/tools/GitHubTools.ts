@@ -61,7 +61,7 @@ export class GitHubTools {
   github_connect = $tool({
     title: "Connect a GitHub repository",
     description:
-      "Connect the project to a repository of an installation a member of this project already connected through (needs project:update). Without one, use github_install: only the browser proves reach. A repository belongs to at most one project.",
+      "Connect the project to a repository of an installation whose GitHub account the project holds, its own or lent (needs project:update). Without one, use github_install: only the browser proves reach. A repository belongs to at most one project.",
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: {
       params: githubConnectParamsSchema.strict(),

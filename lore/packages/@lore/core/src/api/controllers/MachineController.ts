@@ -91,21 +91,12 @@ export class MachineController {
     schema: machineGitTokenSchema,
     handler: async ({ params, reply }) => {
       const job = await this.jobOf(await this.command(params.id));
-      const github = await this.hostJobs.renewGitHub(job);
-      if (!github) {
+      const token = await this.hostJobs.renewGitToken(job);
+      if (!token) {
         throw this.refused();
       }
       reply.setHeader("cache-control", "no-store");
-      return {
-        provider: "github",
-        host: "github.com",
-        username: "x-access-token",
-        token: github.token,
-        expiresAt: github.expiresAt,
-        botName: github.botName,
-        botEmail: github.botEmail,
-        cliEnv: { GH_TOKEN: github.token },
-      };
+      return token;
     },
   });
 

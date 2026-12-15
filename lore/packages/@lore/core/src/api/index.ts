@@ -64,6 +64,7 @@ import { UserDeletionHook } from "./hooks/UserDeletionHook.ts";
 import { UserDockHooks } from "./hooks/UserDockHooks.ts";
 import { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 import { DefaultRankJobs } from "./jobs/DefaultRankJobs.ts";
+import { GitHubCodeAccountBackfillJobs } from "./jobs/GitHubCodeAccountBackfillJobs.ts";
 import { GitHubDeliveryJobs } from "./jobs/GitHubDeliveryJobs.ts";
 import { HostJobJobs } from "./jobs/HostJobJobs.ts";
 import { HourlyJobs } from "./jobs/HourlyJobs.ts";
@@ -132,6 +133,9 @@ import { DashboardSlotRegistry } from "./services/DashboardSlotRegistry.ts";
 import { DeliveryChangeRegistry } from "./services/DeliveryChangeRegistry.ts";
 import { ExportSourceRegistry } from "./services/ExportSourceRegistry.ts";
 import { GitHubAppService } from "./services/GitHubAppService.ts";
+import { GitHubCodeAccountBackfill } from "./services/GitHubCodeAccountBackfill.ts";
+import { GitHubCodeAccounts } from "./services/GitHubCodeAccounts.ts";
+import { GitHubCodeForgeProvider } from "./services/GitHubCodeForgeProvider.ts";
 import { GitHubDeliveryService } from "./services/GitHubDeliveryService.ts";
 import { GitHubStateService } from "./services/GitHubStateService.ts";
 import { GitHubWebhookHandlers } from "./services/GitHubWebhookHandlers.ts";
@@ -453,6 +457,12 @@ export const LoreCoreApi = $module({
     // Repositories connected through a `code` account (#E208).
     CodeAccountUsage,
     CodeForgeRegistry,
+    // GitHub as a code account and a forge (#Q4970): the provider, the
+    // adapter, and the backfill of connections made before accounts.
+    GitHubCodeAccounts,
+    GitHubCodeForgeProvider,
+    GitHubCodeAccountBackfill,
+    GitHubCodeAccountBackfillJobs,
     AccountService,
     AccountQuotaService,
     AccountCreditService,
@@ -681,6 +691,10 @@ export { GitHubWebhookController } from "./controllers/GitHubWebhookController.t
 export { ProjectGitHubController } from "./controllers/ProjectGitHubController.ts";
 export { ProjectRepositoryService } from "./services/ProjectRepositoryService.ts";
 export { CodeAccountUsage } from "./services/CodeAccountUsage.ts";
+export { GitHubCodeAccountBackfill } from "./services/GitHubCodeAccountBackfill.ts";
+export { GitHubCodeAccounts } from "./services/GitHubCodeAccounts.ts";
+export { GitHubCodeForgeProvider } from "./services/GitHubCodeForgeProvider.ts";
+export { GitHubCodeAccountBackfillJobs } from "./jobs/GitHubCodeAccountBackfillJobs.ts";
 export {
   type CodeForgeGitToken,
   type CodeForgeProvider,

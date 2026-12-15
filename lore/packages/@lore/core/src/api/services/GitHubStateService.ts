@@ -75,7 +75,10 @@ export class GitHubStateService {
   async claim(
     value: string | undefined,
     expected: {
-      purpose: GitHubState["purpose"];
+      /**
+       * The purpose expected, or the ones accepted: the row says which.
+       */
+      purpose: GitHubState["purpose"] | Array<GitHubState["purpose"]>;
       userId: string;
       projectId?: number;
     },
@@ -93,7 +96,9 @@ export class GitHubStateService {
       return await this.rows.updateOne(
         {
           id,
-          purpose: expected.purpose,
+          purpose: Array.isArray(expected.purpose)
+            ? { inArray: expected.purpose }
+            : expected.purpose,
           userId: expected.userId,
           ...(expected.projectId !== undefined
             ? { projectId: expected.projectId }
