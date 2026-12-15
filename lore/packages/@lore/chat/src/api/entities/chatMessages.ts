@@ -85,8 +85,20 @@ export const chatMessages = $entity({
           .optional(),
       })
       .optional(),
+    /**
+     * The key the sender's page chose for this message (#Q5199), the same
+     * on every retry of it: a send whose answer was lost on the network
+     * and is sent again finds the stored message instead of writing a
+     * second one. Unique per room and author; none for an agent's answer or
+     * an older client's send.
+     */
+    idempotencyKey: z.text({ maxLength: 64 }).optional(),
   }),
-  indexes: [{ columns: ["roomId", "id"] }, { columns: ["authorId"] }],
+  indexes: [
+    { columns: ["roomId", "id"] },
+    { columns: ["authorId"] },
+    { columns: ["roomId", "authorId", "idempotencyKey"], unique: true },
+  ],
 });
 
 export type ChatMessage = Infer<typeof chatMessages.schema>;

@@ -1,7 +1,11 @@
 import { HttpError } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
-import { ChatMessageController, ChatRoomController } from "../src/api/index.ts";
+import {
+  ChatAgentRunner,
+  ChatMessageController,
+  ChatRoomController,
+} from "../src/api/index.ts";
 import { ChatTestKit, RecordingChatLive } from "./chatTestKit.ts";
 
 /**
@@ -85,6 +89,59 @@ describe("chat messages", () => {
     release();
     await live.created(sent.data.id);
     expect(frames.map((it) => it.message.type)).toContain("message.created");
+  });
+
+  it("answers a retry under the same key with the stored message, written and sent once (#Q5199)", async ({
+    expect,
+  }) => {
+    const room = await general();
+    const params = { projectId: kit.projectId, roomId: room.id };
+    const sendKeyed = (idempotencyKey: string) =>
+      messages.sendChatMessage.fetch(
+        { params, body: { body: "hello again", idempotencyKey } },
+        { user: kit.member },
+      );
+
+    const first = await sendKeyed("retry-1");
+    await kit.alepha.inject(RecordingChatLive).created(first.data.id);
+    const again = await sendKeyed("retry-1");
+    expect(again.data.id).toBe(first.data.id);
+
+    // Two requests of one retry in flight at once: the unique index lets
+    // one write, and the other answers what it wrote.
+    const [a, b] = await Promise.all([
+      sendKeyed("retry-2"),
+      sendKeyed("retry-2"),
+    ]);
+    expect(a.data.id).toBe(b.data.id);
+
+    // The key is the author's: another member's same key is their own.
+    const theirs = await messages.sendChatMessage.fetch(
+      { params, body: { body: "hello again", idempotencyKey: "retry-1" } },
+      { user: kit.owner },
+    );
+    expect(theirs.data.id).not.toBe(first.data.id);
+    await kit.alepha.inject(RecordingChatLive).created(theirs.data.id);
+    await kit.alepha.inject(RecordingChatLive).created(a.data.id);
+
+    const page = await messages.listChatMessages.fetch(
+      { params, query: {} },
+      { user: kit.owner },
+    );
+    expect(page.data.items.map((it) => it.body)).toEqual([
+      "hello again",
+      "hello again",
+      "hello again",
+    ]);
+    // Every deferred send has run: the retries sent no frame of their own.
+    await kit.alepha.inject(ChatAgentRunner).settled();
+    const createdFrames = (id: string) =>
+      frames.filter(
+        (it) =>
+          it.message.type === "message.created" && it.message.message.id === id,
+      );
+    expect(createdFrames(first.data.id)).toHaveLength(1);
+    expect(createdFrames(a.data.id)).toHaveLength(1);
   });
 
   it("pages a room backwards from the newest message", async ({ expect }) => {

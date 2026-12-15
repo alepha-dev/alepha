@@ -57,6 +57,12 @@ export class ChatMessageController {
       body: z.object({
         body: chatMessageBodySchema.optional(),
         attachments: z.array(z.uuid()).max(10).optional(),
+        idempotencyKey: z
+          .text({ minLength: 1, maxLength: 64 })
+          .optional()
+          .describe(
+            "A key naming this message across retries, such as a UUID. Sent again with the same key, the message is not posted twice: the stored one is returned.",
+          ),
       }),
       response: chatMessageResourceSchema,
     },
@@ -69,6 +75,7 @@ export class ChatMessageController {
           body.body ?? "",
           body.attachments ?? [],
           user,
+          body.idempotencyKey,
         )
       ).message,
   });

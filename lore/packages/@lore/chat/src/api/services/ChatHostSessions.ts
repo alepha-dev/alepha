@@ -981,6 +981,21 @@ export class ChatHostSessions {
           },
         });
         await this.publish(room, stored, "message.updated");
+      } else if (!state.text.trim() && storedTools.length === 0) {
+        // A turn that ended with neither a word nor a tool (#Q5199): Claude
+        // Code's `result` is "" when the turn produced no text, and stored
+        // as is the answer, created empty to show "thinking", read as an
+        // empty message from the agent. It says why instead, as every
+        // failure of a run does.
+        await this.failAnswer(
+          room,
+          latestAnswer,
+          agentName,
+          session.userId,
+          "the turn ended without a reply",
+          jobId,
+          storedTools,
+        );
       } else {
         const stored = await this.messages.updateById(answer.id, {
           body: state.text,

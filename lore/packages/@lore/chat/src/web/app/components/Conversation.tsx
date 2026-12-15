@@ -96,7 +96,11 @@ export interface ConversationProps {
   /**
    * Resolves `true` when the message was sent, and the composer empties.
    */
-  onSend: (body: string, files: ChatPendingFile[]) => Promise<boolean>;
+  onSend: (
+    body: string,
+    files: ChatPendingFile[],
+    key: string,
+  ) => Promise<boolean>;
   /**
    * The messages this tab sent that the server has not answered yet: drawn
    * as pending, with no actions.

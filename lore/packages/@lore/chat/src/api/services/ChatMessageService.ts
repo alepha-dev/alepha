@@ -8,7 +8,12 @@ import { $inject, Alepha, z } from "alepha";
 import { FileService } from "alepha/api/files";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, DatabaseProvider, sql } from "alepha/orm";
+import {
+  $repository,
+  DatabaseProvider,
+  DbConflictError,
+  sql,
+} from "alepha/orm";
 import { $rateLimit } from "alepha/rate-limit";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import {
@@ -95,6 +100,13 @@ export class ChatMessageService {
     key: (userId: string) => userId,
   });
 
+  /**
+   * Post a member's message. `idempotencyKey` (#Q5199) names this message
+   * across its retries: a page whose request reached the server but whose
+   * answer was lost on the network sends it again with the same key, and
+   * gets the stored message back, the same id, with nothing written,
+   * notified or started a second time.
+   */
   public async send(
     projectId: number,
     roomId: string,
@@ -102,13 +114,23 @@ export class ChatMessageService {
     body: string,
     attachments: string[] = [],
     user?: UserAccountToken,
+    idempotencyKey?: string,
   ): Promise<{ message: ChatMessageResource; mentioned: string[] }> {
     const room = await this.rooms.visibleRoom(projectId, roomId, userId);
     this.assertOpenForWrites(room);
     if (!body.trim() && attachments.length === 0) {
       throw new BadRequestError("A message needs words or a file");
     }
-    await this.assertOwnUploads(attachments, userId);
+    const [replay] = await Promise.all([
+      idempotencyKey
+        ? this.sentWith(room.id, userId, idempotencyKey)
+        : Promise.resolve(undefined),
+      this.assertOwnUploads(attachments, userId),
+    ]);
+    // Checked before the rate limit: a retry is not a new message.
+    if (replay) {
+      return replay;
+    }
 
     // Read at once (#Q4112): on Workers each await is a round trip to D1
     // or to a Durable Object, and the sender waits for every one of them.
@@ -183,13 +205,27 @@ export class ChatMessageService {
         .filter((it) => it.handle)
         .map((it) => [it.handle!.toLowerCase(), it.id]),
     );
-    const message = await this.messages.create({
-      roomId: room.id,
-      authorId: userId,
-      body,
-      references: parsed.references,
-      ...(attachments.length ? { attachments } : {}),
-    });
+    let message: ChatMessage;
+    try {
+      message = await this.messages.create({
+        roomId: room.id,
+        authorId: userId,
+        body,
+        references: parsed.references,
+        ...(attachments.length ? { attachments } : {}),
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      });
+    } catch (error) {
+      // Two requests of one retry raced past the lookup above: the unique
+      // index let one insert, and this one answers what it stored.
+      if (idempotencyKey && error instanceof DbConflictError) {
+        const stored = await this.sentWith(room.id, userId, idempotencyKey);
+        if (stored) {
+          return stored;
+        }
+      }
+      throw error;
+    }
     await Promise.all([
       this.mentions.createMany([
         ...parsed.userIds.map((mentioned) => ({
@@ -269,6 +305,32 @@ export class ChatMessageService {
       .inject(ChatMentionNotifier)
       .notify(room, message, userId, parsed.userIds);
     return { message: resource!, mentioned: parsed.userIds };
+  }
+
+  /**
+   * The message `userId` already posted in `roomId` under `key` (#Q5199),
+   * as a send answers it, or `undefined`. A replay names nobody: whoever
+   * it mentioned was told when it was first stored.
+   */
+  protected async sentWith(
+    roomId: string,
+    userId: string,
+    key: string,
+  ): Promise<
+    { message: ChatMessageResource; mentioned: string[] } | undefined
+  > {
+    const stored = await this.messages.findOne({
+      where: {
+        roomId: { eq: roomId },
+        authorId: { eq: userId },
+        idempotencyKey: { eq: key },
+      },
+    });
+    if (!stored) {
+      return undefined;
+    }
+    const [resource] = await this.decorate([stored]);
+    return { message: resource!, mentioned: [] };
   }
 
   /**
