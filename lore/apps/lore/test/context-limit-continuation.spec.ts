@@ -1,4 +1,4 @@
-import { ProjectCapabilityController } from "@lore/core/api";
+import { HostJobService, ProjectCapabilityController } from "@lore/core/api";
 import { comments, pullRequests } from "@lore/core/schemas";
 import {
   ackMachineCommand,
@@ -736,5 +736,181 @@ describe("a job that exits 0 unfinished", () => {
     expect(ended.reason).toBe(
       "unfinished: the agent exited 0 with pull request #555 still a draft",
     );
+  });
+});
+
+describe("a run its machine lost (#Q5216)", () => {
+  let w: AutomationWorld;
+  let prompts: PromptController;
+
+  beforeEach(async () => {
+    w = await automationWorld();
+    prompts = w.alepha.inject(PromptController);
+    await w.entities.projects.updateById(w.projectId, {
+      repositoryUrl: "https://github.com/acme/web",
+    });
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const jobOf = (id: string | undefined) =>
+    w.repos.jobs.getOne({ where: { id: { eq: id as string } } });
+
+  /** Bay's report of a job a restart killed: failed, its step `lost`. */
+  const lose = async (jobId: string) => {
+    const row = await jobOf(jobId);
+    if (!row.commandId) throw new AlephaError(`Job ${jobId} never dispatched`);
+    await ackMachineCommand(w.alepha, row.machineId!, {
+      id: row.commandId,
+      status: "running",
+    });
+    await endTestJob(w.alepha, row.machineId!, row.commandId, {
+      status: "failed",
+      step: "lost",
+      reason:
+        "lost: bay restarted while this job ran, and its agent did not survive it",
+    });
+    return jobOf(jobId);
+  };
+
+  const continuationOf = async (jobId: string) =>
+    (
+      await w.repos.jobs.findMany({ where: { projectId: { eq: w.projectId } } })
+    ).find(
+      (it) =>
+        it.cause?.kind === "continuation" && it.cause.parentJobId === jobId,
+    );
+
+  it("ends failed, never cancelled, and is continued once whatever its prompt, its session resumed", async ({
+    expect,
+  }) => {
+    const first = await jobOf(
+      (
+        await prompts.runPrompt.run(
+          {
+            params: { projectId: w.projectId, name: "security-check" },
+            body: {},
+          },
+          { user: w.owner },
+        )
+      ).jobId,
+    );
+    await w.repos.logs.create({
+      jobId: first.id,
+      stream: "stdout",
+      offset: 0,
+      data: `${JSON.stringify({ type: "system", subtype: "init", model: "claude-sonnet-4-6", cwd: "/w" })}\n`,
+    });
+    const ended = await lose(first.id);
+    expect(ended.status).toBe("failed");
+    expect(ended.reason).toMatch(/^lost: bay restarted/);
+    expect(ContextLimitContinuation.continuableOf(ended)).toBe("lost");
+
+    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+    const next = await continuationOf(first.id);
+    expect(next).toBeDefined();
+    expect(next!.prompt).toBe("security-check");
+    expect(next!.cause).toEqual({
+      kind: "continuation",
+      parentJobId: first.id,
+      attempt: 1,
+      reason: "lost",
+      origin: "hand",
+    });
+    expect(next!.input.session).toEqual({
+      id: first.input.session!.id,
+      resume: true,
+    });
+    expect(next!.input.workspace).toBe(first.input.workspace);
+    expect(next!.input.prompt).toContain("was lost when its machine restarted");
+
+    // Lost again: once is the cap, never a loop.
+    expect((await lose(next!.id)).status).toBe("failed");
+    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+    expect(await continuationOf(next!.id)).toBeUndefined();
+  });
+
+  it("continues a run lost before its agent started, in a session of its own", async ({
+    expect,
+  }) => {
+    const first = await jobOf(
+      (
+        await prompts.runPrompt.run(
+          {
+            params: { projectId: w.projectId, name: "security-check" },
+            body: {},
+          },
+          { user: w.owner },
+        )
+      ).jobId,
+    );
+    // No session reported: the machine lost it while it pulled.
+    expect((await lose(first.id)).status).toBe("failed");
+    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+    const next = await continuationOf(first.id);
+    expect(next).toBeDefined();
+    expect(next!.input.session?.resume).toBeUndefined();
+    expect(next!.input.workspace).toBe(first.input.workspace);
+  });
+
+  it("counts a lost run in its chain, once in a row, so lost and unfinished cannot alternate forever", ({
+    expect,
+  }) => {
+    const cause = (reason: string, attempt: number) => ({
+      kind: "continuation" as const,
+      reason,
+      attempt,
+    });
+    // A hand run, or any continuation but a lost one's: continued.
+    expect(ContextLimitContinuation.withinCap("lost", undefined)).toBe(true);
+    expect(
+      ContextLimitContinuation.withinCap("lost", cause("unfinished", 2)),
+    ).toBe(true);
+    // A lost run's continuation lost again: not continued.
+    expect(ContextLimitContinuation.withinCap("lost", cause("lost", 1))).toBe(
+      false,
+    );
+    // The lost continuation took the chain's next slot (3), so the run that
+    // follows it, ending unfinished, is past the unfinished cap of 2.
+    expect(ContextLimitContinuation.nextAttempt(cause("unfinished", 2))).toBe(
+      3,
+    );
+    expect(
+      ContextLimitContinuation.withinCap("unfinished", cause("lost", 3)),
+    ).toBe(false);
+  });
+
+  it("ends cancelled when a member had asked to stop it, and is not continued", async ({
+    expect,
+  }) => {
+    const first = await jobOf(
+      (
+        await prompts.runPrompt.run(
+          {
+            params: { projectId: w.projectId, name: "security-check" },
+            body: {},
+          },
+          { user: w.owner },
+        )
+      ).jobId,
+    );
+    await ackMachineCommand(w.alepha, first.machineId!, {
+      id: first.commandId!,
+      status: "running",
+    });
+    await w.alepha.inject(HostJobService).cancel(first.id);
+    // The machine restarted since: it answers the cancel with a lost job.
+    await endTestJob(w.alepha, first.machineId!, first.commandId!, {
+      status: "failed",
+      step: "lost",
+      reason:
+        "lost: this bay runs no such job: it restarted since the job started, or never started it",
+    });
+    const ended = await jobOf(first.id);
+    expect(ended.status).toBe("cancelled");
+    await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+    expect(await continuationOf(first.id)).toBeUndefined();
   });
 });

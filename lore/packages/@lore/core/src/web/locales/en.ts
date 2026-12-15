@@ -3466,6 +3466,8 @@ export default {
   "jobs.transcript.rawLess": "Show less",
   "jobs.transcript.title": "What the agent did",
   "jobs.transcript.failed": "The job failed",
+  "jobs.transcript.lost":
+    "The job was lost: its machine restarted, or no longer ran it. A prompt's run is continued once",
   "jobs.transcript.outOfCredit":
     "The job stopped: its agent account ran out of credit. Lore resumes it once the account works again",
   "jobs.transcript.quotaExceeded":

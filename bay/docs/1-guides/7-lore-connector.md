@@ -278,9 +278,12 @@ While it runs:
 - its deadline and `job-cancel` kill its whole process group. A process it
   started outside the group (a `setsid`, a daemon) survives.
 
-A job that was running when Bay restarted is reported failed on the next
-welcome, its log first; its branch and workspace are kept as the agent left
-them.
+A job that was running when Bay stopped or restarted, however it stopped, is
+reported failed and lost on the next welcome, its log first; its branch and
+workspace are kept as the agent left them. A cancel for a job this Bay has no
+record of is answered the same way: lost, never cancelled. Lore continues a
+prompt's run it lost once, in the same workspace and branch, its agent's
+session resumed when it had one.
 
 ### A job's memory
 
