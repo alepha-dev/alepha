@@ -1,6 +1,7 @@
 import { LoreCoreApi } from "@lore/core/api";
 import { $module } from "alepha";
 
+import { AdminModelPriceController } from "./controllers/AdminModelPriceController.ts";
 import { AreaController } from "./controllers/AreaController.ts";
 import { EpicController } from "./controllers/EpicController.ts";
 import { EpicReviewController } from "./controllers/EpicReviewController.ts";
@@ -43,6 +44,7 @@ import { FeedbackAgentService } from "./services/FeedbackAgentService.ts";
 import { FeedbackRateLimiter } from "./services/FeedbackRateLimiter.ts";
 import { FeedbackTrustedReporters } from "./services/FeedbackTrustedReporters.ts";
 import { HeldQuestsMetric } from "./services/HeldQuestsMetric.ts";
+import { ModelPriceService } from "./services/ModelPriceService.ts";
 import { OpenQuestScope } from "./services/OpenQuestScope.ts";
 import { PlanCommentSubjects } from "./services/PlanCommentSubjects.ts";
 import { PlanCommitReferences } from "./services/PlanCommitReferences.ts";
@@ -262,6 +264,9 @@ export const LorePlanApi = $module({
     QuestUsageService,
     // An agent job's totals, on the quests it worked (#Q5135).
     QuestJobUsage,
+    // The model price table, and Admin's page over it (#Q5136).
+    ModelPriceService,
+    AdminModelPriceController,
     FeedbackCommentController,
     ReleaseController,
     EpicController,
@@ -308,6 +313,8 @@ export { QuestCommentController } from "./controllers/QuestCommentController.ts"
 export { QuestController } from "./controllers/QuestController.ts";
 export { QuestUsageController } from "./controllers/QuestUsageController.ts";
 export { QuestUsageService } from "./services/QuestUsageService.ts";
+export { AdminModelPriceController } from "./controllers/AdminModelPriceController.ts";
+export { ModelPriceService } from "./services/ModelPriceService.ts";
 export { QuestReminders } from "./services/QuestReminders.ts";
 export { QuestHoldLifts } from "./services/QuestHoldLifts.ts";
 export { ReleaseController } from "./controllers/ReleaseController.ts";

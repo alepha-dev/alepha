@@ -17,6 +17,8 @@ export { feedback } from "../api/entities/feedback.ts";
 export { feedbackTrustedReporters } from "../api/entities/feedbackTrustedReporters.ts";
 export { quests } from "../api/entities/quests.ts";
 export { questUsage } from "../api/entities/questUsage.ts";
+export { modelPrices } from "../api/entities/modelPrices.ts";
+export type { ModelPriceResource } from "../api/schemas/modelPriceResourceSchema.ts";
 export { releases } from "../api/entities/releases.ts";
 export { KanbanColumnConfig } from "../api/schemas/KanbanColumnConfig.ts";
 export type { AreaResource } from "../api/schemas/areaResourceSchema.ts";
