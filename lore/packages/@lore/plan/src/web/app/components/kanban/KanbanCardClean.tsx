@@ -89,7 +89,7 @@ const KanbanCardClean = (props: KanbanCardCleanProps) => {
             member={
               <UserAvatar
                 public
-                fileId={props.assignee?.picture}
+                user={props.assignee}
                 className="size-5 shrink-0"
                 alt={String(displayName(props.assignee, quest.acceptedBy))}
               />
