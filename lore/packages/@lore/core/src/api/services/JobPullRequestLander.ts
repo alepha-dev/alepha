@@ -1087,6 +1087,13 @@ export class JobPullRequestLander {
     if (policy === "review") return "nothing";
     const connection = await this.repositories.connectionOf(projectId);
     if (!connection) return "nothing";
+    // Every source merged or closed outside the batch (#Q5202): a member
+    // merged them, so the landing pull request holds nothing to land, and a
+    // run would only reset it.
+    if (await this.landedOutside(batch)) {
+      await this.endLandedOutside(batch, row);
+      return "nothing";
+    }
     const fresh = await this.refresh(connection, row);
     if (!fresh) return "waiting";
     // A merge queue that ejected it turned auto-merge off: its checks or
@@ -1114,6 +1121,58 @@ export class JobPullRequestLander {
       return "waiting";
     }
     return await this.mergeByPolicy(connection, policy, row);
+  }
+
+  /**
+   * Whether every source the batch took is merged or closed already, none
+   * through the landing pull request (#Q5202).
+   */
+  protected async landedOutside(batch: LandingBatch): Promise<boolean> {
+    const taken = (await this.batches.sourcesOf(batch.id)).filter(
+      (it) => it.outcome !== "skipped",
+    );
+    if (taken.length === 0) return false;
+    const rows = await this.rows.findMany({
+      where: { id: { inArray: taken.map((it) => it.pullRequestId) } },
+      columns: ["id", "state"],
+    });
+    return (
+      rows.length === taken.length &&
+      rows.every((it) => it.state === "merged" || it.state === "closed")
+    );
+  }
+
+  /**
+   * The batch whose sources all landed outside it (#Q5202): ended `closed`
+   * with no run, and its landing pull request closed by the App with a
+   * comment saying why. What else is ready waits again (the end's listener).
+   */
+  protected async endLandedOutside(
+    batch: LandingBatch,
+    row: PullRequestRow,
+  ): Promise<void> {
+    const reason = `Every source of landing pull request #${row.number} was merged or closed outside it: nothing is left to land.`;
+    const ended = await this.batches.end(batch.id, "closed", reason);
+    if (!ended) return;
+    this.log.info("Landing batch closed: its sources landed outside it", {
+      projectId: batch.projectId,
+      batchId: batch.id,
+      number: row.number,
+    });
+    await this.app
+      .comment(batch.projectId, row.number, `${reason} Lore closes it.`)
+      .catch((error) =>
+        this.log.warn("Landing pull request not commented on", {
+          number: row.number,
+          error,
+        }),
+      );
+    await this.app.close(batch.projectId, row.number).catch((error) =>
+      this.log.warn("Landing pull request not closed", {
+        number: row.number,
+        error,
+      }),
+    );
   }
 
   /**
@@ -1283,9 +1342,14 @@ export class JobPullRequestLander {
     if (fresh.state !== "open" || fresh.draft === true) return undefined;
     // Checks the row still reads as pending are read again from GitHub
     // (#Q5089): a lost or interleaved check delivery left a pull request
-    // green on GitHub and pending here, never merged.
+    // green on GitHub and pending here, never merged. So are failing ones
+    // (#Q5202): a check rerun green on GitHub while the row kept its red
+    // made the landing job run again and again on a green pull request,
+    // then close it.
     const checked =
-      kept && kept.checks === "pending" && kept.headSha === row.headSha
+      kept &&
+      (kept.checks === "pending" || kept.checks === "failing") &&
+      kept.headSha === row.headSha
         ? await this.states.refreshChecks(connection, kept)
         : kept;
     return {
