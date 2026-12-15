@@ -1677,6 +1677,18 @@ export class HostJobService {
       return;
     }
     if (command.status !== "done" && command.status !== "failed") return;
+    if (command.step === HostJobService.STEP_LOST) {
+      // Its machine lost it (#Q5216): failed, and continued once by its
+      // prompt, unless a member had asked to stop it, whose cancel this
+      // answers.
+      const asked = await this.cancelAsked(job, command.id, command.createdAt);
+      await this.end(job.id, {
+        status: asked ? "cancelled" : "failed",
+        reason:
+          command.reason ?? `${HostJobService.LOST_PREFIX} its machine lost it`,
+      });
+      return;
+    }
     // The outcome Bay uploaded before its terminal ack (#Q4968): what the
     // ack's step and reason cannot carry, the reply and the totals.
     const outcome = await this.outcomeOf(command.resultFileId);
@@ -1786,11 +1798,18 @@ export class HostJobService {
         machineId: job.machineId,
         lastEventAt: job.lastEventAt,
       });
+      // A member who asked to stop it gets a cancel, never a continuation
+      // (#Q5216).
+      const asked = await this.cancelAsked(
+        job,
+        job.commandId,
+        job.startedAt ?? job.queuedAt,
+      );
       const ended = await this.bestEffort.run(
         "end a job its machine lost",
         () =>
           this.end(job.id, {
-            status: "failed",
+            status: asked ? "cancelled" : "failed",
             reason: `${HostJobService.LOST_PREFIX} no event from the host for ${minutes} minutes, and its machine no longer runs it: it restarted, or lost the job before reporting its end`,
           }).then(() => true),
       );
@@ -1801,9 +1820,37 @@ export class HostJobService {
 
   /**
    * How the reason of a job its machine lost starts (#Q5211): Bay's report
-   * of a job a restart killed, or {@link endLost}'s.
+   * of a job a restart killed, or {@link endLost}'s. A prompt's run that
+   * ends so is continued once (#Q5216).
    */
   public static readonly LOST_PREFIX = "lost:";
+
+  /** The step Bay acks a job it lost with (#Q5216). */
+  public static readonly STEP_LOST = "lost";
+
+  /**
+   * Whether a member asked to cancel the job before its machine said it had
+   * lost it (#Q5216): a `job-cancel` naming its command.
+   */
+  protected async cancelAsked(
+    job: HostJob,
+    commandId: string,
+    since: string,
+  ): Promise<boolean> {
+    if (!job.machineId) return false;
+    const cancels = await this.commandRows.findMany({
+      where: {
+        machineId: { eq: job.machineId },
+        kind: { eq: "job-cancel" },
+        createdAt: { gte: since },
+      },
+      // The latest first: a cancel is asked after the job started, and a
+      // busy machine's older ones are the ones a cut would drop.
+      orderBy: [{ column: "createdAt", direction: "desc" }],
+      limit: 500,
+    });
+    return cancels.some((row) => row.payload.jobCommandId === commandId);
+  }
 
   /**
    * The `outcome.json` a job-run command's answer holds (#Q4968), or nothing

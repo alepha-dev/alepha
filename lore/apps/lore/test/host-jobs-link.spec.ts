@@ -516,6 +516,21 @@ describe("an agent job over the machine link", () => {
       );
     });
 
+    it("ends a lost job a member had asked to stop as cancelled (#Q5216)", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      const { job } = await silent(ctx, 11);
+      await ctx.jobs.cancel(job.id);
+      await inventory(ctx, []);
+
+      await ctx.jobs.endLost();
+
+      const row = await ctx.jobRow(job.id);
+      expect(row.status).toBe("cancelled");
+      expect(row.reason).toMatch(/^lost: /);
+    });
+
     it("leaves a silent job its machine still lists, one silent for less, and one whose machine said nothing since", async ({
       expect,
     }) => {

@@ -572,6 +572,14 @@ same way, in the same workspace and on the same branch, and resumes its
 conversation, 2 times at most. Past that, its quests wait in **To do** for the
 next run.
 
+A job its machine lost reads **Failed**, its reason starting with `lost:`, and
+its job page says it was lost: the machine restarted while it ran (Bay reports
+it once it is back), or Lore found the job silent for ten minutes while the
+machine, connected again, no longer ran it. A lost job never reads
+**Cancelled** unless a member had asked to stop it. Lore continues a prompt's
+lost run once, whatever the prompt, in the same workspace and on the same
+branch, resuming its conversation when the agent had started one.
+
 A job its agent account's provider stops for want of credit reads **Failed**,
 its reason starting with `out_of_credit:`, and its job page says the account
 ran out of credit. Lore marks the account **Out of credit** (see

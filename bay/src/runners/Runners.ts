@@ -51,8 +51,18 @@ export interface JobDispatcher {
   run(job: RunJob): Promise<RunOutcome>;
 }
 
+/**
+ * The step a job its machine lost ends on (#Q5216): failed, never
+ * cancelled, which reads as a person's decision. Its reason starts with
+ * `lost:`, which Lore continues once.
+ */
+export const STEP_LOST = "lost";
+
 export const LOST_JOB_REASON =
-  "bay restarted while this job ran, and its agent did not survive it; the job's branch and workspace are kept as the agent left them";
+  "lost: bay restarted while this job ran, and its agent did not survive it; the job's branch and workspace are kept as the agent left them";
+
+export const UNKNOWN_JOB_REASON =
+  "lost: this bay runs no such job: it restarted since the job started, or never started it";
 
 /** The abort reason of a job whose Bay is stopping. */
 const STOPPING = "stopping";
@@ -405,7 +415,9 @@ export class Runners {
 
   /**
    * Stop a running job, or answer for one that is not: a job that ended is
-   * acknowledged again, and one this Bay never ran is reported cancelled.
+   * acknowledged again, and one this Bay never ran is reported lost
+   * (#Q5216): failed, its step `lost`, never cancelled, since no person
+   * stopped it here.
    */
   public cancel(jobId: string): string {
     const job = this.running.get(jobId);
@@ -418,14 +430,14 @@ export class Runners {
       this.settle(jobId, prior);
       return `the job had already ended (${prior.status})`;
     }
-    const cancelled: MachineJobOutcome = {
-      status: "cancelled",
-      reason:
-        "cancelled while this bay ran no such job: it restarted since the job started, or never started it",
+    const lost: MachineJobOutcome = {
+      status: "failed",
+      step: STEP_LOST,
+      reason: UNKNOWN_JOB_REASON,
     };
-    this.record(jobId, cancelled);
-    this.settle(jobId, cancelled);
-    return "no such job runs on this bay; it is reported cancelled";
+    this.record(jobId, lost);
+    this.settle(jobId, lost);
+    return "no such job runs on this bay; it is reported lost";
   }
 
   protected async renewGitHub(
@@ -529,7 +541,11 @@ export class Runners {
       .map(({ id }) => id);
     for (const id of lost) {
       new JobLog(id, JobLog.dir(this.root, id)).note(LOST_JOB_REASON);
-      this.record(id, { status: "failed", reason: LOST_JOB_REASON });
+      this.record(id, {
+        status: "failed",
+        step: STEP_LOST,
+        reason: LOST_JOB_REASON,
+      });
       this.log.warn(
         "A job ran when Bay last stopped; reported to Lore as failed",
         { id },
