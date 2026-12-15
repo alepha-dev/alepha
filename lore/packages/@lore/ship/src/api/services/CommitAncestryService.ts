@@ -5,6 +5,8 @@ import {
 } from "@lore/core/api";
 import type { ProjectRepository } from "@lore/core/schemas";
 import { $inject } from "alepha";
+import { BackgroundTaskProvider } from "alepha/background";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
@@ -45,7 +47,7 @@ export class CommitAncestryLookup {
   /**
    * The answer to each pair, `undefined` for a pair this cannot answer yet
    * (GitHub out of reach, a head it does not hold): never stored, asked
-   * again later.
+   * again later. The pairs are asked side by side.
    */
   public async lookup(
     source: AncestrySource,
@@ -53,15 +55,13 @@ export class CommitAncestryLookup {
   ): Promise<Array<boolean | undefined>> {
     const { connection } = source;
     const token = await this.repositories.readToken(connection);
-    const answers: Array<boolean | undefined> = [];
-    for (const pair of pairs) {
-      answers.push(
-        await this.client
+    return await Promise.all(
+      pairs.map((pair) =>
+        this.client
           .isAncestor(token, connection, pair.sha, pair.head)
           .catch(() => undefined),
-      );
-    }
-    return answers;
+      ),
+    );
   }
 }
 
@@ -80,12 +80,22 @@ export interface AncestrySource {
  * for ever.
  *
  * Every answer is kept (`commit_ancestries`): ancestry never changes, so a
- * pair is asked once. A read asks at most {@link MAX_LOOKUPS} new pairs; the
- * rest wait for the next read, counted where the stored sets put them.
+ * pair is asked once.
  *
- * ⚠️ Never on a hot path for nothing: the caller asks {@link source}
- * first (one statement, and the end of it for a project with no
- * repository), and a read whose pairs are all known costs one more.
+ * ⚠️ **A read never waits on GitHub** (#Q5191). It answers from the stored
+ * rows only; the pairs it does not know are asked in the background, at most
+ * {@link MAX_LOOKUPS} at a time, and the next read counts their answers.
+ * Until then a quest is counted where the stored sets put them. Asking inline
+ * made the quest list with live data take seven seconds, on every read, for
+ * a deployed head GitHub does not hold, whose answer is never kept.
+ *
+ * ⚠️ A pair GitHub could not answer is not asked again before
+ * {@link RETRY_AFTER_MS} in this isolate, and a pair being asked is not asked
+ * twice, so a page read in a loop costs no GitHub quota.
+ *
+ * The caller asks {@link source} first (one statement, and the end of it for
+ * a project with no repository), and a read whose pairs are all known costs
+ * one more.
  */
 export class CommitAncestryService {
   /**
@@ -94,10 +104,27 @@ export class CommitAncestryService {
    */
   public static readonly MAX_LOOKUPS = 10;
 
+  /**
+   * How long a pair GitHub could not answer waits before it is asked again.
+   */
+  public static readonly RETRY_AFTER_MS = 10 * 60 * 1000;
+
   protected readonly log = $logger();
   protected readonly rows = $repository(commitAncestries);
   protected readonly bound = $inject(BoundParameters);
   protected readonly lookups = $inject(CommitAncestryLookup);
+  protected readonly background = $inject(BackgroundTaskProvider);
+  protected readonly dt = $inject(DateTimeProvider);
+
+  /**
+   * Keys being asked now, by a background lookup not yet done.
+   */
+  protected readonly asking = new Set<string>();
+
+  /**
+   * Keys GitHub could not answer, to the instant they may be asked again.
+   */
+  protected readonly unanswered = new Map<string, number>();
 
   /**
    * Where the project's ancestry is asked, or `undefined`: a project with no
@@ -153,38 +180,72 @@ export class CommitAncestryService {
       if (row.ancestor) found.add(key);
     }
 
+    const now = this.dt.nowMillis();
     const missing = [...wanted.entries()]
-      .filter(([key]) => !asked.has(key))
-      .slice(0, CommitAncestryService.MAX_LOOKUPS);
-    if (missing.length === 0) return found;
-    const answers = await this.lookups
-      .lookup(
-        source,
-        missing.map(([, pair]) => pair),
+      .filter(
+        ([key]) =>
+          !asked.has(key) &&
+          !this.asking.has(key) &&
+          (this.unanswered.get(key) ?? 0) <= now,
       )
-      .catch((error) => {
-        this.log.warn("Commit ancestry lookup failed", { projectId, error });
-        return missing.map(() => undefined);
-      });
-    for (const [i, [key, pair]] of missing.entries()) {
-      const ancestor = answers[i];
-      if (ancestor === undefined) continue;
-      if (ancestor) found.add(key);
-      await this.rows
-        .upsert(
-          {
-            id: crypto.randomUUID(),
-            projectId,
-            commitSha: pair.sha,
-            headSha: pair.head,
-            ancestor,
-          },
-          { target: ["projectId", "headSha", "commitSha"], set: { ancestor } },
-        )
-        .catch((error) => {
-          this.log.warn("Commit ancestry not kept", { projectId, error });
-        });
+      .slice(0, CommitAncestryService.MAX_LOOKUPS);
+    if (missing.length > 0) {
+      for (const [key] of missing) this.asking.add(key);
+      this.background.defer(() => this.ask(projectId, source, missing));
     }
     return found;
+  }
+
+  /**
+   * Asks GitHub about the pairs no row answers, and keeps every answer it
+   * gives. Runs deferred, never on a read.
+   */
+  protected async ask(
+    projectId: number,
+    source: AncestrySource,
+    missing: Array<[string, AncestryPair]>,
+  ): Promise<void> {
+    try {
+      const answers = await this.lookups
+        .lookup(
+          source,
+          missing.map(([, pair]) => pair),
+        )
+        .catch((error) => {
+          this.log.warn("Commit ancestry lookup failed", { projectId, error });
+          return missing.map(() => undefined);
+        });
+      const retryAt =
+        this.dt.nowMillis() + CommitAncestryService.RETRY_AFTER_MS;
+      await Promise.all(
+        missing.map(async ([key, pair], i) => {
+          const ancestor = answers[i];
+          if (ancestor === undefined) {
+            this.unanswered.set(key, retryAt);
+            return;
+          }
+          this.unanswered.delete(key);
+          await this.rows
+            .upsert(
+              {
+                id: crypto.randomUUID(),
+                projectId,
+                commitSha: pair.sha,
+                headSha: pair.head,
+                ancestor,
+              },
+              {
+                target: ["projectId", "headSha", "commitSha"],
+                set: { ancestor },
+              },
+            )
+            .catch((error) => {
+              this.log.warn("Commit ancestry not kept", { projectId, error });
+            });
+        }),
+      );
+    } finally {
+      for (const [key] of missing) this.asking.delete(key);
+    }
   }
 }

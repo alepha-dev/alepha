@@ -6,7 +6,9 @@ import {
 } from "@lore/core/api";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
+import { BackgroundTaskProvider } from "alepha/background";
 import { CloudflareDeployClient } from "alepha/cli/infra-lib";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
@@ -20,6 +22,7 @@ import {
   AppController,
   ArtifactController,
   CommitAncestryLookup,
+  CommitAncestryService,
   CommitQuestSetService,
   DeployGate,
   DeployService,
@@ -74,6 +77,10 @@ class TestAncestry extends CommitAncestryLookup {
    */
   public pending = new Set<string>();
   public asked: AncestryPair[] = [];
+  /**
+   * When set, every lookup waits on it: GitHub slow to answer.
+   */
+  public hold?: Promise<void>;
 
   public override async source(): Promise<AncestrySource | undefined> {
     return this.connected
@@ -86,6 +93,7 @@ class TestAncestry extends CommitAncestryLookup {
     pairs: AncestryPair[],
   ): Promise<Array<boolean | undefined>> {
     this.asked.push(...pairs);
+    await this.hold;
     return pairs.map((pair) => {
       const key = `${pair.head}:${pair.sha}`;
       return this.pending.has(key) ? undefined : this.history.has(key);
@@ -1189,6 +1197,9 @@ describe("live quests", () => {
       await record(w.project.id, head, [5]);
       await ran(w, { commitSha: head, at: "2026-11-01T00:00:00.000Z" });
 
+      // The read that finds them asks in the background (#Q5191).
+      await live.instance(w.project.id, w.instance.id);
+      await alepha.inject(BackgroundTaskProvider).flush();
       const detail = await live.instance(w.project.id, w.instance.id);
 
       expect(detail?.live).toEqual([1, 2, 3, 5, 7]);
@@ -1231,21 +1242,68 @@ describe("live quests", () => {
       await record(w.project.id, sha("a"), [5]);
       await ran(w, { commitSha: sha("a"), at: "2026-11-01T00:00:00.000Z" });
 
+      const background = alepha.inject(BackgroundTaskProvider);
       expect(
         (await live.instance(w.project.id, w.instance.id))?.behind,
       ).toEqual([2]);
+      await background.flush();
       expect(
         await alepha.inject(TestRows).ancestries.findMany({
           where: { projectId: { eq: w.project.id } },
         }),
       ).toHaveLength(0);
 
-      // The head reached GitHub since.
+      // The head reached GitHub since, but an unanswered pair waits before
+      // it is asked again (#Q5191).
       repo.pending = new Set();
+      await live.instance(w.project.id, w.instance.id);
+      await background.flush();
+      expect(repo.asked).toHaveLength(1);
+
+      await alepha
+        .inject(DateTimeProvider)
+        .travel(CommitAncestryService.RETRY_AFTER_MS + 1000);
+      await live.instance(w.project.id, w.instance.id);
+      await background.flush();
       expect(
         (await live.instance(w.project.id, w.instance.id))?.behind,
       ).toEqual([]);
       expect(repo.asked).toHaveLength(2);
+    });
+
+    it("answers a read without waiting on GitHub, and asks a pair once while it is being asked (#Q5191)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const live = alepha.inject(LiveQuestService);
+      const repo = alepha.inject(CommitAncestryLookup) as TestAncestry;
+      repo.connected = true;
+      let release = () => {};
+      repo.hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      alepha.inject(TestRecordedCommits).recorded = [
+        { number: 2, shas: [sha("2")], completed: true },
+      ];
+      repo.history = new Set([`${sha("a")}:${sha("2")}`]);
+      await record(w.project.id, sha("a"), [5]);
+      await ran(w, { commitSha: sha("a"), at: "2026-11-01T00:00:00.000Z" });
+
+      // GitHub has not answered: the reads return, counting it behind.
+      expect(
+        (await live.instance(w.project.id, w.instance.id))?.behind,
+      ).toEqual([2]);
+      expect((await live.projectLiveness(w.project.id)).live.has(2)).toBe(
+        false,
+      );
+      expect(repo.asked).toHaveLength(1);
+
+      release();
+      await alepha.inject(BackgroundTaskProvider).flush();
+      expect(
+        (await live.instance(w.project.id, w.instance.id))?.behind,
+      ).toEqual([]);
+      expect(repo.asked).toHaveLength(1);
     });
 
     it("leaves a done quest no stored set holds behind when the project has no repository to ask (#Q5184)", async ({
