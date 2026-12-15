@@ -30,6 +30,30 @@ const QUOTA = /quota|\b402\b|resource_exhausted/i;
 export const ACP_CANCELLED = "Info: Operation cancelled by user";
 
 /**
+ * Notices an ACP agent's CLI prints as a message chunk of its own, with no
+ * `messageId`, though the model never said them. Copilot loads the account's
+ * GitHub-hosted Connectors at start and, when the token reaches none, says
+ * so this way; the local MCP servers, Lore's included, still work. They stay
+ * in the job's log and never become the reply.
+ *
+ * Lore keeps the same list for its chat and transcript
+ * (`AgentTranscript.ACP_NOTICES` in `@lore/core`): a notice added here is
+ * added there.
+ */
+export const ACP_NOTICES: RegExp[] = [
+  /^Warning: Connected Connectors could not be loaded\b/,
+];
+
+/** Whether an `agent_message_chunk` update is a CLI notice, not the reply. */
+export const acpNotice = (update: Record<string, any>): boolean => {
+  if (update?.messageId) return false;
+  const text = update?.content?.text;
+  if (typeof text !== "string") return false;
+  const trimmed = text.trimStart();
+  return ACP_NOTICES.some((notice) => notice.test(trimmed));
+};
+
+/**
  * An error that is the context window gets the `context_limit:` prefix
  * Lore shows as such; a quota or rate limit is left as it is.
  */
@@ -196,6 +220,7 @@ export class AcpResult implements ResultReader {
       switch (update.sessionUpdate) {
         case "agent_message_chunk": {
           if (update.content?.type !== "text") return;
+          if (acpNotice(update)) return;
           const text = String(update.content.text ?? "");
           if (text.startsWith(ACP_CANCELLED)) {
             this.text = "";

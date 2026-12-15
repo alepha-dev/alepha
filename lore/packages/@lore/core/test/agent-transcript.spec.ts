@@ -472,6 +472,34 @@ describe("AgentTranscript", () => {
     expect(out.totals).toEqual({ inputTokens: 5, outputTokens: 1 });
   });
 
+  it("keeps Copilot's Connectors warning on a line of its own, never in the reply (#Q5188)", ({
+    expect,
+  }) => {
+    // The CLI sends it as a message chunk with no messageId; the model's
+    // own text always carries one.
+    const out = AgentTranscript.parse(
+      log("copilot-acp-connectors.jsonl"),
+      "copilot",
+    );
+    expect(out.unknown).toBeUndefined();
+    expect(out.entries.filter((it) => it.kind === "text")).toEqual([
+      {
+        kind: "text",
+        text: "Warning: Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available.",
+      },
+      { kind: "text", text: "Quest 402 is now landing." },
+    ]);
+    expect(
+      AgentTranscript.acpNotice({
+        content: {
+          type: "text",
+          text: "Warning: Connected Connectors could not be loaded.",
+        },
+        messageId: "m1",
+      }),
+    ).toBe(false);
+  });
+
   it("leaves out a resumed Copilot session's replay, up to session/load's answer (#Q4649)", ({
     expect,
   }) => {

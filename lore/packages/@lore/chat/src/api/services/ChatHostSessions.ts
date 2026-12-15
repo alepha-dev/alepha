@@ -7,7 +7,11 @@ import {
   type HostJobVisibilityRef,
   LorePermissions,
 } from "@lore/core/api";
-import { stripMcpLorePrefix, summarizeChatToolCall } from "@lore/core/schemas";
+import {
+  AgentTranscript,
+  stripMcpLorePrefix,
+  summarizeChatToolCall,
+} from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -1304,7 +1308,10 @@ export class ChatHostSessions {
             if (
               content?.type === "text" &&
               typeof content.text === "string" &&
-              content.text.length > 0
+              content.text.length > 0 &&
+              // A notice of the CLI's own (Copilot's Connectors warning) is
+              // not the agent's reply: the job log keeps it.
+              !AgentTranscript.acpNotice(update)
             ) {
               appendText(content.text);
             }
