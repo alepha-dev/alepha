@@ -46,8 +46,8 @@ const world = {
   /** What team-max's last jobs reported (#Q5010). */
   quota: undefined as unknown[] | undefined,
   defaultAgent: undefined as string | undefined,
-  /** The project's agent host, when a spec gives it one (#Q5158). */
-  host: undefined as unknown,
+  /** The project's Agent hosts, with their sign-ins (#Q5157, #Q5158). */
+  hosts: [] as unknown[],
   /** team-max out of credit, when a spec says so (#Q5162). */
   exhaustion: undefined as unknown,
 };
@@ -101,9 +101,7 @@ class FakeLinkProvider extends LinkProvider {
         items: [],
         ...(world.defaultAgent ? { defaultAgent: world.defaultAgent } : {}),
       }),
-      listProjectAgentHosts: async () => ({
-        items: world.host ? [world.host] : [],
-      }),
+      listProjectAgentHosts: async () => ({ items: world.hosts }),
       setDefaultAccount: record("setDefaultAccount"),
       verifyAccount: record("verifyAccount"),
       revokeAccount: record("revokeAccount"),
@@ -121,6 +119,13 @@ class FakeLinkProvider extends LinkProvider {
 describe("ProjectSettingsAccountsPage", () => {
   beforeAll(() => {
     setupJsdomMocks();
+    // Base UI measures its popup before it opens one, and jsdom ships no
+    // ResizeObserver: without it a filter never lists its options.
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as never;
   });
 
   let alepha: Alepha | undefined;
@@ -130,8 +135,9 @@ describe("ProjectSettingsAccountsPage", () => {
     world.calls = [];
     world.defaultAgent = undefined;
     world.quota = undefined;
-    world.host = undefined;
+    world.hosts = [];
     world.exhaustion = undefined;
+    localStorage.clear();
     await alepha?.stop();
     alepha = undefined;
   });
@@ -323,19 +329,21 @@ describe("ProjectSettingsAccountsPage", () => {
     // The default agent is copilot, signed out on the host; claude is
     // signed in there with a weekly window.
     world.defaultAgent = "copilot";
-    world.host = {
-      slug: "box-1",
-      default: true,
-      tools: [
-        {
-          name: "claude",
-          kind: "agent",
-          found: true,
-          signedIn: true,
-          quota: [{ label: "weekly", usedPercent: 38 }],
-        },
-      ],
-    };
+    world.hosts = [
+      {
+        slug: "box-1",
+        default: true,
+        tools: [
+          {
+            name: "claude",
+            kind: "agent",
+            found: true,
+            signedIn: true,
+            quota: [{ label: "weekly", usedPercent: 38 }],
+          },
+        ],
+      },
+    ];
     await show();
     await waitFor(() =>
       expect(screen.getAllByTestId("host-agent-row")).toHaveLength(2),
@@ -392,6 +400,131 @@ describe("ProjectSettingsAccountsPage", () => {
     expect(badge.textContent).toBe("Out of credit");
     expect(badge.getAttribute("title")).toContain("Credit balance is too low");
     expect(badge.getAttribute("title")).toContain("tries it again");
+  });
+
+  describe("the filter bar (#Q5157)", () => {
+    const names = () =>
+      [...document.querySelectorAll("tbody tr")]
+        .map((row) =>
+          row.querySelector(
+            '[data-testid="account-row"], [data-testid="host-agent-row"]',
+          ),
+        )
+        .filter((it) => it !== null)
+        .map((it) => it!.textContent ?? "");
+
+    /**
+     * Pick one option of a filter: opened where it stands on the bar, or
+     * added from the menu first.
+     */
+    const pick = async (filter: string, option: string | RegExp) => {
+      if (!screen.queryByRole("combobox", { name: filter })) {
+        fireEvent.keyDown(screen.getByRole("button", { name: "Add filters" }), {
+          key: "ArrowDown",
+        });
+        const menu = await screen.findByRole("menu");
+        fireEvent.click(
+          within(menu).getByRole("menuitem", {
+            name: new RegExp(`^${filter}`),
+          }),
+        );
+      } else {
+        fireEvent.keyDown(screen.getByRole("combobox", { name: filter }), {
+          key: "ArrowDown",
+        });
+      }
+      fireEvent.click(await screen.findByRole("option", { name: option }));
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: "Escape",
+      });
+    };
+
+    /**
+     * Three accounts (one lent out, one lent in, one revoked) and a Claude
+     * sign-in on the default Agent host, nfo1.
+     */
+    const showMixed = async () => {
+      world.hosts = [
+        {
+          slug: "nfo1",
+          default: true,
+          tools: [
+            { kind: "agent", name: "claude", found: true, signedIn: true },
+          ],
+        },
+      ];
+      await show();
+      await waitFor(() => {
+        if (!screen.queryByTestId("host-agent-row")) {
+          throw new Error("the host sign-in is not drawn yet");
+        }
+      });
+    };
+
+    const expectRows = async (expected: string[]) =>
+      await waitFor(() => {
+        const got = names();
+        if (
+          got.length !== expected.length ||
+          !expected.every((name) => got.some((it) => it.includes(name)))
+        ) {
+          throw new Error(`rows ${JSON.stringify(got)}`);
+        }
+      });
+
+    it("narrows to the host sign-ins, by kind or by host", async () => {
+      await showMixed();
+      await expectRows(["cf-prod", "team-max", "old-token", "(host)"]);
+      await pick("Kind", "Host sign-in");
+      await expectRows(["(host)"]);
+      cleanup();
+      await alepha?.stop();
+      localStorage.clear();
+
+      await showMixed();
+      await pick("Host", "nfo1");
+      await expectRows(["(host)"]);
+    });
+
+    it("narrows by origin: the project's own, lent out, lent to it", async () => {
+      await showMixed();
+      await pick("Origin", "This project");
+      await expectRows(["cf-prod", "old-token"]);
+      cleanup();
+      await alepha?.stop();
+      localStorage.clear();
+
+      await showMixed();
+      await pick("Origin", "Lent out");
+      await expectRows(["cf-prod"]);
+      cleanup();
+      await alepha?.stop();
+      localStorage.clear();
+
+      await showMixed();
+      await pick("Origin", "Lent to this project");
+      await expectRows(["team-max"]);
+    });
+
+    it("narrows by provider and by capability, host sign-ins included", async () => {
+      await showMixed();
+      await pick("Provider", "Cloudflare");
+      await expectRows(["cf-prod"]);
+      cleanup();
+      await alepha?.stop();
+      localStorage.clear();
+
+      await showMixed();
+      await pick("Capability", "Agent");
+      await expectRows(["team-max", "old-token", "(host)"]);
+      cleanup();
+      await alepha?.stop();
+      localStorage.clear();
+
+      await showMixed();
+      await pick("Capability", "Ingress");
+      await expectRows(["cf-prod"]);
+    });
   });
 
   it("speaks French", async ({ expect }) => {
