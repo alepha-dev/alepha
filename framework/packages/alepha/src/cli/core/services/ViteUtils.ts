@@ -478,17 +478,19 @@ export class ViteUtils {
    */
   public createSsrPreloadPlugin(): Plugin {
     let root = "";
+    let build = false;
     const preloadMap = new Map<string, string>();
 
     // An arrow, so the transform hook below keeps `this` bound to the plugin
     // context while still reaching this service.
     const inject = (context: SsrPreloadContext, code: string, id: string) =>
-      this.injectPreloadKeys(context, code, id, root, preloadMap);
+      this.injectPreloadKeys(context, code, id, root, preloadMap, build);
 
     return {
       name: "alepha-preload",
       configResolved(config) {
         root = config.root;
+        build = config.command === "build";
       },
       transform(code, id) {
         return inject(this as unknown as SsrPreloadContext, code, id);
@@ -532,6 +534,11 @@ export class ViteUtils {
   /**
    * Register every `$page` of a module in the preload manifest and inject its
    * key, or return null when the module defines no lazily loaded page.
+   *
+   * In a build (`build`), a page written `devOnly: true` is stripped instead:
+   * its `lazy`, `component`, `loading` and `overlay` become `undefined`, so
+   * neither bundle emits a chunk for it and the preload table has no entry
+   * to resolve. `alepha dev` serves it untouched.
    */
   protected async injectPreloadKeys(
     context: SsrPreloadContext,
@@ -539,10 +546,13 @@ export class ViteUtils {
     id: string,
     root: string,
     preloadMap: Map<string, string>,
+    build = false,
   ): Promise<{ code: string; map: any } | null> {
     if (!id.match(/\.[tj]sx?$/)) return null;
     if (id.includes("node_modules")) return null;
-    if (!code.includes("$page") || !code.includes("lazy")) return null;
+    if (!code.includes("$page")) return null;
+    const stripping = build && code.includes("devOnly");
+    if (!stripping && !code.includes("lazy")) return null;
 
     let ast: any;
     try {
@@ -557,6 +567,11 @@ export class ViteUtils {
     let injected = false;
 
     for (const page of this.findPageObjects(ast)) {
+      if (stripping && this.isStaticDevOnly(page)) {
+        injected = this.stripDevOnlyPage(page, magic) || injected;
+        continue;
+      }
+
       if (this.hasPreloadKey(page)) continue;
 
       const importPath = this.readLazyImport(page);
@@ -679,6 +694,72 @@ export class ViteUtils {
     }
 
     return undefined;
+  }
+
+  /**
+   * The name of a plain (not computed) property, or undefined.
+   */
+  protected propertyName(property: any): string | undefined {
+    if (property?.type !== "Property" || property.computed) return undefined;
+    return property.key?.type === "Identifier"
+      ? property.key.name
+      : property.key?.value;
+  }
+
+  /**
+   * Whether the page is written `devOnly: true`, the literal: anything
+   * computed is left to the runtime filter.
+   */
+  protected isStaticDevOnly(page: any): boolean {
+    return (page.properties ?? []).some(
+      (property: any) =>
+        this.propertyName(property) === "devOnly" &&
+        property.value?.type === "Literal" &&
+        property.value.value === true,
+    );
+  }
+
+  /**
+   * Replace what would pull a dev-only page's code into the bundles with
+   * `undefined`, keeping the property so commas need no care, and mark the
+   * page as stripped: a built server run outside production (`NODE_ENV=
+   * development` on staging) drops it too, instead of routing a page with no
+   * component. Always changes the module.
+   */
+  protected stripDevOnlyPage(page: any, magic: MagicString): boolean {
+    const properties = page.properties ?? [];
+    if (!properties.some((it: any) => this.isStrippedMarker(it))) {
+      // Right of the boundary: the last property may be overwritten below,
+      // and an overwrite drops what was appended on its left.
+      magic.appendRight(
+        properties[properties.length - 1].end,
+        `, [Symbol.for("alepha.page.stripped")]: true`,
+      );
+    }
+    for (const property of properties) {
+      const name = this.propertyName(property);
+      if (
+        name === "lazy" ||
+        name === "component" ||
+        name === "loading" ||
+        name === "overlay"
+      ) {
+        magic.overwrite(property.start, property.end, `${name}: undefined`);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Whether a property is the marker {@link stripDevOnlyPage} adds, so a
+   * second pass over the module does not add it twice.
+   */
+  protected isStrippedMarker(property: any): boolean {
+    return (
+      property.computed &&
+      property.key?.type === "CallExpression" &&
+      property.key.arguments?.[0]?.value === "alepha.page.stripped"
+    );
   }
 
   /**

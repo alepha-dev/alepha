@@ -209,7 +209,7 @@ export class ReactPageProvider {
 
   protected buildTree(): void {
     {
-      const pages = this.alepha.primitives($page);
+      const pages = this.withoutDevOnlyPages(this.alepha.primitives($page));
 
       const hasParent = (it: PagePrimitive) => {
         if (it.options.parent) {
@@ -1287,15 +1287,71 @@ export class ReactPageProvider {
     );
   }
 
+  /**
+   * The pages to register: all of them, except in production, where a
+   * `devOnly` page is dropped with every page nested under it, whether the
+   * nesting is declared by `parent` or by `children`.
+   *
+   * `isProduction()`, never `isViteDev()`: the latter is false in the browser
+   * and under Vitest, where a dev-only page must still be served.
+   */
+  protected withoutDevOnlyPages(pages: PagePrimitive[]): PagePrimitive[] {
+    const production = this.alepha.isProduction();
+    // A production build strips a dev-only page's code and marks it: a built
+    // server run with another NODE_ENV (staging) must drop it as well, or it
+    // would route a page with nothing to render.
+    const stripped = (it: PagePrimitive) =>
+      (it.options as Record<symbol, unknown>)[
+        Symbol.for("alepha.page.stripped")
+      ] === true;
+    const dropped = new Set<PagePrimitive>(
+      pages.filter(
+        (it) => it.options.devOnly === true && (production || stripped(it)),
+      ),
+    );
+    if (dropped.size === 0) {
+      return pages;
+    }
+
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const page of pages) {
+        if (dropped.has(page)) {
+          for (const child of this.childrenOf(page)) {
+            if (!dropped.has(child)) {
+              dropped.add(child);
+              grew = true;
+            }
+          }
+          continue;
+        }
+        const parent = page.options.parent as PagePrimitive | undefined;
+        if (parent && dropped.has(parent)) {
+          dropped.add(page);
+          grew = true;
+        }
+      }
+    }
+
+    return pages.filter((it) => !dropped.has(it));
+  }
+
+  protected childrenOf(page: PagePrimitive): PagePrimitive[] {
+    const children = page.options.children;
+    if (!children) {
+      return [];
+    }
+    return Array.isArray(children) ? children : children();
+  }
+
   protected map(
     pages: Array<PagePrimitive>,
     target: PagePrimitive,
   ): PageRouteEntry {
-    const children = target.options.children
-      ? Array.isArray(target.options.children)
-        ? target.options.children
-        : target.options.children()
-      : [];
+    // `pages` is what survived the dev-only filter: a child declared in
+    // `children` but dropped there is not mapped.
+    const children = this.childrenOf(target).filter((it) => pages.includes(it));
 
     const getChildrenFromParent = (it: PagePrimitive): PagePrimitive[] => {
       const children = [];
