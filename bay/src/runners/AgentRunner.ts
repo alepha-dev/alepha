@@ -12,6 +12,7 @@ import {
   ChunkMerger,
 } from "./AcpClient.ts";
 import { adapterFor, type AgentRun, JOB_KEY_ENV } from "./adapters.ts";
+import { claudeUsageTimeline } from "./claudeTimeline.ts";
 import { GitCredentials } from "./GitCredentials.ts";
 import {
   claudeSettingsFiles,
@@ -34,7 +35,7 @@ import {
   laneOf,
 } from "./jobSpec.ts";
 import { ProcessRunner } from "./ProcessRunner.ts";
-import { type JobTotals, LineSplitter } from "./results.ts";
+import { ClaudeResult, type JobTotals, LineSplitter } from "./results.ts";
 import { stripImages } from "./stripImages.ts";
 import { ToolProbes } from "./ToolProbes.ts";
 import { Workspaces } from "./Workspaces.ts";
@@ -392,6 +393,19 @@ export class AgentRunner {
         agent: adapter.name,
         ...(spec.agentAccount ? { accountEnv: spec.agentAccount.env } : {}),
       };
+      // A Claude job's usage over time, from its transcript (#Q5165), so a
+      // multi-quest job is split by what was spent, not by time.
+      const session =
+        run.sessionId ??
+        (reader instanceof ClaudeResult ? reader.session : undefined);
+      if (adapter.name === "claude" && session) {
+        const timeline = await claudeUsageTimeline(
+          ctx.user.home,
+          ctx.dir,
+          session,
+        ).catch(() => undefined);
+        if (timeline?.length) out.totals.timeline = timeline;
+      }
     }
     out.exitCode = code ?? undefined;
     if (lingered) out.exitCode = out.result !== undefined ? 0 : 1;
