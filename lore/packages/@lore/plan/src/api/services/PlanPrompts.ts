@@ -28,6 +28,7 @@ import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
 import { reviewPrPromptText } from "../prompts/reviewPrPrompt.ts";
 import { securityCheckPromptText } from "../prompts/securityCheckPrompt.ts";
 import { triagePromptText } from "../prompts/triagePrompt.ts";
+import { usageCopyNote } from "../prompts/usageCopyNote.ts";
 import { weeklyStatusPromptText } from "../prompts/weeklyStatusPrompt.ts";
 import { workEpicPromptText } from "../prompts/workEpicPrompt.ts";
 import { workFeedbackPromptText } from "../prompts/workFeedbackPrompt.ts";
@@ -100,6 +101,7 @@ export class PlanPrompts {
       pins: ["epic"],
       needs: epicsOption,
       text: workEpicPromptText,
+      copyNote: usageCopyNote,
       prepare: (context) => this.prepareWorkEpic(context),
       oneShot: true,
     });
@@ -118,6 +120,7 @@ export class PlanPrompts {
       permission: "quest:update",
       pins: ["quest"],
       text: workQuestPromptText,
+      copyNote: usageCopyNote,
       prepare: (context) => this.prepareWorkQuest(context),
       oneShot: true,
     });
@@ -138,6 +141,7 @@ export class PlanPrompts {
       pins: ["feedback-item"],
       needs: feedbackOption,
       text: workFeedbackPromptText,
+      copyNote: usageCopyNote,
       prepare: (context) => this.prepareWorkFeedback(context),
       oneShot: true,
     });
@@ -176,6 +180,7 @@ export class PlanPrompts {
       settleSeconds: 300,
       pins: ["quests"],
       text: workLooseQuestsPromptText,
+      copyNote: usageCopyNote,
       // A quest under an epic or held for a person plans no run (#Q4331).
       acceptsEvent: (event) => this.looseQuestEvent(event),
       oneShot: true,
