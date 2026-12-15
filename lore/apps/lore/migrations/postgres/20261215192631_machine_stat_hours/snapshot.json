@@ -1,0 +1,242 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3bf42964-42a1-4548-94a9-2d1ed6ec1297",
+  "prevIds": ["e626d649-4ad3-4ff7-ae08-816798a575d5"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "machine_stat_hours"],
+      "writes": [
+        "s|tbl|public.machine_stat_hours",
+        "n|tbl|public.machine_stat_hours",
+        "e|tbl|public.machine_stat_hours",
+        "n|rel|public.machine_stat_hours",
+        "n|type|public.machine_stat_hours",
+        "n|rel|public.machine_stat_hours_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "machine_stat_hours",
+        "machine_stat_hours_machine_id_hour_idx"
+      ],
+      "writes": [
+        "s|idx|public.machine_stat_hours_machine_id_hour_idx",
+        "n|idx|public.machine_stat_hours_machine_id_hour_idx",
+        "e|idx|public.machine_stat_hours_machine_id_hour_idx",
+        "n|rel|public.machine_stat_hours_machine_id_hour_idx"
+      ],
+      "reads": [
+        "n|tbl|public.machine_stat_hours",
+        "n|sch|public",
+        "n|col|public.machine_stat_hours.machine_id",
+        "n|col|public.machine_stat_hours.hour"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "machine_stat_hours"],
+      "writes": [
+        "s|fk|public.machine_stat_hours.machine_stat_hours_machine_id_machines_id_fkey",
+        "n|fk|public.machine_stat_hours.machine_stat_hours_machine_id_machines_id_fkey",
+        "e|fk|public.machine_stat_hours.machine_stat_hours_machine_id_machines_id_fkey",
+        "n|con|public.machine_stat_hours.machine_stat_hours_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.machine_stat_hours",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.machine_stat_hours.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "machine_stat_hours",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "hour",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "gauges",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "machine_stat_hours_machine_id_hour_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "hour",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "machine_stat_hours_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_stat_hours",
+        "name": "machine_stat_hours_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

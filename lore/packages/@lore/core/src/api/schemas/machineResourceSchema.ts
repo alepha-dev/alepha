@@ -100,6 +100,47 @@ export const machineDetailSchema = machineResourceSchema.extend({
 
 export type MachineDetail = Infer<typeof machineDetailSchema>;
 
+/**
+ * The ranges a machine's Metrics tab draws (#Q5212): the last hour, day,
+ * seven days and thirty days.
+ */
+export const machineMetricsRangeSchema = z.enum(["1h", "24h", "7d", "30d"]);
+
+export type MachineMetricsRange = Infer<typeof machineMetricsRangeSchema>;
+
+/** One gauge over a bucket or a range: its lowest, mean and highest value. */
+export const machineGaugeSpreadSchema = z.object({
+  min: z.number(),
+  avg: z.number(),
+  max: z.number(),
+});
+
+export type MachineGaugeSpread = Infer<typeof machineGaugeSpreadSchema>;
+
+/**
+ * A machine's gauges over a range, in buckets (#Q5212): one point per
+ * bucket, each gauge's spread in it, and each gauge's spread over the whole
+ * range, beside the last frame the machine sent.
+ */
+export const machineMetricsSchema = z.object({
+  range: machineMetricsRangeSchema,
+  from: z.string(),
+  to: z.string(),
+  bucketSeconds: z.integer(),
+  points: z.array(
+    z.object({
+      at: z.string(),
+      gauges: z.record(z.string(), machineGaugeSpreadSchema),
+    }),
+  ),
+  summary: z.record(z.string(), machineGaugeSpreadSchema),
+  last: z
+    .object({ at: z.string(), gauges: z.record(z.string(), z.number()) })
+    .optional(),
+});
+
+export type MachineMetricsResource = Infer<typeof machineMetricsSchema>;
+
 /** The answer to "upgrade every machine": who was sent it, who was not. */
 export const machineUpgradeAllSchema = z.object({
   queued: z.array(z.object({ slug: z.string(), version: z.string() })),
