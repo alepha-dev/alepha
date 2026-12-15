@@ -395,7 +395,14 @@ export class PromptService {
   ): Promise<{ text: string; prompt: PromptResource }> {
     const prompt = await this.get(projectId, name);
     const { values } = await this.resolveArgs(projectId, user, prompt, args);
-    return { text: renderPromptText(prompt.text, values), prompt };
+    // A copy goes to an interactive session, never to a job (#Q5139): the
+    // built-in's note for it is added here, and a run never reads it.
+    const note = this.registry.get(prompt.name)?.copyNote;
+    const text = renderPromptText(
+      note ? `${prompt.text}\n\n${note}` : prompt.text,
+      values,
+    );
+    return { text, prompt };
   }
 
   /**

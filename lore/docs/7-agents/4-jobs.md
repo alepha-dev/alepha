@@ -460,6 +460,19 @@ the last output, an exit code of 0 and the job's id. Two tabs:
   their count, and a line Lore cannot read is shown as it is.
 - **Prompt**: the words the agent received.
 
+### What a job cost its quests
+
+When a job ends, Lore writes what it cost on each quest it accepted, as a
+**job** entry per model on the quest's **Cost** row: the tokens, cache read
+and written apart, turns, time and dollars its agent CLI reported. Claude
+Code's dollars are **billed** on an `ANTHROPIC_API_KEY` account and **API
+equivalent** on a subscription. A job that worked several quests gives each
+the share spent while it was worked: for a Claude job, read from its own
+transcript on the machine (only the sums reach Lore); for any other agent, by
+the share of time each quest took. The agent in a job is never asked for its
+usage, and Lore refuses a job's key a usage entry of its own, so nothing is
+counted twice. See [What a quest cost](/lore/docs/plan-quests#what-a-quest-cost).
+
 ### How far a job has gone
 
 A job that works quests shows its steps under its status, as a bar with one
