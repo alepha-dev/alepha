@@ -1,4 +1,4 @@
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, $store, AlephaError, z } from "alepha";
 import { ActorHostCollection } from "alepha/cli";
 import { type AppEntry, AppEntryProvider } from "alepha/cli";
 import { ViteBuildProvider } from "alepha/cli";
@@ -15,7 +15,11 @@ import {
   InfraOrchestrator,
   type InfraPlanOutput,
   type InfraStatusOutput,
+  infraOptions,
   type ResolvedInfraConfig,
+  resolveSecretKeySet,
+  undeclaredSecretKeys,
+  undeclaredSecretsWarning,
 } from "alepha/cli/infra-lib";
 import { $command, EnvUtils, type RunnerMethod } from "alepha/command";
 import { ConsoleColorProvider } from "alepha/logger";
@@ -33,6 +37,7 @@ export class InfraCommand {
   protected readonly color = $inject(ConsoleColorProvider);
   protected readonly envUtils = $inject(EnvUtils);
   protected readonly d1Migrations = $inject(D1MigrationsService);
+  protected readonly infraOptions = $store(infraOptions);
 
   /**
    * Common flags for env targeting.
@@ -115,11 +120,41 @@ export class InfraCommand {
         }
       }
 
-      const excludedKeys = CloudflareAdapter.EXCLUDED_SECRET_KEYS;
+      // The target's own exclusions (Bay adds the keys it writes), and the
+      // allowlist the deploy resolves: `dist/manifest.json` when present,
+      // else the `$env` keys of the app booted above.
+      const excludedKeys = adapter.excludedSecretKeys;
+      const secretOptions = this.infraOptions?.secrets;
+      const { keys: allowlist } = await resolveSecretKeySet({
+        fs: this.fs,
+        envUtils: this.envUtils,
+        root,
+        env,
+        keys: secretOptions?.keys,
+        extra: secretOptions?.extra,
+        declaredKeys: app.envKeys,
+      });
+      const undeclaredSecrets = undeclaredSecretKeys({
+        keys: allowlist,
+        envVars,
+        excluded: excludedKeys,
+      });
+      // What a deploy pushes: the non-empty keys of the allowlist, so a key
+      // the warning below names is not counted as a secret.
+      const allowed = new Set(allowlist);
       const secretCount = Object.entries(envVars).filter(
         ([key, value]) =>
-          value && !excludedKeys.has(key) && !key.startsWith("VITE_"),
+          value &&
+          allowed.has(key) &&
+          !excludedKeys.has(key) &&
+          !key.startsWith("VITE_"),
       ).length;
+      // On stderr, so `--json` keeps stdout a single JSON document.
+      if (undeclaredSecrets.length > 0) {
+        process.stderr.write(
+          `\u26A0\uFE0F  ${undeclaredSecretsWarning(env, undeclaredSecrets)}\n`,
+        );
+      }
 
       // --- JSON output ---
 
@@ -153,6 +188,7 @@ export class InfraCommand {
           environments,
           resources,
           secretCount,
+          ...(undeclaredSecrets.length > 0 ? { undeclaredSecrets } : {}),
         };
 
         process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
@@ -869,7 +905,11 @@ export class InfraCommand {
     _config: ResolvedInfraConfig,
     isServerless: boolean,
     options: { prebuilt?: boolean } = {},
-  ): Promise<{ entry: AppEntry; resources: DetectedResources }> {
+  ): Promise<{
+    entry: AppEntry;
+    resources: DetectedResources;
+    envKeys?: string[];
+  }> {
     // Prebuilt + manifest fast-path: read `dist/manifest.json` produced
     // by the original `alepha build` instead of re-booting the workspace
     // via Vite. Lets external orchestrators (Lore Deploy) avoid the
@@ -893,7 +933,11 @@ export class InfraCommand {
     }
     try {
       const appAlepha = await this.viteBuild.init({ entry });
-      return { entry, resources: this.detectResources(appAlepha) };
+      return {
+        entry,
+        resources: this.detectResources(appAlepha),
+        envKeys: this.declaredEnvKeys(appAlepha),
+      };
     } finally {
       delete process.env.ALEPHA_SERVERLESS;
     }
@@ -906,6 +950,19 @@ export class InfraCommand {
     return this.manifestReader.readOptional(
       this.fs.join(root, "dist", "manifest.json"),
     );
+  }
+
+  /**
+   * Every key the booted app declares via `$env`, the same surface
+   * `BuildManifestTask` writes to the manifest. Undefined when the graph
+   * cannot be dumped, which leaves the `.env.<env>` keys as the allowlist.
+   */
+  protected declaredEnvKeys(alepha: any): string[] | undefined {
+    try {
+      return Object.keys(alepha.dump().env).sort();
+    } catch {
+      return undefined;
+    }
   }
 
   protected detectResources(alepha: any): DetectedResources {

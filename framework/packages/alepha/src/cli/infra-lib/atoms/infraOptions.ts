@@ -62,6 +62,22 @@ export const infraOptions = $atom({
            * itself the allowlist (legacy fallback).
            */
           keys: z.array(z.text()).optional(),
+
+          /**
+           * Keys to push on top of the allowlist, never in place of it.
+           *
+           * For a module the app registers only under a condition
+           * (`AlephaEmailSmtp` when `EMAIL_HOST` is set): the build manifest
+           * is collected from the modules registered at build time, so it
+           * never declares that module's keys, and the deploy would not push
+           * them. `alepha deploy` and `alepha infra plan` warn about such
+           * keys, naming them, when `.env.<env>` sets them.
+           *
+           * Unlike `keys`, this adds to the auto-detected list.
+           *
+           * @example ["EMAIL_HOST", "EMAIL_PORT", "EMAIL_USER", "EMAIL_PASS"]
+           */
+          extra: z.array(z.text()).optional(),
         })
         .optional(),
 

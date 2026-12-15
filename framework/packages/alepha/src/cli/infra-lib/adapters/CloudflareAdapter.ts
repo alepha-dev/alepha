@@ -19,6 +19,7 @@ import {
   EXCLUDED_SECRET_KEYS as SHARED_EXCLUDED_SECRET_KEYS,
   resolveSecretKeySet,
   selectSecrets,
+  undeclaredSecretsWarning,
 } from "../secretKeys.ts";
 import { CloudflareCredentialSource } from "../services/CloudflareCredentialSource.ts";
 import type { CloudflareProvisionClient } from "../services/CloudflareProvisionClient.ts";
@@ -665,17 +666,21 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
       root: ctx.root,
       env: ctx.env,
       keys: this.options?.secrets?.keys,
+      extra: this.options?.secrets?.extra,
     });
 
     // Filter out binding/build vars, VITE_* vars, and empty values. Shared
     // with `BayAdapter` (`../secretKeys.ts`) because it is the security
     // boundary of both: `process.env` is consulted only for a key already on
     // `keys`, so ambient runner vars can never leak.
-    const { secrets } = selectSecrets({
+    const { secrets, undeclared } = selectSecrets({
       keys,
       envVars,
       excluded: CloudflareAdapter.EXCLUDED_SECRET_KEYS,
     });
+    if (undeclared.length > 0) {
+      this.log.warn(undeclaredSecretsWarning(ctx.env, undeclared));
+    }
 
     // Auto-derive PUBLIC_URL from the configured domain so absolute links
     // (emails, OAuth callbacks, sitemap) resolve at runtime  -  the Worker

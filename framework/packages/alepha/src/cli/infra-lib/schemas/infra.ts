@@ -78,6 +78,11 @@ export const infraPlanSchema = z.object({
   environments: z.record(z.string(), infraPlanEnvironmentSchema),
   resources: z.array(infraPlanResourceSchema),
   secretCount: z.number(),
+  /**
+   * Keys `.env.<env>` sets that no `$env` declares, so the deploy would not
+   * push them. Names only, never values. Absent when there are none.
+   */
+  undeclaredSecrets: z.array(z.string()).optional(),
 });
 
 export type InfraPlanOutput = Infer<typeof infraPlanSchema>;

@@ -69,7 +69,7 @@ Environment names are arbitrary explicit keys. The default is `production`; a pr
 | `name`         | `string` | `package.json` name | The **app** name: one workspace is one app. Used as the prefix of every resource name.          |
 | `project`      | `string` | -                   | The project the app belongs to. Set, it goes in front of the app name: `<project>-<app>-<env>`. |
 | `default`      | `string` | `"production"`      | Default environment when `--env` is omitted.                                                    |
-| `secrets`      | `object` | -                   | The secret key set override (`keys`) - see [Secrets](#secrets).                                 |
+| `secrets`      | `object` | -                   | The secret key set: `keys` overrides it, `extra` adds to it - see [Secrets](#secrets).          |
 | `environments` | `Record` | -                   | Named environments, each the result of an adapter factory: `cloudflare(...)`, `bay(...)`.       |
 
 `--env` can only name a key of `environments`: anything else is refused before an adapter runs. Each environment's options are validated against its adapter's own schema when it is resolved, and a bad one is refused by environment name.
@@ -144,6 +144,24 @@ SENDGRID_API_KEY=SG...
 
 Variables handled by platform bindings or build config (`DATABASE_URL`, `R2_BUCKET_NAME`, `HYPERDRIVE_ID`, ...), framework infra knobs (`LOG_LEVEL`, `SERVER_PORT`, `DEBUG`, ...), and `VITE_*` variables are filtered out automatically. `PUBLIC_URL` is defaulted at config import only in production mode, from the `production` key's domain, unless already set. This is independent of `--env` and of the configured default: set other environments' URLs explicitly.
 
+### Secrets of a module registered under a condition
+
+The manifest lists the `$env` keys of the modules the app registers at build time. A module registered only under a condition never declares its keys there, so the deploy does not push them:
+
+```ts
+// The SMTP provider only when the host configures one.
+if (process.env.EMAIL_HOST) alepha.with(AlephaEmailSmtp);
+```
+
+`alepha deploy` and `alepha infra plan` warn when `.env.{env}` sets a key that nothing declares, naming the keys (never their values). Keys the target supplies itself, `VITE_*` keys, and the deploy tooling's own (`CLOUDFLARE_*`, `BAY_*`, `LORE_*`) are not reported. Add the keys the conditional module reads to `secrets.extra`: unlike `secrets.keys`, it adds to the declared keys rather than replacing them.
+
+```ts filename=alepha.config.ts
+infra({
+  secrets: { extra: ["EMAIL_HOST", "EMAIL_PORT", "EMAIL_USER", "EMAIL_PASS"] },
+  environments: { production: bay({ host: "deploy@myapp.example.app" }) },
+});
+```
+
 ## Resource Naming
 
 All cloud resources follow a deterministic naming convention:
@@ -185,7 +203,7 @@ alepha infra plan --env staging
 alepha infra plan --json
 ```
 
-Shows: project name, environments, detected resources, resource names, and secret count.
+Shows: project name, environments, detected resources, resource names, and secret count. Keys `.env.{env}` sets that no `$env` declares are named on stderr, and in `--json` as `undeclaredSecrets`, so stdout stays one JSON document.
 
 ### deploy (full lifecycle)
 
