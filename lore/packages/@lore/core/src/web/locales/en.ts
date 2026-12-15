@@ -1745,6 +1745,22 @@ export default {
   "reports.summary.copy": "Copy as status update",
   "reports.summary.copied": "Status update copied",
   "reports.summary.empty": "No capability to report on.",
+  "reports.summary.period": "Against the previous period",
+  "reports.summary.group.work": "Work",
+  "reports.summary.group.work.definition":
+    "The work finished over the period: quests, how long they took, epics and releases.",
+  "reports.summary.group.feedback": "Feedback",
+  "reports.summary.group.feedback.definition":
+    "Feedback received and triaged over the period, and what waits for triage now.",
+  "reports.summary.group.operations": "Operations",
+  "reports.summary.group.operations.definition":
+    "The apps in production: deploys, their success, uptime and open errors.",
+  "reports.summary.group.knowledge": "Knowledge",
+  "reports.summary.group.knowledge.definition":
+    "What the project wrote down over the period: folios created and revised.",
+  "reports.summary.group.quality": "Quality",
+  "reports.summary.group.quality.definition":
+    "The code's test coverage, from the latest run.",
   "reports.summary.definition":
     "Each figure over the period, against the period of the same length before it.",
   "reports.summary.line.throughput": "Quests completed",

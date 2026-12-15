@@ -22,11 +22,13 @@ export class WorkReportsSummary {
   constructor() {
     this.summary.register({
       capability: "plan",
+      group: "work",
       read: (projectId, query) => this.work(projectId, query),
     });
     this.summary.register({
       capability: "plan",
       option: "feedback",
+      group: "feedback",
       read: (projectId, query) => this.support(projectId, query),
     });
   }

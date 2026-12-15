@@ -3,6 +3,22 @@ import { type Infer, z } from "alepha";
 import { capabilityKeySchema } from "./capabilityKeySchema.ts";
 
 /**
+ * What a Summary line measures, in the order the tab draws them (#Q5175):
+ * named for the reader, never after the capability that computes it.
+ */
+export const REPORTS_SUMMARY_GROUPS = [
+  "work",
+  "feedback",
+  "operations",
+  "knowledge",
+  "quality",
+] as const;
+
+export const reportsSummaryGroupSchema = z.enum(REPORTS_SUMMARY_GROUPS);
+
+export type ReportsSummaryGroup = Infer<typeof reportsSummaryGroupSchema>;
+
+/**
  * One line of the Reports Summary tab (#Q2999): a module's figure for the
  * period, beside the period before it.
  */
@@ -12,6 +28,11 @@ export const reportsSummaryLineSchema = z.object({
    */
   key: z.text(),
   capability: capabilityKeySchema,
+  /**
+   * The group the tab draws it in, and titles with
+   * `reports.summary.group.<group>` (#Q5175).
+   */
+  group: reportsSummaryGroupSchema,
   value: z.number(),
   /**
    * The previous period's figure. Absent for a figure with no past to read

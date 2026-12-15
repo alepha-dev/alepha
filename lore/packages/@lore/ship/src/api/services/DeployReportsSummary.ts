@@ -27,6 +27,7 @@ export class DeployReportsSummary {
   constructor() {
     this.summary.register({
       capability: "ship",
+      group: "operations",
       read: (projectId, query) => this.read(projectId, query),
     });
   }

@@ -17,6 +17,7 @@ export class QualityReportsSummary {
     this.summary.register({
       capability: "reports",
       option: "quality",
+      group: "quality",
       read: (projectId, query) => this.read(projectId, query),
     });
   }
