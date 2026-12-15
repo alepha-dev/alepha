@@ -1481,6 +1481,30 @@ describe("a pull request's state when GitHub's deliveries disagree (#Q5200)", ()
   });
 });
 
+describe("a pull request another merger holds (#Q5201)", () => {
+  it("leaves to GitHub one whose auto-merge a member turned on, and lands the other alone", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    // A member ran `gh pr merge --auto` on #130.
+    ctx.live.set(130, {
+      ...ctx.pr(ctx.second()),
+      mergeable_state: "clean",
+      auto_merge: { merge_method: "rebase" },
+    });
+    expect(await ctx.expire()).toBe("merged");
+    expect(ctx.merges().map((it) => it.url)).toEqual([
+      expect.stringContaining("/pulls/118/merge"),
+    ]);
+    expect(ctx.agentJobs.builtins).toHaveLength(0);
+    expect(await ctx.batches.openOf(ctx.project.id)).toBeUndefined();
+  });
+});
+
 describe("the pull requests nothing moves (#Q5203, #Q5205)", () => {
   it("lists a job's draft its job left, a failed job's pull request and a ready one no wait took, past two hours, with why, and in Needs you", async ({
     expect,
