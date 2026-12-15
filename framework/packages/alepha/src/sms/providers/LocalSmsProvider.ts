@@ -1,7 +1,7 @@
 import { $atom, $inject, $store, type Infer, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { FileSystemProvider } from "alepha/system";
+import { DataDirectory, FileSystemProvider } from "alepha/system";
 
 import { SmsError } from "../errors/SmsError.ts";
 import type { SmsProvider, SmsSendOptions } from "./SmsProvider.ts";
@@ -23,10 +23,12 @@ export const localSmsOptions = $atom({
   schema: z.object({
     directory: z
       .string()
-      .describe("Directory path where SMS files will be stored"),
+      .describe(
+        "Directory path where SMS files will be stored. Empty: <DataDirectory.root>/sms.",
+      ),
   }),
   default: {
-    directory: "node_modules/.alepha/sms",
+    directory: "",
   },
   serverOnly: true,
 });
@@ -45,10 +47,15 @@ export class LocalSmsProvider implements SmsProvider {
   protected readonly log = $logger();
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly dataDir = $inject(DataDirectory);
   protected readonly options = $store(localSmsOptions);
 
-  protected get directory(): string {
-    return this.options.directory;
+  /**
+   * Where SMS files are written: the configured directory, else
+   * `<DATA_DIR>/sms` (`DataDirectory`).
+   */
+  public get directory(): string {
+    return this.options.directory || this.dataDir.resolve("sms");
   }
 
   public async send(options: SmsSendOptions): Promise<void> {

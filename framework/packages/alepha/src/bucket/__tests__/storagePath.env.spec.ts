@@ -6,7 +6,10 @@ import { AlephaBucket } from "../index.ts";
 // public barrel is a `bucket -> bucket` cycle. Typecheck and the test run both
 // pass anyway — only `yarn build`'s "analyze modules" step catches it.
 import { FileStorageProvider } from "../providers/FileStorageProvider.ts";
-import { localFileStorageOptions } from "../providers/LocalFileStorageProvider.ts";
+import {
+  LocalFileStorageProvider,
+  localFileStorageOptions,
+} from "../providers/LocalFileStorageProvider.ts";
 import { MemoryFileStorageProvider } from "../providers/MemoryFileStorageProvider.ts";
 import { S3FileStorageProvider } from "../providers/S3FileStorageProvider.ts";
 
@@ -85,15 +88,26 @@ describe("bucket STORAGE_PATH", () => {
   });
 });
 
+/**
+ * Exposes the directory the provider actually writes to.
+ */
+class StoragePathProbe extends LocalFileStorageProvider {
+  public get directory(): string {
+    return this.storagePath;
+  }
+}
+
 describe("bucket DATA_DIR", () => {
   it("should place blobs under DATA_DIR when STORAGE_PATH is absent", async () => {
     const alepha = Alepha.create({
       env: { DATA_DIR: "/var/lib/app/scratch" },
     }).with(AlephaBucket);
+    const probe = alepha.inject(StoragePathProbe);
     await alepha.start();
-    expect(alepha.store.get(localFileStorageOptions.key)?.storagePath).toBe(
-      "/var/lib/app/scratch/buckets",
-    );
+    // Nothing is written to the atom: the provider reads the root from
+    // `DataDirectory`, the one place `DATA_DIR` is read.
+    expect(alepha.store.get(localFileStorageOptions.key)?.storagePath).toBe("");
+    expect(probe.directory).toBe("/var/lib/app/scratch/buckets");
   });
 
   it("should let STORAGE_PATH win over DATA_DIR", async () => {

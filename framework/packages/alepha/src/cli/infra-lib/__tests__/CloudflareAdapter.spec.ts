@@ -1723,6 +1723,28 @@ describe("CloudflareAdapter", () => {
       return { ...env, ctx, run: createMockRun() };
     };
 
+    test("defaults to the dev SQLite file under DATA_DIR, as alepha dev reads it", async ({
+      expect,
+    }) => {
+      const { adapter, ctx, fs, run } = shellRun({ dump: "-- rows\n" });
+      const previous = process.env.DATA_DIR;
+      delete process.env.DATA_DIR;
+      try {
+        // Unset: node_modules/.alepha, the default data root.
+        await adapter.exportDb(ctx, run);
+        expect(fs.files.has("/project/node_modules/.alepha/sqlite.db")).toBe(
+          true,
+        );
+
+        // Set in .env.development: <DATA_DIR>/sqlite.db, from the root.
+        await fs.writeFile("/project/.env.development", "DATA_DIR=.data\n");
+        await adapter.exportDb(ctx, run);
+        expect(fs.files.has("/project/.data/sqlite.db")).toBe(true);
+      } finally {
+        if (previous !== undefined) process.env.DATA_DIR = previous;
+      }
+    });
+
     test("dumps remote D1 and imports it into a local SQLite snapshot", async ({
       expect,
     }) => {

@@ -14,7 +14,7 @@ import {
 } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { $logger } from "alepha/logger";
-import { FileDetector, FileSystemProvider } from "alepha/system";
+import { DataDirectory, FileDetector, FileSystemProvider } from "alepha/system";
 
 import { FileNotFoundError } from "../errors/FileNotFoundError.ts";
 import type { FileStorageProvider } from "./FileStorageProvider.ts";
@@ -29,10 +29,12 @@ export const localFileStorageOptions = $atom({
   schema: z.object({
     storagePath: z
       .string()
-      .describe("Directory path where files will be stored"),
+      .describe(
+        "Directory path where files will be stored. Empty: <DataDirectory.root>/buckets.",
+      ),
   }),
   default: {
-    storagePath: "node_modules/.alepha/buckets",
+    storagePath: "",
   },
   serverOnly: true,
 });
@@ -63,8 +65,9 @@ interface BlobMetadata {
 
 /**
  * Filesystem-backed blob storage - the Node default when `S3_ENDPOINT` is
- * unset. Blobs live under `STORAGE_PATH` (falling back to `DATA_DIR`), which
- * must sit outside the deployed bundle so uploads survive a redeploy.
+ * unset. Blobs live under `STORAGE_PATH`, else `<DATA_DIR>/buckets`
+ * (`DataDirectory`), which must sit outside the deployed bundle so uploads
+ * survive a redeploy.
  */
 export class LocalFileStorageProvider implements FileStorageProvider {
   protected readonly alepha = $inject(Alepha);
@@ -72,6 +75,7 @@ export class LocalFileStorageProvider implements FileStorageProvider {
   protected readonly fileDetector = $inject(FileDetector);
   protected readonly fileSystemProvider = $inject(FileSystemProvider);
   protected readonly crypto = $inject(CryptoProvider);
+  protected readonly dataDir = $inject(DataDirectory);
   protected readonly options = $store(localFileStorageOptions);
 
   /**
@@ -80,7 +84,7 @@ export class LocalFileStorageProvider implements FileStorageProvider {
   protected readonly metaSuffix = ".meta.json";
 
   protected get storagePath(): string {
-    return this.options.storagePath;
+    return this.options.storagePath || this.dataDir.resolve("buckets");
   }
 
   protected readonly onConfigure = $hook({
@@ -88,7 +92,8 @@ export class LocalFileStorageProvider implements FileStorageProvider {
     handler: async () => {
       if (
         this.alepha.isTest() &&
-        this.storagePath === localFileStorageOptions.options.default.storagePath
+        !this.options.storagePath &&
+        this.dataDir.root === DataDirectory.DEFAULT_ROOT
       ) {
         this.alepha.store.set(localFileStorageOptions, {
           // alepha-allow no-date-now: a unique temp-directory suffix, never compared or asserted on

@@ -667,7 +667,7 @@ export class InfraCommand {
       output: z
         .text({
           description:
-            "Destination SQLite file. Defaults to the dev DB path (node_modules/.alepha/sqlite.db).",
+            "Destination SQLite file. Defaults to the dev DB path, <DATA_DIR>/sqlite.db (node_modules/.alepha/sqlite.db when DATA_DIR is unset).",
         })
         .optional(),
       keepSql: z
