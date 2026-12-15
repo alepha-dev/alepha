@@ -44,11 +44,15 @@ Lore refuses an address on a loopback, private or link-local network
 IPv6 unique-local address), written as such or, where Lore runs on a server
 that can resolve names, resolved to one. It checks when the account is
 created and before every request it sends, so a name that later resolves to
-a private address is refused too, and the account shows as **Invalid**. The
-check is a guard, not a firewall: a name whose answer changes between the
-check and the request can still slip past it, so a Lore on a private network
-also needs that network to keep it from what it must not reach. A self-hosted Lore whose GitLab sits on its private
-network allows it: in **Admin ▸ Parameters**, set `allowPrivateAddresses` to
+a private address is refused too, and the account shows as **Invalid**. On
+such a server each request connects to the address its check approved, not to
+what the name answers a moment later, so a name whose answer changes between
+the two never reaches a private address. Where Lore cannot resolve names (on
+Cloudflare Workers), the check reads the address as written, and the platform
+keeps Lore from private networks. The check is still a guard, not a firewall:
+a Lore on a private network also needs that network to keep it from what it
+must not reach. A self-hosted Lore whose GitLab sits on its private network
+allows it: in **Admin ▸ Parameters**, set `allowPrivateAddresses` to
 `true` in `lore.gitlab.network`. It is off by default.
 
 When GitLab answers a call with an error, Lore says which call failed and

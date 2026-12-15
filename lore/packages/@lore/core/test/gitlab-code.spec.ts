@@ -16,6 +16,10 @@ import { pullRequests } from "../src/api/entities/pullRequests.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { AccountService } from "../src/api/services/AccountService.ts";
 import { CodeForgeRegistry } from "../src/api/services/CodeForgeRegistry.ts";
+import type {
+  GitHubHttpRequest,
+  GitHubHttpResponse,
+} from "../src/api/services/GitHubTransport.ts";
 import { GitLabAddressPolicy } from "../src/api/services/GitLabAddressPolicy.ts";
 import { GitLabClient } from "../src/api/services/GitLabClient.ts";
 import { GitLabCodeAccounts } from "../src/api/services/GitLabCodeAccounts.ts";
@@ -70,8 +74,43 @@ const project = (
  */
 class SpecResolver extends WebhookAddressResolver {
   public answers = new Map<string, string[]>();
+  /**
+   * Names that answer a public address once, then a private one: a
+   * rebinding name (#Q5222).
+   */
+  public rebinding = new Set<string>();
+  public asked: string[] = [];
   public override async resolve(host: string): Promise<string[]> {
+    const before = this.asked.filter((it) => it === host).length;
+    this.asked.push(host);
+    if (this.rebinding.has(host)) {
+      return before === 0 ? ["93.184.216.34"] : ["127.0.0.1"];
+    }
     return this.answers.get(host) ?? ["93.184.216.34"];
+  }
+}
+
+/**
+ * The real transport, its pinned connection recorded rather than made
+ * (#Q5222), and reachable for the spec that makes one.
+ */
+class PinnedSpecTransport extends GitLabTransport {
+  public connected: Array<{ url: string; addresses: string[] }> = [];
+  protected override async pinned(
+    request: GitHubHttpRequest,
+    addresses: string[],
+  ): Promise<GitHubHttpResponse> {
+    this.connected.push({ url: request.url, addresses });
+    return { status: 200, headers: {}, body: "{}" };
+  }
+  /**
+   * The real pinned connection.
+   */
+  public pin(
+    request: GitHubHttpRequest,
+    addresses: string[],
+  ): Promise<GitHubHttpResponse> {
+    return super.pinned(request, addresses);
   }
 }
 
@@ -87,6 +126,7 @@ const setup = async () => {
   });
   alepha.with({ provide: GitLabTransport, use: MemoryGitLabTransport });
   alepha.with({ provide: WebhookAddressResolver, use: SpecResolver });
+  alepha.with(PinnedSpecTransport);
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -383,6 +423,96 @@ describe("gitlab addresses (#Q5180)", () => {
         headers: {},
       }),
     ).rejects.toThrow(/127\.0\.0\.1 is a loopback/);
+  });
+
+  it("connects to the address its check approved: a name answering public then private is refused at the request, never reached (#Q5222)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const transport = ctx.alepha.inject(PinnedSpecTransport);
+    ctx.dns.rebinding.add("git.rebind.example");
+    const request = {
+      method: "GET",
+      url: "https://git.rebind.example/api/v4/user",
+      headers: { "private-token": TOKEN },
+    };
+    expect((await transport.send(request)).status).toBe(200);
+    // One lookup, the check's: the request went to what it approved.
+    expect(transport.connected).toEqual([
+      { url: request.url, addresses: ["93.184.216.34"] },
+    ]);
+    expect(ctx.dns.asked.filter((it) => it === "git.rebind.example")).toEqual([
+      "git.rebind.example",
+    ]);
+    // The name now answers a private address: refused before connecting.
+    await expect(transport.send(request)).rejects.toThrow(
+      /git\.rebind\.example resolves to a loopback/,
+    );
+    expect(transport.connected).toHaveLength(1);
+  });
+
+  it("sends a pinned request to the approved address, with the name's Host header (#Q5222)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const transport = ctx.alepha.inject(PinnedSpecTransport);
+    const { createServer } = await import("node:http");
+    const seen: Array<{
+      host?: string;
+      method?: string;
+      length?: string;
+      body: string;
+    }> = [];
+    const server = createServer((incoming, outgoing) => {
+      let body = "";
+      incoming.on("data", (chunk) => {
+        body += chunk;
+      });
+      incoming.on("end", () => {
+        seen.push({
+          host: incoming.headers.host,
+          method: incoming.method,
+          length: incoming.headers["content-length"],
+          body,
+        });
+        outgoing.writeHead(201, {
+          "content-type": "application/json",
+          "x-total": "3",
+        });
+        outgoing.end('{"id":7}');
+      });
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    try {
+      const port = (server.address() as { port: number }).port;
+      // A name nothing resolves: only the pinned address can reach the server.
+      const response = await transport.pin(
+        {
+          method: "POST",
+          url: `http://gitlab.pinned.invalid:${port}/api/v4/projects`,
+          headers: { "content-type": "application/json" },
+          body: '{"name":"web"}',
+        },
+        ["127.0.0.1"],
+      );
+      expect(response).toEqual({
+        status: 201,
+        headers: expect.objectContaining({ "x-total": "3" }),
+        body: '{"id":7}',
+      });
+      expect(seen).toEqual([
+        {
+          host: `gitlab.pinned.invalid:${port}`,
+          method: "POST",
+          length: "14",
+          body: '{"name":"web"}',
+        },
+      ]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it("marks an account invalid when its name resolves to a private address since it was saved", async ({
