@@ -65,6 +65,7 @@ import {
   Flame,
   Hourglass,
   Inbox,
+  Hand,
   MessageCircleQuestion,
   Play,
   Rocket,
@@ -1705,6 +1706,7 @@ const PRESETS: Array<{
     group: "secondary",
     tone: "danger",
   },
+  { key: "human", icon: Hand, group: "secondary" },
   { key: "stale", icon: Hourglass, group: "secondary" },
   { key: "next", icon: Rocket, group: "secondary" },
 ];

@@ -19,6 +19,7 @@ export const QUEST_PRESET_KEYS = [
   "draft",
   "done",
   "asks",
+  "human",
   "stale",
   "next",
 ] as const;
@@ -99,12 +100,12 @@ export const questPresetQuery = (
         completed: String(QUEST_DONE_DAYS),
       };
     case "asks":
-      // Any of the two (#Q4335): both wait on a person, an answer or a
-      // hand. A comma list is read as any of.
-      return {
-        tag: `${QUEST_NEEDS_ANSWER_TAG},${QUEST_NEEDS_HUMAN_TAG}`,
-        status: OPEN,
-      };
+      // A question to the owner is waiting (#Q5209): Asks and Human used to
+      // be one preset (#Q4335), which hid which of the two a quest waits on.
+      return { tag: QUEST_NEEDS_ANSWER_TAG, status: OPEN };
+    case "human":
+      // A person must decide or act before anyone builds it (#Q5209).
+      return { tag: QUEST_NEEDS_HUMAN_TAG, status: OPEN };
     case "stale":
       return { status: "in_progress", stale: String(QUEST_STALE_DAYS) };
     case "next":
@@ -126,6 +127,7 @@ export const questPresetsSchema = z.object({
     draft: z.integer(),
     done: z.integer(),
     asks: z.integer(),
+    human: z.integer(),
     stale: z.integer(),
     next: z.integer(),
   }),
