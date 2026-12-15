@@ -1,6 +1,6 @@
 import { $inject } from "alepha";
 import { RankService } from "alepha/api/organizations";
-import { $repository } from "alepha/orm";
+import { $repository, type PgQueryWhere } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -11,7 +11,10 @@ import {
 
 import { MACHINE_CONFIG_SECRET_KEYS } from "../../machine/constants.ts";
 import { hostJobs } from "../entities/hostJobs.ts";
-import { machineCommands } from "../entities/machineCommands.ts";
+import {
+  type MachineCommand,
+  machineCommands,
+} from "../entities/machineCommands.ts";
 import { machineEvents } from "../entities/machineEvents.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
 import { machineProjects } from "../entities/machineProjects.ts";
@@ -20,6 +23,7 @@ import { machineStats } from "../entities/machineStats.ts";
 import { projects } from "../entities/projects.ts";
 import { BayUpgrade } from "../schemas/BayUpgrade.ts";
 import { HOST_SLUG_PATTERN } from "../schemas/hostSlugSchema.ts";
+import type { MachineCommandListQuery } from "../schemas/machineCommandListQuerySchema.ts";
 import type {
   MachineCommandResource,
   MachineDetail,
@@ -185,7 +189,54 @@ export class MachineConsoleService {
       orderBy: [{ column: "createdAt", direction: "desc" }],
       limit,
     });
-    return rows.map((it) => ({
+    return rows.map((it) => this.commandResource(it));
+  }
+
+  /**
+   * One page of a machine's commands, newest first, narrowed as the
+   * Commands tab's filters ask (#Q5214), with how many match in all.
+   */
+  async commandPage(
+    machine: Machine,
+    query: MachineCommandListQuery,
+  ): Promise<{ items: MachineCommandResource[]; total: number }> {
+    const list = (value?: string) =>
+      value
+        ?.split(",")
+        .map((it) => it.trim())
+        .filter(Boolean) ?? [];
+    const kinds = list(query.kind);
+    const statuses = list(query.status);
+    const search = query.search?.trim();
+    const range = query.createdAt?.length === 2 ? query.createdAt : undefined;
+    const where = {
+      machineId: { eq: machine.id },
+      ...(kinds.length ? { kind: { inArray: kinds } } : {}),
+      ...(statuses.length ? { status: { inArray: statuses } } : {}),
+      ...(range
+        ? {
+            createdAt: {
+              gte: `${range[0]}T00:00:00.000Z`,
+              lte: `${range[1]}T23:59:59.999Z`,
+            },
+          }
+        : {}),
+      ...(search ? { reason: { contains: search } } : {}),
+    } as PgQueryWhere<typeof machineCommands.schema>;
+    const [rows, total] = await Promise.all([
+      this.commandRows.findMany({
+        where,
+        orderBy: [{ column: "createdAt", direction: "desc" }],
+        limit: query.limit ?? 50,
+        offset: query.offset ?? 0,
+      }),
+      this.commandRows.count(where),
+    ]);
+    return { items: rows.map((it) => this.commandResource(it)), total };
+  }
+
+  protected commandResource(it: MachineCommand): MachineCommandResource {
+    return {
       id: it.id,
       kind: it.kind,
       status: it.status,
@@ -193,8 +244,16 @@ export class MachineConsoleService {
       ...(it.sentAt ? { sentAt: it.sentAt } : {}),
       ...(it.finishedAt ? { finishedAt: it.finishedAt } : {}),
       ...(it.reason ? { error: it.reason } : {}),
-      ...(it.step ? { step: it.step } : {}),
-    }));
+      // An ended command's `running` step is where it last was, not where it
+      // is: one acked before #Q5214 kept it beside `done` or `failed`.
+      ...(it.step &&
+      !(
+        it.step === "running" &&
+        (it.status === "done" || it.status === "failed")
+      )
+        ? { step: it.step }
+        : {}),
+    };
   }
 
   /** Enrols a new machine in the project: its one-time token, shown once. */

@@ -1,5 +1,6 @@
 import {
   BayReleaseTarget,
+  MachineCommandService,
   MachineService,
   MachineStatsHistory,
   ProjectMachineController,
@@ -227,6 +228,142 @@ describe("ProjectMachineController", () => {
       environment: "next",
       replicas: 3,
     });
+  });
+
+  it("lists a machine's commands narrowed by kind, status, day and reason, a page at a time (#Q5214)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const { machine } = await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+    const add = (
+      kind: "deploy" | "upgrade" | "job-run",
+      status: "pending" | "running" | "done" | "failed",
+      createdAt: string,
+      reason?: string,
+    ) =>
+      ctx.repos.commands.create({
+        machineId: machine.id,
+        kind,
+        status,
+        payload: { app: "", environment: "" },
+        timeoutSeconds: 60,
+        createdAt,
+        ...(reason ? { reason } : {}),
+      });
+    await add("deploy", "done", "2026-12-01T10:00:00.000Z");
+    await add(
+      "deploy",
+      "failed",
+      "2026-12-02T10:00:00.000Z",
+      "image pull refused",
+    );
+    await add("upgrade", "done", "2026-12-03T10:00:00.000Z");
+    await add("job-run", "running", "2026-12-04T10:00:00.000Z");
+    await add("job-run", "failed", "2026-12-05T10:00:00.000Z", "disk full");
+    const list = (query: Record<string, unknown>) =>
+      ctx.api.listMachineCommands(
+        { params: { projectId: project.id, machine: "box" }, query },
+        { user: ada },
+      );
+    const kinds = (items: { kind: string; status: string }[]) =>
+      items.map((it) => `${it.kind}:${it.status}`);
+
+    const all = await list({});
+    expect(all.total).toBe(5);
+    expect(kinds(all.items)).toEqual([
+      "job-run:failed",
+      "job-run:running",
+      "upgrade:done",
+      "deploy:failed",
+      "deploy:done",
+    ]);
+
+    const deploysAndUpgrades = await list({ kind: "deploy,upgrade" });
+    expect(deploysAndUpgrades.total).toBe(3);
+
+    const failed = await list({ status: "failed" });
+    expect(kinds(failed.items)).toEqual(["job-run:failed", "deploy:failed"]);
+
+    const days = await list({ createdAt: ["2026-12-02", "2026-12-03"] });
+    expect(kinds(days.items)).toEqual(["upgrade:done", "deploy:failed"]);
+
+    const pulled = await list({ search: "pull" });
+    expect(kinds(pulled.items)).toEqual(["deploy:failed"]);
+
+    // Paging: the total counts past the page, the offset moves through it.
+    const first = await list({ limit: 2 });
+    const second = await list({ limit: 2, offset: 2 });
+    expect(first.total).toBe(5);
+    expect(kinds(first.items)).toEqual(["job-run:failed", "job-run:running"]);
+    expect(kinds(second.items)).toEqual(["upgrade:done", "deploy:failed"]);
+  });
+
+  it("clears a command's running step once it ends with no step of its own (#Q5214)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const { machine } = await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+    const command = await ctx.repos.commands.create({
+      machineId: machine.id,
+      kind: "deploy",
+      status: "sent",
+      payload: { app: "web", environment: "production" },
+      timeoutSeconds: 60,
+    });
+    const acks = ctx.alepha.inject(MachineCommandService);
+    await acks.ack(machine.id, {
+      type: "ack",
+      id: command.id,
+      status: "running",
+      step: "running",
+    });
+    expect((await ctx.repos.commands.findById(command.id))?.step).toBe(
+      "running",
+    );
+    await acks.ack(machine.id, { type: "ack", id: command.id, status: "done" });
+    const done = await ctx.repos.commands.findById(command.id);
+    expect(done?.status).toBe("done");
+    expect(done?.step).toBeUndefined();
+
+    // One acked before the fix keeps its row, and the list hides the step.
+    await ctx.repos.commands.updateById(command.id, { step: "running" });
+    const { items } = await ctx.api.listMachineCommands(
+      { params: { projectId: project.id, machine: "box" }, query: {} },
+      { user: ada },
+    );
+    expect(items[0].step).toBeUndefined();
+
+    // A failure keeps the stage it reached: where it failed is the point.
+    const deploying = await ctx.repos.commands.create({
+      machineId: machine.id,
+      kind: "deploy",
+      status: "sent",
+      payload: { app: "web", environment: "production" },
+      timeoutSeconds: 60,
+    });
+    await acks.ack(machine.id, {
+      type: "ack",
+      id: deploying.id,
+      status: "running",
+      step: "downloading",
+    });
+    await acks.ack(machine.id, {
+      type: "ack",
+      id: deploying.id,
+      status: "failed",
+      reason: "image pull refused",
+    });
+    expect((await ctx.repos.commands.findById(deploying.id))?.step).toBe(
+      "downloading",
+    );
   });
 
   it("keeps the configuration secrets a new tree leaves out, and sets the ingress", async ({
