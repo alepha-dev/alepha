@@ -43,6 +43,14 @@ export interface JobGitHub {
   expiresAt: string;
   botName: string;
   botEmail: string;
+  /**
+   * Another forge's credential (GitLab): its provider, the host the git
+   * credential helper answers for, and the username it gives. Absent, it is
+   * GitHub's App token (`github.com`, `x-access-token`).
+   */
+  provider?: "gitlab";
+  host?: string;
+  username?: string;
 }
 
 export type JobLane = "write" | "read" | "chat";
@@ -252,6 +260,13 @@ export const parseJobSpec = (raw: unknown, loreUrl: string): JobSpec => {
       expiresAt: str(g.expiresAt, "github.expiresAt") ?? "",
       botName: str(g.botName, "github.botName") ?? "",
       botEmail: str(g.botEmail, "github.botEmail") ?? "",
+      ...(g.provider !== undefined
+        ? {
+            provider: str(g.provider, "github.provider") as "gitlab",
+            host: str(g.host, "github.host") ?? "",
+            username: str(g.username, "github.username") ?? "",
+          }
+        : {}),
     };
   }
   validateSpec(spec, loreUrl);
@@ -455,8 +470,38 @@ export const validateSource = (source?: JobSource): void => {
   }
 };
 
+const FORGE_HOST = /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::[0-9]{1,5})?$/;
+const FORGE_TOKEN = /^[\x21\x23-\x26\x28-\x5b\x5d-\x7e]{16,4096}$/;
+const FORGE_USERNAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const FORGE_BOT_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,99}$/;
+const FORGE_BOT_EMAIL = /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,253}$/;
+
 export const validateGitHub = (github?: JobGitHub): void => {
   if (!github) return;
+  if (github.provider !== undefined) {
+    if (github.provider !== "gitlab") {
+      fail(`"${github.provider}" is not a forge this bay takes a token for`);
+    }
+    if (!FORGE_HOST.test(github.host ?? "")) {
+      fail("the forge token's host is not a host name");
+    }
+    if (!FORGE_TOKEN.test(github.token)) {
+      fail("the forge token is not a token");
+    }
+    if (!FORGE_USERNAME.test(github.username ?? "")) {
+      fail("the forge token's username is not a username");
+    }
+    if (Number.isNaN(Date.parse(github.expiresAt))) {
+      fail("the forge token's expiry is not a time");
+    }
+    if (
+      !FORGE_BOT_NAME.test(github.botName) ||
+      !FORGE_BOT_EMAIL.test(github.botEmail)
+    ) {
+      fail("the forge bot identity is not a name and an address");
+    }
+    return;
+  }
   if (github.token.length > 4096 || !GITHUB_TOKEN.test(github.token)) {
     fail("the GitHub token is not an installation token");
   }

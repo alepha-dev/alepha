@@ -449,10 +449,13 @@ export class HostJobService {
     // The job's GitHub token (#Q4365), minted now like the key, never
     // stored: only for a job with code, of a connected project, on a host
     // whose Bay runs job tokens (an older one refuses the field).
-    // Only on GitHub (#Q4644): any other remote is cloned with the host's
+    // Only on GitHub (#Q4644), or a repository connected through another
+    // forge (GitLab, #Q4971): any other remote is cloned with the host's
     // own credentials.
     const github =
-      source && (await this.onGitHub(job.projectId))
+      source &&
+      ((await this.onGitHub(job.projectId)) ||
+        (await this.github.onOtherForge(job.projectId)))
         ? await this.githubFor(job)
         : undefined;
     return {
@@ -607,7 +610,7 @@ export class HostJobService {
   protected async githubFor(
     job: HostJob,
   ): Promise<AgentJobGitHubCredential | undefined> {
-    const github = await this.github.credentialFor(job);
+    const github = await this.github.forgeCredentialFor(job);
     const credential = github ? "app" : "host";
     if (job.input.credential !== credential) {
       await this.bestEffort.run("job credential", () =>

@@ -3,6 +3,7 @@ import {
   PullRequestStateService,
   type PushChange,
 } from "@lore/core/api";
+import type { CodeProvider } from "@lore/core/schemas";
 import { $hook, $inject } from "alepha";
 import { identities } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -129,7 +130,7 @@ export class PlanGitHubTrail {
           [record],
           by,
           at,
-          "github",
+          change.connection.codeProvider,
         );
         if (trail.length === (quest.pullRequests ?? []).length) continue;
         await this.sources.addPullRequest(
@@ -157,7 +158,7 @@ export class PlanGitHubTrail {
           [record],
           by,
           at,
-          "github",
+          change.connection.codeProvider,
         );
         if (trail.length === (epic.pullRequests ?? []).length) continue;
         await this.sources.addPullRequest(
@@ -196,13 +197,14 @@ export class PlanGitHubTrail {
       },
     });
     const at = this.dateTime.nowISOString();
-    const repo = `${change.connection.owner}/${change.connection.name}`;
+    const repo = change.connection.fullPath;
     for (const quest of rows) {
       const commits = this.appendCommits(
         quest,
         byQuest.get(quest.shortId) ?? [],
         repo,
         at,
+        change.connection.codeProvider,
       );
       if (!commits) continue;
       await this.quests.updateById(quest.id, { commits });
@@ -219,6 +221,7 @@ export class PlanGitHubTrail {
     incoming: Array<{ sha: string; message: string }>,
     repo: string,
     at: string,
+    source: CodeProvider = "github",
   ): Quest["commits"] | undefined {
     const { trail, changed } = this.commitTrail.merge(
       quest.commits,
@@ -228,7 +231,7 @@ export class PlanGitHubTrail {
         ...(commit.message ? { message: commit.message } : {}),
         repo,
         at,
-        source: "github" as const,
+        source,
       }),
     );
     return changed ? trail : undefined;

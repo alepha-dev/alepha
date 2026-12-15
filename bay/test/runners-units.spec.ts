@@ -101,6 +101,73 @@ describe("the job spec", () => {
   });
 });
 
+describe("a job's forge credential", () => {
+  const gitlabSource = {
+    mode: "write",
+    repository: "https://gitlab.example.com/acme/dept/app.git",
+    branch: "lore/q12",
+  };
+  const credential = (extra: Record<string, unknown> = {}) => ({
+    token: "glpat-abcdefghijklmnopqrst",
+    expiresAt: "2099-01-01T00:00:00Z",
+    botName: "project_9_bot",
+    botEmail: "project_9_bot@noreply.gitlab.example.com",
+    provider: "gitlab",
+    host: "gitlab.example.com",
+    username: "oauth2",
+    ...extra,
+  });
+
+  it("takes a GitLab token, with the host and username its helper answers", () => {
+    const spec = parseJobSpec(
+      agentSpec({ source: gitlabSource, github: credential() }),
+      LORE,
+    );
+    expect(spec.github).toMatchObject({
+      provider: "gitlab",
+      host: "gitlab.example.com",
+      username: "oauth2",
+    });
+  });
+
+  it("refuses a forge it does not know, or a host, username or token that is not one", () => {
+    const refuse = (extra: Record<string, unknown>, message: RegExp) =>
+      expect(() =>
+        parseJobSpec(
+          agentSpec({ source: gitlabSource, github: credential(extra) }),
+          LORE,
+        ),
+      ).toThrow(message);
+    refuse({ provider: "bitbucket" }, /not a forge/);
+    refuse({ host: "gitlab.example.com/evil" }, /not a host name/);
+    refuse({ username: "a b" }, /not a username/);
+    refuse({ token: "short" }, /not a token/);
+    refuse({ token: "glpat-'$(touch /tmp/x)'aaaaaaaa" }, /not a token/);
+    refuse({ botEmail: "nobody" }, /not a name and an address/);
+  });
+
+  it("still refuses a GitHub token that is not an installation token", () => {
+    expect(() =>
+      parseJobSpec(
+        agentSpec({
+          source: {
+            mode: "write",
+            repository: "https://github.com/acme/app",
+            branch: "fix/login",
+          },
+          github: {
+            token: "glpat-abcdefghijklmnopqrst",
+            expiresAt: "2099-01-01T00:00:00Z",
+            botName: "lore[bot]",
+            botEmail: "1+lore[bot]@users.noreply.github.com",
+          },
+        }),
+        LORE,
+      ),
+    ).toThrow(/not an installation token/);
+  });
+});
+
 describe("result readers", () => {
   it("reads Claude's result line and what it cost", () => {
     const reader = new ClaudeResult();

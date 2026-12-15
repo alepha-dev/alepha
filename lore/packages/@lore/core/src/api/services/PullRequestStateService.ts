@@ -522,7 +522,16 @@ export class PullRequestStateService {
   async upsertFrom(
     connection: ProjectRepository,
     data: Record<string, unknown>,
-    meta: { event: string; action?: string; silent?: boolean },
+    meta: {
+      event: string;
+      action?: string;
+      silent?: boolean;
+      /**
+       * How a forge other than GitHub reads the author's permission
+       * (GitLab's access level, #Q4971): asked only while the row has none.
+       */
+      permission?: () => Promise<string | undefined>;
+    },
   ): Promise<PullRequestRow | undefined> {
     const number = this.text.integer(data.number);
     const externalId = this.text.integer(data.id);
@@ -590,7 +599,9 @@ export class PullRequestStateService {
     const authorPermission =
       before?.authorPermission && !this.outside(before)
         ? undefined
-        : await this.permissionOf(connection, fields.authorLogin);
+        : meta.permission
+          ? await meta.permission().catch(() => undefined)
+          : await this.permissionOf(connection, fields.authorLogin);
     let row: PullRequestRow | undefined;
     for (let attempt = 0; !row; attempt++) {
       // GitHub does not order deliveries (#Q5096): a payload older than the
@@ -667,6 +678,7 @@ export class PullRequestStateService {
     if (
       !meta.silent &&
       meta.event === "pull_request" &&
+      connection.codeProvider === "github" &&
       row.headSha &&
       row.headSha !== before?.headSha &&
       (row.state === "open" || row.state === "draft")
@@ -1427,6 +1439,41 @@ export class PullRequestStateService {
       if (error instanceof ConflictError) return undefined;
       throw error;
     }
+  }
+
+  /**
+   * A push another forge delivered (GitLab's `Push Hook`, #Q4971), told to
+   * the same listeners as GitHub's.
+   */
+  async pushed(change: PushChange): Promise<void> {
+    for (const listener of this.pushListeners) await listener(change);
+  }
+
+  /**
+   * Moves a pull request's review (a GitLab approval, #Q4971), and tells
+   * the listeners on a change.
+   */
+  async reviewed(
+    connection: ProjectRepository,
+    row: PullRequestRow,
+    next: "approved" | "changes_requested" | "none",
+    event: string,
+  ): Promise<PullRequestRow> {
+    if (row.review === next) return row;
+    const updated = await this.write(
+      connection,
+      row,
+      { review: next },
+      { action: "reviewed" },
+    );
+    await this.notify({
+      row: updated,
+      before: row,
+      event,
+      action: "reviewed",
+      connection,
+    });
+    return updated;
   }
 
   protected async notify(change: PullRequestChange): Promise<void> {

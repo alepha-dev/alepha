@@ -37,6 +37,7 @@ export {
   MemoryGitHubTransport,
   type MemoryGitHubReply,
 } from "./MemoryGitHubTransport.ts";
+export { MemoryGitLabTransport } from "./MemoryGitLabTransport.ts";
 export { ExportBundleReader } from "./ExportBundleReader.ts";
 export { ReadCounter } from "./ReadCounter.ts";
 export { TripCounter } from "./TripCounter.ts";
