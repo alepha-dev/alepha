@@ -702,7 +702,10 @@ export default {
   "quest.presets.done.hint": "Completed in the last 7 days",
   "quest.presets.asks": "Asks",
   "quest.presets.asks.hint":
-    "Tagged needs-answer or needs-human: someone is waiting on a reply or a hand",
+    "Tagged needs-answer: a question to the owner is waiting for a reply",
+  "quest.presets.human": "Human",
+  "quest.presets.human.hint":
+    "Tagged needs-human: a person must decide or act before anyone builds it",
   "quest.presets.stale": "Stale",
   "quest.presets.stale.hint": "In progress for more than 14 days",
   "quest.presets.next": "Next",

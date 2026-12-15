@@ -462,8 +462,9 @@ one.
 finds in passing and will not take in the same run is filed as a quest to do,
 after a search shows nobody asked for it yet. It is tagged **`needs-answer`**
 when it waits on a decision only you can take, with the question at the end of
-its description, and **`needs-human`** when it needs a person's hand: a
-deploy, a secret, money, the security model, another repository. A draft is
+its description (it shows under the **Asks** preset), and **`needs-human`**
+when it needs a person's hand (it shows under **Human**): a deploy, a secret,
+money, the security model, another repository. A draft is
 only what a person marks as one; `quest_ready` and `quest_draft` are the
 page's two buttons, and an agent
 refused because a quest is a draft is told which one applies.

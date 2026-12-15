@@ -497,9 +497,9 @@ the one it fixes, a follow-up its work revealed) is filed as a
 quest to do in no epic, after a search shows no open quest asks for it. It is
 tagged **`needs-answer`** when it waits on a decision only you can take (it
 shows under Asks, and no run works it until you answer), and **`needs-human`**
-when it needs a person's hand: a deploy, a secret, money, legal texts,
-personal data, the security model, a migration that drops data, or another
-repository. Any other is taken by the next run of **Work on loose quests**.
+when it needs a person's hand (it shows under Human): a deploy, a secret,
+money, legal texts, personal data, the security model, a migration that drops
+data, or another repository. Any other is taken by the next run of **Work on loose quests**.
 None is filed as a [draft](/lore/docs/plan-quests#drafts): a draft is only
 what you mark as one. **Work on quest**, **Work on epic** and **Work on loose quests** all
 work this way. A note that belongs to the quest at hand stays a comment on it,

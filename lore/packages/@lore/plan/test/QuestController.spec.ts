@@ -677,9 +677,13 @@ describe("QuestController hold", () => {
       await createTestQuest(ctx.alepha, project, {
         tags: ["needs-answer"],
       });
-      // Waiting on a hand rather than a reply: Asks too (#Q4335).
+      // Waiting on a hand rather than a reply: Human, not Asks (#Q5209).
       await createTestQuest(ctx.alepha, project, {
         tags: ["needs-human"],
+      });
+      // Both: under each preset.
+      await createTestQuest(ctx.alepha, project, {
+        tags: ["needs-answer", "needs-human"],
       });
       await createTestQuest(ctx.alepha, project, {
         completedAt: daysAgo(1),
@@ -708,17 +712,33 @@ describe("QuestController hold", () => {
       expect(presets.counts).toEqual({
         mine: 1,
         urgent: 1,
-        // Pending, taken or not: the taken quest and the two asking ones.
-        open: 3,
+        // Pending, taken or not: the taken quest and the three waiting ones.
+        open: 4,
         draft: 2,
         done: 1,
         asks: 2,
+        human: 2,
         stale: 1,
         next: 1,
       });
-      // And the list it opens holds both (#Q4335).
+      // Each opens the list its badge counts: needs-answer for Asks,
+      // needs-human for Human, the quest with both under each (#Q5209).
+      expect(questPresetQuery("asks")).toEqual({
+        tag: "needs-answer",
+        status: "todo,in_progress,on_hold",
+      });
+      expect(questPresetQuery("human")).toEqual({
+        tag: "needs-human",
+        status: "todo,in_progress,on_hold",
+      });
       expect(
         await list(project, questPresetQuery("asks") as Record<string, string>),
+      ).toHaveLength(2);
+      expect(
+        await list(
+          project,
+          questPresetQuery("human") as Record<string, string>,
+        ),
       ).toHaveLength(2);
       // Draft's list is the two loose drafts its badge counts. The URL's
       // `epic` is `getQuests`' `epicId`.

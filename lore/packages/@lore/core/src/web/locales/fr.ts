@@ -1004,7 +1004,10 @@ export default {
   "quest.presets.done.hint": "Terminées ces 7 derniers jours",
   "quest.presets.asks": "Questions",
   "quest.presets.asks.hint":
-    "Étiquetées needs-answer ou needs-human : quelqu'un attend une réponse ou un coup de main",
+    "Étiquetées needs-answer : une question au responsable attend sa réponse",
+  "quest.presets.human": "Humain",
+  "quest.presets.human.hint":
+    "Étiquetées needs-human : une personne doit décider ou agir avant que quiconque ne la construise",
   "quest.presets.stale": "Figées",
   "quest.presets.stale.hint": "En cours depuis plus de 14 jours",
   "quest.presets.next": "Prochaine",
