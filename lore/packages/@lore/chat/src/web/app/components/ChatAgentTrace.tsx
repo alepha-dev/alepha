@@ -11,6 +11,11 @@ export interface ChatAgentTraceProps {
   tools: ReadonlyArray<AiChatToolStep>;
   label: AiChatToolLabel;
   /**
+   * The run still works and has written nothing yet: the line says
+   * "Thinking…" between two calls, in its own row (#Q5215).
+   */
+  busy?: boolean;
+  /**
    * Draws a done line's reference (`#Q12`, #Q4611) as a link.
    */
   renderContent?: AiChatContentRenderer;
@@ -18,8 +23,8 @@ export interface ChatAgentTraceProps {
 
 /**
  * The line over an agent's answer saying what it used (#E161): one summary,
- * "Read 6 quests, 1 folio", that opens on every step it took. While a tool
- * runs, the line names that tool instead. Folded, nothing shows under it
+ * "Read 6 quests, 1 folio", that opens on every step it took. While the run
+ * works, the same line names the tool in flight, or "Thinking…", after it. Folded, nothing shows under it
  * (#Q4869): the agent's reply names what it wrote. Open, a write that ran
  * reads as its linked line ("Filed a quest #Q12", #Q4611), once. Drawn by
  * `@alepha/ui`'s `AiChatToolTrace`, as the assistant panel's runs are (#Q4212).
@@ -31,6 +36,7 @@ const ChatAgentTrace = (props: ChatAgentTraceProps) => {
     <div className="mt-px mb-0.5" data-testid="chat-agent-trace">
       <AiChatToolTrace
         tools={props.tools}
+        busy={props.busy}
         label={props.label}
         summary={summary}
         renderContent={props.renderContent}

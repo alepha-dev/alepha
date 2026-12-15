@@ -209,8 +209,17 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     }
   }, [chat.items.length, chat.streaming, chat.activity, chat.pending]);
 
-  const rows = groupToolRuns(chat.items, chat.activity);
-  const running = Boolean(chat.activity);
+  const rows = groupToolRuns(
+    chat.items,
+    chat.activity,
+    chat.conversationId ?? "new",
+  );
+  // The turn's trace, when the thread ends on one: it carries the turn's
+  // spinner and "Thinking…" between calls, in its own row, so the thread
+  // never adds and removes a row as each call starts and ends (#Q5215).
+  const lastRow = rows[rows.length - 1];
+  const turnTrace =
+    busy && !chat.streaming && lastRow?.kind === "tools" ? lastRow : undefined;
 
   const Card = chat.pending
     ? (props.confirmCards?.[chat.pending.name] ??
@@ -324,6 +333,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                 <AiChatToolTrace
                   key={row.key}
                   tools={row.tools}
+                  busy={row === turnTrace}
                   label={props.toolLabel}
                   summary={props.toolSummary}
                   renderContent={props.renderContent}
@@ -369,8 +379,9 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                 )}
               </div>
             )}
-            {busy && !running && !chat.streaming && (
+            {busy && !turnTrace && !chat.streaming && (
               <div
+                data-testid="ai-chat-thinking"
                 className="text-muted-foreground flex items-center gap-1.5 px-0.5 text-xs"
                 aria-live="polite"
               >
@@ -430,19 +441,28 @@ type AiChatRow =
 const groupToolRuns = (
   items: AiChatItem[],
   activity: string | undefined,
+  conversation: string,
 ): AiChatRow[] => {
   const rows: AiChatRow[] = [];
-  const add = (key: string, step: AiChatToolStep) => {
+  // A run is keyed by its conversation and its place in the thread, which
+  // the rows before it fix: the run a call in flight starts keeps its key,
+  // and so its row and its open state, once that call ends (#Q5215), and a
+  // run of another conversation opened in the same panel is another row.
+  const add = (step: AiChatToolStep) => {
     const last = rows[rows.length - 1];
     if (last?.kind === "tools") {
       last.tools.push(step);
     } else {
-      rows.push({ kind: "tools", key, tools: [step] });
+      rows.push({
+        kind: "tools",
+        key: `${conversation}-tools-${rows.length}`,
+        tools: [step],
+      });
     }
   };
   for (const item of items) {
     if (item.role === "tool") {
-      add(item.id, {
+      add({
         name: item.name ?? "",
         state: item.denied ? "denied" : item.isError ? "failed" : "done",
         ...(item.summary ? { summary: item.summary } : {}),
@@ -452,7 +472,7 @@ const groupToolRuns = (
     }
   }
   if (activity) {
-    add("running", { name: activity, state: "running" });
+    add({ name: activity, state: "running" });
   }
   return rows;
 };
