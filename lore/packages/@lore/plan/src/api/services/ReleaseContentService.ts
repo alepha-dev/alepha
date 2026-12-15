@@ -99,12 +99,49 @@ export class ReleaseContentService {
     if (releases.length === 0) return result;
 
     const releaseIds = [...new Set(releases.map((release) => release.id))];
-    const allEpics = await this.bound.collect(releaseIds, (batch) =>
-      this.epics.findMany({
-        where: { releaseId: { inArray: batch } },
-        orderBy: [{ column: "number", direction: "asc" }],
-      }),
-    );
+
+    // Three reads at once, not one after another (#Q5177): the epic quests
+    // name their epics by a subquery on the same releases rather than by
+    // the ids the first read returns, so none waits on another.
+    //
+    // Split direct-release quests and epic-inherited quests into two disjoint
+    // chunked reads through `BoundParameters` so neither statement can exceed
+    // D1's 100-variable ceiling when a project carries >100 open releases
+    // (#Q4941). The two sets are strictly disjoint because the epic branch
+    // requires `releaseId IS NULL`, while the direct branch requires
+    // `releaseId IN (...)`.
+    const [allEpics, directQuests, epicQuests] = await Promise.all([
+      this.bound.collect(releaseIds, (batch) =>
+        this.epics.findMany({
+          where: { releaseId: { inArray: batch } },
+          orderBy: [{ column: "number", direction: "asc" }],
+        }),
+      ),
+      this.bound.collect(releaseIds, (batch) =>
+        this.quests.findMany({
+          where: {
+            projectId: { eq: projectId },
+            releaseId: { inArray: batch },
+          },
+          columns: ReleaseContentService.TALLY_COLUMNS,
+        }),
+      ),
+      this.bound.collect(releaseIds, (batch) =>
+        this.quests.findMany({
+          where: {
+            projectId: { eq: projectId },
+            epicId: {
+              inArray: this.epics.subquery(
+                { releaseId: { inArray: batch } },
+                "id",
+              ),
+            },
+            releaseId: { isNull: true },
+          },
+          columns: ReleaseContentService.TALLY_COLUMNS,
+        }),
+      ),
+    ]);
 
     const epicsByRelease = new Map<number, Epic[]>();
     for (const epic of allEpics) {
@@ -114,35 +151,6 @@ export class ReleaseContentService {
       epicsByRelease.set(epic.releaseId, list);
     }
 
-    // Split direct-release quests and epic-inherited quests into two disjoint
-    // chunked reads through `BoundParameters` so neither statement can exceed
-    // D1's 100-variable ceiling when a project carries >100 open releases or
-    // attached epics (#Q4941).
-    //
-    // The two sets are strictly disjoint because the epic branch requires
-    // `releaseId IS NULL`, while the direct branch requires `releaseId IN (...)`.
-    // When `epicIds` is empty, `bound.collect` returns `[]` without issuing a
-    // query, avoiding SQL's `IN ()` syntax error.
-    const epicIds = allEpics.map((epic) => epic.id);
-    const directQuests = await this.bound.collect(releaseIds, (batch) =>
-      this.quests.findMany({
-        where: {
-          projectId: { eq: projectId },
-          releaseId: { inArray: batch },
-        },
-        columns: ReleaseContentService.TALLY_COLUMNS,
-      }),
-    );
-    const epicQuests = await this.bound.collect(epicIds, (batch) =>
-      this.quests.findMany({
-        where: {
-          projectId: { eq: projectId },
-          epicId: { inArray: batch },
-          releaseId: { isNull: true },
-        },
-        columns: ReleaseContentService.TALLY_COLUMNS,
-      }),
-    );
     const found = [...directQuests, ...epicQuests];
 
     for (const release of releases) {
