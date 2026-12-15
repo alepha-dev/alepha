@@ -4,6 +4,7 @@ import { $secure } from "alepha/security";
 import { $action, NotFoundError, okSchema } from "alepha/server";
 
 import { machines } from "../entities/machines.ts";
+import { machineCommandListQuerySchema } from "../schemas/machineCommandListQuerySchema.ts";
 import {
   machineCommandResourceSchema,
   machineDetailSchema,
@@ -366,18 +367,24 @@ export class ProjectMachineController {
     use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
     method: "GET",
     path: "/projects/:projectId/machines/:machine/commands",
-    description: "The commands a machine was sent, newest first",
+    description:
+      "The commands a machine was sent, newest first, narrowed by kind, status, day and reason",
     schema: {
       params: ProjectMachineController.ONE,
-      query: z.object({ limit: z.integer().min(1).max(200).optional() }),
-      response: z.object({ items: z.array(machineCommandResourceSchema) }),
+      query: machineCommandListQuerySchema,
+      response: z.object({
+        items: z.array(machineCommandResourceSchema),
+        /**
+         * How many commands match, past this page too.
+         */
+        total: z.integer(),
+      }),
     },
-    handler: async ({ params, query }) => ({
-      items: await this.console.commandList(
+    handler: async ({ params, query }) =>
+      await this.console.commandPage(
         await this.console.find(params.projectId, params.machine),
-        query.limit ?? 50,
+        query,
       ),
-    }),
   });
 
   lendMachine = $action({

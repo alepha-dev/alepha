@@ -205,7 +205,15 @@ export class MachineCommandService {
     const now = this.now();
     const updated = await this.commands.updateById(command.id, {
       status: frame.status,
-      ...(frame.step ? { step: frame.step } : {}),
+      // A command that ended with no step of its own keeps the stage it
+      // reached (`downloading`, `deploying`: where a failure happened), but
+      // not the bare `running` of an earlier ack, which is not where it ended
+      // (#Q5214).
+      ...(frame.step
+        ? { step: frame.step }
+        : frame.status !== "running" && command.step === "running"
+          ? { step: null as never }
+          : {}),
       ...(frame.reason ? { reason: frame.reason } : {}),
       ...(frame.status === "running"
         ? { runningAt: command.runningAt ?? now }
