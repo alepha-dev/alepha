@@ -8,6 +8,7 @@ import { NodeFileSystemProvider } from "./providers/NodeFileSystemProvider.ts";
 import { NodeShellProvider } from "./providers/NodeShellProvider.ts";
 import { ShellProvider } from "./providers/ShellProvider.ts";
 import { WorkerdFileSystemProvider } from "./providers/WorkerdFileSystemProvider.ts";
+import { DataDirectory } from "./services/DataDirectory.ts";
 import { FileDetector } from "./services/FileDetector.ts";
 import { ZipArchive } from "./services/ZipArchive.ts";
 
@@ -21,6 +22,7 @@ export * from "./providers/NodeFileSystemProvider.ts";
 export * from "./providers/NodeShellProvider.ts";
 export * from "./providers/ShellProvider.ts";
 export * from "./providers/WorkerdFileSystemProvider.ts";
+export * from "./services/DataDirectory.ts";
 export * from "./services/FileDetector.ts";
 export * from "./services/ZipArchive.ts";
 
@@ -34,12 +36,19 @@ export * from "./services/ZipArchive.ts";
  * - Shell command execution
  * - File type detection and MIME utilities
  * - Memory implementations for testing
+ * - `DataDirectory`: the app's local data root (`DATA_DIR`)
  *
  * @module alepha.system
  */
 export const AlephaSystem = $module({
   name: "alepha.system",
-  services: [FileDetector, FileSystemProvider, ShellProvider, ZipArchive],
+  services: [
+    DataDirectory,
+    FileDetector,
+    FileSystemProvider,
+    ShellProvider,
+    ZipArchive,
+  ],
   variants: [
     MemoryFileSystemProvider,
     NodeFileSystemProvider,

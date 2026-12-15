@@ -868,6 +868,23 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     "PRAGMA journal_mode=OFF;\nPRAGMA synchronous=OFF;\nBEGIN;\n";
   public static readonly IMPORT_EPILOGUE = "\nCOMMIT;\n";
 
+  /**
+   * The data root `alepha dev` gives the app, where its SQLite file lives:
+   * `DATA_DIR` from the shell, else from `.env` or `.env.development` (later
+   * wins), else `node_modules/.alepha`; relative to the project root.
+   */
+  protected async devDataDir(root: string): Promise<string> {
+    const fromFiles = await this.envUtils.parseEnv(root, [
+      ".env",
+      ".env.development",
+    ]);
+    const dataDir =
+      process.env.DATA_DIR || fromFiles.DATA_DIR || "node_modules/.alepha";
+    return dataDir.startsWith("/") || /^[A-Za-z]:[\\/]/.test(dataDir)
+      ? dataDir
+      : this.fs.join(root, dataDir);
+  }
+
   override async exportDb(
     ctx: InfraContext<CloudflareEnvironmentOptions>,
     run: RunnerMethod,
@@ -888,10 +905,16 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     const tmpDir = this.fs.join(ctx.root, "node_modules", ".alepha");
     const sqlPath = this.fs.join(tmpDir, `${dbName}.sql`);
     // D1 is SQLite  -  the natural local snapshot is the dev DB file that
-    // `yarn dev` reads, so dev runs against a real remote snapshot.
-    const dbPath = options.output ?? this.fs.join(tmpDir, "sqlite.db");
+    // `alepha dev` reads, `<DATA_DIR>/sqlite.db`, so dev runs against a real
+    // remote snapshot. DATA_DIR is read as `alepha dev` reads it: the shell
+    // first, then `.env` and `.env.development`.
+    const dataDir = await this.devDataDir(ctx.root);
+    const dbPath = options.output ?? this.fs.join(dataDir, "sqlite.db");
 
     await this.fs.mkdir(tmpDir, { recursive: true });
+    if (!options.output) {
+      await this.fs.mkdir(dataDir, { recursive: true });
+    }
 
     // Over D1's export API, like every other D1 call here (#Q2616): with
     // CLOUDFLARE_API_TOKEN set, wrangler is neither installed nor run.

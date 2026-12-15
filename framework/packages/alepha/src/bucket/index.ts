@@ -72,15 +72,17 @@ export const AlephaBucket = $module({
     });
 
     // Let the host decide where local blobs live, the same way `DATABASE_URL`
-    // lets it decide where the database lives.
+    // lets it decide where the database lives. Unset, they go to
+    // `<DATA_DIR>/buckets` (`DataDirectory` in `alepha/system`).
     //
-    // Without this the default (`node_modules/.alepha/buckets`) sits inside the
-    // deployed bundle, so a self-hosted platform that unpacks each release into
-    // its own directory silently destroys every uploaded file on redeploy.
-    const blobPath =
-      env.STORAGE_PATH || (env.DATA_DIR ? `${env.DATA_DIR}/buckets` : "");
-    if (blobPath) {
-      alepha.store.set(localFileStorageOptions.key, { storagePath: blobPath });
+    // The default root (`node_modules/.alepha`) sits inside the deployed
+    // bundle, so a self-hosted platform that unpacks each release into its own
+    // directory silently destroys every uploaded file on redeploy unless one of
+    // the two is set.
+    if (env.STORAGE_PATH) {
+      alepha.store.set(localFileStorageOptions.key, {
+        storagePath: env.STORAGE_PATH,
+      });
     }
   },
 });
@@ -89,27 +91,10 @@ export const AlephaBucket = $module({
 
 const envSchema = z.object({
   /**
-   * Root directory for local scratch data shared across modules.
-   *
-   * The defaults of the local providers live under `node_modules/.alepha`, i.e.
-   * inside the deployed bundle. Any host that unpacks each release into its own
-   * directory therefore loses that data on redeploy — set this to a writable
-   * path outside the bundle.
-   *
-   * @example
-   * DATA_DIR=/var/lib/myapp/scratch
-   */
-  DATA_DIR: z.text({
-    default: "",
-    secret: false,
-    description:
-      "Root directory for local scratch data. Blobs land in <DATA_DIR>/buckets unless STORAGE_PATH is set explicitly.",
-  }),
-
-  /**
    * Directory where the local file storage provider keeps blobs.
    *
-   * Takes precedence over `DATA_DIR`. Only used when no `S3_ENDPOINT` is set,
+   * Takes precedence over `<DATA_DIR>/buckets` (`DataDirectory` in
+   * `alepha/system`). Only used when no `S3_ENDPOINT` is set,
    * which selects the S3 provider instead.
    *
    * @example

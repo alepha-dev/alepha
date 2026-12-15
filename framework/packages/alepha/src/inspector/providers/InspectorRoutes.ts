@@ -15,7 +15,7 @@ import {
   NotFoundError,
 } from "alepha/server";
 import { localSmsOptions } from "alepha/sms";
-import { FileSystemProvider } from "alepha/system";
+import { DataDirectory, FileSystemProvider } from "alepha/system";
 
 import { INSPECTOR_ENDPOINTS } from "../constants/INSPECTOR_ENDPOINTS.ts";
 import type {
@@ -84,6 +84,7 @@ export class InspectorRoutes {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly emailOptions = $store(localEmailOptions);
   protected readonly smsOptions = $store(localSmsOptions);
+  protected readonly dataDir = $inject(DataDirectory);
   public readonly routes = {
     metadata: this.route({
       ...INSPECTOR_ENDPOINTS.metadata,
@@ -159,7 +160,7 @@ export class InspectorRoutes {
         }),
       },
       handler: async () => {
-        const dir = this.emailOptions.directory;
+        const dir = this.outboxDirectory(this.emailOptions.directory, "emails");
         const emails = await this.readOutbox(
           dir,
           ".eml.json",
@@ -183,7 +184,7 @@ export class InspectorRoutes {
         }),
       },
       handler: async () => {
-        const dir = this.smsOptions.directory;
+        const dir = this.outboxDirectory(this.smsOptions.directory, "sms");
         const messages = await this.readOutbox(
           dir,
           ".sms.json",
@@ -577,6 +578,21 @@ export class InspectorRoutes {
   }
 
   /**
+   * The outbox a local provider writes to: its configured directory, else
+   * `<DATA_DIR>/<name>`, the same fallback `LocalEmailProvider` and
+   * `LocalSmsProvider` apply. Empty on a runtime with no local disk, where
+   * there is no outbox to read.
+   */
+  protected outboxDirectory(configured: string, name: string): string {
+    if (configured) return configured;
+    try {
+      return this.dataDir.resolve(name);
+    } catch {
+      return "";
+    }
+  }
+
+  /**
    * Every `*<suffix>` file of a local outbox directory, newest first, each
    * with its file name as `id`. Malformed files are skipped (one that does
    * not parse, and one that parses into something `item` refuses, which the
@@ -589,7 +605,7 @@ export class InspectorRoutes {
     item: T,
   ): Promise<Infer<T>[]> {
     try {
-      if (!(await this.fs.exists(dir))) return [];
+      if (!dir || !(await this.fs.exists(dir))) return [];
 
       const files = (await this.fs.ls(dir)).filter((f) => f.endsWith(suffix));
       const items: Infer<T>[] = [];
