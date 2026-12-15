@@ -1238,3 +1238,84 @@ describe("a batch whose run is in flight or lost (#Q5101)", () => {
     expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
   });
 });
+
+describe("the daily re-arm (#Q5176)", () => {
+  it("arms the wait of a ready pull request whose edge was lost, which then lands, and a second pass the same day arms nothing", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    // The edge was lost: no wait armed, no batch open.
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      landingDueAt: null as never,
+    });
+    expect(await ctx.lander.rearm()).toEqual([ctx.project.id]);
+    expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
+    // The wait it armed is there: a second pass arms nothing.
+    expect(await ctx.lander.rearm()).toEqual([]);
+    expect(await ctx.expire()).toBe("merged");
+    expect(ctx.merges()).toHaveLength(1);
+    // Merged: GitHub says so, and the next pass finds nothing ready.
+    ctx.live.set(118, { ...ctx.pr({ state: "closed", merged: true }) });
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: ctx.pr({ state: "closed", merged: true }),
+    });
+    expect(await ctx.lander.rearm()).toEqual([]);
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+  });
+
+  it("leaves alone a project with a batch open, frozen jobs, the review policy, or a pull request skipped at its head sha", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    const lose = () =>
+      ctx.rows.projects.updateById(ctx.project.id, {
+        landingDueAt: null as never,
+      });
+    await lose();
+
+    // A batch open.
+    const held = await ctx.batches.open(ctx.project.id, []);
+    expect(await ctx.lander.rearm()).toEqual([]);
+    await ctx.batches.end(held!.batch.id, "closed");
+    await lose();
+
+    // Frozen jobs.
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      jobsFrozenAt: new Date().toISOString(),
+    });
+    expect(await ctx.lander.rearm()).toEqual([]);
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      jobsFrozenAt: null as never,
+    });
+
+    // The review policy.
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      jobMergePolicy: "review",
+    });
+    expect(await ctx.lander.rearm()).toEqual([]);
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      jobMergePolicy: null as never,
+    });
+
+    // Skipped at its head sha.
+    const [row118] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 118 } },
+    });
+    const skipping = await ctx.batches.open(ctx.project.id, [
+      { pullRequestId: row118!.id, headSha: row118!.headSha },
+    ]);
+    await ctx.batches.skip(skipping!.batch.id, row118!.id, "conflicts");
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      landingDueAt: null as never,
+    });
+    await ctx.batches.end(skipping!.batch.id, "closed");
+    await lose();
+    expect(await ctx.lander.rearm()).toEqual([]);
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+  });
+});

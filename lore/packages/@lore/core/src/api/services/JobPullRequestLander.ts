@@ -76,7 +76,20 @@ export interface LandNowOutcome {
  * job's end (never the landing job's own), a pull request's new head sha or
  * its draft marked ready, and a batch's end while ready pull requests
  * remain. Each edge pushes it back, so three epics ending minutes apart
- * make one batch. Neither a sweep nor any other row change arms it.
+ * make one batch. Neither the five-minute sweep nor any other row change
+ * arms it.
+ *
+ * ## The daily re-arm (#Q5176)
+ *
+ * An edge can be lost: one before a deploy that shipped a lander fix, a
+ * delivery dropped, a skip cleared without a new push. Once a day, on the
+ * shared 3 a.m. cron, {@link rearm} gives its wait to every project with a
+ * ready job pull request, no wait armed and no batch open, exactly as an
+ * edge would, and the decision below runs as usual. It leaves alone what an
+ * edge would not start: the `review` policy, a project whose jobs are
+ * frozen or whose Prompts are off, and a pull request skipped at its head
+ * sha. A second pass the same day finds the wait armed, or what it armed
+ * already landed or waiting, and arms nothing new beyond it.
  *
  * ## The decision
  *
@@ -457,7 +470,7 @@ export class JobPullRequestLander {
   /**
    * Every five minutes: a wait whose job was lost, and the landing pull
    * request of every open batch, whose mergeable state no delivery
-   * announces. Arms nothing.
+   * announces. Arms nothing: {@link rearm} does, once a day.
    */
   async sweep(): Promise<Record<JobPullRequestLanding, number>> {
     const counts: Record<JobPullRequestLanding, number> = {
@@ -489,6 +502,45 @@ export class JobPullRequestLander {
       }
     }
     return counts;
+  }
+
+  /**
+   * The daily re-arm (#Q5176): the wait armed, as an edge would, for every
+   * project with an open job pull request that {@link ready} keeps, no
+   * wait armed and no batch open. Skips the `review` policy (in
+   * {@link arm}), frozen jobs and Prompts off. At most 200 projects a pass,
+   * like the due waits. Answers the projects armed.
+   */
+  async rearm(): Promise<number[]> {
+    const rows = await this.rows.findMany({
+      where: {
+        state: { eq: "open" },
+        headRef: { startsWith: "lore/" },
+      },
+      columns: ["projectId"],
+      limit: 1000,
+    });
+    const projectIds = [...new Set(rows.map((it) => it.projectId))].slice(
+      0,
+      200,
+    );
+    const armed: number[] = [];
+    for (const projectId of projectIds) {
+      try {
+        const project = await this.projects.findOne({
+          where: { id: { eq: projectId } },
+        });
+        if (!project || project.landingDueAt || project.jobsFrozenAt) {
+          continue;
+        }
+        if (await this.batches.openOf(projectId)) continue;
+        if (!(await this.agentJobs.isOn(projectId))) continue;
+        if (await this.arm(projectId)) armed.push(projectId);
+      } catch (error) {
+        this.log.warn("Landing wait not re-armed", { projectId, error });
+      }
+    }
+    return armed;
   }
 
   /**
