@@ -41,7 +41,6 @@ import ErrorLinkedLine from "./ErrorLinkedLine.tsx";
 import ErrorSourceCell from "./ErrorSourceCell.tsx";
 import ErrorTrustIcon from "./ErrorTrustIcon.tsx";
 import ProjectErrorOriginBadge from "./ProjectErrorOriginBadge.tsx";
-import ProjectErrorSeenAgainBadge from "./ProjectErrorSeenAgainBadge.tsx";
 import ProjectErrorStatusBadge from "./ProjectErrorStatusBadge.tsx";
 import { matchesProjectErrorStatus } from "./projectErrorStatusFilter.ts";
 import { sigilNameParts } from "./sigilNameParts.ts";
@@ -313,14 +312,12 @@ const ProjectErrors = () => {
      * filter holding that value keeps it on the bar.
      */
     status: {
-      schema: z.array(z.enum(["open", "resolved", "seenAgain"])),
+      schema: z.array(z.enum(["open", "resolved"])),
       label: tr("errors.filter.status"),
       icon: CircleDot,
       items: [
         { label: tr("errors.filter.open"), value: "open" },
         { label: tr("errors.filter.resolved"), value: "resolved" },
-        // Resolved, and reported again since: a fix that did not hold.
-        { label: tr("errors.filter.seenAgain"), value: "seenAgain" },
       ],
       control: {
         clearLabel: tr("errors.filter.allStatuses"),
@@ -508,7 +505,6 @@ const ProjectErrors = () => {
                   </Link>
                   <ProjectErrorOriginBadge origin={b.origin} />
                   <ProjectErrorStatusBadge status={b.status} />
-                  {b.seenAgain && <ProjectErrorSeenAgainBadge />}
                   {(b.trustedAt || b.status === "open") && (
                     <ErrorTrustIcon
                       trusted={!!b.trustedAt}

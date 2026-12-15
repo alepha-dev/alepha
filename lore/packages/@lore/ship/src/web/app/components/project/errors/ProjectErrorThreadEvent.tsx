@@ -40,6 +40,7 @@ const ICONS: Record<
   run_reopened: RotateCcw,
   monitor_resolved: Activity,
   monitor_reopened: Activity,
+  sigil_reopened: RotateCcw,
 };
 
 /**

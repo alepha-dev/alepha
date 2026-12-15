@@ -385,11 +385,9 @@ export class ProjectErrorController {
         params.errorId,
       );
       await this.assertAgentMayRead(projectError, user);
-      // Resolving a resolved error changes nothing and keeps its date,
-      // unless it was seen again since (#Q4466): the member answers that
-      // report, so the date moves and the mark goes.
-      const changes =
-        projectError.status !== "resolved" || this.seenAgain(projectError);
+      // Resolving a resolved error changes nothing and keeps its date: one
+      // reported again since is open again (#Q5198), not resolved.
+      const changes = projectError.status !== "resolved";
       await this.currentProjectErrors.updateById(projectError.id, {
         status: "resolved",
         ...(changes ? { resolvedAt: this.dateTime.nowISOString() } : {}),
@@ -1315,19 +1313,6 @@ export class ProjectErrorController {
     return row.origin === "server" ? row.sourceUrl || undefined : undefined;
   }
 
-  /**
-   * Resolved, and reported again since (#Q4466). Read from the row, so the
-   * list and the single read agree and the ingest writes nothing more. The
-   * dates are compared as instants: both are ISO strings, written by
-   * different paths.
-   */
-  protected seenAgain(
-    row: Pick<ProjectError, "status" | "resolvedAt" | "lastSeenAt">,
-  ): boolean {
-    if (row.status !== "resolved" || !row.resolvedAt) return false;
-    return Date.parse(row.lastSeenAt) > Date.parse(row.resolvedAt);
-  }
-
   protected toResource(
     b: ProjectError,
     trusters: Map<string, string> = new Map(),
@@ -1346,7 +1331,6 @@ export class ProjectErrorController {
       status: b.status ?? "open",
       origin: b.origin ?? "client",
       ...(b.resolvedAt ? { resolvedAt: b.resolvedAt } : {}),
-      ...(this.seenAgain(b) ? { seenAgain: true } : {}),
       ...(b.trustedAt ? { trustedAt: b.trustedAt } : {}),
       ...(b.trustedBy ? { trustedBy: b.trustedBy } : {}),
       ...(b.trustedBy && trusters.get(b.trustedBy)

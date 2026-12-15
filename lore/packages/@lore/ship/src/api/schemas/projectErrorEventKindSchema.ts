@@ -16,10 +16,13 @@ import { type Infer, z } from "alepha";
  * - `run_resolved`, `run_reopened`: a passing run of its use case resolved
  *   it, the next failing run reopened it;
  * - `monitor_resolved`, `monitor_reopened`: its monitor recovered, then went
- *   down again.
+ *   down again;
+ * - `sigil_reopened`: its app reported it again after it was resolved
+ *   (#Q5198).
  *
  * A server error trusted on arrival has no event: its trust is as old as
- * the error. Nothing here is written on the ingest path.
+ * the error. The one event written on the ingest path is `sigil_reopened`,
+ * and only for the rare batch that reopens an error.
  */
 export const projectErrorEventKindSchema = z.enum([
   "trusted",
@@ -32,6 +35,7 @@ export const projectErrorEventKindSchema = z.enum([
   "run_reopened",
   "monitor_resolved",
   "monitor_reopened",
+  "sigil_reopened",
 ]);
 
 export type ProjectErrorEventKind = Infer<typeof projectErrorEventKindSchema>;

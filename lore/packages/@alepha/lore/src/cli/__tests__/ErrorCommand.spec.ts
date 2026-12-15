@@ -26,7 +26,6 @@ const ERROR = {
   count: 7,
   status: "resolved",
   resolvedAt: "2026-11-10T09:00:00.000Z",
-  seenAgain: true,
   firstSeenAt: "2026-11-01T10:00:00.000Z",
   lastSeenAt: "2026-11-20T10:00:00.000Z",
   trustedAt: "2026-11-01T10:00:00.000Z",
@@ -71,10 +70,7 @@ describe("lore error get, comment add and list", () => {
     Object.assign(errors as unknown as Record<string, unknown>, {
       projectErrorApi: {
         listProjectErrors: record("listProjectErrors", () => ({
-          items: [
-            ERROR,
-            { ...ERROR, id: 43, status: "open", seenAgain: false },
-          ],
+          items: [ERROR, { ...ERROR, id: 43, status: "open" }],
           openCount: 1,
           awaitingTrust: 0,
           sigils: [],
@@ -170,9 +166,7 @@ describe("lore error get, comment add and list", () => {
     const out = printed.join("\n");
     expect(out).toContain("B42  TypeError");
     expect(out).toContain("cart is undefined");
-    expect(out).toContain(
-      "resolved, seen again since 2026-11-10T09:00:00.000Z",
-    );
+    expect(out).toMatch(/Status:\s+resolved\n/);
     expect(out).toContain("trusted on arrival");
     expect(out).toContain("Q12  Fix the cart  (todo)");
     expect(out).toContain("api/production  x7");
@@ -235,9 +229,7 @@ describe("lore error get, comment add and list", () => {
     await expect(run(errors.commentAdd, "42")).rejects.toThrow(/body/);
   });
 
-  it("lists the inbox and says which resolved error was seen again", async ({
-    expect,
-  }) => {
+  it("lists the inbox with each error's status", async ({ expect }) => {
     const { run, printed, sent, errors } = create();
     await run(errors.list, "--include-resolved");
     expect(sent).toEqual([
@@ -247,8 +239,7 @@ describe("lore error get, comment add and list", () => {
       ],
     ]);
     const out = printed.join("\n");
-    expect(out).toMatch(/B42 .*resolved, seen again/);
+    expect(out).toMatch(/B42 .*resolved/);
     expect(out).toMatch(/B43 .*open/);
-    expect(out).not.toMatch(/B43 .*seen again/);
   });
 });
