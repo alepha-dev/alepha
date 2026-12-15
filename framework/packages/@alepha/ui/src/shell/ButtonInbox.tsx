@@ -127,9 +127,10 @@ export const ButtonInbox = (props: ButtonInboxProps) => {
   useEffect(() => {
     if (!available) return;
     // A fallback, not the primary read: a host whose route loader already
-    // seeded the atom has a count before the first paint, and this only
-    // covers the case where that call failed or never ran.
-    if (unread.count === 0) {
+    // seeded the atom has a count before the first paint, 0 included, and
+    // this only covers the case where that call never ran. A failed one
+    // writes 0, which stands until the next focus.
+    if (unread.count === undefined) {
       void refreshCount();
     }
     // Staleness, not coverage. A message arriving while somebody sits on one
@@ -155,7 +156,7 @@ export const ButtonInbox = (props: ButtonInboxProps) => {
     if (!row.readAt) {
       try {
         await api.markInboxRead({ params: { id: row.id } });
-        setUnread({ count: Math.max(0, unread.count - 1) });
+        setUnread({ count: Math.max(0, (unread.count ?? 0) - 1) });
         props.onRead?.();
       } catch {
         // Opening the message matters more than recording that it was read.
@@ -191,7 +192,7 @@ export const ButtonInbox = (props: ButtonInboxProps) => {
   }
 
   const label = props.labels?.inbox ?? "Notifications";
-  const count = unread.count;
+  const count = unread.count ?? 0;
 
   return (
     <DropdownMenu onOpenChange={(next) => next && void load()}>

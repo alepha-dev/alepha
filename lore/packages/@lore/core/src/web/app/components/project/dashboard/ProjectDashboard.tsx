@@ -219,7 +219,11 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
   const loadAction = useAction<[], void>(
     {
       handler: async ({ signal }) => {
-        if (!projectId) return;
+        // A run superseded before it began sends nothing (#Q5183): React's
+        // dev double mount, or a project switched under it, aborts it at
+        // once, and its `holds()` would read false and fetch the layout the
+        // route already holds, for a board the next run reads anyway.
+        if (!projectId || signal.aborted) return;
         const holds = () => {
           const held = alepha.store.get(projectDashboardAtom);
           return (

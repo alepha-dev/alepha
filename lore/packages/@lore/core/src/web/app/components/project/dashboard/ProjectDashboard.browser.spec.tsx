@@ -15,6 +15,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
+import { StrictMode } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { DashboardCardResource } from "../../../../../api/schemas/dashboardCardResourceSchema.ts";
@@ -461,6 +462,38 @@ describe("ProjectDashboard", () => {
       values.push({ type: "done", refreshedAt: "2026-09-14T10:00:00.000Z" });
       values.end();
       await waitFor(() => expect(tiles[0]!.textContent).toContain("17"));
+    });
+
+    it("reads no second layout when React mounts the page twice (#Q5183)", async () => {
+      const { app, links, values } = await boot();
+      const project = projectFixture();
+      app.store.set(currentProjectAtom, project);
+      app.store.set(projectDashboardAtom, {
+        projectId: project.id,
+        dashboardKey: "",
+        computed: false,
+        cards: [card(1)],
+      });
+
+      // StrictMode runs the load, aborts it on the simulated unmount, and
+      // runs it again: the aborted run must send nothing.
+      render(
+        <StrictMode>
+          <AlephaContext.Provider value={app}>
+            <DialogProvider>
+              <ProjectDashboard />
+            </DialogProvider>
+          </AlephaContext.Provider>
+        </StrictMode>,
+      );
+
+      expect(await screen.findAllByTestId("dashboard-card")).toHaveLength(1);
+      values.push({ type: "values", values: [value(1, 5)] });
+      values.end();
+      await waitFor(() =>
+        expect(screen.getByTestId("dashboard-card").textContent).toContain("5"),
+      );
+      expect(links.calls).not.toContain("getProjectDashboard");
     });
 
     it("grows the computed board slot by slot, a dropped slot leaving no tile", async () => {

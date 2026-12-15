@@ -8,6 +8,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ButtonInbox } from "../ButtonInbox.tsx";
+import { inboxUnreadAtom } from "../inboxUnreadAtom.ts";
 
 const ROWS = [
   {
@@ -39,13 +40,17 @@ class Links extends LinkProvider {
   public available = true;
   public unread = 3;
   public readCalls: string[] = [];
+  public countCalls = 0;
   public markAllCalls = 0;
   public markAllError?: Error;
   public rows: typeof ROWS = ROWS;
 
   override client(): any {
     const actions: Record<string, any> = {
-      countInbox: async () => ({ unread: this.unread }),
+      countInbox: async () => {
+        this.countCalls++;
+        return { unread: this.unread };
+      },
       listInbox: async () => ({
         items: this.rows,
         unreadCount: this.unread,
@@ -77,7 +82,7 @@ describe("ButtonInbox", () => {
 
   const mount = async (
     props: Parameters<typeof ButtonInbox>[0] = {},
-    configure?: (links: Links) => void,
+    configure?: (links: Links, alepha: Alepha) => void,
   ) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
@@ -85,8 +90,8 @@ describe("ButtonInbox", () => {
       .with({ provide: LinkProvider, use: Links })
       .with(AlephaReact);
     const links = alepha.inject(Links);
-    configure?.(links);
     await alepha.start();
+    configure?.(links, alepha);
 
     const view = render(
       <AlephaContext.Provider value={alepha}>
@@ -115,6 +120,25 @@ describe("ButtonInbox", () => {
     await waitFor(() =>
       expect(view.getByTestId("inbox-badge").textContent).toBe("3"),
     );
+  });
+
+  /**
+   * A route loader that already read the count seeded the atom, 0 included:
+   * the bell's mount read is only the fallback for a page that never did,
+   * and a 0 is a count, not a missing one.
+   */
+  it("reads no count on mount once a loader seeded it, zero included", async () => {
+    const { view, links } = await mount({}, (links, alepha) => {
+      links.unread = 5;
+      alepha.store.set(inboxUnreadAtom, { count: 0 });
+    });
+
+    await waitFor(() =>
+      expect(view.container.querySelector("button")).toBeTruthy(),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(links.countCalls).toBe(0);
+    expect(view.queryByTestId("inbox-badge")).toBeNull();
   });
 
   it("caps the badge at 99+", async () => {

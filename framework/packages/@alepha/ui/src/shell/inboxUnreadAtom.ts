@@ -16,12 +16,17 @@ import { $atom, z } from "alepha";
  * on window focus, because a message arriving while somebody sits on a page
  * is otherwise invisible until they navigate.
  *
+ * `count` is absent until one of them has written it: a read that answered
+ * 0 is a count, and the bell's mount fetch must not take it for a missing
+ * one, or every member with nothing unread pays for the count twice on each
+ * page that seeds it.
+ *
  * Wrapped in an object because `$atom` schemas must be object or array.
  */
 export const inboxUnreadAtom = $atom({
   name: "ui.inbox.unread",
   schema: z.object({
-    count: z.integer(),
+    count: z.integer().optional(),
   }),
-  default: { count: 0 },
+  default: {},
 });
