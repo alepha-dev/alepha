@@ -1,0 +1,101 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e66ac494-95f0-4b69-acbc-e5aa59c5eb76",
+  "prevIds": ["e35f4a52-41e5-435c-8be5-e59fb2b1e626"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_messages",
+        "idempotency_key"
+      ],
+      "writes": [
+        "s|col|public.chat_messages.idempotency_key",
+        "n|col|public.chat_messages.idempotency_key",
+        "e|col|public.chat_messages.idempotency_key"
+      ],
+      "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_messages",
+        "chat_messages_room_id_author_id_idempotency_key_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_messages_room_id_author_id_idempotency_key_idx",
+        "n|idx|public.chat_messages_room_id_author_id_idempotency_key_idx",
+        "e|idx|public.chat_messages_room_id_author_id_idempotency_key_idx",
+        "n|rel|public.chat_messages_room_id_author_id_idempotency_key_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_messages",
+        "n|sch|public",
+        "n|col|public.chat_messages.room_id",
+        "n|col|public.chat_messages.author_id",
+        "n|col|public.chat_messages.idempotency_key"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_messages",
+        "name": "idempotency_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_messages",
+        "name": "chat_messages_room_id_author_id_idempotency_key_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "room_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "author_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "idempotency_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

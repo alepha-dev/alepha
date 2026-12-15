@@ -43,6 +43,7 @@ describe("ChatComposer", () => {
   const mount = async (
     sent: string[] = [],
     answer: () => Promise<boolean> = async () => true,
+    keys: string[] = [],
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -59,8 +60,9 @@ describe("ChatComposer", () => {
           room={ROOM}
           candidates={CANDIDATES}
           onUpload={async () => undefined}
-          onSend={async (body) => {
+          onSend={async (body, _files, key) => {
             sent.push(body);
+            keys.push(key);
             return answer();
           }}
         />
@@ -192,6 +194,44 @@ describe("ChatComposer", () => {
     expect(input.value).toBe("");
     await act(async () => answer(true));
     expect(input.value).toBe("");
+  });
+
+  it("resends the words a failed send gave back under the same key, and an edit under a new one (#Q5199)", async ({
+    expect,
+  }) => {
+    let answer!: (ok: boolean) => void;
+    const keys: string[] = [];
+    const input = await mount(
+      [],
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+      keys,
+    );
+
+    type(input, "@jarvis go");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await act(async () => answer(false));
+    expect(input.value).toBe("@jarvis go");
+
+    // Sent again as given back: the same message, the same key.
+    fireEvent.keyDown(input, { key: "Enter" });
+    await act(async () => answer(false));
+    expect(keys[1]).toBe(keys[0]);
+
+    // Edited: another message.
+    type(input, "@jarvis go now");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await act(async () => answer(true));
+    expect(keys[2]).not.toBe(keys[0]);
+
+    // Sent: the next message, even with the same words, is a new one.
+    type(input, "@jarvis go now");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await act(async () => answer(true));
+    expect(keys[3]).not.toBe(keys[2]);
+    expect(new Set(keys).size).toBe(3);
   });
 
   /**

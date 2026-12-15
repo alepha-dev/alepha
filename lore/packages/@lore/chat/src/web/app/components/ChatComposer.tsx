@@ -47,8 +47,15 @@ export interface ChatComposerProps {
   /**
    * Resolves `true` when the message was sent. The composer empties at
    * once and gets its text and files back when this resolves `false`.
+   * `key` names the message across its retries (#Q5199): a resend of the
+   * words a failed send gave back carries the same key, so a request that
+   * did reach the server is not stored twice.
    */
-  onSend: (body: string, files: ChatPendingFile[]) => Promise<boolean>;
+  onSend: (
+    body: string,
+    files: ChatPendingFile[],
+    key: string,
+  ) => Promise<boolean>;
   /**
    * Uploads one file for the next message; `undefined` when it failed (the
    * toast says why).
@@ -86,6 +93,12 @@ const ChatComposer = (props: ChatComposerProps) => {
   const [uploading, setUploading] = useState(0);
   const current = useRef(value);
   current.current = value;
+  // The message a failed send gave back, with the key it was sent under
+  // (#Q5199): sent again unchanged, it is the same message. Edited or
+  // cleared, it is a new one, and takes a new key.
+  const retry = useRef<
+    { key: string; text: string; fileIds: string } | undefined
+  >(undefined);
   const dictation = useChatInputDictation(() => current.current, setValue);
 
   /**
@@ -109,14 +122,36 @@ const ChatComposer = (props: ChatComposerProps) => {
     if ((!body && pending.length === 0) || uploading > 0) return;
     const text = value;
     const files = pending;
+    const fileIds = files.map((file) => file.id).join(",");
+    const key =
+      retry.current &&
+      retry.current.text === text &&
+      retry.current.fileIds === fileIds
+        ? retry.current.key
+        : crypto.randomUUID();
+    retry.current = undefined;
     dictation.abort();
     setValue("");
     setPending([]);
-    const sent = await props.onSend(body, files);
-    if (!sent) {
-      setValue((now) => (now ? now : text));
+    const sent = await props.onSend(body, files, key);
+    // Given back only to an empty composer: a member who started the next
+    // message keeps it, and the failed one is theirs to send again.
+    if (!sent && !current.current) {
+      retry.current = { key, text, fileIds };
+      setValue(text);
       setPending((now) => (now.length ? now : files));
     }
+  };
+
+  /**
+   * The text changed by hand: a message given back and now edited is a new
+   * one.
+   */
+  const change = (next: string) => {
+    if (retry.current && next !== retry.current.text) {
+      retry.current = undefined;
+    }
+    setValue(next);
   };
 
   return (
@@ -130,7 +165,7 @@ const ChatComposer = (props: ChatComposerProps) => {
       <ChatInput
         value={value}
         onValueChange={(next) => {
-          setValue(next);
+          change(next);
           if (next.trim()) props.onTyping?.();
         }}
         label={tr("chat.composer.label")}

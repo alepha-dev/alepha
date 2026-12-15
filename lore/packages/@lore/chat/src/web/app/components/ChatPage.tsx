@@ -277,18 +277,21 @@ const ChatPage = () => {
   };
 
   const sendMessage = useAction<
-    [roomId: string, body: string, attachments: string[]],
+    [roomId: string, body: string, attachments: string[], key: string],
     void
   >(
     {
-      handler: async (_context, roomId, body, attachments) => {
+      handler: async (_context, roomId, body, attachments, key) => {
         const message = await messagesApi.sendChatMessage({
           params: { projectId, roomId },
           body: {
             ...(body ? { body } : {}),
             ...(attachments.length ? { attachments } : {}),
+            idempotencyKey: key,
           },
         });
+        // A retry whose first request was stored answers that message, the
+        // same id (#Q5199): `add` replaces it where it is already shown.
         conversation.add(message);
         refreshLists();
       },
@@ -298,10 +301,12 @@ const ChatPage = () => {
 
   // The message shows as pending at once (#Q4112). The composer gets its
   // text back when the send failed: the toast says why, and the words are
-  // not lost.
+  // not lost. `key` is the composer's for this message, the same on a
+  // resend of the words it got back (#Q5199).
   const send = async (
     body: string,
     files: ChatPendingFile[],
+    key: string,
   ): Promise<boolean> => {
     if (!room) return false;
     const local = conversation.pend({
@@ -314,6 +319,7 @@ const ChatPage = () => {
       room.id,
       body,
       files.map((file) => file.id),
+      key,
     );
     conversation.settle(local);
     return result.ok;

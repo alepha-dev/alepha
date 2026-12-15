@@ -591,4 +591,71 @@ describe("host-backed chat sessions (#Q4893)", () => {
     });
     expect(notesAfterSecond).toHaveLength(1);
   });
+
+  it("stores a mention sent twice under one key once, and runs the agent once (#Q5199)", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+    const messages = w.alepha.inject(ChatMessageController);
+    const sendKeyed = async (idempotencyKey: string) => {
+      const res = await messages.sendChatMessage.fetch(
+        {
+          params: { projectId: w.projectId, roomId: generalRoomId },
+          body: { body: "@lore go", idempotencyKey },
+        },
+        { user: w.owner },
+      );
+      await w.alepha.inject(ChatAgentRunner).settled();
+      return res.data;
+    };
+
+    // The first answer was lost on the network; the page sends again.
+    const first = await sendKeyed("key-1");
+    const again = await sendKeyed("key-1");
+    expect(again.id).toBe(first.id);
+
+    const rows = await w.repos.chatMessages.findMany({
+      where: { roomId: { eq: generalRoomId } },
+    });
+    expect(rows.filter((it) => it.authorId === w.owner.id)).toHaveLength(1);
+    // One answer, no "still answering" note, one job.
+    expect(rows.filter((it) => it.agent)).toHaveLength(1);
+    const jobs = await w.repos.jobs.findMany({
+      where: { projectId: { eq: w.projectId } },
+    });
+    expect(jobs).toHaveLength(1);
+
+    // Another key is another message.
+    const other = await sendKeyed("key-2");
+    expect(other.id).not.toBe(first.id);
+  });
+
+  it("posts a failure line, never an empty body, for a turn that ends with no text (#Q5199)", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+    await sendMessage(generalRoomId, w.owner, "@lore go");
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: generalRoomId } },
+    });
+    const answerId = session!.activeAnswerId!;
+
+    await pushStdout(session!.jobId!, [
+      { type: "system", subtype: "init", model: "claude-sonnet-5-5" },
+      { type: "result", subtype: "success", is_error: false, result: "" },
+    ]);
+
+    const answer = await w.repos.chatMessages.getById(answerId);
+    expect(answer.body.trim()).not.toBe("");
+    expect(answer.body).toContain("ended without a reply");
+    expect(answer.agentRun?.status).toBe("failed");
+    const agentRows = (
+      await w.repos.chatMessages.findMany({
+        where: { roomId: { eq: generalRoomId } },
+      })
+    ).filter((it) => it.agent);
+    expect(agentRows.every((it) => it.body.trim() !== "")).toBe(true);
+    const after = await w.repos.chatSessions.getById(session!.id);
+    expect(after.activeAnswerId ?? undefined).toBeUndefined();
+  });
 });
