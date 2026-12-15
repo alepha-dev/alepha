@@ -1081,7 +1081,40 @@ export class JobPullRequestLander {
     if (fresh.checks === "pending") return "pending";
     if (fresh.checks !== "passing") return "waiting";
     if (fresh.mergeable !== "clean") return "settling";
+    // Verified on an older main (#Q5207): the landing job stacks it on
+    // today's, and Verify runs on what main would become.
+    if (await this.behindBase(connection, fresh.headSha)) return "work";
     return await this.mergeByPolicy(connection, policy, row);
+  }
+
+  /**
+   * Whether a head lacks the default branch's tip (#Q5207): what CI
+   * verified on it is not what the default branch would become, so it is
+   * never merged as it stands. This guard is why no second Verify runs on
+   * the merge (a merge queue, or Verify on `main`). A forge that cannot say
+   * answers not behind, as before the guard.
+   */
+  protected async behindBase(
+    connection: ProjectRepository,
+    headSha: string,
+  ): Promise<boolean> {
+    if (connection.codeProvider !== "github" || !headSha) return false;
+    try {
+      const { behindBy } = await this.client.compareCommits(
+        await this.repositories.readToken(connection),
+        { owner: connection.owner, name: connection.name },
+        connection.defaultBranch,
+        headSha,
+      );
+      return behindBy > 0;
+    } catch (error) {
+      this.log.warn("A head not compared with the default branch", {
+        projectId: connection.projectId,
+        headSha,
+        error,
+      });
+      return false;
+    }
   }
 
   /**
@@ -1259,10 +1292,15 @@ export class JobPullRequestLander {
     if (!fresh) return "waiting";
     // A merge queue that ejected it turned auto-merge off: its checks or
     // its base say why, below.
+    // Behind the default branch's tip (#Q5207), as GitHub says it only
+    // under a strict ruleset: built again on today's main, never merged.
     const stuck =
       fresh.checks === "failing" ||
       fresh.mergeable === "dirty" ||
-      fresh.mergeable === "behind";
+      fresh.mergeable === "behind" ||
+      (fresh.checks === "passing" &&
+        fresh.mergeable === "clean" &&
+        (await this.behindBase(connection, fresh.headSha)));
     if (stuck) {
       if (batch.runs >= LandingBatchService.MAX_RUNS) {
         await this.giveUp(batch, row, fresh);

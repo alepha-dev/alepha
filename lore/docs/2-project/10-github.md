@@ -163,11 +163,14 @@ When the wait runs out:
 - **One pull request alone**, every check green and GitHub reporting it
   mergeable, is merged (or given auto-merge, by the policy). No job starts.
   One whose checks still run is merged when they pass.
-- **Several**, or one alone that is red, in conflict or behind, become one
+- **Several**, or one alone that is red, in conflict or behind (its branch
+  lacks the latest commit of the default branch, so its checks did not run
+  on what the default branch would become), become one
   **batch**. Lore starts the **Land pull requests** job on it: the job
   stacks them onto the latest default branch in one **landing pull request**
   on the branch `lore/land`, fixes what goes red, and stops once it is green.
-  Lore then merges the landing pull request by the policy, completes the
+  Lore merges the landing pull request by the policy only while it still
+  holds the latest default branch, and builds it again when not. It completes the
   quests it carried, and closes each pull request it landed with a comment.
 
 A pull request too hard to land with the others (a conflict or a red check

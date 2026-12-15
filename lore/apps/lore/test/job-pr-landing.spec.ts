@@ -1481,6 +1481,66 @@ describe("a pull request's state when GitHub's deliveries disagree (#Q5200)", ()
   });
 });
 
+describe("only a head verified on today's main merges (#Q5207)", () => {
+  const behind = (ctx: Awaited<ReturnType<typeof setup>>, by: number) =>
+    ctx.github.on("GET", /^\/repos\/acme\/web\/compare\/.+$/, {
+      json: { ahead_by: 1, behind_by: by },
+    });
+
+  it("merges a lone pull request whose head holds the default branch's tip", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    behind(ctx, 0);
+    await ctx.job("succeeded");
+    await ctx.open();
+    expect(await ctx.expire()).toBe("merged");
+    expect(
+      ctx.github.sent("GET", /^\/repos\/acme\/web\/compare\/main\.\.\.a{40}$/),
+    ).toHaveLength(1);
+  });
+
+  it("gives the landing job a lone pull request verified on an older main, never merging it", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    behind(ctx, 2);
+    await ctx.job("succeeded");
+    await ctx.open();
+    expect(await ctx.expire()).toBe("landing");
+    expect(ctx.merges()).toHaveLength(0);
+    expect(ctx.agentJobs.builtins).toHaveLength(1);
+  });
+
+  it("runs a green, clean landing pull request again when main moved past it", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    await ctx.expire();
+    const data = ctx.landingPr();
+    ctx.live.set(200, { ...data, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 90,
+        head_sha: "9".repeat(40),
+        status: "completed",
+        conclusion: "success",
+      },
+    });
+    behind(ctx, 1);
+    const batch = (await ctx.batches.openOf(ctx.project.id))!;
+    await ctx.ended(batch.jobId!);
+    expect(ctx.merges()).toHaveLength(0);
+    expect(ctx.agentJobs.builtins).toHaveLength(2);
+  });
+});
+
 describe("a pull request another merger holds (#Q5201)", () => {
   it("leaves to GitHub one whose auto-merge a member turned on, and lands the other alone", async ({
     expect,
