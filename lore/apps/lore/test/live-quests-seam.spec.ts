@@ -3,7 +3,7 @@ import {
   ProjectCapabilityController,
   ProjectController,
 } from "@lore/core/api";
-import { QuestController } from "@lore/plan/api";
+import { PlanCommitReferences, QuestController } from "@lore/plan/api";
 import { quests } from "@lore/plan/schemas";
 import { ArtifactController, CommitQuestSetService } from "@lore/ship/api";
 import { packedArtifact } from "@lore/ship/testing";
@@ -223,5 +223,68 @@ describe("live quests across Plan and Ship", () => {
       linkedShas: [other, "3".repeat(40)],
       linkedTo: [12],
     });
+  });
+
+  it("reads a quest's own commit as its own when its message ran past the 500 characters kept (#Q5159)", async ({
+    expect,
+  }) => {
+    const created = await alepha.inject(AdminUserController).createUser.fetch(
+      {
+        body: {
+          ...alepha.inject(FakeProvider).generate(userDataSchema),
+          roles: ["user"],
+        },
+      },
+      { user: adminUser },
+    );
+    const user = { id: created.data.id, roles: created.data.roles };
+    const project = (
+      await alepha.inject(ProjectController).createProject.fetch(
+        {
+          body: {
+            title: `Seam ${crypto.randomUUID().slice(0, 8)}`,
+            capabilities: [{ key: "plan" as const }],
+          },
+        },
+        { user },
+      )
+    ).data;
+    const quest = (
+      await alepha.inject(QuestController).createQuest.fetch(
+        {
+          body: {
+            projectId: project.id,
+            title: "A long-subject quest",
+            description: "",
+            area: "api",
+            priority: "medium",
+            objectives: [],
+            attachments: [],
+          },
+        },
+        { user },
+      )
+    ).data;
+    const sha = "4".repeat(40);
+    const message = `feat: ${"a subject that keeps going ".repeat(25)}(#Q${quest.shortId})`;
+    expect(message.length).toBeGreaterThan(500);
+    await alepha.inject(QuestRows).quests.updateById(quest.id, {
+      commits: [
+        {
+          sha,
+          // What the trail stores of it.
+          message: PlanCommitReferences.subjectOf(message),
+          at: "2026-11-01T00:00:00.000Z",
+          by: user.id,
+        },
+      ],
+    } as never);
+
+    const [recorded] = await alepha
+      .inject(LiveQuestRegistry)
+      .recordedCommits(project.id);
+    expect(recorded?.shas).toEqual([sha]);
+    // Its own commit: not a late link.
+    expect(recorded?.linkedShas).toBeUndefined();
   });
 });
