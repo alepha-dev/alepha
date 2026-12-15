@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  AccountCreditService,
   AgentJobs,
   JobKeyService,
   ProjectSecurityService,
@@ -54,6 +55,7 @@ export class AgentRunService {
   public static readonly PERMISSIONS = ["machine:read", "machine:update"];
 
   protected readonly agents = $inject(AgentJobs);
+  protected readonly credit = $inject(AccountCreditService);
   protected readonly runs = $inject(PromptRunService);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly keys = $inject(JobKeyService);
@@ -105,11 +107,19 @@ export class AgentRunService {
     } else if (previousHostAgent) {
       runAgent = previousHostAgent;
     }
-    const { host: resolvedHost, agent } = await this.agents.resolve(projectId, {
+    const {
+      host: resolvedHost,
+      agent,
+      account,
+    } = await this.agents.resolve(projectId, {
       ...(host ? { host } : {}),
       ...(agentAccount ? { agentAccount } : {}),
       ...(runAgent ? { agent: runAgent } : {}),
     });
+    // A member's run on an account out of credit is refused up front
+    // (#Q5162), rather than queued to fail at dispatch.
+    const empty = account ? await this.credit.refusal(account) : undefined;
+    if (empty) throw new BadRequestError(empty);
     const model = PromptRunService.modelOf(
       agent,
       body.model ?? previous?.input.model,

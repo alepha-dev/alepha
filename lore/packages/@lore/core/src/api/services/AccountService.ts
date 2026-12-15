@@ -25,6 +25,7 @@ import {
 } from "../schemas/accountStatuses.ts";
 import type { CreateAccountBody } from "../schemas/createAccountBodySchema.ts";
 import type { UpdateAccountBody } from "../schemas/updateAccountBodySchema.ts";
+import { AccountCreditService } from "./AccountCreditService.ts";
 import { AccountProjectEvents } from "./AccountProjectEvents.ts";
 import {
   type AccountProvider,
@@ -85,6 +86,7 @@ export class AccountService {
   protected readonly projectEvents = $inject(ProjectEvents);
   protected readonly atomic = $inject(GuardedBatch);
   protected readonly bestEffort = $inject(BestEffort);
+  protected readonly credit = $inject(AccountCreditService);
 
   // ---------------------------------------------------------------------------
   // Writes
@@ -298,7 +300,14 @@ export class AccountService {
     if (account.revokedAt) {
       throw new ConflictError(`"${account.name}" is revoked`);
     }
-    await this.reverify(account);
+    const status = await this.reverify(account);
+    // A member verifying an account out of credit says it is topped up
+    // (#Q5162): a key's check cannot see its credit, so their word ends
+    // it, and what waited for the account starts. The sweep's check does
+    // not: only this, by hand.
+    if (status === "active" && account.exhaustion) {
+      await this.credit.recover(account.id, "verified");
+    }
     return this.resourceOf(await this.accounts.getById(account.id), projectId);
   }
 
@@ -941,6 +950,9 @@ export class AccountService {
         ...(row.revokedAt ? { revokedAt: row.revokedAt } : {}),
         ...(row.quota?.length
           ? { quota: row.quota.map((it) => ({ ...it })) }
+          : {}),
+        ...(row.exhaustion && !row.revokedAt
+          ? { exhaustion: { ...row.exhaustion } }
           : {}),
         createdAt: String(row.createdAt),
         ...(row.createdBy

@@ -5871,6 +5871,9 @@ export default {
   "accounts.status.invalid": "Invalid",
   "accounts.status.inconclusive": "Inconclusive",
   "accounts.status.revoked": "Revoked",
+  "accounts.status.exhausted": "Out of credit",
+  "accounts.exhausted.hint":
+    "$1. No job starts on it until a job of it succeeds or it is verified again; Lore tries it again at $2.",
   "accounts.kind.subscription": "Subscription",
   "accounts.kind.api_key": "API key",
   "accounts.kind.github_token": "GitHub token",

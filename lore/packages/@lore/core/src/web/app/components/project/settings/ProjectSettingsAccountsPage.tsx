@@ -1,6 +1,13 @@
 import { Badge, cn, TimeAgo, useDialog, useToast } from "@alepha/ui";
 import { DataTable, type RowActionEntry } from "@alepha/ui/table";
-import { useAction, useClient, useQuery, useStore } from "alepha/react";
+import { DateTimeProvider } from "alepha/datetime";
+import {
+  useAction,
+  useClient,
+  useInject,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   ArrowRightLeft,
@@ -55,6 +62,7 @@ import ProjectSettingsAccountRotateDialog from "./ProjectSettingsAccountRotateDi
  */
 const ProjectSettingsAccountsPage = () => {
   const { tr } = useI18n<I18n, "en">();
+  const dateTime = useInject(DateTimeProvider);
   const { can } = useRank();
   const toaster = useToast();
   const dialog = useDialog();
@@ -605,14 +613,38 @@ const ProjectSettingsAccountsPage = () => {
             label: tr("accounts.table.status"),
             cell: (row) =>
               row.rowKind === "account" ? (
-                <Badge
-                  variant="tint"
-                  tone={statusTone(row.account.status)}
-                  title={row.account.statusMessage}
-                  data-testid="account-status"
-                >
-                  {tr(`accounts.status.${row.account.status}` as never)}
-                </Badge>
+                row.account.exhaustion ? (
+                  // Out of credit (#Q5162): no job starts on it until a job
+                  // of it succeeds or it is verified again.
+                  <Badge
+                    variant="tint"
+                    tone="danger"
+                    title={tr("accounts.exhausted.hint", {
+                      args: [
+                        row.account.exhaustion.reason.replace(
+                          /^out_of_credit:\s*/,
+                          "",
+                        ),
+                        dateTime
+                          .of(row.account.exhaustion.retryAt)
+                          .format("lll"),
+                      ],
+                    })}
+                    data-testid="account-status"
+                    data-exhausted="true"
+                  >
+                    {tr("accounts.status.exhausted")}
+                  </Badge>
+                ) : (
+                  <Badge
+                    variant="tint"
+                    tone={statusTone(row.account.status)}
+                    title={row.account.statusMessage}
+                    data-testid="account-status"
+                  >
+                    {tr(`accounts.status.${row.account.status}` as never)}
+                  </Badge>
+                )
               ) : row.signedIn ? (
                 <Badge
                   variant="tint"
