@@ -15,8 +15,11 @@ import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
+  type AncestryPair,
+  type AncestrySource,
   AppController,
   ArtifactController,
+  CommitAncestryLookup,
   CommitQuestSetService,
   DeployGate,
   DeployService,
@@ -29,6 +32,7 @@ import {
 import {
   appInstances,
   artifacts,
+  commitAncestries,
   commitQuestSets,
   deployments,
 } from "../src/schemas/index.ts";
@@ -51,6 +55,42 @@ class TestRows {
   public readonly instances = $repository(appInstances);
   public readonly artifacts = $repository(artifacts);
   public readonly sets = $repository(commitQuestSets);
+  public readonly ancestries = $repository(commitAncestries);
+}
+
+/**
+ * The repository, as the spec states it (#Q5184): which recorded shas are in
+ * which deployed commit's history. Not connected unless a test says so, as
+ * a project with no GitHub repository.
+ */
+class TestAncestry extends CommitAncestryLookup {
+  public connected = false;
+  /**
+   * `head:sha` pairs that are ancestors; every other pair is not.
+   */
+  public history = new Set<string>();
+  /**
+   * `head:sha` pairs GitHub cannot answer yet (a head it does not hold).
+   */
+  public pending = new Set<string>();
+  public asked: AncestryPair[] = [];
+
+  public override async source(): Promise<AncestrySource | undefined> {
+    return this.connected
+      ? { connection: {} as AncestrySource["connection"] }
+      : undefined;
+  }
+
+  public override async lookup(
+    _source: AncestrySource,
+    pairs: AncestryPair[],
+  ): Promise<Array<boolean | undefined>> {
+    this.asked.push(...pairs);
+    return pairs.map((pair) => {
+      const key = `${pair.head}:${pair.sha}`;
+      return this.pending.has(key) ? undefined : this.history.has(key);
+    });
+  }
 }
 
 /**
@@ -75,6 +115,7 @@ const setup = async () => {
       APP_SECRET: "a-strong-and-unique-app-secret-for-tests",
     },
   });
+  alepha.with({ provide: CommitAncestryLookup, use: TestAncestry });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -1098,6 +1139,133 @@ describe("live quests", () => {
         ),
       ).toBe(4);
       expect((await live.whereLive(w.project.id, 2)).length).toBe(1);
+    });
+
+    it("asks the repository about a done quest no stored set holds, and counts it live where its commit is an ancestor (#Q5184)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const live = alepha.inject(LiveQuestService);
+      const repo = alepha.inject(CommitAncestryLookup) as TestAncestry;
+      repo.connected = true;
+      const head = sha("a");
+      alepha.inject(TestRecordedCommits).recorded = [
+        // (a) linked after the fact to a commit whose message names nothing.
+        {
+          number: 1,
+          shas: [sha("1")],
+          completed: true,
+          linkedShas: [sha("1")],
+        },
+        // (b) recorded on its own commit after the push walked it, so no
+        // set holds it.
+        { number: 2, shas: [sha("2")], completed: true },
+        // (c) linked to a commit whose message names only epics.
+        {
+          number: 3,
+          shas: [sha("3").slice(0, 9)],
+          completed: true,
+          linkedShas: [sha("3").slice(0, 9)],
+        },
+        // Not in the deployed history: still behind.
+        { number: 4, shas: [sha("4")], completed: true },
+        // In the stored set already: never asked about.
+        { number: 5, shas: [sha("5")], completed: true },
+        // Not done: nothing a copy waits for, never asked about.
+        { number: 6, shas: [sha("6")], completed: false },
+        // Linked to quest 2's commit: in the history wherever 2 is.
+        {
+          number: 7,
+          shas: [sha("2").slice(0, 8)],
+          completed: true,
+          linkedShas: [sha("2").slice(0, 8)],
+        },
+      ];
+      repo.history = new Set([
+        `${head}:${sha("1")}`,
+        `${head}:${sha("2")}`,
+        `${head}:${sha("3").slice(0, 9)}`,
+      ]);
+      await record(w.project.id, head, [5]);
+      await ran(w, { commitSha: head, at: "2026-11-01T00:00:00.000Z" });
+
+      const detail = await live.instance(w.project.id, w.instance.id);
+
+      expect(detail?.live).toEqual([1, 2, 3, 5, 7]);
+      expect(detail?.behind).toEqual([4]);
+      expect(
+        (await live.behindCounts(w.project.id, [w.instance.id])).get(
+          w.instance.id,
+        ),
+      ).toBe(1);
+      expect((await live.whereLive(w.project.id, 2)).length).toBe(1);
+      expect(repo.asked.map((pair) => pair.sha)).not.toContain(sha("5"));
+      expect(repo.asked.map((pair) => pair.sha)).not.toContain(sha("6"));
+
+      // Every answer is kept: the next reads ask the repository nothing.
+      const asked = repo.asked.length;
+      expect(asked).toBe(5);
+      await live.instance(w.project.id, w.instance.id);
+      await live.projectLiveness(w.project.id);
+      expect(repo.asked.length).toBe(asked);
+      expect(
+        await alepha.inject(TestRows).ancestries.findMany({
+          where: { projectId: { eq: w.project.id } },
+        }),
+      ).toHaveLength(5);
+    });
+
+    it("keeps no answer GitHub could not give, and asks again on the next read (#Q5184)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const live = alepha.inject(LiveQuestService);
+      const repo = alepha.inject(CommitAncestryLookup) as TestAncestry;
+      repo.connected = true;
+      alepha.inject(TestRecordedCommits).recorded = [
+        { number: 2, shas: [sha("2")], completed: true },
+      ];
+      const pair = `${sha("a")}:${sha("2")}`;
+      repo.pending = new Set([pair]);
+      repo.history = new Set([pair]);
+      await record(w.project.id, sha("a"), [5]);
+      await ran(w, { commitSha: sha("a"), at: "2026-11-01T00:00:00.000Z" });
+
+      expect(
+        (await live.instance(w.project.id, w.instance.id))?.behind,
+      ).toEqual([2]);
+      expect(
+        await alepha.inject(TestRows).ancestries.findMany({
+          where: { projectId: { eq: w.project.id } },
+        }),
+      ).toHaveLength(0);
+
+      // The head reached GitHub since.
+      repo.pending = new Set();
+      expect(
+        (await live.instance(w.project.id, w.instance.id))?.behind,
+      ).toEqual([]);
+      expect(repo.asked).toHaveLength(2);
+    });
+
+    it("leaves a done quest no stored set holds behind when the project has no repository to ask (#Q5184)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const repo = alepha.inject(CommitAncestryLookup) as TestAncestry;
+      alepha.inject(TestRecordedCommits).recorded = [
+        { number: 2, shas: [sha("2")], completed: true },
+      ];
+      repo.history = new Set([`${sha("a")}:${sha("2")}`]);
+      await record(w.project.id, sha("a"), [5]);
+      await ran(w, { commitSha: sha("a"), at: "2026-11-01T00:00:00.000Z" });
+
+      const detail = await alepha
+        .inject(LiveQuestService)
+        .instance(w.project.id, w.instance.id);
+
+      expect(detail?.behind).toEqual([2]);
+      expect(repo.asked).toEqual([]);
     });
 
     it("is not behind on a quest completed before the copy first deployed a commit", async ({

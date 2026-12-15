@@ -56,6 +56,9 @@ const NOT_MOVED: Record<string, string> = {
   // quests in the target; left behind, the moved deployments read as unknown
   // until the next push records the commit in the target's numbering.
   commit_quest_sets: "the source's quest numbers, which the merge renumbers",
+  // Ancestry answered by the source's repository (#Q5184), which the target
+  // does not hold: the target asks its own again, once per pair.
+  commit_ancestries: "answers from the source's repository",
   // A host job ran for the project that started it (#Q3984), with that
   // project's key, prompt and subject: its record stays with the source.
   host_jobs: "the source's runs, as they ran",

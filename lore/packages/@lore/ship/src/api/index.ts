@@ -45,6 +45,10 @@ import { CloudflareAccountProvider } from "./services/CloudflareAccountProvider.
 import { CloudflareAccountService } from "./services/CloudflareAccountService.ts";
 import { CloudflareProbeService } from "./services/CloudflareProbeService.ts";
 import { CloudflareTunnelApi } from "./services/CloudflareTunnelApi.ts";
+import {
+  CommitAncestryLookup,
+  CommitAncestryService,
+} from "./services/CommitAncestryService.ts";
 import { CommitQuestSetService } from "./services/CommitQuestSetService.ts";
 import { DailyVisitorsService } from "./services/DailyVisitorsService.ts";
 import { DeployAccountUsage } from "./services/DeployAccountUsage.ts";
@@ -180,6 +184,9 @@ export const LoreShipApi = $module({
     // Live quests (#E154): the quest set of each pushed commit, and the
     // reads registered on core's `LiveQuestRegistry` at boot.
     CommitQuestSetService,
+    // Ancestry for the recorded commits no stored set holds (#Q5184).
+    CommitAncestryLookup,
+    CommitAncestryService,
     // The push carries more parts than the framework's default allows.
     ArtifactPushCaps,
     LiveQuestService,
@@ -324,6 +331,12 @@ export { RegistryCredentialController } from "./controllers/RegistryCredentialCo
 export { WorkflowController } from "./controllers/WorkflowController.ts";
 export { DeployAnalytics } from "./entities/deployAnalytics.ts";
 export { LiveQuestController } from "./controllers/LiveQuestController.ts";
+export {
+  type AncestryPair,
+  type AncestrySource,
+  CommitAncestryLookup,
+  CommitAncestryService,
+} from "./services/CommitAncestryService.ts";
 export { CommitQuestSetService } from "./services/CommitQuestSetService.ts";
 export { LiveQuestService } from "./services/LiveQuestService.ts";
 export { QuestBitmap } from "./services/QuestBitmap.ts";

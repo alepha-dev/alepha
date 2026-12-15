@@ -10,6 +10,7 @@ import { $repository } from "alepha/orm";
 
 import { appInstances } from "../entities/appInstances.ts";
 import { deployments } from "../entities/deployments.ts";
+import { CommitAncestryService } from "./CommitAncestryService.ts";
 import { CommitQuestSetService } from "./CommitQuestSetService.ts";
 import { DeployedBuildService } from "./DeployedBuildService.ts";
 
@@ -53,6 +54,7 @@ export class LiveQuestService {
   protected readonly runs = $repository(deployments);
   protected readonly builds = $inject(DeployedBuildService);
   protected readonly sets = $inject(CommitQuestSetService);
+  protected readonly ancestry = $inject(CommitAncestryService);
   protected readonly registry = $inject(LiveQuestRegistry);
   protected readonly dt = $inject(DateTimeProvider);
 
@@ -69,11 +71,11 @@ export class LiveQuestService {
   public async states(
     projectId: number,
     instanceIds?: string[],
-    links?: QuestLinks | Promise<QuestLinks>,
+    reading?: Promise<RecordedLinks>,
   ): Promise<InstanceLiveState[]> {
     // The recorded commits (#Q5128) are read beside the copies, never after
     // them: a read that waits on another is one more D1 trip on quest_get.
-    const linking = links ?? this.linksOf(projectId);
+    const linking = reading ?? this.recordedOf(projectId);
     const [rows] = await Promise.all([
       this.instances.findMany({
         where: { projectId: { eq: projectId } },
@@ -98,10 +100,11 @@ export class LiveQuestService {
         return sha ? [{ app: copy.app, sha }] : [];
       }),
     );
-    const linked = await linking;
+    const { recorded, links: linked } = await linking;
     for (const set of [...sets.values(), ...appSets.values()]) {
       set.numbers = this.withLinked(set.numbers, linked);
     }
+    await this.withAncestry(projectId, copies, builds, sets, recorded, linked);
 
     return copies.map((copy): InstanceLiveState => {
       const base = { instanceId: copy.id, app: copy.app, env: copy.env };
@@ -161,9 +164,9 @@ export class LiveQuestService {
     projectId: number,
     number: number,
   ): Promise<{ instances: LiveQuestInstance[]; settled: boolean }> {
-    const linking = this.linksOf(projectId);
-    const states = await this.states(projectId, undefined, linking);
-    const links = await linking;
+    const reading = this.recordedOf(projectId);
+    const states = await this.states(projectId, undefined, reading);
+    const { links } = await reading;
     const carrying = states.filter((state) => state.numbers?.has(number));
     const live: LiveQuestInstance[] = [];
     for (const state of carrying) {
@@ -224,11 +227,9 @@ export class LiveQuestService {
     projectId: number,
     instanceId: string,
   ): Promise<InstanceLiveDetail | undefined> {
-    const reading = this.registry.recordedCommits(projectId);
-    const linking = reading.then((recorded) => this.links(recorded));
-    const [state] = await this.states(projectId, [instanceId], linking);
-    const recorded = await reading;
-    const links = await linking;
+    const reading = this.recordedOf(projectId);
+    const [state] = await this.states(projectId, [instanceId], reading);
+    const { recorded, links } = await reading;
     if (!state) {
       return undefined;
     }
@@ -294,15 +295,11 @@ export class LiveQuestService {
     projectId: number,
     instanceIds: string[],
   ): Promise<Map<string, number>> {
-    const reading = this.registry.recordedCommits(projectId);
-    const known = (
-      await this.states(
-        projectId,
-        instanceIds,
-        reading.then((recorded) => this.links(recorded)),
-      )
-    ).filter((state) => state.merged);
-    const recorded = await reading;
+    const reading = this.recordedOf(projectId);
+    const known = (await this.states(projectId, instanceIds, reading)).filter(
+      (state) => state.merged,
+    );
+    const { recorded } = await reading;
     if (known.length === 0) {
       return new Map();
     }
@@ -328,7 +325,94 @@ export class LiveQuestService {
    * {@link links}, read for a project: one read of its recorded commits.
    */
   protected async linksOf(projectId: number): Promise<QuestLinks> {
-    return this.links(await this.registry.recordedCommits(projectId));
+    return (await this.recordedOf(projectId)).links;
+  }
+
+  /**
+   * A project's recorded commits and their {@link links}: one read.
+   */
+  protected async recordedOf(projectId: number): Promise<RecordedLinks> {
+    const recorded = await this.registry.recordedCommits(projectId);
+    return { recorded, links: this.links(recorded) };
+  }
+
+  /**
+   * Adds to each deployed commit's whole-history set the done quests whose
+   * recorded commit is in its history although no stored set says so
+   * (#Q5184): a commit linked to the quest after the push that walked it,
+   * or one recorded with a message that does not name it. The repository
+   * answers ({@link CommitAncestryService}), once per pair.
+   *
+   * Only the whole-history set gains them: which paths a commit linked
+   * after the fact touched is not known, so a copy of an app that declares
+   * its paths stops counting the quest behind without showing it live, and
+   * the per-run history (`since`, a run's `+`) is the stored sets' alone.
+   *
+   * Only a quest a copy of that commit can be behind on is asked about
+   * ({@link owedSince}), newest done first: a quest done before the copy
+   * deployed anything is nothing it waits for, and asking about every such
+   * quest at every deploy would cost a call each.
+   */
+  protected async withAncestry(
+    projectId: number,
+    copies: Array<{ id: string }>,
+    builds: Map<string, { commitSha?: string | null }>,
+    sets: Map<string, { numbers: Set<number> }>,
+    recorded: RecordedQuestCommits[],
+    links: QuestLinks,
+  ): Promise<void> {
+    const done = recorded.filter((quest) => quest.completed);
+    if (done.length === 0) return;
+    // Each deployed commit, with the copies running it.
+    const heads = new Map<string, string[]>();
+    for (const copy of copies) {
+      const head = builds.get(copy.id)?.commitSha?.toLowerCase();
+      if (!head || !sets.has(head)) continue;
+      heads.set(head, [...(heads.get(head) ?? []), copy.id]);
+    }
+    const outside = (head: string) =>
+      done.filter((quest) => !sets.get(head)?.numbers.has(quest.number));
+    if (![...heads.keys()].some((head) => outside(head).length > 0)) return;
+    // Side by side: both are one statement, and a project with no
+    // repository stops at them.
+    const [source, first] = await Promise.all([
+      this.ancestry.source(projectId),
+      this.firstCommitRuns([...heads.values()].flat()),
+    ]);
+    if (!source) return;
+    const asked = new Map<string, RecordedQuestCommits[]>();
+    const pairs: Array<{ sha: string; head: string }> = [];
+    for (const [head, ids] of heads) {
+      const owed = outside(head)
+        .filter((quest) =>
+          ids.some((id) => this.owedSince(quest, first.get(id))),
+        )
+        .sort((a, b) =>
+          (b.completedAt ?? "").localeCompare(a.completedAt ?? ""),
+        );
+      asked.set(head, owed);
+      for (const quest of owed) {
+        for (const sha of quest.shas) pairs.push({ sha, head });
+      }
+    }
+    if (pairs.length === 0) return;
+
+    const ancestors = await this.ancestry.ancestors(projectId, source, pairs);
+    if (ancestors.size === 0) return;
+    for (const [head, owed] of asked) {
+      const set = sets.get(head);
+      if (!set) continue;
+      const found = owed.filter((quest) =>
+        quest.shas.some((sha) =>
+          ancestors.has(CommitAncestryService.key({ sha, head })),
+        ),
+      );
+      if (found.length === 0) continue;
+      const numbers = new Set(set.numbers);
+      for (const quest of found) numbers.add(quest.number);
+      // A quest linked to one now found is in the history too.
+      set.numbers = this.withLinked(numbers, links);
+    }
   }
 
   /**
@@ -528,6 +612,14 @@ export class LiveQuestService {
  * commits belong to.
  */
 type QuestLinks = Map<number, Set<number>>;
+
+/**
+ * A project's recorded commits, read once, with their links.
+ */
+interface RecordedLinks {
+  recorded: RecordedQuestCommits[];
+  links: QuestLinks;
+}
 
 interface HistoryRun {
   id: string;
