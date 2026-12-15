@@ -62,7 +62,11 @@ export const dashboardCardValueSchema = z.object({
    * The headline figure. Absent when `ok` is false.
    */
   value: z.number().finite().optional(),
-  unit: z.enum(["percent"]).optional(),
+  /**
+   * What the figure is in: a percentage, or dollars (#Q5138), drawn with
+   * their sign. Absent: a count.
+   */
+  unit: z.enum(["percent", "usd"]).optional(),
   /**
    * Percent change against the metric's own comparison window, when it has
    * one. Absent means there is nothing honest to say — no comparison, or a

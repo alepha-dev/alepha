@@ -28,6 +28,8 @@ import { BoardColumnsMetric } from "./services/BoardColumnsMetric.ts";
 import { BurnupMetric } from "./services/BurnupMetric.ts";
 import { CompletedPerWeekMetric } from "./services/CompletedPerWeekMetric.ts";
 import { CompletedThisWeekMetric } from "./services/CompletedThisWeekMetric.ts";
+import { CostByAgentMetric } from "./services/CostByAgentMetric.ts";
+import { CostPerQuestMetric } from "./services/CostPerQuestMetric.ts";
 import { CycleTimeMetric } from "./services/CycleTimeMetric.ts";
 import { DashboardFlowSeries } from "./services/DashboardFlowSeries.ts";
 import { DraftEpicsMetric } from "./services/DraftEpicsMetric.ts";
@@ -231,6 +233,9 @@ export const LorePlanApi = $module({
     EpicProgressMetric,
     ReleaseProgressMetric,
     TagCompletionMetric,
+    // What quests cost (#Q5138).
+    CostPerQuestMetric,
+    CostByAgentMetric,
     // The per-tag fold, shared by Reports > Quests and the tag card. No
     // `GROUP BY` reaches inside a JSON array in a text column, so there is
     // one in-memory tally and it lives here.

@@ -439,6 +439,9 @@ export class CapabilityRegistry {
         "dueSoon",
         "recentlyShipped",
         "untriagedFeedback",
+        // What quests cost (#E212, #Q5138).
+        "costPerQuest",
+        "costByAgent",
         // Plan's Requirements (#E153, #Q3775), each needing that option.
         "requirementCoverage",
         "releaseReadiness",

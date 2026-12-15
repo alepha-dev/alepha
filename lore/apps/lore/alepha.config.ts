@@ -269,6 +269,10 @@ export default defineConfig({
         "../../../framework/packages/@alepha/ui/src",
       ],
       dynamicPrefixes: [
+        // A quest usage entry's source, cost kind and split (#Q5138), by value.
+        "usage.source.",
+        "usage.costKind.",
+        "usage.split.",
         // Admin > Users reads each realm role's description by name (#Q4775).
         "admin.role.",
         // A quest's agent assignee (#Q4353): its CLI's name, by adapter.

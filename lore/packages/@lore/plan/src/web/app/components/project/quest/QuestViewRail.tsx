@@ -44,6 +44,7 @@ import { formatEstimate } from "./questEstimate.ts";
 import QuestReleaseControl from "./QuestReleaseControl.tsx";
 import { formatQuestSize } from "./questSize.ts";
 import QuestViewDuplicateButton from "./QuestViewDuplicateButton.tsx";
+import QuestViewRailCost from "./QuestViewRailCost.tsx";
 import QuestViewRailEpicLink from "./QuestViewRailEpicLink.tsx";
 import QuestViewRailRow from "./QuestViewRailRow.tsx";
 import QuestViewRailSlot from "./QuestViewRailSlot.tsx";
@@ -324,6 +325,10 @@ const QuestViewRail = (props: QuestViewRailProps) => {
             </span>
           ) : undefined}
         </QuestViewRailRow>
+
+        {/* What working it cost (#E212): no row until something recorded
+            usage on it. */}
+        <QuestViewRailCost quest={quest} />
       </div>
 
       <QuestViewRailTags quest={quest} onUpdate={props.onUpdate} />
