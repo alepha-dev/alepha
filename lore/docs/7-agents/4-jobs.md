@@ -559,6 +559,15 @@ same way, in the same workspace and on the same branch, and resumes its
 conversation, 2 times at most. Past that, its quests wait in **To do** for the
 next run.
 
+A job its agent account's provider stops for want of credit reads **Failed**,
+its reason starting with `out_of_credit:`, and its job page says the account
+ran out of credit. Lore marks the account **Out of credit** (see
+[Accounts](/lore/docs/project-accounts)), and resumes the job, when it left a
+quest in progress or a pull request still a draft, once the account works
+again: in the same workspace, on the same branch, in the same conversation.
+One job is resumed once; a resume that stops the same way waits for the next
+time the account works.
+
 A quest a job accepts records the job, and shows it while the job runs. When
 the job ends, every quest it accepted and did not complete goes back to
 **To do**, whatever the job's end. On a failure, a timeout or a cancel, the

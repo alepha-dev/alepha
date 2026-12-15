@@ -1,4 +1,5 @@
 import {
+  AccountCreditService,
   AgentJobs,
   type HostJobSummary,
   PromptRegistry,
@@ -16,6 +17,7 @@ import {
 import { $inject, Alepha, z } from "alepha";
 import { $job } from "alepha/api/jobs";
 import { users } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
@@ -64,6 +66,18 @@ export class ContextLimitContinuation {
   public static readonly MAX_UNFINISHED_ATTEMPTS = 2;
 
   /**
+   * Hard cap on resumes of a job stopped out of credit (#Q5161): one per
+   * credit event, the chain at most this long. A resume stopped again
+   * waits for the account's next recovery, never loops.
+   */
+  public static readonly MAX_CREDIT_ATTEMPTS = 3;
+
+  /**
+   * How far back a job stopped out of credit is still resumed (#Q5161).
+   */
+  public static readonly CREDIT_RESUME_DAYS = 7;
+
+  /**
    * Built-in work prompts that are always in scope even without explicit
    * `quest` / `epic` args (e.g. `work-loose-quests`).
    */
@@ -99,6 +113,7 @@ export class ContextLimitContinuation {
   protected readonly prompts = $inject(PromptService);
   protected readonly runs = $inject(PromptRunService);
   protected readonly security = $inject(SecurityProvider);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
    * Queued from `PromptTriggers.onJobEnded` so continuation runs asynchronously
@@ -169,7 +184,12 @@ export class ContextLimitContinuation {
   /**
    * The cap on a chain continued for this reason.
    */
-  public static capOf(reason: "context_limit" | "unfinished"): number {
+  public static capOf(
+    reason: "context_limit" | "unfinished" | "out_of_credit",
+  ): number {
+    if (reason === "out_of_credit") {
+      return ContextLimitContinuation.MAX_CREDIT_ATTEMPTS;
+    }
     return reason === "unfinished"
       ? ContextLimitContinuation.MAX_UNFINISHED_ATTEMPTS
       : ContextLimitContinuation.MAX_ATTEMPTS;
@@ -249,6 +269,97 @@ export class ContextLimitContinuation {
   }
 
   /**
+   * The note a run resuming a job stopped out of credit starts with
+   * (#Q5161): its session is resumed, so it knows the work; what changed
+   * is that its account works again and Lore handed its quests back.
+   */
+  public static outOfCreditNote(
+    previous: Pick<HostJob, "id" | "reason">,
+    attempt: number,
+    maxAttempts: number,
+  ): string {
+    return [
+      "## Automatic continuation (the previous run's account ran out of credit)",
+      "",
+      `This run resumes job \`${previous.id.slice(0, 8)}\` (resume ${attempt} of ${maxAttempts}), which stopped because its agent account ran out of credit; the account works again. You are in the **same workspace, git branch and conversation**:`,
+      "- Lore handed any quest it left in progress back to To do: accept each one again (`quest_accept`) before you go on with it.",
+      "- Inspect `git status`, `git log` and the open pull request first, then finish the list your instructions gave you: the quests left, the review, and marking the pull request ready for review.",
+    ].join("\n");
+  }
+
+  /**
+   * Resumes the jobs an account's lack of credit stranded (#Q5161): agent
+   * jobs of it stopped out of credit in the last
+   * {@link CREDIT_RESUME_DAYS} days, with work left (a quest in progress,
+   * a draft pull request), in scope and not resumed yet, the oldest first,
+   * `limit` of them at most. Each on its own branch, workspace and
+   * session. Answers how many started.
+   */
+  public async resumeStranded(
+    accountId: string,
+    limit?: number,
+  ): Promise<number> {
+    const since = this.dateTime
+      .now()
+      .subtract(ContextLimitContinuation.CREDIT_RESUME_DAYS, "day")
+      .toISOString();
+    const stopped = await this.jobs.findMany({
+      where: {
+        kind: { eq: "agent" },
+        status: { eq: "failed" },
+        reason: { startsWith: AccountCreditService.PREFIX },
+        queuedAt: { gte: since },
+      },
+      orderBy: [{ column: "queuedAt", direction: "asc" }],
+      limit: 1000,
+    });
+    const mine = stopped.filter(
+      (job) =>
+        job.prompt &&
+        job.input.agentAccount?.id === accountId &&
+        AccountCreditService.isStranded(job.reason),
+    );
+    if (mine.length === 0) return 0;
+    // The jobs resumed already, read over the whole window: the guard in
+    // `attemptContinue` reads only a prompt's last 50 runs, which an hourly
+    // prompt passes in two days.
+    const resumed = new Set(
+      (
+        await this.jobs.findMany({
+          where: {
+            kind: { eq: "agent" },
+            queuedAt: { gte: mine[0]!.queuedAt },
+          },
+          limit: 5000,
+        })
+      )
+        .map((it) =>
+          it.cause?.kind === "continuation" ? it.cause.parentJobId : undefined,
+        )
+        .filter((it): it is string => !!it),
+    );
+    let started = 0;
+    for (const job of mine) {
+      if (limit !== undefined && started >= limit) break;
+      if (resumed.has(job.id)) continue;
+      const outcome = await this.attemptContinue(
+        job,
+        PromptRunService.keyOf(job.args),
+        "out_of_credit",
+      );
+      if (outcome.jobId) {
+        started++;
+      } else {
+        this.log.info("A job stopped out of credit was not resumed", {
+          jobId: job.id,
+          reason: outcome.skipped,
+        });
+      }
+    }
+    return started;
+  }
+
+  /**
    * Fast synchronous check called from `PromptTriggers.onJobEnded` to decide
    * whether to schedule an async continuation job instead of counting a
    * trigger failure or immediately dequeuing a fresh run.
@@ -312,10 +423,11 @@ export class ContextLimitContinuation {
   protected async attemptContinue(
     previous: HostJob,
     key: string,
+    resume?: "out_of_credit",
   ): Promise<{ jobId?: string; skipped?: string; releaseQueue?: boolean }> {
     const name = previous.prompt;
     if (!name) return { skipped: "Job has no prompt" };
-    const reason = ContextLimitContinuation.continuableOf(previous);
+    const reason = resume ?? ContextLimitContinuation.continuableOf(previous);
     if (!reason) {
       return {
         skipped: "Job did not fail from context limit",
@@ -328,7 +440,12 @@ export class ContextLimitContinuation {
         releaseQueue: true,
       };
     }
-    const attempt = ContextLimitContinuation.nextAttempt(previous.cause);
+    // A resume for credit counts its own chain: a context-limit chain that
+    // then ran out of credit starts at 1, not past its cap.
+    const attempt =
+      reason === "out_of_credit" && previous.cause?.reason !== "out_of_credit"
+        ? 1
+        : ContextLimitContinuation.nextAttempt(previous.cause);
     const cap = ContextLimitContinuation.capOf(reason);
     if (attempt > cap) {
       return { skipped: "Continuation retry cap reached", releaseQueue: true };
@@ -464,7 +581,17 @@ export class ContextLimitContinuation {
                   attempt,
                   cap,
                 )
-              : ContextLimitContinuation.unfinishedNote(previous, attempt, cap),
+              : reason === "out_of_credit"
+                ? ContextLimitContinuation.outOfCreditNote(
+                    previous,
+                    attempt,
+                    cap,
+                  )
+                : ContextLimitContinuation.unfinishedNote(
+                    previous,
+                    attempt,
+                    cap,
+                  ),
         },
         cause,
         previous.startedByJobId ?? undefined,
