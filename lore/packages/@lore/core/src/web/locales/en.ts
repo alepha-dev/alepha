@@ -3400,6 +3400,8 @@ export default {
   "jobs.transcript.rawLess": "Show less",
   "jobs.transcript.title": "What the agent did",
   "jobs.transcript.failed": "The job failed",
+  "jobs.transcript.outOfCredit":
+    "The job stopped: its agent account ran out of credit. Lore resumes it once the account works again",
   "jobs.transcript.quotaExceeded":
     "The job failed: the agent account's quota is exceeded",
   "jobs.transcript.contextLimit":

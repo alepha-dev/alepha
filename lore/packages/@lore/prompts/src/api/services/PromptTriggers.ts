@@ -981,12 +981,15 @@ export class PromptTriggers {
   });
 
   /**
-   * An account out of credit works again (#Q5162): every run that waited
-   * for it starts, in each project the account serves.
+   * An account out of credit works again (#Q5162): the jobs it stopped
+   * with work left resume (#Q5161), and every run that waited for it
+   * starts, in each project the account serves.
    */
   protected readonly onAccountRecovered = $hook({
     on: "account:recovered",
     handler: async ({ accountId }) => {
+      // The jobs it stranded first, on their own branches (#Q5161).
+      await this.continuations.resumeStranded(accountId);
       await this.releaseHeld(accountId);
     },
   });
@@ -999,6 +1002,9 @@ export class PromptTriggers {
   protected readonly onAccountRetry = $hook({
     on: "account:retry",
     handler: async ({ accountId }) => {
+      // A stranded job is the probe when there is one (#Q5161): its work
+      // was already under way.
+      if ((await this.continuations.resumeStranded(accountId, 1)) > 0) return;
       await this.releaseHeld(accountId, 1);
     },
   });

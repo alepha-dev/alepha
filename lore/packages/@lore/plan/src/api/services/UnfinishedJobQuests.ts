@@ -1,4 +1,5 @@
 import {
+  AccountCreditService,
   CommentService,
   type HostJobSummary,
   projectEvents,
@@ -216,9 +217,11 @@ export class UnfinishedJobQuests {
       "",
       UnfinishedJobCheck.isUnfinishedReason(job.reason)
         ? "Lore continues such a job by itself, in its workspace and session, at most twice: the continuation accepts the quest again. Past that, the quest waits in To do for the next run or for you."
-        : handedBack
-          ? "The quest is back in To do, for the next run or for you. **Run again** on the job continues it in its workspace and on its branch, where the work it left is."
-          : "The quest stays in progress, assigned. **Run again** on the job continues it in its workspace and on its branch; otherwise pick it up by hand.",
+        : AccountCreditService.isStranded(job.reason)
+          ? "Its agent account ran out of credit: Lore resumes the job by itself, in its workspace, branch and session, once the account works again (a job of it succeeds, or it is verified after a top-up). The resume accepts the quest again."
+          : handedBack
+            ? "The quest is back in To do, for the next run or for you. **Run again** on the job continues it in its workspace and on its branch, where the work it left is."
+            : "The quest stays in progress, assigned. **Run again** on the job continues it in its workspace and on its branch; otherwise pick it up by hand.",
     ].join("\n");
   }
 }

@@ -2,10 +2,11 @@ import {
   AccountController,
   AccountCreditService,
   AgentAccountService,
+  type HostJobSummary,
 } from "@lore/core/api";
 import { accounts } from "@lore/core/schemas";
 import { endTestJob } from "@lore/core/testing/machines";
-import { PromptRunService } from "@lore/prompts/api";
+import { ContextLimitContinuation, PromptRunService } from "@lore/prompts/api";
 import { AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { RepositoryProvider } from "alepha/orm";
@@ -38,18 +39,16 @@ describe("agent account out of credit", () => {
     await w.entities.projects.updateById(w.projectId, {
       repositoryUrl: "https://github.com/acme/web",
     });
-    await w.alepha
-      .inject(AgentAccountService)
-      .create(
-        w.projectId,
-        {
-          name: "team-max",
-          agent: "claude",
-          kind: "subscription",
-          secret: TOKEN,
-        },
-        w.owner,
-      );
+    await w.alepha.inject(AgentAccountService).create(
+      w.projectId,
+      {
+        name: "team-max",
+        agent: "claude",
+        kind: "subscription",
+        secret: TOKEN,
+      },
+      w.owner,
+    );
     exhausted = [];
     recovered = [];
     w.alepha.events.on("account:exhausted", ({ accountName, job }) => {
@@ -225,6 +224,121 @@ describe("agent account out of credit", () => {
     ).toBe(60 * 60_000);
     expect(exhausted).toHaveLength(1);
     await expect(byHand()).rejects.toThrow("is out of credit since");
+  });
+
+  describe("a job it stranded (#Q5161)", () => {
+    const LEFT =
+      "out_of_credit: (left unfinished: quest #Q1 still in progress and pull request #560 still a draft) Credit balance is too low";
+
+    /**
+     * A work-loose-quests run on the account, stopped out of credit with
+     * work left, as `HostJobService.end` records it.
+     */
+    const strand = async () => {
+      const first = await job(
+        (await runs.run(w.projectId, w.owner, "work-loose-quests", {})).jobId,
+      );
+      await w.repos.logs.create({
+        jobId: first.id,
+        stream: "stdout",
+        offset: 0,
+        data: `${JSON.stringify({ type: "system", subtype: "init", session_id: first.input.session?.id, cwd: "/w" })}\n`,
+      });
+      return end(first.id, { status: "failed", reason: LEFT });
+    };
+
+    const resumes = (parentJobId: string) =>
+      w.repos.jobs
+        .findMany({ where: { kind: { eq: "agent" } } })
+        .then((rows) =>
+          rows.filter(
+            (it) =>
+              it.cause?.kind === "continuation" &&
+              it.cause.parentJobId === parentJobId,
+          ),
+        );
+
+    it("keeps what it left in its reason, and waits while the account is empty", async ({
+      expect,
+    }) => {
+      expect(
+        AccountCreditService.reasonOf(
+          { reason: "Credit balance is too low" },
+          "unfinished: the agent exited 0 with quest #Q1 still in progress",
+        ),
+      ).toBe(
+        "out_of_credit: (left unfinished: quest #Q1 still in progress) Credit balance is too low",
+      );
+      const first = await strand();
+      expect(first.reason).toBe(LEFT);
+      expect(AccountCreditService.isStranded(first.reason)).toBe(true);
+      // Its end continues nothing: the account is out of credit.
+      expect(ContextLimitContinuation.continuableOf(first)).toBeUndefined();
+      expect(await resumes(first.id)).toHaveLength(0);
+    });
+
+    it("resumes it on the same branch and session once the account works again, once", async ({
+      expect,
+    }) => {
+      const first = await strand();
+      const account = await w.repos.jobs
+        .getOne({ where: { id: { eq: first.id } } })
+        .then((it) => it.input.agentAccount!);
+      await w.alepha.inject(AccountCreditService).recover(account.id, "job");
+
+      const [next] = await resumes(first.id);
+      expect(next).toBeDefined();
+      expect(next!.cause).toEqual({
+        kind: "continuation",
+        parentJobId: first.id,
+        attempt: 1,
+        reason: "out_of_credit",
+        origin: "hand",
+      });
+      expect(next!.input.agentAccount?.id).toBe(account.id);
+      expect(next!.input.source).toEqual({
+        ...first.input.source,
+        resume: true,
+      });
+      expect(next!.input.session?.resume).toBe(true);
+      expect(next!.input.prompt).toContain("ran out of credit");
+
+      // A second recovery does not resume the same job twice.
+      await w.alepha.inject(AccountCreditService).exhaust({
+        ...first,
+        queuedAt: w.alepha.inject(DateTimeProvider).nowISOString(),
+      } as unknown as HostJobSummary);
+      await w.alepha.inject(AccountCreditService).recover(account.id, "job");
+      expect(await resumes(first.id)).toHaveLength(1);
+    });
+
+    it("lets a resume stopped out of credit again wait for the next recovery", async ({
+      expect,
+    }) => {
+      const first = await strand();
+      const credit = w.alepha.inject(AccountCreditService);
+      const accountId = first.input.agentAccount!.id;
+      await credit.recover(accountId, "job");
+      const [next] = await resumes(first.id);
+      await w.repos.logs.create({
+        jobId: next!.id,
+        stream: "stdout",
+        offset: 0,
+        data: `${JSON.stringify({ type: "system", subtype: "init", session_id: next!.input.session?.id, cwd: "/w" })}\n`,
+      });
+      const stopped = await end(next!.id, { status: "failed", reason: LEFT });
+      // Nothing starts on its own end: it waits.
+      expect(await resumes(stopped.id)).toHaveLength(0);
+      expect((await account("team-max")).exhaustion).toBeDefined();
+
+      await credit.recover(accountId, "job");
+      const [again] = await resumes(stopped.id);
+      expect(again!.cause).toMatchObject({
+        kind: "continuation",
+        attempt: 2,
+        reason: "out_of_credit",
+      });
+    });
   });
 
   it("classifies what the agents say, and leaves a rate limit or another failure alone", ({

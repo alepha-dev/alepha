@@ -3411,6 +3411,8 @@ export default {
   "jobs.transcript.rawLess": "Afficher moins",
   "jobs.transcript.title": "Ce que l'agent a fait",
   "jobs.transcript.failed": "La tâche a échoué",
+  "jobs.transcript.outOfCredit":
+    "La tâche s'est arrêtée : le compte d'agent n'a plus de crédit. Lore la reprend dès que le compte fonctionne à nouveau",
   "jobs.transcript.quotaExceeded":
     "La tâche a échoué : le quota du compte d'agent est dépassé",
   "jobs.transcript.contextLimit":
