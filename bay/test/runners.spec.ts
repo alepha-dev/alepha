@@ -30,6 +30,7 @@ import {
   LOST_JOB_REASON,
   Runners,
   STOPPED_JOB_NOTE,
+  UNKNOWN_JOB_REASON,
 } from "../src/runners/Runners.ts";
 import { BusyError, Workspaces } from "../src/runners/Workspaces.ts";
 
@@ -364,9 +365,15 @@ describe.skipIf(asRoot)("runners", () => {
       spool.write("stdout", "half a run\n");
       ctx.start();
       await ctx.until(() => ctx.ack(JOB));
+      // Lost, never cancelled (#Q5216): no person stopped it.
       expect(ctx.ack(JOB)).toEqual(
-        expect.objectContaining({ status: "failed", reason: LOST_JOB_REASON }),
+        expect.objectContaining({
+          status: "failed",
+          step: "lost",
+          reason: LOST_JOB_REASON,
+        }),
       );
+      expect(LOST_JOB_REASON).toStartWith("lost: ");
       expect(ctx.logOf(JOB, "stdout")).toBe("half a run\n");
       const ackAt = ctx.received.findIndex(
         (f) => f.type === "ack" && f.id === JOB,
@@ -473,6 +480,25 @@ describe.skipIf(asRoot)("runners", () => {
       const spool = new JobLog(JOB, JobLog.dir(ctx.paths.dataDir, JOB));
       expect(spool.stderrTail(400)).toContain(STOPPED_JOB_NOTE);
       expect(ctx.runners.recordLostJobs()).toEqual([JOB]);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("reports a job it runs no record of as lost, not cancelled, when Lore cancels it (#Q5216)", async () => {
+    const ctx = await setup({});
+    try {
+      ctx.start();
+      await ctx.until(() => ctx.received.some((f) => f.type === "hello"));
+      ctx.send(CANCEL, "job-cancel", { jobCommandId: JOB });
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual({
+        type: "ack",
+        id: JOB,
+        status: "failed",
+        step: "lost",
+        reason: UNKNOWN_JOB_REASON,
+      });
     } finally {
       await ctx.cleanup();
     }

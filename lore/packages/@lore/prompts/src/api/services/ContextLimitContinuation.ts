@@ -1,6 +1,7 @@
 import {
   AccountCreditService,
   AgentJobs,
+  HostJobService,
   type HostJobSummary,
   PromptRegistry,
   UnfinishedJobCheck,
@@ -52,6 +53,12 @@ import { PromptTriggers } from "./PromptTriggers.ts";
  * further unfinished-work check: the reason is the check. Past the cap the
  * chain ends, and the quests the job held are back in To do with a comment
  * (`UnfinishedJobQuests`), for the next run.
+ *
+ * A run its machine lost (#Q5216), its reason `lost:` (a Bay restart killed
+ * it, or Lore found its machine no longer ran it), is continued once, any
+ * prompt's run and not only quest or epic work: in its workspace and on its
+ * branch, its agent session resumed when the agent got as far as starting
+ * one.
  */
 export class ContextLimitContinuation {
   /**
@@ -64,6 +71,12 @@ export class ContextLimitContinuation {
    * (#Q5150): once or twice, then its quests wait for the next run.
    */
   public static readonly MAX_UNFINISHED_ATTEMPTS = 2;
+
+  /**
+   * Hard cap on continuations of a run its machine lost (#Q5216): once,
+   * never a loop on a machine that keeps restarting.
+   */
+  public static readonly MAX_LOST_ATTEMPTS = 1;
 
   /**
    * Hard cap on resumes of a job stopped out of credit (#Q5161): one per
@@ -169,11 +182,25 @@ export class ContextLimitContinuation {
   }
 
   /**
+   * Whether a finished job failed because its machine lost it (#Q5216).
+   */
+  public static isLostFailure(
+    job: Pick<HostJobSummary, "kind" | "status" | "reason">,
+  ): boolean {
+    return (
+      job.kind === "agent" &&
+      job.status === "failed" &&
+      (job.reason ?? "").startsWith(HostJobService.LOST_PREFIX)
+    );
+  }
+
+  /**
    * Why a finished job would be continued, or undefined when it would not.
    */
   public static continuableOf(
     job: Pick<HostJobSummary, "kind" | "status" | "reason">,
-  ): "context_limit" | "unfinished" | undefined {
+  ): "context_limit" | "unfinished" | "lost" | undefined {
+    if (ContextLimitContinuation.isLostFailure(job)) return "lost";
     if (ContextLimitContinuation.isUnfinishedFailure(job)) return "unfinished";
     if (ContextLimitContinuation.isContextLimitFailure(job)) {
       return "context_limit";
@@ -185,11 +212,12 @@ export class ContextLimitContinuation {
    * The cap on a chain continued for this reason.
    */
   public static capOf(
-    reason: "context_limit" | "unfinished" | "out_of_credit",
+    reason: "context_limit" | "unfinished" | "out_of_credit" | "lost",
   ): number {
     if (reason === "out_of_credit") {
       return ContextLimitContinuation.MAX_CREDIT_ATTEMPTS;
     }
+    if (reason === "lost") return ContextLimitContinuation.MAX_LOST_ATTEMPTS;
     return reason === "unfinished"
       ? ContextLimitContinuation.MAX_UNFINISHED_ATTEMPTS
       : ContextLimitContinuation.MAX_ATTEMPTS;
@@ -205,6 +233,36 @@ export class ContextLimitContinuation {
     if (ContextLimitContinuation.SCOPE_PROMPTS.has(job.prompt)) return true;
     return (job.args ?? []).some(
       (arg) => arg.type === "quest" || arg.type === "epic",
+    );
+  }
+
+  /**
+   * Whether a job is continued for `reason`: a lost run whatever its prompt
+   * (#Q5216), any other only for quest or epic work.
+   */
+  public static isInScopeFor(
+    job: Pick<HostJobSummary, "prompt" | "args">,
+    reason: string,
+  ): boolean {
+    if (reason === "lost") return !!job.prompt;
+    return ContextLimitContinuation.isInScope(job);
+  }
+
+  /**
+   * Whether a run ended for `reason` may be continued once more, given what
+   * started it. A lost run is continued unless it was itself a lost run's
+   * continuation (#Q5216): once in a row, whatever the chain's count, which
+   * it takes a slot of, so a chain alternating lost and unfinished still
+   * meets the unfinished cap. Every other reason counts against its cap.
+   */
+  public static withinCap(
+    reason: "context_limit" | "unfinished" | "out_of_credit" | "lost",
+    cause: PromptJobCause | undefined,
+  ): boolean {
+    if (reason === "lost") return cause?.reason !== "lost";
+    return (
+      ContextLimitContinuation.nextAttempt(cause) <=
+      ContextLimitContinuation.capOf(reason)
     );
   }
 
@@ -284,6 +342,21 @@ export class ContextLimitContinuation {
       `This run resumes job \`${previous.id.slice(0, 8)}\` (resume ${attempt} of ${maxAttempts}), which stopped because its agent account ran out of credit; the account works again. You are in the **same workspace, git branch and conversation**:`,
       "- Lore handed any quest it left in progress back to To do: accept each one again (`quest_accept`) before you go on with it.",
       "- Inspect `git status`, `git log` and the open pull request first, then finish the list your instructions gave you: the quests left, the review, and marking the pull request ready for review.",
+    ].join("\n");
+  }
+
+  /**
+   * The note a run continuing one its machine lost starts with (#Q5216):
+   * its session is resumed when it had one, so it may know the work; its
+   * quests were handed back, and the machine may have killed it mid-step.
+   */
+  public static lostNote(previous: Pick<HostJob, "id" | "reason">): string {
+    return [
+      "## Automatic continuation (the previous run was lost when its machine restarted)",
+      "",
+      `This run continues job \`${previous.id.slice(0, 8)}\`, which its machine lost (${previous.reason ?? "lost"}). It is continued once, in the **same workspace and git branch**, its conversation resumed when it had started one:`,
+      "- Lore handed any quest it left in progress back to To do: accept each one again (`quest_accept`) before you go on with it.",
+      "- The previous run may have stopped mid-step: inspect `git status`, `git log`, any open pull request and the Lore state first, so you neither redo nor lose its work, then finish what your instructions ask.",
     ].join("\n");
   }
 
@@ -373,9 +446,8 @@ export class ContextLimitContinuation {
     const reason = ContextLimitContinuation.continuableOf(job);
     return (
       reason !== undefined &&
-      ContextLimitContinuation.isInScope(job) &&
-      ContextLimitContinuation.nextAttempt(job.cause) <=
-        ContextLimitContinuation.capOf(reason)
+      ContextLimitContinuation.isInScopeFor(job, reason) &&
+      ContextLimitContinuation.withinCap(reason, job.cause)
     );
   }
 
@@ -434,20 +506,26 @@ export class ContextLimitContinuation {
         releaseQueue: true,
       };
     }
-    if (!ContextLimitContinuation.isInScope(previous)) {
+    if (!ContextLimitContinuation.isInScopeFor(previous, reason)) {
       return {
         skipped: "Prompt is not a quest or epic job",
         releaseQueue: true,
       };
     }
     // A resume for credit counts its own chain: a context-limit chain that
-    // then ran out of credit starts at 1, not past its cap.
+    // then ran out of credit starts at 1, not past its cap. A lost run's
+    // continuation takes the chain's next slot (#Q5216), and is allowed
+    // once in a row ({@link withinCap}).
     const attempt =
-      reason === "out_of_credit" && previous.cause?.reason !== "out_of_credit"
+      reason === "out_of_credit" && previous.cause?.reason !== reason
         ? 1
         : ContextLimitContinuation.nextAttempt(previous.cause);
     const cap = ContextLimitContinuation.capOf(reason);
-    if (attempt > cap) {
+    if (
+      reason === "lost"
+        ? !ContextLimitContinuation.withinCap(reason, previous.cause)
+        : attempt > cap
+    ) {
       return { skipped: "Continuation retry cap reached", releaseQueue: true };
     }
     if (!(await this.agents.isOn(previous.projectId))) {
@@ -587,11 +665,13 @@ export class ContextLimitContinuation {
                     attempt,
                     cap,
                   )
-                : ContextLimitContinuation.unfinishedNote(
-                    previous,
-                    attempt,
-                    cap,
-                  ),
+                : reason === "lost"
+                  ? ContextLimitContinuation.lostNote(previous)
+                  : ContextLimitContinuation.unfinishedNote(
+                      previous,
+                      attempt,
+                      cap,
+                    ),
         },
         cause,
         previous.startedByJobId ?? undefined,
