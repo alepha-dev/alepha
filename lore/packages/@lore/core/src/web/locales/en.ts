@@ -2999,6 +2999,8 @@ export default {
   "app.settings.protect.personas":
     "Lore's agents and Open as still reach it through a persona ticket, with no password.",
   "app.settings.protect.label": "Protect",
+  "app.settings.protect.offNow":
+    "Not protected: anyone with its address opens it.",
   "app.settings.protect.help":
     "Leave the password empty and Lore generates one, shown in a dialog. A typed one is at least 12 characters.",
   "app.settings.protect.username": "Username",
