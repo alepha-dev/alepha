@@ -752,6 +752,22 @@ export class CoreRouter {
   });
 
   /**
+   * Settings > Plan > Entries (#Q5174): the trusted reporters and the
+   * error trust and Ignore rules, each section its module's. Plan lists
+   * the tab while a section shows; the old Feedback and Errors URLs land
+   * here.
+   */
+  projectSettingsEntries = $pageProjectSettings({
+    name: "projectSettingsEntries",
+    path: "/entries",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Entries`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsEntriesPage.tsx"),
+  });
+
+  /**
    * Settings > Notifications (#Q3892): who is told about what, by event and
    * resource. Every member opens it: a member without
    * `subscription:manage` sees and edits their own rows only.

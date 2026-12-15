@@ -59,7 +59,9 @@ export interface SettingsTab {
    * A last say on the project's own state, for a tab no single option or
    * permission decides.
    */
-  visible?: (project: ProjectResource | undefined) => boolean;
+  visible?: (
+    project: (ProjectResource & ProjectRankSource) | undefined,
+  ) => boolean;
 }
 
 export interface SettingsSectionDef {
@@ -213,6 +215,9 @@ export const visibleSettingsTabs = (
             capabilityOption(project, section.capability, tab.option))) &&
       (!tab.requires || canInProject(project, tab.requires)) &&
       (!tab.capability || hasCapability(project, tab.capability)) &&
-      (!tab.visible || tab.visible(project as ProjectResource | undefined)),
+      (!tab.visible ||
+        tab.visible(
+          project as (ProjectResource & ProjectRankSource) | undefined,
+        )),
   );
 };
