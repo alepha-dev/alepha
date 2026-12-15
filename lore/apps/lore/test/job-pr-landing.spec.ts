@@ -996,6 +996,75 @@ describe("the landing pull request (#Q5101)", () => {
     const quest = await ctx.rows.quests.findById(ctx.quest5.id);
     expect(quest!.tags).toContain("needs-answer");
   });
+
+  it("reads a red check again from GitHub before running again, and merges a landing pull request whose check was rerun green (#Q5202)", async ({
+    expect,
+  }) => {
+    const ctx = await landing();
+    // Lore holds a red the rerun on GitHub already replaced.
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 90,
+        head_sha: "9".repeat(40),
+        status: "completed",
+        conclusion: "failure",
+      },
+    });
+    ctx.github.on(
+      "GET",
+      /^\/repos\/acme\/web\/commits\/([^/]+)\/check-runs$/,
+      {
+        json: {
+          check_runs: [
+            {
+              id: 501,
+              name: "gate",
+              status: "completed",
+              conclusion: "success",
+              check_suite: { id: 91 },
+            },
+          ],
+        },
+      },
+    );
+    ctx.github.on("GET", /^\/repos\/acme\/web\/commits\/([^/]+)\/statuses$/, {
+      json: [],
+    });
+    await ctx.ended(ctx.batch.jobId!);
+    // No second run: it merged.
+    expect(ctx.agentJobs.builtins).toHaveLength(1);
+    expect(ctx.merges().map((it) => it.url)).toEqual([
+      expect.stringContaining("/pulls/200/merge"),
+    ]);
+  });
+
+  it("ends the batch closed and closes its landing pull request, with no run, once every source merged outside it (#Q5202)", async ({
+    expect,
+  }) => {
+    const ctx = await landing("dirty");
+    // A member merged both sources by hand while the landing job worked.
+    for (const data of [ctx.pr(), ctx.pr(ctx.second())]) {
+      await ctx.deliver("pull_request", {
+        action: "closed",
+        pull_request: {
+          ...data,
+          state: "closed",
+          merged: true,
+          merged_at: "2026-12-15T14:13:00Z",
+        },
+      });
+    }
+    await ctx.ended(ctx.batch.jobId!);
+    expect(ctx.agentJobs.builtins).toHaveLength(1);
+    const ended = (await ctx.batches.get(ctx.batch.id))!;
+    expect(ended.batch.status).toBe("closed");
+    expect(ended.batch.reason).toContain("merged or closed outside it");
+    expect(
+      ctx.github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/200$/),
+    ).toHaveLength(1);
+    expect(ctx.merges()).toHaveLength(0);
+  });
 });
 
 describe("a landing batch held on the base's red (#Q5118)", () => {
