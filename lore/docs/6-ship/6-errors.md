@@ -98,7 +98,7 @@ never as formatted text or a link.
   error's message filled in. A rule is a piece of a message, matched whatever
   the case, and matching reports are dropped as they arrive. What the inbox
   already holds stays, for you to delete. The rules are also in
-  **Settings ▸ Plan ▸ Errors**, under **Ignore rules**.
+  **Settings ▸ Plan ▸ Entries**, under **Ignore rules**.
 - **Delete** removes the error for good, in any status, after a confirmation.
   Unlike resolving, it decides nothing about the future: the same failure
   reported again arrives as a new open error.

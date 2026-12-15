@@ -544,17 +544,19 @@ export class WorkRouter {
   });
 
   /**
-   * Plan > Feedback (#Q4725): the reporters the project trusts, and the
-   * withdraw. Its tab is listed while the `feedback` option is on.
+   * The old Plan > Feedback tab (#Q4725), merged into Entries (#Q5174): the
+   * route stays for the links people hold, and lands on the Entries tab.
    */
   projectSettingsFeedback = $pageProjectSettings({
     name: "projectSettingsFeedback",
     path: "/work/feedback",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Feedback`,
-    }),
-    lazy: () =>
-      import("./components/project/settings/ProjectSettingsFeedbackPage.tsx"),
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect: url.pathname.replace(/\/work\/feedback\/?$/, "/entries"),
+      });
+    },
   });
 
   /**

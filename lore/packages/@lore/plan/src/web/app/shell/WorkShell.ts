@@ -11,6 +11,7 @@ import {
   hasCapability,
   canInProject,
   AssistantSuggestionRegistry,
+  SettingsEntriesRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
 import {
@@ -65,8 +66,23 @@ export class WorkShell {
   protected readonly deletion = $inject(AccountDeletionRegistry);
   protected readonly reports = $inject(ReportsTabRegistry);
   protected readonly suggestions = $inject(AssistantSuggestionRegistry);
+  protected readonly entries = $inject(SettingsEntriesRegistry);
 
   constructor() {
+    // Plan's half of Settings > Plan > Entries (#Q5174): the trusted
+    // reporters, while the inbox is on and the reader may triage it.
+    this.entries.register({
+      key: "feedback",
+      order: 10,
+      visible: (project) =>
+        capabilityOption(project, "plan", "feedback") &&
+        canInProject(project, "feedback:triage"),
+      component: lazyPart(
+        () =>
+          import("../components/project/settings/ProjectSettingsFeedbackPage.tsx"),
+      ),
+    });
+
     // The assistant's prompts on Work's pages (#Q3585).
     this.suggestions.register({
       routes: (name) => name === "projectQuest",
@@ -182,10 +198,13 @@ export class WorkShell {
           labelKey: "project.settings.tab.tagColors",
         },
         {
-          // The trusted reporters (#Q4725), while the inbox is on.
-          route: "projectSettingsFeedback",
-          labelKey: "project.settings.tab.feedback",
-          option: "feedback",
+          // What comes in from outside (#Q5174): the trusted reporters
+          // (#Q4725) and Ship's error trust and Ignore rules, where Feedback
+          // and Errors were two tabs. Listed while one of its sections shows.
+          route: "projectSettingsEntries",
+          labelKey: "project.settings.tab.entries",
+          alsoOn: ["projectSettingsFeedback", "projectSettingsErrors"],
+          visible: (project) => this.entries.sections(project).length > 0,
         },
         {
           // What Requirements adds to Plan (#Q4259), out of the Quests tab.

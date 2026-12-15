@@ -411,7 +411,12 @@ test.describe("Apps", () => {
       await expect(
         page.getByRole("button", { name: "Enroll", exact: true }),
       ).toHaveCount(0);
+      // Errors and Feedback are one Entries tab (#Q5174): the old URL
+      // lands there.
       await page.goto(`/${projectSlug}/settings/errors`);
+      await page.waitForURL(`**/${projectSlug}/settings/entries`, {
+        timeout: 15_000,
+      });
       await expect(page.getByText(/Ignore rules/i)).toBeVisible({
         timeout: 15_000,
       });

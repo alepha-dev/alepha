@@ -431,6 +431,10 @@ export {
 } from "./app/registries/DashboardPickerRegistry.ts";
 export { DocumentSinkRegistry } from "./app/registries/DocumentSinkRegistry.ts";
 export {
+  type SettingsEntriesSection,
+  SettingsEntriesRegistry,
+} from "./app/registries/SettingsEntriesRegistry.ts";
+export {
   type ShellExtension,
   ShellExtensionRegistry,
 } from "./app/registries/ShellExtensionRegistry.ts";

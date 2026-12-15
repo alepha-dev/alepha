@@ -93,6 +93,7 @@ const ROUTES_SETTINGS = [
   "projectSettingsBoard",
   "projectSettingsTagColors",
   "projectSettingsFeedback",
+  "projectSettingsEntries",
   "projectSettingsRequirements",
   "projectSettingsQuality",
   "projectSettingsPrompts",
