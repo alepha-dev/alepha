@@ -236,6 +236,7 @@ The keys, with their defaults:
 | `runners:concurrency:write`, `:read`, `:chat` | `1`, `8`, `4` | how many jobs each lane runs at once                           |
 | `runners:fetchTtlSeconds`          | `300`              | how long a fetch of a project's repository is reused                    |
 | `runners:copilotHost`              |                    | a GitHub Enterprise host for Copilot jobs                               |
+| `runners:memoryMax`                | `50%`              | the most memory one job may use: a share of the host's (`50%`), a size (`16G`) or `off`; see [A job's memory](/bay/docs/guides-lore-connector#a-jobs-memory) |
 
 A key a newer Bay wrote is kept, not refused, so going back to an older
 version never breaks on the file.

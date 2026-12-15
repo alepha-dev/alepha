@@ -40,6 +40,7 @@ import { MetricsDoctorChecks } from "./metrics/MetricsDoctorChecks.ts";
 import { MetricsReporter } from "./metrics/MetricsReporter.ts";
 import { UnitWatcher } from "./metrics/UnitWatcher.ts";
 import { AgentRunner } from "./runners/AgentRunner.ts";
+import { JobCgroups } from "./runners/JobCgroups.ts";
 import { ProcessRunner } from "./runners/ProcessRunner.ts";
 import { Runners } from "./runners/Runners.ts";
 import { RunnersDoctorChecks } from "./runners/RunnersDoctorChecks.ts";
@@ -90,6 +91,7 @@ export const AlephaBay = $module({
     WorkspaceLocks,
     Workspaces,
     ToolProbes,
+    JobCgroups,
     AgentRunner,
     Runners,
     AppStore,

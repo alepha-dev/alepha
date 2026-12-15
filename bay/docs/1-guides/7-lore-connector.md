@@ -282,6 +282,34 @@ A job that was running when Bay restarted is reported failed on the next
 welcome, its log first; its branch and workspace are kept as the agent left
 them.
 
+### A job's memory
+
+On Linux, each agent job runs in a cgroup of its own with a memory cap, its
+processes together: by default half the host's memory. A job that goes past
+it is killed by the kernel, alone, and ends failed saying it went over its
+memory cap; Bay, its other jobs and the apps beside them keep running. Without
+it, one job's runaway test could exhaust the host and take the whole Bay
+service down with it.
+
+Set the cap with `runners:memoryMax`: a share of the host's memory (`60%`), a
+size (`16G`, `512M`) or `off`. On a machine linked to Lore, set it in the
+machine's configuration in Lore (its **Settings** tab: `"runners":
+{"memoryMax": "16G"}`), which replaces what `bay set` wrote; on any other,
+`sudo bay set runners:memoryMax 16G`. A new cap holds from the next job.
+
+The cap needs the unit `bay install` writes: it carries `Delegate=yes`, which
+gives Bay its cgroup, and `OOMPolicy=continue`, so a process the kernel kills
+for memory never stops the service. A Bay upgraded from a version without them
+adds both lines to its unit when it starts; `Delegate` holds from the
+service's next restart (`sudo systemctl restart bay`). Until then, and on
+macOS, jobs run without a cap, and the machine's inventory in Lore says why
+(`runners.memory.off`). The cap takes `off`, `1%` to `100%`, or 64M and more.
+
+With Bay running as root, jobs run as the jobs user and cannot change their
+own cap. With Bay running as a user, jobs run as that same user and own their
+cgroup: the cap then guards against a runaway, not against a job set on
+getting round it.
+
 ### Who a job runs as
 
 - **Bay running as root**: as the jobs user, never root and never Bay's own
