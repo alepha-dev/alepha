@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { keepMachineLocalKeys } from "../src/link/MachineLink.ts";
-import { AcpClient, ChunkMerger } from "../src/runners/AcpClient.ts";
+import {
+  AcpClient,
+  acpMcpRefusal,
+  ChunkMerger,
+} from "../src/runners/AcpClient.ts";
 import { claudeMcpConfig } from "../src/runners/adapters.ts";
 import {
   claudeSettingsOverride,
@@ -480,7 +484,13 @@ describe("the ACP client", () => {
       () => (ended = true),
     );
     expect(sent[0].method).toBe("initialize");
-    client.line(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }));
+    client.line(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { agentCapabilities: { mcpCapabilities: { http: true } } },
+      }),
+    );
     expect(sent[1].method).toBe("session/new");
     expect(sent[1].params.mcpServers[0].headers[0].value).toBe(
       "Bearer job-key-secret",
@@ -524,6 +534,52 @@ describe("the ACP client", () => {
     );
     expect(ended).toBe(true);
     expect(() => client.poke("late")).toThrow(/finishing/);
+  });
+
+  it("fails before session/new on an agent declaring no MCP over HTTP", () => {
+    const sent: any[] = [];
+    let ended = false;
+    const client = new AcpClient({
+      cwd: "/work",
+      prompt: "fix it",
+      mcpUrl: `${LORE}/mcp`,
+      key: "job-key-secret",
+      version: "1.0.0",
+      logOwn: () => {},
+      note: () => {},
+    });
+    client.start(
+      (line) => sent.push(JSON.parse(line)),
+      () => (ended = true),
+    );
+    client.line(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          agentCapabilities: { loadSession: true },
+          agentInfo: { name: "Copilot", version: "1.0.20" },
+        },
+      }),
+    );
+    expect(sent).toHaveLength(1);
+    expect(ended).toBe(true);
+    expect(client.failure).toContain(
+      "Copilot 1.0.20 declares no MCP server over HTTP",
+    );
+    expect(client.failure).toContain("copilot update");
+  });
+
+  it("asks no MCP capability of a run given no server", () => {
+    expect(acpMcpRefusal(undefined, {})).toBe("");
+    expect(
+      acpMcpRefusal(`${LORE}/mcp`, {
+        agentCapabilities: { mcpCapabilities: { http: true, sse: true } },
+      }),
+    ).toBe("");
+    expect(acpMcpRefusal(`${LORE}/mcp`, {})).toMatch(
+      /^the agent declares no MCP server/,
+    );
   });
 
   it("merges streamed chunks into one line", () => {
