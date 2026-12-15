@@ -11,6 +11,7 @@ import { $repository } from "alepha/orm";
 import { epics } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { appendPullRequests } from "../schemas/pullRequestSchema.ts";
+import { PlanCommitReferences } from "./PlanCommitReferences.ts";
 import { QuestCommitTrail } from "./QuestCommitTrail.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
 
@@ -177,7 +178,8 @@ export class PlanGitHubTrail {
     if (change.ref !== `refs/heads/${change.connection.defaultBranch}`) return;
     const byQuest = new Map<number, Array<{ sha: string; message: string }>>();
     for (const commit of change.commits) {
-      const subject = commit.message.split("\n")[0]?.slice(0, 500) ?? "";
+      // Every quest it names kept in the stored subject (#Q5159).
+      const subject = PlanCommitReferences.subjectOf(commit.message);
       for (const match of commit.message.matchAll(PlanGitHubTrail.REFERENCE)) {
         if (match[1] !== "Q") continue;
         const shortId = Number(match[2]);

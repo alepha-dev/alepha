@@ -169,6 +169,50 @@ export class PlanCommitReferences {
    * The first line, capped at the trail's 500 characters.
    */
   protected subject(message: string): string {
-    return (message.split("\n", 1)[0] ?? "").trim().slice(0, 500);
+    return PlanCommitReferences.subjectOf(message);
+  }
+
+  /**
+   * What a quest's commit trail keeps of a commit message (#Q5159): its
+   * first line, at most `max` characters, still naming every quest the
+   * whole message names.
+   *
+   * The stored message is what live quests read a commit's owner from
+   * (`PlanLiveQuestCommits`): a long subject ending in `(#Q1300)`, cut at
+   * 500, named no quest, and #Q1300's own commit read as a late link; so
+   * did a commit naming its quest in the body only. A reference the kept
+   * text leaves out is appended after it, the text shortened (with an
+   * ellipsis) to stay within `max`, and never cut inside a reference,
+   * which would name another quest.
+   */
+  public static subjectOf(message: string, max = 500): string {
+    const first = (message.split("\n", 1)[0] ?? "").trim();
+    const named = (text: string) =>
+      new Set(
+        [...text.matchAll(PlanCommitReferences.REFERENCE)].map(
+          (match) => `#Q${match[1]}`,
+        ),
+      );
+    const all = [...named(message)];
+    // The first `room` characters, never ending inside a reference: a
+    // `#Q51` cut from `#Q5159` names quest 51.
+    const head = (room: number) => {
+      if (room >= first.length) return first;
+      const cut = first.slice(0, room);
+      return /^\d/.test(first.slice(room)) ? cut.replace(/#Q\d*$/, "") : cut;
+    };
+    let room = max;
+    for (;;) {
+      const kept = head(room);
+      const present = named(kept);
+      const missing = all.filter((ref) => !present.has(ref));
+      const shortened = kept.length < first.length;
+      const suffix = missing.length ? ` (${missing.join(", ")})` : "";
+      const text = `${shortened ? `${kept.trimEnd()}…` : kept}${suffix}`;
+      if (text.length <= max || room === 0) return text.slice(0, max);
+      // Room for the ellipsis and the suffix, then look again: a shorter
+      // head may drop another reference.
+      room = Math.max(0, Math.min(room - 1, max - suffix.length - 1));
+    }
   }
 }
