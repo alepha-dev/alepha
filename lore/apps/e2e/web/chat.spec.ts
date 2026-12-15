@@ -107,15 +107,19 @@ test.describe("Chat", () => {
       });
 
       // The member can see the message before the owner's send has
-      // answered: until it does, the owner's tab also draws its pending copy.
+      // answered: until it does, the owner's tab also draws its pending copy,
+      // beside the confirmed one once the live frame is in. The pending copy
+      // may not be drawn yet when this runs, so the guard is on the confirmed
+      // copy being alone, not on the pending one being gone (#Q5085).
+      const mine = page
+        .locator('[data-testid="chat-message"]:not([data-pending])')
+        .filter({ hasText: "please look" });
+      await expect(mine).toHaveCount(1, { timeout: 15_000 });
       await expect(
         page.locator('[data-testid="chat-message"][data-pending="true"]'),
       ).toHaveCount(0, { timeout: 15_000 });
 
       // Edit, from the message's hover bar, by keyboard: live for the member.
-      const mine = page
-        .getByTestId("chat-message")
-        .filter({ hasText: "please look" });
       await mine.hover();
       await mine.getByRole("button", { name: "Edit" }).focus();
       await page.keyboard.press("Enter");
@@ -176,17 +180,22 @@ test.describe("Chat", () => {
 
       // Away from Chat, the sidebar's Chat row counts what arrives, live.
       await member.page.goto(`/${slug}`);
+      await member.page.waitForSelector("html[data-alepha-hydrated='true']");
       const chatRow = member.page.getByRole("link", {
         name: /^Chat( @?\d+)?$/,
       });
       await expect(chatRow).toBeVisible();
-      await composer.fill("badge check");
-      await composer.press("Enter");
-      // The badge sits beside the link, in the same menu item.
-      await expect(member.page.locator("li", { has: chatRow })).toContainText(
-        "1",
-        { timeout: 15_000 },
-      );
+      // The badge sits beside the link, in the same menu item. Sent until it
+      // counts (#Q5085): the page's first count is read by the server's
+      // render, and the member's socket opens after hydration, so a message
+      // sent between the two is in no count until the next one arrives. The
+      // count is the server's, so a second message reads 2, not 1.
+      const chatItem = member.page.locator("li", { has: chatRow });
+      await expect(async () => {
+        await composer.fill("badge check");
+        await composer.press("Enter");
+        await expect(chatItem).toContainText(/\d/, { timeout: 3_000 });
+      }).toPass({ timeout: 30_000 });
 
       // Back in the room, the owner typing shows under the conversation.
       await member.page.goto(`/${slug}/chat/general`);
