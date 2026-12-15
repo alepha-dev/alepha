@@ -22,6 +22,7 @@ import { type Machine, machines } from "../entities/machines.ts";
 import { machineStats } from "../entities/machineStats.ts";
 import { CredentialSealService } from "./CredentialSealService.ts";
 import { MachineCommandTransport } from "./MachineCommandTransport.ts";
+import { MachineStatsHistory } from "./MachineStatsHistory.ts";
 import { MachineTokenService } from "./MachineTokenService.ts";
 import { MachineUsageRegistry } from "./MachineUsageRegistry.ts";
 
@@ -33,7 +34,11 @@ type Tree = Record<string, unknown>;
  * MCP) calls into this.
  */
 export class MachineService {
-  /** Stats rows kept per machine, oldest dropped first. */
+  /**
+   * Stats rows kept per machine, oldest dropped first: a day at Bay's
+   * default one-minute interval. Longer ranges read their hourly roll-up
+   * (`MachineStatsHistory`, #Q5212).
+   */
   public static readonly KEEP_STATS = 1440;
 
   /** Events kept per machine, oldest dropped first. */
@@ -45,6 +50,7 @@ export class MachineService {
   protected readonly seal = $inject(CredentialSealService);
   protected readonly transport = $inject(MachineCommandTransport);
   protected readonly usage = $inject(MachineUsageRegistry);
+  protected readonly history = $inject(MachineStatsHistory);
   protected readonly machines = $repository(machines);
   protected readonly projects = $repository(machineProjects);
   protected readonly events = $repository(machineEvents);
@@ -329,6 +335,8 @@ export class MachineService {
       gauges: frame.gauges,
     });
     await this.trimStats(machine.id);
+    // The hourly roll-up the 7 and 30 day ranges read (#Q5212).
+    await this.history.fold(machine.id, frame);
   }
 
   async recordInventory(

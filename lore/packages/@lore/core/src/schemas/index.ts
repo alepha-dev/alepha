@@ -475,6 +475,8 @@ export { machineInventories } from "../api/entities/machineInventories.ts";
 export { machineProjects } from "../api/entities/machineProjects.ts";
 export { machines } from "../api/entities/machines.ts";
 export type { Machine } from "../api/entities/machines.ts";
+export { machineStatHours } from "../api/entities/machineStatHours.ts";
+export type { MachineStatHour } from "../api/entities/machineStatHours.ts";
 export { machineStats } from "../api/entities/machineStats.ts";
 export {
   machineCommandResourceSchema,
@@ -482,6 +484,8 @@ export {
   machineIngressBodySchema,
   machineIngressModeSchema,
   machineIngressSchema,
+  machineMetricsRangeSchema,
+  machineMetricsSchema,
   machineResourceSchema,
   machineUpgradeAllSchema,
   mintedMachineSchema,
@@ -492,6 +496,8 @@ export type {
   MachineIngress,
   MachineIngressBody,
   MachineIngressMode,
+  MachineMetricsRange,
+  MachineMetricsResource,
   MachineResource,
   MachineUpgradeAll,
   MintedMachine,

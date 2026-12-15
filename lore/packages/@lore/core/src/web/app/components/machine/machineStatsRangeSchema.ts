@@ -1,7 +1,10 @@
-import { z } from "alepha";
+import { machineMetricsRangeSchema } from "../../../../api/schemas/machineResourceSchema.ts";
 
 /**
- * The windows a machine's Metrics tab draws (#Q5091): the last hour, or
- * every frame Lore returns with the machine (its last 120).
+ * The ranges a machine's Metrics tab draws (#Q5212): the last hour, day,
+ * seven and thirty days, kept in `?range=`.
  */
-export const machineStatsRangeSchema = z.enum(["hour", "recent"]);
+export const machineStatsRangeSchema = machineMetricsRangeSchema;
+
+/** The range a Metrics tab opens on, when `?range=` names none. */
+export const DEFAULT_MACHINE_STATS_RANGE = "24h" as const;
