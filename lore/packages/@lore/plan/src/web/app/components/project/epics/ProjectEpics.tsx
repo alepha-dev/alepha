@@ -1386,6 +1386,17 @@ type EpicPresetKey =
 type EpicPresetCounts = Record<EpicPresetKey, number>;
 
 /**
+ * The statuses of an epic not yet finished: the Open preset's filter and its
+ * count, from one list so the badge matches what the preset lists.
+ */
+const EPIC_OPEN_STATUSES: readonly EpicResource["status"][] = [
+  "draft",
+  "ready",
+  "in_progress",
+  "landing",
+];
+
+/**
  * The presets the epics rail offers, in its order (#Q3780): every open epic,
  * then the epic lifecycle, then what asks the owner something, divided by a rule.
  */
@@ -1405,12 +1416,13 @@ const EPIC_PRESETS: Array<{
   };
 }> = [
   // Every epic not yet finished (#Q3885): what was built by hand by ticking
-  // Draft, Ready and In progress in the Status filter.
+  // Draft, Ready, In progress and Landing in the Status filter. A landing
+  // epic still has pull requests waiting to merge (#Q5192).
   {
     key: "open",
     icon: CircleDot,
     group: "primary",
-    values: { status: ["draft", "ready", "in_progress"] },
+    values: { status: [...EPIC_OPEN_STATUSES] },
   },
   {
     key: "active",
@@ -1458,11 +1470,7 @@ const EPIC_PRESETS: Array<{
  * leave, the list a preset click would narrow.
  */
 const epicPresetCounts = (epics: EpicResource[]): EpicPresetCounts => ({
-  open: epics.filter((epic) =>
-    (["draft", "ready", "in_progress"] as const).some(
-      (status) => status === epic.status,
-    ),
-  ).length,
+  open: epics.filter((epic) => EPIC_OPEN_STATUSES.includes(epic.status)).length,
   active: epics.filter((epic) => epic.status === "in_progress").length,
   ready: epics.filter((epic) => epic.status === "ready").length,
   drafts: epics.filter((epic) => epic.status === "draft").length,

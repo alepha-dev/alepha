@@ -467,10 +467,10 @@ describe("ProjectEpics - the status filter", () => {
   });
 
   /**
-   * Open (#Q3885): every epic not yet finished, first in the rail, counted
-   * like the others.
+   * Open (#Q3885): every epic not yet finished, landing included, first in
+   * the rail, counted like the others.
    */
-  it("offers Open first, which keeps draft, ready and in-progress epics", async () => {
+  it("offers Open first, which keeps draft, ready, in-progress and landing epics", async () => {
     await mount(
       [],
       [
@@ -479,6 +479,7 @@ describe("ProjectEpics - the status filter", () => {
         epicOf(3, "Sketch", "draft"),
         epicOf(4, "Finished", "completed"),
         epicOf(5, "Parked", "shelved"),
+        epicOf(6, "Merging", "landing"),
       ],
     );
     const presets = () =>
@@ -492,7 +493,7 @@ describe("ProjectEpics - the status filter", () => {
       expect(
         preset("open")?.querySelector('[data-slot="data-table-preset-count"]')
           ?.textContent,
-      ).toBe("3"),
+      ).toBe("4"),
     );
     expect(presets().find((key) => key !== "all")).toBe("open");
 
@@ -502,6 +503,8 @@ describe("ProjectEpics - the status filter", () => {
     expect(row("#E1 - Building")).toBeTruthy();
     expect(row("#E2 - Waiting")).toBeTruthy();
     expect(row("#E3 - Sketch")).toBeTruthy();
+    // A landing epic still has pull requests to merge (#Q5192).
+    expect(row("#E6 - Merging")).toBeTruthy();
     expect(preset("open").getAttribute("aria-pressed")).toBe("true");
   });
 
