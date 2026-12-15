@@ -215,6 +215,50 @@ export class GitQuestHistory {
     return found;
   }
 
+  /**
+   * Which of `shas` are in `head`'s history (#Q5186), each tested with
+   * `git merge-base --is-ancestor`: `checked` holds the shas git could
+   * answer, `ancestors` those it answered yes. A sha this clone does not
+   * hold (a rewritten branch), or a no in a shallow clone, is in neither:
+   * unknown, never "not an ancestor".
+   */
+  public async ancestors(
+    root: string,
+    head: string,
+    shas: string[],
+  ): Promise<{ checked: string[]; ancestors: string[] }> {
+    const checked: string[] = [];
+    const ancestors: string[] = [];
+    // In a shallow clone, "not an ancestor" may only mean the path to it
+    // crosses the shallow boundary: only a yes is an answer there.
+    const shallow = await this.git(root, [
+      "rev-parse",
+      "--is-shallow-repository",
+    ]);
+    const sure = shallow.ok && shallow.out === "false";
+    for (const sha of shas) {
+      if (!/^[0-9a-fA-F]{7,40}$/.test(sha)) continue;
+      let exitCode: number;
+      try {
+        exitCode = (
+          await this.shell.capture(
+            ["git", "merge-base", "--is-ancestor", sha, head],
+            { root },
+          )
+        ).exitCode;
+      } catch {
+        continue;
+      }
+      if (exitCode === 0) {
+        checked.push(sha);
+        ancestors.push(sha);
+      } else if (exitCode === 1 && sure) {
+        checked.push(sha);
+      }
+    }
+    return { checked, ancestors };
+  }
+
   protected async git(
     root: string,
     args: string[],

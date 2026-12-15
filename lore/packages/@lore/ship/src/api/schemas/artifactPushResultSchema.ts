@@ -29,6 +29,13 @@ export const artifactPushResultSchema = z.object({
   appQuests: z
     .object({ count: z.integer().min(0), complete: z.boolean() })
     .optional(),
+  /**
+   * The shas recorded on done quests that the pushed commit's set lacks
+   * (#Q5186): the pusher tests each with `git merge-base --is-ancestor` and
+   * sends back the ancestors (`recordCommitAncestors`). Absent from an older
+   * Lore, and when the push sent no quests or no commit.
+   */
+  pending: z.array(z.string()).max(200).optional(),
 });
 
 export type ArtifactPushResult = Infer<typeof artifactPushResultSchema>;

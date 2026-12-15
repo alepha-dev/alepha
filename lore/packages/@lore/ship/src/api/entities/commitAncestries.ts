@@ -4,7 +4,8 @@ import { $entity, db } from "alepha/orm";
 
 /**
  * Whether a commit recorded on a quest is in a deployed commit's history,
- * as GitHub answered it once (#Q5184).
+ * as GitHub answered it once (#Q5184), or as the pusher's own clone did
+ * (`git merge-base --is-ancestor`, #Q5186).
  *
  * A commit linked to a quest after the push that walked it reaches no
  * stored set (`commit_quest_sets`), so the copy running it would count the

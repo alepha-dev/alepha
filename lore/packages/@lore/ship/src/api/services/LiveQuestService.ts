@@ -373,13 +373,12 @@ export class LiveQuestService {
     const outside = (head: string) =>
       done.filter((quest) => !sets.get(head)?.numbers.has(quest.number));
     if (![...heads.keys()].some((head) => outside(head).length > 0)) return;
-    // Side by side: both are one statement, and a project with no
-    // repository stops at them.
+    // Side by side: both are one statement. A project with no repository
+    // still reads the answers its pushers kept (#Q5186).
     const [source, first] = await Promise.all([
       this.ancestry.source(projectId),
       this.firstCommitRuns([...heads.values()].flat()),
     ]);
-    if (!source) return;
     const asked = new Map<string, RecordedQuestCommits[]>();
     const pairs: Array<{ sha: string; head: string }> = [];
     for (const [head, ids] of heads) {

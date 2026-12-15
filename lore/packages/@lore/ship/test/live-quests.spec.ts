@@ -1348,6 +1348,91 @@ describe("live quests", () => {
       expect(repo.asked).toEqual([]);
     });
 
+    it("asks the pusher about a done quest no set holds, and keeps its answers, with no repository to ask (#Q5186)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const live = alepha.inject(LiveQuestService);
+      const repo = alepha.inject(CommitAncestryLookup) as TestAncestry;
+      alepha.inject(TestRecordedCommits).recorded = [
+        // Recorded after the push walked it: in the history, no set says so.
+        {
+          number: 2,
+          shas: [sha("2")],
+          completed: true,
+          completedAt: "2026-11-03T00:00:00.000Z",
+        },
+        // On a branch the pushed commit does not hold.
+        {
+          number: 3,
+          shas: [sha("3")],
+          completed: true,
+          completedAt: "2026-11-02T00:00:00.000Z",
+        },
+        // Named by the walk: in the set, never asked about.
+        { number: 4, shas: [sha("4")], completed: true },
+        // Not done, or still landing: nothing a copy waits for.
+        { number: 5, shas: [sha("5")], completed: false },
+        { number: 6, shas: [sha("6")], completed: true, landing: true },
+      ];
+      const pushed = await push(w, {
+        commitSha: sha("a"),
+        quests: { numbers: [4], complete: true },
+        walked: [sha("a")],
+      });
+      // Newest done first.
+      expect(pushed.pending).toEqual([sha("2"), sha("3")]);
+
+      const kept = await alepha
+        .inject(LiveQuestController)
+        .recordCommitAncestors.fetch(
+          {
+            params: { projectId: w.project.id },
+            body: {
+              commitSha: sha("a"),
+              checked: [sha("2"), sha("3"), sha("9")],
+              ancestors: [sha("2")],
+            },
+          },
+          { user: w.user },
+        );
+      // A sha recorded on no quest is not kept.
+      expect(kept.data).toEqual({ kept: 2 });
+      // An answer is never overwritten, and a commit with no set keeps none.
+      const answer = async (commitSha: string) =>
+        (
+          await alepha.inject(LiveQuestController).recordCommitAncestors.fetch(
+            {
+              params: { projectId: w.project.id },
+              body: { commitSha, checked: [sha("3")], ancestors: [sha("3")] },
+            },
+            { user: w.user },
+          )
+        ).data;
+      expect(await answer(sha("a"))).toEqual({ kept: 0 });
+      expect(await answer(sha("b"))).toEqual({ kept: 0 });
+
+      await ran(w, { commitSha: sha("a"), at: "2026-11-01T00:00:00.000Z" });
+      const detail = await live.instance(w.project.id, w.instance.id);
+      expect(detail?.live).toEqual([2, 4]);
+      expect(detail?.behind).toEqual([3]);
+      expect(
+        (await live.behindCounts(w.project.id, [w.instance.id])).get(
+          w.instance.id,
+        ),
+      ).toBe(1);
+      // Nothing asked of a repository the project does not have.
+      expect(repo.asked).toEqual([]);
+
+      // A second push of the same commit asks only what no answer covers.
+      const again = await push(w, {
+        commitSha: sha("a"),
+        quests: { numbers: [4], complete: true },
+        walked: [sha("a")],
+      });
+      expect(again.pending).toBeUndefined();
+    });
+
     it("is not behind on a quest completed before the copy first deployed a commit", async ({
       expect,
     }) => {

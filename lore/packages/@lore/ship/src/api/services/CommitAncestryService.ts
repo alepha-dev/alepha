@@ -1,6 +1,7 @@
 import {
   BoundParameters,
   GitHubClient,
+  LiveQuestRegistry,
   ProjectRepositoryService,
 } from "@lore/core/api";
 import type { ProjectRepository } from "@lore/core/schemas";
@@ -11,6 +12,7 @@ import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
 import { commitAncestries } from "../entities/commitAncestries.ts";
+import { CommitQuestSetService } from "./CommitQuestSetService.ts";
 
 /**
  * One question: is this recorded commit in that deployed commit's history?
@@ -109,8 +111,15 @@ export class CommitAncestryService {
    */
   public static readonly RETRY_AFTER_MS = 10 * 60 * 1000;
 
+  /**
+   * The most recorded shas a push answer asks the pusher about (#Q5186).
+   */
+  public static readonly MAX_PENDING = 100;
+
   protected readonly log = $logger();
   protected readonly rows = $repository(commitAncestries);
+  protected readonly registry = $inject(LiveQuestRegistry);
+  protected readonly sets = $inject(CommitQuestSetService);
   protected readonly bound = $inject(BoundParameters);
   protected readonly lookups = $inject(CommitAncestryLookup);
   protected readonly background = $inject(BackgroundTaskProvider);
@@ -139,11 +148,13 @@ export class CommitAncestryService {
   }
 
   /**
-   * The keys ({@link key}) of the pairs whose sha is in its head's history.
+   * The keys ({@link key}) of the pairs whose sha is in its head's history,
+   * from the kept answers: GitHub's, or a pusher's (#Q5186). Without a
+   * `source` nothing new is asked.
    */
   public async ancestors(
     projectId: number,
-    source: AncestrySource,
+    source: AncestrySource | undefined,
     pairs: AncestryPair[],
   ): Promise<Set<string>> {
     const wanted = new Map<string, AncestryPair>();
@@ -180,6 +191,7 @@ export class CommitAncestryService {
       if (row.ancestor) found.add(key);
     }
 
+    if (!source) return found;
     const now = this.dt.nowMillis();
     const missing = [...wanted.entries()]
       .filter(
@@ -194,6 +206,95 @@ export class CommitAncestryService {
       this.background.defer(() => this.ask(projectId, source, missing));
     }
     return found;
+  }
+
+  /**
+   * The push side (#Q5186): the shas recorded on done quests that the
+   * pushed commit's set lacks and no kept answer covers, for the pusher to
+   * test with `git merge-base --is-ancestor`. The newest done first, at
+   * most {@link MAX_PENDING}: a project with no repository Lore can ask
+   * learns it from the pusher's own clone. A quest still landing is left
+   * out: its commits are on no branch the default branch merged.
+   */
+  public async pending(
+    projectId: number,
+    commitSha: string,
+    numbers: Set<number>,
+    max = CommitAncestryService.MAX_PENDING,
+  ): Promise<string[]> {
+    const head = commitSha.toLowerCase();
+    const recorded = (await this.registry.recordedCommits(projectId))
+      .filter(
+        (quest) =>
+          quest.completed && !quest.landing && !numbers.has(quest.number),
+      )
+      .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
+    if (recorded.length === 0) return [];
+    const known = new Set(
+      (
+        await this.rows.findMany({
+          where: { projectId: { eq: projectId }, headSha: { eq: head } },
+          columns: ["commitSha"],
+        })
+      ).map((row) => row.commitSha),
+    );
+    const out: string[] = [];
+    for (const quest of recorded) {
+      for (const sha of quest.shas) {
+        const lower = sha.toLowerCase();
+        if (known.has(lower) || out.includes(lower)) continue;
+        out.push(lower);
+        if (out.length >= max) return out;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Keeps a pusher's answers (#Q5186): each of `checked` is in `head`'s
+   * history when `ancestors` names it, and is not otherwise. Only what
+   * {@link pending} would ask about is kept: `head` is a commit Lore keeps a
+   * set for, the sha is recorded on one of the project's done quests and
+   * missing from that set, and no answer is kept for the pair yet, GitHub's
+   * or a pusher's. An answer is never overwritten. Answers the rows kept.
+   */
+  public async keep(
+    projectId: number,
+    head: string,
+    checked: string[],
+    ancestors: string[],
+  ): Promise<number> {
+    const headSha = head.toLowerCase();
+    const set = (await this.sets.setsOf(projectId, [headSha])).get(headSha);
+    if (!set) return 0;
+    const asked = new Set(
+      await this.pending(projectId, headSha, set.numbers, Infinity),
+    );
+    const yes = new Set(ancestors.map((sha) => sha.toLowerCase()));
+    const shas = [
+      ...new Set([...checked, ...ancestors].map((sha) => sha.toLowerCase())),
+    ].filter((sha) => asked.has(sha));
+    let kept = 0;
+    for (const sha of shas) {
+      // Created, never upserted: an answer that landed meanwhile (GitHub's,
+      // or another push's) is the one kept.
+      await this.rows
+        .create({
+          id: crypto.randomUUID(),
+          projectId,
+          commitSha: sha,
+          headSha,
+          ancestor: yes.has(sha),
+        })
+        .then(() => kept++)
+        .catch((error) => {
+          this.log.info("A pusher's commit ancestry not kept", {
+            projectId,
+            error,
+          });
+        });
+    }
+    return kept;
   }
 
   /**

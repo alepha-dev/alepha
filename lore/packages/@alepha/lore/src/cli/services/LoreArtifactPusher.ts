@@ -288,6 +288,14 @@ export class LoreArtifactPusher {
       // when it has no `$GITHUB_OUTPUT` to read instead.
       this.log.info(`sha256: ${artifact.sha256}`);
       this.log.info(this.questLine(walk, tree, result.quests?.count));
+      if (git.commitSha && result.pending?.length) {
+        await this.answerPending(
+          root,
+          projectId,
+          git.commitSha,
+          result.pending,
+        );
+      }
       if (scoped) {
         this.log.info(
           this.appQuestLine(app, scoped.walk, result.appQuests?.count),
@@ -310,6 +318,35 @@ export class LoreArtifactPusher {
       // A tarball left in `node_modules` is invisible until it is stale.
       // `alepha pack` is what to run when the file itself is wanted.
       await this.fs.rm(archivePath, { force: true });
+    }
+  }
+
+  /**
+   * Tells Lore which of the shas it asked about are in the pushed commit's
+   * history (#Q5186): a quest whose commit was recorded after the push that
+   * walked it is then live on the copies running this commit, with no
+   * repository for Lore to ask. Never a failure: an older Lore, or one that
+   * refuses, leaves those quests where the sets put them.
+   */
+  protected async answerPending(
+    root: string,
+    projectId: number,
+    commitSha: string,
+    pending: string[],
+  ): Promise<void> {
+    const { checked, ancestors } = await this.history.ancestors(
+      root,
+      commitSha,
+      pending.slice(0, 200),
+    );
+    if (checked.length === 0) return;
+    try {
+      await this.liveQuests.recordCommitAncestors({
+        params: { projectId },
+        body: { commitSha, checked, ancestors },
+      });
+    } catch (error) {
+      this.log.debug("Recorded commits' ancestry not sent", { error });
     }
   }
 
