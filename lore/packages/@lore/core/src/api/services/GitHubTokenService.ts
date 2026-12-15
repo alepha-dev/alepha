@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
 import { GitHubAppService } from "./GitHubAppService.ts";
@@ -50,6 +50,12 @@ export class GitHubTokenService {
   /**
    * Lore's own reads of a connected repository.
    */
+  /**
+   * Lists an installation's repositories (#Q4970): `metadata: read` alone,
+   * the one set minted for every repository at once.
+   */
+  public static readonly LIST: GitHubPermissions = { metadata: "read" };
+
   public static readonly READ: GitHubPermissions = {
     metadata: "read",
     contents: "read",
@@ -86,7 +92,11 @@ export class GitHubTokenService {
 
   async installationToken(input: {
     installationId: number;
-    repositoryId: number;
+    /**
+     * The one repository the token reaches. Absent, every repository of the
+     * installation: only ever with {@link LIST}, which reads their names.
+     */
+    repositoryId?: number;
     permissions: GitHubPermissions;
     /**
      * The least a cached token must have left to be handed out, above
@@ -102,8 +112,18 @@ export class GitHubTokenService {
       if (token && this.fresh(token, input.minLifetimeMs)) return token;
       this.cache.delete(key);
     }
+    if (
+      input.repositoryId === undefined &&
+      input.permissions !== GitHubTokenService.LIST
+    ) {
+      throw new AlephaError(
+        "An installation token for every repository only lists them",
+      );
+    }
     const minting = this.client.createInstallationToken(input.installationId, {
-      repository_ids: [input.repositoryId],
+      ...(input.repositoryId !== undefined
+        ? { repository_ids: [input.repositoryId] }
+        : {}),
       permissions: { ...input.permissions },
     });
     this.cache.set(key, minting);
@@ -174,13 +194,13 @@ export class GitHubTokenService {
 
   protected key(input: {
     installationId: number;
-    repositoryId: number;
+    repositoryId?: number;
     permissions: GitHubPermissions;
   }): string {
     const permissions = Object.entries(input.permissions)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, level]) => `${name}=${level}`)
       .join(",");
-    return `${input.installationId}:${input.repositoryId}:${permissions}`;
+    return `${input.installationId}:${input.repositoryId ?? "all"}:${permissions}`;
   }
 }

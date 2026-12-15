@@ -19,7 +19,9 @@ export const githubStates = $entity({
   name: "github_states",
   schema: z.object({
     id: db.primaryKey(z.uuid()),
-    purpose: z.enum(["manifest", "install", "pick"]).meta({ mode: "text" }),
+    purpose: z
+      .enum(["manifest", "install", "pick", "account-install"])
+      .meta({ mode: "text" }),
     userId: db.ref(z.uuid(), () => users.cols.id, { onDelete: "cascade" }),
     projectId: db.ref(z.integer().optional(), () => projects.cols.id, {
       onDelete: "cascade",

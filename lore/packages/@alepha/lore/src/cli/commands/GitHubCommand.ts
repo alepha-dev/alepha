@@ -23,10 +23,10 @@ import {
  * Never a secret, and an instance admin's key only.
  *
  * `status`, `install`, `connect` and `disconnect` (#Q4362) are a project's
- * repository, the `github_*` MCP tools' twins. `connect` takes an
- * installation a member of the project already connected through: a first
- * connection is made in the browser, which proves the member reaches the
- * repository.
+ * repository, the `github_*` MCP tools' twins. `connect` takes the
+ * installation of a GitHub account the project holds, its own or lent: a
+ * first connection is made in the browser, which proves the member reaches
+ * the repository and creates that account.
  */
 export class GitHubCommand {
   protected readonly client = $inject(LoreClientService);
@@ -105,7 +105,7 @@ export class GitHubCommand {
   public readonly connect = $command({
     name: "connect",
     description:
-      "Connect a repository of an installation a member of the project already connected through (project:update)",
+      "Connect a repository of an installation whose GitHub account the project holds, its own or lent (project:update)",
     flags: z.object({
       ...GitHubCommand.PROJECT_FLAG,
       "installation-id": z.text({

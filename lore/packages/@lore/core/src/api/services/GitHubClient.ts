@@ -119,7 +119,7 @@ export class GitHubClient {
 
   async createInstallationToken(
     installationId: number,
-    body: { repository_ids: number[]; permissions: Record<string, string> },
+    body: { repository_ids?: number[]; permissions: Record<string, string> },
   ): Promise<{
     token: string;
     expiresAt: string;

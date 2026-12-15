@@ -29,6 +29,7 @@ import type { ProjectGitHubStatus } from "../schemas/projectGitHubStatusSchema.t
 import { BestEffort } from "./BestEffort.ts";
 import { GitHubAppService } from "./GitHubAppService.ts";
 import { GitHubClient, type GitHubRepository } from "./GitHubClient.ts";
+import { GitHubCodeAccounts } from "./GitHubCodeAccounts.ts";
 import { GitHubStateService } from "./GitHubStateService.ts";
 import { GitHubTokenService } from "./GitHubTokenService.ts";
 import { LoreAudits } from "./LoreAudits.ts";
@@ -85,6 +86,7 @@ export class ProjectRepositoryService {
   protected readonly client = $inject(GitHubClient);
   protected readonly tokens = $inject(GitHubTokenService);
   protected readonly states = $inject(GitHubStateService);
+  protected readonly codeAccounts = $inject(GitHubCodeAccounts);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly audits = $inject(LoreAudits);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -228,7 +230,7 @@ export class ProjectRepositoryService {
     body: GitHubConnectCallbackBody,
   ): Promise<GitHubConnectCallbackResult> {
     const state = await this.states.claim(body.state, {
-      purpose: "install",
+      purpose: ["install", "account-install"],
       userId: user.id,
     });
     const projectId = state.projectId;
@@ -236,6 +238,21 @@ export class ProjectRepositoryService {
       throw new BadRequestError(
         "This GitHub link has expired or was already used. Start again from Lore.",
       );
+    }
+    if (state.purpose === "account-install") {
+      // An account install (#Q4970): accounts, no connection.
+      const project = await this.requireEditor(
+        projectId,
+        user.id,
+        GitHubCodeAccounts.PERMISSION,
+      );
+      return await this.codeAccounts.completeInstall(user, {
+        projectId,
+        projectSlug: project.slug ?? String(projectId),
+        ...(body.code ? { code: body.code } : {}),
+        ...(body.installationId ? { installationId: body.installationId } : {}),
+        ...(body.setupAction ? { setupAction: body.setupAction } : {}),
+      });
     }
     const project = await this.requireEditor(projectId, user.id);
     const base = { projectId, projectSlug: project.slug ?? String(projectId) };
@@ -283,6 +300,7 @@ export class ProjectRepositoryService {
         repositoryId: reachable[0].id,
         user,
         githubUserId: user_.userId,
+        proven: true,
       });
       return { outcome: "connected", connection, ...base };
     }
@@ -380,9 +398,9 @@ export class ProjectRepositoryService {
   }
 
   /**
-   * Connects one repository: from the callback's choice (`pick`), or by an
-   * installation a member of this project already connected through (the
-   * CLI's way: it has no user code to prove reach with).
+   * Connects one repository: from the callback's choice (`pick`), or by the
+   * installation of a GitHub account the project holds (the CLI's way: it
+   * has no user code to prove reach with).
    */
   async connect(
     projectId: number,
@@ -414,23 +432,22 @@ export class ProjectRepositoryService {
         repositoryId: body.repositoryId,
         user,
         githubUserId: pick.githubUserId,
+        proven: true,
       });
     }
     if (!body.installationId) {
       throw new BadRequestError(
-        "Give the installation a member of this project connected through, or connect from the browser",
+        "Give the installation of a GitHub account this project holds, or connect from the browser",
       );
     }
-    if (!(await this.installationKnownTo(projectId, body.installationId))) {
-      throw new ForbiddenError(
-        "No member of this project connected a repository through that installation: install the App from the project's settings in a browser, which proves you reach the repository",
-      );
-    }
+    // No user code here (the CLI's way): the proof is a GitHub account of
+    // that installation this project holds, its own or lent (#Q4970).
     return await this.attach({
       projectId,
       installationId: body.installationId,
       repositoryId: body.repositoryId,
       user,
+      proven: false,
     });
   }
 
@@ -598,7 +615,9 @@ export class ProjectRepositoryService {
 
   /**
    * Writes the connection, after the App's own check that the installation
-   * holds the repository.
+   * holds the repository, through the project's GitHub account for the
+   * installation (#Q4970): the one it holds, or, when the member proved
+   * reach with a user code (`proven`), one created here.
    */
   protected async attach(input: {
     projectId: number;
@@ -606,8 +625,11 @@ export class ProjectRepositoryService {
     repositoryId: number;
     user: UserAccountToken;
     githubUserId?: number;
+    proven: boolean;
   }): Promise<ProjectGitHubConnection> {
     await this.requireEditor(input.projectId, input.user.id);
+    // Refused before any call to GitHub when nothing proves reach.
+    if (!input.proven) await this.codeAccounts.accountFor(input);
     const token = await this.tokens.installationToken({
       installationId: input.installationId,
       repositoryId: input.repositoryId,
@@ -637,6 +659,13 @@ export class ProjectRepositoryService {
         `${repository.fullName} is already connected to another Lore project: a repository belongs to one project, so a webhook never has to guess which project a #Q reference means. Disconnect it there first.`,
       );
     }
+    const account = await this.codeAccounts.accountFor({
+      projectId: input.projectId,
+      installationId: input.installationId,
+      user: input.user,
+      proven: input.proven,
+      accountLogin: repository.owner,
+    });
     // A disconnected row of another project, and this project's own row
     // whatever it holds, make way for the new one.
     await this.rows.deleteMany(this.keyWhere(key));
@@ -647,6 +676,7 @@ export class ProjectRepositoryService {
         id: crypto.randomUUID(),
         projectId: input.projectId,
         installationId: input.installationId,
+        codeAccountId: account.id,
         codeProvider: "github",
         baseUrl: GITHUB_BASE_URL,
         repositoryId: repository.id,
@@ -705,47 +735,19 @@ export class ProjectRepositoryService {
     });
   }
 
-  /**
-   * Whether a member of this project connected a repository through this
-   * installation before, in any project: the CLI's stand-in for the proof a
-   * user code gives.
-   */
-  protected async installationKnownTo(
-    projectId: number,
-    installationId: number,
-  ): Promise<boolean> {
-    const rows = await this.rows.findMany({
-      where: { installationId: { eq: installationId } },
-    });
-    for (const row of rows) {
-      if (
-        row.connectedBy &&
-        (await this.security.isMemberById(projectId, row.connectedBy))
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   protected async requireEditor(
     projectId: number,
     userId: string,
+    permission = ProjectRepositoryService.PERMISSION,
   ): Promise<{ slug?: string }> {
     const [project] = await this.projects.findMany({
       where: { id: { eq: projectId } },
       limit: 1,
     });
     if (!project) throw new NotFoundError("Project not found");
-    if (
-      !(await this.security.holds(
-        projectId,
-        userId,
-        ProjectRepositoryService.PERMISSION,
-      ))
-    ) {
+    if (!(await this.security.holds(projectId, userId, permission))) {
       throw new ForbiddenError(
-        `Connecting GitHub needs ${ProjectRepositoryService.PERMISSION} in this project`,
+        `Connecting GitHub needs ${permission} in this project`,
       );
     }
     return { slug: project.slug ?? undefined };

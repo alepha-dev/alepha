@@ -101,9 +101,20 @@ export class AccountService {
     projectId: number,
     body: CreateAccountBody,
     user: UserAccountToken,
-    options: { id?: string } = {},
+    options: {
+      id?: string;
+      /**
+       * Set by the flow that proved what the account names (the GitHub
+       * OAuth callback), never from a request body: a provider with
+       * `createdThrough` refuses every other create.
+       */
+      proven?: boolean;
+    } = {},
   ): Promise<AccountResource> {
     const provider = this.providers.require(body.provider);
+    if (provider.createdThrough && !options.proven) {
+      throw new ForbiddenError(provider.createdThrough);
+    }
     const capabilities = this.providers.capabilitiesOf(
       provider,
       body.capabilities,
@@ -194,6 +205,16 @@ export class AccountService {
       (it) => !account.capabilities.includes(it),
     );
     if (body.config !== undefined) {
+      const locked = (provider.lockedConfig ?? []).filter(
+        (key) =>
+          body.config?.[key] !== undefined &&
+          body.config[key] !== account.config[key],
+      );
+      if (locked.length) {
+        throw new BadRequestError(
+          `A ${provider.label} account's ${locked.join(", ")} never changes: create another account instead`,
+        );
+      }
       const moved = (provider.fixedConfig ?? []).filter(
         (key) =>
           body.config?.[key] !== undefined &&

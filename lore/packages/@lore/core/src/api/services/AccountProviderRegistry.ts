@@ -105,6 +105,20 @@ export interface AccountProvider {
    */
   fixedConfig?: string[];
   /**
+   * The config keys that never change once the account exists, used or not
+   * (a GitHub installation id, #Q4970): changing one would point an account
+   * created on a proof at something nobody proved.
+   */
+  lockedConfig?: string[];
+  /**
+   * Set when an account of this provider is never created from a body a
+   * caller writes, only by the flow that proves the caller reaches what the
+   * account names (a GitHub App installation, through GitHub's signed OAuth
+   * callback, #Q4970): the refusal a plain create answers, saying where to
+   * go instead.
+   */
+  createdThrough?: string;
+  /**
    * Proves the credential against the provider, for the capabilities asked.
    * Absent, an account is `active` as created.
    */

@@ -10,10 +10,15 @@ import { describe, it } from "vitest";
 
 import { ProjectController } from "../src/api/controllers/ProjectController.ts";
 import { ProjectGitHubController } from "../src/api/controllers/ProjectGitHubController.ts";
+import { accountProjects } from "../src/api/entities/accountProjects.ts";
+import { accounts } from "../src/api/entities/accounts.ts";
 import { githubStates } from "../src/api/entities/githubStates.ts";
 import { projectRepositories } from "../src/api/entities/projectRepositories.ts";
 import { projects } from "../src/api/entities/projects.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
+import { AccountService } from "../src/api/services/AccountService.ts";
+import { CodeForgeRegistry } from "../src/api/services/CodeForgeRegistry.ts";
+import { GitHubCodeAccountBackfill } from "../src/api/services/GitHubCodeAccountBackfill.ts";
 import { GitHubTransport } from "../src/api/services/GitHubTransport.ts";
 import { ProjectRepositoryService } from "../src/api/services/ProjectRepositoryService.ts";
 import {
@@ -25,6 +30,8 @@ import { MemoryGitHubTransport } from "../src/testing/MemoryGitHubTransport.ts";
 import { createPresetRanks } from "../src/testing/presetRanks.ts";
 
 class Rows {
+  accounts = $repository(accounts);
+  links = $repository(accountProjects);
   repositories = $repository(projectRepositories);
   states = $repository(githubStates);
   projects = $repository(projects);
@@ -105,6 +112,16 @@ const setup = async () => {
       repositories: holds[m[1]] ?? [],
     },
   }));
+  github.on("GET", /^\/app\/installations\/(\d+)$/, (_r, m) => ({
+    json: { id: Number(m[1]), account: { login: "acme" } },
+  }));
+  github.on("GET", /^\/installation\/repositories$/, (request) => {
+    const installation = /ghs_installation_(\d+)/.exec(
+      request.headers?.authorization ?? "",
+    )?.[1];
+    const repos = holds[installation ?? ""] ?? [];
+    return { json: { total_count: repos.length, repositories: repos } };
+  });
   github.on(
     "POST",
     /^\/app\/installations\/(\d+)\/access_tokens$/,
@@ -383,7 +400,7 @@ describe("connecting a project to its GitHub repository", () => {
         },
         { user: ctx.owner },
       ),
-    ).rejects.toThrow(/No member of this project connected/);
+    ).rejects.toThrow(/holds no GitHub account for that installation/);
   });
 
   it("keeps nothing for a request an organization owner must approve", async ({
@@ -432,7 +449,7 @@ describe("connecting a project to its GitHub repository", () => {
     expect(await ctx.rows.repositories.count()).toBe(1);
   });
 
-  it("lets the CLI connect through an installation a member already connected through", async ({
+  it("lets the CLI connect through an installation whose account the project holds", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -702,5 +719,328 @@ describe("a connection GitHub ends or renames", () => {
     expect(ctx.service.names(row, "acme/solo")).toBe(true);
     expect(ctx.service.names(row, "ACME-LABS/solo2")).toBe(true);
     expect(ctx.service.names(row, "acme/web")).toBe(false);
+  });
+});
+
+/**
+ * GitHub as a code account (#Q4970, epic #E208): an installation is an
+ * account, created only on GitHub's proof, and every connection names it.
+ */
+describe("github code accounts", () => {
+  const githubAccounts = async (ctx: Ctx) =>
+    await ctx.rows.accounts.findMany({
+      where: { provider: { eq: "github" } },
+    });
+
+  it("writes the installation's account on every connect, and reuses it", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const state = await install(ctx);
+    const result = (await back(ctx, { state, code: "good", installationId: 7 }))
+      .data;
+    const connection = (
+      await ctx.api.connectProjectGitHub.fetch(
+        {
+          params: { projectId: ctx.project.id },
+          body: { pick: result.pick!, repositoryId: 101 },
+        },
+        { user: ctx.owner },
+      )
+    ).data;
+    const [account] = await githubAccounts(ctx);
+    expect(account).toMatchObject({
+      projectId: ctx.project.id,
+      provider: "github",
+      capabilities: ["code"],
+      config: { installationId: 7, accountLogin: "acme" },
+      status: "active",
+    });
+    expect(account.secret).toBeUndefined();
+    expect(connection).toMatchObject({
+      codeAccountId: account.id,
+      codeProvider: "github",
+      baseUrl: "https://github.com",
+      fullPath: "acme/web",
+    });
+    // Connected again, through the same installation: one account still.
+    const again = (
+      await back(ctx, {
+        state: await install(ctx),
+        code: "good",
+        installationId: 7,
+      })
+    ).data;
+    await ctx.api.connectProjectGitHub.fetch(
+      {
+        params: { projectId: ctx.project.id },
+        body: { pick: again.pick!, repositoryId: 102 },
+      },
+      { user: ctx.owner },
+    );
+    expect(await githubAccounts(ctx)).toHaveLength(1);
+    const [row] = await ctx.rows.repositories.findMany({
+      where: { projectId: { eq: ctx.project.id } },
+    });
+    expect(row.codeAccountId).toBe(account.id);
+  });
+
+  it("refuses a github account created from a body, and never changes its installation", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const accountsApi = ctx.alepha.inject(AccountService);
+    await expect(
+      accountsApi.create(
+        ctx.project.id,
+        { name: "stolen", provider: "github", config: { installationId: 8 } },
+        ctx.owner,
+      ),
+    ).rejects.toThrow(/created by installing the GitHub App from Lore/);
+    expect(await githubAccounts(ctx)).toHaveLength(0);
+
+    const state = await install(ctx);
+    await back(ctx, { state, code: "good", installationId: 8 });
+    const [account] = await githubAccounts(ctx);
+    await expect(
+      accountsApi.update(
+        ctx.project.id,
+        account.id,
+        { config: { installationId: 7 } },
+        ctx.owner,
+      ),
+    ).rejects.toThrow(/installationId never changes/);
+    // Its name may change: only the installation is locked.
+    await accountsApi.update(
+      ctx.project.id,
+      account.id,
+      { name: "acme-github" },
+      ctx.owner,
+    );
+  });
+
+  it("lets the CLI connect only through a github account the project holds, its own or lent", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const picked = (
+      await back(ctx, {
+        state: await install(ctx),
+        code: "good",
+        installationId: 7,
+      })
+    ).data;
+    await ctx.api.connectProjectGitHub.fetch(
+      {
+        params: { projectId: ctx.project.id },
+        body: { pick: picked.pick!, repositoryId: 101 },
+      },
+      { user: ctx.owner },
+    );
+    const [account] = await githubAccounts(ctx);
+    const cli = () =>
+      ctx.api.connectProjectGitHub.fetch(
+        {
+          params: { projectId: ctx.other.id },
+          body: { installationId: 7, repositoryId: 102 },
+        },
+        { user: ctx.otherOwner },
+      );
+    await expect(cli()).rejects.toThrow(/holds no GitHub account/);
+
+    // Lent by a member of both projects: the borrower connects with it.
+    await createTestMember(ctx.alepha, ctx.other, ctx.owner.id, {
+      rank: "owner",
+    });
+    await ctx.alepha
+      .inject(AccountService)
+      .lend(ctx.project.id, account.id, ctx.other.id, ctx.owner);
+    const connection = (await cli()).data;
+    expect(connection).toMatchObject({
+      codeAccountId: account.id,
+      fullPath: "acme/api",
+    });
+    expect(await githubAccounts(ctx)).toHaveLength(1);
+  });
+
+  it("creates accounts through the account install, one per installation proven, connecting nothing", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const link = async () =>
+      new URL(
+        (
+          await ctx.api.getProjectGitHubAccountInstallLink.fetch(
+            { params: { projectId: ctx.project.id } },
+            { user: ctx.owner },
+          )
+        ).data.url,
+      ).searchParams.get("state")!;
+    const one = (
+      await back(ctx, { state: await link(), code: "good", installationId: 8 })
+    ).data;
+    expect(one.outcome).toBe("account");
+    expect(one.accounts).toEqual([
+      expect.objectContaining({ installationId: 8 }),
+    ]);
+    expect(one.connection).toBeUndefined();
+    expect(await ctx.rows.repositories.findMany({})).toHaveLength(0);
+
+    // The authorization page's return names no installation: every one the
+    // member reaches gets its account, and 8's is the one made above.
+    const every = (await back(ctx, { state: await link(), code: "good" })).data;
+    expect(every.accounts?.map((it) => it.installationId).sort()).toEqual([
+      7, 8,
+    ]);
+    expect(every.accounts?.find((it) => it.installationId === 8)?.id).toBe(
+      one.accounts?.[0].id,
+    );
+    expect(await githubAccounts(ctx)).toHaveLength(2);
+
+    // An installation the member reaches nothing in is refused.
+    ctx.holds["9"] = [repo(301, "acme", "ro", false)];
+    await expect(
+      back(ctx, { state: await link(), code: "good", installationId: 9 }),
+    ).rejects.toThrow(/can push to no repository/);
+
+    // A viewer gets no link: an account install takes account:manage.
+    await createPresetRanks(ctx.alepha, ctx.project.id);
+    const viewer = await CoreTestEntities.of(ctx.alepha).users.create({});
+    await createTestMember(ctx.alepha, ctx.project, viewer.id, {
+      rank: "viewer",
+    });
+    await expect(
+      ctx.api.getProjectGitHubAccountInstallLink.fetch(
+        { params: { projectId: ctx.project.id } },
+        { user: { id: viewer.id, roles: ["user"] } },
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("backfills one account per installation, homed where it was first connected and lent to the rest, once", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const third = await createTestProject(ctx.alepha, { title: "Acme third" });
+    const legacy = (
+      projectId: number,
+      installationId: number,
+      repositoryId: number,
+      connectedAt: string,
+      extra: Record<string, unknown> = {},
+    ) =>
+      ctx.rows.repositories.create({
+        id: crypto.randomUUID(),
+        projectId,
+        installationId,
+        codeProvider: "github",
+        baseUrl: "https://github.com",
+        repositoryId,
+        owner: "acme",
+        name: `r${repositoryId}`,
+        fullPath: `acme/r${repositoryId}`,
+        defaultBranch: "main",
+        connectedAt,
+        ...extra,
+      });
+    // Installation 7: `other` connected first, then the project and third.
+    await legacy(ctx.project.id, 7, 101, "2026-03-01T00:00:00.000Z");
+    await legacy(ctx.other.id, 7, 102, "2026-01-01T00:00:00.000Z");
+    await legacy(third.id, 7, 103, "2026-03-01T00:00:00.000Z");
+    // Installation 8, disconnected: no account comes back for it.
+    await legacy(ctx.project.id + 1000, 8, 201, "2026-01-01T00:00:00.000Z", {
+      disconnectedAt: "2026-02-01T00:00:00.000Z",
+      disconnectReason: "uninstalled",
+    }).catch(() => undefined);
+
+    const backfill = ctx.alepha.inject(GitHubCodeAccountBackfill);
+    // Its home row, and a loan to each of the two others.
+    expect(await backfill.run()).toEqual({ accounts: 1, loans: 2, rows: 3 });
+    const [account] = await githubAccounts(ctx);
+    expect(account).toMatchObject({
+      projectId: ctx.other.id,
+      name: "github-acme",
+      config: { installationId: 7, accountLogin: "acme" },
+    });
+    const holders = (
+      await ctx.rows.links.findMany({
+        where: { accountId: { eq: account.id } },
+      })
+    )
+      .map((it) => it.projectId)
+      .sort((a, b) => a - b);
+    expect(holders).toEqual(
+      [ctx.project.id, ctx.other.id, third.id].sort((a, b) => a - b),
+    );
+    for (const row of await ctx.rows.repositories.findMany({})) {
+      expect(row.codeAccountId).toBe(account.id);
+    }
+    // Run again: nothing to write.
+    expect(await backfill.run()).toEqual({ accounts: 0, loans: 0, rows: 0 });
+    expect(await githubAccounts(ctx)).toHaveLength(1);
+  });
+
+  it("ends two backfills running at once on one account per installation", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    for (const [projectId, repositoryId] of [
+      [ctx.project.id, 101],
+      [ctx.other.id, 102],
+    ]) {
+      await ctx.rows.repositories.create({
+        id: crypto.randomUUID(),
+        projectId,
+        installationId: 7,
+        codeProvider: "github",
+        baseUrl: "https://github.com",
+        repositoryId,
+        owner: "acme",
+        name: `r${repositoryId}`,
+        fullPath: `acme/r${repositoryId}`,
+        defaultBranch: "main",
+        connectedAt: "2026-03-01T00:00:00.000Z",
+      });
+    }
+    // Two isolates' first connects: each its own backfill, at once.
+    const backfill = ctx.alepha.inject(GitHubCodeAccountBackfill);
+    const runs = await Promise.all([backfill.run(), backfill.run()]);
+    expect(runs.reduce((sum, it) => sum + it.accounts, 0)).toBe(1);
+    const accounts = await githubAccounts(ctx);
+    expect(accounts).toHaveLength(1);
+    for (const row of await ctx.rows.repositories.findMany({})) {
+      expect(row.codeAccountId).toBe(accounts[0].id);
+    }
+  });
+
+  it("mints a job's git token through the github forge, for the connected repository alone", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await back(ctx, {
+      state: await install(ctx),
+      code: "good",
+      installationId: 8,
+    });
+    const row = await ctx.service.connectionOf(ctx.project.id);
+    const forge = ctx.alepha.inject(CodeForgeRegistry).require("github");
+    const token = await forge.mintGitToken({ row: row!, write: true });
+    expect(token).toMatchObject({
+      provider: "github",
+      host: "github.com",
+      username: "x-access-token",
+      token: "ghs_installation_8",
+      cliEnv: { GH_TOKEN: "ghs_installation_8" },
+    });
+    const minted = ctx.github.sent("POST", /access_tokens$/);
+    expect(JSON.parse(minted.at(-1)!.body!)).toMatchObject({
+      repository_ids: [201],
+      permissions: { contents: "write", pull_requests: "write" },
+    });
+    expect(forge.pullRequestRef(12)).toBe("pull/12/head");
+    const [account] = await githubAccounts(ctx);
+    expect(
+      (await forge.listRepositories(account)).map((it) => it.fullPath),
+    ).toEqual(["acme/solo"]);
   });
 });

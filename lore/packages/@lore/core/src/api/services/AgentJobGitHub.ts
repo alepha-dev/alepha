@@ -3,9 +3,11 @@ import { $logger } from "alepha/logger";
 
 import type { HostJob } from "../entities/hostJobs.ts";
 import {
-  GitHubTokenService,
-  type GitHubPermissions,
-} from "./GitHubTokenService.ts";
+  type CodeForgeGitToken,
+  CodeForgeRegistry,
+} from "./CodeForgeRegistry.ts";
+import { GitHubCodeForgeProvider } from "./GitHubCodeForgeProvider.ts";
+import type { GitHubPermissions } from "./GitHubTokenService.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 
 /**
@@ -38,29 +40,20 @@ export interface AgentJobGitHubCredential {
  * token. These two are the only sets a job can carry.
  */
 export class AgentJobGitHub {
-  public static readonly JOB_READ: GitHubPermissions = {
-    contents: "read",
-    pull_requests: "write",
-    checks: "read",
-    actions: "read",
-    statuses: "read",
-    metadata: "read",
-  };
+  public static readonly JOB_READ: GitHubPermissions =
+    GitHubCodeForgeProvider.JOB_READ;
 
-  public static readonly JOB_WRITE: GitHubPermissions = {
-    ...AgentJobGitHub.JOB_READ,
-    contents: "write",
-  };
+  public static readonly JOB_WRITE: GitHubPermissions =
+    GitHubCodeForgeProvider.JOB_WRITE;
 
-  /**
-   * The least a job's token has left when it is handed out: Bay renews at
-   * ten minutes left, so a renewal always gets a token that outlives it.
-   */
-  public static readonly MIN_LIFETIME_MS = 30 * 60_000;
+  public static readonly MIN_LIFETIME_MS =
+    GitHubCodeForgeProvider.MIN_LIFETIME_MS;
 
   protected readonly log = $logger();
   protected readonly repositories = $inject(ProjectRepositoryService);
-  protected readonly tokens = $inject(GitHubTokenService);
+  protected readonly forges = $inject(CodeForgeRegistry);
+  // Registers the GitHub forge, so whoever injects this one has it.
+  protected readonly github = $inject(GitHubCodeForgeProvider);
 
   /**
    * The job's permission set, or none for a job with no code.
@@ -88,29 +81,36 @@ export class AgentJobGitHub {
   async credentialFor(
     job: Pick<HostJob, "id" | "projectId" | "input">,
   ): Promise<AgentJobGitHubCredential | undefined> {
+    const token = await this.gitTokenFor(job, "github");
+    if (!token) return undefined;
+    return {
+      token: token.token,
+      expiresAt: token.expiresAt ?? "",
+      botName: token.botName,
+      botEmail: token.botEmail,
+    };
+  }
+
+  /**
+   * The forge-neutral credential of a job (#E205's `/git-token`, #Q4970),
+   * minted by the forge its project's repository lives on, or undefined: no
+   * code, no connection, a forge other than `only`, or the forge refused, in
+   * which case the job runs on the host's own login and says so.
+   */
+  async gitTokenFor(
+    job: Pick<HostJob, "id" | "projectId" | "input">,
+    only?: string,
+  ): Promise<CodeForgeGitToken | undefined> {
     const permissions = this.permissionsOf(job);
     if (!permissions) return undefined;
     const connection = await this.repositories.connectionOf(job.projectId);
     if (!connection) return undefined;
+    if (only && connection.codeProvider !== only) return undefined;
     try {
-      const token = await this.tokens.installationToken({
-        installationId: this.repositories.installationOf(
-          connection,
-          "A GitHub token",
-        ),
-        repositoryId: connection.repositoryId,
-        permissions,
-        minLifetimeMs: AgentJobGitHub.MIN_LIFETIME_MS,
+      return await this.forges.require(connection.codeProvider).mintGitToken({
+        row: connection,
+        write: permissions === AgentJobGitHub.JOB_WRITE,
       });
-      const bot = await this.tokens.botIdentity();
-      return {
-        token: token.token,
-        expiresAt: new Date(token.expiresAt)
-          .toISOString()
-          .replace(/\.\d{3}Z$/, "Z"),
-        botName: bot.name,
-        botEmail: bot.email,
-      };
     } catch (error) {
       this.log.warn(
         "No GitHub token for the job: it runs on the host's login",

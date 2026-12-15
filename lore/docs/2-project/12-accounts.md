@@ -22,15 +22,24 @@ Each account comes from one **provider** and serves one or more
 | **Cloudflare** | An API token, with the Cloudflare account id it is limited to | `deploy`, `ingress` |
 | **Claude**     | A subscription token or an Anthropic API key                  | `agent`             |
 | **Copilot**    | A fine-grained GitHub token with the Copilot permission       | `agent`             |
+| **GitHub**     | Nothing: created by installing the GitHub App from Lore       | `code`              |
 
 | Capability  | What it is for                                                                                                        |
 | ----------- | --------------------------------------------------------------------------------------------------------------------- |
 | **agent**   | Signing in the agent CLI of an [agent job](/lore/docs/agents-jobs) or a [chat agent](/lore/docs/project-chat-agents). |
 | **deploy**  | Deploying a copy of an app as a Cloudflare Worker (see [Deploying](/lore/docs/ship-deploying)).                       |
 | **ingress** | The Cloudflare tunnel of a machine's [ingress](/lore/docs/project-hosts#ingress).                                     |
+| **code**    | Reaching the repository the project is connected to (see [GitHub](/lore/docs/project-github)).                        |
 
 A Cloudflare account may serve both of its capabilities, or one: a token for
 `ingress` only needs no Workers permission at all.
+
+A **GitHub** account is one installation of the instance's GitHub App, and
+holds no token: Lore mints a short-lived one for each job, for the
+connected repository alone. It is never added by hand, since naming an
+installation proves nothing: installing the App from the project's GitHub
+settings, or connecting a repository there, creates it once GitHub confirms
+you reach the installation. Its installation never changes.
 
 **Antigravity** has no account. It signs in on the Agent host itself, with a
 personal Google subscription, and appears beside the accounts as
@@ -178,6 +187,10 @@ its menu. Lending can be for all of the account's capabilities or only some:
 a Cloudflare account may be lent for `ingress` while only its home deploys
 through it. Lending hands the secret to the borrower's work, so it needs
 `account:lend` in both projects.
+
+Lending a **GitHub** account lends the whole installation, not one
+repository: the borrower can connect any repository the App is installed
+on.
 
 The home ends a loan with **Stop lending**; the borrower with **Stop
 borrowing**. A loan the borrower still deploys through is refused until its
