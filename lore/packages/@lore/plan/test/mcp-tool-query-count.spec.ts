@@ -180,8 +180,9 @@ describe("MCP tool query count", () => {
     // Eight, one more than before #Q2636 and on purpose: the roster is read
     // beside the comments rather than after them, so an empty thread pays a
     // statement it does not need and every thread saves a round trip, which
-    // is the dearer of the two on D1.
-    expect(ctx.totalReads()).toBeLessThanOrEqual(8);
+    // is the dearer of the two on D1. Nine since #E212: the quest's usage
+    // entries, read in the same parallel step, so no round trip more.
+    expect(ctx.totalReads()).toBeLessThanOrEqual(9);
 
     await ctx.alepha.stop();
   });

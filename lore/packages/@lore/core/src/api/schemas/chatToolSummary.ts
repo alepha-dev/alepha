@@ -58,6 +58,7 @@ export const CHAT_TOOL_REFERENCES: Record<string, string> = {
   quest_reminder_set: "#Q",
   quest_objective_set: "#Q",
   quest_commit_add: "#Q",
+  quest_usage_add: "#Q",
   quest_pull_request_add: "#Q",
   epic_create: "#E",
   epic_update: "#E",

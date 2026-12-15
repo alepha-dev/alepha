@@ -159,6 +159,9 @@ const NOT_A_FLAG: Record<string, string[]> = {
   dashboard_card_update: ["scope"],
   // Positional, or `--file`, or `-` for stdin (#Q4674).
   agent_run: ["text"],
+  // `lore quest usage add`, run before `lore quest complete`, records it:
+  // one entry per model, measured from the session's log (#E212).
+  quest_complete: ["usage"],
 };
 
 const tools = (): any[] => {
