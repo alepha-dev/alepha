@@ -140,5 +140,32 @@ self.addEventListener("sync", (event) => {
 
 The page asks for it with `registration.sync.register("outbox")`.
 
+### From TypeScript
+
+An entry ending in `.ts` or `.mts` is a source file under the project root instead. The build bundles it, with everything it imports, into one classic script in `public/` named after its content (`asset.<hash>.js`, cached as immutable), and the worker loads that file. So the handler shares the app's own constants instead of copying them:
+
+```typescript
+// src/sw/sync.ts
+import { OUTBOX_TAG } from "../outbox.ts";
+
+declare const self: ServiceWorkerGlobalScope;
+
+self.addEventListener("sync", (event) => {
+  if (event.tag === OUTBOX_TAG) {
+    event.waitUntil(sendOutbox());
+  }
+});
+```
+
+```typescript
+class AppRouter {
+  offline = $serviceWorker({
+    importScripts: ["src/sw/sync.ts", "/push-worker.js"],
+  });
+}
+```
+
+The script runs in the worker, so it imports nothing that needs the page: no React, no DOM. A missing entry fails the build. Under `alepha dev` no worker is registered, so nothing is bundled.
+
 ⚠️ `sync` fires in Chromium browsers only. Firefox and Safari have no Background
 Sync: send the queue from the page when it is back online instead.

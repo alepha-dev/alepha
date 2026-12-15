@@ -1,5 +1,5 @@
 import type { PrimitiveSide } from "alepha";
-import { $inject, createPrimitive, Primitive } from "alepha";
+import { $inject, AlephaError, createPrimitive, Primitive } from "alepha";
 import { KIND } from "alepha/internal";
 import {
   ReactServerProvider,
@@ -18,6 +18,22 @@ import {
   OfflineWorker,
   type OfflineWorkerConfig,
 } from "../services/OfflineWorker.ts";
+
+/**
+ * The bundled `importScripts` entries, baked into the server build.
+ */
+declare const __ALEPHA_SW_SCRIPTS__: string | undefined;
+
+declare module "alepha" {
+  interface State {
+    /**
+     * The TypeScript `importScripts` entries the build bundled, each mapped
+     * to its file in `public/`. Set by the build on the container it
+     * prerenders from.
+     */
+    "alepha.react.offline.importScripts"?: Record<string, string>;
+  }
+}
 
 /**
  * Make the app reopen with no network, signed in, after a first visit.
@@ -57,12 +73,21 @@ export const $serviceWorker = (
 
 export interface ServiceWorkerPrimitiveOptions {
   /**
-   * Plain files of `public/` loaded at the top of the worker, for handlers of
-   * the app's own (a `sync` or `push` listener). A path without a leading
-   * slash is under the app's base. One that fails to load fails the install,
+   * Scripts loaded at the top of the worker, for handlers of the app's own (a
+   * `sync` or `push` listener). One that fails to load fails the install,
    * which the browser retries at the next visit.
    *
-   * @example ["/sync-worker.js"]
+   * Two forms:
+   *
+   * - a file of `public/` (`"/sync-worker.js"`), or a URL, loaded as it is.
+   *   A path without a leading slash is under the app's base.
+   * - a TypeScript source under the project root, ending in `.ts` or `.mts`
+   *   (`"src/sw/sync.ts"`). The build bundles it, with what it imports, into
+   *   one classic script in `public/` named after its content, so it can
+   *   share constants with the app's own code. A missing file fails the
+   *   build.
+   *
+   * @example ["src/sw/sync.ts", "/push-worker.js"]
    */
   importScripts?: string[];
 }
@@ -207,11 +232,39 @@ export class ServiceWorkerPrimitive extends Primitive<ServiceWorkerPrimitiveOpti
       script: `${base}${ServiceWorkerPrimitive.SCRIPT_PATH.slice(1)}`,
       shell: shellUrl,
       install,
-      importScripts: (this.options.importScripts ?? []).map((path) =>
-        /^(\/|https?:)/.test(path) ? path : `${base}${path}`,
-      ),
+      importScripts: (this.options.importScripts ?? []).map((path) => {
+        const bundled = this.bundledScripts()?.[path];
+        if (bundled) {
+          return `${base}${bundled}`;
+        }
+        // A source the build did not bundle would be fetched as TypeScript
+        // and fail the worker's install: refuse it here, where the
+        // prerender fails the build.
+        if (/\.m?ts$/.test(path) && !/^https?:/.test(path)) {
+          throw new AlephaError(
+            `$serviceWorker importScripts names '${path}', a TypeScript entry this build did not bundle.`,
+          );
+        }
+        return /^(\/|https?:)/.test(path) ? path : `${base}${path}`;
+      }),
       hashedPrefixes: ServiceWorkerPrimitive.HASHED_PREFIXES,
     };
+  }
+
+  /**
+   * The files the build bundled the TypeScript `importScripts` entries into,
+   * by entry: from the store when the build prerenders, from the server
+   * bundle when it serves `GET /sw.js`. Nothing outside a build.
+   */
+  protected bundledScripts(): Record<string, string> | undefined {
+    const stored = this.alepha.store.get("alepha.react.offline.importScripts");
+    if (stored) {
+      return stored;
+    }
+    if (typeof __ALEPHA_SW_SCRIPTS__ === "undefined") {
+      return undefined;
+    }
+    return JSON.parse(__ALEPHA_SW_SCRIPTS__);
   }
 
   /**

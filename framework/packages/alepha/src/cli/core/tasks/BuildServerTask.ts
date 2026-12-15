@@ -146,6 +146,7 @@ export class BuildServerTask extends BuildTask {
             meta: ctx.meta ? this.metaResolver.define(ctx.meta) : undefined,
             surface: ctx.surface,
             mcpViews: ctx.mcpViews,
+            serviceWorkerScripts: ctx.serviceWorkerScripts,
             allowUnresolvedPreloads: ctx.options.preload?.allowUnresolved,
             ssr,
             inspect: this.inspects(ctx, runtime),
@@ -271,6 +272,12 @@ export class BuildServerTask extends BuildTask {
      * `view` import.
      */
     mcpViews?: Map<string, string>;
+    /**
+     * The bundled `$serviceWorker` scripts, baked in as
+     * `__ALEPHA_SW_SCRIPTS__` so the live `GET /sw.js` names the same files
+     * as the prerendered one.
+     */
+    serviceWorkerScripts?: Record<string, string>;
     /**
      * Source paths whose preload key may resolve to no chunks without failing
      * the build.
@@ -415,6 +422,13 @@ export class BuildServerTask extends BuildTask {
             }
           : {}),
         ...this.viteUtils.dialectsDefine(this.dbOptions),
+        ...(opts.serviceWorkerScripts
+          ? {
+              __ALEPHA_SW_SCRIPTS__: JSON.stringify(
+                JSON.stringify(opts.serviceWorkerScripts),
+              ),
+            }
+          : {}),
       },
       resolve: {
         dedupe: [
