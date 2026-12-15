@@ -180,6 +180,7 @@ export class QuestUsageService {
         costUsd: row.costUsd ?? undefined,
         authorId: row.authorId ?? undefined,
         jobId: row.jobId ?? undefined,
+        split: row.split ?? undefined,
         priceRef: row.priceRef ?? undefined,
       }),
     };

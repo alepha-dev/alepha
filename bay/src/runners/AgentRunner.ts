@@ -383,7 +383,16 @@ export class AgentRunner {
     if (final && !final.isError) out.result = final.reply;
     else if (final?.isError && final.reply.trim())
       out.errorResult = final.reply;
-    out.totals = reader?.totals();
+    const totals = reader?.totals();
+    // Which agent ran, and the account variable it signed in with (#Q5135):
+    // what tells billed dollars from an estimate.
+    if (totals) {
+      out.totals = {
+        ...totals,
+        agent: adapter.name,
+        ...(spec.agentAccount ? { accountEnv: spec.agentAccount.env } : {}),
+      };
+    }
     out.exitCode = code ?? undefined;
     if (lingered) out.exitCode = out.result !== undefined ? 0 : 1;
     if (acp) {

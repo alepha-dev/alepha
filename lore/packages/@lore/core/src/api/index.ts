@@ -1014,6 +1014,7 @@ export type {
   HostJobVisibilityGuard,
   HostJobVisibilityRef,
 } from "./services/HostJobs.ts";
+export type { HostJobTotals } from "./schemas/hostJobTotalsSchema.ts";
 export {
   type LiveQuestInstance,
   type LiveQuestReader,

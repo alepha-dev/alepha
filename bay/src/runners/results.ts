@@ -1,11 +1,34 @@
 /**
- * What a job cost, as the agent reported it.
+ * What a job cost with one model, as the agent reported it: Claude's
+ * `modelUsage`, one per model (a Haiku subagent beside Opus is two).
+ * `inputTokens` is fresh input here, the cache's apart.
+ */
+export interface JobModelTotals {
+  model: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  costUsd?: number;
+}
+
+/**
+ * What a job cost, as the agent reported it. `inputTokens` counts the
+ * cache's reads and writes too, as it always has; `cacheReadTokens` and
+ * `cacheWriteTokens` say how much of it they were, when the agent said
+ * (#Q5135). `agent` is the adapter that ran, and `accountEnv` the variable
+ * its account signed in with, which tells billed dollars from an estimate.
  */
 export interface JobTotals {
   turns?: number;
   inputTokens?: number;
   outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
   costUsd?: number;
+  models?: JobModelTotals[];
+  agent?: string;
+  accountEnv?: string;
 }
 
 /**
@@ -95,8 +118,43 @@ export class ClaudeResult implements ResultReader {
       if (typeof usage.output_tokens === "number") {
         totals.outputTokens = usage.output_tokens;
       }
+      if (typeof usage.cache_read_input_tokens === "number") {
+        totals.cacheReadTokens = usage.cache_read_input_tokens;
+      }
+      if (typeof usage.cache_creation_input_tokens === "number") {
+        totals.cacheWriteTokens = usage.cache_creation_input_tokens;
+      }
     }
+    const models = ClaudeResult.modelsOf(event.modelUsage);
+    if (models.length > 0) totals.models = models;
     this.counted = Object.keys(totals).length > 0 ? totals : undefined;
+  }
+
+  /**
+   * Claude Code's `modelUsage`: per model, its own tokens (camelCase,
+   * fresh input apart from the cache) and its `costUSD`.
+   */
+  public static modelsOf(value: unknown): JobModelTotals[] {
+    if (!value || typeof value !== "object") return [];
+    const count = (v: unknown) =>
+      typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
+    const models: JobModelTotals[] = [];
+    for (const [model, raw] of Object.entries(value as Record<string, any>)) {
+      if (!model || !raw || typeof raw !== "object") continue;
+      const entry: JobModelTotals = { model: model.slice(0, 128) };
+      const input = count(raw.inputTokens);
+      const output = count(raw.outputTokens);
+      const read = count(raw.cacheReadInputTokens);
+      const write = count(raw.cacheCreationInputTokens);
+      const cost = count(raw.costUSD);
+      if (input !== undefined) entry.inputTokens = input;
+      if (output !== undefined) entry.outputTokens = output;
+      if (read !== undefined) entry.cacheReadTokens = read;
+      if (write !== undefined) entry.cacheWriteTokens = write;
+      if (cost !== undefined) entry.costUsd = cost;
+      models.push(entry);
+    }
+    return models.slice(0, 16);
   }
 
   public final() {
@@ -160,6 +218,14 @@ export const acpUsageTotals = (usage?: AcpUsage): JobTotals | undefined => {
   }
   if (has(usage.outputTokens) || (output > 0 && has(usage.thoughtTokens))) {
     totals.outputTokens = output;
+  }
+  // The cache apart (#Q5135), as the agent reported it: `inputTokens` above
+  // already counts it.
+  if (has(usage.cachedReadTokens)) {
+    totals.cacheReadTokens = usage.cachedReadTokens;
+  }
+  if (has(usage.cachedWriteTokens)) {
+    totals.cacheWriteTokens = usage.cachedWriteTokens;
   }
   return Object.keys(totals).length > 0 ? totals : undefined;
 };
