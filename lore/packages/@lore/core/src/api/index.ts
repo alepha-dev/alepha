@@ -142,6 +142,7 @@ import { GitHubCodeForgeProvider } from "./services/GitHubCodeForgeProvider.ts";
 import { GitHubDeliveryService } from "./services/GitHubDeliveryService.ts";
 import { GitHubStateService } from "./services/GitHubStateService.ts";
 import { GitHubWebhookHandlers } from "./services/GitHubWebhookHandlers.ts";
+import { GitLabAddressPolicy } from "./services/GitLabAddressPolicy.ts";
 import { GitLabCodeAccounts } from "./services/GitLabCodeAccounts.ts";
 import { GitLabCodeForgeProvider } from "./services/GitLabCodeForgeProvider.ts";
 import { GitLabDeliveryService } from "./services/GitLabDeliveryService.ts";
@@ -564,6 +565,9 @@ export const LoreCoreApi = $module({
     CommitReferenceRegistry,
     McpProjectScope,
     ProjectLimits,
+    // Where a GitLab account's requests may go (#Q5180): its parameter
+    // boots with the module.
+    GitLabAddressPolicy,
     // The instance's legal pages (#Q5022): the parameter the admin writes
     // them in, and the anonymous reads the public pages render.
     LegalPages,
@@ -721,6 +725,7 @@ export {
   type GitLabProject,
   type GitLabTokenSelf,
 } from "./services/GitLabClient.ts";
+export { GitLabAddressPolicy } from "./services/GitLabAddressPolicy.ts";
 export { GitLabCodeAccounts } from "./services/GitLabCodeAccounts.ts";
 export { GitLabCodeForgeProvider } from "./services/GitLabCodeForgeProvider.ts";
 export {

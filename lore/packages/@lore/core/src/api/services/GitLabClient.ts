@@ -71,8 +71,8 @@ export interface GitLabMergeRequest {
 /**
  * The calls Lore makes to a GitLab instance, gitlab.com or self-hosted
  * (#Q4971, epic #E208): REST v4 over {@link GitLabTransport}, no SDK, the
- * token in `PRIVATE-TOKEN`. An error becomes a Lore error whose message is
- * GitLab's (capped) and never the token.
+ * token in `PRIVATE-TOKEN`. An error becomes a Lore error naming the status
+ * and the call, never GitLab's own text nor the token.
  */
 export class GitLabClient {
   protected readonly transport = $inject(GitLabTransport);
@@ -108,7 +108,9 @@ export class GitLabClient {
         : { body: JSON.stringify(options.body) }),
     });
     const data = this.parse(response.body);
-    if (response.status >= 300) throw this.error(response.status, data);
+    if (response.status >= 300) {
+      throw this.error(response.status, `${method} ${path}`);
+    }
     return {
       status: response.status,
       data: data as T,
@@ -384,13 +386,13 @@ export class GitLabClient {
     }
   }
 
-  protected error(status: number, data: any): Error {
-    const raw = data?.message ?? data?.error;
-    const said = this.text(
-      typeof raw === "string" ? raw : raw ? JSON.stringify(raw) : "",
-      200,
-    );
-    const message = `GitLab answered ${status}${said ? `: ${said}` : ""}`;
+  /**
+   * A failed call in Lore's own words: the status and which call, never the
+   * text GitLab answered, which could be anything the address chose to say
+   * (#Q5180).
+   */
+  protected error(status: number, call: string): Error {
+    const message = `GitLab answered ${status} to ${call}`;
     if (status === 429) {
       return new TooManyRequestsError("GitLab's rate limit is reached");
     }

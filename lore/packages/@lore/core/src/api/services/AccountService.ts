@@ -123,6 +123,7 @@ export class AccountService {
     const secret = this.checkSecret(provider, body.secret);
     const name = body.name.trim();
     await this.assertNameFree(projectId, name);
+    await provider.checkConfig?.(config);
     const verified = await this.runVerify(provider, {
       secret,
       config,
@@ -233,6 +234,7 @@ export class AccountService {
         { ...account.config, ...body.config },
         capabilities,
       );
+      await provider.checkConfig?.(patch.config);
     }
     if (Object.keys(patch).length) {
       await this.accounts.updateById(account.id, patch);

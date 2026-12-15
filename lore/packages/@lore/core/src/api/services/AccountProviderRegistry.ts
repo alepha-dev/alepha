@@ -99,6 +99,12 @@ export interface AccountProvider {
    */
   validateSecret?: (secret: string) => void;
   /**
+   * Checks the normalized config against what it names, before an account
+   * is created or its config changes, throwing a 400 (a GitLab address
+   * Lore will not call, #Q5180). Runs before {@link verify}.
+   */
+  checkConfig?: (config: Record<string, unknown>) => Promise<void>;
+  /**
    * The config keys that say WHICH account at the provider this is (a
    * Cloudflare account id). Changing one is refused while anything uses the
    * account: its resources live in the old one.

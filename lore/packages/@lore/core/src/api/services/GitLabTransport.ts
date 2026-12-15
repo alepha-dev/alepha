@@ -1,9 +1,11 @@
+import { $inject } from "alepha";
 import { ServiceUnavailableError } from "alepha/server";
 
 import type {
   GitHubHttpRequest,
   GitHubHttpResponse,
 } from "./GitHubTransport.ts";
+import { GitLabAddressPolicy } from "./GitLabAddressPolicy.ts";
 
 /**
  * The one place Lore's GitLab integration calls `fetch` (#Q4971, epic
@@ -15,12 +17,17 @@ import type {
  * MemoryGitLabTransport })` (`@lore/core/testing`).
  */
 export class GitLabTransport {
+  protected readonly addresses = $inject(GitLabAddressPolicy);
+
   /**
    * GitLab gives up on a webhook after 10 s; Lore gives its API as long.
    */
   public static readonly TIMEOUT_MS = 10_000;
 
   async send(request: GitHubHttpRequest): Promise<GitHubHttpResponse> {
+    // Before every request, so a name that resolves to a private address
+    // since the account was saved is refused too (#Q5180).
+    await this.addresses.assert(request.url);
     let response: Response;
     try {
       response = await globalThis.fetch(request.url, {
