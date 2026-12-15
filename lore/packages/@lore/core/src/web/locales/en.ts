@@ -155,8 +155,6 @@ export default {
   "notifications.event.pull_request.trusted": "Pull request trusted",
   "notifications.event.workflow_run.failed":
     "Workflow run failed on the default branch",
-  "pullRequest.trust": "Trust",
-  "pullRequest.outside": "Outside the team",
   "notifications.event.pull_request.added": "Pull request added",
   "notifications.event.agent.job.succeeded": "Agent job succeeded",
   "notifications.event.agent.job.failed": "Agent job failed",

@@ -160,8 +160,6 @@ export default {
   "notifications.event.pull_request.trusted": "Pull request approuvée",
   "notifications.event.workflow_run.failed":
     "Workflow en échec sur la branche par défaut",
-  "pullRequest.trust": "Faire confiance",
-  "pullRequest.outside": "Hors de l'équipe",
   "notifications.event.pull_request.added": "Pull request ajoutée",
   "notifications.event.agent.job.succeeded": "Tâche d'agent réussie",
   "notifications.event.agent.job.failed": "Tâche d'agent en échec",

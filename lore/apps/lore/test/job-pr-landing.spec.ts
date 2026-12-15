@@ -740,13 +740,20 @@ describe("the lander: the wait, then one decision (#Q5101)", () => {
     );
   });
 
-  it("refuses a draft, a person's pull request, a fork and a job that failed, and lands nothing under the review policy", async ({
+  it("refuses a draft, a pull request from outside the team, a fork and a job that failed, and lands nothing under the review policy", async ({
     expect,
   }) => {
     const ctx = await setup();
     await ctx.job("failed");
     await ctx.open();
-    // A person's branch, no job behind it.
+    // A person outside the team: read access only.
+    ctx.github.on(
+      "GET",
+      /^\/repos\/acme\/web\/collaborators\/alice\/permission$/,
+      {
+        json: { permission: "read", role_name: "read" },
+      },
+    );
     await ctx.open({
       id: 9002,
       number: 119,
@@ -781,6 +788,73 @@ describe("the lander: the wait, then one decision (#Q5101)", () => {
     expect(await ctx.lander.land(ctx.project.id)).toEqual({
       outcome: "nothing",
     });
+  });
+
+  it("lands a member's own pull request with no job behind it, alone once the wait ran out (#Q5189)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.open({
+      id: 9003,
+      number: 120,
+      html_url: "https://github.com/acme/web/pull/120",
+      user: { login: "adam", id: 556 },
+      head: { ref: "fix/scope", sha: "c".repeat(40), repo: { id: 101 } },
+    });
+    const [row] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 120 } },
+    });
+    expect(row!.authorPermission).toBe("write");
+    // Opened green: the edge armed the wait.
+    expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
+    expect(await ctx.expire()).toBe("merged");
+    const sent = ctx.merges();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toContain("/repos/acme/web/pulls/120/merge");
+    expect(ctx.agentJobs.started).toHaveLength(0);
+  });
+
+  it("stacks a member's pull request and a job's into one batch (#Q5189)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.open({
+      id: 9003,
+      number: 120,
+      html_url: "https://github.com/acme/web/pull/120",
+      user: { login: "adam", id: 556 },
+      head: { ref: "fix/scope", sha: "c".repeat(40), repo: { id: 101 } },
+    });
+    const ready = await ctx.lander.ready(ctx.project.id);
+    expect(ready.map((it) => it.row.number).sort((a, b) => a - b)).toEqual([
+      118, 120,
+    ]);
+    expect(ready.find((it) => it.row.number === 120)!.job).toBeUndefined();
+    expect(await ctx.expire()).toBe("landing");
+    expect(ctx.merges()).toHaveLength(0);
+    const batch = await ctx.batches.openOf(ctx.project.id);
+    const sources = await ctx.batches.sourcesOf(batch!.id);
+    expect(sources).toHaveLength(2);
+  });
+
+  it("is re-armed daily for a member's pull request whose edge was lost (#Q5189)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.open({
+      id: 9003,
+      number: 120,
+      html_url: "https://github.com/acme/web/pull/120",
+      user: { login: "adam", id: 556 },
+      head: { ref: "fix/scope", sha: "c".repeat(40), repo: { id: 101 } },
+    });
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      landingDueAt: null as never,
+    });
+    expect(await ctx.lander.rearm()).toEqual([ctx.project.id]);
+    expect(await ctx.expire()).toBe("merged");
   });
 
   it("turns on GitHub's auto-merge under the github policy, and when a merge queue refuses the App", async ({

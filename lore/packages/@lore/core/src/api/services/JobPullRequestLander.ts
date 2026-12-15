@@ -20,10 +20,7 @@ import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubTokenService } from "./GitHubTokenService.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
 import { JobPullRequestApp } from "./JobPullRequestApp.ts";
-import {
-  type JobPullRequest,
-  JobPullRequestService,
-} from "./JobPullRequestService.ts";
+import { JobPullRequestService } from "./JobPullRequestService.ts";
 import { LandingBatchService } from "./LandingBatchService.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 import { PullRequestStateService } from "./PullRequestStateService.ts";
@@ -48,6 +45,15 @@ export type JobPullRequestLanding =
   | "nothing";
 
 /**
+ * A pull request the lander may land (#Q5189): a job's, with the job that
+ * last worked its branch, or a member's own, with none.
+ */
+export interface LandablePullRequest {
+  row: PullRequestRow;
+  job?: HostJob;
+}
+
+/**
  * What Land now, Land the PR, `job_pull_request_land` and `lore job land`
  * answer: what Lore did, and the landing job when one started.
  */
@@ -62,19 +68,25 @@ export interface LandNowOutcome {
  *
  * ## Ready
  *
- * A job's pull request is ready to land when the newest job of its branch
- * succeeded and none is queued or running, it is not a draft, its head is a
- * `lore/*` branch of the connected repository (never the landing branch
- * `lore/land`) into the default branch, by the team or trusted, and it was
- * not skipped at its current head sha (a landing run's `landing_skip`, until
- * its branch moves or a member asks to land it).
+ * A pull request is ready to land when it is not a draft, its head is a
+ * branch of the connected repository (never a fork's, never the landing
+ * branch `lore/land`) into the default branch, its author is on the team
+ * (write, maintain or admin on the repository, or the App's own bot) or a
+ * member trusted it, and it was not skipped at its current head sha (a
+ * landing run's `landing_skip`, until its branch moves or a member asks to
+ * land it).
+ *
+ * A job's pull request (a `lore/*` branch a write job was given) is ready
+ * once the newest job of its branch succeeded and none is queued or
+ * running. A member's own pull request (#Q5189) has no job to wait for: the
+ * team's authors are trusted, so what they open, green, is landed.
  *
  * ## The wait
  *
  * Only a new readiness edge arms it, five minutes ahead, persisted on the
  * project (`landingDueAt`) with a delayed job keyed by its due time: a write
- * job's end (never the landing job's own), a pull request's new head sha or
- * its draft marked ready, and a batch's end while ready pull requests
+ * job's end (never the landing job's own), a pull request opened, its new
+ * head sha or its draft marked ready, and a batch's end while ready pull requests
  * remain. Each edge pushes it back, so three epics ending minutes apart
  * make one batch. Neither the five-minute sweep nor any other row change
  * arms it.
@@ -248,10 +260,11 @@ export class JobPullRequestLander {
               }),
           );
         }
-        if (!row.headRef.startsWith("lore/")) return;
+        // A fork's head (`owner:branch`) is never landed: nothing to decide.
+        if (row.headRef.includes(":")) return;
         await this.onRow(change.connection.projectId, row, before).catch(
           (error) =>
-            this.log.warn("Job pull request change not handled", {
+            this.log.warn("Pull request change not handled by the lander", {
               projectId: change.connection.projectId,
               number: row.number,
               error,
@@ -506,17 +519,15 @@ export class JobPullRequestLander {
 
   /**
    * The daily re-arm (#Q5176): the wait armed, as an edge would, for every
-   * project with an open job pull request that {@link ready} keeps, no
+   * project with an open pull request (a job's or a member's, #Q5189) that
+   * {@link ready} keeps, no
    * wait armed and no batch open. Skips the `review` policy (in
    * {@link arm}), frozen jobs and Prompts off. At most 200 projects a pass,
    * like the due waits. Answers the projects armed.
    */
   async rearm(): Promise<number[]> {
     const rows = await this.rows.findMany({
-      where: {
-        state: { eq: "open" },
-        headRef: { startsWith: "lore/" },
-      },
+      where: { state: { eq: "open" } },
       columns: ["projectId"],
       limit: 1000,
     });
@@ -595,21 +606,28 @@ export class JobPullRequestLander {
   }
 
   /**
-   * The project's job pull requests ready to land, oldest job first. With
-   * `include`, that row is ready whatever its job's end (a member asked).
+   * The project's pull requests ready to land, oldest first: its job
+   * pull requests, by their job's end, and its members' own (#Q5189), by
+   * when they were opened. With `include`, that row is ready whatever its
+   * job's end (a member asked).
    */
-  async ready(projectId: number, include?: string): Promise<JobPullRequest[]> {
+  async ready(
+    projectId: number,
+    include?: string,
+  ): Promise<LandablePullRequest[]> {
     const connection = await this.repositories.connectionOf(projectId);
     if (!connection) return [];
-    const out: JobPullRequest[] = [];
-    for (const it of await this.jobPullRequests.open(projectId)) {
+    const out: LandablePullRequest[] = [];
+    for (const it of await this.landable(projectId, connection)) {
       // An author read as outside is read again (#Q5142): the App's own
       // bot, read as `none` under an old name, is the team's.
       if (this.states.outside(it.row) && this.eligibleBut(connection, it.row)) {
         it.row = await this.states.rereadAuthor(connection, it.row);
       }
       if (!this.eligible(connection, it.row)) continue;
-      if (it.row.id !== include && it.job.status !== "succeeded") continue;
+      if (it.job && it.row.id !== include && it.job.status !== "succeeded") {
+        continue;
+      }
       if (
         it.row.id !== include &&
         (await this.batches.skippedAt(it.row.id, it.row.headSha))
@@ -621,6 +639,44 @@ export class JobPullRequestLander {
     return out;
   }
 
+  /**
+   * Every open pull request the lander looks at: the job pull requests
+   * left open, and the members' own (#Q5189), any branch of the repository
+   * but a job's (`lore/*`, which waits for its job) and the landing branch.
+   */
+  protected async landable(
+    projectId: number,
+    connection: ProjectRepository,
+  ): Promise<LandablePullRequest[]> {
+    const jobs: LandablePullRequest[] =
+      await this.jobPullRequests.open(projectId);
+    const members = await this.rows.findMany({
+      where: {
+        projectId: { eq: projectId },
+        ...this.repositories.keyWhere(connection),
+        state: { eq: "open" },
+      },
+      limit: 200,
+    });
+    const all = [
+      ...jobs,
+      ...members
+        .filter((row) => !row.headRef.startsWith("lore/"))
+        .map((row) => ({ row })),
+    ];
+    return all.sort((a, b) => this.since(a).localeCompare(this.since(b)));
+  }
+
+  /**
+   * When a pull request became the lander's: its job's end, or the time a
+   * member's was opened.
+   */
+  protected since(it: LandablePullRequest): string {
+    return it.job
+      ? (it.job.endedAt ?? it.job.queuedAt)
+      : (it.row.createdAt ?? "");
+  }
+
   protected async isReady(
     projectId: number,
     row: PullRequestRow,
@@ -629,9 +685,10 @@ export class JobPullRequestLander {
   }
 
   /**
-   * Lore lands a job's pull request only: on the repository's own branch
-   * (a fork's head reads `owner:branch`), never the landing branch, into its
-   * default branch, open, and not from outside the team.
+   * Lore lands a pull request on the repository's own branch (a fork's head
+   * reads `owner:branch`), never the landing branch, into its default
+   * branch, open, and not from outside the team: a job's, or a member's
+   * own (#Q5189).
    */
   eligible(connection: ProjectRepository, row: PullRequestRow): boolean {
     return this.eligibleBut(connection, row) && !this.states.outside(row);
@@ -648,7 +705,6 @@ export class JobPullRequestLander {
     return (
       row.state === "open" &&
       this.repositories.sameRepository(row, connection) &&
-      row.headRef.startsWith("lore/") &&
       row.headRef !== JobPullRequestLander.LANDING_BRANCH &&
       !row.headRef.includes(":") &&
       row.baseRef === connection.defaultBranch
@@ -697,7 +753,7 @@ export class JobPullRequestLander {
         await this.arm(projectId);
         return { outcome: "waiting" };
       }
-      if (lone === "pending" && this.recentlyEnded(ready[0]!.job)) {
+      if (lone === "pending" && this.recentlyEnded(ready[0]!)) {
         // Its checks still pending: their delivery decides, and a recheck
         // reads them again from GitHub in case it was lost (#Q5142), for
         // {@link PENDING_HOURS} after its job ended, so a repository with
@@ -743,7 +799,7 @@ export class JobPullRequestLander {
     if (!opened) return { outcome: "nothing" };
     const startedBy =
       options.startedBy ??
-      ready.at(-1)?.job.startedBy ??
+      ready.findLast((it) => it.job)?.job?.startedBy ??
       (await this.ownerOf(projectId));
     const jobId = await this.startRun(opened.batch, {
       ...(startedBy ? { startedBy } : {}),
@@ -850,14 +906,16 @@ export class JobPullRequestLander {
    * Whether a job ended less than {@link PENDING_HOURS} ago: while it did,
    * its pull request's pending checks are read again at each wait.
    */
-  protected recentlyEnded(job: HostJob): boolean {
-    if (!job.endedAt) return true;
+  protected recentlyEnded(it: LandablePullRequest): boolean {
+    // A member's pull request: from its last word from GitHub, a push.
+    const at = it.job
+      ? it.job.endedAt
+      : (it.row.githubUpdatedAt ?? it.row.updatedAt);
+    if (!at) return true;
     return this.dateTime
       .now()
       .isBefore(
-        this.dateTime
-          .of(job.endedAt)
-          .add(JobPullRequestLander.PENDING_HOURS, "hour"),
+        this.dateTime.of(at).add(JobPullRequestLander.PENDING_HOURS, "hour"),
       );
   }
 
