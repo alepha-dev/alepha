@@ -1,5 +1,5 @@
 import type { ChatAssistantController } from "@lore/chat/api";
-import { currentProjectAtom, hasCapability } from "@lore/core/web";
+import { currentProjectAtom, hasCapability, sideRead } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 
@@ -38,7 +38,10 @@ const useAssistantStatusQuery = (projectId: number, enabled: boolean) => {
     {
       key: ["chat-assistant-status", projectId],
       staleTime: [2, "minutes"],
-      handler: () => api.getAssistantStatus({ params: { projectId } }),
+      // A side read (#Q5153): the header's button mounts beside the page,
+      // and in the page's batch it held the dashboard for 240 ms.
+      handler: () =>
+        api.getAssistantStatus({ params: { projectId } }, sideRead),
       enabled: enabled && projectId > 0,
       onError: () => {},
     },

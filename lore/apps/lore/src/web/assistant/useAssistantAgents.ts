@@ -3,6 +3,7 @@ import {
   canInProject,
   currentProjectAtom,
   hasCapability,
+  sideRead,
 } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useState } from "react";
@@ -55,7 +56,9 @@ export const useAssistantAgents = (): UseAssistantAgents => {
       // The key chat's own reads use, so a saved agent refreshes both.
       key: ["chat-agents", projectId],
       enabled: allowed && projectId > 0,
-      handler: () => api.listChatAgents({ params: { projectId } }),
+      // A side read (#Q5153): in the page's batch it held the dashboard for
+      // 478 ms, and the panel is closed when the page opens.
+      handler: () => api.listChatAgents({ params: { projectId } }, sideRead),
     },
     [api, projectId, allowed],
   );

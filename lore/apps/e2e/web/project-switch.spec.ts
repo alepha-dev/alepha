@@ -184,11 +184,14 @@ test.describe("Project switch", () => {
     await setCapability(page, b.id, "ship");
 
     const shell: string[][] = [];
+    const apps: string[] = [];
     page.on("request", (request) => {
-      const actions = (
-        new URL(request.url()).searchParams.get("actions") ?? ""
-      ).split(",");
+      const url = new URL(request.url());
+      const actions = (url.searchParams.get("actions") ?? "").split(",");
       if (actions.includes("getReleaseRefs")) shell.push(actions);
+      if (/^\/api\/projects\/\d+\/apps$/.test(url.pathname)) {
+        apps.push(url.pathname);
+      }
     });
 
     await page
@@ -202,7 +205,11 @@ test.describe("Project switch", () => {
     // again from the answer, with them.
     expect(shell).toHaveLength(2);
     expect(shell[0]).toContain("getProjectBySlug");
-    expect(shell[0]).not.toContain("listApps");
-    expect(shell[1]).toContain("listApps");
+    expect(shell[0]).not.toContain("countOpenProjectErrors");
+    expect(shell[1]).toContain("countOpenProjectErrors");
+    // The deployed copies are a side read (#Q5153): their own request, once
+    // the project is written, never an entry of the shell's batch.
+    expect(shell.flat()).not.toContain("listApps");
+    expect(apps).toEqual([`/api/projects/${b.id}/apps`]);
   });
 });

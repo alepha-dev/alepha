@@ -3,6 +3,7 @@ import {
   $pageProject,
   $pageProjectSettings,
   currentProjectAtom,
+  ProjectLoaderRegistry,
   ProjectPageSkeleton,
   RedirectPage,
   CoreRouter,
@@ -44,6 +45,7 @@ export class DeployRouter {
   monitorApi = $client<MonitorController>();
   errorApi = $client<ProjectErrorController>();
   router = $inject(ReactRouter);
+  loaders = $inject(ProjectLoaderRegistry);
   /**
    * Every build this project has, across every app (feedback #2111).
    *
@@ -358,6 +360,12 @@ export class DeployRouter {
       const project = this.alepha.store.get(currentProjectAtom);
       if (!hasCapability(project, "ship")) {
         throw new NotFoundError("Apps are not enabled for this project");
+      }
+      // The deployed copies are a side read of the project (#Q5153): the
+      // table shows them, so it waits for them, rather than reading "not
+      // written yet" as "could not read the apps".
+      if (this.alepha.store.get(currentInstancesAtom) === undefined) {
+        await this.loaders.settled();
       }
     },
     errorHandler: (error) => {

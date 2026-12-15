@@ -13,10 +13,17 @@ import type { ProjectResource } from "../../../api/schemas/projectResourceSchema
  * into a single `POST /api/_batch`, as when the loader named nine clients.
  * Each contribution fetches, then hands back what to write: the writes run
  * once every fetch has settled, in `order`, so the page never sees half a
- * project.
+ * project. A contribution's `deferred` reads are the exception: side reads,
+ * started after the project is written and written as they settle, which
+ * the first paint never waits on (#Q5153).
  */
 export class ProjectLoaderRegistry {
   protected readonly contributions: ProjectLoaderContribution[] = [];
+
+  /**
+   * The side reads in flight for the open project, for {@link settled}.
+   */
+  protected pending?: Promise<void>;
 
   public register(contribution: ProjectLoaderContribution): void {
     if (this.contributions.some((it) => it.key === contribution.key)) {
@@ -46,6 +53,40 @@ export class ProjectLoaderRegistry {
   }
 
   /**
+   * The side reads of every contribution (#Q5153), started once the
+   * project is written and never awaited by its loader: each writes when it
+   * settles, while `current()` still says the project is the one open. A
+   * failure costs its own write only.
+   */
+  public deferred(
+    project: ProjectLoaderSubject,
+    current: () => boolean,
+  ): Promise<void> {
+    const pending = Promise.all(
+      this.contributions.map(async (it) => {
+        if (!it.deferred) return;
+        try {
+          const write = await it.deferred(project);
+          if (current()) write();
+        } catch {
+          // Its own write is lost; the page never waited on it.
+        }
+      }),
+    ).then(() => undefined);
+    this.pending = pending;
+    return pending;
+  }
+
+  /**
+   * Once the open project's side reads have written: what a page that
+   * shows one of them awaits (the Apps table its deployed copies), so it
+   * never reads "not written yet" as "could not read".
+   */
+  public settled(): Promise<void> {
+    return this.pending ?? Promise.resolve();
+  }
+
+  /**
    * Whether two rows of a project lead every contribution to the same reads:
    * the same project, with the same capabilities and options.
    */
@@ -57,6 +98,7 @@ export class ProjectLoaderRegistry {
    * Clear what every contribution wrote, on leaving the project.
    */
   public leave(): void {
+    this.pending = undefined;
     for (const it of this.contributions) it.leave();
   }
 
@@ -103,5 +145,12 @@ export interface ProjectLoaderContribution {
    * ⚠️ It writes nothing itself: what it fetched may be thrown away.
    */
   load: (project: ProjectLoaderSubject) => Promise<() => void>;
+  /**
+   * A side read the first paint does not wait on (#Q5153): started once the
+   * project is written, as its own request (`sideRead`), and written when
+   * it settles if the project is still open. For what the page can show
+   * without, a sidebar entry or a Spotlight source.
+   */
+  deferred?: (project: ProjectLoaderSubject) => Promise<() => void>;
   leave: () => void;
 }
