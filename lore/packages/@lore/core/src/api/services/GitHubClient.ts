@@ -324,6 +324,26 @@ export class GitHubClient {
   }
 
   /**
+   * How `head` stands against `base` (#Q5207): GitHub's `ahead_by` and
+   * `behind_by`, the commits of each side the other lacks.
+   */
+  async compareCommits(
+    token: string,
+    repo: { owner: string; name: string },
+    base: string,
+    head: string,
+  ): Promise<{ aheadBy: number; behindBy: number }> {
+    const data = (
+      await this.request(
+        "GET",
+        `/repos/${this.slug(repo)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
+        { auth: { as: "token", token } },
+      )
+    ).data as { ahead_by?: number; behind_by?: number };
+    return { aheadBy: data?.ahead_by ?? 0, behindBy: data?.behind_by ?? 0 };
+  }
+
+  /**
    * Merges a pull request (#Q4690), as a rebase by default. `sha` is the
    * head the caller checked: GitHub refuses the merge (409) when the branch
    * moved since, so a push made after the checks went green never lands
