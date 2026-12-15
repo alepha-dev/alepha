@@ -430,4 +430,68 @@ describe("ReleaseContentService.contentsOf", () => {
 
     expect(result.quests.map((q) => q.id)).toEqual([kept.id]);
   });
+
+  it("contentsOfMany reads the tally columns only, and counts what contentsOf counts", async ({
+    expect,
+  }) => {
+    // #Q5168: the release list runs this on every project switch, and whole
+    // rows (descriptions, objectives, commits) were 2.5 MB on a big project.
+    const user = await createTestUser(ctx);
+    const project = await createTestProject(ctx, user);
+    const release = await aRelease(user, project.id, "0.28.0");
+    const epic = await anEpic(user, project.id, "The big feature");
+    await attachEpicToRelease(user, epic.id, release.id);
+    const viaEpic = await aQuest(user, project.id, "Through the epic");
+    await attachQuestToEpic(user, epic.id, viaEpic.id);
+    const declined = await aQuest(user, project.id, "Out of scope");
+    await attachQuestToEpic(user, epic.id, declined.id);
+    await ctx.questController.shelveQuest.fetch(
+      { params: { id: declined.id } },
+      { user },
+    );
+    const direct = await aQuest(user, project.id, "Loose", {
+      releaseId: release.id,
+    });
+    await ctx.questController.acceptQuest.fetch(
+      { params: { id: direct.id } },
+      { user },
+    );
+
+    const many = (await ctx.contents.contentsOfMany(project.id, [release])).get(
+      release.id,
+    )!;
+    const single = await ctx.contents.contentsOf(release);
+
+    const tally = new Set([
+      "acceptedAt",
+      "completedAt",
+      "epicId",
+      "id",
+      "releaseId",
+      "shelvedAt",
+    ]);
+    for (const quest of [...many.quests, ...many.shelvedQuests]) {
+      expect(
+        Object.keys(quest)
+          .filter((key) => (quest as Record<string, unknown>)[key] != null)
+          .every((key) => tally.has(key)),
+      ).toBe(true);
+      expect(quest).not.toHaveProperty("title");
+      expect(quest).not.toHaveProperty("description");
+    }
+    const ids = (rows: Array<{ id: number }>) =>
+      rows.map((q) => q.id).sort((a, b) => a - b);
+    expect(ids(many.quests)).toEqual(ids(single.quests));
+    expect(ids(many.looseQuests)).toEqual([direct.id]);
+    expect(ids(many.shelvedQuests)).toEqual([declined.id]);
+    expect(ctx.contents.progressOf(release, many)).toEqual(
+      ctx.contents.progressOf(release, single),
+    );
+    expect(ctx.contents.progressOf(release, many)).toEqual({
+      completed: 0,
+      inProgress: 1,
+      shelved: 1,
+      total: 2,
+    });
+  });
 });

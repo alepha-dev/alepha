@@ -13,6 +13,7 @@ import { $inject } from "alepha";
 import type { Release } from "../entities/releases.ts";
 import {
   type ReleaseContents,
+  type ReleaseQuestTally,
   ReleaseContentService,
 } from "./ReleaseContentService.ts";
 
@@ -97,7 +98,7 @@ export class ReleaseProgressMetric implements DashboardMetricResolver {
       byProject.set(release.projectId, list);
     }
 
-    const contents = new Map<number, ReleaseContents>();
+    const contents = new Map<number, ReleaseContents<ReleaseQuestTally>>();
     for (const [projectId, releases] of byProject) {
       const answered = await this.contents.contentsOfMany(projectId, releases);
       for (const [releaseId, value] of answered) {

@@ -6,7 +6,19 @@ import { type Epic, epics } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { type Release, releases } from "../entities/releases.ts";
 
-export interface ReleaseContents {
+/**
+ * The columns of a quest that a release's membership and its progress read:
+ * what {@link ReleaseContentService.contentsOfMany} selects, and nothing
+ * more (#Q5168). A full row carries the description, the objectives and
+ * the commits, 2.5 MB over the open releases of a big project, read on
+ * every project switch only to be counted.
+ */
+export type ReleaseQuestTally = Pick<
+  Quest,
+  "id" | "releaseId" | "epicId" | "acceptedAt" | "completedAt" | "shelvedAt"
+>;
+
+export interface ReleaseContents<Q extends ReleaseQuestTally = Quest> {
   /**
    * The epics attached to this release, in `number` order.
    */
@@ -14,12 +26,12 @@ export interface ReleaseContents {
   /**
    * Every quest in the release, each exactly once.
    */
-  quests: Quest[];
+  quests: Q[];
   /**
    * The subset attached DIRECTLY, whose epic is not one of this release's.
    * The loose work: a hotfix, a doc pass, one chore.
    */
-  looseQuests: Quest[];
+  looseQuests: Q[];
   /**
    * In the release, but decided out of scope.
    *
@@ -30,7 +42,7 @@ export interface ReleaseContents {
    * should say so; folding them into the untouched remainder would read as
    * work outstanding when it is work declined.
    */
-  shelvedQuests: Quest[];
+  shelvedQuests: Q[];
 }
 
 /**
@@ -52,6 +64,18 @@ export class ReleaseContentService {
   protected readonly bound = $inject(BoundParameters);
 
   /**
+   * The columns of {@link ReleaseQuestTally}, as `findMany` takes them.
+   */
+  protected static readonly TALLY_COLUMNS: Array<keyof ReleaseQuestTally> = [
+    "id",
+    "releaseId",
+    "epicId",
+    "acceptedAt",
+    "completedAt",
+    "shelvedAt",
+  ];
+
+  /**
    * {@link contentsOf} for a whole list, batched through {@link BoundParameters}
    * rather than queried per release.
    *
@@ -61,12 +85,17 @@ export class ReleaseContentService {
    *
    * Returns a map keyed by release id. A release absent from `releases` is
    * absent from the map; every release present gets an entry, empty or not.
+   *
+   * ⚠️ Its quests are {@link ReleaseQuestTally} rows, never whole quests:
+   * every caller counts them (the release list's progress, the release
+   * metrics), and the list runs on every project switch (#Q5168). A caller
+   * that needs a quest's title or description reads {@link contentsOf}.
    */
   async contentsOfMany(
     projectId: number,
     releases: Release[],
-  ): Promise<Map<number, ReleaseContents>> {
-    const result = new Map<number, ReleaseContents>();
+  ): Promise<Map<number, ReleaseContents<ReleaseQuestTally>>> {
+    const result = new Map<number, ReleaseContents<ReleaseQuestTally>>();
     if (releases.length === 0) return result;
 
     const releaseIds = [...new Set(releases.map((release) => release.id))];
@@ -101,6 +130,7 @@ export class ReleaseContentService {
           projectId: { eq: projectId },
           releaseId: { inArray: batch },
         },
+        columns: ReleaseContentService.TALLY_COLUMNS,
       }),
     );
     const epicQuests = await this.bound.collect(epicIds, (batch) =>
@@ -110,6 +140,7 @@ export class ReleaseContentService {
           epicId: { inArray: batch },
           releaseId: { isNull: true },
         },
+        columns: ReleaseContentService.TALLY_COLUMNS,
       }),
     );
     const found = [...directQuests, ...epicQuests];
@@ -203,7 +234,7 @@ export class ReleaseContentService {
    */
   progressOf(
     release: Release,
-    contents?: ReleaseContents,
+    contents?: ReleaseContents<ReleaseQuestTally>,
   ): { completed: number; inProgress: number; shelved: number; total: number } {
     if (release.releasedAt) {
       return {
@@ -233,11 +264,11 @@ export class ReleaseContentService {
    * Shared by both forms above, so the single-release and batched paths can
    * never sort the same rows differently.
    */
-  protected partition(
+  protected partition<Q extends ReleaseQuestTally>(
     attachedEpics: Epic[],
     epicIdSet: Set<number>,
-    found: Quest[],
-  ): ReleaseContents {
+    found: Q[],
+  ): ReleaseContents<Q> {
     // Split here rather than filtered in SQL: both halves are wanted, and one
     // query answering the whole membership question is the point of this
     // service. `quests` is what every denominator counts.
