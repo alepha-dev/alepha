@@ -378,6 +378,49 @@ export class JobCommand {
     },
   });
 
+  public readonly stalled = $command({
+    name: "stalled",
+    description:
+      "The pull requests nothing moves: a job's draft its job left, a job's pull request whose job failed, a ready one no landing took, each with why",
+    flags: z.object({
+      project: z
+        .text({
+          aliases: ["p"],
+          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
+        const out = await this.api.listStalledPullRequests({
+          params: { projectId },
+        });
+        if (flags.output === "json") {
+          this.render.json(print, out);
+          return;
+        }
+        this.render.list(
+          print,
+          out.items.map((it) => ({
+            handle: `#${it.number}`,
+            title: `${it.why}  ${it.title}`,
+            // Two fields show: the job's reason, else the checks, then when.
+            fields: [
+              it.reason ??
+                [it.checks, it.mergeableState].filter(Boolean).join(" "),
+              `since ${it.since}`,
+            ].filter(Boolean),
+          })),
+          undefined,
+          "No stalled pull request.",
+        );
+      });
+    },
+  });
+
   /**
    * What Land now and Land the PR did, in one line.
    */
@@ -476,6 +519,7 @@ export class JobCommand {
       this.poke,
       this.land,
       this.landNow,
+      this.stalled,
       this.logs,
       this.freeze,
       this.unfreeze,

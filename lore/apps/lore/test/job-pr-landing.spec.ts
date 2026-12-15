@@ -1011,23 +1011,19 @@ describe("the landing pull request (#Q5101)", () => {
         conclusion: "failure",
       },
     });
-    ctx.github.on(
-      "GET",
-      /^\/repos\/acme\/web\/commits\/([^/]+)\/check-runs$/,
-      {
-        json: {
-          check_runs: [
-            {
-              id: 501,
-              name: "gate",
-              status: "completed",
-              conclusion: "success",
-              check_suite: { id: 91 },
-            },
-          ],
-        },
+    ctx.github.on("GET", /^\/repos\/acme\/web\/commits\/([^/]+)\/check-runs$/, {
+      json: {
+        check_runs: [
+          {
+            id: 501,
+            name: "gate",
+            status: "completed",
+            conclusion: "success",
+            check_suite: { id: 91 },
+          },
+        ],
       },
-    );
+    });
     ctx.github.on("GET", /^\/repos\/acme\/web\/commits\/([^/]+)\/statuses$/, {
       json: [],
     });
@@ -1392,7 +1388,10 @@ describe("a pull request's state when GitHub's deliveries disagree (#Q5200)", ()
     const at = "2026-12-15T12:38:08Z";
     const draft = ctx.pr({ draft: true, updated_at: "2026-12-15T12:30:00Z" });
     ctx.live.set(118, { ...draft, mergeable_state: "clean" });
-    await ctx.deliver("pull_request", { action: "opened", pull_request: draft });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: draft,
+    });
     // GitHub now: ready, at that second.
     ctx.live.set(118, {
       ...ctx.pr({ draft: false, updated_at: at }),
@@ -1479,6 +1478,82 @@ describe("a pull request's state when GitHub's deliveries disagree (#Q5200)", ()
     expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
     // In step: a second pass fixes nothing.
     expect(await ctx.lander.reconcile()).toBe(0);
+  });
+});
+
+describe("the pull requests nothing moves (#Q5203, #Q5205)", () => {
+  it("lists a job's draft its job left, a failed job's pull request and a ready one no wait took, past two hours, with why, and in Needs you", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const old = "2026-01-01T10:00:00.000Z";
+    // A job's draft, its job ended unfinished.
+    const draftJob = await ctx.job("failed");
+    await ctx.rows.jobs.updateById(draftJob.id, {
+      reason: "unfinished: the review was not run",
+    });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ draft: true, updated_at: old }),
+    });
+    // A job's open pull request, its job failed.
+    const failedJob = await ctx.job("failed", "lore/q6");
+    await ctx.rows.jobs.updateById(failedJob.id, { endedAt: old });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ ...ctx.second(), updated_at: old }),
+    });
+    // A member's own, ready, its edge lost: no wait armed.
+    await ctx.open({
+      id: 9050,
+      number: 150,
+      title: "Tidy the readme",
+      html_url: "https://github.com/acme/web/pull/150",
+      head: { ref: "feature/readme", sha: "c".repeat(40), repo: { id: 101 } },
+      updated_at: old,
+    });
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      landingDueAt: null as never,
+    });
+    // Its job ended a moment ago: the draft may still be continued.
+    expect(
+      (await ctx.lander.stalled(ctx.project.id)).map((it) => it.row.number),
+    ).not.toContain(118);
+    await ctx.rows.jobs.updateById(draftJob.id, { endedAt: old });
+    const stalled = await ctx.lander.stalled(ctx.project.id);
+    expect(stalled.map((it) => [it.row.number, it.why, it.reason])).toEqual(
+      expect.arrayContaining([
+        [118, "unfinished", "unfinished: the review was not run"],
+        [130, "failed", undefined],
+        [150, "idle", undefined],
+      ]),
+    );
+    expect(stalled).toHaveLength(3);
+
+    const { JobPullRequestAttention } = await import("@lore/prompts/api");
+    const read = await ctx.alepha
+      .inject(JobPullRequestAttention)
+      .read(ctx.project);
+    expect(
+      read.items
+        .map((it) => it.row.badge)
+        .sort((a, b) => String(a).localeCompare(String(b))),
+    ).toEqual([
+      "jobPullRequestFailed",
+      "jobPullRequestIdle",
+      "jobPullRequestUnfinished",
+    ]);
+    const member = read.items.find((it) => it.row.id === "#150")!;
+    expect(member.row.link).toEqual({
+      route: "projectSettingsPromptJobs",
+      params: { projectSlug: ctx.project.slug },
+    });
+
+    // Armed again, the ready one is the wait's: no longer stalled.
+    await ctx.lander.rearm();
+    expect(
+      (await ctx.lander.stalled(ctx.project.id)).map((it) => it.row.number),
+    ).not.toContain(150);
   });
 });
 

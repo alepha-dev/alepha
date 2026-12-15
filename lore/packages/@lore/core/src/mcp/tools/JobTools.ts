@@ -6,6 +6,7 @@ import { BadRequestError, ForbiddenError } from "alepha/server";
 import { HostJobController } from "../../api/controllers/HostJobController.ts";
 import { hostJobs } from "../../api/entities/hostJobs.ts";
 import { pullRequests } from "../../api/entities/pullRequests.ts";
+import { stalledPullRequestsResponseSchema } from "../../api/schemas/stalledPullRequestsResponseSchema.ts";
 import { JobKeyService } from "../../api/services/JobKeyService.ts";
 import { JobPullRequestLander } from "../../api/services/JobPullRequestLander.ts";
 import { LandingBatchService } from "../../api/services/LandingBatchService.ts";
@@ -169,6 +170,27 @@ export class JobTools {
         params.project_name,
       );
       return this.jobs.landNow({ params: { projectId } });
+    },
+  });
+
+  /**
+   * The pull requests nothing moves (#Q5203, #Q5205). The twin of `lore job
+   * stalled`.
+   */
+  job_stalled = $tool({
+    title: "List the stalled pull requests",
+    description:
+      "The project's pull requests into its default branch that nothing moved for two hours and nothing will: a job's draft its job left (`unfinished`), a job's pull request whose job did not succeed (`failed`), a ready one no landing wait took (`idle`). Each with the job's reason, its checks and mergeable state, oldest first. Land one with job_pull_request_land, or close it on GitHub. Needs host:read.",
+    schema: {
+      params: jobProjectParamsSchema,
+      result: stalledPullRequestsResponseSchema,
+    },
+    handler: async ({ params }) => {
+      const projectId = await this.projects.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      return this.jobs.listStalledPullRequests({ params: { projectId } });
     },
   });
 
