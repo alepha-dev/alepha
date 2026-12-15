@@ -84,8 +84,33 @@ export class BuildPrerenderTask extends BuildTask {
     const pages = ctx.alepha.primitives("page") as any[];
     return pages.filter((page) => {
       const options = page.options;
-      return options.static && !options.children;
+      return (
+        options.static && !options.children && !this.isDevOnly(page, pages)
+      );
     });
+  }
+
+  /**
+   * Whether a page is `devOnly`, or nested under one by `parent` or by
+   * `children`: a production build prerenders neither.
+   */
+  protected isDevOnly(page: any, pages: any[], seen = new Set<any>()): boolean {
+    if (seen.has(page)) return false;
+    seen.add(page);
+    if (page.options?.devOnly === true) return true;
+
+    const parent = page.options?.parent;
+    if (parent && this.isDevOnly(parent, pages, seen)) return true;
+
+    for (const other of pages) {
+      const children = other.options?.children;
+      if (!children) continue;
+      const list = Array.isArray(children) ? children : children();
+      if (list.includes(page) && this.isDevOnly(other, pages, seen)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

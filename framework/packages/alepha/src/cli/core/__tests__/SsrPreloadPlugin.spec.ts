@@ -47,9 +47,13 @@ const context = () => ({
 const keyOf = (relativePath: string) =>
   createHash("md5").update(relativePath).digest("hex").slice(0, 8);
 
-const transform = async (code: string, id = "/app/src/AppRouter.ts") => {
+const transform = async (
+  code: string,
+  id = "/app/src/AppRouter.ts",
+  command: "serve" | "build" = "serve",
+) => {
   const plugin = Alepha.create().inject(ViteUtils).createSsrPreloadPlugin();
-  (plugin.configResolved as any)?.call(plugin, { root: ROOT });
+  (plugin.configResolved as any)?.call(plugin, { root: ROOT, command });
   const handler: any = plugin.transform;
   return (await handler.call(context(), code, id)) as {
     code: string;
@@ -139,5 +143,66 @@ describe("SsrPreloadPlugin", () => {
     `);
 
     expect(result).toBeNull();
+  });
+
+  describe("a devOnly page", () => {
+    const source = `
+      const styleGuide = $page({
+        path: "/style-guide",
+        devOnly: true,
+        lazy: () => import("./pages/Home.tsx"),
+        loading: Spinner,
+        overlay,
+      });
+    `;
+
+    it("is stripped in a build, with no preload key", async ({ expect }) => {
+      const result = await transform(source, undefined, "build");
+
+      expect(result).not.toBeNull();
+      const code = result?.code ?? "";
+      expect(code).not.toContain("import(");
+      expect(code).not.toContain("alepha.page.preload");
+      expect(code).toContain("lazy: undefined");
+      expect(code).toContain("loading: undefined");
+      expect(code).toContain("overlay: undefined");
+      expect(code).toContain('path: "/style-guide"');
+      // Marked, so a built server run outside production drops it too.
+      expect(code).toContain('[Symbol.for("alepha.page.stripped")]: true');
+      // Still valid JavaScript.
+      expect(() => parseSync("file.ts", code)).not.toThrow();
+      expect(parseSync("file.ts", code).errors).toEqual([]);
+    });
+
+    it("is left untouched by alepha dev", async ({ expect }) => {
+      const result = await transform(source);
+
+      expect(result?.code).toContain('import("./pages/Home.tsx")');
+      expect(result?.code).toContain(
+        `[Symbol.for("alepha.page.preload")]: "${keyOf("src/pages/Home.tsx")}"`,
+      );
+    });
+
+    it("strips a page with a component and no lazy", async ({ expect }) => {
+      const result = await transform(
+        `const p = $page({ devOnly: true, component: StyleGuide });`,
+        undefined,
+        "build",
+      );
+
+      expect(result?.code).toContain("component: undefined");
+      expect(result?.code).not.toContain("StyleGuide");
+    });
+
+    it("keeps the code of a computed devOnly", async ({ expect }) => {
+      const result = await transform(
+        `const p = $page({ devOnly: isDev, lazy: () => import("./pages/Home.tsx") });`,
+        undefined,
+        "build",
+      );
+
+      expect(result?.code).toContain('import("./pages/Home.tsx")');
+      expect(result?.code).toContain("alepha.page.preload");
+    });
   });
 });

@@ -335,6 +335,21 @@ export interface PagePrimitiveOptions<
   parent?: PagePrimitive<PageConfigSchema, TPropsParent, any>;
 
   /**
+   * Serve this page in development only.
+   *
+   * Under `alepha dev` and in tests the page registers and renders as usual.
+   * In production it is dropped, with every page nested under it: its path
+   * answers 404, and it appears in no navigation, sitemap or prerendered
+   * output.
+   *
+   * Written as the literal `devOnly: true`, the production build also strips
+   * its `lazy`, `component`, `loading` and `overlay`, so no chunk is emitted
+   * for it and the preload table needs no `allowUnresolved` entry. A computed
+   * value still keeps the page out of the routes, but its code ships.
+   */
+  devOnly?: boolean;
+
+  /**
    * UI-affordance predicate for this page's navigation entry - **NOT security**.
    * For real access control, gate the route with `use: [$secure({ permissions })]`
    * (server-enforced); `can` is only consulted by navigation surfaces (sidebar,
