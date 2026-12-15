@@ -9,6 +9,7 @@ import {
   Alepha,
   AlephaError,
   coerceScalar,
+  type FileLike,
   type Infer,
   isFileLike,
   isTypeFile,
@@ -628,10 +629,135 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
 
     timing.beginTiming("serializeResponse");
     try {
-      this.serializeResponse(route, reply, responseKind);
+      this.serializeResponse(route, reply, responseKind, request);
     } finally {
       timing.endTiming("serializeResponse");
     }
+  }
+
+  /**
+   * The body of a file reply: the whole file, or the part a `Range` header
+   * asks for.
+   *
+   * A file that knows its size gets a `content-length`. One that can also be
+   * sliced (`FileLike.slice`: a file on disk, bytes in memory), on a route
+   * that has not opted out (`ranges: false`), advertises
+   * `accept-ranges: bytes` and answers a single `bytes=` range of a GET or
+   * HEAD with `206 Partial Content`, reading only that part. An unsatisfiable
+   * range is a `416` with `content-range: bytes *\/<size>`. Several ranges, a
+   * malformed header, or an `If-Range` that does not match the reply's
+   * `etag` / `last-modified` get the whole file with `200`, as RFC 9110
+   * allows.
+   */
+  protected serializeFile(
+    route: ServerRoute,
+    reply: ServerReply,
+    file: FileLike,
+    request?: ServerRequest,
+  ): void {
+    const headers = reply.headers;
+    const size = file.size;
+    const rangeable =
+      size > 0 && typeof file.slice === "function" && route.ranges !== false;
+
+    if (size > 0) {
+      headers["content-length"] = String(size);
+    }
+    if (rangeable) {
+      headers["accept-ranges"] = "bytes";
+    }
+
+    const method = request?.method?.toUpperCase();
+    const rangeHeader = request?.headers.range;
+    if (
+      !rangeable ||
+      !rangeHeader ||
+      (method !== "GET" && method !== "HEAD") ||
+      (reply.status !== undefined && reply.status !== 200) ||
+      !this.ifRangeMatches(request?.headers["if-range"], headers)
+    ) {
+      reply.body = file.stream();
+      return;
+    }
+
+    const range = this.parseRange(rangeHeader, size);
+    if (range === undefined) {
+      reply.body = file.stream();
+      return;
+    }
+
+    if (range === "unsatisfiable") {
+      reply.status = 416;
+      headers["content-range"] = `bytes */${size}`;
+      headers["content-length"] = "0";
+      delete (headers as Record<string, unknown>)["content-type"];
+      delete (headers as Record<string, unknown>)["content-disposition"];
+      reply.body = undefined;
+      return;
+    }
+
+    const [start, end] = range;
+    reply.status = 206;
+    headers["content-range"] = `bytes ${start}-${end}/${size}`;
+    headers["content-length"] = String(end - start + 1);
+    reply.body = file.slice!(start, end + 1).stream();
+  }
+
+  /**
+   * One `bytes=` range of a `Range` header, as inclusive `[start, end]`
+   * clamped to the file; `"unsatisfiable"` when it starts past the end (or
+   * asks for the last 0 bytes); `undefined` for a header to ignore: another
+   * unit, several ranges, or anything malformed.
+   */
+  protected parseRange(
+    header: string,
+    size: number,
+  ): [number, number] | "unsatisfiable" | undefined {
+    const match = /^\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*$/i.exec(header);
+    if (!match) return undefined;
+    const [, from, to] = match;
+    if (from === "" && to === "") return undefined;
+
+    if (from === "") {
+      // `bytes=-n`: the last n bytes.
+      const length = Number(to);
+      if (length === 0) return "unsatisfiable";
+      return [Math.max(0, size - length), size - 1];
+    }
+
+    const start = Number(from);
+    const end = to === "" ? size - 1 : Number(to);
+    if (end < start) return undefined;
+    if (start >= size) return "unsatisfiable";
+    return [start, Math.min(end, size - 1)];
+  }
+
+  /**
+   * Whether an `If-Range` precondition lets a range through (RFC 9110
+   * section 13.1.5): absent, it does. An entity tag must equal the reply's
+   * `etag` by strong comparison, so a weak tag on either side never matches;
+   * a date must equal the reply's `last-modified` exactly. A reply with no
+   * such validator, or a mismatch, means the whole file.
+   *
+   * The ETag middleware only hashes string bodies, so a file reply has a
+   * validator only when its handler sets one
+   * (`reply.setHeader("etag", ...)` or `"last-modified"`).
+   */
+  protected ifRangeMatches(
+    ifRange: string | undefined,
+    headers: Record<string, string | undefined>,
+  ): boolean {
+    if (!ifRange) return true;
+    const value = ifRange.trim();
+    if (value.startsWith('"') || value.startsWith("W/")) {
+      const etag = headers.etag;
+      if (!etag || etag.startsWith("W/") || value.startsWith("W/")) {
+        return false;
+      }
+      return etag === value;
+    }
+    const lastModified = headers["last-modified"];
+    return !!lastModified && lastModified === value;
   }
 
   /**
@@ -641,6 +767,7 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
     route: ServerRoute,
     reply: ServerReply,
     responseKind: ResponseKind,
+    request?: ServerRequest,
   ): void {
     const headers = reply.headers;
 
@@ -674,7 +801,7 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
         .replaceAll("\n", "");
       headers["content-disposition"] =
         `attachment; filename="${sanitizedName}"`;
-      reply.body = reply.body.stream();
+      this.serializeFile(route, reply, reply.body, request);
       return;
     }
 

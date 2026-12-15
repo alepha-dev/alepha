@@ -5,6 +5,7 @@ import {
   appendFile as fsAppendFile,
   cp as fsCp,
   mkdir as fsMkdir,
+  open as fsOpen,
   readFile as fsReadFile,
   rm as fsRm,
   stat as fsStat,
@@ -18,6 +19,7 @@ import type { ReadableStream as NodeWebStream } from "node:stream/web";
 import {
   $inject,
   AlephaError,
+  clampSliceBounds,
   type FileLike,
   isFileLike,
   Json,
@@ -106,6 +108,8 @@ export class NodeFileSystemProvider implements FileSystemProvider {
       return this.createFileFromPath(options.path, {
         type: options.type,
         name: options.name,
+        start: options.start,
+        end: options.end,
       });
     }
 
@@ -529,11 +533,16 @@ export class NodeFileSystemProvider implements FileSystemProvider {
   }
 
   /**
-   * Creates a FileLike object over a file on disk.
+   * Creates a FileLike object over a file on disk, or over the bytes
+   * `[start, end]` of it (`end` inclusive).
    *
    * The content is read lazily: `stream()` opens a fresh read stream per
-   * call, `arrayBuffer()`/`text()` load (and memoise) the file. `size` is 0
-   * until loaded: use {@link stat} when the byte count matters upfront.
+   * call, `arrayBuffer()`/`text()` load (and memoise) the bytes. `size` and
+   * `lastModified` come from one `stat`, taken here; a path that cannot be
+   * stat'ed reports 0 for both, and the read is where it fails.
+   *
+   * `slice(start, end)` (half-open) returns another FileLike over the same
+   * path, so a range of a large file is served without reading the rest.
    *
    * @protected
    */
@@ -542,47 +551,95 @@ export class NodeFileSystemProvider implements FileSystemProvider {
     options: {
       type?: string;
       name?: string;
+      start?: number;
+      end?: number;
     } = {},
   ): FileLike {
     const filepath = resolve(path);
     const name = options.name || basename(filepath);
+    const type = options.type ?? this.detector.getContentType(name);
+    const stat = this.statOf(filepath);
+    const ranged = options.start !== undefined || options.end !== undefined;
+    const first = Math.max(0, Math.floor(options.start ?? 0));
+    const last = Math.min(
+      stat.size - 1,
+      Math.floor(options.end ?? Number.POSITIVE_INFINITY),
+    );
+    // Unknown size (no stat) and no range: 0, as it always was.
+    const size = ranged ? Math.max(0, last - first + 1) : stat.size;
     let buffer: Buffer | null = null;
     const load = async (): Promise<Buffer> => {
-      buffer ??= await fsReadFile(filepath);
+      if (buffer) return buffer;
+      if (!ranged) {
+        buffer = await fsReadFile(filepath);
+        return buffer;
+      }
+      const bytes = Buffer.alloc(size);
+      if (size > 0) {
+        const handle = await fsOpen(filepath, "r");
+        try {
+          await handle.read(bytes, 0, size, first);
+        } finally {
+          await handle.close();
+        }
+      }
+      buffer = bytes;
       return buffer;
     };
 
     return {
       name,
-      type: options.type ?? this.detector.getContentType(name),
-      size: 0, // Unknown size until loaded
-      lastModified: this.mtimeOf(filepath),
-      stream: () =>
-        Readable.toWeb(createReadStream(filepath)) as unknown as StreamLike,
+      type,
+      size,
+      lastModified: stat.mtimeMs,
+      stream: () => {
+        if (ranged && size === 0) {
+          return Readable.toWeb(Readable.from([])) as unknown as StreamLike;
+        }
+        return Readable.toWeb(
+          ranged
+            ? createReadStream(filepath, { start: first, end: last })
+            : // Bounded by the size the reply announced: a file that grows
+              // between the stat and the send must not overrun content-length.
+              createReadStream(
+                filepath,
+                stat.size > 0 ? { end: stat.size - 1 } : undefined,
+              ),
+        ) as unknown as StreamLike;
+      },
       arrayBuffer: async () => this.bufferToArrayBuffer(await load()),
       text: async () => (await load()).toString("utf-8"),
+      slice: (start = 0, end = Number.POSITIVE_INFINITY) => {
+        const [from, to] = clampSliceBounds(size, start, end);
+        return this.createFileFromPath(filepath, {
+          type,
+          name,
+          start: first + from,
+          end: first + to - 1,
+        });
+      },
       filepath,
     };
   }
 
   /**
-   * The file's modification time, or 0 when it cannot be read.
+   * The file's size and modification time, both 0 when it cannot be read.
    *
    * `lastModified` used to be stamped with the current time, which made
    * every read of the same file look like a fresh one - and `lastModified`
    * is exactly what caching, `If-Modified-Since` and upload metadata key
    * off. 0 is the honest answer for a path that cannot be stat'ed (deleted
-   * under us, or never there), the same "unknown" `size` already uses;
-   * inventing `now` is what caused this. The read itself is still where a
-   * missing file is reported, so this stays as lazy as it was.
+   * under us, or never there); inventing `now` is what caused this. The read
+   * itself is still where a missing file is reported.
    *
    * @protected
    */
-  protected mtimeOf(filepath: string): number {
+  protected statOf(filepath: string): { size: number; mtimeMs: number } {
     try {
-      return statSync(filepath).mtimeMs;
+      const stats = statSync(filepath);
+      return { size: stats.size, mtimeMs: stats.mtimeMs };
     } catch {
-      return 0;
+      return { size: 0, mtimeMs: 0 };
     }
   }
 
@@ -599,9 +656,11 @@ export class NodeFileSystemProvider implements FileSystemProvider {
     } = {},
   ): FileLike {
     const name: string = options.name ?? "file";
+    const type =
+      options.type ?? this.detector.getContentType(options.name ?? name);
     return {
       name,
-      type: options.type ?? this.detector.getContentType(options.name ?? name),
+      type,
       size: source.byteLength,
       lastModified: this.dateTime.nowMillis(),
       stream: () =>
@@ -612,6 +671,11 @@ export class NodeFileSystemProvider implements FileSystemProvider {
       text: async (): Promise<string> => {
         return source.toString("utf-8");
       },
+      slice: (start = 0, end = Number.POSITIVE_INFINITY) =>
+        this.createFileFromBuffer(
+          source.subarray(...clampSliceBounds(source.byteLength, start, end)),
+          { name, type },
+        ),
     };
   }
 

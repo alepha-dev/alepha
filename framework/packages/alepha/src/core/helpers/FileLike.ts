@@ -54,6 +54,22 @@ export interface FileLike {
    */
   text(): Promise<string>;
 
+  /**
+   * A FileLike over the bytes `[start, end)` of this one: half-open, like
+   * `Blob.prototype.slice` and `Uint8Array.subarray`. Bounds are clamped to
+   * `[0, size]`, and `end <= start` gives an empty file.
+   *
+   * Optional: only a source that can be read from an offset without reading
+   * what precedes it offers it (a file on disk, bytes in memory). A one-shot
+   * stream does not, and a server answering a `Range` request falls back to
+   * the whole file for it.
+   *
+   * The framework's providers return a full `FileLike`. The return type is the
+   * part a web `Blob` shares, so a browser `File` (whose `slice` returns a
+   * `Blob`) is still a `FileLike`.
+   */
+  slice?(start?: number, end?: number): FileLikeSlice;
+
   // -- node specific fields --
 
   /**
@@ -62,6 +78,33 @@ export interface FileLike {
    * This is not from the File API, but rather a custom field to indicate where the file is stored.
    */
   filepath?: string;
+}
+
+/**
+ * The bounds {@link FileLike.slice} reads, clamped to `[0, size]` with `end`
+ * never before `start`: a negative bound is 0, never counted from the end as
+ * `Uint8Array.subarray` would.
+ */
+export const clampSliceBounds = (
+  size: number,
+  start = 0,
+  end = Number.POSITIVE_INFINITY,
+): [number, number] => {
+  const from = Math.min(Math.max(0, Math.floor(start)), size);
+  const to = Math.min(Math.max(from, Math.floor(end)), size);
+  return [from, to];
+};
+
+/**
+ * What {@link FileLike.slice} returns: the bytes of a range, readable like the
+ * file they come from. A `Blob` is one, and so is every `FileLike`.
+ */
+export interface FileLikeSlice {
+  type: string;
+  size: number;
+  stream(): StreamLike;
+  arrayBuffer(): Promise<ArrayBuffer>;
+  text(): Promise<string>;
 }
 
 /**

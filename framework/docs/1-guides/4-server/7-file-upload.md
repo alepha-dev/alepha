@@ -223,6 +223,67 @@ const api = useClient<UploadController>();
 await api.upload({ body: { file: input.files[0], description: "Invoice" } });
 ```
 
+## Serving Large Downloads
+
+A `z.file()` response serves a file the other way. Return a `FileLike` over a
+path and the server takes care of resuming a cut download: it reads nothing
+until the body is sent, and answers a `Range` request with only the bytes
+asked for.
+
+```typescript check
+import { $inject, z } from "alepha";
+import { $action } from "alepha/server";
+import { DataDirectory, FileSystemProvider } from "alepha/system";
+
+class AlbumController {
+  protected readonly fs = $inject(FileSystemProvider);
+  protected readonly dataDir = $inject(DataDirectory);
+
+  download = $action({
+    method: "GET",
+    path: "/albums/:id/zip",
+    schema: {
+      params: z.object({ id: z.text() }),
+      response: z.file(),
+    },
+    handler: ({ params, reply }) => {
+      const path = this.dataDir.resolve("exports", `${params.id}.zip`);
+      const file = this.fs.createFile({ path, name: "album.zip" });
+      // A validator lets a resumed download check it is the same file.
+      reply.setHeader(
+        "last-modified",
+        new Date(file.lastModified).toUTCString(),
+      );
+      return file;
+    },
+  });
+}
+```
+
+What the response carries:
+
+| Request                                                       | Response                                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| no `Range`                                                    | `200`, the whole file, with `content-length` and `accept-ranges: bytes`  |
+| `Range: bytes=a-b`, `bytes=a-` or `bytes=-n`                  | `206 Partial Content`, `content-range: bytes a-b/size`, only those bytes |
+| a range starting past the end                                 | `416 Range Not Satisfiable`, `content-range: bytes */size`, no body      |
+| several ranges, or a malformed header                         | `200`, the whole file                                                    |
+| `If-Range` not matching the reply's `etag` or `last-modified` | `200`, the whole file, so a client never joins two versions              |
+
+`If-Range` compares an entity tag strongly (a weak `W/` tag never matches) and
+a date exactly. The framework does not hash a file to make an `etag`: set one,
+or `last-modified`, on the reply for `If-Range` to have something to compare.
+
+A partial response is never compressed, since its offsets count the file's own
+bytes. A file that cannot be sliced (one built from a one-shot stream, or
+`$storage` on S3) is always sent whole, and a route can turn ranges off with
+`ranges: false` on the `$action` or `$route`. Files served by `$storage` on a
+local disk support ranges with nothing to add.
+
+`fs.createFile({ path, start, end })` builds the slice itself, `end` inclusive
+as in a `Range` header, and `file.slice(start, end)` cuts one from any file
+that offers it, `end` exclusive as in `Blob.slice`.
+
 ## Permanent Storage
 
 An uploaded file lives only for the request. To keep it, store it with

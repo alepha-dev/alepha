@@ -16,6 +16,22 @@ export interface CreateFileFromPathOptions {
    * The name of the file (optional, defaults to the path's basename)
    */
   name?: string;
+  /**
+   * First byte to read, 0-based. With `end`, the FileLike covers only that
+   * part of the file: `size` is the slice's length, and `stream()`,
+   * `arrayBuffer()` and `text()` read nothing outside it.
+   *
+   * @default 0
+   */
+  start?: number;
+  /**
+   * Last byte to read, **inclusive** (as `fs.createReadStream` and an HTTP
+   * `Range: bytes=start-end` count it, unlike `FileLike.slice`, whose `end` is
+   * exclusive). Clamped to the file's last byte.
+   *
+   * @default the file's last byte
+   */
+  end?: number;
 }
 
 /**

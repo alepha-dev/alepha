@@ -1,6 +1,7 @@
 import {
   $inject,
   AlephaError,
+  clampSliceBounds,
   type FileLike,
   Json,
   type StreamLike,
@@ -178,6 +179,12 @@ export class WorkerdFileSystemProvider implements FileSystemProvider {
           encoded.byteOffset + encoded.byteLength,
         ) as ArrayBuffer,
       text: async () => text,
+      slice: (start = 0, end = Number.POSITIVE_INFINITY) =>
+        this.createFileFromArrayBuffer(
+          encoded.slice(...clampSliceBounds(encoded.byteLength, start, end))
+            .buffer as ArrayBuffer,
+          { name, type: options.type ?? this.detector.getContentType(name) },
+        ),
     };
   }
 
@@ -201,6 +208,11 @@ export class WorkerdFileSystemProvider implements FileSystemProvider {
         }),
       arrayBuffer: async () => source,
       text: async () => this.decoder.decode(source),
+      slice: (start = 0, end = Number.POSITIVE_INFINITY) =>
+        this.createFileFromArrayBuffer(
+          source.slice(...clampSliceBounds(source.byteLength, start, end)),
+          { name, type: options.type ?? this.detector.getContentType(name) },
+        ),
     };
   }
 

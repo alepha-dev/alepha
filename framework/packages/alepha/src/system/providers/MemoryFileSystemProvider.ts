@@ -1,6 +1,7 @@
 import {
   $inject,
   AlephaError,
+  clampSliceBounds,
   type FileLike,
   Json,
   type StreamLike,
@@ -324,7 +325,17 @@ export class MemoryFileSystemProvider implements FileSystemProvider {
           `ENOENT: no such file or directory, open '${options.path}'`,
         );
       }
-      return this.fileLikeFromBuffer(buffer, {
+      // `[start, end]`, end inclusive, as the node provider reads it.
+      const ranged = options.start !== undefined || options.end !== undefined;
+      const first = Math.max(0, Math.floor(options.start ?? 0));
+      const last = Math.min(
+        buffer.byteLength - 1,
+        Math.floor(options.end ?? Number.POSITIVE_INFINITY),
+      );
+      const bytes = ranged
+        ? buffer.subarray(first, Math.max(first, last + 1))
+        : buffer;
+      return this.fileLikeFromBuffer(bytes, {
         name: options.name ?? this.posixBasename(filePath),
         type: options.type,
         // The stored mtime, not the clock: a substitute that reports every
@@ -947,15 +958,22 @@ export class MemoryFileSystemProvider implements FileSystemProvider {
         buffer.byteOffset + buffer.byteLength,
       ) as ArrayBuffer,
     );
+    const type = options.type ?? this.detector.getContentType(options.name);
+    const lastModified = options.lastModified ?? this.dateTime.nowMillis();
     return {
       name: options.name,
-      type: options.type ?? this.detector.getContentType(options.name),
+      type,
       size: buffer.byteLength,
-      lastModified: options.lastModified ?? this.dateTime.nowMillis(),
+      lastModified,
       stream: () => this.bufferToStream(buffer),
       arrayBuffer: async (): Promise<ArrayBuffer> =>
         bytes.buffer as ArrayBuffer,
       text: async () => new TextDecoder().decode(buffer),
+      slice: (start = 0, end = Number.POSITIVE_INFINITY) =>
+        this.fileLikeFromBuffer(
+          buffer.subarray(...clampSliceBounds(buffer.byteLength, start, end)),
+          { name: options.name, type, lastModified },
+        ),
     };
   }
 
