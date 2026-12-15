@@ -15,6 +15,7 @@ import {
   type AccountVerifyInput,
   AccountProviderRegistry,
 } from "./AccountProviderRegistry.ts";
+import { GitLabAddressPolicy } from "./GitLabAddressPolicy.ts";
 import { GitLabClient } from "./GitLabClient.ts";
 
 /**
@@ -49,6 +50,7 @@ export class GitLabCodeAccounts {
 
   protected readonly registry = $inject(AccountProviderRegistry);
   protected readonly client = $inject(GitLabClient);
+  protected readonly addresses = $inject(GitLabAddressPolicy);
 
   constructor() {
     this.registry.register({
@@ -61,6 +63,8 @@ export class GitLabCodeAccounts {
       // new address, whoever typed it.
       fixedConfig: ["baseUrl"],
       lockedConfig: ["baseUrl"],
+      checkConfig: (config) =>
+        this.addresses.assert(this.baseUrlOf({ config })),
       verify: (input) => this.verify(input),
     });
   }
@@ -130,6 +134,9 @@ export class GitLabCodeAccounts {
       return { status: "invalid", message: "This account holds no token" };
     }
     const baseUrl = GitLabCodeAccounts.baseUrlOf(input.config.baseUrl);
+    // An address that resolves to a private one since it was saved.
+    const refused = await this.addresses.refusal(baseUrl);
+    if (refused) return { status: "invalid", message: refused };
     try {
       const user = await this.client.currentUser(baseUrl, input.secret);
       const self = await this.client.tokenSelf(baseUrl, input.secret);

@@ -1,5 +1,6 @@
 import { Alepha, AlephaError } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
+import { WebhookAddressResolver } from "alepha/api/webhooks";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -15,6 +16,8 @@ import { pullRequests } from "../src/api/entities/pullRequests.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { AccountService } from "../src/api/services/AccountService.ts";
 import { CodeForgeRegistry } from "../src/api/services/CodeForgeRegistry.ts";
+import { GitLabAddressPolicy } from "../src/api/services/GitLabAddressPolicy.ts";
+import { GitLabClient } from "../src/api/services/GitLabClient.ts";
 import { GitLabCodeAccounts } from "../src/api/services/GitLabCodeAccounts.ts";
 import { GitLabCodeForgeProvider } from "../src/api/services/GitLabCodeForgeProvider.ts";
 import { GitLabDeliveryService } from "../src/api/services/GitLabDeliveryService.ts";
@@ -61,6 +64,17 @@ const project = (
   permissions: { project_access: { access_level: access } },
 });
 
+/**
+ * DNS for the spec, so it never asks the network: a name answers what
+ * `answers` holds for it, a public address otherwise.
+ */
+class SpecResolver extends WebhookAddressResolver {
+  public answers = new Map<string, string[]>();
+  public override async resolve(host: string): Promise<string[]> {
+    return this.answers.get(host) ?? ["93.184.216.34"];
+  }
+}
+
 const setup = async () => {
   const alepha = Alepha.create({
     env: {
@@ -72,6 +86,7 @@ const setup = async () => {
     },
   });
   alepha.with({ provide: GitLabTransport, use: MemoryGitLabTransport });
+  alepha.with({ provide: WebhookAddressResolver, use: SpecResolver });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -156,6 +171,8 @@ const setup = async () => {
     api,
     url,
     forge: alepha.inject(CodeForgeRegistry).require("gitlab"),
+    dns: alepha.inject(SpecResolver),
+    addresses: alepha.inject(GitLabAddressPolicy),
     deliveries: alepha.inject(GitLabDeliveryService),
     states: alepha.inject(PullRequestStateService),
     repositories: alepha.inject(ProjectRepositoryService),
@@ -322,6 +339,90 @@ describe("gitlab code accounts", () => {
       ),
     ).rejects.toThrow(/baseUrl never changes/);
     expect(ctx.gitlab.sent("GET", /^attacker\.example\.com/)).toHaveLength(0);
+  });
+});
+
+describe("gitlab addresses (#Q5180)", () => {
+  it("refuses a loopback, private or link-local address, written or resolved, before sending it anything", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    ctx.dns.answers.set("git.corp.example", ["10.1.2.3"]);
+    for (const baseUrl of [
+      "https://127.0.0.1",
+      "https://10.0.0.5",
+      "https://192.168.1.10:8443",
+      "https://169.254.169.254",
+      "https://[::1]",
+      "https://[fd00::5]",
+      "https://localhost",
+      "https://gitlab",
+    ]) {
+      await expect(
+        addAccount(ctx, `a${baseUrl.length}`, { baseUrl }),
+      ).rejects.toThrow(/is a loopback, private or link-local address/);
+    }
+    await expect(
+      addAccount(ctx, "corp", { baseUrl: "https://git.corp.example" }),
+    ).rejects.toThrow(
+      /git\.corp\.example resolves to a loopback, private or link-local address/,
+    );
+    expect(
+      ctx.gitlab.sent(
+        "GET",
+        /^(127|10|192|169|\[|localhost|gitlab\/|git\.corp)/,
+      ),
+    ).toHaveLength(0);
+
+    // Before every request too: the transport refuses a private address
+    // whatever called it, before any fetch.
+    await expect(
+      GitLabTransport.prototype.send.call(ctx.gitlab, {
+        method: "GET",
+        url: "https://127.0.0.1/api/v4/user",
+        headers: {},
+      }),
+    ).rejects.toThrow(/127\.0\.0\.1 is a loopback/);
+  });
+
+  it("marks an account invalid when its name resolves to a private address since it was saved", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const account = await addAccount(ctx, "onprem", { baseUrl: SELF_HOSTED });
+    expect((await ctx.accounts.get(account.id)).status).toBe("active");
+    ctx.dns.answers.set("git.acme.example", ["10.0.0.9"]);
+    await ctx.accounts.reverify(await ctx.accounts.get(account.id));
+    const stored = await ctx.accounts.get(account.id);
+    expect(stored.status).toBe("invalid");
+    expect(stored.statusMessage).toMatch(/resolves to a loopback/);
+  });
+
+  it("allows private addresses on an instance that turns it on", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    ctx.dns.answers.set("git.acme.example", ["10.0.0.9"]);
+    await ctx.addresses.network.set({ allowPrivateAddresses: true });
+    const account = await addAccount(ctx, "onprem", { baseUrl: SELF_HOSTED });
+    expect((await ctx.accounts.get(account.id)).status).toBe("active");
+  });
+
+  it("says which call failed in Lore's words, never the text GitLab answered", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    ctx.gitlab.on("GET", /^gitlab\.com\/version$/, {
+      status: 500,
+      json: { message: "db at 10.0.0.7:5432 refused: password for admin" },
+    });
+    const error = await ctx.alepha
+      .inject(GitLabClient)
+      .request("https://gitlab.com", TOKEN, "GET", "/version")
+      .catch((it: Error) => it);
+    expect((error as Error).message).toBe(
+      "GitLab answered 500 to GET /version",
+    );
   });
 });
 

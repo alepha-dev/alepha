@@ -39,6 +39,21 @@ A GitLab account names the instance's `https` address, such as
 under a path. GitLab must reach Lore's public address to deliver its webhooks,
 and Lore must reach GitLab's API.
 
+Lore refuses an address on a loopback, private or link-local network
+(`127.0.0.1`, `10.0.0.5`, `192.168.1.10`, `169.254.169.254`, `localhost`, an
+IPv6 unique-local address), written as such or, where Lore runs on a server
+that can resolve names, resolved to one. It checks when the account is
+created and before every request it sends, so a name that later resolves to
+a private address is refused too, and the account shows as **Invalid**. The
+check is a guard, not a firewall: a name whose answer changes between the
+check and the request can still slip past it, so a Lore on a private network
+also needs that network to keep it from what it must not reach. A self-hosted Lore whose GitLab sits on its private
+network allows it: in **Admin ▸ Parameters**, set `allowPrivateAddresses` to
+`true` in `lore.gitlab.network`. It is off by default.
+
+When GitLab answers a call with an error, Lore says which call failed and
+with what status, never the text GitLab answered.
+
 A GitLab older than 15.5 cannot tell Lore a token's scopes: the account is
 saved as **Active**, says its scopes are unverified, and a missing scope shows
 on the first connect or job. When GitLab sends no delivery id, Lore tells a
