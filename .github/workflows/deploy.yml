@@ -15,9 +15,9 @@ permissions:
 #
 # Deploy only deploys (#Q3869). A push to `main` deploys EVERYTHING, whatever
 # the commit touched: no detection, so no app is ever left behind by a filter
-# that guessed wrong. It verifies nothing itself: the merge queue's Verify ran
-# on this very commit before `main` moved to it, and the `verified` job below
-# refuses a push no queue run covers.
+# that guessed wrong. It verifies nothing itself: Verify ran once, on the
+# pull request Lore merged, whose tree is this commit's (#Q5208), and the
+# `verified` job below refuses a push no green Verify covers.
 #
 # By hand it ships `main` as it stands, WITHOUT looking for a Verify:
 #
@@ -53,7 +53,7 @@ permissions:
 # the waiting one, which leaves `main` deployed by the newest.
 # ────────────────────────────────────────────────────────────────────────
 on:
-  # Every merge: the merge queue moves `main` to the commit its Verify tested.
+  # Every merge: Lore's lander rebase-merges a pull request Verify passed.
   push:
     branches:
       - main
@@ -85,12 +85,13 @@ env:
 
 jobs:
   # ──────────────────────────────────────────────────────────────────────
-  # A push to `main` deploys only a commit the merge queue verified. The
-  # queue merges by rebase and moves `main` to the very commit its Verify
-  # tested (#Q3834), so that run is found by this commit's sha.
+  # A push to `main` deploys only a commit Verify covered (#Q5208). Lore
+  # merges only a pull request whose head holds the tip of `main` (#Q5207),
+  # and its rebase then leaves the head's tree unchanged: the green Verify of
+  # that head is found by this commit's tree.
   #
-  # A push nobody verified (an admin push past the ruleset, a queue run that
-  # was cancelled) deploys NOTHING: this job fails, and every job below needs
+  # A push nobody verified (an admin push past the ruleset, a merge of a
+  # head behind `main`) deploys NOTHING: this job fails, and every job below needs
   # it. Deploy cannot run Verify itself, since Verify calls Deploy and a
   # workflow may not call its caller. Verify and deploy by hand instead:
   #
@@ -99,9 +100,9 @@ jobs:
   # By hand or called, there is nothing to look up: a dispatch is a person's
   # decision, and Verify's call comes after its own green gates.
   #
-  # ⚠️ The lookup retries for a minute. The queue merges when the gates
-  # report, a moment before GitHub marks the whole run `success`, and a
-  # lookup in that gap would refuse a commit that was verified.
+  # ⚠️ The lookup retries for a minute: GitHub marks a run `success` a moment
+  # after its gates report, and the pull request's merged commit may take as
+  # long to list.
   # ──────────────────────────────────────────────────────────────────────
   verified:
     if: github.ref == 'refs/heads/main'
@@ -110,7 +111,13 @@ jobs:
     permissions:
       actions: read
     steps:
-      - name: The merge queue verified this commit
+      # Verify runs once (#Q5208, epic #E213): on the pull request Lore
+      # merged, never again on `main`. Lore merges only a head that holds the
+      # tip of `main` (#Q5207), so the rebase leaves its tree as it was, and a
+      # push is verified when a green pull request Verify ran on a head with
+      # this very tree. A merge queue run still counts, for a commit queued
+      # before the queue was dropped.
+      - name: Verify covered this commit's tree
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -118,17 +125,29 @@ jobs:
             echo "Not a push ($GITHUB_EVENT_NAME): nothing to look up."
             exit 0
           fi
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+          verified() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$1&event=$2&status=success" \
+              --jq '[.workflow_runs[] | select(.path == ".github/workflows/verify.yml")] | length'
+          }
           for attempt in 1 2 3 4 5 6; do
-            green=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=merge_group&status=success" \
-              --jq '[.workflow_runs[] | select(.path == ".github/workflows/verify.yml")] | length')
-            if [ "${green:-0}" -gt 0 ]; then
+            if [ "$(verified "$GITHUB_SHA" merge_group)" -gt 0 ]; then
               echo "The merge queue verified $GITHUB_SHA."
               exit 0
             fi
-            echo "No green merge queue Verify for $GITHUB_SHA yet (attempt $attempt of 6)."
+            for pr in $(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null) | .number'); do
+              head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)
+              headTree=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head" --jq .commit.tree.sha)
+              if [ "$headTree" = "$tree" ] && [ "$(verified "$head" pull_request)" -gt 0 ]; then
+                echo "Verify passed on #$pr at $head, the same tree as $GITHUB_SHA."
+                exit 0
+              fi
+              echo "#$pr at $head: tree $headTree, not $tree, or no green Verify."
+            done
+            echo "No green Verify covers $GITHUB_SHA yet (attempt $attempt of 6)."
             sleep 10
           done
-          echo "::error title=Not verified::No merge queue Verify covers $GITHUB_SHA, so nothing deploys. Run: gh workflow run verify.yml --ref main -f deploy=all"
+          echo "::error title=Not verified::No green Verify covers the tree of $GITHUB_SHA, so nothing deploys. Run: gh workflow run verify.yml --ref main -f deploy=all"
           exit 1
 
   # ──────────────────────────────────────────────────────────────────────
