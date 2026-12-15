@@ -49,7 +49,10 @@ export class JobPullRequestApp {
   async token(connection: ProjectRepository): Promise<string> {
     return (
       await this.tokens.installationToken({
-        installationId: connection.installationId,
+        installationId: this.repositories.installationOf(
+          connection,
+          "The pull request lander",
+        ),
         repositoryId: connection.repositoryId,
         permissions: { ...JobPullRequestApp.MERGE_PERMISSIONS },
       })

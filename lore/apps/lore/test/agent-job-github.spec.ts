@@ -166,6 +166,7 @@ const connect = async (w: World, installationId = 7) => {
     repositoryId: 101,
     owner: "acme",
     name: "web",
+    fullPath: "acme/web",
     defaultBranch: "main",
     connectedAt: new Date().toISOString(),
   });

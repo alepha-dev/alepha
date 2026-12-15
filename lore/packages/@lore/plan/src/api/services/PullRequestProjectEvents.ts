@@ -22,8 +22,8 @@ import { PlanGitHubTrail } from "./PlanGitHubTrail.ts";
  *   `.trusted`, and `workflow_run.failed` on the default branch.
  * - Each is written in the same guarded batch as the transition that raises
  *   it (`onTransition`), so a redelivered delivery emits nothing.
- * - `requires: "github"`: absent from the catalog of a project that is not
- *   connected.
+ * - `requires: "code"`: absent from the catalog of a project that is not
+ *   connected to a repository, on GitHub or GitLab (#E208).
  * - `outside`: an author outside the team (Bay's rule) whom no member
  *   trusted. A prompt trigger does not fire on such an event
  *   (`PromptTriggers`); subscriptions still notify. `pull_request.trusted`
@@ -70,7 +70,7 @@ export class PullRequestProjectEvents {
         subject: "pull_request",
         fields: { ...PullRequestProjectEvents.FIELDS },
         needs: { capability: "plan" },
-        requires: "github",
+        requires: "code",
         permission: "quest:read",
         message: (it) => message(it),
       });
@@ -134,7 +134,7 @@ export class PullRequestProjectEvents {
         head_sha: "text",
       },
       needs: { capability: "plan" },
-      requires: "github",
+      requires: "code",
       permission: "quest:read",
       message: (it) => ({
         title: `Workflow failed on ${this.text(it.branch)}: ${this.text(it.workflow)}`,

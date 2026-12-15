@@ -55,7 +55,7 @@ export class JobPullRequestService {
     const openRows = await this.rows.findMany({
       where: {
         projectId: { eq: projectId },
-        repositoryId: { eq: connection.repositoryId },
+        ...this.repositories.keyWhere(connection),
         state: { inArray: ["open", "draft"] },
         headRef: { startsWith: "lore/" },
       },

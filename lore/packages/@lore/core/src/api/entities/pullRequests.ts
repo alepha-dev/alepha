@@ -1,6 +1,10 @@
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
+import {
+  GITHUB_BASE_URL,
+  codeProviderSchema,
+} from "../schemas/codeProviderSchema.ts";
 import { projects } from "./projects.ts";
 import { users } from "./users.ts";
 
@@ -49,16 +53,27 @@ export const pullRequests = $entity({
     projectId: db.ref(z.integer(), () => projects.cols.id, {
       onDelete: "cascade",
     }),
+    /**
+     * The forge (#E208): a GitLab merge request is a row too, its `number`
+     * the merge request's `iid`.
+     */
+    codeProvider: db.default(
+      codeProviderSchema.meta({ mode: "text" }),
+      "github",
+    ),
+    baseUrl: db.default(z.string().min(1).max(255), GITHUB_BASE_URL),
     repositoryId: z.integer(),
     /**
-     * `owner/name` when the row was last written: a record made before a
-     * rename still finds its row through the connection's former names.
+     * `owner/name` (a GitLab `fullPath`) when the row was last written: a
+     * record made before a rename still finds its row through the
+     * connection's former names.
      */
-    repository: z.string().max(201),
+    repository: z.string().max(1000),
     /**
-     * GitHub's own id of the pull request.
+     * The forge's own global id of the pull request (GitLab's merge request
+     * `id`, not its `iid`). Was `githubId` until #E208.
      */
-    githubId: z.integer(),
+    externalId: z.integer().optional(),
     number: z.integer(),
     title: z.string().max(500),
     url: z.string().max(500),
@@ -119,7 +134,12 @@ export const pullRequests = $entity({
     updatedAt: db.updatedAt(),
   }),
   indexes: [
-    { columns: ["repositoryId", "number"], unique: true },
+    // PR rows outlive a repository switch, so the key is the forge's, never
+    // the project's (#E208 review, item 6).
+    {
+      columns: ["codeProvider", "baseUrl", "repositoryId", "number"],
+      unique: true,
+    },
     { columns: ["projectId", "state"] },
     { columns: ["projectId", "headRef"] },
   ],

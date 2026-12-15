@@ -94,7 +94,10 @@ export class AgentJobGitHub {
     if (!connection) return undefined;
     try {
       const token = await this.tokens.installationToken({
-        installationId: connection.installationId,
+        installationId: this.repositories.installationOf(
+          connection,
+          "A GitHub token",
+        ),
         repositoryId: connection.repositoryId,
         permissions,
         minLifetimeMs: AgentJobGitHub.MIN_LIFETIME_MS,

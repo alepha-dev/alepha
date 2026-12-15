@@ -20,11 +20,11 @@ export class ProjectEventCatalogService {
     const capabilities = await this.security.capabilitiesOf(projectId);
     // Read only when an event needs it: most catalogs have none.
     const all = this.catalog.all();
-    const connected = all.some((event) => event.requires === "github")
+    const connected = all.some((event) => event.requires === "code")
       ? (await this.repositories.connectionOf(projectId)) !== undefined
       : false;
     return all
-      .filter((event) => event.requires !== "github" || connected)
+      .filter((event) => event.requires !== "code" || connected)
       .map((event) => {
         const needs = event.needs;
         // A Core event (no `needs`) exists in every project.

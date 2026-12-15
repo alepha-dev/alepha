@@ -15,9 +15,11 @@ import {
 import { displayName } from "../../web/app/services/displayName.ts";
 import {
   type ProjectRepository,
+  type RepositoryKey,
   projectRepositories,
 } from "../entities/projectRepositories.ts";
 import { projects } from "../entities/projects.ts";
+import { GITHUB_BASE_URL } from "../schemas/codeProviderSchema.ts";
 import type { GitHubConnectBody } from "../schemas/githubConnectBodySchema.ts";
 import type { GitHubConnectCallbackBody } from "../schemas/githubConnectCallbackBodySchema.ts";
 import type { GitHubConnectCallbackResult } from "../schemas/githubConnectCallbackResultSchema.ts";
@@ -128,16 +130,68 @@ export class ProjectRepositoryService {
   }
 
   /**
-   * The connected row holding a GitHub repository, or undefined.
+   * The connected row holding a repository, or undefined: found by its
+   * forge and id together (#E208), never by the id alone, which a GitLab
+   * project and a GitHub repository may share.
    */
   async byRepositoryId(
-    repositoryId: number,
+    key: RepositoryKey,
   ): Promise<ProjectRepository | undefined> {
     const [row] = await this.rows.findMany({
-      where: { repositoryId: { eq: repositoryId } },
+      where: this.keyWhere(key),
       limit: 1,
     });
     return row && !row.disconnectedAt ? row : undefined;
+  }
+
+  /**
+   * The GitHub App installation a connection is reached through, or the
+   * clean refusal a GitLab repository gets from a GitHub-only feature
+   * (#E208: workflows and the pull request lander stay GitHub's in v1).
+   */
+  installationOf(row: ProjectRepository, feature = "This"): number {
+    if (row.codeProvider !== "github" || row.installationId === undefined) {
+      throw new BadRequestError(
+        row.codeProvider === "gitlab"
+          ? `${feature} is not supported for GitLab yet`
+          : `${feature} needs a repository reached through the GitHub App`,
+      );
+    }
+    return row.installationId;
+  }
+
+  /**
+   * Whether a row (a pull request, a connection) is of this repository on
+   * its forge.
+   */
+  sameRepository(a: RepositoryKey, b: RepositoryKey): boolean {
+    return (
+      a.codeProvider === b.codeProvider &&
+      a.baseUrl === b.baseUrl &&
+      a.repositoryId === b.repositoryId
+    );
+  }
+
+  /**
+   * A GitHub repository's key: what GitHub's deliveries name.
+   */
+  githubKey(repositoryId: number): RepositoryKey {
+    return {
+      codeProvider: "github",
+      baseUrl: GITHUB_BASE_URL,
+      repositoryId,
+    };
+  }
+
+  /**
+   * The where-filter of one repository on its forge.
+   */
+  keyWhere(key: RepositoryKey) {
+    return {
+      codeProvider: { eq: key.codeProvider },
+      baseUrl: { eq: key.baseUrl },
+      repositoryId: { eq: key.repositoryId },
+    };
   }
 
   /**
@@ -392,13 +446,15 @@ export class ProjectRepositoryService {
       disconnectReason: "member",
     });
     // No token minted for the repository outlives its connection here.
-    this.tokens.forget(row.installationId);
+    if (row.installationId !== undefined) {
+      this.tokens.forget(row.installationId);
+    }
     await this.audits.github.logSuccess("disconnect", {
       ...this.audits.actor(user),
       ...this.audits.scope(projectId),
       resourceType: "github-repository",
       resourceId: String(row.repositoryId),
-      description: `${row.owner}/${row.name}`,
+      description: row.fullPath,
     });
     return await this.status(projectId);
   }
@@ -448,15 +504,15 @@ export class ProjectRepositoryService {
    * A repository renamed or transferred: its names follow, the link with it.
    */
   async repositoryRenamed(
-    repositoryId: number,
+    key: RepositoryKey,
     next: { owner: string; name: string; defaultBranch?: string },
   ): Promise<boolean> {
     const [row] = await this.rows.findMany({
-      where: { repositoryId: { eq: repositoryId } },
+      where: this.keyWhere(key),
       limit: 1,
     });
     if (!row) return false;
-    const before = `${row.owner}/${row.name}`;
+    const before = row.fullPath;
     const after = `${next.owner}/${next.name}`;
     const formerNames =
       before.toLowerCase() === after.toLowerCase()
@@ -467,27 +523,61 @@ export class ProjectRepositoryService {
     await this.rows.updateById(row.id, {
       owner: next.owner,
       name: next.name,
+      fullPath: after,
       ...(next.defaultBranch ? { defaultBranch: next.defaultBranch } : {}),
       formerNames,
     });
     if (!row.disconnectedAt) {
       await this.projects.updateById(row.projectId, {
-        repositoryUrl: `https://github.com/${after}`,
+        repositoryUrl: `${row.baseUrl}/${after}`,
+        repositoryProvider: row.codeProvider,
       });
     }
     return true;
   }
 
   /**
-   * Whether `owner/name` names this row's repository, now or before a
-   * rename (#Q4367).
+   * Whether `owner/name` (a GitLab `fullPath`) names this row's repository,
+   * now or before a rename (#Q4367).
    */
   names(row: ProjectRepository, fullName: string): boolean {
     const wanted = fullName.toLowerCase();
     return (
-      `${row.owner}/${row.name}`.toLowerCase() === wanted ||
+      row.fullPath.toLowerCase() === wanted ||
       (row.formerNames ?? []).some((it) => it.toLowerCase() === wanted)
     );
+  }
+
+  /**
+   * Whether a recorded URL may be a pull request on some forge Lore knows:
+   * GitHub's `/pull/<n>` or GitLab's `/-/merge_requests/<iid>`. A cheap test
+   * that spares a read when nothing recorded is one.
+   */
+  looksLikePullRequest(url: string): boolean {
+    return /\/pull\/\d+|\/-\/merge_requests\/\d+/.test(url);
+  }
+
+  /**
+   * The number of the pull request (a GitLab merge request's `iid`) a
+   * recorded URL names on this row's repository, now or under a former
+   * name, or undefined (#E208): a URL of another forge, host or repository
+   * names nothing here, whatever its number.
+   */
+  pullRequestNumberOf(row: ProjectRepository, raw: string): number | undefined {
+    const url = raw.trim();
+    if (row.codeProvider === "github") {
+      const match =
+        /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/i.exec(
+          url,
+        );
+      return match && this.names(row, match[1]) ? Number(match[2]) : undefined;
+    }
+    const base = `${row.baseUrl.replace(/\/+$/, "")}/`;
+    if (!url.toLowerCase().startsWith(base.toLowerCase())) return undefined;
+    const match = /^(.+?)\/-\/merge_requests\/(\d+)(?:[/?#]|$)/.exec(
+      url.slice(base.length),
+    );
+    return match && this.names(row, match[1]) ? Number(match[2]) : undefined;
   }
 
   /**
@@ -497,7 +587,7 @@ export class ProjectRepositoryService {
   async readToken(row: ProjectRepository): Promise<string> {
     return (
       await this.tokens.installationToken({
-        installationId: row.installationId,
+        installationId: this.installationOf(row),
         repositoryId: row.repositoryId,
         permissions: GitHubTokenService.READ,
       })
@@ -535,8 +625,9 @@ export class ProjectRepositoryService {
       );
     }
 
+    const key = this.githubKey(repository.id);
     const holders = await this.rows.findMany({
-      where: { repositoryId: { eq: repository.id } },
+      where: this.keyWhere(key),
     });
     const elsewhere = holders.find(
       (row) => row.projectId !== input.projectId && !row.disconnectedAt,
@@ -548,7 +639,7 @@ export class ProjectRepositoryService {
     }
     // A disconnected row of another project, and this project's own row
     // whatever it holds, make way for the new one.
-    await this.rows.deleteMany({ repositoryId: { eq: repository.id } });
+    await this.rows.deleteMany(this.keyWhere(key));
     await this.rows.deleteMany({ projectId: { eq: input.projectId } });
     let row: ProjectRepository;
     try {
@@ -556,9 +647,12 @@ export class ProjectRepositoryService {
         id: crypto.randomUUID(),
         projectId: input.projectId,
         installationId: input.installationId,
+        codeProvider: "github",
+        baseUrl: GITHUB_BASE_URL,
         repositoryId: repository.id,
         owner: repository.owner,
         name: repository.name,
+        fullPath: repository.fullName,
         defaultBranch: repository.defaultBranch,
         connectedBy: input.user.id,
         ...(input.githubUserId
@@ -572,7 +666,8 @@ export class ProjectRepositoryService {
       );
     }
     await this.projects.updateById(input.projectId, {
-      repositoryUrl: `https://github.com/${repository.fullName}`,
+      repositoryUrl: `${GITHUB_BASE_URL}/${repository.fullName}`,
+      repositoryProvider: "github",
     });
     // What follows a connect (the backfill of #Q4367), after the answer and
     // best effort: a listener registers, since the state service reads
@@ -594,7 +689,7 @@ export class ProjectRepositoryService {
 
   protected async markGone(
     row: ProjectRepository,
-    reason: "uninstalled" | "suspended" | "removed",
+    reason: "uninstalled" | "suspended" | "removed" | "unlent" | "revoked",
   ): Promise<void> {
     await this.rows.updateById(row.id, {
       disconnectedAt: this.dateTime.nowISOString(),
@@ -605,7 +700,7 @@ export class ProjectRepositoryService {
       severity: "warning",
       resourceType: "github-repository",
       resourceId: String(row.repositoryId),
-      description: `${row.owner}/${row.name}`,
+      description: row.fullPath,
       metadata: { reason },
     });
   }
@@ -680,14 +775,20 @@ export class ProjectRepositoryService {
         ...(user ? { name: displayName(user) } : {}),
       };
     }
-    const fullName = `${row.owner}/${row.name}`;
+    const fullName = row.fullPath;
     return {
       repositoryId: row.repositoryId,
-      installationId: row.installationId,
+      ...(row.installationId !== undefined
+        ? { installationId: row.installationId }
+        : {}),
+      ...(row.codeAccountId ? { codeAccountId: row.codeAccountId } : {}),
+      codeProvider: row.codeProvider,
+      baseUrl: row.baseUrl,
+      fullPath: row.fullPath,
       owner: row.owner,
       name: row.name,
       fullName,
-      url: `https://github.com/${fullName}`,
+      url: `${row.baseUrl}/${fullName}`,
       defaultBranch: row.defaultBranch,
       connected: !row.disconnectedAt,
       connectedAt: row.connectedAt,

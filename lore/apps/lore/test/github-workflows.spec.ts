@@ -211,6 +211,7 @@ const setup = async () => {
       repositoryId: 101,
       owner: "acme",
       name: "web",
+      fullPath: "acme/web",
       defaultBranch: "main",
       connectedBy: project.createdBy,
       connectedAt: "2026-11-28T10:00:00.000Z",

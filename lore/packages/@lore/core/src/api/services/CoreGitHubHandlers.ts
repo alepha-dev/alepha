@@ -90,11 +90,14 @@ export class CoreGitHubHandlers {
           const name = this.text.text(repository?.name, 100);
           if (!owner || !name) return;
           const defaultBranch = this.text.text(repository?.default_branch, 255);
-          await this.repositories.repositoryRenamed(id, {
-            owner,
-            name,
-            ...(defaultBranch ? { defaultBranch } : {}),
-          });
+          await this.repositories.repositoryRenamed(
+            this.repositories.githubKey(id),
+            {
+              owner,
+              name,
+              ...(defaultBranch ? { defaultBranch } : {}),
+            },
+          );
         },
         { projectScoped: false },
       );
