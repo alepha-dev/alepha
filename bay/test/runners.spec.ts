@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import {
   chmod,
+  copyFile,
   mkdir,
   mkdtemp,
   readdir,
@@ -25,7 +26,11 @@ import { JobCgroups } from "../src/runners/JobCgroups.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
 import type { JobSpec } from "../src/runners/jobSpec.ts";
 import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
-import { LOST_JOB_REASON, Runners } from "../src/runners/Runners.ts";
+import {
+  LOST_JOB_REASON,
+  Runners,
+  STOPPED_JOB_NOTE,
+} from "../src/runners/Runners.ts";
 import { BusyError, Workspaces } from "../src/runners/Workspaces.ts";
 
 /**
@@ -38,6 +43,7 @@ const JOB = "0193a9c2-6c55-7000-8000-0000000000c1";
 const JOB2 = "0193a9c2-6c55-7000-8000-0000000000c2";
 const CANCEL = "0193a9c2-6c55-7000-8000-0000000000d1";
 const MESSAGE = "0193a9c2-6c55-7000-8000-0000000000d2";
+const FIXTURE = join(import.meta.dir, "fixtures", "bay-fixture.ts");
 const ACCOUNT = "sk-ant-oat01-abcdefghijklmnop";
 
 const FAKE_CLAUDE = `#!/bin/sh
@@ -406,6 +412,67 @@ describe.skipIf(asRoot)("runners", () => {
       expect(ctx.logOf(JOB, "stderr")).toContain(
         "memory cap 2 GB (runners:memoryMax)",
       );
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("reports a job lost to a stop the oom-kill way, SIGTERM then SIGKILL, as failed on the next start (#Q5211)", async () => {
+    const ctx = await setup({ [JOB]: agent({ prompt: "sleep-forever" }) });
+    // The real CLI in its own process, as systemd runs it, on this config.
+    const home = join(ctx.dir, "home");
+    await mkdir(join(home, "config"), { recursive: true });
+    await copyFile(ctx.paths.config, join(home, "config", "config.json"));
+    const bay = () =>
+      Bun.spawn(
+        [process.execPath, FIXTURE, "start", "--user", "--foreground"],
+        {
+          env: { ...process.env, BAY_HOME: home },
+          stdout: "ignore",
+          stderr: "inherit",
+        },
+      );
+    let second: ReturnType<typeof Bun.spawn> | undefined;
+    const first = bay();
+    try {
+      ctx.send(JOB, "job-run");
+      await ctx.until(() => ctx.logOf(JOB, "stdout").includes("init"));
+      // systemd's oom-kill stop: SIGTERM to Bay, then SIGKILL to what is
+      // left of the unit before Bay has finished stopping.
+      first.kill("SIGTERM");
+      await Bun.sleep(300);
+      first.kill("SIGKILL");
+      await first.exited;
+      // Nothing was reported on the way down: no ack a closing link loses.
+      expect(ctx.ack(JOB)).toBeUndefined();
+
+      second = bay();
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual(
+        expect.objectContaining({ status: "failed", reason: LOST_JOB_REASON }),
+      );
+      expect(ctx.logOf(JOB, "stderr")).toContain(LOST_JOB_REASON);
+    } finally {
+      first.kill("SIGKILL");
+      second?.kill("SIGTERM");
+      await second?.exited;
+      await ctx.cleanup();
+    }
+  });
+
+  it("reports a job Bay stopped under as failed on the next start, never cancelled (#Q5211)", async () => {
+    const ctx = await setup({ [JOB]: agent({ prompt: "sleep-forever" }) });
+    try {
+      ctx.send(JOB, "job-run");
+      ctx.start();
+      await ctx.until(() => ctx.runners.runningIds().includes(JOB));
+      await ctx.alepha.inject(BayDaemon).stop();
+      await Bun.sleep(200);
+      expect(ctx.ack(JOB)).toBeUndefined();
+      // The spool is kept, with no outcome: what the next start reports.
+      const spool = new JobLog(JOB, JobLog.dir(ctx.paths.dataDir, JOB));
+      expect(spool.stderrTail(400)).toContain(STOPPED_JOB_NOTE);
+      expect(ctx.runners.recordLostJobs()).toEqual([JOB]);
     } finally {
       await ctx.cleanup();
     }

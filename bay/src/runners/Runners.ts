@@ -54,6 +54,12 @@ export interface JobDispatcher {
 export const LOST_JOB_REASON =
   "bay restarted while this job ran, and its agent did not survive it; the job's branch and workspace are kept as the agent left them";
 
+/** The abort reason of a job whose Bay is stopping. */
+const STOPPING = "stopping";
+
+export const STOPPED_JOB_NOTE =
+  "bay is stopping: the job's process group was killed, and the next bay reports it";
+
 const OUTCOMES_KEPT = 500;
 const TOOLS_TTL_MILLIS = 10 * 60_000;
 
@@ -291,6 +297,15 @@ export class Runners {
       clearTimeout(deadline);
       clearInterval(streamer);
       this.running.delete(id);
+    }
+
+    if (controller.signal.reason === STOPPING) {
+      // Bay is going away (#Q5211): an outcome recorded now would never
+      // reach Lore, since the link closes with it, and a recorded one hides
+      // the job from the next start's lost jobs. The spool is left as it
+      // is, and the next Bay reports the job failed, its log first.
+      log.note(STOPPED_JOB_NOTE);
+      return;
     }
 
     const result = this.classify(
@@ -533,8 +548,15 @@ export class Runners {
     this.lost = [];
   }
 
+  /**
+   * Bay is stopping: every job's process group is killed, and none of them
+   * records an outcome (#Q5211). A `cancel` here once recorded each as
+   * cancelled by a person, whose ack went out on a closing link and was
+   * lost, and whose record then kept the next start from reporting the
+   * job: Lore read it running for hours.
+   */
   protected stopAll(): void {
-    for (const job of this.running.values()) job.controller.abort("cancel");
+    for (const job of this.running.values()) job.controller.abort(STOPPING);
   }
 
   /** The runners' part of the inventory: who jobs run as, the lanes, the tools. */
