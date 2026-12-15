@@ -60,6 +60,7 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
     return (
       <ChatAgentTrace
         tools={tools}
+        busy={run.status === "running" && !props.message.body}
         label={label}
         renderContent={props.renderContent}
       />

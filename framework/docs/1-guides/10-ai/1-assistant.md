@@ -419,8 +419,10 @@ const InvoicePage = (props: InvoicePageProps) => {
   reduced motion, or from full screen), and `closeTarget={() => element}` gives that button the
   focus the card had.
 - A run of consecutive tool calls reads as one line ("Used 3 tools", or the words of the
-  `toolSummary` prop) that opens on every step, and names only the call in flight while one runs.
-  `<AiChatToolTrace />` is that line, for a thread an app draws itself.
+  `toolSummary` prop) that opens on every step. While the turn works, the same line names the
+  call in flight, or "Thinking…" between two calls, after the summary of the calls that ended, so
+  the thread does not add and remove a row as each call starts and ends. `<AiChatToolTrace />` is
+  that line, for a thread an app draws itself; its `busy` prop says the turn is still working.
 - A reply the model did not finish (`end: length`, the turn reached `maxTokens`) is shown with a
   notice that it was cut short and a Continue button. `useAiChat()` marks that line `cut`.
 - `<AiChatPanel />` is the conversation without a container, for a layout that holds it itself.

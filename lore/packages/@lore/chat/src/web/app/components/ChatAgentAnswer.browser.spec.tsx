@@ -104,6 +104,63 @@ describe("ChatAgentAnswer", () => {
     expect(steps).toContain("quest_create");
   });
 
+  it("keeps the trace one row while the run works between two tools, saying Thinking… in it (#Q5215)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactI18n);
+    alepha.inject(I18n);
+    alepha.inject(ToolTrace);
+    alepha.inject(ChatAgentUiRegistry);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const between: ChatMessageResource = {
+      ...paused,
+      body: "",
+      agentRun: {
+        status: "running",
+        mentionerId: MENTIONER,
+        tools: [{ name: "quest_list", state: "done" }],
+      },
+    };
+    const parts = (message: ChatMessageResource) => (
+      <AlephaContext.Provider value={alepha}>
+        {(["trace", "after"] as const).map((part) => (
+          <ChatAgentAnswer
+            key={part}
+            message={message}
+            me={MENTIONER}
+            mentioner="Ada"
+            deciding={false}
+            onDecide={() => {}}
+            part={part}
+          />
+        ))}
+      </AlephaContext.Provider>
+    );
+    const { rerender } = render(parts(between));
+    expect(screen.getAllByTestId("ai-chat-tool-trace")).toHaveLength(1);
+    expect(
+      screen.getByTestId("ai-chat-tool-trace-activity").textContent,
+    ).toContain("Thinking…");
+    expect(screen.queryByTestId("chat-agent-thinking")).toBeNull();
+
+    // Once the answer is written, the line is the summary alone.
+    rerender(
+      parts({
+        ...between,
+        body: "Two quests.",
+        agentRun: { ...between.agentRun!, status: "done" },
+      }),
+    );
+    expect(screen.getAllByTestId("ai-chat-tool-trace")).toHaveLength(1);
+    expect(screen.queryByTestId("ai-chat-tool-trace-activity")).toBeNull();
+  });
+
   it("lets the mentioner press the card", async ({ expect }) => {
     await mount(MENTIONER);
 
