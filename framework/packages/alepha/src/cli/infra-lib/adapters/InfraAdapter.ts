@@ -2,6 +2,7 @@ import { AlephaError, type InstantiableClass, type ZType } from "alepha";
 import type { AppEntry } from "alepha/cli";
 import type { RunnerMethod } from "alepha/command";
 
+import { EXCLUDED_SECRET_KEYS } from "../secretKeys.ts";
 import type { NamingContext } from "../services/NamingService.ts";
 
 /**
@@ -294,6 +295,15 @@ export abstract class InfraAdapter<TOptions = unknown> {
    * any adapter without it.
    */
   readonly cloudflareResources: boolean = false;
+
+  /**
+   * The env keys this target supplies itself, so a deploy never pushes them
+   * as the app's secrets, and `alepha infra plan` never counts or warns about
+   * them. The shared set by default; Bay adds the keys it writes.
+   */
+  get excludedSecretKeys(): ReadonlySet<string> {
+    return EXCLUDED_SECRET_KEYS;
+  }
 
   /**
    * Create/ensure cloud resources exist (DB, buckets, queues).

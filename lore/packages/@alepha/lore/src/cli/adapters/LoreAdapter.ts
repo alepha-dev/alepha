@@ -8,6 +8,7 @@ import {
   infraOptions,
   resolveSecretKeySet,
   selectSecrets,
+  undeclaredSecretsWarning,
 } from "alepha/cli/infra-lib";
 import { EnvUtils, type RunnerMethod } from "alepha/command";
 import { $logger } from "alepha/logger";
@@ -443,12 +444,16 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
       root: ctx.root,
       env: ctx.env,
       keys: this.platform?.secrets?.keys,
+      extra: this.platform?.secrets?.extra,
     });
-    const { secrets } = selectSecrets({
+    const { secrets, undeclared } = selectSecrets({
       keys,
       envVars,
       excluded,
     });
+    if (undeclared.length > 0) {
+      this.log.warn(undeclaredSecretsWarning(ctx.env, undeclared));
+    }
     if (onBay) {
       const owned = keys.filter(
         (key) =>
