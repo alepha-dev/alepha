@@ -54,6 +54,35 @@ export interface LandablePullRequest {
 }
 
 /**
+ * Why the lander will not take a pull request on its own (#Q5203, #Q5205).
+ *
+ * - `unfinished`: a job's draft whose job ended, none after it.
+ * - `failed`: a job's pull request whose job did not succeed.
+ * - `idle`: ready, yet no wait armed and no batch open: its edge was lost.
+ */
+export type StalledReason = "unfinished" | "failed" | "idle";
+
+/**
+ * A pull request into the default branch nothing moves, past
+ * {@link JobPullRequestLander.STALLED_HOURS}: what Needs you, `lore job
+ * stalled` and `job_stalled` list.
+ */
+export interface StalledPullRequest {
+  row: PullRequestRow;
+  job?: HostJob;
+  why: StalledReason;
+  /**
+   * The job's own reason, when it gave one.
+   */
+  reason?: string;
+  /**
+   * Since when nothing moved: the later of the row's last change and its
+   * job's end.
+   */
+  since: string;
+}
+
+/**
  * What Land now, Land the PR, `job_pull_request_land` and `lore job land`
  * answer: what Lore did, and the landing job when one started.
  */
@@ -184,6 +213,12 @@ export class JobPullRequestLander {
    * good.
    */
   public static readonly PENDING_HOURS = 6;
+
+  /**
+   * How long a pull request nothing moves waits before it is called
+   * stalled (#Q5205): past any continuation, recheck or wait.
+   */
+  public static readonly STALLED_HOURS = 2;
 
   /**
    * How many rows GitHub no longer lists as open the hourly reconcile reads
@@ -681,6 +716,80 @@ export class JobPullRequestLander {
     return this.dateTime
       .now()
       .isAfter(since.add(JobPullRequestLander.ORPHAN_HOURS, "hour"));
+  }
+
+  // ---- stalled ----------------------------------------------------------
+
+  /**
+   * The project's pull requests into its default branch that nothing will
+   * move (#Q5203, #Q5205), each with why, once nothing moved for
+   * {@link STALLED_HOURS}: a job's draft left by its job, a job's pull
+   * request whose job did not succeed, a ready one with no wait armed and
+   * no batch open. A skipped one, one in an open batch, the review policy
+   * and a member's own draft are not stalled: each is a person's already,
+   * and the first three show as such. Oldest first.
+   */
+  async stalled(projectId: number): Promise<StalledPullRequest[]> {
+    const policy = await this.policyOf(projectId);
+    if (policy === "review") return [];
+    const connection = await this.repositories.connectionOf(projectId);
+    if (!connection) return [];
+    const open = await this.batches.openOf(projectId);
+    const inBatch = new Set(
+      open
+        ? (await this.batches.sourcesOf(open.id)).map((it) => it.pullRequestId)
+        : [],
+    );
+    const armed = !!(
+      await this.projects.findOne({
+        where: { id: { eq: projectId } },
+      })
+    )?.landingDueAt;
+    const ready = new Set((await this.ready(projectId)).map((it) => it.row.id));
+    const cutoff = this.dateTime
+      .now()
+      .subtract(JobPullRequestLander.STALLED_HOURS, "hour")
+      .toISOString();
+    const out: StalledPullRequest[] = [];
+    // `landable` holds the jobs' drafts too: their job ended.
+    for (const it of await this.landable(projectId, connection)) {
+      const { row, job } = it;
+      if (inBatch.has(row.id)) continue;
+      if (row.baseRef !== connection.defaultBranch) continue;
+      if (row.headRef === JobPullRequestLander.LANDING_BRANCH) continue;
+      // GitHub's last word, not the row's: Lore's own reads touch the row.
+      const moved = row.githubUpdatedAt ?? row.updatedAt ?? "";
+      const since = [moved, job?.endedAt ?? ""].sort().at(-1)!;
+      if (!since || since > cutoff) continue;
+      if (await this.batches.skippedAt(row.id, row.headSha)) continue;
+      const reason = job?.reason ? job.reason.slice(0, 300) : undefined;
+      if (row.state === "draft") {
+        if (job?.endedAt) {
+          out.push({
+            row,
+            job,
+            why: "unfinished",
+            since,
+            ...(reason ? { reason } : {}),
+          });
+        }
+        continue;
+      }
+      if (job && job.status !== "succeeded") {
+        out.push({
+          row,
+          job,
+          why: "failed",
+          since,
+          ...(reason ? { reason } : {}),
+        });
+        continue;
+      }
+      if (ready.has(row.id) && !open && !armed) {
+        out.push({ row, ...(job ? { job } : {}), why: "idle", since });
+      }
+    }
+    return out.sort((a, b) => a.since.localeCompare(b.since));
   }
 
   // ---- readiness --------------------------------------------------------

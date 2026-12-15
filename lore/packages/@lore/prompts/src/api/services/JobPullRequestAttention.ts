@@ -1,4 +1,5 @@
 import {
+  type DashboardAttentionItem,
   DashboardAttentionRegistry,
   type DashboardAttentionItems,
   JobPullRequestLander,
@@ -16,8 +17,17 @@ import { $inject } from "alepha";
  * - `review`: the project's merge policy is `review`, so nobody lands it.
  * - `abandoned`: the last batch that took it was abandoned.
  * - `landing`: a landing pull request still open after its run ended.
+ * - `unfinished`, `failed`, `idle`: what the lander calls stalled
+ *   (#Q5203, #Q5205), a pull request nothing moved for hours.
  */
-type Waiting = "skipped" | "review" | "abandoned" | "landing";
+type Waiting =
+  | "skipped"
+  | "review"
+  | "abandoned"
+  | "landing"
+  | "unfinished"
+  | "failed"
+  | "idle";
 
 /**
  * Job pull requests waiting on a person, in the project's attention view
@@ -39,11 +49,15 @@ export class JobPullRequestAttention {
     review: "jobPullRequestReview",
     abandoned: "jobPullRequestAbandoned",
     landing: "jobPullRequestLanding",
+    unfinished: "jobPullRequestUnfinished",
+    failed: "jobPullRequestFailed",
+    idle: "jobPullRequestIdle",
   };
 
   protected readonly attention = $inject(DashboardAttentionRegistry);
   protected readonly jobPullRequests = $inject(JobPullRequestService);
   protected readonly batches = $inject(LandingBatchService);
+  protected readonly lander = $inject(JobPullRequestLander);
 
   constructor() {
     this.attention.register({
@@ -59,7 +73,10 @@ export class JobPullRequestAttention {
     const open = await this.jobPullRequests.open(project.id);
     const lastBatchOf = await this.lastBatchOf(project.id);
     const waiting: Array<{
-      entry: (typeof open)[number];
+      entry: {
+        row: (typeof open)[number]["row"];
+        job?: (typeof open)[number]["job"];
+      };
       why: Waiting;
       reason?: string;
     }> = [];
@@ -81,6 +98,21 @@ export class JobPullRequestAttention {
         waiting.push({ entry, why: "abandoned", reason: last.reason });
       }
     }
+    // What nothing moves (#Q5203, #Q5205): a job's draft its job left, a
+    // job that did not succeed, a ready pull request no wait took, members'
+    // own included.
+    const listed = new Set(waiting.map((it) => it.entry.row.id));
+    for (const stalled of await this.lander.stalled(project.id)) {
+      if (listed.has(stalled.row.id)) continue;
+      waiting.push({
+        entry: {
+          row: stalled.row,
+          ...(stalled.job ? { job: stalled.job } : {}),
+        },
+        why: stalled.why,
+        reason: stalled.reason,
+      });
+    }
     return {
       items: waiting
         .slice(0, 10)
@@ -88,8 +120,26 @@ export class JobPullRequestAttention {
           const stuck =
             why === "skipped" ||
             why === "abandoned" ||
+            why === "unfinished" ||
+            why === "failed" ||
             row.checks === "failing" ||
             row.mergeableState === "dirty";
+          const link: DashboardAttentionItem["row"]["link"] = !slug
+            ? undefined
+            : job
+              ? {
+                  route: "projectJob",
+                  params: { projectSlug: slug, jobId: job.id },
+                  // Opens Land the PR on the job's page (#Q4696), which a
+                  // draft and a landing pull request do not offer.
+                  ...(row.state === "open" && why !== "landing"
+                    ? { query: { land: String(row.number) } }
+                    : {}),
+                }
+              : {
+                  route: "projectSettingsPromptJobs",
+                  params: { projectSlug: slug },
+                };
           return {
             weight: stuck ? 35 : 25,
             row: {
@@ -104,20 +154,8 @@ export class JobPullRequestAttention {
               ].join(" · "),
               badge: JobPullRequestAttention.BADGE[why],
               state: stuck ? ("bad" as const) : ("warn" as const),
-              ...(job.endedAt ? { at: job.endedAt } : {}),
-              ...(slug
-                ? {
-                    link: {
-                      route: "projectJob",
-                      params: { projectSlug: slug, jobId: job.id },
-                      // Opens Land the PR on the job's page (#Q4696), which
-                      // a draft and a landing pull request do not offer.
-                      ...(row.state === "open" && why !== "landing"
-                        ? { query: { land: String(row.number) } }
-                        : {}),
-                    },
-                  }
-                : {}),
+              ...(job?.endedAt ? { at: job.endedAt } : {}),
+              ...(link ? { link } : {}),
             },
           };
         }),

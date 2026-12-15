@@ -28,6 +28,7 @@ import {
   hostMachineJobSchema,
 } from "../schemas/hostMachineJobSchema.ts";
 import { landNowResponseSchema } from "../schemas/landNowResponseSchema.ts";
+import { stalledPullRequestsResponseSchema } from "../schemas/stalledPullRequestsResponseSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 import { HostJobService } from "../services/HostJobService.ts";
@@ -367,6 +368,39 @@ export class HostJobController {
         projectId: params.projectId,
         ...(user?.id ? { startedBy: user.id } : {}),
       });
+    },
+  });
+
+  /**
+   * The pull requests nothing moves (#Q5203, #Q5205): a job's draft its job
+   * left, a job's pull request whose job did not succeed, a ready one no
+   * wait took, each with why, oldest first. The twin of `job_stalled` and
+   * `lore job stalled`.
+   */
+  listStalledPullRequests = $action({
+    use: [$ownsProject({ param: "projectId", requires: "machine:read" })],
+    method: "GET",
+    path: "/projects/:projectId/landing/stalled",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: stalledPullRequestsResponseSchema,
+    },
+    handler: async ({ params }) => {
+      const stalled = await this.lander.stalled(params.projectId);
+      return {
+        items: stalled.map(({ row, job, why, reason, since }) => ({
+          number: row.number,
+          title: row.title,
+          url: row.url,
+          state: row.state,
+          why,
+          since,
+          ...(reason ? { reason } : {}),
+          ...(job ? { jobId: job.id } : {}),
+          ...(row.checks ? { checks: row.checks } : {}),
+          ...(row.mergeableState ? { mergeableState: row.mergeableState } : {}),
+        })),
+      };
     },
   });
 
