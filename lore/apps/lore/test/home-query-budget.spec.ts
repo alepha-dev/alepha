@@ -27,7 +27,8 @@ import { bootLore } from "./fixtures/bootLore.ts";
  * an accident: raise the number here in the same change, and say why.
  *
  * Statements are counted off the SQLite driver's trace log, which every
- * query passes through, raw `database.run` SQL included.
+ * query passes through, raw `database.run` SQL included, and only those
+ * logged under the measured request's own context.
  */
 const BUDGET = {
   // Projects; areas; open quests; capabilities;
@@ -94,23 +95,31 @@ const statementsFor = async (projectCount: number) => {
     );
   }
 
-  const statements = () =>
-    logs.logs.filter(
+  // Counted by the request's own context, not by a window of time
+  // (#Q5132): anything else that runs meanwhile (a cron, a deferred job or
+  // event handler left over from creating the projects) logs under its own
+  // context, and once landed 12 extra statements inside the window. The
+  // server takes the context id from `x-request-id`.
+  const count = async (
+    call: (headers: Record<string, string>) => Promise<unknown>,
+  ) => {
+    const context = crypto.randomUUID();
+    await call({ "x-request-id": context });
+    return logs.logs.filter(
       (entry) =>
         entry.level === "TRACE" &&
+        entry.context === context &&
         /^\s*(select|insert|update|delete|with)\b/i.test(entry.message),
     ).length;
-  const count = async (call: () => Promise<unknown>) => {
-    const before = statements();
-    await call();
-    return statements() - before;
   };
 
   const result = {
-    getHomeOverview: await count(() =>
-      projectApi.getHomeOverview.fetch({}, { user }),
+    getHomeOverview: await count((headers) =>
+      projectApi.getHomeOverview.fetch({ headers }, { user }),
     ),
-    getHomeBoard: await count(() => homeApi.getHomeBoard.fetch({}, { user })),
+    getHomeBoard: await count((headers) =>
+      homeApi.getHomeBoard.fetch({ headers }, { user }),
+    ),
   };
   await alepha.stop();
   return result;
