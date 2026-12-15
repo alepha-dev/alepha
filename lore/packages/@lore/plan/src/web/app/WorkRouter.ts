@@ -13,7 +13,8 @@ import {
   ReportsUrlQuery,
 } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
-import { QueryCache } from "alepha/react";
+import { DateTimeProvider } from "alepha/datetime";
+import { QueryCache, withRetry } from "alepha/react";
 import { $page, NotFound, Redirection } from "alepha/react/router";
 import { isHttpError, NotFoundError } from "alepha/server";
 import { $client } from "alepha/server/links";
@@ -45,6 +46,18 @@ export class WorkRouter {
   feedbackApi = $client<FeedbackController>();
   epicApi = $client<EpicController>();
   areaApi = $client<AreaController>();
+  dateTime = $inject(DateTimeProvider);
+
+  /**
+   * A loader's read, tried again on a timeout: a 408, 502, 503 or 504 (a
+   * D1 `DB_TIMEOUT` answers 503), a `TimeoutError` or a network failure, up
+   * to twice, 1 s then 2 s apart. A loader that throws replaces the whole
+   * page with the error page, so one slow read must not be the end of it
+   * (#Q5147). A 404 or a 500 fails at once, as before.
+   */
+  protected read<T>(fn: () => Promise<T>): Promise<T> {
+    return withRetry(fn, { retry: 2, dateTime: this.dateTime });
+  }
   /**
    * The quest list.
    *
@@ -320,9 +333,11 @@ export class WorkRouter {
       if (!project) {
         throw new NotFoundError("Project not found");
       }
-      const epic = await this.epicApi.getEpicByNumber({
-        params: { projectId: project.id, number: params.epicNumber },
-      });
+      const epic = await this.read(() =>
+        this.epicApi.getEpicByNumber({
+          params: { projectId: project.id, number: params.epicNumber },
+        }),
+      );
       // The breadcrumb leaf lives in `ProjectView`, the layout above this
       // route, which can only see `epicNumber`. See `currentEpicAtom`.
       this.alepha.store.set(currentEpicAtom, epic);
