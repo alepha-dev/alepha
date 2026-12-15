@@ -121,6 +121,11 @@ export class ArtifactUploader {
         .object({ count: z.integer(), complete: z.boolean() })
         .loose()
         .optional(),
+      /**
+       * The recorded shas Lore asks this clone about (#Q5186). Absent from
+       * an older Lore.
+       */
+      pending: z.array(z.string()).optional(),
     })
     .loose();
 
@@ -522,4 +527,9 @@ export interface ArtifactUploaded {
    * The set of the commits that touched the app's paths (#Q3868).
    */
   appQuests?: { count: number; complete: boolean };
+  /**
+   * The shas recorded on done quests that the commit's set lacks, for the
+   * pusher to test against its history (#Q5186).
+   */
+  pending?: string[];
 }

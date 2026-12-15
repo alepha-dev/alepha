@@ -105,8 +105,11 @@ A commit recorded on a quest after the build that holds it was pushed (a
 quest closed on an earlier fix, say) is in no history Lore recorded. When the
 project is connected to a GitHub repository, Lore asks GitHub whether that
 commit is in the one the copy runs, once per pair of commits, and counts the
-quest as run rather than behind. Without a connected repository such a quest
-stays behind. For an app that declares its paths, such a quest leaves the
+quest as run rather than behind. Without one, the `lore` CLI answers instead
+when it pushes a build: Lore names the commits it cannot place, the CLI asks
+its own clone (`git merge-base --is-ancestor`) and sends back the ones in the
+pushed commit's history. A quest only a build pushed by an older CLI could
+place stays behind. For an app that declares its paths, such a quest leaves the
 behind count but is not listed among the quests the copy runs, since which
 paths its commit touched is not known.
 

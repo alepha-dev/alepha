@@ -7,6 +7,7 @@ import { commitPushSchema } from "../schemas/commitPushSchema.ts";
 import { instanceLiveQuestsSchema } from "../schemas/instanceLiveQuestsSchema.ts";
 import { knownCommitsResultSchema } from "../schemas/knownCommitsResultSchema.ts";
 import { questLivenessSchema } from "../schemas/questLivenessSchema.ts";
+import { CommitAncestryService } from "../services/CommitAncestryService.ts";
 import { CommitQuestSetService } from "../services/CommitQuestSetService.ts";
 import { LiveQuestService } from "../services/LiveQuestService.ts";
 
@@ -20,6 +21,7 @@ import { LiveQuestService } from "../services/LiveQuestService.ts";
 export class LiveQuestController {
   protected readonly sets = $inject(CommitQuestSetService);
   protected readonly live = $inject(LiveQuestService);
+  protected readonly ancestry = $inject(CommitAncestryService);
 
   /**
    * Which of a pusher's newest commits already have a quest set, so it walks
@@ -97,6 +99,43 @@ export class LiveQuestController {
       });
       return { count: set.numbers.size, complete: set.complete, landed };
     },
+  });
+
+  /**
+   * The pusher's answers to a push's `pending` shas (#Q5186): which are in
+   * the pushed commit's history, from its own clone. Kept like GitHub's,
+   * so a project with no repository Lore can ask counts those quests live
+   * on the copies running the commit. Gated like the push it follows.
+   */
+  recordCommitAncestors = $action({
+    use: [$ownsProject({ requires: "artifact:push", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/artifacts/ancestors",
+    description:
+      "Record which recorded commits are in a pushed commit's history.",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({
+        commitSha: z.string().regex(/^[0-9a-fA-F]{7,40}$/),
+        /**
+         * Every sha the pusher tested.
+         */
+        checked: z.array(z.string().regex(/^[0-9a-fA-F]{7,40}$/)).max(200),
+        /**
+         * The ones in the commit's history.
+         */
+        ancestors: z.array(z.string().regex(/^[0-9a-fA-F]{7,40}$/)).max(200),
+      }),
+      response: z.object({ kept: z.integer() }),
+    },
+    handler: async ({ params, body }) => ({
+      kept: await this.ancestry.keep(
+        params.projectId,
+        body.commitSha,
+        body.checked,
+        body.ancestors,
+      ),
+    }),
   });
 
   /**
