@@ -46,6 +46,8 @@ const world = {
   /** What team-max's last jobs reported (#Q5010). */
   quota: undefined as unknown[] | undefined,
   defaultAgent: undefined as string | undefined,
+  /** The project's agent host, when a spec gives it one (#Q5158). */
+  host: undefined as unknown,
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -96,7 +98,9 @@ class FakeLinkProvider extends LinkProvider {
         items: [],
         ...(world.defaultAgent ? { defaultAgent: world.defaultAgent } : {}),
       }),
-      listProjectAgentHosts: async () => ({ items: [] }),
+      listProjectAgentHosts: async () => ({
+        items: world.host ? [world.host] : [],
+      }),
       setDefaultAccount: record("setDefaultAccount"),
       verifyAccount: record("verifyAccount"),
       revokeAccount: record("revokeAccount"),
@@ -123,6 +127,7 @@ describe("ProjectSettingsAccountsPage", () => {
     world.calls = [];
     world.defaultAgent = undefined;
     world.quota = undefined;
+    world.host = undefined;
     await alepha?.stop();
     alepha = undefined;
   });
@@ -297,6 +302,75 @@ describe("ProjectSettingsAccountsPage", () => {
       within(rowOf("team-max")).getByTestId("account-quota-limited")
         .textContent,
     ).toContain("Limited until");
+  });
+
+  it("gives every row a Status badge and puts the quota bars in a Quota column of their own (#Q5158)", async ({
+    expect,
+  }) => {
+    world.quota = [
+      {
+        window: "seven_day",
+        status: "allowed",
+        utilization: 0.37,
+        resetsAt: "2099-01-01T00:00:00.000Z",
+        seenAt: "2026-12-12T10:00:00.000Z",
+      },
+    ];
+    // The default agent is copilot, signed out on the host; claude is
+    // signed in there with a weekly window.
+    world.defaultAgent = "copilot";
+    world.host = {
+      slug: "box-1",
+      default: true,
+      tools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          signedIn: true,
+          quota: [{ label: "weekly", usedPercent: 38 }],
+        },
+      ],
+    };
+    await show();
+    await waitFor(() =>
+      expect(screen.getAllByTestId("host-agent-row")).toHaveLength(2),
+    );
+
+    const headers = [...document.querySelectorAll("thead th")].map(
+      (it) => it.textContent?.trim() ?? "",
+    );
+    const statusAt = headers.indexOf("Status");
+    const quotaAt = headers.indexOf("Quota");
+    expect(statusAt).toBeGreaterThan(-1);
+    expect(quotaAt).toBe(statusAt + 1);
+    const cellOf = (name: string, at: number) =>
+      rowOf(name).querySelectorAll("td")[at] as HTMLElement;
+
+    // Status holds a badge alone, on account and host rows alike.
+    const accountStatus = cellOf("team-max", statusAt);
+    expect(
+      within(accountStatus).getByTestId("account-status").textContent,
+    ).toBe("Active");
+    expect(within(accountStatus).queryByTestId("account-quota")).toBeNull();
+    expect(
+      within(cellOf("Claude (host)", statusAt)).getByTestId("host-agent-status")
+        .textContent,
+    ).toBe("Signed in");
+    const signedOut = within(cellOf("Copilot (host)", statusAt)).getByTestId(
+      "host-agent-signed-out",
+    );
+    expect(signedOut.textContent).toBe("Signed out");
+    expect(signedOut.getAttribute("title")).toContain("box-1");
+
+    // Quota holds the bars, and nothing for a provider that has none.
+    expect(
+      within(cellOf("team-max", quotaAt)).getByTestId("account-quota")
+        .textContent,
+    ).toContain("37%");
+    expect(cellOf("Claude (host)", quotaAt).textContent).toContain("38%");
+    expect(cellOf("cf-prod", quotaAt).textContent).toBe("");
+    expect(cellOf("Copilot (host)", quotaAt).textContent).toBe("");
   });
 
   it("speaks French", async ({ expect }) => {
