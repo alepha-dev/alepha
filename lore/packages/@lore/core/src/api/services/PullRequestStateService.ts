@@ -602,6 +602,18 @@ export class PullRequestStateService {
         : meta.permission
           ? await meta.permission().catch(() => undefined)
           : await this.permissionOf(connection, fields.authorLogin);
+    // Two deliveries of one second that disagree on the state (#Q5200): a
+    // push's payload built while the pull request was a draft, delivered
+    // after its `ready_for_review`, would leave it a draft for good. GitHub
+    // keeps no order, so the order of arrival proves nothing: GitHub is
+    // read again once the row is written.
+    const read = meta.action === "refreshed" || meta.action === "backfill";
+    const tied =
+      !read &&
+      !meta.silent &&
+      before !== undefined &&
+      before.state !== state &&
+      this.sameSecond(updatedAt, before);
     let row: PullRequestRow | undefined;
     for (let attempt = 0; !row; attempt++) {
       // GitHub does not order deliveries (#Q5096): a payload older than the
@@ -617,7 +629,6 @@ export class PullRequestStateService {
       // read of GitHub now (the lander's refresh, the backfill) is no late
       // delivery: its fields are written, though `adoptHead` stamped the
       // row with a check's time, which a pull request's own may not reach.
-      const read = meta.action === "refreshed" || meta.action === "backfill";
       const patch = before
         ? {
             ...(stale && !read ? {} : fields),
@@ -696,7 +707,57 @@ export class PullRequestStateService {
         : {}),
       ...(meta.silent ? { silent: true } : {}),
     });
+    if (tied && connection.codeProvider === "github") {
+      return (await this.reread(connection, row)) ?? row;
+    }
     return row;
+  }
+
+  /**
+   * GitHub's own view of a pull request, read now and written as a read
+   * (`refreshed`), told to the listeners like a delivery, so the lander sees
+   * a draft turned ready (#Q5200). Undefined when GitHub cannot be read.
+   */
+  async reread(
+    connection: ProjectRepository,
+    row: Pick<PullRequestRow, "number">,
+  ): Promise<PullRequestRow | undefined> {
+    let fresh: Record<string, unknown> | undefined;
+    try {
+      fresh = await this.client.getPullRequest(
+        await this.repositories.readToken(connection),
+        { owner: connection.owner, name: connection.name },
+        row.number,
+      );
+    } catch (error) {
+      this.log.info("A pull request not read again from GitHub", {
+        projectId: connection.projectId,
+        number: row.number,
+        error,
+      });
+      return undefined;
+    }
+    if (!fresh || this.text.integer(fresh.number) !== row.number) {
+      return undefined;
+    }
+    return await this.upsertFrom(connection, fresh, {
+      event: "pull_request",
+      action: "refreshed",
+    });
+  }
+
+  /**
+   * Whether a payload stamped `updatedAt` carries the same second as the
+   * row's last word from GitHub (#Q5200).
+   */
+  protected sameSecond(
+    updatedAt: string | undefined,
+    row: PullRequestRow | undefined,
+  ): boolean {
+    if (!updatedAt || !row?.githubUpdatedAt) return false;
+    const at = Date.parse(updatedAt);
+    const known = Date.parse(row.githubUpdatedAt);
+    return !Number.isNaN(at) && at === known;
   }
 
   /**
