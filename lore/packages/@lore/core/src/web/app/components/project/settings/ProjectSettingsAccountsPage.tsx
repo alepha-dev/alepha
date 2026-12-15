@@ -563,9 +563,6 @@ const ProjectSettingsAccountsPage = () => {
                       })}
                     </Badge>
                   ))}
-                  {row.rowKind === "host" && !row.signedIn && (
-                    <Badge variant="outline">{tr("accounts.signedOut")}</Badge>
-                  )}
                 </span>
               );
             },
@@ -602,33 +599,49 @@ const ProjectSettingsAccountsPage = () => {
               </span>
             ),
           },
+          // Status is a badge on every row, and the quota bars have a
+          // column of their own, so both read down the table (#Q5158).
           status: {
             label: tr("accounts.table.status"),
             cell: (row) =>
               row.rowKind === "account" ? (
-                <span className="flex flex-col items-start gap-1">
-                  <Badge
-                    variant="tint"
-                    tone={statusTone(row.account.status)}
-                    title={row.account.statusMessage}
-                    data-testid="account-status"
-                  >
-                    {tr(`accounts.status.${row.account.status}` as never)}
-                  </Badge>
-                  <AccountQuotaCell quota={row.account.quota} />
-                </span>
-              ) : row.signedIn ? (
-                <AgentQuotaBar quota={row.quota} />
-              ) : (
-                <span
-                  className="text-muted-foreground text-xs"
-                  data-testid="host-agent-signed-out"
+                <Badge
+                  variant="tint"
+                  tone={statusTone(row.account.status)}
+                  title={row.account.statusMessage}
+                  data-testid="account-status"
                 >
-                  {tr("accounts.hostAgents.signedOut", {
+                  {tr(`accounts.status.${row.account.status}` as never)}
+                </Badge>
+              ) : row.signedIn ? (
+                <Badge
+                  variant="tint"
+                  tone="success"
+                  data-testid="host-agent-status"
+                >
+                  {tr("accounts.signedIn")}
+                </Badge>
+              ) : (
+                <Badge
+                  variant="tint"
+                  tone="neutral"
+                  title={tr("accounts.hostAgents.signedOut", {
                     args: [row.hostSlug],
                   })}
-                </span>
+                  data-testid="host-agent-signed-out"
+                >
+                  {tr("accounts.signedOut")}
+                </Badge>
               ),
+          },
+          quota: {
+            label: tr("accounts.table.quota"),
+            cell: (row) =>
+              row.rowKind === "account" ? (
+                <AccountQuotaCell quota={row.account.quota} />
+              ) : row.signedIn ? (
+                <AgentQuotaBar quota={row.quota} />
+              ) : null,
           },
           hint: {
             label: tr("accounts.table.secret"),
