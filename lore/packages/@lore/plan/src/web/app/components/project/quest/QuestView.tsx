@@ -59,6 +59,7 @@ import QuestDescription from "./QuestDescription.tsx";
 import QuestDiscussion from "./QuestDiscussion.tsx";
 import { QuestDueDate } from "./questDueDate.ts";
 import QuestHoldDialog from "./QuestHoldDialog.tsx";
+import type { QuestStatusMoves } from "./questStatusMoves.ts";
 import QuestViewEditButton from "./QuestViewEditButton.tsx";
 import QuestViewFeedbackBadge from "./QuestViewFeedbackBadge.tsx";
 import QuestViewObjectives from "./QuestViewObjectives.tsx";
@@ -587,6 +588,19 @@ const QuestView = (props: QuestViewProps) => {
     [questMutations, quest, confirmLanded, props.onQuestChange],
   );
 
+  // Stop (#Q5187): In progress back to To do from the rail's Status
+  // picker, the start cleared and the assignee kept (`keepAssignee`), as the
+  // board's drag from In progress to To do does (#Q4872). No confirm: Start
+  // undoes it.
+  const stopAction = useAction<[], void>(
+    {
+      handler: async () => {
+        applyLifecycle(await questMutations.stop(quest.id));
+      },
+    },
+    [questMutations, quest.id, props.onQuestChange],
+  );
+
   /**
    * The attachment row's write. A refused save is toasted by the root
    * listener, where it used to be an unhandled rejection.
@@ -617,6 +631,8 @@ const QuestView = (props: QuestViewProps) => {
     draftAction.loading ||
     acceptAction.loading ||
     takeOverAction.loading ||
+    stopAction.loading ||
+    markLandedAction.loading ||
     completing;
 
   const unassignQuest = {
@@ -638,6 +654,57 @@ const QuestView = (props: QuestViewProps) => {
   const unholdQuest = {
     disabled: busy || !questApi.unholdQuest.can(),
     onClick: () => void unholdAction.run(),
+  };
+
+  // The rail's Status picker (#Q5187): the same verbs as the header and the
+  // action rows, each with its own gate. The dialog mount withholds the
+  // lifecycle verbs its header withholds (Start, Stop, Complete, Mark
+  // landed), and keeps the ones its rail already offers.
+  const lifecycle = context !== "dialog";
+  const statusVerbs: QuestStatusMoves = {
+    ready: {
+      run: () => void readyAction.run(),
+      disabled: !questMutations.can.ready,
+    },
+    draft: {
+      run: () => void draftAction.run(),
+      disabled: !questMutations.can.draft,
+    },
+    hold: { run: holdQuest.onClick, disabled: !questApi.holdQuest.can() },
+    unhold: { run: unholdQuest.onClick, disabled: !questApi.unholdQuest.can() },
+    shelve: { run: shelveQuest.onClick, disabled: !questApi.shelveQuest.can() },
+    unshelve: {
+      run: unshelveQuest.onClick,
+      disabled: !questApi.unshelveQuest.can(),
+    },
+    ...(lifecycle
+      ? {
+          // Somebody else's quest is theirs to start (#E196): the header
+          // offers the takeover, the picker says whose it is.
+          accept: {
+            run: () => void acceptAction.run(),
+            disabled:
+              !questApi.acceptQuest.can() ||
+              acceptWithheld !== undefined ||
+              assignedElsewhere,
+            title: assignedElsewhere
+              ? tr("quest.view.assignedTo", { args: [holderName ?? ""] })
+              : acceptWithheld,
+          },
+          stop: {
+            run: () => void stopAction.run(),
+            disabled: !questMutations.can.unassign,
+          },
+          complete: {
+            run: () => setShowCompleteDialog(true),
+            disabled: !questApi.completeQuest.can(),
+          },
+          markLanded: {
+            run: () => void markLandedAction.run(),
+            disabled: !questMutations.can.markLanded,
+          },
+        }
+      : {}),
   };
 
   // Hoisted so the two mounts can place the same rail differently: the page
@@ -664,6 +731,8 @@ const QuestView = (props: QuestViewProps) => {
       holdDisabled={holdQuest.disabled}
       unholdDisabled={unholdQuest.disabled}
       unassignDisabled={unassignQuest.disabled}
+      statusVerbs={statusVerbs}
+      statusBusy={busy}
     />
   );
 
