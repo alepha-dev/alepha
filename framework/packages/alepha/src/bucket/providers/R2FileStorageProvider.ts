@@ -5,6 +5,7 @@ import {
   $inject,
   Alepha,
   AlephaError,
+  clampSliceBounds,
   type FileLike,
   z,
 } from "alepha";
@@ -217,45 +218,86 @@ export class R2FileStorageProvider implements FileStorageProvider {
 
     this.log.trace(`Downloading '${key}'`);
 
-    const object = await r2.get(key);
-    if (!object) {
+    // The metadata only: the bytes are read when asked for, and a slice reads
+    // only its own range, so a `Range` request on a large object never reads
+    // it whole (an object past 128 MB could not be buffered on workerd).
+    const head = await r2.head(key);
+    if (!head) {
       throw new FileNotFoundError(
         `File '${fileId}' not found in bucket '${bucketName}'.`,
       );
     }
 
-    const originalName = object.customMetadata?.originalName ?? fileId;
+    const originalName = head.customMetadata?.originalName ?? fileId;
     // An empty content-type is as useless as a missing one, and R2 stores
     // whatever it was given — so treat both as unknown.
     const contentType =
-      object.httpMetadata?.contentType || "application/octet-stream";
+      head.httpMetadata?.contentType || "application/octet-stream";
 
-    // R2 gives back a SINGLE-USE body: `body`, `arrayBuffer()` and `text()`
-    // all drain the same object, so the returned FileLike could be read once
-    // and only once — while Memory and Local serve repeat reads happily.
-    // Materialise once and serve every accessor from that buffer, so the
-    // backend no longer changes the contract. The upload path already buffers
-    // (`file.arrayBuffer()`), so this keeps the provider internally consistent.
-    const bytes = new Uint8Array(await object.arrayBuffer());
+    // R2 gives back a SINGLE-USE body, so every read is a `get` of its own:
+    // repeat reads, and mixed accessors, work as on Memory and Local.
+    const view = (from: number, to: number) => {
+      const length = Math.max(0, to - from);
+      const whole = from === 0 && to === head.size;
+      const get = async () => {
+        const object = await r2.get(
+          key,
+          whole ? undefined : { range: { offset: from, length } },
+        );
+        if (!object) {
+          throw new FileNotFoundError(
+            `File '${fileId}' not found in bucket '${bucketName}'.`,
+          );
+        }
+        return object;
+      };
+      const bytes = async () =>
+        length === 0
+          ? new Uint8Array(0)
+          : new Uint8Array(await (await get()).arrayBuffer());
+      return {
+        type: contentType,
+        size: length,
+        stream: () => {
+          let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+          return new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              if (length === 0) {
+                controller.close();
+                return;
+              }
+              reader ??= (
+                (await get()).body as unknown as ReadableStream<Uint8Array>
+              ).getReader();
+              const { done, value } = await reader.read();
+              if (done) {
+                controller.close();
+              } else {
+                controller.enqueue(value);
+              }
+            },
+            cancel(reason) {
+              return reader?.cancel(reason);
+            },
+          }) as unknown as ReadableStream;
+        },
+        arrayBuffer: async () => {
+          const read = await bytes();
+          return read.buffer.slice(
+            read.byteOffset,
+            read.byteOffset + read.byteLength,
+          ) as ArrayBuffer;
+        },
+        text: async () => new TextDecoder().decode(await bytes()),
+      };
+    };
 
     return {
       name: originalName,
-      type: contentType,
-      size: object.size,
-      lastModified: object.uploaded.getTime(),
-      stream: () =>
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(bytes);
-            controller.close();
-          },
-        }) as unknown as ReadableStream,
-      arrayBuffer: async () =>
-        bytes.buffer.slice(
-          bytes.byteOffset,
-          bytes.byteOffset + bytes.byteLength,
-        ) as ArrayBuffer,
-      text: async () => new TextDecoder().decode(bytes),
+      lastModified: head.uploaded.getTime(),
+      ...view(0, head.size),
+      slice: (start?: number, end?: number) =>
+        view(...clampSliceBounds(head.size, start, end)),
     };
   }
 

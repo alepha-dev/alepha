@@ -1,4 +1,5 @@
-import { Alepha } from "alepha";
+import { Alepha, z } from "alepha";
+import { $action, AlephaServer, ServerProvider } from "alepha/server";
 import { FileSystemProvider } from "alepha/system";
 import { beforeEach, describe, expect, test } from "vitest";
 
@@ -124,14 +125,34 @@ class FakeR2Bucket {
   }
 
   /**
-   * A fresh object each time, so one download cannot drain another.
+   * Every `get`, with the bytes it served: what a spec reads to tell a
+   * ranged read from a whole one.
    */
-  async get(key: string) {
+  public readonly gets: Array<{ key: string; bytes: number }> = [];
+
+  /**
+   * A fresh object each time, so one download cannot drain another. A
+   * `range` serves only its bytes, as R2 does.
+   */
+  async get(
+    key: string,
+    options?: { range?: { offset?: number; length?: number } },
+  ) {
     const stored = this.objects.get(key);
     if (!stored) return null;
+    const offset = options?.range?.offset ?? 0;
+    const value = options?.range
+      ? stored.value.subarray(
+          offset,
+          options.range.length === undefined
+            ? undefined
+            : offset + options.range.length,
+        )
+      : stored.value;
+    this.gets.push({ key, bytes: value.byteLength });
     return new FakeR2Object(
       stored.key,
-      stored.value,
+      value,
       stored.httpMetadata,
       stored.customMetadata,
       stored.uploaded,
@@ -325,6 +346,64 @@ describe("R2FileStorageProvider", () => {
       ).getReader();
       const { value } = await reader.read();
       expect(new TextDecoder().decode(value)).toBe("hello");
+    });
+
+    test("reads a slice with a ranged get, and the whole object only when asked", async () => {
+      const id = await provider.upload(
+        TEST_IMAGES_BUCKET,
+        fileOf("0123456789", "digits.txt", "text/plain"),
+      );
+      const file = await provider.download(TEST_IMAGES_BUCKET, id);
+      // The download itself reads no bytes: size from the head.
+      expect(r2.gets).toEqual([]);
+      expect(file.size).toBe(10);
+
+      const slice = file.slice!(2, 5);
+      expect(slice.size).toBe(3);
+      expect(await slice.text()).toBe("234");
+      expect(await new Response(slice.stream() as never).text()).toBe("234");
+      expect(r2.gets.map((it) => it.bytes)).toEqual([3, 3]);
+      // Clamped like Blob.slice, and an empty slice reads nothing.
+      expect(await file.slice!(8, 99).text()).toBe("89");
+      expect(await file.slice!(5, 5).text()).toBe("");
+      expect(r2.gets.map((it) => it.bytes)).toEqual([3, 3, 2]);
+
+      expect(await file.text()).toBe("0123456789");
+      expect(r2.gets.at(-1)?.bytes).toBe(10);
+    });
+
+    test("answers a Range request with 206, reading only the bytes asked for", async () => {
+      const content = "x".repeat(1000) + "0123456789" + "y".repeat(1000);
+      const id = await provider.upload(
+        TEST_IMAGES_BUCKET,
+        fileOf(content, "big.txt", "text/plain"),
+      );
+      class App {
+        file = $action({
+          method: "GET",
+          path: "/file",
+          schema: { response: z.file() },
+          handler: () => provider.download(TEST_IMAGES_BUCKET, id),
+        });
+      }
+      const server = Alepha.create({ env: { LOG_LEVEL: "error" } })
+        .with(App)
+        .with(AlephaServer);
+      await server.start();
+      try {
+        const response = await fetch(
+          `${server.inject(ServerProvider).hostname}/api/file`,
+          { headers: { range: "bytes=1000-1009" } },
+        );
+        expect(response.status).toBe(206);
+        expect(response.headers.get("content-range")).toBe(
+          `bytes 1000-1009/${content.length}`,
+        );
+        expect(await response.text()).toBe("0123456789");
+        expect(r2.gets.map((it) => it.bytes)).toEqual([10]);
+      } finally {
+        await server.stop();
+      }
     });
 
     test("deleteMany removes every id and tolerates unknown ones", async () => {

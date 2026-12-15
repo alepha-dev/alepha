@@ -109,4 +109,22 @@ describe("S3FileStorageProvider", () => {
     expect(ids).toContain(a);
     expect(ids).toContain(b);
   });
+
+  test("reads a slice with a Range header, and serves repeat reads", async () => {
+    const fs = alepha.inject(FileSystemProvider);
+    const id = await provider.upload(
+      TEST_IMAGES_BUCKET,
+      fs.createFile({ text: "0123456789", name: "digits.txt" }),
+    );
+    const file = await provider.download(TEST_IMAGES_BUCKET, id);
+    expect(file.size).toBe(10);
+    // Taken first, a slice cancels the body the download opened.
+    const slice = file.slice!(2, 5);
+    expect(slice.size).toBe(3);
+    expect(await slice.text()).toBe("234");
+    expect(await file.slice!(8, 99).text()).toBe("89");
+    expect(await file.slice!(5, 5).text()).toBe("");
+    expect(await file.text()).toBe("0123456789");
+    expect(await file.text()).toBe("0123456789");
+  });
 });

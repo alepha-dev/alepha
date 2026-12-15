@@ -5,11 +5,13 @@ import {
   $inject,
   Alepha,
   AlephaError,
+  clampSliceBounds,
   type FileLike,
   type Infer,
   z,
 } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { FileDetector, FileSystemProvider } from "alepha/system";
 import { S3mini, type UploadPart } from "s3mini";
@@ -105,6 +107,7 @@ export class S3FileStorageProvider implements FileStorageProvider {
   protected readonly fileSystem = $inject(FileSystemProvider);
   protected readonly fileDetector = $inject(FileDetector);
   protected readonly crypto = $inject(CryptoProvider);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected client?: S3mini;
 
   /**
@@ -322,22 +325,98 @@ export class S3FileStorageProvider implements FileStorageProvider {
     const contentLength = response.headers.get("content-length");
     const size = contentLength ? Number.parseInt(contentLength, 10) : 0;
 
-    // Stream the body straight through instead of buffering the whole object
-    // into memory. `response.body` is null only for a zero-byte object.
-    if (!response.body) {
+    // `response.body` is null only for a zero-byte object.
+    if (!response.body || (contentLength && size === 0)) {
+      await response.body?.cancel();
       return this.fileSystem.createFile({
         buffer: Buffer.alloc(0),
         name,
         type: mimeType,
       });
     }
+    // No length to slice against: the body, streamed whole.
+    if (!contentLength) {
+      return this.fileSystem.createFile({
+        stream: response.body,
+        name,
+        type: mimeType,
+      });
+    }
 
-    return this.fileSystem.createFile({
-      stream: response.body,
+    const key = this.key(bucketName, fileId);
+    const lastModified = Date.parse(
+      response.headers.get("last-modified") ?? "",
+    );
+    // The first whole read streams the body this GET opened, never buffered;
+    // a later one, or a slice, sends a request of its own (a slice with a
+    // `Range` header), so a `Range` reply reads only the bytes asked for and
+    // repeat reads work. A slice taken first cancels the unread body.
+    let first: ReadableStream<Uint8Array> | undefined =
+      response.body as ReadableStream<Uint8Array>;
+    const take = () => {
+      const body = first;
+      first = undefined;
+      return body;
+    };
+    const view = (from: number, to: number) => {
+      const length = Math.max(0, to - from);
+      const whole = from === 0 && to === size;
+      const open = async (): Promise<ReadableStream<Uint8Array>> => {
+        if (whole) {
+          const body = take();
+          if (body) return body;
+        } else {
+          await take()?.cancel();
+        }
+        const ranged = await client.getObjectRaw(key, whole, from, to);
+        if (!ranged.body) {
+          throw new FileNotFoundError(
+            `File '${fileId}' not found in bucket '${bucketName}'`,
+          );
+        }
+        return ranged.body as ReadableStream<Uint8Array>;
+      };
+      const stream = () => {
+        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+        return new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            if (length === 0) {
+              controller.close();
+              return;
+            }
+            reader ??= (await open()).getReader();
+            const { done, value } = await reader.read();
+            if (done) {
+              controller.close();
+            } else {
+              controller.enqueue(value);
+            }
+          },
+          cancel(reason) {
+            return reader?.cancel(reason);
+          },
+        });
+      };
+      const arrayBuffer = async () =>
+        await new Response(stream()).arrayBuffer();
+      return {
+        type: mimeType,
+        size: length,
+        stream: () => stream() as unknown as ReadableStream,
+        arrayBuffer,
+        text: async () => new TextDecoder().decode(await arrayBuffer()),
+      };
+    };
+
+    return {
       name,
-      type: mimeType,
-      size,
-    });
+      lastModified: Number.isNaN(lastModified)
+        ? this.dateTime.nowMillis()
+        : lastModified,
+      ...view(0, size),
+      slice: (start?: number, end?: number) =>
+        view(...clampSliceBounds(size, start, end)),
+    };
   }
 
   public async exists(bucketName: string, fileId: string): Promise<boolean> {
