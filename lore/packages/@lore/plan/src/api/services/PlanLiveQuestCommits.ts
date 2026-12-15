@@ -28,7 +28,7 @@ export class PlanLiveQuestCommits {
         projectId: { eq: projectId },
         commits: { isNotNull: true },
       },
-      columns: ["shortId", "commits", "completedAt"],
+      columns: ["shortId", "commits", "completedAt", "landingAt"],
     });
     return rows.flatMap((row) => {
       const commits = (row.commits ?? []).filter(
@@ -57,6 +57,7 @@ export class PlanLiveQuestCommits {
           shas: commits.map((commit) => commit.sha.toLowerCase()),
           completed: row.completedAt != null,
           ...(row.completedAt ? { completedAt: row.completedAt } : {}),
+          ...(row.completedAt && row.landingAt ? { landing: true } : {}),
           ...(linkedShas.length > 0 ? { linkedShas } : {}),
           ...(linkedTo.size > 0 ? { linkedTo: [...linkedTo] } : {}),
         },

@@ -152,8 +152,9 @@ fixes what is its own, and ends: never merging, never turning auto-merge on.
 A pull request is **ready to land** when it is not a draft, it goes into the
 default branch from a branch of the repository itself (not a fork), and its
 author is on the team. A job's pull request is ready once the job that opened
-it succeeded and no other job works its branch; a member's own pull request
-needs nothing more. Lore does not land it at once: it waits **five minutes** after the last pull request
+it succeeded and no other job works its branch, or once a member marks its
+draft ready after that job ended, whatever its end; a member's own pull
+request needs nothing more. Lore does not land it at once: it waits **five minutes** after the last pull request
 became ready, so the work of several jobs ending close together lands
 together. Each newly ready pull request (a job ending, a pull request opened,
 a new push, a draft marked ready) starts the five minutes again.
