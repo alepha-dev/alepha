@@ -16,7 +16,9 @@ import {
   BAY_OWNED_SECRET_KEYS,
   EXCLUDED_SECRET_KEYS,
   resolveSecretKeySet,
+  type SecretSelection,
   selectSecrets,
+  undeclaredSecretsWarning,
 } from "../secretKeys.ts";
 import {
   InfraAdapter,
@@ -1016,8 +1018,12 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     ctx: InfraContext<BayEnvironmentOptions>,
     run: RunnerMethod,
   ): Promise<string | undefined> {
-    const { secrets, platformOwned } = await this.selectAppSecrets(ctx);
+    const { secrets, platformOwned, undeclared } =
+      await this.selectAppSecrets(ctx);
     const names = Object.keys(secrets).sort();
+    if (undeclared.length > 0) {
+      this.log.warn(undeclaredSecretsWarning(ctx.env, undeclared));
+    }
     if (platformOwned.length > 0) {
       // Said out loud rather than dropped. A user who put DATABASE_URL in
       // `.env.production` and cannot find it on the host should learn here
@@ -1166,6 +1172,10 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
     ...BayAdapter.BAY_OWNED_KEYS,
   ]);
 
+  override get excludedSecretKeys(): ReadonlySet<string> {
+    return BayAdapter.EXCLUDED_KEYS;
+  }
+
   /**
    * Selects which of the app's env keys are its own secrets, and their values.
    *
@@ -1185,10 +1195,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
    */
   protected async selectAppSecrets(
     ctx: InfraContext<BayEnvironmentOptions>,
-  ): Promise<{
-    secrets: Record<string, string>;
-    platformOwned: string[];
-  }> {
+  ): Promise<SecretSelection> {
     // The key set every adapter resolves the same way (`../secretKeys.ts`):
     // `infra().secrets.keys`, else the manifest's `env` (or the `.env.<env>`
     // keys) unioned with the `.env.<env>.local` keys.
@@ -1198,6 +1205,7 @@ export class BayAdapter extends InfraAdapter<BayEnvironmentOptions> {
       root: ctx.root,
       env: ctx.env,
       keys: this.options?.secrets?.keys,
+      extra: this.options?.secrets?.extra,
     });
 
     return selectSecrets({

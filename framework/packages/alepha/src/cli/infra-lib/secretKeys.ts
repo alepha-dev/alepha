@@ -160,12 +160,18 @@ export interface SecretKeySet {
  * 1. `keys`, the explicit `infra().secrets.keys` override.
  * 2. Otherwise the UNION of:
  *    - the manifest's `secrets` and `variables` lists (every key the app
- *      declares via `$env`, captured at build time), or the `.env.<env>` file's own keys when there
- *      is no readable manifest. This is what lets CI deliver declared secrets
- *      from `process.env` with no file on the runner.
+ *      declares via `$env`, captured at build time), else `declaredKeys`
+ *      (the caller's own read of the app, `alepha infra plan` boots it), else
+ *      the `.env.<env>` file's own keys when neither is there. This is what
+ *      lets CI deliver declared secrets from `process.env` with no file on
+ *      the runner.
  *    - the `.env.<env>.local` keys, the per-deploy override layer an external
  *      orchestrator writes injected values into. Only `.local` is unioned,
  *      never the base file, so local infra credentials cannot leak in.
+ *
+ * Either way `extra` (`infra().secrets.extra`) is added: the keys of a module
+ * the app registers only under a condition (`AlephaEmailSmtp` when
+ * `EMAIL_HOST` is set), which the build never saw declared.
  *
  * The excluded set is NOT applied here: it is each caller's own (Cloudflare's,
  * Bay's, and for Lore the keys its `AppSecretService` refuses), passed to
@@ -181,11 +187,14 @@ export async function resolveSecretKeySet(options: {
   root: string;
   env: string;
   keys?: string[];
+  extra?: string[];
+  declaredKeys?: string[];
 }): Promise<SecretKeySet> {
   const { fs, envUtils, root, env } = options;
+  const extra = options.extra ?? [];
   const envVars = await envUtils.parseEnv(root, [`.env.${env}`]);
   if (options.keys) {
-    return { keys: options.keys, envVars };
+    return { keys: Array.from(new Set([...options.keys, ...extra])), envVars };
   }
   const manifestKeys = await readManifestEnvKeys(fs, root);
   const localKeys = Object.keys(
@@ -193,7 +202,11 @@ export async function resolveSecretKeySet(options: {
   );
   return {
     keys: Array.from(
-      new Set([...(manifestKeys ?? Object.keys(envVars)), ...localKeys]),
+      new Set([
+        ...(manifestKeys ?? options.declaredKeys ?? Object.keys(envVars)),
+        ...localKeys,
+        ...extra,
+      ]),
     ),
     envVars,
   };
@@ -214,6 +227,12 @@ export interface SecretSelection {
    * a sentence, not silence.
    */
   platformOwned: string[];
+  /**
+   * Keys `.env.<env>` sets to a non-empty value that are on no allowlist,
+   * sorted: the deploy does not push them, and nothing else would say so.
+   * Report them with {@link undeclaredSecretsWarning}, names only.
+   */
+  undeclared: string[];
 }
 
 /**
@@ -251,5 +270,64 @@ export function selectSecrets(options: {
     if (!value) continue;
     secrets[key] = value;
   }
-  return { secrets, platformOwned };
+  return {
+    secrets,
+    platformOwned,
+    undeclared: undeclaredSecretKeys({
+      keys: options.keys,
+      envVars: options.envVars,
+      excluded,
+    }),
+  };
+}
+
+/**
+ * Prefixes of the keys the deploy tooling itself reads from `.env.<env>`
+ * (`CLOUDFLARE_API_TOKEN`, `BAY_HOST`, `LORE_API_KEY`, ...): credentials and
+ * targets for the CLI, never the app's secrets, so never worth a warning.
+ */
+export const DEPLOY_TOOL_KEY_PREFIXES: readonly string[] = [
+  "CLOUDFLARE_",
+  "BAY_",
+  "LORE_",
+];
+
+/**
+ * The keys `.env.<env>` sets that the deploy will not push: non-empty, on no
+ * allowlist, not owned by the platform (`excluded`), not `VITE_*` (inlined at
+ * build time, never a runtime secret), and not read by the deploy tooling
+ * itself ({@link DEPLOY_TOOL_KEY_PREFIXES}). Sorted, names only.
+ *
+ * The usual cause is a module the app registers under a condition
+ * (`AlephaEmailSmtp` only when `EMAIL_HOST` is set): the build manifest is
+ * collected from the modules registered at build time, so it never sees that
+ * module's `$env`, and a missing secret only shows as a module that never
+ * starts in production.
+ */
+export function undeclaredSecretKeys(options: {
+  keys: string[];
+  envVars: Record<string, string>;
+  excluded?: ReadonlySet<string>;
+}): string[] {
+  const excluded = options.excluded ?? EXCLUDED_SECRET_KEYS;
+  const allowed = new Set(options.keys);
+  return Object.entries(options.envVars)
+    .filter(
+      ([key, value]) =>
+        value &&
+        !allowed.has(key) &&
+        !excluded.has(key) &&
+        !key.startsWith("VITE_") &&
+        !DEPLOY_TOOL_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)),
+    )
+    .map(([key]) => key)
+    .sort();
+}
+
+/**
+ * The warning for {@link undeclaredSecretKeys}: the key names (never a value)
+ * and the config fix.
+ */
+export function undeclaredSecretsWarning(env: string, keys: string[]): string {
+  return `.env.${env} sets ${keys.join(", ")}, which nothing the app registers declares with $env, so the deploy does not push ${keys.length === 1 ? "it" : "them"}. If a module registered only under a condition reads ${keys.length === 1 ? "it" : "them"} (e.g. AlephaEmailSmtp when EMAIL_HOST is set), add ${keys.length === 1 ? "it" : "them"} to infra({ secrets: { extra: [${keys.map((key) => `"${key}"`).join(", ")}] } }) in alepha.config.ts.`;
 }
