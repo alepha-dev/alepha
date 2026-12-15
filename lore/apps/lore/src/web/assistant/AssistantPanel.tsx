@@ -2,21 +2,31 @@ import { Dialog, DialogContent, DialogTitle } from "@alepha/ui";
 import {
   type AiChatActivity,
   type AiChatComposerProps,
+  type AiChatFile,
   AiChatFloat,
   AiChatPanel,
   type AiChatSuggestion,
   useAiChatFloatDrag,
 } from "@alepha/ui/ai";
+import type { ChatMessageController } from "@lore/chat/api";
 import { ChatAgentAvatar, useChatToolSummary } from "@lore/chat/web";
 import {
   assistantAskAtom,
   AssistantSuggestionRegistry,
+  canInProject,
   currentProjectAtom,
+  DiscussionAttachments,
   type I18n,
   LoreLogoAnimated,
   sidePanelAtom,
 } from "@lore/core/web";
-import { useAlepha, useInject, useStore } from "alepha/react";
+import {
+  useAction,
+  useAlepha,
+  useClient,
+  useInject,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouterState } from "alepha/react/router";
 import { useEffect, useRef, useState } from "react";
@@ -76,6 +86,29 @@ const AssistantPanel = () => {
     invalidates: refresh.invalidates,
     onToolsRan: refresh.onToolsRan,
   });
+
+  // A file for the next message (#Q5160), uploaded as Lore Chat's are: the
+  // agent opens it with `chat_attachment_get`. A failure toasts through
+  // the action and answers `undefined`.
+  const messagesApi = useClient<ChatMessageController>();
+  const uploadFile = useAction<[file: File], AiChatFile>(
+    {
+      handler: async (_context, file) => {
+        const uploaded = await messagesApi.uploadChatAttachment({
+          params: { projectId: projectId ?? 0 },
+          body: { file },
+        });
+        return {
+          id: uploaded.id,
+          name: uploaded.name,
+          mimeType: uploaded.mimeType,
+          size: uploaded.size,
+          url: uploaded.url,
+        };
+      },
+    },
+    [messagesApi, projectId],
+  );
 
   const drag = useAiChatFloatDrag();
   const [maximized, setMaximized] = useState(false);
@@ -303,8 +336,28 @@ const AssistantPanel = () => {
     onMaximize: () => setMaximized((current) => !current),
     // Lore's one chat input (#Q5088), with `/clear`: a new conversation,
     // the current one kept in the history (never offered while a turn runs).
+    // Sent files as Lore Chat draws them: tiles, an image zooms (#Q5160).
+    renderFiles: (files: AiChatFile[]) => (
+      <DiscussionAttachments items={files} />
+    ),
     renderComposer: (composer: AiChatComposerProps) => (
-      <AssistantComposer {...composer} onClear={() => void chat.open()} />
+      <AssistantComposer
+        {...composer}
+        onClear={() => void chat.open()}
+        // Uploading needs `chat:write`, the panel `chat:read`: a rank that
+        // only reads gets no `+` it would be refused.
+        {...(canInProject(project, "chat:write")
+          ? {
+              onUpload: async (file: File) => {
+                const result = await uploadFile.run(file);
+                return result.ok ? result.value : undefined;
+              },
+            }
+          : {})}
+        onSendWithFiles={(message, files) =>
+          void chat.sendWithFiles(message, files)
+        }
+      />
     ),
   };
 

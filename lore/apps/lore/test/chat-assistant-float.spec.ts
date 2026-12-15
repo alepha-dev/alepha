@@ -4,14 +4,16 @@ import {
   ChatMessageController,
   ChatRoomController,
 } from "@lore/chat/api";
+import { ChatTools } from "@lore/chat/mcp";
 import {
   AgentAccountService,
   HostJobService,
   ProjectCapabilityController,
 } from "@lore/core/api";
+import { ChatToolPolicy } from "@lore/core/schemas";
 import { createTestMemberByProjectId } from "@lore/core/testing";
 import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
-import type { UserAccountToken } from "alepha/security";
+import { currentUserAtom, type UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
@@ -309,5 +311,103 @@ describe("assistant float personal rooms (#Q4898)", () => {
     const answerAfterStop = afterStop.items.find((it) => it.agent === "lore");
     expect(answerAfterStop?.agentRun?.status).toBe("done");
     expect(answerAfterStop?.body).toContain("Partial reply");
+  });
+
+  it("sends an image with a message, names it to the agent's turn, and lets only the member's agent open it (#Q5160)", async ({
+    expect,
+  }) => {
+    await enableEngine();
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const messages = w.alepha.inject(ChatMessageController);
+    const png = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
+      "bug.png",
+      {
+        type: "image/png",
+      },
+    );
+    const uploaded = (
+      await messages.uploadChatAttachment.fetch(
+        { params: { projectId: w.projectId }, body: { file: png } },
+        { user: w.owner },
+      )
+    ).data;
+
+    // An image alone, no text: the message carries it.
+    const sent = await assistant.sendAssistantMessage.run(
+      {
+        params: { projectId: w.projectId },
+        body: { attachments: [uploaded.id] },
+      },
+      { user: w.owner },
+    );
+    expect(sent.message.attachments.map((it) => it.name)).toEqual(["bug.png"]);
+    expect(sent.answer?.agentRun?.status).toBe("running");
+
+    // The agent's turn names the file and the tool that opens it.
+    const jobs = await w.repos.jobs.findMany({
+      where: { projectId: { eq: w.projectId } },
+      orderBy: [{ column: "createdAt", direction: "desc" }],
+    });
+    const prompt = jobs[0]?.input.prompt ?? "";
+    expect(prompt).toContain("chat_attachment_get");
+    expect(prompt).toContain(uploaded.id);
+    expect(prompt).toContain("bug.png (image/png");
+
+    // Every chat may call the tool, a narrowed agent included.
+    expect(
+      ChatToolPolicy.isAllowed(ChatToolPolicy.ATTACHMENT_TOOL, {
+        allowedTools: ["quest_get"],
+      }),
+    ).toBe(true);
+
+    // The tool, as the member's agent calls it: the image, inline.
+    const tools = w.alepha.inject(ChatTools);
+    const opened = await w.alepha.context.run(() => {
+      w.alepha.store.set(currentUserAtom, w.owner);
+      return tools.chat_attachment_get.execute({
+        project: w.projectId,
+        file: uploaded.id,
+      });
+    });
+    expect(opened).toEqual({
+      content: [
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString("base64"),
+        },
+      ],
+    });
+
+    // Another member does not see the owner's personal room, nor its file.
+    const otherUser = await w.entities.users.create({
+      roles: ["user"],
+      email: "teammate-files@example.app",
+    });
+    await createTestMemberByProjectId(w.alepha, w.projectId, otherUser.id, {
+      rank: "member",
+    });
+    await expect(
+      messages.getChatAttachment.run(
+        { params: { projectId: w.projectId, fileId: uploaded.id } },
+        {
+          user: {
+            id: otherUser.id,
+            email: otherUser.email,
+            name: otherUser.username,
+            roles: ["user"],
+          },
+        },
+      ),
+    ).rejects.toThrow();
+
+    // A message needs words or a file.
+    await expect(
+      assistant.sendAssistantMessage.run(
+        { params: { projectId: w.projectId }, body: {} },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow();
   });
 });

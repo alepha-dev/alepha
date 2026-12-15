@@ -79,7 +79,10 @@ export class ChatAssistantController {
       body: z.object({
         roomId: z.uuid().optional(),
         agentId: z.uuid().optional(),
-        body: chatMessageBodySchema,
+        // Optional with files (#Q5160): a message with an image may have
+        // no text.
+        body: chatMessageBodySchema.optional(),
+        attachments: z.array(z.uuid()).max(10).optional(),
         pageContext: z
           .object({
             route: z.text().optional(),

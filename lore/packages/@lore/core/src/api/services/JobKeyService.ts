@@ -490,6 +490,7 @@ export class JobKeyService {
       if (
         key.allowedTools?.length &&
         name !== ChatToolPolicy.MEMORY_TOOL &&
+        name !== ChatToolPolicy.ATTACHMENT_TOOL &&
         !key.allowedTools.includes(name)
       ) {
         throw new ForbiddenError(

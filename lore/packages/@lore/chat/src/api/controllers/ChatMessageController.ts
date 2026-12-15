@@ -73,6 +73,26 @@ export class ChatMessageController {
       ).message,
   });
 
+  getChatAttachment = $action({
+    method: "GET",
+    path: "/projects/:projectId/chat/attachments/:fileId",
+    use: [this.ownsProject("chat:read")],
+    description:
+      "Read one file attached to a chat message of a room you can see, its bytes in base64 (#Q5160).",
+    schema: {
+      params: z.object({ projectId: z.integer(), fileId: z.uuid() }),
+      response: z.object({
+        id: z.uuid(),
+        name: z.text(),
+        mimeType: z.text(),
+        size: z.number(),
+        data: z.string().describe("Base64-encoded file bytes."),
+      }),
+    },
+    handler: async ({ params, user }) =>
+      this.service.attachment(params.projectId, params.fileId, user!.id),
+  });
+
   uploadChatAttachment = $action({
     method: "POST",
     path: "/projects/:projectId/chat/attachments",

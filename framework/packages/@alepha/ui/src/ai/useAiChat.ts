@@ -463,6 +463,11 @@ export interface AiChatItem {
   role: "user" | "assistant" | "tool";
   content: string;
   /**
+   * Files the user sent with a `user` line: drawn above its text by the
+   * panel's `renderFiles`, or as a list of links without it.
+   */
+  files?: AiChatFile[];
+  /**
    * The tool, on a `tool` line.
    */
   name?: string;
@@ -484,6 +489,21 @@ export interface AiChatItem {
    * it.
    */
   summary?: string;
+}
+
+/**
+ * A file sent with a user's message: an app with attachments fills it in
+ * its own chat hook.
+ */
+export interface AiChatFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  /**
+   * Where the file is read, for its link or its thumbnail.
+   */
+  url: string;
 }
 
 /**
