@@ -221,6 +221,16 @@ export interface ServerRoute<
   silent?: boolean;
 
   /**
+   * Whether a file reply (`z.file()`) answers a `Range` request with
+   * `206 Partial Content`. On by default whenever the file knows its size and
+   * can be sliced (a file on disk, bytes in memory); `false` always sends the
+   * whole file, with no `accept-ranges` header.
+   *
+   * @default true
+   */
+  ranges?: boolean;
+
+  /**
    * Mark this `GET` route as prerenderable. When `true`, the build invokes the
    * handler in-process and writes its body verbatim to `dist/public/{path}`,
    * so the route is served as a static file (e.g. `sitemap.xml`, `robots.txt`).

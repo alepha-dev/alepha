@@ -126,6 +126,13 @@ export class ServerCompressProvider {
         return;
       }
 
+      // A partial response (or the 416 refusing one) states byte offsets and
+      // a `content-length` into the identity bytes: encoding the slice would
+      // make every number in `content-range` a lie.
+      if (response.status === 206 || response.headers["content-range"]) {
+        return;
+      }
+
       const acceptEncoding = request.headers["accept-encoding"]; // skip if no accept-encoding header
       if (!acceptEncoding) {
         return;
@@ -478,5 +485,8 @@ export class ServerCompressProvider {
 
     response.headers.vary = parts.join(", ");
     response.headers["content-encoding"] = encoding;
+    // Byte offsets would count the encoded bytes, which differ per encoding:
+    // a compressed reply is never offered for a Range request.
+    delete response.headers["accept-ranges"];
   }
 }

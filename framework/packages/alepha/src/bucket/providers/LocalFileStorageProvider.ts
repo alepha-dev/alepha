@@ -148,19 +148,21 @@ export class LocalFileStorageProvider implements FileStorageProvider {
     const meta = await this.readMeta(bucketName, fileId);
 
     try {
-      const stats = await this.fileSystemProvider.stat(filePath);
+      // Confirms the blob exists, so a missing one is a FileNotFoundError
+      // here rather than a failed read once the response has started.
+      await this.fileSystemProvider.stat(filePath);
 
+      // Over the path, not a stream opened now: the size comes from the file
+      // on disk (never from the sidecar, a second answer free to drift from
+      // the bytes), nothing is read until the body is sent, and `slice` lets
+      // a `Range` request read only its part of a large blob.
       return this.fileSystemProvider.createFile({
-        stream: await this.fileSystemProvider.readFileStream(filePath),
+        path: filePath,
         // Falling back to the id is what every blob written before the
         // sidecar existed gets: a name that is the storage key and a type
         // sniffed from its extension.
         name: meta?.name ?? fileId,
         type: meta?.type ?? this.fileDetector.getContentType(fileId),
-        // From the file on disk, never from the sidecar: it is the one field
-        // the filesystem already knows authoritatively, and a stored copy
-        // would be a second answer free to drift from the bytes.
-        size: stats.size,
       });
     } catch (error) {
       if (this.isErrorNoEntry(error)) {
