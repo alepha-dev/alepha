@@ -16,6 +16,7 @@ import {
   folioAttachments,
 } from "../entities/folioAttachments.ts";
 import { folios } from "../entities/folios.ts";
+import { FOLIO_ATTACHMENT_BUCKET } from "../schemas/folioAttachmentLimits.ts";
 import type { HydratedFolioAttachment } from "../schemas/hydratedFolioAttachmentSchema.ts";
 import { FolioHistoryService } from "./FolioHistoryService.ts";
 
@@ -39,7 +40,7 @@ export class FolioAttachmentService {
    * initializer, the same way `FeedbackRateLimiter.ATTACHMENT_BUCKET` is
    * read by `FeedbackController`.
    */
-  static readonly BUCKET = "archive-blobs";
+  static readonly BUCKET = FOLIO_ATTACHMENT_BUCKET;
 
   protected readonly attachments = $repository(folioAttachments);
   protected readonly folioRows = $repository(folios);

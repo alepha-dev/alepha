@@ -650,6 +650,12 @@ export default {
   "folios.editor.inspector.attachments-copy-ref":
     "Copier la référence markdown",
   "folios.editor.inspector.attachments-total": "$1 fichiers · $2",
+  "folios.upload.tooLarge":
+    "$1 fait $2 ; les pièces jointes sont limitées à $3 Mo",
+  "folios.upload.tooLargeForServer":
+    "$1 ($2) dépasse ce que ce serveur accepte",
+  "folios.upload.refused": "$1 a été refusé : $2",
+  "folios.upload.failed": "$1 n'a pas pu être envoyé (statut $2)",
   "folios.editor.inspector.attachments-upload-failed": "Échec de l'envoi",
   "folios.editor.inspector.attachments-busy":
     "Attendez la fin de l'envoi en cours",

@@ -1,17 +1,14 @@
 import { resizeImage } from "@alepha/ui/form";
+import type { I18n } from "@lore/core/web";
 import { AlephaError } from "alepha";
 import { QueryCache, useAlepha, useClient } from "alepha/react";
+import { useI18n } from "alepha/react/i18n";
 import { useCallback } from "react";
 
 import type { FolioAttachmentController } from "../../../../../api/controllers/FolioAttachmentController.ts";
 import { folioAssetPath } from "../../folios/folioAssetReference.ts";
 import { FOLIO_IMAGE_MAX_WIDTH } from "../../folios/folioImageBounds.ts";
-
-// Mirrors `FolioAttachmentService.BUCKET` — not imported
-// so the browser bundle doesn't pull the server-side service module.
-// Bucket value stays "archive-blobs" — see the note on
-// `FOLIO_ATTACHMENT_BUCKET` in `FolioAttachmentService.ts`.
-const FOLIO_ATTACHMENT_BUCKET = "archive-blobs";
+import { uploadFolioFile } from "../../folios/uploadFolioFile.ts";
 
 /**
  * Image upload handler for folio markdown: two-step attachment upload —
@@ -43,6 +40,7 @@ export const useFolioImageUpload = (
   enabled: boolean,
 ): ((file: File) => Promise<string>) | undefined => {
   const alepha = useAlepha();
+  const { tr } = useI18n<I18n, "en">();
   const attachmentApi = useClient<FolioAttachmentController>();
 
   const handler = useCallback(
@@ -71,18 +69,22 @@ export const useFolioImageUpload = (
       const file = await resizeImage(original, {
         maxWidth: FOLIO_IMAGE_MAX_WIDTH,
       });
-      const form = new FormData();
-      form.append("file", file);
-      const url = `/api/files?bucket=${encodeURIComponent(FOLIO_ATTACHMENT_BUCKET)}`;
-      const uploaded = await fetch(url, {
-        method: "POST",
-        body: form,
-        credentials: "include",
-      });
-      if (!uploaded.ok) {
-        throw new AlephaError(`upload failed: ${uploaded.status}`);
-      }
-      const uploadedJson = (await uploaded.json()) as { id: string };
+      // Refused before sending when over the bucket's cap, and told in a
+      // sentence, a 4xx the error inbox leaves out (#Q5125).
+      const uploadedJson = await uploadFolioFile(
+        file,
+        {
+          tooLarge: (name, size, limit) =>
+            tr("folios.upload.tooLarge", { args: [name, size, limit] }),
+          tooLargeForServer: (name, size) =>
+            tr("folios.upload.tooLargeForServer", { args: [name, size] }),
+          refused: (name, reason) =>
+            tr("folios.upload.refused", { args: [name, reason] }),
+          failed: (name, status) =>
+            tr("folios.upload.failed", { args: [name, status] }),
+        },
+        original.name,
+      );
       const attachment = await attachmentApi.registerAttachment({
         params: { projectId },
         body: {
@@ -94,7 +96,7 @@ export const useFolioImageUpload = (
       alepha.inject(QueryCache).invalidate(["folio", projectId]);
       return folioAssetPath(attachment.name);
     },
-    [alepha, attachmentApi, projectId, folioId],
+    [alepha, attachmentApi, projectId, folioId, tr],
   );
 
   // A paste is a write: dropping an image into the editor uploads a file to

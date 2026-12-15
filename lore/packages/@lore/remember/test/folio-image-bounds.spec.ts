@@ -46,10 +46,19 @@ describe("folio image uploads are always downscaled", () => {
       // entirely correct. `resizeImage` also renames `.png` to `.webp` when
       // it re-encodes, so the appended file is what decides the stored
       // attachment name too.
-      expect(source).toContain('form.append("file", file)');
-      expect(source).not.toContain('form.append("file", original)');
+      // Both send through `uploadFolioFile` (#Q5125), which appends what
+      // it is handed: what matters is that it is handed the resized file.
+      expect(source).toMatch(/uploadFolioFile\(\s*file,/);
+      expect(source).not.toMatch(/uploadFolioFile\(\s*original/);
     });
   }
+
+  it("uploadFolioFile sends the file it is handed", async ({ expect }) => {
+    const source = await read(
+      "src/web/app/components/folios/uploadFolioFile.ts",
+    );
+    expect(source).toContain('form.append("file", file)');
+  });
 
   it("uses a bound suited to the prose measure, not the logo's", ({
     expect,
