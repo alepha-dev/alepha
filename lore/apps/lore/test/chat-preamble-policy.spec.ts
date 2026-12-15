@@ -408,9 +408,11 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     const agentToken = await w.keyOf(agentJob!.id);
 
     // tools/list for the scoped agent job key shows ONLY its allowed tools
-    // (plus project-agent memory_update, #Q4897).
+    // (plus project-agent memory_update, #Q4897, and the attachment reader
+    // every chat keeps, #Q5160).
     const agentListed = await listTools(agentToken);
     expect(agentListed.sort()).toEqual([
+      "chat_attachment_get",
       "folio_list",
       "memory_update",
       "quest_list",

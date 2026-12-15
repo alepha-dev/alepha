@@ -37,6 +37,13 @@ commands: **`/clear`** starts a new conversation. The one you were in is not
 deleted: it stays in the history menu. While an answer is on its way,
 `/clear` is not offered: stop the answer first.
 
+**Images and files.** The **+** in the box, a paste or a drop attaches files
+to your next message, 10 MB each at most, as in a chat room. They wait above
+the text while they upload, and the message goes once they are up, with or
+without words. The agent opens each one before it answers, so it sees a
+screenshot rather than its name. A sent image shows in the conversation;
+click it to zoom.
+
 **It knows the page you are on.** On a quest, an epic, a folio, a use case or
 an error, "this quest", "this epic", "this use case" or "this error" means the
 one in front of you: "what is missing in this use case?" needs no number. The
@@ -51,7 +58,8 @@ In any room of [Chat](/lore/docs/project-chat), write `@lore` (or `@<handle>`
 for a project agent) and your question: the agent answers there, for everyone
 in the room to read. In a room it reads recent messages as quoted context
 rather than the page you are on, and an error a member has not trusted yet
-stays closed to it.
+stays closed to it. It opens the files attached to the message that mentions
+it, as in the panel.
 
 Prompt runs that take a `room` argument (such as the built-in **Daily brief**)
 post their reply into that room as the prompt's configured chat agent (`@lore`

@@ -7,7 +7,10 @@ import {
   type MarkdownLinkRenderer,
   MarkdownView,
 } from "../markdown/MarkdownView.tsx";
-import type { AiChatContentRenderer } from "./AiChatPanel.tsx";
+import type {
+  AiChatContentRenderer,
+  AiChatFilesRenderer,
+} from "./AiChatPanel.tsx";
 import type { AiChatItem } from "./useAiChat.ts";
 
 export interface AiChatMessageProps {
@@ -21,6 +24,10 @@ export interface AiChatMessageProps {
    * `AiChatViewProps.renderContent`.
    */
   renderContent?: AiChatContentRenderer;
+  /**
+   * How a user message's files render: `AiChatViewProps.renderFiles`.
+   */
+  renderFiles?: AiChatFilesRenderer;
   /**
    * The words a tool step shows: `AiChat`'s `toolLabel`.
    */
@@ -81,6 +88,7 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
   }
 
   if (item.role === "user") {
+    const files = item.files ?? [];
     return (
       <div
         data-testid="ai-chat-user"
@@ -91,6 +99,31 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
         // light mode keeps `bg-muted`.
         className="bg-muted ms-10 max-w-[calc(100%-2.5rem)] min-w-0 self-end rounded-2xl rounded-ee-md px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap dark:bg-[color-mix(in_oklch,var(--muted),white_12%)]"
       >
+        {files.length > 0 ? (
+          <div
+            data-testid="ai-chat-user-files"
+            className={cn("whitespace-normal", item.content && "mb-2")}
+          >
+            {props.renderFiles ? (
+              props.renderFiles(files)
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {files.map((file) => (
+                  <li key={file.id}>
+                    <a
+                      href={file.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline underline-offset-2"
+                    >
+                      {file.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
         {item.content}
       </div>
     );

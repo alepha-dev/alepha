@@ -5,7 +5,7 @@ import type {
   ChatRoomController,
 } from "@lore/chat/api";
 import { $inject, AlephaError, z } from "alepha";
-import { $command } from "alepha/command";
+import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
@@ -21,8 +21,8 @@ import {
 /**
  * `lore chat` (#E161, #Q3933): a project's chat rooms from a terminal or a
  * script. The pairs of `chat_room_list`, `chat_message_list` and
- * `chat_message_send`, and since #E170 (#Q4200) of the `chat_agent_*`
- * tools, `lore chat agent ...`, which also uploads an agent's avatar: MCP
+ * `chat_message_send`, of `chat_attachment_get` (`lore chat attachment get`,
+ * #Q5160), and since #E170 (#Q4200) of the `chat_agent_*` tools, `lore chat agent ...`, which also uploads an agent's avatar: MCP
  * carries no file.
  */
 export class ChatCommand {
@@ -207,6 +207,60 @@ export class ChatCommand {
     }
     return { projectId, roomId: room.id };
   }
+
+  protected static readonly TEXT_LIKE = /^(text\/|application\/(json|csv))/;
+
+  /**
+   * `lore chat attachment get <file>`, the pair of `chat_attachment_get`
+   * (#Q5160): text is printed, `--out` saves anything.
+   */
+  public readonly attachmentGet = $command({
+    name: "get",
+    description:
+      "Read a file attached to a chat message: text is printed, --out saves anything",
+    args: z.text({
+      title: "file",
+      description: "The file's id, as the message names it.",
+    }),
+    flags: z.object({
+      ...ChatCommand.PROJECT_FLAG,
+      out: z
+        .text({ description: "Save the file here instead of printing it." })
+        .optional(),
+    }),
+    handler: async ({ args, flags, print, root }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
+        const file = await this.messages.getChatAttachment({
+          params: { projectId, fileId: args },
+        });
+        const bytes = Buffer.from(file.data, "base64");
+        if (flags.out) {
+          const path = this.fs.resolve(root, flags.out);
+          await this.fs.writeFile(path, bytes);
+          this.render.write(print, `Saved ${file.name} to ${path}`);
+          return;
+        }
+        if (ChatCommand.TEXT_LIKE.test(file.mimeType)) {
+          print(bytes.toString("utf8"));
+          return;
+        }
+        throw new UsageError(
+          `${file.name} is ${file.mimeType} (${file.size} bytes), which does not print. Pass --out <path> to save it.`,
+        );
+      });
+    },
+  });
+
+  public readonly attachment = $command({
+    name: "attachment",
+    description: "A chat message's files: read one",
+    children: [this.attachmentGet],
+    handler: async ({ help }) => {
+      help();
+    },
+  });
 
   public readonly room = $command({
     name: "room",
@@ -562,7 +616,7 @@ export class ChatCommand {
   public readonly chat = $command({
     name: "chat",
     description: "A project's chat: rooms, messages and agents",
-    children: [this.room, this.message, this.agent],
+    children: [this.room, this.message, this.agent, this.attachment],
     handler: async ({ help }) => {
       help();
     },

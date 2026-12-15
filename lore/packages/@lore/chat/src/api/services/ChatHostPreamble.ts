@@ -5,6 +5,7 @@ import {
 } from "@lore/core/api";
 import { jobRepositoryOf, projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
+import { FileService } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
@@ -55,6 +56,7 @@ export class ChatHostPreamble {
 
   protected readonly projects = $repository(projects);
   protected readonly messages = $repository(chatMessages);
+  protected readonly files = $inject(FileService);
   protected readonly agents = $repository(chatAgents);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly security = $inject(ProjectSecurityService);
@@ -201,6 +203,25 @@ export class ChatHostPreamble {
   }
 
   /**
+   * The files a member attached to the message the turn answers (#Q5160),
+   * named to the agent so it can open them with `chat_attachment_get`. A
+   * file whose row is gone is left out.
+   */
+  protected async attachedFiles(trigger: ChatMessage) {
+    const ids = trigger.attachments ?? [];
+    if (ids.length === 0) return [];
+    const rows = await this.files.fileRepository.findMany({
+      where: { id: { inArray: ids } },
+      columns: ["id", "name", "mimeType", "size"],
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+  }
+
+  /**
    * Builds one turn's user input: room delta messages inside `<room-messages>`
    * as quoted data, the member's request, and optional `<page-context>`.
    */
@@ -234,7 +255,24 @@ export class ChatHostPreamble {
       );
     }
 
-    parts.push(`The member's request:\n${input.trigger.body}`);
+    parts.push(
+      `The member's request:\n${input.trigger.body || "(no text: see the attached files)"}`,
+    );
+
+    const attached = await this.attachedFiles(input.trigger);
+    if (attached.length > 0) {
+      parts.push(
+        [
+          "The member attached these files to the request. Look at each one before answering: call `chat_attachment_get` with its `file` id and `project: " +
+            input.room.projectId +
+            "`, which shows an image as an image.",
+          ...attached.map(
+            (file) =>
+              `- ${file.name} (${file.mimeType}, ${file.size} bytes): file \`${file.id}\``,
+          ),
+        ].join("\n"),
+      );
+    }
 
     if (input.pageContext) {
       const normalized = this.normalizePageContext(input.pageContext);

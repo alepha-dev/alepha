@@ -706,10 +706,52 @@ export class ChatMessageService {
   }
 
   /**
+   * A chat file as the reader may open it (#Q5160): the message listing it
+   * must be in a room of the project the reader sees, or it does not exist
+   * for them (404, as `ChatFileAccess` answers). Its bytes in base64.
+   */
+  public async attachment(
+    projectId: number,
+    fileId: string,
+    userId: string,
+  ): Promise<{
+    id: string;
+    name: string;
+    mimeType: string;
+    size: number;
+    data: string;
+  }> {
+    const message = await this.messages.findOne({
+      where: { attachments: { like: `%"${fileId}"%` } },
+    });
+    if (!message || !(message.attachments ?? []).includes(fileId)) {
+      throw new NotFoundError("File not found");
+    }
+    // Throws 404 for a room of another project, or a private room the
+    // reader is not in.
+    await this.rooms.visibleRoom(projectId, message.roomId, userId);
+    const bucket = this.alepha.inject(ChatBuckets).attachments;
+    // Scoped to the chat bucket; a row can outlive its blob.
+    const file = await bucket.get(fileId).catch(() => undefined);
+    if (!file) {
+      throw new NotFoundError("File not found");
+    }
+    const blob = await bucket.download(file);
+    return {
+      id: file.id,
+      name: file.name,
+      mimeType: file.mimeType,
+      size: file.size,
+      data: Buffer.from(await blob.arrayBuffer()).toString("base64"),
+    };
+  }
+
+  /**
    * A message carries only files its author uploaded to chat: never somebody
    * else's, nor one from another bucket, whose reader rule would differ.
+   * Public for the assistant's personal rooms (#Q5160).
    */
-  protected async assertOwnUploads(
+  public async assertOwnUploads(
     fileIds: string[],
     userId: string,
   ): Promise<void> {

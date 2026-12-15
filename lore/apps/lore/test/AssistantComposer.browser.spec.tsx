@@ -1,5 +1,11 @@
 import { I18n, SpeechRecognitionProvider } from "@lore/core/web";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -97,5 +103,98 @@ describe("AssistantComposer", () => {
     const { input } = await mount({ waiting: true });
     expect(input.disabled).toBe(true);
     expect(input.placeholder).toBe("Confirm or cancel the card to go on");
+  });
+
+  it("attaches an image with +, shows it pending, holds Send while it uploads, and sends it with the message (#Q5160)", async ({
+    expect,
+  }) => {
+    let finish!: () => void;
+    const uploaded = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const sent: Array<{ message: string; files: string[] }> = [];
+    const { input } = await mount({
+      onUpload: async (file) => {
+        await uploaded;
+        return {
+          id: "00000000-0000-4000-8000-000000000f01",
+          name: file.name,
+          mimeType: file.type,
+          size: file.size,
+          url: "/api/files/00000000-0000-4000-8000-000000000f01",
+        };
+      },
+      onSendWithFiles: (message, files) =>
+        sent.push({ message, files: files.map((it) => it.name) }),
+    });
+    expect(screen.getByTestId("assistant-composer-more")).toBeTruthy();
+
+    const picker = screen.getByTestId(
+      "assistant-file-input",
+    ) as HTMLInputElement;
+    const image = new File([new Uint8Array([137, 80, 78, 71])], "bug.png", {
+      type: "image/png",
+    });
+    fireEvent.change(picker, { target: { files: [image] } });
+
+    // Uploading: the tile waits, and Enter sends nothing yet.
+    await waitFor(() =>
+      expect(screen.getByTestId("assistant-pending-files")).toBeTruthy(),
+    );
+    type(input, "What is wrong here?");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(sent).toEqual([]);
+
+    await act(async () => {
+      finish();
+      await uploaded;
+    });
+    await waitFor(() =>
+      expect(
+        screen
+          .getByTestId("assistant-pending-files")
+          .querySelector('[title="bug.png"]'),
+      ).not.toBeNull(),
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(sent).toEqual([
+      { message: "What is wrong here?", files: ["bug.png"] },
+    ]);
+    expect(input.value).toBe("");
+    expect(screen.queryByTestId("assistant-pending-files")).toBeNull();
+  });
+
+  it("sends an image alone, with no text (#Q5160)", async ({ expect }) => {
+    const sent: string[][] = [];
+    const { input } = await mount({
+      onUpload: async (file) => ({
+        id: "00000000-0000-4000-8000-000000000f02",
+        name: file.name,
+        mimeType: file.type,
+        size: file.size,
+        url: "/api/files/00000000-0000-4000-8000-000000000f02",
+      }),
+      onSendWithFiles: (_message, files) =>
+        sent.push(files.map((it) => it.name)),
+    });
+    fireEvent.change(screen.getByTestId("assistant-file-input"), {
+      target: {
+        files: [new File(["x"], "shot.png", { type: "image/png" })],
+      },
+    });
+    await waitFor(() =>
+      expect(
+        screen
+          .getByTestId("assistant-pending-files")
+          .querySelector('[title="shot.png"]'),
+      ).not.toBeNull(),
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(sent).toEqual([["shot.png"]]);
+  });
+
+  it("offers no + when it cannot upload", async ({ expect }) => {
+    await mount();
+    expect(screen.queryByTestId("assistant-composer-more")).toBeNull();
   });
 });

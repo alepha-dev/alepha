@@ -1,4 +1,4 @@
-import { ProjectTools } from "@lore/core/mcp";
+import { AttachmentContentService, ProjectTools } from "@lore/core/mcp";
 import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
 import { NotFoundError } from "alepha/server";
@@ -25,6 +25,7 @@ export class ChatTools {
   protected readonly messages = $inject(ChatMessageController);
   protected readonly agents = $inject(ChatAgentController);
   protected readonly projectTools = $inject(ProjectTools);
+  protected readonly attachmentContent = $inject(AttachmentContentService);
 
   protected readonly projectParams = {
     project: z
@@ -141,6 +142,36 @@ export class ChatTools {
         })),
         hasMore: page.hasMore,
       };
+    },
+  });
+
+  /**
+   * Open a file attached to a chat message (#Q5160): what a chat agent
+   * calls to look at the image a member sent it. Allowed in every chat
+   * (`ChatToolPolicy.ATTACHMENT_TOOL`).
+   */
+  chat_attachment_get = $tool({
+    description:
+      "Open a file attached to a chat message in a room you can see, by its id. An image comes back inline as an image you can look at, a text-like file (txt, csv, json, markdown) decoded, anything else as a note naming it. A chat turn names the files the member attached with their ids.",
+    title: "Get chat attachment",
+    annotations: { readOnlyHint: true, idempotentHint: true },
+    schema: {
+      params: z.object({
+        file: z
+          .string()
+          .describe("The file's id, as the message or the turn names it."),
+        ...this.projectParams,
+      }),
+    },
+    handler: async ({ params }) => {
+      const projectId = await this.projectTools.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      const file = await this.messages.getChatAttachment({
+        params: { projectId, fileId: params.file },
+      });
+      return this.attachmentContent.render(file);
     },
   });
 

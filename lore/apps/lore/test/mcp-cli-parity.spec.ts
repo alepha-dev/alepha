@@ -123,6 +123,8 @@ const POSITIONAL = new Set([
  * The params that have no flag, each for a reason.
  */
 const NOT_A_FLAG: Record<string, string[]> = {
+  // Positional: `lore chat attachment get <file>` (#Q5160).
+  chat_attachment_get: ["file"],
   // Positional: `lore machine config set <machine> <config>` (#Q4951).
   machine_config_set: ["config"],
   // Positional: `lore quest assign <ref> <member>` (#Q4819).
