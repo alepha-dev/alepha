@@ -120,16 +120,23 @@ export class AppController {
       }),
     },
     handler: async ({ params, query, user }) => {
-      // A monitor made before monitors belonged to an app gets one first, so
-      // an app made for it is in this list (#Q3657).
-      await this.monitorOwners.adopt(params.projectId);
-      const rows = await this.instances.findMany({
-        where: { projectId: { eq: params.projectId } },
-        orderBy: [
-          { column: "app", direction: "asc" },
-          { column: "env", direction: "asc" },
-        ],
-      });
+      // A monitor made before monitors belonged to an app gets one (#Q3657).
+      // The list is read beside that check, not after it (#Q5178): the check
+      // nearly always finds nothing, and only when it attached a monitor,
+      // which may have made an app, is the list read again.
+      const read = () =>
+        this.instances.findMany({
+          where: { projectId: { eq: params.projectId } },
+          orderBy: [
+            { column: "app", direction: "asc" },
+            { column: "env", direction: "asc" },
+          ],
+        });
+      const [adopted, first] = await Promise.all([
+        this.monitorOwners.adopt(params.projectId),
+        read(),
+      ]);
+      const rows = adopted > 0 ? await read() : first;
 
       const items = await this.toResources(rows, {
         behind: !query.brief,
