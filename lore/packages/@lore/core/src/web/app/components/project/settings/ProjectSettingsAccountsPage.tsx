@@ -1,19 +1,29 @@
 import { Badge, cn, TimeAgo, useDialog, useToast } from "@alepha/ui";
-import { DataTable, type RowActionEntry } from "@alepha/ui/table";
+import {
+  DataTable,
+  type DataTableFilterFields,
+  type RowActionEntry,
+} from "@alepha/ui/table";
+import { z } from "alepha";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   ArrowRightLeft,
   Ban,
+  Blocks,
   Cloud,
+  Layers,
   KeyRound,
   Link2,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcwKey,
+  Server,
+  Share2,
   Star,
   Trash2,
+  Tag,
   Unlink,
 } from "lucide-react";
 import { useState } from "react";
@@ -367,6 +377,83 @@ const ProjectSettingsAccountsPage = () => {
       ? rows
       : undefined;
 
+  // The filter bar (#Q5157), client-side over the rows already read: its
+  // choices are the values the rows carry.
+  const providerOf = (row: AccountTableRow) =>
+    row.rowKind === "account" ? row.account.provider : row.agent;
+  const providerName = (provider: string) =>
+    agentSpecOf(provider)?.name ?? providerLabel(provider);
+  const capabilitiesOf = (row: AccountTableRow) =>
+    row.rowKind === "account" ? row.account.capabilities : ["agent"];
+  const originsOf = (row: AccountTableRow): AccountOrigin[] => {
+    if (row.rowKind === "host") return [];
+    const { account } = row;
+    if (!account.isHome) return ["lentIn"];
+    return (account.lentTo?.length ?? 0) > 0 ? ["home", "lentOut"] : ["home"];
+  };
+  const unique = (values: string[]) => [...new Set(values)].sort();
+  const providers = unique(rows.map(providerOf));
+  const capabilities = unique(rows.flatMap(capabilitiesOf));
+  const hostSlugs = unique(
+    hostRows.flatMap((row) => (row.rowKind === "host" ? [row.hostSlug] : [])),
+  );
+  const fields = {
+    kind: {
+      schema: z.array(z.string()),
+      label: tr("accounts.filter.kind"),
+      icon: Layers,
+      mode: "default",
+      items: [
+        { value: "account", label: tr("accounts.filter.kind.account") },
+        { value: "host", label: tr("accounts.kind.host") },
+      ],
+      control: { clearLabel: tr("accounts.filter.any.kind") },
+    },
+    host: {
+      schema: z.array(z.string()),
+      label: tr("accounts.filter.host"),
+      icon: Server,
+      hidden: hostSlugs.length === 0,
+      items: hostSlugs.map((slug) => ({ value: slug, label: slug })),
+      control: { clearLabel: tr("accounts.filter.any.host") },
+    },
+    origin: {
+      schema: z.array(z.string()),
+      label: tr("accounts.table.origin"),
+      icon: Share2,
+      column: "origin",
+      items: [
+        { value: "home", label: tr("accounts.origin.home") },
+        { value: "lentOut", label: tr("accounts.filter.origin.lentOut") },
+        { value: "lentIn", label: tr("accounts.filter.origin.lentIn") },
+      ],
+      control: { clearLabel: tr("accounts.filter.any.origin") },
+    },
+    provider: {
+      schema: z.array(z.string()),
+      label: tr("accounts.table.provider"),
+      icon: Tag,
+      mode: "default",
+      column: "provider",
+      items: providers.map((value) => ({
+        value,
+        label: providerName(value),
+      })),
+      control: { clearLabel: tr("accounts.filter.any.provider") },
+    },
+    capability: {
+      schema: z.array(z.string()),
+      label: tr("accounts.filter.capability"),
+      icon: Blocks,
+      column: "capabilities",
+      items: capabilities.map((value) => ({
+        value,
+        label: capabilityLabel(value),
+      })),
+      control: { clearLabel: tr("accounts.filter.any.capability") },
+    },
+  } satisfies DataTableFilterFields;
+
   const rowActions = (
     row: AccountTableRow,
   ): RowActionEntry<AccountTableRow>[] => {
@@ -499,13 +586,45 @@ const ProjectSettingsAccountsPage = () => {
   return (
     // Bleeds over the settings body's padding, as the Hosts tab does.
     <div className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6">
-      <DataTable<AccountTableRow>
+      <DataTable<AccountTableRow, typeof fields>
         className="min-h-0 flex-1"
         flat
         data={rows}
         query={{ data: queryData, loading }}
         rowKey={(row) => row.id}
         defaultSize={100}
+        filters={{ fields }}
+        filter={(row, values) => {
+          if (values.kind?.length && !values.kind.includes(row.rowKind)) {
+            return false;
+          }
+          if (
+            values.host?.length &&
+            !(row.rowKind === "host" && values.host.includes(row.hostSlug))
+          ) {
+            return false;
+          }
+          if (
+            values.origin?.length &&
+            !originsOf(row).some((it) => values.origin!.includes(it))
+          ) {
+            return false;
+          }
+          if (
+            values.provider?.length &&
+            !values.provider.includes(providerOf(row))
+          ) {
+            return false;
+          }
+          if (
+            values.capability?.length &&
+            !capabilitiesOf(row).some((it) => values.capability!.includes(it))
+          ) {
+            return false;
+          }
+          return true;
+        }}
+        noMatchState={{ title: tr("accounts.filter.noMatch") }}
         actions={[
           {
             icon: Plus,
@@ -764,6 +883,12 @@ const ProjectSettingsAccountsPage = () => {
     </div>
   );
 };
+
+/**
+ * The origin filter's values: the project's own account, one it lends out
+ * (its own too), one lent to it.
+ */
+type AccountOrigin = "home" | "lentOut" | "lentIn";
 
 type AccountTableRow =
   | {
