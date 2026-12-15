@@ -213,14 +213,22 @@ export class ChatPersonalRoomService {
     input: {
       roomId?: string;
       agentId?: string;
-      body: string;
+      body?: string;
+      /**
+       * Files uploaded with `uploadChatAttachment` (#Q5160): the member's
+       * own, shown in the conversation and named to the agent's turn.
+       */
+      attachments?: string[];
       pageContext?: ChatPageContext;
     },
   ): Promise<AssistantSendResult> {
     this.assertCanChat(user);
-    if (!input.body.trim()) {
-      throw new BadRequestError("A message cannot be empty");
+    const body = input.body ?? "";
+    const attachments = input.attachments ?? [];
+    if (!body.trim() && attachments.length === 0) {
+      throw new BadRequestError("A message needs words or a file");
     }
+    await this.messageService.assertOwnUploads(attachments, user.id);
 
     const room = input.roomId
       ? await this.personalRoom(projectId, input.roomId, user.id)
@@ -240,12 +248,13 @@ export class ChatPersonalRoomService {
       throw new BadRequestError(resolved.reason);
     }
 
-    const parsed = this.parser.parse(input.body, [], []);
+    const parsed = this.parser.parse(body, [], []);
     const userMessage = await this.messages.create({
       roomId: room.id,
       authorId: user.id,
-      body: input.body,
+      body,
       references: parsed.references,
+      ...(attachments.length ? { attachments } : {}),
     });
     await this.rooms.updateById(room.id, {
       updatedAt: this.dateTime.nowISOString(),

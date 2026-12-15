@@ -180,7 +180,12 @@ describe("memory_update MCP tool (#Q4897)", () => {
 
     // Visible in tools/list for Jarvis (alongside declared `quest_list`).
     const jarvisTools = await listTools(jarvisToken);
-    expect(jarvisTools.sort()).toEqual(["memory_update", "quest_list"]);
+    // `chat_attachment_get` is every chat's (#Q5160).
+    expect(jarvisTools.sort()).toEqual([
+      "chat_attachment_get",
+      "memory_update",
+      "quest_list",
+    ]);
 
     // First write succeeds with no confirmation card (even if extra bogus agent fields are passed).
     const first = await w.mcp(jarvisToken, "memory_update", {

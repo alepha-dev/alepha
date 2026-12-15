@@ -36,7 +36,7 @@ import {
   type AiChatToolSummary,
   AiChatToolTrace,
 } from "./AiChatToolTrace.tsx";
-import type { AiChatItem, UseAiChat } from "./useAiChat.ts";
+import type { AiChatFile, AiChatItem, UseAiChat } from "./useAiChat.ts";
 
 /**
  * What the conversation looks like, whatever holds it: the props `AiChat`
@@ -131,12 +131,23 @@ export interface AiChatViewProps {
    * markdown, references resolved to links for instance, renders it here.
    */
   renderContent?: AiChatContentRenderer;
+  /**
+   * How the files a user sent with a message render, above its text: an
+   * app with attachments draws its own tiles, images zoomable. Without it,
+   * each file is a link.
+   */
+  renderFiles?: AiChatFilesRenderer;
 }
 
 /**
  * Renders an assistant reply's markdown. See `AiChatViewProps.renderContent`.
  */
 export type AiChatContentRenderer = (content: string) => ReactNode;
+
+/**
+ * Renders the files of a user's message. See `AiChatViewProps.renderFiles`.
+ */
+export type AiChatFilesRenderer = (files: AiChatFile[]) => ReactNode;
 
 export interface AiChatPanelProps extends AiChatViewProps {
   /**
@@ -323,6 +334,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   item={row.item}
                   renderLink={props.renderLink}
                   renderContent={props.renderContent}
+                  renderFiles={props.renderFiles}
                   toolLabel={props.toolLabel}
                   // Only where continuing still means "this answer": the
                   // last line, with no turn running and no card waiting.

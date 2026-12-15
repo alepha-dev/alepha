@@ -42,6 +42,15 @@ export class ChatToolPolicy {
   public static readonly MEMORY_TOOL = "memory_update";
 
   /**
+   * How a chat agent looks at a file the member attached to the message it
+   * answers (#Q5160): always permitted in a chat, even when `agent.tools`
+   * narrows the agent's other tools, since the turn names the file and an
+   * agent that cannot open it answers blind. It reads only a file of a room
+   * the member reads.
+   */
+  public static readonly ATTACHMENT_TOOL = "chat_attachment_get";
+
+  /**
    * Every MCP tool a chat session is never allowed to call, with its reason.
    * The account tools that carry no secret stay allowed (#Q4650); `epic_list` stays allowed for
    * host chat (Alepha AI's `getEpicRefs` is not an MCP tool).
@@ -172,6 +181,7 @@ export class ChatToolPolicy {
     scope?: { allowedTools?: string[] | null; hasAgentMemory?: boolean },
   ): boolean {
     if (ChatToolPolicy.isExcluded(name)) return false;
+    if (name === ChatToolPolicy.ATTACHMENT_TOOL) return true;
     if (name === ChatToolPolicy.MEMORY_TOOL) {
       return scope?.hasAgentMemory === true;
     }

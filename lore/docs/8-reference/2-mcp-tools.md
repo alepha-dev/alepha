@@ -237,17 +237,18 @@ A project's chat rooms. A private room you are not in does not exist for
 these tools. A sent `@lore`, or a project agent's handle, starts that agent
 with your rights, under the same limits as the app.
 
-| Tool                | What it does                                                                                                                                                                        |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chat_room_list`    | The rooms you can see, with how many messages and mentions of you are unread in each.                                                                                               |
-| `chat_message_list` | A room's latest messages, newest first, paged with `before`.                                                                                                                        |
-| `chat_message_send` | Post a message in a room, as you.                                                                                                                                                   |
-| `chat_agent_list`   | The agents a message can mention: `lore` and the project's own, whether a chat-ready host resolves, and the tools an agent may declare.                                             |
-| `chat_agent_get`    | One agent by its handle, its pre-prompt, host, `agent_account`, model and source included.                                                                                          |
-| `chat_agent_create` | Create an agent: handle, name, pre-prompt, host, `agent_account`, model, source (`read` or `none`) and the tools it uses. An avatar goes through `lore chat agent create --avatar`. |
-| `chat_agent_update` | Edit an agent by its handle: only the fields given change (`host`, `agent_account`, `model`, `source`, `tools`, `pre_prompt`, `name`, `new_handle`).                                |
-| `chat_agent_delete` | Delete an agent: its past answers stay, its handle is freed.                                                                                                                        |
-| `memory_update`     | Chat-agent job-key only (hidden from member tokens and `@lore`): rewrites the project chat agent's memory folio (`<= 8,000` chars). Members edit it directly via `folio_update`.    |
+| Tool                  | What it does                                                                                                                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chat_room_list`      | The rooms you can see, with how many messages and mentions of you are unread in each.                                                                                               |
+| `chat_message_list`   | A room's latest messages, newest first, paged with `before`.                                                                                                                        |
+| `chat_message_send`   | Post a message in a room, as you.                                                                                                                                                   |
+| `chat_attachment_get` | Open a file attached to a message of a room you can see: an image inline, text decoded.                                                                                             |
+| `chat_agent_list`     | The agents a message can mention: `lore` and the project's own, whether a chat-ready host resolves, and the tools an agent may declare.                                             |
+| `chat_agent_get`      | One agent by its handle, its pre-prompt, host, `agent_account`, model and source included.                                                                                          |
+| `chat_agent_create`   | Create an agent: handle, name, pre-prompt, host, `agent_account`, model, source (`read` or `none`) and the tools it uses. An avatar goes through `lore chat agent create --avatar`. |
+| `chat_agent_update`   | Edit an agent by its handle: only the fields given change (`host`, `agent_account`, `model`, `source`, `tools`, `pre_prompt`, `name`, `new_handle`).                                |
+| `chat_agent_delete`   | Delete an agent: its past answers stay, its handle is freed.                                                                                                                        |
+| `memory_update`       | Chat-agent job-key only (hidden from member tokens and `@lore`): rewrites the project chat agent's memory folio (`<= 8,000` chars). Members edit it directly via `folio_update`.    |
 
 ## Notifications
 

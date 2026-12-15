@@ -1,4 +1,9 @@
-import { type AiChatItem, aiContextAtom, type UseAiChat } from "@alepha/ui/ai";
+import {
+  type AiChatFile,
+  type AiChatItem,
+  aiContextAtom,
+  type UseAiChat,
+} from "@alepha/ui/ai";
 import type {
   ChatAssistantController,
   ChatMessageController,
@@ -16,6 +21,17 @@ import {
 } from "alepha/react";
 import { useRouter } from "alepha/react/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+/**
+ * The assistant's conversation, and its one addition to `UseAiChat`
+ * (#Q5160): a message sent with files uploaded for it.
+ */
+export interface UseAssistantChat extends UseAiChat {
+  sendWithFiles: (
+    message: string,
+    files: AiChatFile[],
+  ) => Promise<RunResult<void>>;
+}
 
 export interface UseAssistantChatOptions {
   projectId: number;
@@ -47,7 +63,7 @@ const upsertMessage = (
  */
 const deriveView = (
   messages: ChatMessageResource[],
-  optimisticUser?: { id: string; body: string },
+  optimisticUser?: { id: string; body: string; files?: AiChatFile[] },
 ) => {
   const items: AiChatItem[] = [];
   let streaming = "";
@@ -60,7 +76,12 @@ const deriveView = (
   for (let index = 0; index < messages.length; index += 1) {
     const msg = messages[index];
     if (msg.authorId) {
-      items.push({ id: msg.id, role: "user", content: msg.body });
+      items.push({
+        id: msg.id,
+        role: "user",
+        content: msg.body,
+        ...(msg.attachments.length ? { files: msg.attachments } : {}),
+      });
       continue;
     }
 
@@ -124,6 +145,7 @@ const deriveView = (
       id: optimisticUser.id,
       role: "user",
       content: optimisticUser.body,
+      ...(optimisticUser.files?.length ? { files: optimisticUser.files } : {}),
     });
   }
 
@@ -147,7 +169,7 @@ const deriveView = (
  */
 export const useAssistantChat = (
   options: UseAssistantChatOptions,
-): UseAiChat => {
+): UseAssistantChat => {
   const assistantApi = useClient<ChatAssistantController>();
   const messageApi = useClient<ChatMessageController>();
   const hub = useInject(ChatFeedHub);
@@ -158,7 +180,7 @@ export const useAssistantChat = (
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [messages, setMessages] = useState<ChatMessageResource[]>([]);
   const [optimisticUser, setOptimisticUser] = useState<
-    { id: string; body: string } | undefined
+    { id: string; body: string; files?: AiChatFile[] } | undefined
   >();
   const [sending, setSending] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -320,6 +342,7 @@ export const useAssistantChat = (
         body: string;
         forcedRoomId: string | undefined;
         forcedAgentId: string | undefined;
+        files?: AiChatFile[];
       },
     ],
     void
@@ -327,7 +350,10 @@ export const useAssistantChat = (
     {
       handler: async (_ctx, input) => {
         const trimmed = input.body.trim();
-        if (!trimmed || projectIdRef.current <= 0) return;
+        const files = input.files ?? [];
+        if ((!trimmed && files.length === 0) || projectIdRef.current <= 0) {
+          return;
+        }
         const projectId = projectIdRef.current;
         const requestRoomId = input.forcedRoomId;
         const requestAgentId = input.forcedAgentId;
@@ -336,7 +362,11 @@ export const useAssistantChat = (
 
         setRequestError(undefined);
         setSending(true);
-        setOptimisticUser({ id: optimisticId, body: trimmed });
+        setOptimisticUser({
+          id: optimisticId,
+          body: trimmed,
+          ...(files.length ? { files } : {}),
+        });
 
         try {
           const res = await assistantApi.sendAssistantMessage({
@@ -348,7 +378,10 @@ export const useAssistantChat = (
                 : requestAgentId
                   ? { agentId: requestAgentId }
                   : {}),
-              body: trimmed,
+              ...(trimmed ? { body: trimmed } : {}),
+              ...(files.length
+                ? { attachments: files.map((file) => file.id) }
+                : {}),
               pageContext: pageContext(),
             },
           });
@@ -401,14 +434,22 @@ export const useAssistantChat = (
       body: string,
       forcedRoomId: string | undefined,
       forcedAgentId: string | undefined,
+      files?: AiChatFile[],
     ): Promise<RunResult<void>> =>
-      sendAction.run({ body, forcedRoomId, forcedAgentId }),
+      sendAction.run({ body, forcedRoomId, forcedAgentId, files }),
     [sendAction],
   );
 
   const send = useCallback(
     (message: string) =>
       sendToRoom(message, roomIdRef.current, agentIdRef.current),
+    [sendToRoom],
+  );
+
+  // Files uploaded for the message (#Q5160), sent with it in the same room.
+  const sendWithFiles = useCallback(
+    (message: string, files: AiChatFile[]) =>
+      sendToRoom(message, roomIdRef.current, agentIdRef.current, files),
     [sendToRoom],
   );
 
@@ -557,6 +598,7 @@ export const useAssistantChat = (
     loading,
     answering,
     send,
+    sendWithFiles,
     approve,
     deny,
     open,

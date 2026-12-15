@@ -166,7 +166,7 @@ describe("the Lore CLI command surface", () => {
       area: ["delete"],
       artifacts: ["push", "push-image", "list", "get"],
       attachments: ["push", "pull"],
-      chat: ["room", "message", "agent"],
+      chat: ["room", "message", "agent", "attachment"],
       error: ["list", "get", "comment", "resolve", "forward"],
       event: ["catalog", "list"],
       subscription: ["list", "set"],

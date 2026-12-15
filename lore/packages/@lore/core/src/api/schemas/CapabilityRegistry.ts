@@ -619,7 +619,12 @@ export class CapabilityRegistry {
       group: "general",
       preselectedCapability: false,
       options: [],
-      mcpTools: ["chat_room_list", "chat_message_list", "chat_message_send"],
+      mcpTools: [
+        "chat_room_list",
+        "chat_message_list",
+        "chat_message_send",
+        "chat_attachment_get",
+      ],
       // Rooms stay out of the spotlight in V1: a search source never sees
       // the user, and a private room must not exist for a non-member.
       searchKinds: [],
