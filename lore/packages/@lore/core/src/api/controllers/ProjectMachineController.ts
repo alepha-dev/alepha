@@ -9,6 +9,8 @@ import {
   machineDetailSchema,
   machineIngressBodySchema,
   machineIngressSchema,
+  machineMetricsRangeSchema,
+  machineMetricsSchema,
   machineResourceSchema,
   machineUpgradeAllSchema,
   mintedMachineSchema,
@@ -16,6 +18,7 @@ import {
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { LoreAudits } from "../services/LoreAudits.ts";
 import { MachineConsoleService } from "../services/MachineConsoleService.ts";
+import { MachineStatsHistory } from "../services/MachineStatsHistory.ts";
 
 /**
  * A project's machines (#Q4951): the computers running the TypeScript Bay
@@ -34,6 +37,7 @@ export class ProjectMachineController {
 
   protected readonly console = $inject(MachineConsoleService);
   protected readonly audits = $inject(LoreAudits);
+  protected readonly history = $inject(MachineStatsHistory);
 
   listMachines = $action({
     use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
@@ -62,6 +66,23 @@ export class ProjectMachineController {
     handler: async ({ params, user }) => {
       const machine = await this.console.find(params.projectId, params.machine);
       return this.console.detail(machine, params.projectId, user!);
+    },
+  });
+
+  getMachineMetrics = $action({
+    use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
+    method: "GET",
+    path: "/projects/:projectId/machines/:machine/metrics",
+    description:
+      "One machine's gauges over a range (1h, 24h, 7d, 30d), in buckets: each gauge's min, mean and max per bucket and over the range, and its last frame",
+    schema: {
+      params: ProjectMachineController.ONE,
+      query: z.object({ range: machineMetricsRangeSchema.optional() }),
+      response: machineMetricsSchema,
+    },
+    handler: async ({ params, query }) => {
+      const machine = await this.console.find(params.projectId, params.machine);
+      return this.history.series(machine.id, query.range ?? "24h");
     },
   });
 
