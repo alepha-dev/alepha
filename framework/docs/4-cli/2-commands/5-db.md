@@ -12,7 +12,7 @@ alepha db migrations create
 alepha db migrations apply
 ```
 
-Every app keeps two folders, `migrations/sqlite/` and `migrations/postgres/`. `migrations create`, `migrations check` and `baseline create` act on both, whatever `DATABASE_URL` says, and `--provider sqlite` or `--provider postgres` narrows them to one; `apply`, `push` and `studio` act on the database `DATABASE_URL` names.
+An app keeps two folders, `migrations/sqlite/` and `migrations/postgres/`, or the one `db.dialects` lists in `alepha.config.ts` (`db: { dialects: ["sqlite"] }`). `migrations create`, `migrations check` and `baseline create` act on every kept folder, whatever `DATABASE_URL` says, and `--provider sqlite` or `--provider postgres` narrows them to one (a dialect `db.dialects` leaves out is refused); `apply`, `push` and `studio` act on the database `DATABASE_URL` names.
 
 ## Common Flags
 

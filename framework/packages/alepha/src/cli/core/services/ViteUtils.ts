@@ -17,6 +17,7 @@ import type {
   ViteDevServer,
 } from "vite";
 
+import { configuredDialects, type DbOptions } from "../atoms/dbOptions.ts";
 import { viteOptions } from "../atoms/viteOptions.ts";
 import type { AppEntry } from "../providers/AppEntryProvider.ts";
 import { McpViewPlugin } from "./McpViewPlugin.ts";
@@ -476,6 +477,23 @@ export class ViteUtils {
    * generates a manifest mapping short keys to resolved source paths,
    * and injects only the short key into $page definitions.
    */
+  /**
+   * The `define` entry baking `db.dialects` into a server bundle as
+   * `__ALEPHA_DB_DIALECTS__`, read by the database driver at start, since the
+   * built server never reads `alepha.config.ts`. Nothing when the config
+   * declares no list: an app that says nothing is not checked.
+   */
+  public dialectsDefine(options: DbOptions): Record<string, string> {
+    if (!options.dialects) {
+      return {};
+    }
+    return {
+      __ALEPHA_DB_DIALECTS__: JSON.stringify(
+        JSON.stringify(configuredDialects(options)),
+      ),
+    };
+  }
+
   public createSsrPreloadPlugin(): Plugin {
     let root = "";
     let build = false;

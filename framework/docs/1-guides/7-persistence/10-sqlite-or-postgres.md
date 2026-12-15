@@ -21,7 +21,7 @@ Move to **Postgres** when:
 - the data or the write load outgrows one SQLite file;
 - another system reads or writes the same tables.
 
-The switch is cheap in both directions because every app keeps migrations for both dialects from the start (see [Both migration folders](#both-migration-folders)). Data is not carried over by a switch: moving rows from one database to the other is yours to do.
+The switch is cheap in both directions because an app keeps migrations for both dialects from the start (see [Both migration folders](#both-migration-folders)), unless it declared it never will. Data is not carried over by a switch: moving rows from one database to the other is yours to do.
 
 ## The URL decides
 
@@ -52,6 +52,20 @@ An app that only has `migrations/sqlite/` (it was created before both folders we
 ```bash
 alepha db baseline create --provider postgres
 ```
+
+### Keeping one dialect
+
+An app that only ever runs one database says so in `alepha.config.ts`, where `alepha init` writes both:
+
+```typescript
+export default defineConfig({
+  db: { dialects: ["sqlite"] },
+});
+```
+
+`alepha db` then generates and checks `migrations/sqlite/` alone, asks for no Postgres baseline, and lets a custom migration live in one folder. `--provider postgres` is refused. The choice travels with the build: a server built from it refuses to start on a Postgres `DATABASE_URL`, `alepha dev` does the same (so a `["postgres"]` app needs a Postgres `DATABASE_URL` in development too, since the SQLite fallback is refused), and `alepha deploy` on Cloudflare refuses to provision Hyperdrive for it, before anything is created. Tests are not checked, so a Postgres-only app can still run its specs on SQLite `:memory:`.
+
+Leaving `db` out keeps both, as listing `["sqlite", "postgres"]` does.
 
 ### Custom SQL
 

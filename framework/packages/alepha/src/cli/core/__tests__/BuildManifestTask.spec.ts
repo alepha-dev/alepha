@@ -3,6 +3,7 @@ import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { WebSocketHost } from "alepha/websocket";
 import { describe, expect, it } from "vitest";
 
+import { dbOptions } from "../atoms/dbOptions.ts";
 import { BuildManifestTask } from "../tasks/BuildManifestTask.ts";
 
 /**
@@ -119,6 +120,23 @@ describe("BuildManifestTask", () => {
         { name: "UNANNOTATED" },
       ]);
       expect(manifest.variables).toEqual([{ name: "PUBLIC_URL" }]);
+    });
+
+    it("records db.dialects, and nothing when the config lists none", async () => {
+      const declared = Alepha.create().with({
+        provide: FileSystemProvider,
+        use: MemoryFileSystemProvider,
+      });
+      declared.set(dbOptions, { dialects: ["sqlite"] });
+      const declaredFs = declared.inject(MemoryFileSystemProvider);
+      await declared
+        .inject(TestBuildManifestTask)
+        .testWriteManifest(contextFor(), "dist");
+      expect(readManifest(declaredFs).dialects).toEqual(["sqlite"]);
+
+      const { task, fs } = createTask();
+      await task.testWriteManifest(contextFor(), "dist");
+      expect(readManifest(fs).dialects).toBeUndefined();
     });
 
     it("writes an empty variables list when nothing is declassified", async () => {

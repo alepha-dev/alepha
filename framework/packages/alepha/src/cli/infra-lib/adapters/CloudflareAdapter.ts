@@ -4,7 +4,11 @@ import {
   AlephaError,
   type Alepha as AlephaInstance,
 } from "alepha";
-import { type BuildTaskContext } from "alepha/cli";
+import {
+  type BuildTaskContext,
+  configuredDialects,
+  dbOptions,
+} from "alepha/cli";
 import { EnvUtils, Runner, type RunnerMethod } from "alepha/command";
 import { ShellProvider } from "alepha/system";
 import { S3mini } from "s3mini";
@@ -68,6 +72,7 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
   protected readonly runner = $inject(Runner);
   protected readonly placeholders = $inject(StoragePlaceholderService);
   protected readonly options = $store(infraOptions);
+  protected readonly dbOptions = $store(dbOptions);
 
   protected provisionedD1Id?: string;
   protected provisionedHyperdriveId?: string;
@@ -758,6 +763,19 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
   // provision (REST API)
   // -------------------------------------------------------------------------
 
+  /**
+   * `db.dialects` from `alepha.config.ts`, which the CLI has loaded; the
+   * built manifest's otherwise.
+   */
+  protected override async keptDialects(
+    ctx: InfraContext<CloudflareEnvironmentOptions>,
+  ): Promise<Array<"sqlite" | "postgres"> | undefined> {
+    if (this.dbOptions.dialects) {
+      return configuredDialects(this.dbOptions);
+    }
+    return super.keptDialects(ctx);
+  }
+
   override async provision(
     ctx: InfraContext<CloudflareEnvironmentOptions>,
     run: RunnerMethod,
@@ -766,6 +784,9 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     const needsDB = ctx.resources.hasDatabase;
     const needsBucket = ctx.resources.hasBucket;
     const postgres = needsDB && (await this.isPostgres(ctx));
+    if (needsDB) {
+      await this.assertDialectKept(ctx, postgres ? "postgres" : "sqlite");
+    }
 
     const tasks: Array<{ name: string; handler: () => Promise<void> }> = [];
 

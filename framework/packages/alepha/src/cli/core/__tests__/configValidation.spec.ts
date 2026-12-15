@@ -5,6 +5,7 @@ import { defineConfig } from "../../config/defineConfig.ts";
 import { StrictConfigSchema } from "../../config/StrictConfigSchema.ts";
 import { buildOptions } from "../atoms/buildOptions.ts";
 import { checkOptions } from "../atoms/checkOptions.ts";
+import { configuredDialects, dbOptions } from "../atoms/dbOptions.ts";
 import { fmtOptions } from "../atoms/fmtOptions.ts";
 import { lintOptions } from "../atoms/lintOptions.ts";
 import { testOptions } from "../atoms/testOptions.ts";
@@ -155,6 +156,31 @@ describe("CLI config validation", () => {
         rules: { "no-console": "error" },
       });
       expect(alepha.get(fmtOptions)).toEqual({ printWidth: 100 });
+    });
+  });
+
+  describe("db", () => {
+    for (const [input, path] of [
+      [{ db: { dialects: [] } }, "db.dialects"],
+      [{ db: { dialects: ["mysql"] } }, "db.dialects"],
+      [{ db: { dialect: ["sqlite"] } }, "db.dialect"],
+    ] as const) {
+      it(`refuses a wrong shape: ${JSON.stringify(input)}`, ({ expect }) => {
+        expect(() => defineConfig(input as never)).toThrow(path);
+      });
+    }
+
+    it("stores db.dialects, and keeps both when it is absent", ({ expect }) => {
+      const declared = Alepha.create();
+      defineConfig({ db: { dialects: ["postgres", "postgres"] } })(declared);
+      expect(configuredDialects(declared.get(dbOptions))).toEqual(["postgres"]);
+
+      const silent = Alepha.create();
+      defineConfig({})(silent);
+      expect(configuredDialects(silent.get(dbOptions))).toEqual([
+        "sqlite",
+        "postgres",
+      ]);
     });
   });
 
