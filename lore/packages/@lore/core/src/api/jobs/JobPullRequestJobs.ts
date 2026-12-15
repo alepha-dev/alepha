@@ -31,6 +31,26 @@ export class JobPullRequestJobs {
   });
 
   /**
+   * The hourly reconcile (#Q5200): Lore's open and draft pull request rows
+   * set against GitHub's list, so a row a lost or misordered delivery left
+   * wrong (a ready pull request read as a draft) is fixed within the hour,
+   * and the lander sees it.
+   *
+   * ⚠️ `0 * * * *`, the expression the hourly project checks already use,
+   * so it adds no Cloudflare cron trigger (#F1325).
+   */
+  public readonly reconcile = $job({
+    name: "pull-requests.reconcile",
+    description:
+      "Every hour, sets the open and draft pull request rows against GitHub's list of open pull requests, and fixes the ones that disagree.",
+    cron: "0 * * * *",
+    timeout: [4, "minutes"],
+    handler: async () => {
+      await this.lander.reconcile();
+    },
+  });
+
+  /**
    * The daily re-arm (#Q5176): a project with a ready job pull request, no
    * wait armed and no batch open gets its wait, so a lost readiness edge
    * never strands a pull request. The count is logged, so a lost edge

@@ -186,6 +186,12 @@ export class JobPullRequestLander {
   public static readonly PENDING_HOURS = 6;
 
   /**
+   * How many rows GitHub no longer lists as open the hourly reconcile reads
+   * again by number, per project and pass (#Q5200).
+   */
+  public static readonly RECONCILE_READS = 10;
+
+  /**
    * What the App asks for a merge: no more.
    */
   public static readonly MERGE_PERMISSIONS = {
@@ -552,6 +558,90 @@ export class JobPullRequestLander {
       }
     }
     return armed;
+  }
+
+  /**
+   * The hourly reconcile (#Q5200): Lore's open and draft rows set against
+   * GitHub's own list of open pull requests, one read per connected
+   * project. A row that disagrees on its state or head (a delivery lost,
+   * or two of one second read in the wrong order) is written from GitHub
+   * as a read and told to the listeners, so a draft turned ready arms the
+   * wait like its edge would have. A row GitHub no longer lists as open is
+   * read again by its number (merged or closed). Answers the rows fixed.
+   */
+  async reconcile(): Promise<number> {
+    const rows = await this.rows.findMany({
+      where: { state: { inArray: ["open", "draft"] } },
+      limit: 1000,
+    });
+    const byProject = new Map<number, PullRequestRow[]>();
+    for (const row of rows) {
+      const list = byProject.get(row.projectId) ?? [];
+      list.push(row);
+      byProject.set(row.projectId, list);
+    }
+    let fixed = 0;
+    for (const [projectId, held] of byProject) {
+      try {
+        fixed += await this.reconcileProject(projectId, held);
+      } catch (error) {
+        this.log.warn("Pull requests not reconciled with GitHub", {
+          projectId,
+          error,
+        });
+      }
+    }
+    return fixed;
+  }
+
+  protected async reconcileProject(
+    projectId: number,
+    held: PullRequestRow[],
+  ): Promise<number> {
+    const connection = await this.repositories.connectionOf(projectId);
+    if (!connection || connection.codeProvider !== "github") return 0;
+    const mine = held.filter((row) =>
+      this.repositories.sameRepository(row, connection),
+    );
+    if (mine.length === 0) return 0;
+    const listed = await this.client.listPullRequests(
+      await this.repositories.readToken(connection),
+      { owner: connection.owner, name: connection.name },
+      { state: "open" },
+      200,
+    );
+    const byNumber = new Map<number, Record<string, unknown>>();
+    for (const it of listed) {
+      if (typeof it?.number === "number") byNumber.set(it.number, it);
+    }
+    let fixed = 0;
+    let gone = 0;
+    for (const row of mine) {
+      const fresh = byNumber.get(row.number);
+      if (!fresh) {
+        // Merged or closed with its delivery lost: read by its number, a
+        // few a pass.
+        if (gone++ >= JobPullRequestLander.RECONCILE_READS) continue;
+        const read = await this.states.reread(connection, row);
+        if (read && read.state !== row.state) fixed++;
+        continue;
+      }
+      const state = fresh.draft === true ? "draft" : "open";
+      const head = (fresh.head as { sha?: string } | undefined)?.sha ?? "";
+      if (state === row.state && (!head || head === row.headSha)) continue;
+      await this.states.upsertFrom(connection, fresh, {
+        event: "pull_request",
+        action: "refreshed",
+      });
+      fixed++;
+    }
+    if (fixed > 0) {
+      this.log.info("Pull requests reconciled with GitHub", {
+        projectId,
+        fixed,
+      });
+    }
+    return fixed;
   }
 
   /**

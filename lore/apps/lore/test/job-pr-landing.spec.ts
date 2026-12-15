@@ -1314,6 +1314,105 @@ describe("a batch whose run is in flight or lost (#Q5101)", () => {
   });
 });
 
+describe("a pull request's state when GitHub's deliveries disagree (#Q5200)", () => {
+  it("reads GitHub again when a push of the same second as ready_for_review says draft, so the pull request is ready and armed", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    const at = "2026-12-15T12:38:08Z";
+    const draft = ctx.pr({ draft: true, updated_at: "2026-12-15T12:30:00Z" });
+    ctx.live.set(118, { ...draft, mergeable_state: "clean" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: draft });
+    // GitHub now: ready, at that second.
+    ctx.live.set(118, {
+      ...ctx.pr({ draft: false, updated_at: at }),
+      mergeable_state: "clean",
+    });
+    await ctx.deliver("pull_request", {
+      action: "ready_for_review",
+      pull_request: ctx.pr({ draft: false, updated_at: at }),
+    });
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      landingDueAt: null as never,
+    });
+    // The push's payload, built while it was a draft, arrives last.
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: ctx.pr({ draft: true, updated_at: at }),
+    });
+    const row = await ctx.rows.pullRequests.getOne({
+      where: { number: { eq: 118 } },
+    });
+    expect(row.state).toBe("open");
+    expect(
+      ctx.github.sent("GET", /^\/repos\/acme\/web\/pulls\/118$/).length,
+    ).toBeGreaterThan(0);
+    // The draft turned ready is an edge: the wait is armed again.
+    expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
+  });
+
+  it("keeps a real draft a draft when GitHub says so", async ({ expect }) => {
+    const ctx = await setup();
+    const at = "2026-12-15T12:38:08Z";
+    const open = ctx.pr({ draft: false, updated_at: "2026-12-15T12:30:00Z" });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: open });
+    ctx.live.set(118, { ...ctx.pr({ draft: true, updated_at: at }) });
+    await ctx.deliver("pull_request", {
+      action: "converted_to_draft",
+      pull_request: ctx.pr({ draft: true, updated_at: at }),
+    });
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: ctx.pr({ draft: false, updated_at: at }),
+    });
+    const row = await ctx.rows.pullRequests.getOne({
+      where: { number: { eq: 118 } },
+    });
+    expect(row.state).toBe("draft");
+  });
+
+  it("fixes a row left a draft on the hourly reconcile, closes one GitHub no longer lists, and arms the wait", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({ draft: true }),
+    });
+    const gone = ctx.pr({
+      id: 9050,
+      number: 150,
+      html_url: "https://github.com/acme/web/pull/150",
+      head: { ref: "feature/x", sha: "c".repeat(40), repo: { id: 101 } },
+    });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: gone });
+    await ctx.rows.projects.updateById(ctx.project.id, {
+      landingDueAt: null as never,
+    });
+    // GitHub: #118 ready, #150 merged; no delivery said either.
+    const ready = { ...ctx.pr({ draft: false }), mergeable_state: "clean" };
+    ctx.live.set(118, ready);
+    ctx.live.set(150, {
+      ...gone,
+      state: "closed",
+      merged: true,
+      merged_at: "2026-12-15T13:00:00Z",
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls$/, { json: [ready] });
+    expect(await ctx.lander.reconcile()).toBe(2);
+    const rows = await ctx.rows.pullRequests.findMany({
+      where: { number: { inArray: [118, 150] } },
+    });
+    expect(rows.find((it) => it.number === 118)?.state).toBe("open");
+    expect(rows.find((it) => it.number === 150)?.state).toBe("merged");
+    expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
+    // In step: a second pass fixes nothing.
+    expect(await ctx.lander.reconcile()).toBe(0);
+  });
+});
+
 describe("the daily re-arm (#Q5176)", () => {
   it("arms the wait of a ready pull request whose edge was lost, which then lands, and a second pass the same day arms nothing", async ({
     expect,
