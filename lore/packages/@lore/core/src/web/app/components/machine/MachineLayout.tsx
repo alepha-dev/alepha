@@ -10,7 +10,6 @@ import {
 import {
   Activity,
   Boxes,
-  Globe,
   LayoutDashboard,
   ListChecks,
   Settings,
@@ -29,7 +28,7 @@ import { useMachine } from "./useMachine.ts";
  *
  * ⚠️ **This is not a permission boundary.** `getMachine` is the gate
  * (`machine:read` in this project); what a member may change is the API's
- * `can`, which the Settings and Ingress tabs read.
+ * `can`, which the Settings tab reads.
  */
 const MachineLayout = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -109,7 +108,6 @@ const MACHINE_TABS = [
     icon: LayoutDashboard,
   },
   { route: "machineApps", labelKey: "machine.tab.apps", icon: Boxes },
-  { route: "machineIngress", labelKey: "machine.tab.ingress", icon: Globe },
   { route: "machineMetrics", labelKey: "machine.tab.metrics", icon: Activity },
   { route: "machineRunners", labelKey: "machine.tab.runners", icon: Workflow },
   {

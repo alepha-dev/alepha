@@ -7,6 +7,7 @@ import {
   createMachineInProject,
   createProjectViaWizard,
   newUserContext,
+  pickSelectOption,
   playMachine,
   registerAndVerify,
   releasePointerEvents,
@@ -172,7 +173,6 @@ test.describe("Machines", () => {
     for (const tab of [
       "Overview",
       "Apps",
-      "Ingress",
       "Metrics",
       "Runners",
       "Commands",
@@ -187,25 +187,31 @@ test.describe("Machines", () => {
       timeout: 15_000,
     });
 
-    // A machine with no ingress offers to set a Cloudflare tunnel.
-    await tabs.getByRole("link", { name: "Ingress", exact: true }).click();
+    // The ingress is a card of Settings (#Q5213): its old tab is gone, and
+    // its URL lands there.
+    await expect(
+      tabs.getByRole("link", { name: "Ingress", exact: true }),
+    ).toHaveCount(0);
+    await page.goto(`/${project.slug}/machines/ovh-1/ingress`);
+    await page.waitForURL(`**/${project.slug}/machines/ovh-1/settings`, {
+      timeout: 15_000,
+    });
+
+    // A machine with no ingress offers to set a Cloudflare tunnel, its mode
+    // a select.
     await expect(page.getByTestId("machine-ingress-save")).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByText("Tunnel token", { exact: true })).toHaveCount(
       0,
     );
-    await page.getByText("Cloudflare tunnel", { exact: true }).click();
+    await pickSelectOption(page, "machine-ingress-mode", "Cloudflare tunnel");
     await expect(page.getByText("Tunnel token", { exact: true })).toBeVisible();
     await expect(
       page.getByText("Cloudflare account", { exact: true }),
     ).toBeVisible();
 
     // Renaming moves the console to the machine's new address.
-    await tabs.getByRole("link", { name: "Settings", exact: true }).click();
-    await page.waitForURL(`**/${project.slug}/machines/ovh-1/settings`, {
-      timeout: 15_000,
-    });
     const slugInput = page.getByRole("textbox", { name: "Slug" });
     await slugInput.fill("ovh-9");
     await page.getByTestId("machine-rename-save").click();

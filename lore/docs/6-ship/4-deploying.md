@@ -58,7 +58,7 @@ appears on the same page. Its home project needs no Ship: it may only lend it
 to the projects that deploy.
 
 Then turn its apps on, on the machine's **Settings** tab, and set how it is
-reached on its **Ingress** tab (see
+reached in the same tab's **Ingress** card (see
 [Configure it](/lore/docs/project-hosts#configure-it)):
 
 ```json

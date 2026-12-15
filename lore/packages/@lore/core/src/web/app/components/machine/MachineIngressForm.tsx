@@ -23,8 +23,8 @@ export interface MachineIngressFormProps {
 }
 
 /**
- * The Ingress tab's form (#Q5091): the mode, and the fields that mode
- * reads. A token is never shown back; the field says when one is held.
+ * The ingress form of a machine's Settings (#Q5091, #Q5213): the mode, a
+ * select, and the fields that mode reads. A token is never shown back; the field says when one is held.
  */
 const MachineIngressForm = (props: MachineIngressFormProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -123,9 +123,13 @@ const MachineIngressForm = (props: MachineIngressFormProps) => {
     <>
       <Card>
         <CardContent className="flex flex-col gap-3">
+          <h3 className="text-sm font-semibold">
+            {tr("machine.settings.ingress")}
+          </h3>
           <Control
-            segmented
+            select
             input={form.input.mode}
+            inputProps={{ "data-testid": "machine-ingress-mode" }}
             label={tr("machine.ingress.mode")}
             disabled={!canEdit || save.loading}
             items={(["cloudflare", "caddy", "none"] as const).map((mode) => ({
