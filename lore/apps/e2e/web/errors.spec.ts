@@ -185,16 +185,16 @@ test.describe("Errors", () => {
       });
     });
 
-    await test.step("reported again, it stays resolved and says it was seen again", async () => {
+    await test.step("reported again, it is open again and its thread says why", async () => {
       expect((await report()).status()).toBe(204);
       await page.goto(errorUrl);
       const header = page.getByTestId("error-header");
-      await expect(header.getByTestId("error-status")).toHaveText("Resolved", {
+      await expect(header.getByTestId("error-status")).toHaveText("Open", {
         timeout: 15_000,
       });
-      await expect(header.getByTestId("error-seen-again")).toContainText(
-        "Seen again since resolved on",
-      );
+      await expect(
+        page.getByText("Lore reopened this error: its app reported it again"),
+      ).toBeVisible();
     });
   });
 });

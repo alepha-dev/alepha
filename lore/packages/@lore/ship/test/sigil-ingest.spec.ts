@@ -1032,7 +1032,7 @@ describe("sigil ingest", () => {
     expect(inbox[0].sigilId).toBe(other.id);
   });
 
-  it("keeps a triage decision when the same bug is reported again", async () => {
+  it("reopens a resolved bug its app reports again, on the same row", async () => {
     const { probe, project, post } = await setup();
 
     await post({ errors: [anError({ count: 2 })] });
@@ -1041,18 +1041,15 @@ describe("sigil ingest", () => {
     });
     await probe.projectErrors.updateById(filed.id, { status: "resolved" });
 
-    // The load-bearing half of the "one row per project" ruling: the whole
-    // reason `projectErrors` is keyed by project rather than by sigil is that a
-    // triage decision must not fork. If `status` ever joins the upsert's `set`
-    // clause, resolving a bug becomes a decision the next batch undoes.
+    // One row per project: a report after the resolve reopens that row rather
+    // than forking a second one (#Q5198); see error-reopened.spec.ts.
     await post({ errors: [anError({ count: 3 })] });
 
     const rows = await probe.projectErrors.findMany({
       where: { projectId: { eq: project.id } },
     });
     expect(rows).toHaveLength(1);
-    expect(rows[0].status).toBe("resolved");
-    // Still counted, though — the bug is still happening, it is just triaged.
+    expect(rows[0].status).toBe("open");
     expect(rows[0].count).toBe(5);
   });
 
