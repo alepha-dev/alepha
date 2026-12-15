@@ -46,9 +46,14 @@ and drops the headers an edge network sets about the client
 `x-vercel-ip-*`, `cloudfront-viewer-*`) unless they come from a peer it
 trusts: the tunnel replicas with the `cloudflare` ingress, loopback with
 `caddy`. Alepha reads the client IP and location from those headers, so on a
-port the internet reaches they would be whatever the visitor chose. Caddy
-forwards them as the visitor sent them: behind the `caddy` ingress, an app
-should not trust Cloudflare's client headers.
+port the internet reaches they would be whatever the visitor chose.
+
+They are stripped in every mode. With `none` Bay trusts nobody and drops
+them. With `cloudflare` they come from Cloudflare, which overwrites whatever
+the visitor sent. With `caddy` the generated Caddyfile removes every edge
+header from each request before proxying it, and sets `cf-connecting-ip` to
+the address Caddy saw, so `X-Forwarded-For` names the real client and the app
+never sees a location the visitor chose.
 
 ## The control socket is root
 

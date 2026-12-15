@@ -38,6 +38,17 @@ export const caddyDirs = (root: string): CaddyDirs => ({
 
 export const ADMIN_SOCKET_MOUNT = "/run/caddy-admin/admin.sock";
 
+/**
+ * The edge headers Caddy removes from every request, as Caddy's header
+ * patterns: what `isEdgeHeader` in `AppProxy.ts` drops from an untrusted peer.
+ */
+export const EDGE_HEADER_PATTERNS = [
+  "Cf-*",
+  "True-Client-Ip",
+  "X-Vercel-Ip-*",
+  "Cloudfront-Viewer-*",
+];
+
 export interface CaddyOptions {
   domains: string[];
   /** Bay's proxy, which Caddy reaches on the host's loopback. */
@@ -54,6 +65,12 @@ export interface CaddyOptions {
  * request up to 5 s while the proxy restarts (a Bay upgrade's handoff), so
  * it waits instead of failing. HTTP/3 on, the admin API on a unix socket
  * only. With no domain, Caddy still runs and answers nothing.
+ *
+ * Every edge header a visitor sends (`Cf-*`, `True-Client-Ip`, the Vercel
+ * and CloudFront viewer headers) is removed before proxying, and
+ * `Cf-Connecting-Ip` is set to the peer Caddy saw (#Q5194). Bay trusts
+ * loopback, so it keeps that header and names it in `X-Forwarded-For`: the
+ * app reads the real client, never one the visitor chose.
  */
 export const caddyfile = (options: CaddyOptions): string => {
   const global = [
@@ -73,7 +90,9 @@ export const caddyfile = (options: CaddyOptions): string => {
     ? [
         `${domains.join(", ")} {`,
         "\tencode zstd gzip",
+        ...EDGE_HEADER_PATTERNS.map((it) => `\trequest_header -${it}`),
         `\treverse_proxy ${options.upstream} {`,
+        "\t\theader_up Cf-Connecting-Ip {remote_host}",
         "\t\tlb_try_duration 5s",
         "\t\tlb_try_interval 250ms",
         "\t}",

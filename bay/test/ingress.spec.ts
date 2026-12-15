@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
-import { AppProxy } from "../src/apps/AppProxy.ts";
+import { AppProxy, isEdgeHeader } from "../src/apps/AppProxy.ts";
 import { AppStore, type AppRecord } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
 import {
@@ -32,6 +32,7 @@ import {
   caddyfile,
   caddySpec,
   certExpiries,
+  EDGE_HEADER_PATTERNS,
 } from "../src/ingress/caddy.ts";
 import {
   FRONT_DOOR,
@@ -145,6 +146,42 @@ describe("the Caddy ingress's pieces", () => {
         httpsPort: 443,
       }),
     ).not.toContain("reverse_proxy");
+  });
+
+  it("strips every edge header a visitor sends, and names the real peer in Cf-Connecting-Ip (#Q5194)", () => {
+    const text = caddyfile({
+      domains: ["a.example.app"],
+      upstream: "127.0.0.1:8080",
+      httpPort: 80,
+      httpsPort: 443,
+    });
+    for (const pattern of EDGE_HEADER_PATTERNS)
+      expect(text).toContain(`\trequest_header -${pattern}\n`);
+    expect(text).toContain("\t\theader_up Cf-Connecting-Ip {remote_host}\n");
+    // Removed before the proxy: the header_up sets the only value Bay sees.
+    expect(text.indexOf("request_header -Cf-*")).toBeLessThan(
+      text.indexOf("reverse_proxy"),
+    );
+    // Every header Bay drops from an untrusted peer is one Caddy removes.
+    const covers = (name: string) =>
+      EDGE_HEADER_PATTERNS.some((p) =>
+        p.endsWith("*")
+          ? name.startsWith(p.slice(0, -1).toLowerCase())
+          : name === p.toLowerCase(),
+      );
+    for (const name of [
+      "cf-connecting-ip",
+      "cf-connecting-ipv6",
+      "cf-ipcountry",
+      "cf-ipcity",
+      "cf-region-code",
+      "true-client-ip",
+      "x-vercel-ip-country",
+      "cloudfront-viewer-address",
+    ]) {
+      expect(isEdgeHeader(name)).toBe(true);
+      expect(covers(name)).toBe(true);
+    }
   });
 
   it("runs Caddy on the host's network with only NET_BIND_SERVICE", () => {
