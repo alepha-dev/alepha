@@ -4,16 +4,15 @@ import { matchesProjectErrorStatus } from "./projectErrorStatusFilter.ts";
 
 const open = { status: "open" };
 const resolved = { status: "resolved" };
-const seenAgain = { status: "resolved", seenAgain: true };
 const forwarded = { status: "quest:12" };
-const all = [open, resolved, seenAgain, forwarded];
+const all = [open, resolved, forwarded];
 
 /**
- * The inbox's Status filter (#Q4466): each choice alone, two together, and
- * none.
+ * The inbox's Status filter: each choice alone, both, none, and a choice a
+ * browser kept from before #Q5198.
  */
 describe("matchesProjectErrorStatus", () => {
-  const kept = (choices: Array<"open" | "resolved" | "seenAgain">) =>
+  const kept = (choices: string[]) =>
     all.filter((error) => matchesProjectErrorStatus(error, choices));
 
   it("keeps every error when nothing is picked, the forwarded ones included", ({
@@ -22,19 +21,16 @@ describe("matchesProjectErrorStatus", () => {
     expect(kept([])).toEqual(all);
   });
 
-  it("narrows to one choice", ({ expect }) => {
+  it("narrows to one choice, or to either of two", ({ expect }) => {
     expect(kept(["open"])).toEqual([open]);
-    expect(kept(["resolved"])).toEqual([resolved, seenAgain]);
-    expect(kept(["seenAgain"])).toEqual([seenAgain]);
+    expect(kept(["resolved"])).toEqual([resolved]);
+    expect(kept(["open", "resolved"])).toEqual([open, resolved]);
   });
 
-  it("keeps what any of two choices asks for, and nothing else", ({
+  it("drops a persisted choice it no longer offers, rather than emptying the table", ({
     expect,
   }) => {
-    // Seen again is a kind of resolved: together they are the resolved ones,
-    // never the open or the forwarded.
-    expect(kept(["resolved", "seenAgain"])).toEqual([resolved, seenAgain]);
-    expect(kept(["open", "seenAgain"])).toEqual([open, seenAgain]);
-    expect(kept(["open", "resolved"])).toEqual([open, resolved, seenAgain]);
+    expect(kept(["seenAgain"])).toEqual(all);
+    expect(kept(["open", "seenAgain"])).toEqual([open]);
   });
 });

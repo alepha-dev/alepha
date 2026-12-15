@@ -136,17 +136,23 @@ const listed = async (w: World, errorId: number) => {
   return item;
 };
 
-const single = async (w: World, errorId: number) =>
-  (await w.errors.getProjectError.run(at(w, errorId), { user: w.owner })).error;
+const kinds = async (w: World, errorId: number) =>
+  (
+    await w.repos.events.findMany({
+      where: { projectErrorId: { eq: errorId } },
+    })
+  ).map((event) => [event.kind, event.actorId ?? null]);
 
 const later = (w: World) => w.dateTime.travel([1, "minute"]);
 
 /**
- * "Seen again since resolved" (#Q4466): a resolved error an app reports
- * again stays resolved and says so, from `resolvedAt` and `lastSeenAt` on
- * its row. A run error and an uptime error reopen by themselves instead.
+ * A resolved error its app reports again goes back to open (#Q5198): the
+ * fix did not hold, and the open inbox is where that shows. Lore reopens it,
+ * says so in its thread, and clears the date of the resolve it undoes
+ * (#Q4466). A forwarded error keeps its quest. Run and uptime errors reopen
+ * by themselves too, each on its own path.
  */
-describe("an error seen again since it was resolved", () => {
+describe("an error reported again after it was resolved", () => {
   let w: World;
   beforeEach(async () => {
     w = await setup();
@@ -155,57 +161,62 @@ describe("an error seen again since it was resolved", () => {
     await w.alepha.stop();
   });
 
-  it("marks a resolved error its app reports again, in the list and in the single read, and leaves it resolved", async ({
+  it("goes back to open, loses its resolve date and says Lore reopened it", async ({
     expect,
   }) => {
     await report(w, "cart is empty");
     const row = await group(w, "cart is empty");
     await resolve(w, row.id);
+    expect((await listed(w, row.id)).resolvedAt).toBeTruthy();
+
     await later(w);
     await report(w, "cart is empty");
 
-    const fromList = await listed(w, row.id);
-    expect(fromList.status).toBe("resolved");
-    expect(fromList.seenAgain).toBe(true);
-    expect(fromList.resolvedAt).toBeTruthy();
-    const fromRead = await single(w, row.id);
-    expect(fromRead.seenAgain).toBe(true);
-    expect(fromRead.resolvedAt).toBe(fromList.resolvedAt);
+    const item = await listed(w, row.id);
+    expect(item.status).toBe("open");
+    expect(item.resolvedAt).toBeUndefined();
+    expect(item.count).toBe(2);
+    expect(await kinds(w, row.id)).toEqual([
+      ["resolved", w.owner.id],
+      ["sigil_reopened", null],
+    ]);
+    // The open inbox lists it again, and counts it.
+    const { items, openCount } = await w.errors.listProjectErrors.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    expect(items.map((it) => it.id)).toContain(row.id);
+    expect(openCount).toBe(1);
   });
 
-  it("puts no mark on an error resolved and silent since", async ({
-    expect,
-  }) => {
-    await report(w, "cart is empty");
-    const row = await group(w, "cart is empty");
-    await later(w);
+  it("reopens a browser error the same way", async ({ expect }) => {
+    await report(w, "button is null", "client");
+    const row = await group(w, "button is null");
     await resolve(w, row.id);
-
-    const fromList = await listed(w, row.id);
-    expect(fromList.resolvedAt).toBeTruthy();
-    expect(fromList.seenAgain).toBeUndefined();
-    expect((await single(w, row.id)).seenAgain).toBeUndefined();
+    await later(w);
+    await report(w, "button is null", "client");
+    expect((await listed(w, row.id)).status).toBe("open");
   });
 
-  it("puts no mark on an open error, nor on one resolved before the date was kept", async ({
+  it("leaves an open error open and a forwarded one forwarded, with no line", async ({
     expect,
   }) => {
     await report(w, "still open");
     const open = await group(w, "still open");
-    expect((await listed(w, open.id)).seenAgain).toBeUndefined();
+    await report(w, "still open");
+    expect((await listed(w, open.id)).status).toBe("open");
+    expect(await kinds(w, open.id)).toEqual([]);
 
-    // A row resolved before the column existed: no date, so no guess.
-    await report(w, "resolved long ago");
-    const old = await group(w, "resolved long ago");
-    await w.repos.errors.updateById(old.id, { status: "resolved" });
+    await report(w, "on a quest");
+    const forwarded = await group(w, "on a quest");
+    await w.repos.errors.updateById(forwarded.id, { status: "quest:77" });
     await later(w);
-    await report(w, "resolved long ago");
-    const item = await listed(w, old.id);
-    expect(item.resolvedAt).toBeUndefined();
-    expect(item.seenAgain).toBeUndefined();
+    await report(w, "on a quest");
+    expect((await listed(w, forwarded.id)).status).toBe("quest:77");
+    expect(await kinds(w, forwarded.id)).toEqual([]);
   });
 
-  it("resolving a seen-again error answers the report: the date moves, the mark goes, the thread says so; resolving a silent one changes nothing", async ({
+  it("a resolved error silent since keeps its date when resolved again, and writes no second line", async ({
     expect,
   }) => {
     await report(w, "cart is empty");
@@ -213,24 +224,27 @@ describe("an error seen again since it was resolved", () => {
     await resolve(w, row.id);
     const first = (await listed(w, row.id)).resolvedAt;
 
-    // Silent since: a second resolve keeps the date and writes no line.
     await later(w);
     await resolve(w, row.id);
     expect((await listed(w, row.id)).resolvedAt).toBe(first);
     expect(await w.repos.events.count()).toBe(1);
 
+    // Reported again, then resolved again: a new date and a new line.
     await later(w);
     await report(w, "cart is empty");
-    expect((await listed(w, row.id)).seenAgain).toBe(true);
     await later(w);
     await resolve(w, row.id);
     const item = await listed(w, row.id);
-    expect(item.seenAgain).toBeUndefined();
+    expect(item.status).toBe("resolved");
     expect(item.resolvedAt).not.toBe(first);
-    expect(await w.repos.events.count()).toBe(2);
+    expect(await kinds(w, row.id)).toEqual([
+      ["resolved", w.owner.id],
+      ["sigil_reopened", null],
+      ["resolved", w.owner.id],
+    ]);
   });
 
-  it("a run error resolved by a passing run carries the date and no mark, and loses the date when a failing run reopens it", async ({
+  it("a run error resolved by a passing run carries the date, and loses it when a failing run reopens it", async ({
     expect,
   }) => {
     const fail = (useCaseRunId: number) =>
@@ -256,17 +270,15 @@ describe("an error seen again since it was resolved", () => {
     const resolved = await listed(w, row.id);
     expect(resolved.status).toBe("resolved");
     expect(resolved.resolvedAt).toBeTruthy();
-    expect(resolved.seenAgain).toBeUndefined();
 
     await later(w);
     await fail(2);
     const reopened = await listed(w, row.id);
     expect(reopened.status).toBe("open");
     expect(reopened.resolvedAt).toBeUndefined();
-    expect(reopened.seenAgain).toBeUndefined();
   });
 
-  it("an uptime error resolved by a recovery carries the date and no mark, and loses the date when the next outage reopens it", async ({
+  it("an uptime error resolved by a recovery carries the date, and loses it when the next outage reopens it", async ({
     expect,
   }) => {
     const monitorId = crypto.randomUUID();
@@ -279,7 +291,6 @@ describe("an error seen again since it was resolved", () => {
     const resolved = await listed(w, row!.id);
     expect(resolved.status).toBe("resolved");
     expect(resolved.resolvedAt).toBeTruthy();
-    expect(resolved.seenAgain).toBeUndefined();
 
     await later(w);
     await outage(w, monitorId, "opened", w.dateTime.nowISOString());

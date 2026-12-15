@@ -3195,9 +3195,6 @@ export default {
     "Crashes captured from your sigils will appear here.",
   "errors.filter.open": "Open",
   "errors.filter.resolved": "Resolved",
-  "errors.filter.seenAgain": "Seen again",
-  "errors.seenAgain.label": "Seen again",
-  "errors.seenAgain.since": "Seen again since resolved on $1",
   "errors.filter.allStatuses": "All statuses",
   "errors.filter.status": "Status",
   "errors.filter.sigil": "Sigil",
@@ -3310,6 +3307,8 @@ export default {
     "Lore resolved this error: the monitor recovered",
   "errors.thread.event.monitor_reopened":
     "Lore reopened this error: a new outage started",
+  "errors.thread.event.sigil_reopened":
+    "Lore reopened this error: its app reported it again",
   "errors.thread.untrusted": "No agent reads this error yet",
   "errors.thread.placeholder": "Write a comment",
   "errors.thread.submit": "Comment",

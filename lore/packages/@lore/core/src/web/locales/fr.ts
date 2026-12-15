@@ -3199,9 +3199,6 @@ export default {
     "Les plantages capturés par vos sigils apparaîtront ici.",
   "errors.filter.open": "Ouverts",
   "errors.filter.resolved": "Résolus",
-  "errors.filter.seenAgain": "De retour",
-  "errors.seenAgain.label": "De retour",
-  "errors.seenAgain.since": "De retour depuis sa résolution le $1",
   "errors.filter.allStatuses": "Tous les statuts",
   "errors.filter.status": "Statut",
   "errors.filter.sigil": "Sigil",
@@ -3322,6 +3319,8 @@ export default {
     "Lore a résolu cette erreur : le moniteur est rétabli",
   "errors.thread.event.monitor_reopened":
     "Lore a rouvert cette erreur : une nouvelle panne a commencé",
+  "errors.thread.event.sigil_reopened":
+    "Lore a rouvert cette erreur : son app l'a signalée de nouveau",
   "errors.thread.untrusted": "Aucun agent ne lit encore cette erreur",
   "errors.thread.placeholder": "Écrire un commentaire",
   "errors.thread.submit": "Commenter",

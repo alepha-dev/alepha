@@ -20,6 +20,7 @@ import { sigilErrorGroups } from "../entities/sigilErrorGroups.ts";
 import { type Sigil, type SigilKind, sigils } from "../entities/sigils.ts";
 import { ErrorTrustEvents } from "./ErrorTrustEvents.ts";
 import { ProjectErrorRuleService } from "./ProjectErrorRuleService.ts";
+import { ProjectErrorThread } from "./ProjectErrorThread.ts";
 import {
   type SigilVisitEvent,
   SigilVisitService,
@@ -82,6 +83,7 @@ export class SigilIngestService {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly rules = $inject(ProjectErrorRuleService);
   protected readonly trustEvents = $inject(ErrorTrustEvents);
+  protected readonly thread = $inject(ProjectErrorThread);
   /**
    * The capability read behind {@link gatesFor}. Cached and memoised there,
    * so an ingest batch pays for it once.
@@ -359,26 +361,30 @@ export class SigilIngestService {
       },
     );
 
-    // The server groups this ingest creates trusted on arrival get
-    // `error.trusted` (#Q4331), once each: the ones not stored before it.
-    // Read only when the batch holds a server group the project trusts on
-    // arrival, so a browser batch reads nothing more.
-    const arriving = trustServer
-      ? folded.filter((error) => error.origin === "server")
-      : [];
-    const known = arriving.length
-      ? new Set(
-          (
-            await this.projectErrors.findMany({
-              where: {
-                projectId: { eq: sigil.projectId },
-                fingerprint: { inArray: arriving.map((it) => it.fingerprint) },
-              },
-            })
-          ).map((row) => row.fingerprint),
+    // What the batch's errors already are, in one read: the server groups
+    // this ingest creates trusted on arrival get `error.trusted` (#Q4331),
+    // once each, so it needs the ones not stored before it; and a resolved
+    // error reported again goes back to open (#Q5198), which its thread
+    // says, so it needs the ones resolved before it.
+    const stored = new Map(
+      (
+        await this.projectErrors.findMany({
+          where: {
+            projectId: { eq: sigil.projectId },
+            fingerprint: { inArray: folded.map((it) => it.fingerprint) },
+          },
+        })
+      ).map((row) => [row.fingerprint, row]),
+    );
+    const created = trustServer
+      ? folded.filter(
+          (error) =>
+            error.origin === "server" && !stored.has(error.fingerprint),
         )
-      : new Set<string>();
-    const created = arriving.filter((it) => !known.has(it.fingerprint));
+      : [];
+    const reopened = folded
+      .map((error) => stored.get(error.fingerprint))
+      .filter((row) => row?.status === "resolved");
 
     await this.projectErrors.upsertMany(
       folded.map((error) => ({
@@ -424,6 +430,13 @@ export class SigilIngestService {
           // The newest context likewise (#Q4748): it names the run that
           // failed last, and a report carrying none keeps the stored one.
           context: sql`COALESCE(${this.projectErrors.excluded("context")}, ${this.projectErrors.table.context})`,
+          // A resolved error reported again goes back to open (#Q5198): the
+          // fix did not hold, and the inbox's open view is where that must
+          // show. Only `resolved` moves: a forwarded error keeps its quest.
+          // Its resolve date goes with it, as every write taking an error
+          // out of `resolved` clears it (#Q4466).
+          status: sql`CASE WHEN ${this.projectErrors.table.status} = 'resolved' THEN 'open' ELSE ${this.projectErrors.table.status} END`,
+          resolvedAt: sql`CASE WHEN ${this.projectErrors.table.status} = 'resolved' THEN NULL ELSE ${this.projectErrors.table.resolvedAt} END`,
           // Which app reported it last. Deliberately overwritten:
           // "still happening, most recently over there" is the useful fact
           // for triage, and the per-app split is kept in full by
@@ -432,6 +445,12 @@ export class SigilIngestService {
         },
       },
     );
+
+    // After the change, never before it (#E185). Lore reopened it, nobody
+    // did: no actor.
+    for (const row of reopened) {
+      if (row) await this.thread.record(row.id, "sigil_reopened");
+    }
 
     if (created.length > 0) {
       await this.trustEvents.arrived(

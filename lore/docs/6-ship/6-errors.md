@@ -84,9 +84,8 @@ never as formatted text or a link.
 
 ## What you can do with an error
 
-- **Resolve** closes it once the failure is fixed. Lore does not reopen an
-  error an app reports: a later report raises its count and leaves it
-  resolved (see [Seen again](#seen-again-since-resolved)).
+- **Resolve** closes it once the failure is fixed. If the app reports it
+  again, Lore reopens it (see [Reported again](#reported-again-after-a-resolve)).
 - **Forward to quest** turns it into work. **Forward to a new quest** creates
   a quest carrying the error's name, message and stack, linked back to the
   error, in the **Errors** area. **Link to an existing quest** asks for the
@@ -124,20 +123,21 @@ to it, and what was said about it.
 
 The history is written by Lore, one line per change:
 
-| Line                                            | What happened                                       |
-| ----------------------------------------------- | --------------------------------------------------- |
-| First reported                                  | The first report arrived.                           |
-| Trusted on arrival                              | A server error an app reported: agents may read it. |
-| _name_ trusted this error                       | A member read it and let agents in.                 |
-| _name_ withdrew the trust                       | A member closed it to agents again.                 |
-| _name_ resolved this error                      | A member closed it.                                 |
-| _name_ forwarded this error to a new quest      | A quest was created for it.                         |
-| _name_ linked this error to a quest             | It was attached to a quest already filed.           |
-| Lore reopened this error: its quest was deleted | The quest it was forwarded to is gone.              |
-| Lore resolved this error: a run passed          | A use case run error whose criterion passes again.  |
-| Lore reopened this error: a run failed          | The criterion failed again after a resolve.         |
-| Lore resolved this error: the monitor recovered | An outage that ended.                               |
-| Lore reopened this error: a new outage started  | A new outage of the same monitor.                   |
+| Line                                                | What happened                                       |
+| --------------------------------------------------- | --------------------------------------------------- |
+| First reported                                      | The first report arrived.                           |
+| Trusted on arrival                                  | A server error an app reported: agents may read it. |
+| _name_ trusted this error                           | A member read it and let agents in.                 |
+| _name_ withdrew the trust                           | A member closed it to agents again.                 |
+| _name_ resolved this error                          | A member closed it.                                 |
+| _name_ forwarded this error to a new quest          | A quest was created for it.                         |
+| _name_ linked this error to a quest                 | It was attached to a quest already filed.           |
+| Lore reopened this error: its quest was deleted     | The quest it was forwarded to is gone.              |
+| Lore resolved this error: a run passed              | A use case run error whose criterion passes again.  |
+| Lore reopened this error: a run failed              | The criterion failed again after a resolve.         |
+| Lore resolved this error: the monitor recovered     | An outage that ended.                               |
+| Lore reopened this error: a new outage started      | A new outage of the same monitor.                   |
+| Lore reopened this error: its app reported it again | The app reported it again after a resolve.          |
 
 A line with a member's name is something that member did. A line that starts
 with Lore is something Lore did by itself.
@@ -201,19 +201,18 @@ error's own.
 
 On an error awaiting trust the robot button is greyed out, and says why.
 
-## Seen again since resolved
+## Reported again after a resolve
 
-Resolving is a decision, and Lore does not undo it: when an app reports a
-resolved error again, the error stays resolved. But it says so. The inbox
-marks it **Seen again**, and its page says **Seen again since resolved on**
-with the date of the resolve. Pick **Seen again** in the **Status** filter to
-list the fixes that did not hold.
+A resolve says the failure is fixed. When the app reports the same error
+again, the fix did not hold: Lore puts the error back in the open inbox, adds
+the report to its count, and its activity says **Lore reopened this error: its
+app reported it again**. Resolve it again once the new fix is out.
 
-An error resolved and silent since carries no mark. Neither does one resolved
-before Lore kept the date of a resolve.
+An error forwarded to a quest stays with its quest when it is reported again:
+the quest is where it is followed.
 
-Two kinds of error do reopen by themselves, because Lore knows when they are
-over:
+Two other kinds of error are resolved and reopened by Lore itself, because
+Lore knows when they are over:
 
 - **An outage** (`UptimeOutage`, one per monitor): recovery resolves it, and
   the next outage of that monitor reopens it.
