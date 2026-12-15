@@ -129,6 +129,11 @@ yourself.
 not one. Lending such an account lends all of them: whoever borrows it can
 connect, clone and push any project the token reaches.
 
+⚠️ An agent job receives the token itself, not a short-lived one made for it.
+Unlending or revoking the account in Lore takes nothing back from a job that
+already ran: the token stays valid at GitLab until it expires or is revoked
+there. Give it the shortest expiry your team can live with.
+
 A GitLab older than 15.5 cannot tell Lore a token's scopes. Lore then saves
 the account as **Active**, says the scopes are unverified, and a missing scope
 shows on the first connect or job.

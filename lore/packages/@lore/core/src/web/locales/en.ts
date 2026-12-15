@@ -6060,7 +6060,7 @@ export default {
   "accounts.gitlab.tokenScope.hint":
     "A project access token reaches one project: the one to prefer.",
   "accounts.gitlab.tokenScope.wide":
-    "This token reaches every project it sees: lending the account lends all of them, to jobs too.",
+    "This token reaches every project it sees: lending the account lends all of them, to jobs too. A job receives the token itself and keeps it until it expires or is revoked at GitLab: unlending or revoking the account here takes nothing back. Prefer a project access token with a short expiry.",
   "accounts.github.install": "Install the GitHub App",
   "accounts.github.install.hint":
     "GitHub accounts are added by installing the GitHub App: GitHub sends you back here, and Lore adds one account per installation you reach. Lending one lends every repository of its installation.",
