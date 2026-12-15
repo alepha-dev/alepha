@@ -1,4 +1,4 @@
-import { Button, Input, useDialog, useToast } from "@alepha/ui";
+import { Button, useDialog, useToast } from "@alepha/ui";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import {
   capabilityOption,
@@ -17,6 +17,7 @@ import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
 import AppProtectCredentialDialog, {
   type AppProtectCredential,
 } from "./AppProtectCredentialDialog.tsx";
+import AppProtectFormDialog from "./AppProtectFormDialog.tsx";
 
 /**
  * Protect the app (#Q4615): a username and a password that put the whole
@@ -26,8 +27,10 @@ import AppProtectCredentialDialog, {
  * credential is two Lore-managed rows of the copy's environment, and a change
  * redeploys the copy on its own about a minute later (#Q4603), so the page
  * has no deploy control of its own (#Q4795). There is no rotation button
- * either: a new password is Remove, then Protect again. A generated password
- * opens in a dialog, the one Show password opens for `app:manage`. On
+ * either: a new password is Remove, then Protect again. An unprotected copy
+ * shows one Protect the app button, which asks the username and password in
+ * a dialog (#Q5171). A generated password opens in a dialog, the one Show
+ * password opens for `app:manage`. On
  * Cloudflare the gate covers what the worker serves, and the section says
  * which files stay public.
  *
@@ -45,8 +48,7 @@ const AppSettingsProtect = () => {
   const [project] = useStore(currentProjectAtom);
   const [instance, setInstance] = useStore(currentInstanceAtom);
   const [instances, setInstances] = useStore(currentInstancesAtom);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [asking, setAsking] = useState(false);
   const [shown, setShown] = useState<AppProtectCredential | undefined>();
 
   const pair = () => ({
@@ -63,35 +65,23 @@ const AppSettingsProtect = () => {
     );
   };
 
-  const protect = useAction<[], void>(
-    {
-      handler: async () => {
-        const name = username.trim();
-        const made = await appApi.protectApp({
-          params: pair(),
-          body: {
-            ...(name ? { username: name } : {}),
-            ...(password ? { password } : {}),
-          },
-        });
-        setPassword("");
-        if (made.generated) {
-          setShown({ username: made.username, password: made.password });
-        }
-        await refresh();
-        // A copy never deployed is not redeployed: its first deploy
-        // carries the gate (`AppRedeployService.runOne`).
-        toaster.success(
-          tr(
-            instance?.deployed
-              ? "app.settings.protect.saved"
-              : "app.settings.protect.savedFirstDeploy",
-          ),
-        );
-      },
-    },
-    [username, password, project?.id, instance?.id],
-  );
+  // The dialog's submit: a rejection keeps it open with the server's words.
+  const protect = async (input: { username?: string; password?: string }) => {
+    const made = await appApi.protectApp({ params: pair(), body: input });
+    if (made.generated) {
+      setShown({ username: made.username, password: made.password });
+    }
+    await refresh();
+    // A copy never deployed is not redeployed: its first deploy carries the
+    // gate (`AppRedeployService.runOne`).
+    toaster.success(
+      tr(
+        instance?.deployed
+          ? "app.settings.protect.saved"
+          : "app.settings.protect.savedFirstDeploy",
+      ),
+    );
+  };
 
   const unprotect = useAction<[], void>(
     {
@@ -152,8 +142,7 @@ const AppSettingsProtect = () => {
   }
 
   const canManage = can("app:manage");
-  const busy =
-    protect.loading || unprotect.loading || reveal.loading || retry.loading;
+  const busy = unprotect.loading || reveal.loading || retry.loading;
   const gate = instance.siteGate;
 
   return (
@@ -162,6 +151,13 @@ const AppSettingsProtect = () => {
         credential={shown}
         onClose={() => setShown(undefined)}
       />
+      {asking ? (
+        <AppProtectFormDialog
+          defaultUsername={project.slug}
+          onProtect={protect}
+          onOpenChange={setAsking}
+        />
+      ) : null}
       <SettingsSection
         id="protect"
         title={tr("app.settings.protect.title")}
@@ -210,38 +206,16 @@ const AppSettingsProtect = () => {
         ) : (
           <SettingsRow
             label={tr("app.settings.protect.label")}
-            description={tr("app.settings.protect.help")}
+            description={tr("app.settings.protect.offNow")}
           >
-            <div className="flex w-full flex-col gap-2 sm:w-72">
-              <Input
-                value={username}
-                placeholder={project.slug}
-                aria-label={tr("app.settings.protect.username")}
-                disabled={!canManage || busy}
-                onChange={(event) => setUsername(event.currentTarget.value)}
-              />
-              <Input
-                type="password"
-                value={password}
-                placeholder={tr("app.settings.protect.passwordPlaceholder")}
-                aria-label={tr("app.settings.protect.password")}
-                disabled={!canManage || busy}
-                onChange={(event) => setPassword(event.currentTarget.value)}
-              />
-              <Button
-                size="sm"
-                disabled={
-                  !canManage ||
-                  busy ||
-                  (password.length > 0 && password.length < 12)
-                }
-                loading={protect.loading}
-                onClick={() => void protect.run()}
-              >
-                <Lock className="size-4" />
-                {tr("app.settings.protect.action")}
-              </Button>
-            </div>
+            <Button
+              size="sm"
+              disabled={!canManage || busy}
+              onClick={() => setAsking(true)}
+            >
+              <Lock className="size-4" />
+              {tr("app.settings.protect.action")}
+            </Button>
           </SettingsRow>
         )}
         {instance.redeployError ? (

@@ -385,7 +385,8 @@ see, a private demo. It is set per copy, so a staging can be protected and
 its production not, and it is independent of
 [persona sign-in](/lore/docs/plan-personas).
 
-- The username is the project's slug unless you type another. Leave the
+- The button opens a dialog asking a username and a password. The username
+  is the project's slug unless you type another. Leave the
   password empty and Lore generates one, shown in a dialog with a copy
   button for the username and one for the password; a password you type is
   at least 12 characters. **Show password** opens that dialog again for
