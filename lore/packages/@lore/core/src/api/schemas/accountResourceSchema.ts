@@ -1,5 +1,6 @@
 import { type Infer, z } from "alepha";
 
+import { accountExhaustionSchema } from "./accountExhaustionSchema.ts";
 import { accountQuotaWindowSchema } from "./accountQuotaWindowSchema.ts";
 import { ACCOUNT_STATUSES } from "./accountStatuses.ts";
 
@@ -45,6 +46,11 @@ export const accountResourceSchema = z.object({
    * usage read.
    */
   quota: z.array(accountQuotaWindowSchema).optional(),
+  /**
+   * Set while the account is out of credit (#Q5162): no job starts on it
+   * until a job of it succeeds or a member verifies it again.
+   */
+  exhaustion: accountExhaustionSchema.optional(),
   createdAt: z.string(),
   createdBy: z.object({ id: z.uuid(), name: z.string().optional() }).optional(),
   /**

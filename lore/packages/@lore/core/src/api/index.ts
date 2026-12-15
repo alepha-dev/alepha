@@ -91,6 +91,7 @@ import { QualityNumericCatalog } from "./schemas/QualityNumericCatalog.ts";
 import { LorePermissions } from "./security/LorePermissions.ts";
 import { LoreRankBounds } from "./security/LoreRankBounds.ts";
 import { ProjectRankPresets } from "./security/ProjectRankPresets.ts";
+import { AccountCreditService } from "./services/AccountCreditService.ts";
 import { AccountHomeGuards } from "./services/AccountHomeGuards.ts";
 import { AccountProjectDeletion } from "./services/AccountProjectDeletion.ts";
 import { AccountProjectEvents } from "./services/AccountProjectEvents.ts";
@@ -448,6 +449,7 @@ export const LoreCoreApi = $module({
     AccountUsageRegistry,
     AccountService,
     AccountQuotaService,
+    AccountCreditService,
     AccountController,
     AdminAccountController,
     AccountHomeGuards,
@@ -1082,6 +1084,7 @@ export { batchGuards, type BatchGuard } from "./entities/batchGuards.ts";
 export { AccountController } from "./controllers/AccountController.ts";
 export { AdminAccountController } from "./controllers/AdminAccountController.ts";
 export { AccountQuotaService } from "./services/AccountQuotaService.ts";
+export { AccountCreditService } from "./services/AccountCreditService.ts";
 export { AccountService } from "./services/AccountService.ts";
 export { AccountHomeGuards } from "./services/AccountHomeGuards.ts";
 export { AccountProjectDeletion } from "./services/AccountProjectDeletion.ts";

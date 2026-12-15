@@ -52,6 +52,7 @@ import {
   isGitHubRepository,
   jobRepositoryOf,
 } from "../schemas/jobRepository.ts";
+import { AccountCreditService } from "./AccountCreditService.ts";
 import { AccountQuotaService } from "./AccountQuotaService.ts";
 import { AgentAccountService } from "./AgentAccountService.ts";
 import {
@@ -152,6 +153,7 @@ export class HostJobService {
   protected readonly port = $inject(HostJobs);
   protected readonly stepsPort = $inject(AgentJobSteps);
   protected readonly unfinished = $inject(UnfinishedJobCheck);
+  protected readonly credit = $inject(AccountCreditService);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly alepha = $inject(Alepha);
@@ -537,6 +539,9 @@ export class HostJobService {
       // A window its last run was refused on, not reset yet (#Q5010).
       const limited = await this.quota.limitedRefusal(ref);
       if (limited) return limited;
+      // Out of credit, its retry not come yet (#Q5162).
+      const empty = await this.credit.refusal(ref);
+      if (empty) return empty;
       const mismatch = this.agentMismatch(
         await this.agentAccounts.get(ref.id),
         agent,
@@ -1881,6 +1886,22 @@ export class HostJobService {
       );
       if (unfinished) {
         outcome = { ...outcome, status: "failed", reason: unfinished };
+      }
+    }
+    // An agent stopped for want of credit (#Q5161, #Q5162) failed for its
+    // account, not its work: its own reason, with what it left unfinished
+    // for the resume once the account works again.
+    if (outcome.status === "failed" && job.kind === "agent") {
+      const said = AccountCreditService.reasonOf(outcome);
+      if (said) {
+        const left = await this.bestEffort.run(
+          "read what a job stopped out of credit left unfinished",
+          () => this.unfinished.reasonOf(job, this.stepsJobOf(job)),
+        );
+        outcome = {
+          ...outcome,
+          reason: AccountCreditService.reasonOf(outcome, left ?? undefined),
+        };
       }
     }
     const startedAt = job.startedAt

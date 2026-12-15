@@ -96,12 +96,13 @@ one by hand and what each error means, is in
 
 Each account shows a status, and Lore keeps it current:
 
-| Status           | What it means                                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **Active**       | The last check passed.                                                                                           |
-| **Invalid**      | The provider refused the secret, or it lacks a permission one of its capabilities needs. The message says which. |
-| **Inconclusive** | The provider could not be reached, or cannot say: nothing is known to be wrong, and the next check tries again.  |
-| **Revoked**      | Revoked in Lore. Nothing uses it any more.                                                                       |
+| Status            | What it means                                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Active**        | The last check passed.                                                                                           |
+| **Invalid**       | The provider refused the secret, or it lacks a permission one of its capabilities needs. The message says which. |
+| **Inconclusive**  | The provider could not be reached, or cannot say: nothing is known to be wrong, and the next check tries again.  |
+| **Revoked**       | Revoked in Lore. Nothing uses it any more.                                                                       |
+| **Out of credit** | An agent account whose provider stopped a job for want of credit. See below.                                     |
 
 Cloudflare accounts and Claude API keys are checked with their provider. A Cloudflare token
 with an expiry shows it under **Expires**. Lore checks every Cloudflare
@@ -113,6 +114,33 @@ project, once, for whoever subscribed to **Account stopped working** on
 **Settings ▸ Notifications**. Adding, revoking and deleting an account are
 events there too, for every provider: **Account added**, **Account
 revoked**, **Account deleted**.
+
+The **Status** column holds this badge alone, on every row: a host's own
+sign-in of an agent reads **Signed in** or **Signed out**. Quota bars have a
+**Quota** column of their own, empty for an account with none.
+
+### An agent account out of credit
+
+When the provider stops a job because the account has no credit left
+("Credit balance is too low"), the job ends with that reason, and the
+account reads **Out of credit**, its tooltip saying why and when Lore tries
+it again. From then on:
+
+- A run you start on it, from the page, the CLI or an agent, is refused at
+  once with that reason.
+- A run a trigger or a schedule starts takes another agent account of the
+  same agent that the project can use, or waits until this one works again.
+- A job it stopped with work left (a quest in progress, a pull request
+  still a draft) is resumed on its branch, in its workspace, once the
+  account works again. It is resumed once; if it stops again, it waits for
+  the next time.
+- The member who added the account, and whoever started the job, are told
+  once: **Your agent account ran out of credit**, in the inbox and by email.
+
+Lore tries the account again after 30 minutes, then after twice as long
+each time it is still empty, up to 12 hours: one waiting run starts and
+tells. The account works again as soon as a job of it succeeds, or when you
+top it up and choose **Verify again**, which starts everything that waited.
 
 ### A Claude subscription's quota
 

@@ -5933,6 +5933,9 @@ export default {
   "accounts.status.invalid": "Invalide",
   "accounts.status.inconclusive": "Indéterminé",
   "accounts.status.revoked": "Révoqué",
+  "accounts.status.exhausted": "Crédit épuisé",
+  "accounts.exhausted.hint":
+    "$1. Aucun job ne démarre sur ce compte avant qu'un de ses jobs réussisse ou qu'il soit vérifié à nouveau ; Lore le réessaie le $2.",
   "accounts.kind.subscription": "Abonnement",
   "accounts.kind.api_key": "Clé d'API",
   "accounts.kind.github_token": "Jeton GitHub",

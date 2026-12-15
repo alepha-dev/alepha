@@ -1,0 +1,275 @@
+import {
+  AccountController,
+  AccountCreditService,
+  AgentAccountService,
+} from "@lore/core/api";
+import { accounts } from "@lore/core/schemas";
+import { endTestJob } from "@lore/core/testing/machines";
+import { PromptRunService } from "@lore/prompts/api";
+import { AlephaError } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+import { RepositoryProvider } from "alepha/orm";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import {
+  type AutomationWorld,
+  automationWorld,
+} from "./fixtures/automationWorld.ts";
+
+const TOKEN = "sk-ant-oat01-CREDIT-SPEC-0123456789abcdef";
+
+/**
+ * An agent account out of credit (#Q5162): the first job its provider stops
+ * for want of credit marks it exhausted; a run by hand on it is refused, a
+ * triggered one moves to another account or waits, and the account works
+ * again when a job of it succeeds, which starts what waited.
+ */
+describe("agent account out of credit", () => {
+  let w: AutomationWorld;
+  let runs: PromptRunService;
+  let exhausted: Array<{ accountName: string; jobId: string }>;
+  let recovered: string[];
+
+  beforeEach(async () => {
+    w = await automationWorld({
+      APP_SECRET: "a-strong-unique-secret-for-the-account-credit-spec",
+    });
+    runs = w.alepha.inject(PromptRunService);
+    await w.entities.projects.updateById(w.projectId, {
+      repositoryUrl: "https://github.com/acme/web",
+    });
+    await w.alepha
+      .inject(AgentAccountService)
+      .create(
+        w.projectId,
+        {
+          name: "team-max",
+          agent: "claude",
+          kind: "subscription",
+          secret: TOKEN,
+        },
+        w.owner,
+      );
+    exhausted = [];
+    recovered = [];
+    w.alepha.events.on("account:exhausted", ({ accountName, job }) => {
+      exhausted.push({ accountName, jobId: job.id });
+    });
+    w.alepha.events.on("account:recovered", ({ accountName }) => {
+      recovered.push(accountName);
+    });
+  });
+
+  afterEach(async () => {
+    await w.stop();
+  });
+
+  const job = (id: string | undefined) =>
+    w.repos.jobs.getOne({ where: { id: { eq: id as string } } });
+
+  const end = async (
+    id: string | undefined,
+    outcome: { status: "done" } | { status: "failed"; reason: string },
+  ) => {
+    const row = await job(id);
+    if (!row.commandId || !row.machineId) {
+      throw new AlephaError(`Job ${id} was never dispatched`);
+    }
+    await endTestJob(w.alepha, row.machineId, row.commandId, outcome);
+    return job(id);
+  };
+
+  const byHand = () => runs.run(w.projectId, w.owner, "security-check", {});
+  const scheduled = () =>
+    runs.run(w.projectId, w.owner, "security-check", {}, { kind: "schedule" });
+
+  const account = (name: string) =>
+    w.alepha
+      .inject(RepositoryProvider)
+      .getRepository(accounts)
+      .getOne({ where: { name: { eq: name } } });
+
+  it("records the job as out of credit and marks the account exhausted, once", async ({
+    expect,
+  }) => {
+    const first = await byHand();
+    const ended = await end(first.jobId, {
+      status: "failed",
+      reason: "the agent exited with status 1: Credit balance is too low",
+    });
+    expect(ended.status).toBe("failed");
+    expect(ended.reason).toBe(
+      "out_of_credit: the agent exited with status 1: Credit balance is too low",
+    );
+    expect(AccountCreditService.isOutOfCreditReason(ended.reason)).toBe(true);
+    expect(exhausted).toEqual([{ accountName: "team-max", jobId: ended.id }]);
+
+    const marked = (await account("team-max")).exhaustion;
+    expect(marked).toMatchObject({ jobId: ended.id, strikes: 1 });
+    expect(Date.parse(marked!.retryAt) - Date.parse(marked!.at)).toBe(
+      30 * 60_000,
+    );
+    // The Accounts page reads it.
+    const { items } = await w.alepha
+      .inject(AccountController)
+      .listAccounts(
+        { params: { projectId: w.projectId }, query: {} },
+        { user: w.owner },
+      );
+    expect(items.find((it) => it.name === "team-max")?.exhaustion).toEqual(
+      marked,
+    );
+  });
+
+  it("refuses a run by hand up front, with the reason", async ({ expect }) => {
+    await end((await byHand()).jobId, {
+      status: "failed",
+      reason: "Credit balance is too low",
+    });
+    const before = await w.repos.jobs.findMany({});
+    await expect(byHand()).rejects.toThrow(
+      'The agent account "team-max" is out of credit since',
+    );
+    expect(await w.repos.jobs.findMany({})).toHaveLength(before.length);
+  });
+
+  it("holds a triggered run while no other account can take it, and starts it when the account works again", async ({
+    expect,
+  }) => {
+    await end((await byHand()).jobId, {
+      status: "failed",
+      reason: "Credit balance is too low",
+    });
+    // A scheduled prompt, as its trigger runs it.
+    await w.controller.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "security-check" },
+        body: { on: "hourly", enabled: true },
+      },
+      { user: w.owner },
+    );
+    const held = await scheduled();
+    expect(held.jobId).toBeUndefined();
+    expect(held.heldFor).toContain('"team-max" is out of credit');
+    expect(await w.waiting()).toHaveLength(1);
+    // A member's run of the same args is refused, and leaves it waiting.
+    await expect(byHand()).rejects.toThrow("is out of credit since");
+    expect(await w.waiting()).toHaveLength(1);
+
+    // The retry comes: one job may try the account, and it works.
+    const dateTime = w.alepha.inject(DateTimeProvider);
+    await dateTime.travel([31, "minutes"]);
+    // Another prompt's run: one of the same args would take the waiting
+    // run's place, as any run by hand does.
+    const probe = await runs.run(w.projectId, w.owner, "work-loose-quests", {});
+    expect(probe.jobId).toBeDefined();
+    await end(probe.jobId, { status: "done" });
+    expect(recovered).toEqual(["team-max"]);
+    expect((await account("team-max")).exhaustion).toBeUndefined();
+
+    await w.drain();
+    expect(await w.waiting()).toHaveLength(0);
+    const started = await w.repos.jobs.findMany({
+      where: { status: { inArray: ["queued", "running"] } },
+    });
+    expect(started).toHaveLength(1);
+    expect(started[0]!.cause).toMatchObject({ kind: "schedule" });
+  });
+
+  it("moves a triggered run to another account of the same agent", async ({
+    expect,
+  }) => {
+    await end((await byHand()).jobId, {
+      status: "failed",
+      reason: "Credit balance is too low",
+    });
+    await w.alepha.inject(AgentAccountService).create(
+      w.projectId,
+      {
+        name: "backup",
+        agent: "claude",
+        kind: "subscription",
+        secret: `${TOKEN}-2`,
+      },
+      w.owner,
+    );
+    const moved = await job((await scheduled()).jobId);
+    expect(moved.input.agentAccount?.name).toBe("backup");
+    expect(await w.waiting()).toHaveLength(0);
+  });
+
+  it("pushes the retry further when the probe stops again, without a second exhaustion", async ({
+    expect,
+  }) => {
+    await end((await byHand()).jobId, {
+      status: "failed",
+      reason: "Credit balance is too low",
+    });
+    await w.alepha.inject(DateTimeProvider).travel([31, "minutes"]);
+    // Two probes start in the open window and both stop: one strike.
+    const one = await byHand();
+    const two = await runs.run(w.projectId, w.owner, "work-loose-quests", {});
+    const probe = await end(one.jobId, {
+      status: "failed",
+      reason: "Credit balance is too low",
+    });
+    await end(two.jobId, {
+      status: "failed",
+      reason: "Credit balance is too low",
+    });
+    const marked = (await account("team-max")).exhaustion;
+    expect(marked).toMatchObject({ jobId: probe.id, strikes: 2 });
+    expect(
+      Date.parse(marked!.retryAt) -
+        w.alepha.inject(DateTimeProvider).nowMillis(),
+    ).toBe(60 * 60_000);
+    expect(exhausted).toHaveLength(1);
+    await expect(byHand()).rejects.toThrow("is out of credit since");
+  });
+
+  it("classifies what the agents say, and leaves a rate limit or another failure alone", ({
+    expect,
+  }) => {
+    for (const reason of [
+      "Credit balance is too low",
+      "the agent exited with status 1: Your credit balance is too low to access the Anthropic API",
+      "quota_exceeded: insufficient_credits",
+    ]) {
+      expect(AccountCreditService.reasonOf({ reason }), reason).toMatch(
+        /^out_of_credit: /,
+      );
+    }
+    for (const reason of [
+      "unfinished: the agent exited 0 with pull request #560 still a draft",
+      "rate_limit_error: 429 Too Many Requests",
+      "You have exceeded your monthly quota",
+      "context_limit: Prompt is too long",
+      'The agent account "team-max" is out of credit since 2026-12-15T00:00:00.000Z: top it up',
+      "the agent exited with status 1",
+    ]) {
+      expect(AccountCreditService.reasonOf({ reason }), reason).toBeUndefined();
+    }
+    expect(
+      AccountCreditService.reasonOf({
+        reason: "the agent exited with status 1",
+        result: "Credit balance is too low",
+      }),
+    ).toBe("out_of_credit: Credit balance is too low");
+    // A reply that talks about credit is not one: only a short one, the
+    // error alone, is read.
+    expect(
+      AccountCreditService.reasonOf({
+        reason:
+          "unfinished: the agent exited 0 with quest #Q1 still in progress",
+        result:
+          "Done. When the credit balance is too low, Lore now marks the account.",
+      }),
+    ).toBeUndefined();
+    expect(
+      AccountCreditService.reasonOf({
+        reason: "the agent exited with status 1",
+        result: `${"Shipped the credit work. ".repeat(20)}Credit balance is too low is now detected.`,
+      }),
+    ).toBeUndefined();
+  });
+});

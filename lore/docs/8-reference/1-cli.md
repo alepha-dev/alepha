@@ -656,20 +656,20 @@ Copilot), serving some capabilities (`agent`, `deploy`, `ingress`). A secret is
 read from the terminal without echo, or from stdin when piped, never from a
 flag.
 
-| Command                       | What it does                                                                                                      | Flags                                                               |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `lore account list`           | The project's accounts, own and lent, with their status, capabilities, defaults and quota. Never a secret.        | `--provider`, `--capability`                                        |
-| `lore account get <name>`     | One account: provider, kind, capabilities, status, expiry, defaults, loans, quota.                                |                                                                     |
-| `lore account create <name>`  | Add an account. A Cloudflare token is checked with Cloudflare, and saved as Invalid when a check fails.           | `--provider` (required), `--kind`, `--account-id`, `--capabilities` |
-| `lore account update <name>`  | Rename an account, or change the capabilities it serves.                                                          | `--new-name`, `--capabilities`                                      |
-| `lore account rotate <name>`  | Replace the secret, read like `create`'s.                                                                         |                                                                     |
-| `lore account verify <name>`  | Check the account with its provider again.                                                                        |                                                                     |
-| `lore account default <name>` | Make an account, own or lent, the project's default for one capability.                                           | `--capability` (required)                                           |
-| `lore account lend <name>`    | Lend an account to another project, for all its capabilities or only some. Needs `account:lend` in both projects. | `--to` (required), `--capabilities`                                 |
-| `lore account unlend <name>`  | End a loan, from the home or the borrower.                                                                        | `--to` (required)                                                   |
-| `lore account move <name>`    | Give an account another home project. Its secret and loans stay.                                                  | `--to` (required)                                                   |
-| `lore account revoke <name>`  | Revoke an account: kept as a record, everything that uses it fails.                                               |                                                                     |
-| `lore account delete <name>`  | Erase the secret and the account. Refused while a copy deploys through it.                                        |                                                                     |
+| Command                       | What it does                                                                                                                      | Flags                                                               |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `lore account list`           | The project's accounts, own and lent, with their status, capabilities, defaults, quota and whether out of credit. Never a secret. | `--provider`, `--capability`                                        |
+| `lore account get <name>`     | One account: provider, kind, capabilities, status, out of credit, expiry, defaults, loans, quota.                                 |                                                                     |
+| `lore account create <name>`  | Add an account. A Cloudflare token is checked with Cloudflare, and saved as Invalid when a check fails.                           | `--provider` (required), `--kind`, `--account-id`, `--capabilities` |
+| `lore account update <name>`  | Rename an account, or change the capabilities it serves.                                                                          | `--new-name`, `--capabilities`                                      |
+| `lore account rotate <name>`  | Replace the secret, read like `create`'s.                                                                                         |                                                                     |
+| `lore account verify <name>`  | Check the account with its provider again.                                                                                        |                                                                     |
+| `lore account default <name>` | Make an account, own or lent, the project's default for one capability.                                                           | `--capability` (required)                                           |
+| `lore account lend <name>`    | Lend an account to another project, for all its capabilities or only some. Needs `account:lend` in both projects.                 | `--to` (required), `--capabilities`                                 |
+| `lore account unlend <name>`  | End a loan, from the home or the borrower.                                                                                        | `--to` (required)                                                   |
+| `lore account move <name>`    | Give an account another home project. Its secret and loans stay.                                                                  | `--to` (required)                                                   |
+| `lore account revoke <name>`  | Revoke an account: kept as a record, everything that uses it fails.                                                               |                                                                     |
+| `lore account delete <name>`  | Erase the secret and the account. Refused while a copy deploys through it.                                                        |                                                                     |
 
 `--capabilities` takes a comma-separated list, such as `deploy,ingress`. Every
 command takes `--project`. See [Accounts](/lore/docs/project-accounts).

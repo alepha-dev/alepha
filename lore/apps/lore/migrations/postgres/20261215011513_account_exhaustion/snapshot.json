@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c7b19800-bbe2-4621-b7da-a784ab2bd37f",
+  "prevIds": ["2f135232-1335-41be-a776-8ffdc23acf13"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "accounts", "exhaustion"],
+      "writes": [
+        "s|col|public.accounts.exhaustion",
+        "n|col|public.accounts.exhaustion",
+        "e|col|public.accounts.exhaustion"
+      ],
+      "reads": ["n|tbl|public.accounts", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "accounts",
+        "name": "exhaustion",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

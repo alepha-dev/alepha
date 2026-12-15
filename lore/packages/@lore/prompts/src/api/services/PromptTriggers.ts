@@ -1,4 +1,5 @@
 import {
+  AccountCreditService,
   AgentJobs,
   HostJobs,
   HourlyChecks,
@@ -16,6 +17,7 @@ import {
   type PromptCheck,
   type PromptJobCause,
   type PromptResource,
+  accountProjects,
   hostJobs,
   projects,
 } from "@lore/core/schemas";
@@ -28,6 +30,7 @@ import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 
+import { promptQueue } from "../entities/promptQueue.ts";
 import { type Prompt, prompts } from "../entities/prompts.ts";
 import { AgentJobService } from "./AgentJobService.ts";
 import { ContextLimitContinuation } from "./ContextLimitContinuation.ts";
@@ -108,6 +111,8 @@ export class PromptTriggers {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly security = $inject(SecurityProvider);
   protected readonly users = $repository(users);
+  protected readonly queue = $repository(promptQueue);
+  protected readonly accountLinks = $repository(accountProjects);
 
   constructor() {
     for (const definition of [
@@ -799,6 +804,9 @@ export class PromptTriggers {
       cause,
       startedByJobId,
     );
+    // Waiting for its account's credit (#Q5162): said on the prompt, and
+    // started by the account's recovery.
+    if (out.heldFor) return { skipped: `Waiting: ${out.heldFor}` };
     // Queued behind a running job: its end starts it, nothing to record yet.
     return out.jobId ? { jobId: out.jobId } : {};
   }
@@ -972,6 +980,65 @@ export class PromptTriggers {
     },
   });
 
+  /**
+   * An account out of credit works again (#Q5162): every run that waited
+   * for it starts, in each project the account serves.
+   */
+  protected readonly onAccountRecovered = $hook({
+    on: "account:recovered",
+    handler: async ({ accountId }) => {
+      await this.releaseHeld(accountId);
+    },
+  });
+
+  /**
+   * An account out of credit reached its retry (#Q5162): one run that
+   * waited for it starts, the probe. Its end decides: succeeded, the
+   * account recovers and the rest starts; stopped again, the wait goes on.
+   */
+  protected readonly onAccountRetry = $hook({
+    on: "account:retry",
+    handler: async ({ accountId }) => {
+      await this.releaseHeld(accountId, 1);
+    },
+  });
+
+  /**
+   * Starts the queued runs of the projects an account serves, the oldest
+   * first, `limit` of them at most. A run that does not need the account
+   * starts too: it was waiting for nothing but its turn.
+   */
+  public async releaseHeld(accountId: string, limit?: number): Promise<number> {
+    const links = await this.accountLinks.findMany({
+      where: { accountId: { eq: accountId } },
+      columns: ["projectId"],
+    });
+    const projectIds = [...new Set(links.map((it) => it.projectId))];
+    if (projectIds.length === 0) return 0;
+    const waiting = await this.queue.findMany({
+      where: { projectId: { inArray: projectIds } },
+      orderBy: [{ column: "createdAt", direction: "asc" }],
+      limit: 200,
+    });
+    let released = 0;
+    for (const entry of waiting) {
+      if (limit !== undefined && released >= limit) break;
+      // One behind a running job is not a probe: that job's end starts it.
+      if (
+        limit !== undefined &&
+        (await this.runs.activeJob(entry.projectId, entry.prompt, entry.key))
+      ) {
+        continue;
+      }
+      await this.dequeue.push(
+        { projectId: entry.projectId, prompt: entry.prompt, key: entry.key },
+        { key: `dequeue:credit:${accountId}:${entry.id}` },
+      );
+      released++;
+    }
+    return released;
+  }
+
   protected readonly onJobEnded = $hook({
     on: "host:job:ended",
     handler: async ({ job }) => {
@@ -1018,6 +1085,8 @@ export class PromptTriggers {
       // auto-continued; only count once the retry chain itself exhausts its
       // cap or fails for another reason (#Q4982).
       if (autoContinue) return;
+      // Nor for an account out of credit (#Q5162): the work did not fail.
+      if (AccountCreditService.isCreditFailure(job.reason)) return;
       if (job.status !== "failed" && job.status !== "timed_out") return;
       const failures = row.consecutiveFailures + 1;
       const claimed = await this.rows.updateMany(

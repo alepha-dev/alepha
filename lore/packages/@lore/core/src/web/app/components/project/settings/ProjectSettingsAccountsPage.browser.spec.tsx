@@ -48,6 +48,8 @@ const world = {
   defaultAgent: undefined as string | undefined,
   /** The project's agent host, when a spec gives it one (#Q5158). */
   host: undefined as unknown,
+  /** team-max out of credit, when a spec says so (#Q5162). */
+  exhaustion: undefined as unknown,
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -81,6 +83,7 @@ class FakeLinkProvider extends LinkProvider {
             config: { kind: "subscription" },
             defaultFor: ["agent"],
             ...(world.quota ? { quota: world.quota } : {}),
+            ...(world.exhaustion ? { exhaustion: world.exhaustion } : {}),
             home: { id: 8, title: "Infra", slug: "infra" },
             isHome: false,
             lentTo: undefined,
@@ -128,6 +131,7 @@ describe("ProjectSettingsAccountsPage", () => {
     world.defaultAgent = undefined;
     world.quota = undefined;
     world.host = undefined;
+    world.exhaustion = undefined;
     await alepha?.stop();
     alepha = undefined;
   });
@@ -371,6 +375,23 @@ describe("ProjectSettingsAccountsPage", () => {
     expect(cellOf("Claude (host)", quotaAt).textContent).toContain("38%");
     expect(cellOf("cf-prod", quotaAt).textContent).toBe("");
     expect(cellOf("Copilot (host)", quotaAt).textContent).toBe("");
+  });
+
+  it("badges an account out of credit, with why and when Lore tries it again (#Q5162)", async ({
+    expect,
+  }) => {
+    world.exhaustion = {
+      at: "2026-12-14T23:38:00.000Z",
+      reason: "out_of_credit: Credit balance is too low",
+      jobId: "3c80827e-0000-4000-8000-000000000000",
+      retryAt: "2026-12-15T00:08:00.000Z",
+      strikes: 1,
+    };
+    await show();
+    const badge = within(rowOf("team-max")).getByTestId("account-status");
+    expect(badge.textContent).toBe("Out of credit");
+    expect(badge.getAttribute("title")).toContain("Credit balance is too low");
+    expect(badge.getAttribute("title")).toContain("tries it again");
   });
 
   it("speaks French", async ({ expect }) => {
