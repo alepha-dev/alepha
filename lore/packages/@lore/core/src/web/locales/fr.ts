@@ -112,6 +112,8 @@ export default {
   "notifications.event.account.revoked": "Compte révoqué",
   "notifications.event.account.deleted": "Compte supprimé",
   "notifications.event.account.invalid": "Compte devenu invalide",
+  "notifications.event.account.exhausted":
+    "Votre compte d'agent n'a plus de crédit",
   "notifications.event.host.expired": "Hôte expiré",
   "notifications.event.host.offline": "Hôte hors ligne",
   "notifications.event.host.online": "Hôte de nouveau en ligne",
