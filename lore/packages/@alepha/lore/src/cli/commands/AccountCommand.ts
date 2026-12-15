@@ -179,6 +179,11 @@ export class AccountCommand {
               ...(account.quota?.length
                 ? [`quota: ${AccountCommand.quotaOf(account)}`]
                 : []),
+              ...(account.exhaustion
+                ? [
+                    `out of credit since ${account.exhaustion.at}, tried again at ${account.exhaustion.retryAt}`,
+                  ]
+                : []),
             ],
           })),
           undefined,
@@ -215,6 +220,12 @@ export class AccountCommand {
               account.statusMessage
                 ? `${account.status}: ${account.statusMessage}`
                 : account.status,
+            ],
+            [
+              "Out of credit",
+              account.exhaustion
+                ? `since ${account.exhaustion.at}, tried again at ${account.exhaustion.retryAt}: ${account.exhaustion.reason}`
+                : undefined,
             ],
             ["Expires", account.expiresAt],
             ["Verified", account.lastVerifiedAt],

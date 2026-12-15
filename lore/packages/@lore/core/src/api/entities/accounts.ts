@@ -2,6 +2,7 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
+import { accountExhaustionSchema } from "../schemas/accountExhaustionSchema.ts";
 import { accountQuotaWindowSchema } from "../schemas/accountQuotaWindowSchema.ts";
 import { ACCOUNT_STATUSES } from "../schemas/accountStatuses.ts";
 import { projects } from "./projects.ts";
@@ -66,6 +67,13 @@ export const accounts = $entity({
      * a call that opens the secret.
      */
     quota: z.array(accountQuotaWindowSchema).optional(),
+    /**
+     * Set while the account is out of credit (#Q5162): what stopped its
+     * last job, and when a job may try it again. `AccountCreditService`
+     * writes and clears it. Apart from `status`, which is what a
+     * verification found: a key's check cannot see its credit.
+     */
+    exhaustion: accountExhaustionSchema.optional(),
   }),
   indexes: [{ columns: ["projectId", "name"], unique: true }],
 });

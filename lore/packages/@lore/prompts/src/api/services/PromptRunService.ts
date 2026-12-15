@@ -1,4 +1,7 @@
 import {
+  AccountCreditService,
+  AccountQuotaService,
+  AgentAccountService,
   type AgentJobRequest,
   AgentJobs,
   HostJobService,
@@ -66,6 +69,9 @@ export class PromptRunService {
   protected readonly jobs = $repository(hostJobs);
   protected readonly queue = $repository(promptQueue);
   protected readonly hostJobs = $inject(HostJobService);
+  protected readonly credit = $inject(AccountCreditService);
+  protected readonly quota = $inject(AccountQuotaService);
+  protected readonly agentAccounts = $inject(AgentAccountService);
 
   /**
    * The statuses a job can be continued from: it ended, and not done.
@@ -153,13 +159,80 @@ export class PromptRunService {
         return { queuedBehind: active.id, skipped: [] };
       }
     }
-    // A run that starts is the one that waited for these args, if any.
+    const host = previous?.machineId ?? body.host ?? prompt.host;
+    // `(agentAccount, agent)` resolves as one pair per precedence layer
+    // (#Q4879): body > previous on --continue > saved prompt > project default.
+    const previousHostAgent =
+      previous &&
+      !previous.input.agentAccount &&
+      (previous.input.hostLogin || agentSpecOf(previous.input.agent)?.hostOnly)
+        ? previous.input.agent
+        : undefined;
+    let agentAccount: string | undefined;
+    let runAgent: string | undefined;
+    if (body.agentAccount) {
+      agentAccount = body.agentAccount;
+    } else if (body.agent) {
+      runAgent = body.agent;
+    } else if (previous?.input.agentAccount?.name) {
+      agentAccount = previous.input.agentAccount.name;
+    } else if (previousHostAgent) {
+      runAgent = previousHostAgent;
+    } else if (prompt.agentAccount) {
+      agentAccount = prompt.agentAccount;
+    } else if (prompt.agent) {
+      runAgent = prompt.agent;
+    }
+    let resolved = await this.agents.resolve(projectId, {
+      ...(host ? { host } : {}),
+      ...(agentAccount ? { agentAccount } : {}),
+      ...(runAgent ? { agent: runAgent } : {}),
+    });
+    // An account out of credit (#Q5162) starts nothing: a member's run is
+    // refused with why, a triggered one moves to another account of the
+    // same agent, or waits as the prompt's queued run until the account
+    // works again (`PromptTriggers` releases it).
+    const empty = resolved.account
+      ? await this.credit.refusal(resolved.account)
+      : undefined;
+    if (empty && resolved.account) {
+      const byHand = cause.kind === "hand" || cause.byHand === true;
+      const other = byHand
+        ? undefined
+        : await this.otherAccount(
+            projectId,
+            resolved.account.id,
+            resolved.agent,
+          );
+      if (other) {
+        agentAccount = other;
+        resolved = await this.agents.resolve(projectId, {
+          ...(host ? { host } : {}),
+          agentAccount,
+        });
+      } else if (byHand || cause.kind === "continuation") {
+        throw new BadRequestError(empty);
+      } else {
+        await this.enqueue(
+          projectId,
+          user,
+          name,
+          body,
+          key,
+          cause,
+          startedByJobId,
+        );
+        return { heldFor: empty, skipped: [] };
+      }
+    }
+    const { host: resolvedHost, agent } = resolved;
+    // A run that starts is the one that waited for these args, if any:
+    // taken off only now, so a run refused above leaves it waiting.
     await this.queue.deleteMany({
       projectId: { eq: projectId },
       prompt: { eq: name },
       key: { eq: key },
     });
-
     const text = renderPromptText(prompt.text, values);
     const repository = await this.jobService.repositoryOf(projectId);
     const source =
@@ -185,35 +258,6 @@ export class PromptRunService {
         source,
       })) ?? {};
     const { after, skipped, ...changes } = plan;
-    const host = previous?.machineId ?? body.host ?? prompt.host;
-    // `(agentAccount, agent)` resolves as one pair per precedence layer
-    // (#Q4879): body > previous on --continue > saved prompt > project default.
-    const previousHostAgent =
-      previous &&
-      !previous.input.agentAccount &&
-      (previous.input.hostLogin || agentSpecOf(previous.input.agent)?.hostOnly)
-        ? previous.input.agent
-        : undefined;
-    let agentAccount: string | undefined;
-    let runAgent: string | undefined;
-    if (body.agentAccount) {
-      agentAccount = body.agentAccount;
-    } else if (body.agent) {
-      runAgent = body.agent;
-    } else if (previous?.input.agentAccount?.name) {
-      agentAccount = previous.input.agentAccount.name;
-    } else if (previousHostAgent) {
-      runAgent = previousHostAgent;
-    } else if (prompt.agentAccount) {
-      agentAccount = prompt.agentAccount;
-    } else if (prompt.agent) {
-      runAgent = prompt.agent;
-    }
-    const { host: resolvedHost, agent } = await this.agents.resolve(projectId, {
-      ...(host ? { host } : {}),
-      ...(agentAccount ? { agentAccount } : {}),
-      ...(runAgent ? { agent: runAgent } : {}),
-    });
     // Live host models take precedence; otherwise a family alias resolves to
     // its latest model id (#Q4504, #Q4879). A continued run keeps its
     // predecessor's model when running on the same agent and none is
@@ -288,6 +332,26 @@ export class PromptRunService {
     });
     await after?.(job.id);
     return { jobId: job.id, skipped: skipped ?? [] };
+  }
+
+  /**
+   * Another agent account a triggered run may take when its own is out of
+   * credit (#Q5162): one the project may use, of the same agent CLI, not
+   * out of credit and not rate limited. Undefined when there is none.
+   */
+  protected async otherAccount(
+    projectId: number,
+    accountId: string,
+    agent: string,
+  ): Promise<string | undefined> {
+    for (const { account } of await this.agentAccounts.usable(projectId)) {
+      if (account.id === accountId || account.agent !== agent) continue;
+      if (await this.credit.refusal(account)) continue;
+      if (await this.quota.limitedRefusal(account)) continue;
+      if (await this.agentAccounts.refusalFor(projectId, account)) continue;
+      return account.name;
+    }
+    return undefined;
   }
 
   /**
@@ -546,5 +610,10 @@ export interface PromptRunBody {
 export interface PromptRunOutcome {
   jobId?: string;
   queuedBehind?: string;
+  /**
+   * Why the run waits (#Q5162): its account is out of credit and the
+   * project has no other one. It starts once the account works again.
+   */
+  heldFor?: string;
   skipped: number[];
 }
