@@ -211,6 +211,110 @@ describe("QuestJobUsage", () => {
     expect(ea!.costKind).toBe("api-equivalent");
   });
 
+  it("splits a Claude job by what its transcript says each quest's window spent (#Q5165)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const a = await createTestQuest(alepha, project, { shortId: 1 });
+    const b = await createTestQuest(alepha, project, { shortId: 2 });
+    const bucket = (at: string, model: string, outputTokens: number) => ({
+      at,
+      model,
+      inputTokens: 0,
+      outputTokens,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    });
+
+    await end(
+      jobOf(project.id),
+      {
+        outputTokens: 1000,
+        costUsd: 4,
+        agent: "claude",
+        models: [
+          { model: "claude-opus-5-5", outputTokens: 900, costUsd: 3.6 },
+          { model: "claude-haiku-5-5", outputTokens: 100, costUsd: 0.4 },
+        ],
+        timeline: [
+          // Setup before the first accept: the nearest quest, the first.
+          bucket("2026-12-15T09:59:00.000Z", "claude-opus-5-5", 100),
+          bucket("2026-12-15T10:10:00.000Z", "claude-opus-5-5", 200),
+          bucket("2026-12-15T10:40:00.000Z", "claude-opus-5-5", 600),
+          // Haiku only worked the second quest.
+          bucket("2026-12-15T10:41:00.000Z", "claude-haiku-5-5", 100),
+        ],
+      },
+      stepsOf([
+        // Half the time each: a time split would give each half.
+        step(1, "2026-12-15T10:00:00.000Z", "2026-12-15T10:30:00.000Z"),
+        step(2, "2026-12-15T10:30:00.000Z", "2026-12-15T11:00:00.000Z"),
+      ]),
+    );
+
+    const ea = (await usageOf(a.id)).entries;
+    const eb = (await usageOf(b.id)).entries;
+    expect(ea.map((it) => it.model)).toEqual(["claude-opus-5-5"]);
+    expect(ea[0]).toMatchObject({ split: "message", outputTokens: 300 });
+    expect(ea[0]!.costUsd).toBeCloseTo(1.2);
+    const opus = eb.find((it) => it.model === "claude-opus-5-5")!;
+    const haiku = eb.find((it) => it.model === "claude-haiku-5-5")!;
+    expect(opus).toMatchObject({ split: "message", outputTokens: 600 });
+    expect(opus.costUsd).toBeCloseTo(2.4);
+    expect(haiku).toMatchObject({ outputTokens: 100, costUsd: 0.4 });
+  });
+
+  it("gives each quest the tokens of each kind its own window spent (#Q5165)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const a = await createTestQuest(alepha, project, { shortId: 1 });
+    const b = await createTestQuest(alepha, project, { shortId: 2 });
+    await end(
+      jobOf(project.id),
+      {
+        agent: "claude",
+        costUsd: 2,
+        models: [
+          {
+            model: "claude-opus-5-5",
+            outputTokens: 20_000,
+            cacheReadTokens: 1_000_000,
+            costUsd: 2,
+          },
+        ],
+        timeline: [
+          {
+            at: "2026-12-15T10:10:00.000Z",
+            model: "claude-opus-5-5",
+            inputTokens: 0,
+            outputTokens: 0,
+            cacheReadTokens: 1_000_000,
+            cacheWriteTokens: 0,
+          },
+          {
+            at: "2026-12-15T10:40:00.000Z",
+            model: "claude-opus-5-5",
+            inputTokens: 0,
+            outputTokens: 20_000,
+            cacheReadTokens: 0,
+            cacheWriteTokens: 0,
+          },
+        ],
+      },
+      stepsOf([
+        step(1, "2026-12-15T10:00:00.000Z", "2026-12-15T10:30:00.000Z"),
+        step(2, "2026-12-15T10:30:00.000Z", "2026-12-15T11:00:00.000Z"),
+      ]),
+    );
+    const [ea] = (await usageOf(a.id)).entries;
+    const [eb] = (await usageOf(b.id)).entries;
+    expect(ea).toMatchObject({ cacheReadTokens: 1_000_000, outputTokens: 0 });
+    expect(eb).toMatchObject({ cacheReadTokens: 0, outputTokens: 20_000 });
+    // Equal weights: the dollars are halved.
+    expect(ea!.costUsd).toBeCloseTo(1);
+  });
+
   it("writes nothing twice, nothing without totals, and nothing for a job with no quest", async ({
     expect,
   }) => {

@@ -19,6 +19,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@alepha/bay@workspace:bay"
   dependencies:
+    "@alepha/lore": "workspace:*"
     "@lore/core": "workspace:*"
     "@sigstore/bundle": "npm:^5.0.1"
     "@sigstore/core": "npm:^4.0.2"

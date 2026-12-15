@@ -24,9 +24,9 @@ export const questUsageEntrySchema = z.object({
   authorId: z.uuid().optional(),
   jobId: z.uuid().optional(),
   split: z
-    .enum(["time"])
+    .enum(["time", "message"])
     .describe(
-      "A job entry cut from a job that worked several quests, and how: `time`, each quest got the share of the job matching the time it spent on it.",
+      "A job entry cut from a job that worked several quests, and how: `message`, each quest got what the job's own transcript says was spent while it was worked (exact); `time`, the share of the job matching the time it spent on it (approximate).",
     )
     .optional(),
   priceRef: z.string().optional(),

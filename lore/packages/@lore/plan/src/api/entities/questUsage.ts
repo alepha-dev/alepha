@@ -77,9 +77,10 @@ export const questUsage = $entity({
     /**
      * Set on a `job` row cut from a job that worked several quests
      * (#Q5135): how the job's totals were shared across them. `time`: by
-     * each quest's accept-to-complete window.
+     * each quest's accept-to-complete window; `message`: by what the job's
+     * own transcript says was spent in each window (#Q5165, Claude jobs).
      */
-    split: z.enum(["time"]).meta({ mode: "text" }).optional(),
+    split: z.enum(["time", "message"]).meta({ mode: "text" }).optional(),
     /**
      * The model price row an API-equivalent cost was computed with, so a
      * later price change recomputes nothing already priced.

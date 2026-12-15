@@ -14,9 +14,10 @@ import { ModelPriceService } from "./ModelPriceService.ts";
  * (#E212, #Q5135), when it ends.
  *
  * - **Which quests**: those its steps say it accepted (`steps.quests`). One
- *   quest takes the whole; several share it by time (epic decision 7): each
- *   gets the share of the job's tokens, requests and dollars matching its
- *   accept-to-complete window, per model, marked as a split. A job that
+ *   quest takes the whole; several share it (epic decision 7), per model,
+ *   marked as a split: a Claude job by what its own transcript says was
+ *   spent in each quest's accept-to-complete window (`message`, #Q5165),
+ *   any other by the share of time each window took (`time`). A job that
  *   accepted no quest (feedback, chat, an epic review) writes nothing.
  * - **One entry per model**: Claude's `modelUsage`, Bay's `models`; else one
  *   entry with the model the job named, or none.
@@ -80,16 +81,30 @@ export class QuestJobUsage {
       .filter((it) => it.quest !== undefined);
     if (targets.length === 0) return 0;
 
-    const shares = this.sharesOf(
-      targets.map((it) => it.step),
-      job.endedAt,
-    );
+    const windows = targets.map((it) => it.step);
+    const shares = this.sharesOf(windows, job.endedAt);
+    // A Claude job's transcript says what was spent when (#Q5165): each
+    // quest gets what its window spent, per model. Without it (an ACP
+    // agent, a transcript missing), the time split stands.
+    const exact =
+      targets.length > 1
+        ? this.messageSharesOf(windows, totals.timeline, job.endedAt)
+        : undefined;
     const split = targets.length > 1;
     const parts = this.partsOf(job, totals);
     let written = 0;
     for (const [index, { quest }] of targets.entries()) {
       for (const part of parts) {
-        const share = this.slice(part, shares, index);
+        // A model the transcript does not name keeps the time split.
+        const byMessage = exact?.get(part.model ?? "");
+        const share = this.slice(
+          part,
+          byMessage?.weight ?? shares,
+          index,
+          byMessage?.tokens,
+        );
+        // A quest the transcript says spent nothing with this model.
+        if (this.isEmpty(share)) continue;
         // No dollars from the agent: priced from the model's row (#Q5136).
         const priced = await this.prices.price(share);
         await this.rows.create({
@@ -100,7 +115,9 @@ export class QuestJobUsage {
           source: "job",
           jobId: job.id,
           ...(job.startedBy ? { authorId: job.startedBy } : {}),
-          ...(split ? { split: "time" as const } : {}),
+          ...(split
+            ? { split: byMessage ? ("message" as const) : ("time" as const) }
+            : {}),
         });
         written++;
       }
@@ -130,6 +147,104 @@ export class QuestJobUsage {
     const sum = lengths.reduce((a, b) => a + b, 0);
     if (sum <= 0) return quests.map(() => 1 / quests.length);
     return lengths.map((it) => it / sum);
+  }
+
+  /**
+   * Each quest's share of what the job spent with each model, from its
+   * timeline (#Q5165): a stretch counts for the quest whose
+   * accept-to-complete window holds its start (the latest accepted, when
+   * windows overlap), or, outside every window (setup before the first
+   * accept, wrap-up after the last complete), for the nearest one.
+   *
+   * Per model: `tokens` gives each token kind its own shares, so a quest
+   * gets the cache reads and the output its own window spent; `weight`
+   * weighs a stretch's tokens at Claude's price ratios (output five times
+   * input, a cache read a tenth, a cache write a quarter more) and shares
+   * the model's dollars, turns and time. A kind the timeline never saw has
+   * no shares and follows `weight`. Nothing when the timeline is empty.
+   */
+  public messageSharesOf(
+    quests: Pick<
+      AgentJobStepsValue["quests"][number],
+      "acceptedAt" | "completedAt"
+    >[],
+    timeline: HostJobTotals["timeline"],
+    endedAt: string | undefined,
+  ): Map<string, MessageShares> | undefined {
+    if (!timeline?.length || quests.length === 0) return undefined;
+    const end = endedAt ? Date.parse(endedAt) : Number.POSITIVE_INFINITY;
+    const windows = quests.map((it) => {
+      const from = Date.parse(it.acceptedAt ?? "");
+      const to = it.completedAt ? Date.parse(it.completedAt) : end;
+      return { from, to: Number.isFinite(to) ? to : Number.POSITIVE_INFINITY };
+    });
+    const questOf = (at: number): number => {
+      let inside = -1;
+      for (const [index, window] of windows.entries()) {
+        if (at >= window.from && at <= window.to) {
+          if (inside < 0 || window.from >= windows[inside]!.from) {
+            inside = index;
+          }
+        }
+      }
+      if (inside >= 0) return inside;
+      let nearest = 0;
+      let distance = Number.POSITIVE_INFINITY;
+      for (const [index, window] of windows.entries()) {
+        const gap = at < window.from ? window.from - at : at - window.to;
+        if (gap < distance) {
+          distance = gap;
+          nearest = index;
+        }
+      }
+      return nearest;
+    };
+    const kinds = [
+      "inputTokens",
+      "outputTokens",
+      "cacheReadTokens",
+      "cacheWriteTokens",
+    ] as const;
+    const sums = new Map<
+      string,
+      Record<(typeof kinds)[number] | "weight", number[]>
+    >();
+    for (const bucket of timeline) {
+      const at = Date.parse(bucket.at);
+      if (!Number.isFinite(at)) continue;
+      const weight =
+        bucket.inputTokens +
+        bucket.outputTokens * 5 +
+        bucket.cacheReadTokens * 0.1 +
+        bucket.cacheWriteTokens * 1.25;
+      if (weight <= 0) continue;
+      const index = questOf(at);
+      const key = bucket.model ?? "";
+      const row =
+        sums.get(key) ??
+        (Object.fromEntries(
+          [...kinds, "weight"].map((it) => [it, quests.map(() => 0)]),
+        ) as Record<(typeof kinds)[number] | "weight", number[]>);
+      row.weight[index]! += weight;
+      for (const kind of kinds) row[kind][index]! += bucket[kind];
+      sums.set(key, row);
+    }
+    const normal = (row: number[]) => {
+      const sum = row.reduce((a, b) => a + b, 0);
+      return sum > 0 ? row.map((it) => it / sum) : undefined;
+    };
+    const shares = new Map<string, MessageShares>();
+    for (const [key, row] of sums) {
+      const weight = normal(row.weight);
+      if (!weight) continue;
+      const tokens: MessageShares["tokens"] = {};
+      for (const kind of kinds) {
+        const share = normal(row[kind]);
+        if (share) tokens[kind] = share;
+      }
+      shares.set(key, { weight, tokens });
+    }
+    return shares.size > 0 ? shares : undefined;
   }
 
   /**
@@ -204,24 +319,33 @@ export class QuestJobUsage {
   }
 
   /**
-   * One quest's cut of a part: each count by its share, the remainder of
-   * the rounding on the last quest so the cuts add up to the whole.
+   * One quest's cut of a part: each count by its share (a token kind by
+   * its own when the transcript gave one), the remainder of the rounding
+   * on the largest share so the cuts add up to the whole.
    */
   public slice(
     part: JobUsagePart,
     shares: number[],
     index: number,
+    tokens: MessageShares["tokens"] = {},
   ): Omit<JobUsagePart, never> {
-    const cut = (value: number | undefined, round: boolean) => {
+    const cut = (
+      value: number | undefined,
+      round: boolean,
+      own: number[] = shares,
+    ) => {
       if (value === undefined || value === null) return undefined;
-      const each = shares.map((share) =>
+      const each = own.map((share) =>
         round ? Math.floor(value * share) : value * share,
       );
       if (!round) {
         return Math.round((each[index] ?? 0) * 1_000_000) / 1_000_000;
       }
       const given = each.reduce((a, b) => a + b, 0);
-      return index === shares.length - 1
+      // The rounding's remainder goes to the largest share, so a quest
+      // with none of a kind gets none of it.
+      const top = own.indexOf(Math.max(...own));
+      return index === top
         ? (each[index] ?? 0) + (value - given)
         : (each[index] ?? 0);
     };
@@ -239,12 +363,29 @@ export class QuestJobUsage {
       "turns",
       "durationSec",
     ] as const) {
-      const value = cut(part[key], true);
+      const value = cut(
+        part[key],
+        true,
+        key in tokens ? tokens[key as keyof typeof tokens] : shares,
+      );
       if (value !== undefined) out[key] = value;
     }
     const cost = cut(part.costUsd, false);
     if (cost !== undefined) out.costUsd = cost;
     return out;
+  }
+
+  protected isEmpty(part: JobUsagePart): boolean {
+    return [
+      part.inputTokens,
+      part.outputTokens,
+      part.cacheReadTokens,
+      part.cacheWriteTokens,
+      part.requests,
+      part.turns,
+      part.durationSec,
+      part.costUsd,
+    ].every((it) => !it);
   }
 
   protected hasFigures(totals: HostJobTotals): boolean {
@@ -256,6 +397,20 @@ export class QuestJobUsage {
       totals.models?.length || undefined,
     ].some((it) => it !== undefined && it !== null);
   }
+}
+
+/**
+ * One model's shares of a job's quests, from its timeline (#Q5165): its
+ * dollars, turns and time by `weight`, each token kind by its own.
+ */
+export interface MessageShares {
+  weight: number[];
+  tokens: Partial<
+    Record<
+      "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens",
+      number[]
+    >
+  >;
 }
 
 /**
