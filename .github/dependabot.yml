@@ -1,7 +1,7 @@
 version: 2
 
 # Dependabot is a repository setting, not a workflow: its pull requests run
-# Verify like any other and land through the merge queue.
+# Verify like any other and Lore lands them.
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
