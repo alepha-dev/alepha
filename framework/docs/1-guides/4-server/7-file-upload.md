@@ -275,10 +275,11 @@ a date exactly. The framework does not hash a file to make an `etag`: set one,
 or `last-modified`, on the reply for `If-Range` to have something to compare.
 
 A partial response is never compressed, since its offsets count the file's own
-bytes. A file that cannot be sliced (one built from a one-shot stream, or
-`$storage` on S3) is always sent whole, and a route can turn ranges off with
-`ranges: false` on the `$action` or `$route`. Files served by `$storage` on a
-local disk support ranges with nothing to add.
+bytes. A file that cannot be sliced (one built from a one-shot stream) is
+always sent whole, and a route can turn ranges off with `ranges: false` on the
+`$action` or `$route`. Files served by `$storage` support ranges with nothing
+to add: on a local disk, in memory, and on R2 and S3, where a slice reads only
+its own bytes from the bucket, never the whole object.
 
 `fs.createFile({ path, start, end })` builds the slice itself, `end` inclusive
 as in a `Range` header, and `file.slice(start, end)` cuts one from any file
