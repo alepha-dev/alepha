@@ -34,7 +34,9 @@ export class DeployProjectLoader {
           // apart from "could not read the apps": see `currentInstancesAtom`.
           apps
             ? this.appApi
-                .listApps({ params: { projectId } })
+                // `brief`: no `behind` counts, which only the Apps table
+                // shows and which read every recorded commit (#Q5169).
+                .listApps({ params: { projectId }, query: { brief: true } })
                 .then((r) => r.items)
                 .catch(() => undefined)
             : Promise.resolve([]),
