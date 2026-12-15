@@ -141,6 +141,12 @@ newer one. **Upgrade to Bay x.y.z**, in the row menu, upgrades one machine, and
 **Upgrade all** upgrades every one that runs an older Bay. The machine has to be
 online, and Lore never downgrades.
 
+The machine installs the new version from npm beside the running one, checks
+its provenance, and hands over without dropping a connection; it refuses while
+a deploy, a backup or a job that changes code runs, and the machine's commands
+say why. Going back to an older version is done on the server: see
+[Upgrading Bay](/bay/docs/guides-installation#upgrading-bay).
+
 ## Lend a machine
 
 On the machine's **Settings** tab, under **Lent to**, pick a project and
@@ -190,18 +196,21 @@ only.
 
 ```bash
 lore machine list
-lore machine create ovh-1 --label "OVH Limburg"
-lore machine config set ovh-1 '{"apps":{"enabled":true,"baseDomain":"apps.example.com"}}'
-lore machine ingress set ovh-1 --mode caddy --acme-email ops@example.com
-lore machine lend ovh-1 --to crm
-lore machine upgrade ovh-1
-lore machine apps scale ovh-1 --app crm.web -e production --replicas 3
-lore machine commands ovh-1
-lore machine delete ovh-1 --yes
+lore machine create web-1 --label "Paris rack"
+lore machine config set web-1 '{"apps":{"enabled":true,"baseDomain":"apps.example.com"}}'
+lore machine ingress set web-1 --mode caddy --acme-email ops@example.com
+lore machine lend web-1 --to crm
+lore machine upgrade web-1
+lore machine apps scale web-1 --app crm.web -e production --replicas 3
+lore machine commands web-1
+lore machine jobs web-1 --status running
+lore machine delete web-1 --yes
 ```
 
 `config set` replaces the whole configuration; secrets you leave out are kept.
-Read the current one with `lore machine get ovh-1 --output json`.
+Read the current one with `lore machine get web-1 --output json`.
+`lore machine jobs` lists every job that ran on the machine, whatever its
+project, and `--cancel <job>` stops one.
 
 `lore machine provision --provider scaleway` buys a server, installs Bay and
 waits until it is online. It needs the `scw` CLI, installed and signed in, and

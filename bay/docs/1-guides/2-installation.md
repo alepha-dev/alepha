@@ -1,367 +1,412 @@
 # Installation
 
-Install Bay on a Linux host in five steps: the binary, a systemd unit, a check,
-and the step people miss, granting a human or a CI job the right to deploy.
+Bay is the npm package `@alepha/bay`: one bundled file, `bay.js`, run by the
+exact Bun version its release pins. The installer puts that Bun and that
+package on the machine, writes a `bay` launcher and a service, and starts it.
+Nothing listens for remote control: the deploy channel is SSH, and the Lore
+link dials out.
 
-Bay is a single static binary plus a data directory. The only remote surface it
-has is SSH: `alepha deploy` drives your own `ssh` binary and talks to Bay's
-control socket on the other side. There is no admin panel and no inbound
-control port.
+## What a host needs
 
-## What a host needs, by role
+A Bay runs up to three modules, each switched on in its
+[configuration](#configuration):
 
-A host enrolled in Lore plays one or more roles, and each needs its own
-minimum:
+| Module    | Default | What it needs                                                                        |
+| --------- | ------- | ------------------------------------------------------------------------------------ |
+| `metrics` | on      | nothing: it reports CPU, memory, disk and load to Lore, and watches systemd units    |
+| `runners` | off     | an agent CLI (`claude`, `copilot` or `agy`) and `git` for the user jobs run as       |
+| `apps`    | off     | Linux, Docker Engine speaking API 1.44 or later, and an [ingress](#ingress) for HTTPS |
 
-| Role        | What to install                                                                  |
-| ----------- | -------------------------------------------------------------------------------- |
-| **monitor** | nothing beyond Bay: it reports CPU, memory, disk and load                        |
-| **jobs**    | `git`, Claude Code, and what the projects' checks use (Node, Bun, Docker, ...)   |
-| **deploy**  | Docker, Bay running as root, Linux                                               |
+Bay runs on Linux x64, Linux arm64 and macOS. A 32-bit ARM board is refused:
+Bun has no build for it. On macOS Bay runs `metrics` and `runners` only; apps
+and stacks are Linux only (see [A Mac as an agent host](/bay/docs/guides-mac-host)).
 
-A host that only monitors or runs jobs can run Bay as a normal user, with no
-root and no Docker: see [Bay as a user](#bay-as-a-user) below, or
-[A Mac as an agent host](/bay/docs/guides-mac-host) for a Mac. The rest of this
-page installs the deploy role.
+The installer needs `curl`, `unzip`, and `sha256sum` or `shasum`. It does not
+install Docker: install Docker Engine first on a host that will run apps.
 
-## Requirements
+## Try it without installing
 
-- Linux on `amd64` or `arm64`. Bay also ships macOS builds, for
-  [a Mac as an agent host](/bay/docs/guides-mac-host): deploys stay Linux only.
-- **Docker Engine 25 or newer** with the **compose plugin**, on **cgroup v2**:
-  Bay runs every app in a container. The installer sets Docker up when it is
-  missing.
-- Ports **80** and **443** free. Port 80 answers the ACME HTTP-01 challenge even
-  if you only serve HTTPS.
-- A DNS record pointing each app's domain (or a wildcard under a base domain)
-  at the machine.
+```bash
+bunx @alepha/bay                              # the command list
+bunx @alepha/bay start --user --foreground    # a Bay in this terminal
+```
 
-## 1. Install the binary
+`--user` keeps every file under your home (below), and `--foreground` runs the
+daemon in the terminal until you stop it. Nothing is written outside your home,
+and no service is created.
+
+## Install
 
 ```bash
 curl -sSL https://alepha.dev/bay/install.sh | sudo sh
 ```
 
-The script installs Docker through get.docker.com when it is missing, fetches
-the newest release for the host's architecture from the
-[GitHub releases](https://github.com/alepha-dev/alepha/releases), verifies it
-against `SHA256SUMS`, and lays out:
+To link the machine to Lore in the same step, pass the token Lore gives when
+you add the machine (see [Connecting to Lore](/bay/docs/guides-lore-connector#enrolling)):
 
-| Path                    | What it is                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| `/opt/bay/bin/bay`      | the binary                                                                      |
-| `/usr/local/bin/bay`    | a symlink, so `bay` is on the PATH of a non-interactive SSH shell               |
-| `/opt/bay/data`         | the data root (`--root`): releases, state, each app's `.env` and SQLite files   |
-| `/run/bay/control.sock` | the control socket, created by `bay serve` at startup (with the unit of step 2) |
+```bash
+curl -sSL https://alepha.dev/bay/install.sh \
+  | sudo LORE_URL=https://lore.example.com LORE_TOKEN=mch_enr_... sh
+```
 
-It stops there on purpose: the systemd unit, the base domain, the ACME email
-and the deploy group need decisions a `curl | sh` cannot make for you.
+The script, in order:
 
-| Variable             | Default              | Effect                                       |
-| -------------------- | -------------------- | ---------------------------------------------------------------- |
-| `BAY_VERSION`        | `latest`             | a version such as `1.0.0`, or `latest`       |
-| `BAY_PREFIX`         | `/opt/bay`           | install root                                 |
-| `BAY_BIN_LINK`       | `/usr/local/bin/bay` | symlink put on the PATH                      |
-| `BAY_INSTALL_DOCKER` | `yes`                | `no` stops instead of installing Docker      |
-| `BAY_UPDATE_UNIT`    | `no`                 | `yes` adds the handoff drop-in to a host that already has a unit |
-| `BAY_USER`           | unset                | `1` installs Bay as you, for monitoring and jobs: see [Bay as a user](#bay-as-a-user) |
+1. Checks the platform, and refuses to run over a [Go Bay](#reinstalling-over-a-go-bay).
+2. Downloads the Bun it pins from Bun's GitHub release, checks the zip against
+   that release's `SHASUMS256.txt`, and checks that the binary answers with the
+   expected version.
+3. Runs `bay install` with that Bun. It reads `@alepha/bay` from the npm
+   registry (the latest version, or `BAY_VERSION`) and **checks its
+   provenance**: the package must carry an SLSA provenance attestation signed
+   through Sigstore by the Alepha repository's release workflow, for the very
+   tarball the registry serves. A version without one, or signed by anything
+   else, is refused. The tarball is then installed at that exact version and
+   must answer `bay version` with it.
+4. Installs the Bun that version pins (`bay.bun` in its `package.json`), if it
+   differs, checked the same way.
+5. Writes the launcher and the service, creates the `bay-control` group, and
+   starts Bay.
 
-Re-running the script upgrades in place: the binary is replaced atomically and
-a running `bay` service is restarted. See [Upgrading Bay](#upgrading-bay) for
-the upgrade that closes no port.
+Run on a machine where Bay already runs, the installer asks that Bay to
+[upgrade itself](#upgrading-bay) instead of installing beside it.
 
-Check the host before the first start, as root:
+Then check the host:
 
 ```bash
 sudo bay doctor
 ```
 
-It prints one line per check (Docker reachable and recent, cgroup v2, compose,
-ports 80 and 443, free disk under `--root`, `/opt/bay/data` by default) and
-exits with status 1 when one fails. Once Bay runs it holds ports 80 and 443,
-and the doctor accepts that only when a Bay answers on the socket it finds
-(`/run/bay/control.sock` for this unit), so on a live host:
+One line per check (Bun, platform, service, config, daemon, and each module's
+own: Docker, ingress, backups, the jobs user and tools, the registry Bay
+upgrades from), marked `ok`, `warn`, `FAIL` or `skip`. It exits with status 1
+when a check fails. `--json` prints the report as JSON.
 
-```bash
-sudo bay doctor
-```
+## What the installer writes
 
-### Building it yourself
+As root (system mode):
 
-Bay is `CGO_ENABLED=0`, so it cross-compiles from any machine, a Mac included.
-From the `bay/` folder of the repository:
+| Path                                    | What it is                                                            |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| `/opt/bay/bun/<version>/bun`            | each Bun a kept Bay version pins                                      |
+| `/opt/bay/bun/current`                  | a symlink to the active Bun                                           |
+| `/opt/bay/versions/<x.y.z>/`            | one installed Bay version (`node_modules/@alepha/bay/dist/bay.js`)    |
+| `/opt/bay/current`                      | a symlink to the active version, `versions/<x.y.z>`                   |
+| `/usr/local/bin/bay`                    | the launcher: runs `bun/current/bun` on `current`'s `bay.js`          |
+| `/etc/systemd/system/bay.service`       | the systemd unit, started and enabled                                 |
+| `/etc/bay/config.json`                  | the [configuration](#configuration), written only when a value is set |
+| `/var/lib/bay/`                         | the data directory: `state.json`, apps, backups, job logs             |
+| `/run/bay/control.sock`, `/run/bay/bay.pid` | the control socket and the PID file, created by the running Bay   |
 
-```bash
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bay ./cmd/bay
-scp bay root@HOST:/opt/bay/bin/bay
-```
+The launcher never resolves the package from the registry: Bay starts during a
+registry outage.
 
-`uname -m` on the host tells you the architecture: `x86_64` is `amd64`,
-`aarch64` is `arm64`.
+The unit runs `/usr/local/bin/bay start --foreground`, restarts it always, and
+names the PID file so that systemd follows Bay across an upgrade. Its first
+line marks it as written by `bay install`, which rewrites it on every install:
+put your own settings in a drop-in (`systemctl edit bay`), never in the unit.
 
-## 2. Run it under systemd
+As a normal user, or with `BAY_USER=1`, everything moves under the home: see
+[Bay as a user](#bay-as-a-user).
 
-```ini
-# /etc/systemd/system/bay.service
-[Unit]
-Description=Bay - Alepha application server
-After=network-online.target docker.service
-Wants=network-online.target
+## Installer options
 
-[Service]
-Type=simple
-# Bay is the reverse proxy: if it dies, every hosted app goes dark.
-Restart=always
-RestartSec=2
-WorkingDirectory=/opt/bay
-RuntimeDirectory=bay
-RuntimeDirectoryMode=0755
-ExecStart=/opt/bay/bin/bay serve \
-  --root /opt/bay/data \
-  --base-domain bay.example.com \
-  --addr :80 \
-  --tls --tls-addr :443 \
-  --acme-email you@example.com \
-  --control-socket /run/bay/control.sock
+Every option is an environment variable given to `sh`
+(`curl ... | sudo BAY_VERSION=1.2.0 sh`):
 
-[Install]
-WantedBy=multi-user.target
-```
+| Variable                    | Effect                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| `BAY_VERSION`               | the exact version, `x.y.z`; the registry's latest by default                                 |
+| `BAY_USER=1`                | install the user-mode Bay, even as root; the default as a normal user                        |
+| `BAY_SKIP_SERVICE=1`        | write no service and start nothing (a container, or a test that runs Bay itself)            |
+| `BAY_PREFIX`                | the install root, `/opt/bay` or `~/.local/share/bay`                                         |
+| `BAY_SHIM`                  | the launcher, `/usr/local/bin/bay` or `~/.local/bin/bay`                                     |
+| `BAY_REGISTRY`              | an npm registry mirror, see [Proxies and mirrors](#proxies-and-mirrors)                      |
+| `BAY_BUN_RELEASES`          | a mirror of `https://github.com/oven-sh/bun/releases/download`                               |
+| `BAY_INGRESS=caddy`         | public HTTPS on ports 80 and 443 through a managed Caddy, for a Bay with no Lore link        |
+| `BAY_ACME_EMAIL`            | the address the certificate authority writes to; required with `BAY_INGRESS=caddy`           |
+| `BAY_ACME_CA`               | an ACME directory; Let's Encrypt production by default, its staging directory for a first try |
+| `BAY_INGRESS=none`          | nothing public in front of the proxy                                                         |
+| `LORE_URL`, `LORE_TOKEN`    | link the machine to Lore                                                                     |
 
-```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now bay
-```
+The installer never rewrites `config.json`: `LORE_URL` and `LORE_TOKEN` set
+`lore:url` and `lore:token`, the `BAY_INGRESS` variables set the ingress keys,
+and nothing else changes. `BAY_INGRESS=cloudflare` is refused: a tunnel is
+created by Lore, see [Ingress](#ingress).
 
-- `RuntimeDirectory=bay` has systemd create `/run/bay` on start and remove it on
-  stop. Bay creates the directory itself when it is missing.
-- `--base-domain` is what an app without a domain of its own is served under:
-  `myapp.bay.example.com`, or `myapp-staging.bay.example.com` for a
-  non-production environment.
-- `--addr` and `--tls-addr` default to `:8080` and `:8443`, which suits a test
-  install. A public host sets them to `:80` and `:443`.
+## Proxies and mirrors
 
-⚠️ **Do not add `PrivateTmp=yes`.** A deploy carrying secrets stages them in
-`/tmp` as the deploying user, and Bay reads them as root: a private `/tmp`
-makes those two different directories, and every such deploy fails with
-`no secrets file at /tmp/...`.
+An install and an upgrade download from two places: the npm registry
+(`registry.npmjs.org`) and Bun's GitHub releases. `bay doctor` checks both
+(`upgrade.registry`, `upgrade.bun`).
 
-⚠️ **Behind a Cloudflare proxy, use SSL mode Full (strict), never Flexible.**
-Flexible talks plain HTTP to the origin, Bay redirects it to HTTPS, and the
-browser reports "too many redirects" with nothing in Bay's logs to say why.
+- **A proxy.** `HTTPS_PROXY` is honoured by `curl` and by Bun:
+  `curl ... | sudo HTTPS_PROXY=http://proxy.example.com:3128 sh`. The running
+  Bay downloads upgrades itself, so give the service the same variable in a
+  drop-in:
 
-## 3. Check it came up
+  ```ini
+  # systemctl edit bay
+  [Service]
+  Environment=HTTPS_PROXY=http://proxy.example.com:3128
+  ```
 
-```bash
-sudo bay status
-```
+- **An npm mirror.** `BAY_REGISTRY` points the installer at it. Upgrades read
+  `lore:registry` first, so record the mirror there too:
+  `sudo bay set lore:registry https://npm.example.com`. A mirror must serve the
+  package's provenance attestations: Bay checks them whatever the registry.
+- **A Bun mirror.** `BAY_BUN_RELEASES` is read by the installer and by an
+  upgrade that needs a new Bun; for the latter, set it in the drop-in as above.
 
-As root, it prints the hosted apps: none yet on a fresh install.
+## Grant a user the right to deploy
 
-`bay` looks for the socket at `./bay-data/control.sock`, then at
-`/run/bay/control.sock`, where this unit puts it, so a client command on this
-host needs no flag. The guides that follow still show the export, which a unit
-with other paths needs and this one does no harm with:
-
-```bash
-export BAY_SOCKET=/run/bay/control.sock
-```
-
-## 4. Grant a user the right to deploy
-
-Everything above leaves a Bay that only **root** can drive. A deploy over SSH
-runs as an ordinary user, who needs two things root never did.
-
-### Membership of `bay-control`
-
-Bay creates a system group (`bay-control`, or `--control-group`) and gives the
-socket mode `0660` in that group. Membership **is** the deploy permission:
-there is no token to issue, store or revoke. Bay creates the group; adding
-members is up to you.
+A Bay installed as root is driven through `/run/bay/control.sock`, mode `0660`,
+group `bay-control`. Membership of that group **is** the deploy permission:
+there is no token to issue or revoke. The installer creates the group; adding
+members is up to you:
 
 ```bash
 sudo usermod -aG bay-control deploy
 ```
 
-Group membership is read at login, so an **existing SSH session keeps its old
-groups**: open a new one. With `ControlMaster`/`ControlPersist` in your
-`~/.ssh/config`, close the shared connection first with `ssh -O exit HOST`.
+A member runs `bay apps ...` and `bay stacks ...` with no `sudo` and no flag:
+a user with no Bay of its own reaches the system socket. Group membership is
+read at login, so an SSH session opened before the change keeps its old
+groups: open a new one (with `ControlMaster`, close the shared connection first
+with `ssh -O exit HOST`).
 
-Without it, the error blames the wrong thing:
-
-```
-error: control api unreachable (is `bay serve` running?):
-  dial unix /run/bay/control.sock: connect: permission denied
-```
-
-### `bay` on the non-interactive PATH
-
-`alepha deploy` runs `ssh HOST bay ...`, a **non-interactive** shell that reads
-neither `~/.profile` nor the interactive part of `~/.bashrc`. The installer's
-`/usr/local/bin/bay` symlink covers it; a hand install needs it too:
+`alepha deploy` runs `ssh HOST bay ...`, a non-interactive shell: the launcher
+at `/usr/local/bin/bay` is on its PATH. Check both at once:
 
 ```bash
-sudo ln -s /opt/bay/bin/bay /usr/local/bin/bay
+ssh deploy@HOST 'groups; command -v bay; bay apps list'
 ```
 
-### Verify both at once
+## Configuration
+
+Bay keeps two files, each written atomically at mode `0600`:
+
+| File          | System mode            | User mode                         | Holds                                                |
+| ------------- | ---------------------- | --------------------------------- | ---------------------------------------------------- |
+| `config.json` | `/etc/bay/config.json` | `~/.config/bay/config.json`       | what the machine is meant to do: the modules, the Lore link, the ingress, backups |
+| `state.json`  | `/var/lib/bay/state.json` | `~/.local/share/bay/state.json` | what the machine is: its Lore machine id, the version running, an upgrade under way, the apps, stacks, ingress and runners as last seen |
+
+`config.json` is yours (and Lore's, which pushes a machine's configuration from
+its console). Edit it with `bay get`, `bay set` and `bay del`, by colon path:
 
 ```bash
-ssh deploy@HOST 'groups; command -v bay; bay status'
+bay get                                  # the effective config, secrets masked
+bay get apps:proxy:port
+bay get lore:token --reveal              # a secret in full
+bay set apps true                        # a module name alone is its switch
+bay set apps:baseDomain apps.example.com
+bay set metrics:units '["docker.service"]'
+echo "$TOKEN" | bay set lore:token -     # - reads the value from stdin
+bay del apps:proxy:port                  # back to its default
 ```
 
-You want `bay-control` among the groups, a path for `bay`, and app output rather
-than a permission error. From the project, `alepha infra login --env production`
-checks the same things and changes nothing.
+A value is JSON when it parses as JSON (`true`, `8080`, `["a"]`), a string
+otherwise. Every change is validated against the whole file before it is
+written, so a refused value leaves the file as it was, and a running Bay
+reloads at once. Run them with `sudo` for the system Bay; `--user` names the
+user-mode Bay's file even as root. A file edited by hand is read at the next
+`bay set`, `bay del` or start.
 
-## 5. Point a project at it
+`state.json` is written by the daemon only. A `state.json` this Bay cannot
+read is started over, empty: everything in it is learned again.
 
-```typescript
-// alepha.config.ts
-import { defineConfig } from "alepha/cli/config";
-import { bay, infra } from "alepha/cli/infra";
+The keys, with their defaults:
 
-export default defineConfig({
-  plugins: [
-    infra({
-      environments: {
-        production: bay({
-          host: "bay-prod",
-          socket: "/run/bay/control.sock",
-          domain: "myapp.com",
-        }),
-      },
-    }),
-  ],
-});
-```
+| Key                                | Default            | Meaning                                                                 |
+| ---------------------------------- | ------------------ | ----------------------------------------------------------------------- |
+| `lore:url`, `lore:token`           |                    | the Lore link, see [Connecting to Lore](/bay/docs/guides-lore-connector) |
+| `lore:registry`                    | npmjs              | the npm registry Bay upgrades from                                      |
+| `metrics:enabled`                  | `true`             | the metrics module                                                      |
+| `metrics:interval`                 | `1m`               | how often gauges are reported                                           |
+| `metrics:units`                    | `[]`               | systemd units reported when they fail or recover                        |
+| `apps:enabled`                     | `false`            | the apps module (Linux)                                                 |
+| `apps:dataDir`                     | the data directory | where apps keep their releases and data                                 |
+| `apps:baseDomain`                  |                    | an app with no domain answers on `<name>[-<env>].<baseDomain>`          |
+| `apps:proxy:bind`, `apps:proxy:port` | `127.0.0.1`, `8080` | the reverse proxy's listener                                         |
+| `apps:ingress:*`                   | mode `none`        | see [Ingress](#ingress)                                                 |
+| `apps:backup:*`, `apps:storage:*`  | off                | see [Backups](/bay/docs/guides-backups#where-backups-go)                |
+| `runners:enabled`                  | `false`            | the runners module                                                      |
+| `runners:user`                     |                    | the Unix user jobs run as; required when Bay runs as root               |
+| `runners:path`                     |                    | the PATH jobs see, recorded by `bay runners setup`                      |
+| `runners:workDir`                  |                    | where job workspaces live                                               |
+| `runners:concurrency:write`, `:read`, `:chat` | `1`, `8`, `4` | how many jobs each lane runs at once                           |
+| `runners:fetchTtlSeconds`          | `300`              | how long a fetch of a project's repository is reused                    |
+| `runners:copilotHost`              |                    | a GitHub Enterprise host for Copilot jobs                               |
+
+A key a newer Bay wrote is kept, not refused, so going back to an older
+version never breaks on the file.
+
+## Modules
+
+Each module is one switch, and turning it on or off takes effect at once:
 
 ```bash
-alepha deploy --env production
+sudo bay set apps true
+sudo bay set runners false
 ```
 
-- `host` is handed to `ssh` verbatim, so an alias from `~/.ssh/config` is the
-  best value: it carries the port, identity file and jump host. `BAY_HOST`
-  overrides it.
-- `socket` is required whenever the root is not `./bay-data` under the
-  deploying user's home, which is every install following this page.
-- Never point `host` at a domain proxied by a CDN: the CDN answers HTTP, not
-  SSH.
+- **`metrics`** reports the host's gauges to Lore every `metrics:interval`
+  (load, memory, swap, disk, uptime and network, plus CPU on Linux) and
+  watches the systemd units in `metrics:units`, reporting
+  each time one fails or recovers. It needs a Lore link to report to.
+- **`apps`** runs the reverse proxy, the deployer, the container supervisor,
+  the ingress, backups and Compose stacks. Linux only: `bay set apps true` is
+  refused on macOS. See [Deploying apps](/bay/docs/guides-deploying).
+- **`runners`** runs the agent jobs Lore sends. They run in three lanes, each
+  with its own limit, so a reader never waits behind a writer: **write** (a job
+  that changes code, 1 at a time), **read** (a job that reads code or needs
+  none, 8) and **chat** (a conversation, 4). One write job runs per workspace.
+  As root, jobs run as `runners:user`, never as root:
 
-The adapter's own options are documented in
-[Bay Deployment](/docs/guides-deployment-bay).
+  ```bash
+  sudo bay runners setup --user bay-agent   # creates the user if missing
+  sudo bay set runners true
+  ```
+
+  `bay runners setup` records the jobs user and the PATH of the shell it runs
+  in (`runners:path`), then lists the tools that user has: each agent CLI, its
+  version and whether it is signed in, with the command to sign in one that is
+  not. It installs nothing, and fails while no agent CLI is installed. A Bay
+  running as a normal user runs jobs as that user, and `--user` is refused. See
+  [Jobs](/bay/docs/guides-lore-connector#jobs).
+
+## Ingress
+
+The reverse proxy listens on `127.0.0.1:8080`. How the world reaches it is
+`apps:ingress:mode`:
+
+| Mode         | What Bay runs                                                                                                                   | Set by                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `none`       | nothing: the proxy answers whoever reaches it. The default                                                                      | `bay set apps:ingress:mode none`                            |
+| `caddy`      | a managed Caddy container on ports 80 and 443, with a Let's Encrypt (ACME) certificate per app domain, renewed                  | `BAY_INGRESS=caddy` at install, `bay set`, or Lore          |
+| `cloudflare` | a Cloudflare Tunnel: hardened `cloudflared` replicas dial out to Cloudflare, and ports 80 and 443 stay closed                   | Lore, which creates the tunnel through a Cloudflare account |
+
+For `caddy` on a Bay with no Lore link:
+
+```bash
+sudo bay set apps:ingress:caddy:acmeEmail ops@example.com
+sudo bay set apps:ingress:mode caddy
+```
+
+`apps:ingress:caddy:acmeCa` takes another ACME directory (Let's Encrypt's
+staging one for a first try: production quotas burn fast), and `httpPort` and
+`httpsPort` move the two ports. The ingress runs only while `apps` is on.
+
+`cloudflare` needs `apps:ingress:cloudflare:tunnelToken`, which Lore sends when
+it creates the tunnel; `apps:ingress:cloudflare:replicas` (2 by default, up to
+4) sets how many `cloudflared` run. See
+[Cloudflare front door](/bay/docs/guides-cloudflare-front-door).
 
 ## Bay as a user
 
-On a machine Bay deploys nothing to (a desktop, a support account), Bay runs
-as the user who installs it: it reports the host to Lore and runs Lore's agent
-jobs as that user. No `sudo`, no Docker:
+As a normal user, or with `BAY_USER=1`, the installer installs a user-mode Bay:
+no root, and the files live under the home.
 
 ```bash
 curl -sSL https://alepha.dev/bay/install.sh \
-  | BAY_USER=1 LORE_URL=https://lore.example.com LORE_ESTATE_SECRET=est_... sh
+  | LORE_URL=https://lore.example.com LORE_TOKEN=mch_enr_... sh
 ```
 
-It installs Bay under `~/.local/share/bay`, links `~/.local/bin/bay`, records
-the PATH of the shell it ran in as the jobs PATH, writes a systemd user unit
-named `bay` (`~/.config/systemd/user/bay.service`) running `bay agent`, starts
-it and enrols it. `BAY_MONITOR_ONLY=1`, its earlier name, still works. To keep
-it running after you log out, an administrator runs
-`loginctl enable-linger <user>` once. Re-running the line upgrades it, and so
-does Lore's **Upgrade Bay** button — whether jobs are allowed on the host or not.
+| Path                                | What it is                                   |
+| ----------------------------------- | -------------------------------------------- |
+| `~/.local/share/bay/`               | the install root and the data directory: `bun/`, `versions/`, `current`, `state.json`, `control.sock` |
+| `~/.local/bin/bay`                  | the launcher                                 |
+| `~/.config/bay/config.json`         | the configuration                            |
+| `~/.config/systemd/user/bay.service`| the systemd user unit, on Linux              |
+| `~/Library/LaunchAgents/dev.alepha.bay.plist` | the LaunchAgent, on macOS          |
 
-On a Mac the installer takes no flag and refuses `sudo`: see
-[A Mac as an agent host](/bay/docs/guides-mac-host). What a job needs, and the
-jobs PATH, are in [Jobs](/bay/docs/guides-lore-connector#jobs).
+A user-mode Bay runs `metrics` and `runners`: it reports the machine to Lore
+and runs Lore's agent jobs as that user. A user unit stops when its user logs out
+unless the user lingers: an administrator runs `loginctl enable-linger <user>`
+once, and `bay doctor` warns until then (`metrics.linger`).
+
+Every `bay` command takes `--user` to name the user-mode Bay even as root.
 
 ## Upgrading Bay
 
-Bay replaces itself without closing a port. The process that runs hands its
-listening sockets (`:80`, `:443` and every raw TCP port a stack opened) to the
-new one, keeps serving until the new one says it is ready, then drains and
-leaves. Nothing is refused in between.
+```bash
+sudo bay upgrade 1.2.0
+```
 
-- **Apps keep running.** A Bay that starts adopts every app container that is
-  already the one it would create, instead of creating it again. An app whose
-  container the new version would build differently restarts, once; an app
-  that was stopped on purpose stays stopped.
-- **A new version that fails to start changes nothing.** If it exits, or is
-  not ready within 60 seconds, it is stopped and the version that was running
-  carries on, with the reason in its log (`journalctl -u bay`).
-- `/opt/bay/data` is the only directory that must survive an upgrade, and it
-  is untouched.
+`bay upgrade <x.y.z>` asks the running Bay to move to that exact version. From
+Lore, the machine's page has an **Upgrade Bay** action, and the `lore` CLI has
+`lore machine upgrade <machine>` (see [Machines](/lore/docs/project-hosts)).
+Re-running the installer on a machine whose Bay runs does the same, to the
+latest version or `BAY_VERSION`.
 
-### From Lore
+1. The new version is installed beside the running one, into
+   `versions/<x.y.z>/`, with the same provenance check as an install, and with
+   the Bun it pins.
+2. **A handoff**, under systemd or with no supervisor: the running Bay starts
+   the new one and keeps serving until the new one says it is ready. Only then
+   do the `current` symlinks move, and the old process drains and leaves. The
+   proxy listener is shared between the two, so no connection is refused in
+   between. systemd follows the new process through the PID file.
+3. Under launchd (macOS), the symlinks move and the LaunchAgent restarts.
+4. Versions older than the one that was running, and the Buns none of the kept
+   versions pins, are removed.
 
-On a host connected to Lore, the host's page shows the version it runs and an
-**Upgrade Bay** button when a newer release exists; `lore host upgrade <host>`
-does the same from a shell. Bay fetches that release, checks it against the
-release's `SHA256SUMS`, keeps the binary it replaces as `bay.previous` beside
-it, and hands over. Lore is told the upgrade is done once the new version
-serves.
+An upgrade is refused while Bay works on something it must not drop (a deploy,
+a backup, a restore, a write job): the error lists what runs, and you try
+again once it is done. A new version that exits, or is not ready within 60
+seconds, is stopped; the symlinks never moved, and the running Bay carries on.
+Every failure is reported to Lore.
 
-Bay takes that command on any connected host (whether deploys, jobs, or stats are enabled or not) when all of this holds:
+`bay upgrade` and Lore never go to an older version: a version below the
+running one is refused, and the running one is a no-op.
 
-- the version is newer than the one running. **Bay never goes back to an older
-  version from Lore**: that is done on the machine, by hand (below);
-- Bay runs under systemd with the handoff drop-in (below), or as a supervised
-  `bay agent` unit. Otherwise it answers with the command to run on the machine
-  instead.
+## Rolling back
 
-### By hand
+An upgrade keeps two versions in `versions/`: the one now running, which
+`current` points at, and the one it replaced, under its own version number
+(`/opt/bay/versions/1.1.0/`, say). There is no separate name for it.
 
-Run the installer again, on the machine. `BAY_VERSION` picks the version, and
-this is also how to go back to an older one:
+To go back, stop Bay and install the previous version: it is already on disk,
+so this needs no network.
 
 ```bash
-curl -sSL https://alepha.dev/bay/install.sh | sudo BAY_VERSION=0.40.0 BAY_UPDATE_UNIT=yes sh
+ls /opt/bay/versions                      # 1.1.0  1.2.0
+sudo bay stop
+sudo bay install --version 1.1.0          # moves the symlinks and starts Bay
+bay version
 ```
 
-The installer replaces the binary and restarts the service. `BAY_UPDATE_UNIT=yes`
-also installs the handoff drop-in on a host that has a unit already, so the
-next upgrade can be started from Lore.
+`config.json` and `state.json` are never touched by an upgrade or a rollback.
+A version no longer in `versions/` is downloaded again, with its provenance
+checked.
 
-With a binary of your own, replace it and reload:
+## Reinstalling over a Go Bay
+
+Bay was a Go binary before it was this package. Both use the same service name
+(`bay.service`, or `dev.alepha.bay` on macOS), so the installer refuses to run
+over a Go Bay and prints how to remove it. It looks for:
+
+- a `bay.service` unit (or LaunchAgent) that `bay install` did not write, and
+- a binary at `<prefix>/bin/bay` (`/opt/bay/bin/bay` as root).
+
+It also refuses `LORE_ESTATE_SECRET`, the Go Bay's enrolment secret: this Bay
+takes a machine token, `LORE_TOKEN`, created in Lore.
+
+The installer deletes nothing. On a system install, remove the Go Bay with the
+commands it prints:
 
 ```bash
-sudo install -m 0755 bay /opt/bay/bin/bay && sudo systemctl reload bay
+sudo systemctl disable --now bay bay-agent
+sudo nft delete table inet bay_frontdoor     # only if the Go Bay ran a front door
+sudo rm -f /etc/systemd/system/bay.service /opt/bay/bin/bay
+sudo rm -rf /etc/systemd/system/bay.service.d
+sudo systemctl daemon-reload
 ```
 
-### The handoff drop-in
+(With `--user` and the user paths for a user install; on macOS,
+`launchctl bootout gui/$(id -u)/dev.alepha.bay` and remove the plist and the
+binary.) Then run the installer again.
 
-For systemd to follow Bay from one process to the next, the unit needs two
-settings. The installer writes them as a drop-in, never as an edit of your
-unit:
-
-```ini
-# /etc/systemd/system/bay.service.d/handoff.conf
-[Service]
-PIDFile=/run/bay/bay.pid
-ExecReload=/bin/kill -HUP $MAINPID
-```
-
-Bay writes its PID to `bay.pid` in the unit's runtime directory
-(`RuntimeDirectory=bay`), and `systemctl reload bay` is the handoff itself:
-use it after replacing the binary, or to restart Bay at no cost.
-
-- A host installed by the script from the start has the drop-in. A host that
-  already had a unit gets it with `BAY_UPDATE_UNIT=yes`, or by writing the
-  file above and running `systemctl daemon-reload && systemctl restart bay`.
-- `sudo bay doctor` has a `handoff` line: `ok` with the drop-in, a `WARN`
-  naming what to run without it.
-- **Without the drop-in, Bay refuses a reload.** systemd would see its main
-  process leave, stop the new one with it, and start Bay again: the
-  interruption the handoff exists to avoid. `systemctl restart bay` still
-  works, and closes the ports for the second or two it takes.
-- A Bay started outside systemd is upgraded by hand: nothing there knows how
-  it is kept running.
-
-### Versions
-
-**Keep the host's Bay at least as new as the `alepha` CLI deploying to it.**
-The CLI names the version gate it hit (`bay` too old to read the artifact from
-stdin, or not knowing `--secrets-file`), and in both cases nothing was
-deployed: the release that was serving still is.
-
-`bay --version` prints `dev` for a binary you built yourself, so the file's
-date (`ls -l /opt/bay/bin/bay`) is the practical answer there. Lore cannot
-upgrade such a build: it has no version to compare.
+This Bay does not read the Go Bay's data, its configuration or its connector
+secret. Keep the Go Bay's data folder until its apps run again: enrol the
+machine in Lore with a new token, and redeploy each app and stack, from Lore or
+with `alepha deploy`.

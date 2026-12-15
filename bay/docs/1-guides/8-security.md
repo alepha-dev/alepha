@@ -1,30 +1,38 @@
 # Security model
 
-What can reach a Bay host, who may drive it, and how one hosted app is kept from
-another and from the machine. Read it before granting deploy rights or
-enrolling a host in Lore.
+What can reach a Bay machine, who may drive it, and how one hosted app is kept
+from another and from the machine. Read it before granting deploy rights or
+linking a machine to Lore.
 
 ```mermaid
 flowchart LR
-  internet((Internet)) -->|":80 / :443"| proxy["Bay proxy"]
-  proxy -->|"127.0.0.1:port"| app1["app container (uid 20001)"]
-  proxy -->|"127.0.0.1:port"| app2["app container (uid 20002)"]
-  dev["Developer / CI"] -->|SSH| shell["shell on the host"]
-  shell -->|"unix socket, 0660 root:bay-control"| control["control API"]
+  internet((Internet)) -->|":80 / :443, caddy mode"| caddy["Caddy"]
+  cf((Cloudflare)) -.->|"tunnel, cloudflare mode"| cfd["cloudflared replicas"]
+  caddy --> proxy["Bay proxy (127.0.0.1:8080)"]
+  cfd --> proxy
+  proxy -->|"127.0.0.1:port"| app1["app container (own uid)"]
+  proxy -->|"127.0.0.1:port"| app2["app container (own uid)"]
+  dev["Developer / CI"] -->|SSH| shell["shell on the machine"]
+  shell -->|"unix socket, 0660 root:bay-control"| control["control socket"]
   control --> docker["Docker socket (root only)"]
-  bay["bay serve"] -.->|"outbound wss, optional"| lore["Lore"]
+  bay["Bay"] -.->|"outbound wss, optional"| lore["Lore"]
 ```
 
 ## Surfaces
 
-| Surface                 | Exposed to          | Notes                                                                            |
-| ----------------------- | ------------------- | -------------------------------------------------------------------------------- |
-| ports 80 and 443        | the internet        | Bay's reverse proxy                                                              |
-| `x-lore.tcp` ports      | the internet        | a raw listener per port a stack declares, on every interface: no TLS, no `Host` routing, nothing from the proxy |
-| app ports               | loopback only       | bound to `127.0.0.1`, never to every interface                                   |
-| control socket          | root, `bay-control` | a unix socket; no TCP port, no token                                             |
-| SSH                     | whoever you allow   | the only remote way to drive Bay                                                 |
-| Lore connector          | nothing inbound     | the host dials out; twenty fixed verbs                                           |
+| Surface               | Exposed to          | Notes                                                                                                          |
+| --------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| ports 80 and 443      | the internet        | only with the `caddy` ingress: a managed Caddy in front of Bay's proxy                                         |
+| Bay's proxy           | loopback            | `127.0.0.1:8080` by default (`apps:proxy:bind`, `apps:proxy:port`)                                             |
+| `x-lore.tcp` ports    | the internet        | a raw listener per port a stack declares, on every interface: no `Host` routing, nothing from the proxy        |
+| app ports             | loopback only       | bound to `127.0.0.1`, never to every interface                                                                 |
+| control socket        | root, `bay-control` | a unix socket; no TCP port, no token                                                                           |
+| SSH                   | whoever you allow   | the only remote way to drive Bay by hand                                                                       |
+| Lore link             | nothing inbound     | the machine dials out; a closed list of commands                                                               |
+
+With the `cloudflare` ingress nothing listens on 80 or 443: the tunnel is
+dialled out (see [Cloudflare front door](/bay/docs/guides-cloudflare-front-door)).
+With `none`, apps answer on the proxy's address only.
 
 Apps bind to loopback deliberately. Docker publishes on every interface by
 default, and its iptables rules run before the host firewall's, so a default
@@ -32,163 +40,174 @@ binding would put each app on the internet past UFW, beside the proxy rather
 than behind it.
 
 The proxy decides what an app learns about a request. It overwrites
-`X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Request-Id`, and it removes
-the headers an edge network sets about the client (`cf-connecting-ip`,
-`true-client-ip`, every `cf-ip*` and `cf-region*` header, `x-vercel-ip-*`,
-`cloudfront-viewer-*`), whoever sent them. Alepha reads the client IP and
-location from those headers, so on a port the internet reaches they would be
-whatever the visitor chose.
+`X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-For` and `X-Request-Id`,
+and drops the headers an edge network sets about the client
+(`cf-connecting-ip`, `true-client-ip`, every `cf-ip*` and `cf-region*` header,
+`x-vercel-ip-*`, `cloudfront-viewer-*`) unless they come from a peer it
+trusts: the tunnel replicas with the `cloudflare` ingress, loopback with
+`caddy`. Alepha reads the client IP and location from those headers, so on a
+port the internet reaches they would be whatever the visitor chose. Caddy
+forwards them as the visitor sent them: behind the `caddy` ingress, an app
+should not trust Cloudflare's client headers.
 
 ## The control socket is root
 
-The control API deploys code, and a stack it deploys runs containers with the
-devices and capabilities they ask for. It is root-equivalent, so it gets root's
-kind of protection: a **unix socket whose file mode is the authorization**
-(`0660`, owned by root and the `bay-control` group), enforced by the kernel.
+The control socket deploys code and stacks, stops Bay and upgrades it. It is
+root-equivalent, so it gets root's kind of protection: a **unix socket whose
+file mode is the authorization**, enforced by the kernel.
+
+| Bay                    | Socket                             | Mode                                                               |
+| ---------------------- | ---------------------------------- | ------------------------------------------------------------------ |
+| as root (system)       | `/run/bay/control.sock`            | `0660`, owned by root and `bay-control`; `0600` without that group |
+| as a user              | `~/.local/share/bay/control.sock`  | `0600`                                                             |
 
 A loopback TCP port with a shared secret would be weaker in every way: any
-process on the host can reach the port, the secret ends up in shell histories
-and environment variables, and one bind-address typo publishes it.
+process on the machine can reach the port, the secret ends up in shell
+histories and environment variables, and one bind-address typo publishes it.
 
-So treat **membership of `bay-control` as root on the host**: grant it to the
-people and CI keys that deploy, and nobody else. Revoking it is
-`gpasswd -d USER bay-control`.
+So treat **membership of `bay-control` as root on the machine**: grant it to
+the people and CI keys that deploy, and nobody else
+([Grant a user the right to deploy](/bay/docs/guides-installation#grant-a-user-the-right-to-deploy)).
+Revoking it is `gpasswd -d USER bay-control`.
+
+`config.json` and `state.json` are written at mode `0600`: on a system install
+only root reads the machine's Lore bearer and its S3 keys.
 
 ## The Docker socket
 
-Bay drives Docker as root, over its unix socket only. A `tcp://` `DOCKER_HOST`
-is refused: the Docker API is root-equivalent too, and Bay never reaches it
-over a network or exposes it.
+Bay drives Docker over its unix socket only. A `tcp://` `DOCKER_HOST` is
+refused: the Docker API is root-equivalent too, and Bay never reaches it over a
+network or exposes it.
 
 ## What a deploy can carry
 
 An artifact is untrusted input until it is unpacked. Bay refuses an archive
-entry that is an absolute path, climbs out with `..`, or is a link or a device
-file; it ignores the archive's mode bits and caps every entry's size. A
-`_headers` file that does not parse is refused too. A refused artifact changes
-nothing on the host. Artifacts are not signed: Bay checks their shape, and on a
-Lore deploy their digest, not who built them.
+entry that is an absolute path or climbs out with `..`, and an entry that is a
+symlink, a hard link or a device; it ignores the archive's mode bits (files
+`0644`, directories `0755`, so no setuid survives) and caps every entry at
+512 MB. A refused artifact changes nothing on the machine. Artifacts are not
+signed: Bay checks their shape, and on a Lore deploy their SHA-256, not who
+built them.
 
-Secrets travel in a file at mode `0600`, never on a command line, and Bay
-deletes it after the deploy. A symlink, a group- or world-readable file and a
-file that does not read as `KEY=VALUE` lines are refused and left where they
-are: Bay runs as root, so it removes only what it read as secrets. Keys Bay owns, such as `APP_SECRET` and `DATABASE_URL`, cannot
-be overwritten by a deploy or by `bay env set`.
+An instance's `.env` is written at mode `0600`. The keys Bay owns
+(`APP_SECRET`, `DATABASE_URL`, the `S3_*` keys, `NODE_ENV`, `SERVER_PORT`,
+...) cannot be set by `bay apps env --set`, and a secret set from Lore never
+overwrites them.
+
+A stack's compose file is checked before it runs: no `privileged`, `devices`,
+`cap_add`, `security_opt`, `sysctls`, no `host` network, PID or IPC namespace,
+no Docker socket and no bind mount outside the bundle's own directory. See
+[The compose file](/bay/docs/guides-stacks#the-compose-file).
 
 ## Isolating apps
 
 Every archive app runs in its own container, locked down by default:
 
-- **its own uid** (20000 and up), which owns its data directory, so one
-  compromised app cannot read another's files or database on disk;
+- **its own uid** (from 61000) when Bay runs as root, which owns its data
+  directory, so one compromised app cannot read another's files or database
+  on disk; a Bay running as a user runs its apps as that user;
 - **no Linux capabilities**, and `no-new-privileges`, so a setuid binary gains
   nothing;
 - a **read-only root filesystem**, with a 64 MB `noexec` `/tmp`;
-- a **512 MB memory ceiling**, so a leak kills the app and not the host.
+- a **512 MB memory ceiling** and **256 processes**, so a leak or a fork bomb
+  kills the app and not the machine, and at most half the machine's cores.
 
-That isolation stops at the disk. Every app that declares a bucket holds the same
-S3 key, with only its prefix differing, so one app can read another's uploads.
-Standalone apps share Docker's default bridge network, so one can reach another's
-port without going through the proxy.
+That isolation stops at the disk. Every app moved to the storage bucket holds
+the same `apps:storage` key, with only its prefix differing, so one app can
+read another's uploads. Standalone apps share Docker's default bridge network,
+so one can reach another's port without going through the proxy.
 
-`bay harden` relaxes one of these for one app when it truly needs it, and
-`bay status` flags the relaxation for as long as it lasts: see
-[Isolation and memory](/bay/docs/guides-operating#isolation-and-memory). An
-image app runs as its image defines, including its user, with Docker's default
-capabilities and a writable root filesystem; of the list above it gets
-`no-new-privileges` and the memory ceiling.
+`bay apps harden <name/env> --relax writable-rootfs` (or `capabilities`)
+relaxes one of these for one app when it truly needs it, and `--enforce` puts
+it back; `--memory` and `--pids` change the ceilings. `bay apps status` shows
+what is relaxed. See
+[Isolation and memory](/bay/docs/guides-operating#isolation-and-memory).
 
-Runtime images are pinned by digest. A host changes them with
-`bay runtimes update`, or with a Bay upgrade, which ships new pins and restarts
-apps on them.
+An image app runs as its image defines, including its user, with Docker's
+default capabilities and a writable root filesystem; of the list above it gets
+`no-new-privileges` and the ceilings.
+
+Runtime images are pinned by digest. `bay runtimes pull` moves them to the
+newest digest of their tag, and a Bay upgrade ships new pins.
 
 ## Keys for object storage
 
 Backups and app uploads use **two different S3 credentials**
-(`bay config s3:backups` and `bay config s3:apps`). Every app that declares a
-bucket is handed an apps key; if it were also the backups key, any compromised
-app could delete every backup. `bay config s3` uses one key for both, warns, and
-is flagged by `bay status`. See [Backups](/bay/docs/guides-backups#where-backups-go).
+(`apps:backup:*` and `apps:storage:*`). Every app moved to the storage bucket
+is handed the storage key; if it were also the backups key, any compromised
+app could delete every backup. Bay refuses the configuration when the two
+access keys are the same, or when both point at the same bucket under
+overlapping prefixes. See [Backups](/bay/docs/guides-backups#where-backups-go).
 
-The host-wide apps key is shared by every app that has no key of its own, so
-each of them can read and delete the others' uploads. `bay config s3:apps
-<name/env>` gives an instance its own key, stored only after S3 proves it is
-refused, for list, get, put and delete, outside `apps/<name>-<env>/blobs/`,
-its own backups under `apps/<name>-<env>/db/` included; a key already held by the backups, the
-host-wide target or another app is refused, and the host-wide `s3:apps`
-refuses a key an app already holds on its own.
+The keys sit in clear in `config.json`, at mode `0600`, and the storage key in
+each migrated app's `.env` too. A key set in Lore is held there sealed, and
+reaches the machine in its configuration.
 
-Every key sits in clear in `state.json`, at mode `0600`, and an app's key in
-its `.env` too.
-
-**The backups hold the apps' signing keys.** Each snapshot carries the
-instance's `APP_SECRET` beside its databases, compressed and not encrypted.
-So an upload key that can read the backups prefix (one key for both targets,
-or an apps key not scoped away from `apps/*/db/`) can read every instance's
-signing key, not only delete its backups: whoever holds it can sign sessions
-for those apps. Keep the backups in a bucket of their own, or give each app
-its own key with `bay config s3:apps <name/env>`, and run
-`bay doctor --probe-keys` to prove the apps key is refused there.
+**The backups hold the apps' signing keys.** Each backup carries the
+instance's `APP_SECRET` beside its databases. So a key that can read the
+backups can read every instance's signing key, not only delete its backups:
+whoever holds it can sign sessions for those apps. Keep the backups key to
+the backups, and the backups in a bucket or prefix the storage key cannot
+reach.
 
 ## The signing key
 
 An app's `APP_SECRET` signs its sessions and links and seals its MFA secrets.
 It lives in three places:
 
-- **the host**, in the instance's `.env` at mode `0600`;
-- **the backups bucket**, in every snapshot of the instance (see above);
-- **Lore**, sealed, for a host connected to it: Bay sends Lore the key each
-  instance runs on, so a rebuilt host gets it back.
+- **the machine**, in the instance's `.env` at mode `0600`;
+- **the backups**, in every backup of the instance (see above);
+- **Lore**, for a machine linked to it: Bay sends Lore the key each instance
+  runs on after a deploy, so a rebuilt machine gets it back.
 
-The key follows its app from one machine to another through Lore. So a machine
-an app has left, and that machine's backups bucket, still hold the key the app
-runs on now, and whoever controls them can sign sessions for it. After moving
-an app off a machine you do not control, change its key on the Bay it runs on
-now with
-[`bay secret replace`](/bay/docs/guides-operating#replacing-the-signing-key):
+The key follows its app from one machine to another through Lore. So a
+machine an app has left, and that machine's backups, still hold the key the
+app runs on now, and whoever controls them can sign sessions for it. After
+moving an app off a machine you do not control, change its key on the Bay it
+runs on now with
+[`bay apps secret replace`](/bay/docs/guides-operating#replacing-the-signing-key):
 every session is signed out, and what the old key sealed (MFA enrolled under
 it) is lost.
 
-## The Lore connector
+## The Lore link
 
-An enrolled host keeps an outbound websocket to Lore, and nothing listens for
-it. The host secret is stored at mode `0600` and authenticates the machine;
-what Lore can ask is a closed list of twenty verbs, none of which takes a path,
-a command or an argument list, and deploys stay refused until somebody who
-manages the host in its Lore project allows them. Exec is never a verb. See
-[Lore connector](/bay/docs/guides-lore-connector).
+A linked machine keeps an outbound WebSocket to Lore, and nothing listens for
+it. Its bearer sits in `config.json` and authenticates the machine; what Lore
+can ask is a closed list of commands, none of which takes a path, a command or
+an argument list, and each refused while its module (`apps`, `runners`) is
+off. Exec is never one. An `upgrade` names a version only, and never a lower
+one. See
+[What Lore can make the machine do](/bay/docs/guides-lore-connector#what-lore-can-make-the-machine-do).
 
 ## Agent jobs
 
-A host that runs Lore's agent jobs trusts the prompts it runs and whoever
+A machine that runs Lore's agent jobs trusts the prompts it runs and whoever
 owns them: there is no sandbox. A job has its user's shell, network and
 credentials on the machine.
 
-- **Who a job runs as.** Bay running as root runs a job as a dedicated jobs
-  user (`bay-agent`, made by `sudo bay jobs setup`), never root and never
-  Bay's own user. Bay running as a normal user (`bay agent`) runs a job as
-  that user. Either way it is a guard against accidents, a job writing over
-  Bay's files or running as root, not a security boundary.
-- **The agent account.** The agent signs in with the account Lore holds for
-  the project and sends with the job. Bay puts it in the agent's environment
-  only, never on a command line or in a file, and replaces its value with
-  `[redacted]` in the log, the reply and every message it sends Lore about the
-  job. Nothing is signed in on the host. A credential in the jobs user's
-  Claude Code settings that would be used instead of the account fails the
-  job, naming the setting.
-- **Git.** A project connected to GitHub in Lore gives each job a token of one
-  hour, for its one repository. Any other repository is reached with the jobs
-  user's own git credentials, so give that user keys and helpers for the
-  repositories its jobs need, and nothing more.
+- **Who a job runs as.** Bay running as root runs a job as its jobs user
+  (`runners:user`, made by `sudo bay runners setup --user <name>`), never root
+  and never Bay's own user. Bay running as a user runs a job as that user.
+  Either way it is a guard against accidents, not a security boundary.
+- **The agent account.** Bay puts the account's value in the agent's
+  environment only, never on a command line or in a file, and replaces it
+  with `[redacted]` in the log, the reply and every message it sends Lore
+  about the job. A credential in the jobs user's Claude Code or Copilot
+  settings that would be used instead of the account fails the job.
+- **Git.** A project connected to GitHub or GitLab in Lore gives each job a
+  short-lived token for its one repository. Any other repository is reached
+  with the jobs user's own git credentials, so give that user keys and helpers
+  for the repositories its jobs need, and nothing more.
+- **Lore.** A job reaches Lore with a key held to its project. Never sign the
+  jobs user's `lore` CLI in: `bay doctor` warns when it is.
 
 See [Jobs](/bay/docs/guides-lore-connector#jobs).
 
-## A checklist for a new host
+## A checklist for a new machine
 
-- Only ports 22, 80 and 443 open in the firewall, plus each `x-lore.tcp` port a
-  stack declares.
+- Only ports 22, 80 and 443 open in the firewall (22 alone with the
+  `cloudflare` ingress), plus each `x-lore.tcp` port a stack declares.
 - SSH by key only; `bay-control` holds the deploying users and nobody else.
-- `--tls` on, and Cloudflare (if any) in Full (strict) mode.
-- Two S3 credentials, the backup one scoped to the backups bucket.
-- `bay status` without a `⚠`, and
-  `sudo bay doctor` passing.
+- An ingress in front: `caddy` with an ACME email, or `cloudflare`.
+- Two S3 credentials, the backups one scoped to the backups.
+- `sudo bay doctor` passing.

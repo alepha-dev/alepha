@@ -4,100 +4,82 @@ A server bought for an hour, enrolled with Lore, deployed to, tested and
 deleted, with every step a command and no web page in the loop. This is the
 loop an agent runs to try a change on a real machine.
 
-It was walked on 2026-11-06 on a Scaleway DEV1-S (about €0.009 an hour, Ubuntu
-24.04): about ten minutes from buying the server to deleting it.
+You need:
 
-It needs the Lore CLI and Bay of the release after 0.35.0, which added the
-commands below.
-
-## The short way: Lore buys the server
-
-With the Lore CLI of 0.36.1 or later, one command replaces steps 1
-and 2 below, and `lore host delete` replaces the provider's terminate:
+- the [Lore CLI](/lore/docs/reference-cli), signed in;
+- Scaleway's `scw` CLI, logged in, with an SSH key in your Scaleway project
+  (Scaleway puts it on the servers it creates);
+- `jq`;
+- a scratch project to work in, in a folder of its own:
 
 ```bash
-brew install scw && scw login
-npm i -g alepha @alepha/lore && lore login
-
-lore host provision --provider scaleway --project hello-world
-alepha init hello-world --infra lore
-cd hello-world
-alepha deploy
-```
-
-`provision` drives your own `scw`, so Lore holds no key to your cloud account.
-It names the host with three random words (or `--name`), creates the project
-when it does not exist, makes the host belong to it and lends it there,
-creates the server with
-cloud-init that installs Bay with a one-time enrolment secret and an sslip.io
-base domain, and returns once the machine is online, about three minutes
-later. `alepha deploy` says which host it deploys to and ends with the app's
-address. When you are done:
-
-```bash
-lore apps instance delete --app hello-world --env production --yes -p hello-world   # the copy goes, and frees the host
-lore host delete <its-name> -p hello-world --yes                                  # terminates the server, its IP and its disk
-lore project delete hello-world --confirm hello-world                               # the project last
-```
-
-The copy goes first: a host is refused while a copy still deploys to it, and
-the refusal says how to remove one. The project goes last: a project that is
-the home of a host cannot be deleted. If `hello-world` already exists, the
-host belongs to it; `provision` refuses it when it does not have Apps on,
-before buying anything, and warns when it cannot deploy apps yet. A scratch
-project of its own is the safer choice for a throwaway server, since deleting
-it takes everything in it.
-
-The rest of this page is the long way, with the provider's CLI in your own
-hands: what `provision` does for you, one step at a time.
-
-## The long way
-
-You need the [Lore CLI](/lore/docs/reference-cli) signed in (`lore login`), a
-provider CLI (here Scaleway's `scw`, set up with an SSH key), `jq`, and a Lore
-project to work in:
-
-```bash
+npm i -g @alepha/lore
+lore login
+mkdir scratch && cd scratch
 lore project create scratch
 lore project capability enable ship --option stacks
 ```
 
-`capability enable` keeps the options already on (Deploy apps) and adds the
-ones named.
+`project create` turns on **Deploy apps** and links the folder to the project,
+so the commands below find it with no `-p`; `capability enable` adds
+**Deploy stacks** and keeps the options already on. A scratch project of its
+own is the safe choice for a throwaway server: deleting it at the end takes
+everything in it.
 
 ## 1. Buy the server
 
 ```bash
-scw instance server create type=DEV1-S image=ubuntu_noble name=scratch tags.0=throwaway -o json | jq -r .id > server-id
-scw instance server wait "$(cat server-id)"
-IP=$(scw instance server get "$(cat server-id)" -o json | jq -r .public_ip.address)
+brew install scw && scw login   # once, if you have no scw yet
+lore machine provision --provider scaleway --output json > machine.json
+M=$(jq -r .slug machine.json)
+IP=$(jq -r .publicIp machine.json)
 BASE=${IP//./-}.sslip.io   # 203-0-113-10.sslip.io
 ```
+
+`provision` drives your own `scw`, so Lore holds no key to your cloud account.
+It creates the machine in the project (named with three random words, or
+`--name`), buys a server (`DEV1-S` in `fr-par-1` unless `--type` and `--zone`
+say otherwise) whose cloud-init runs Bay's installer with a one-time token,
+and returns once the machine is online, about three minutes later (`--timeout`,
+300 seconds by default). `machine.json` holds its name, the server's id, zone
+and public IP, and `"online": true`. If anything fails once the server exists,
+`provision` terminates it before giving up.
 
 The server is billed by the hour from here on. Its IP gives it a name with no
 DNS to set up: `<anything>.<ip-with-dashes>.sslip.io` resolves to it.
 
-## 2. Enrol it with Lore, in one line
+**Another server**, bought by hand from any provider, enrols with the line
+`lore machine create` prints, run over SSH:
 
 ```bash
-SECRET=$(lore host add scratch-vps --allow-deploys --ttl 2h --output json | jq -r .secret)
-ssh root@$IP "curl -sSL https://alepha.dev/bay/install.sh | LORE_URL=https://lore.example.com LORE_ESTATE_SECRET=$SECRET BAY_BASE_DOMAIN=$BASE sh"
-lore host wait scratch-vps
+IP=203.0.113.10
+BASE=${IP//./-}.sslip.io
+M=scratch-vps
+lore machine create $M --output json | jq -r .install > install-line
+ssh root@$IP "$(cat install-line)" && rm install-line
+lore machine get $M
 ```
 
-- `--output json` hands the one-time secret to the script; `--ttl 2h` marks the
-  host overdue in two hours and tells you once, so a forgotten server does
-  not go unnoticed. Lore never stops or deletes it.
-- With `LORE_URL` and `LORE_ESTATE_SECRET`, the installer installs Docker and
-  Bay, writes and starts the systemd unit, waits for `bay serve`, and runs
-  `bay connector set`. The secret is never printed.
-- `BAY_BASE_DOMAIN` is what apps are named under (`<app>.<base>`); without one,
-  Bay refuses to deploy an app.
-- `lore host wait` returns once the machine is online. `lore host get
-  scratch-vps` then shows the public IP Lore saw it connect from.
+The token in that line works once, within 30 minutes. The machine reads
+`online` once Bay has started. Terminate such a server with its provider at the
+end, in place of the `scw` line of step 5.
 
-On the machine, `bay status`, `bay doctor` and `bay connector show` need no
-flags: they find the installer's `/opt/bay/data` and `/run/bay/control.sock`.
+## 2. Turn its apps on
+
+Bay runs apps in containers, and the installer does not set Docker up. Then
+the machine gets its apps, its base domain and public HTTPS, from Lore:
+
+```bash
+ssh root@$IP 'curl -fsSL https://get.docker.com | sh'
+lore machine config set $M "{\"apps\":{\"enabled\":true,\"baseDomain\":\"$BASE\"}}"
+lore machine ingress set $M --mode caddy --acme-email you@example.com
+lore machine get $M
+```
+
+`config set` sends the machine its whole configuration, `ingress set` adds
+Caddy on :80 and :443 with Let's Encrypt certificates, and `machine get` shows
+it online with its modules and ingress. On the machine, `bay doctor` checks
+Docker and Caddy.
 
 ## 3. Deploy a stack, on HTTPS
 
@@ -105,21 +87,21 @@ flags: they find the installer's `/opt/bay/data` and `/run/bay/control.sock`.
 # compose.yml
 services:
   web:
-    image: traefik/whoami:v1.10
+    image: caddy:2.10
     x-lore:
       port: 80
 ```
 
 ```bash
-lore stack create --file compose.yml --host scratch-vps
+lore stack create --file compose.yml --machine $M
 lore stack deploy -e staging --test-hostname web
 curl https://staging-scratch.$BASE/
 ```
 
-`--test-hostname web` routes `<env>-<stack>.<ip>.sslip.io` to the `web` service
-before the deploy, and Bay obtains a Let's Encrypt certificate for it on the
-first request: on the walk, the first `curl` already answered over a verified
-certificate.
+The stack is named after the project, `scratch`. `--test-hostname web` serves
+the `web` service on `<env>-<stack>.<ip-with-dashes>.sslip.io`, from the public
+IP the machine connects to Lore from, and Caddy obtains a certificate for it:
+the `curl` answers over a verified certificate, with Caddy's welcome page.
 
 ## 4. Deploy an app
 
@@ -127,31 +109,36 @@ An app scaffolded for Lore deploys with one command, which ends with where it
 answers:
 
 ```bash
-npx alepha init hello --infra lore --lore-project scratch
+npm create alepha hello -- --infra lore --lore-project scratch
 cd hello
 npx alepha deploy
-# → https://hello.203-0-113-10.sslip.io
+# → https://scratch-hello.203-0-113-10.sslip.io
+cd ..
 ```
 
 `--infra lore` writes `lore({ project })` into `alepha.config.ts` and mounts the
-sigil, so the app reports its page views, Web Vitals and errors to the project
-from the first deploy. `lore deploy -t latest -e production` redeploys a stored
-build the same way.
+telemetry module, so the app reports its page views, Web Vitals and errors to
+the project from the first deploy. The deploy creates the copy
+`hello/production` on the one machine lent to the project, named
+`<project>-<app>` there. `lore deploy -t latest -e production`, from `hello`,
+redeploys the stored build.
 
 ## 5. Delete everything
 
 ```bash
+lore apps destroy --app hello -e production --confirm hello/production
+lore apps instance delete --app hello --env production --yes
 lore stack destroy -e staging --yes
 lore stack delete --yes
-lore apps instance delete --app hello --env production --yes
-lore host delete scratch-vps --yes
-scw instance server terminate "$(cat server-id)" with-ip=true with-block=true
+lore machine delete $M --yes
+scw instance server terminate "$(jq -r .serverId machine.json)" zone="$(jq -r .zone machine.json)" with-ip=true with-block=true
 lore project delete scratch --confirm scratch
 ```
 
-Order matters, and Lore says so: a host a copy or a stack still deploys to
-is refused (naming them), and so is a stack with an environment left.
-`host delete` revokes the machine's secret but stops nothing on it, which is
-why the server goes with its provider, with its IP and its disk: a plain
-delete leaves both billing. `scw instance server list`, `scw instance ip list`
-and `scw block volume list` come back empty afterwards.
+Order matters, and Lore says so: a copy is forgotten only once its machine no
+longer runs it, a stack only once no environment is left, a machine only once
+no app, stack or job names it, and a project only once it is the home of no
+machine. `machine delete` stops nothing on the server, which is why the server
+goes with its provider, with its IP and its disk: a plain delete leaves both
+billing. `scw instance server list`, `scw instance ip list` and
+`scw block volume list` come back empty afterwards.
