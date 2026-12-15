@@ -734,4 +734,60 @@ describe("QuestView", () => {
       );
     });
   });
+
+  describe("edit (#Q5173)", () => {
+    const mount = async (context?: "page" | "dialog") => {
+      alepha = Alepha.create()
+        .with(AlephaLogger)
+        .with(AlephaDateTime)
+        .with(AlephaFake)
+        .with({ provide: LinkProvider, use: FakeLinkProvider })
+        .with(AlephaReact)
+        .with(AlephaReactRouter)
+        .with(AlephaReactI18n);
+      alepha.inject(Routes);
+      alepha.inject(I18n);
+      alepha.inject(WorkShell);
+      alepha.inject(ResourceRailRegistry);
+      alepha.inject(PinnedPromptsSlot);
+      await alepha.start();
+      await alepha.inject(I18nProvider).setLang("en");
+      alepha.store.set(currentProjectAtom, projectFixture());
+      const fake = alepha.inject(FakeLinkProvider);
+
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <QuestView quest={fake.status("todo")} context={context} />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+    };
+
+    it("is the rail's first action, above Duplicate, and the header carries no pen", async () => {
+      await mount();
+
+      const edit = await screen.findByTestId("quest-edit");
+      expect(edit.textContent).toBe("Edit");
+      const actions = edit.parentElement!;
+      expect(actions.firstElementChild).toBe(edit);
+      expect(edit.nextElementSibling?.textContent).toBe("Duplicate");
+      expect(screen.getAllByRole("button", { name: "Edit" })).toEqual([edit]);
+      expect(document.querySelector("header [aria-label='Edit']")).toBe(null);
+
+      fireEvent.click(edit);
+      expect((await screen.findByRole("dialog")).textContent).toContain(
+        "Update quest",
+      );
+    });
+
+    it("stays on the quest dialog, which withholds the lifecycle verbs", async () => {
+      await mount("dialog");
+
+      expect(await screen.findByTestId("quest-edit")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Accept the quest" })).toBe(
+        null,
+      );
+    });
+  });
 });

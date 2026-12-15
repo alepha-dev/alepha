@@ -60,7 +60,6 @@ import QuestDiscussion from "./QuestDiscussion.tsx";
 import { QuestDueDate } from "./questDueDate.ts";
 import QuestHoldDialog from "./QuestHoldDialog.tsx";
 import type { QuestStatusMoves } from "./questStatusMoves.ts";
-import QuestViewEditButton from "./QuestViewEditButton.tsx";
 import QuestViewFeedbackBadge from "./QuestViewFeedbackBadge.tsx";
 import QuestViewObjectives from "./QuestViewObjectives.tsx";
 import QuestViewQuestline from "./QuestViewQuestline.tsx";
@@ -81,7 +80,7 @@ export interface QuestViewProps {
    *   PREVIEW, and that is what separates it from `card`: it is the only
    *   mount whose subject has a page of its own one click away, so its
    *   title is a link there, it closes with an X rather than an arrow, and
-   *   it carries Edit but none of the lifecycle verbs. Accepting or
+   *   it carries Edit (in its rail) but none of the lifecycle verbs. Accepting or
    *   completing a quest from a popup over a map is a decision that wants
    *   the quest in front of you, not a card you opened to glance at.
    *
@@ -733,6 +732,8 @@ const QuestView = (props: QuestViewProps) => {
       unassignDisabled={unassignQuest.disabled}
       statusVerbs={statusVerbs}
       statusBusy={busy}
+      showEdit={showDialog}
+      setShowEdit={setShowDialog}
     />
   );
 
@@ -971,7 +972,8 @@ const QuestView = (props: QuestViewProps) => {
                 one thing the header does carry for a hold is the WAY OUT:
                 the lifecycle slot below offers Lift hold in place of an
                 Accept or Complete the server would refuse. */}
-            {/* Edit, then the lifecycle primary. The sticky bottom action
+            {/* The lifecycle primary (Edit moved to the rail's action list,
+                #Q5173). The sticky bottom action
                 bar this replaces held Accept / Complete opposite Shelve and
                 Abandon; the mockup has no bar, so the two lifecycle verbs
                 come up here — where the reader already is — and the rest
@@ -1009,16 +1011,8 @@ const QuestView = (props: QuestViewProps) => {
                     item={questPromptItem(quest)}
                   />
                 )}
-                <QuestViewEditButton
-                  quest={quest}
-                  onUpdate={(it) => {
-                    updateQuest(it);
-                    alepha.store.set(currentQuestAtom, it);
-                  }}
-                  showDialog={showDialog}
-                  setShowDialog={setShowDialog}
-                />
-                {/* Edit above is on every mount; the lifecycle verb is not.
+                {/* Edit, in the rail, is on every mount; the lifecycle verb
+                    is not.
                     Accept and Complete share one slot, so the dialog drops
                     the slot rather than showing Complete and hiding Accept,
                     which would have read as "this quest cannot be taken"
