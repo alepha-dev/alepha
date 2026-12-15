@@ -1,12 +1,13 @@
 import type { HostJobSummary, HostJobTotals } from "@lore/core/api";
 import type { AgentJobStepsValue } from "@lore/core/schemas";
-import { $hook } from "alepha";
+import { $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
 import { quests } from "../entities/quests.ts";
 import { questUsage } from "../entities/questUsage.ts";
 import type { QuestUsageCostKind } from "../schemas/questUsageCostKindSchema.ts";
+import { ModelPriceService } from "./ModelPriceService.ts";
 
 /**
  * An agent job's totals become usage entries on the quests it worked
@@ -36,6 +37,7 @@ export class QuestJobUsage {
   protected readonly log = $logger();
   protected readonly rows = $repository(questUsage);
   protected readonly quests = $repository(quests);
+  protected readonly prices = $inject(ModelPriceService);
 
   protected readonly onJobEnded = $hook({
     on: "host:job:ended",
@@ -88,10 +90,13 @@ export class QuestJobUsage {
     for (const [index, { quest }] of targets.entries()) {
       for (const part of parts) {
         const share = this.slice(part, shares, index);
+        // No dollars from the agent: priced from the model's row (#Q5136).
+        const priced = await this.prices.price(share);
         await this.rows.create({
           projectId: job.projectId,
           questId: quest!.id,
           ...share,
+          ...priced,
           source: "job",
           jobId: job.id,
           ...(job.startedBy ? { authorId: job.startedBy } : {}),

@@ -11,6 +11,7 @@ import type { QuestUsageInput } from "../schemas/questUsageInputSchema.ts";
 import type { QuestUsageResource } from "../schemas/questUsageResourceSchema.ts";
 import type { QuestUsageSum } from "../schemas/questUsageSumSchema.ts";
 import type { QuestUsageTotal } from "../schemas/questUsageTotalSchema.ts";
+import { ModelPriceService } from "./ModelPriceService.ts";
 
 /**
  * What working a quest cost (#E212, #Q5134): the one writer of
@@ -33,6 +34,7 @@ export class QuestUsageService {
 
   protected readonly alepha = $inject(Alepha);
   protected readonly rows = $repository(questUsage);
+  protected readonly prices = $inject(ModelPriceService);
 
   /**
    * Records a caller's entry on a quest, completed or not. Refused to an
@@ -45,10 +47,14 @@ export class QuestUsageService {
     user: UserAccountToken,
   ): Promise<QuestUsage> {
     await this.refuseJobKey(user);
+    const values = this.valuesOf(input);
+    // No dollars of its own: priced from the model's row (#Q5136).
+    const priced = await this.prices.price(values);
     return await this.rows.create({
       projectId: quest.projectId,
       questId: quest.id,
-      ...this.valuesOf(input),
+      ...values,
+      ...priced,
       authorId: user.id,
     });
   }
