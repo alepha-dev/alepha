@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import type { AppController } from "../../../../../api/controllers/AppController.ts";
 import type { MonitorController } from "../../../../../api/controllers/MonitorController.ts";
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
@@ -124,6 +125,27 @@ const ProjectApps = () => {
       onError: () => {},
     },
     [monitorApi, project?.id, uptimeOn],
+  );
+
+  // The Version column's "N behind" badges (#Q5169). The project loader's
+  // list is `brief`, since counting them reads every quest with recorded
+  // commits, so the table asks for them here, after its first paint, the
+  // way the Uptime column does: the list never waits on them.
+  const appApi = useClient<AppController>();
+  const behind = useQuery(
+    {
+      enabled: Boolean(project && instances?.length),
+      key: ["app-behind", project?.id],
+      handler: async () => {
+        if (!project) return undefined;
+        const { items } = await appApi.listApps({
+          params: { projectId: project.id },
+        });
+        return new Map(items.map((item) => [item.id, item.behind]));
+      },
+      onError: () => {},
+    },
+    [appApi, project?.id, instances?.length],
   );
 
   if (!project) {
@@ -535,14 +557,18 @@ const ProjectApps = () => {
                   {/* How many done quests this copy does not run yet
                       (#E154). No badge when its set is unknown or partial:
                       a count would be a guess. */}
-                  {instance.behind ? (
+                  {(behind.data?.get(instance.id) ?? instance.behind) ? (
                     <Badge
                       variant="outline"
                       className="shrink-0 text-xs"
                       data-testid={`app-behind-${instance.app}-${instance.env}`}
                     >
                       {tr("apps.table.behind", {
-                        args: [String(instance.behind)],
+                        args: [
+                          String(
+                            behind.data?.get(instance.id) ?? instance.behind,
+                          ),
+                        ],
                       })}
                     </Badge>
                   ) : undefined}

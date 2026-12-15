@@ -209,7 +209,10 @@ export class DeployRouter {
           params: { monitorId: params.monitorId },
           query: { window: "24h" },
         }),
-        this.appApi.listApps({ params: { projectId: project.id } }),
+        this.appApi.listApps({
+          params: { projectId: project.id },
+          query: { brief: true },
+        }),
       ]);
       const owner = items.find((item) => item.id === monitor.appInstanceId);
       if (!owner) {
@@ -437,7 +440,10 @@ export class DeployRouter {
           params: { projectId: project.id, app: params.app, env: params.env },
         }),
         this.appApi
-          .listApps({ params: { projectId: project.id } })
+          .listApps({
+            params: { projectId: project.id },
+            query: { brief: true },
+          })
           .then((r) => r.items)
           .catch(() => undefined),
       ]);
@@ -504,6 +510,7 @@ export class DeployRouter {
 
       const { items } = await this.appApi.listApps({
         params: { projectId: project.id },
+        query: { brief: true },
       });
       const target = defaultAppInstance(items, params.app);
       if (!target) {

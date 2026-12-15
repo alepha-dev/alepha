@@ -105,12 +105,21 @@ export class AppController {
     path: "/projects/:projectId/apps",
     schema: {
       params: z.object({ projectId: z.integer() }),
+      query: z.object({
+        /**
+         * Leave out each copy's `behind` count (#Q5169). Counting it reads
+         * every quest of the project with recorded commits (3,241 on a big
+         * one), and the project loader, the router and the sidebar never
+         * show it: only the Apps table does, and it asks without `brief`.
+         */
+        brief: z.boolean().optional(),
+      }),
       response: z.object({
         items: z.array(appInstanceResourceSchema),
         apps: z.array(z.string()),
       }),
     },
-    handler: async ({ params, user }) => {
+    handler: async ({ params, query, user }) => {
       // A monitor made before monitors belonged to an app gets one first, so
       // an app made for it is in this list (#Q3657).
       await this.monitorOwners.adopt(params.projectId);
@@ -122,7 +131,9 @@ export class AppController {
         ],
       });
 
-      const items = await this.toResources(rows);
+      const items = await this.toResources(rows, {
+        behind: !query.brief,
+      });
       return {
         items,
         // Sorted because the rows are: the combobox offers them in the order
@@ -868,6 +879,7 @@ export class AppController {
    */
   protected async toResources(
     rows: AppInstance[],
+    options: { behind?: boolean } = {},
   ): Promise<AppInstanceResource[]> {
     if (rows.length === 0) {
       return [];
@@ -921,10 +933,12 @@ export class AppController {
       this.monitorOwners.ofCopies(rows.map((row) => row.id)),
       // How many done quests each copy does not run yet (#E154): one read
       // for every row, never one per row.
-      this.liveQuests.behindCounts(
-        rows[0]?.projectId as number,
-        rows.map((row) => row.id),
-      ),
+      options.behind === false
+        ? Promise.resolve(new Map<string, number>())
+        : this.liveQuests.behindCounts(
+            rows[0]?.projectId as number,
+            rows.map((row) => row.id),
+          ),
       // Whether each copy is protected (#Q4596, #Q4615): its site gate rows,
       // in one read for every row.
       this.secretRows.findMany({

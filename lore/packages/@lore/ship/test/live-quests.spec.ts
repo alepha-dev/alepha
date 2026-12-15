@@ -58,6 +58,10 @@ class TestRows {
  */
 class TestRecordedCommits {
   public recorded: RecordedQuestCommits[] = [];
+  /**
+   * How many times the source was read: a brief `listApps` must not read it.
+   */
+  public reads = 0;
 }
 
 const sha = (seed: string) => seed.repeat(40).slice(0, 40);
@@ -83,9 +87,10 @@ const setup = async () => {
   alepha.with(TestRecordedCommits);
   await alepha.start();
   const recorded = alepha.inject(TestRecordedCommits);
-  alepha
-    .inject(LiveQuestRegistry)
-    .registerCommits(async () => recorded.recorded);
+  alepha.inject(LiveQuestRegistry).registerCommits(async () => {
+    recorded.reads += 1;
+    return recorded.recorded;
+  });
   return alepha;
 };
 
@@ -1250,6 +1255,44 @@ describe("live quests", () => {
       const byEnv = new Map(items.map((it: any) => [it.env, it]));
       expect(byEnv.get("production")?.behind).toBe(2);
       expect(byEnv.get("staging")?.behind).toBeUndefined();
+    });
+
+    it("leaves behind out of a brief list, without reading a recorded commit", async ({
+      expect,
+    }) => {
+      // #Q5169: the project loader lists the apps on every project switch,
+      // and counting `behind` reads every quest with recorded commits.
+      const w = await world();
+      const commits = alepha.inject(TestRecordedCommits);
+      commits.recorded = [
+        { number: 1, shas: [sha("1")], completed: true },
+        { number: 2, shas: [sha("2")], completed: true },
+      ];
+      await record(w.project.id, sha("a"), [1]);
+      await ran(w, { commitSha: sha("a"), at: "2026-11-01T00:00:00.000Z" });
+      const controller = alepha.inject(AppController);
+      commits.reads = 0;
+
+      const brief = (
+        await controller.listApps.fetch(
+          { params: { projectId: w.project.id }, query: { brief: true } },
+          { user: w.user },
+        )
+      ).data;
+
+      expect(commits.reads).toBe(0);
+      expect(brief.items).toHaveLength(1);
+      expect(brief.items[0]).not.toHaveProperty("behind");
+
+      const full = (
+        await controller.listApps.fetch(
+          { params: { projectId: w.project.id } },
+          { user: w.user },
+        )
+      ).data;
+
+      expect(commits.reads).toBeGreaterThan(0);
+      expect(full.items[0]?.behind).toBe(1);
     });
 
     it("serves an instance's live quests and a quest's copies over HTTP", async ({
