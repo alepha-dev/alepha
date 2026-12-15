@@ -31,7 +31,7 @@ import {
  * Two optional unlocks hang off an instance:
  *
  * - a **sigil** (`sigil_create`) is the key it reports with, and unlocks
- *   Analytics, Vitals, Errors and Explore. Removing one destroys that
+ *   Analytics, Vitals and Errors. Removing one destroys that
  *   instance's analytics history.
  * - a **host** (`app_instance_update`) is where it deploys to, and must be
  *   one lent to this project.

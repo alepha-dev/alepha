@@ -47,7 +47,7 @@ each one unlocks something:
 
 | Step                       | What it is                                        | What it unlocks                                            |
 | -------------------------- | ------------------------------------------------- | ---------------------------------------------------------- |
-| **Create a sigil**         | The key this copy reports with.                   | The Analytics, Vitals, Errors and Explore tabs.            |
+| **Create a sigil**         | The key this copy reports with.                   | The Analytics, Vitals and Errors tabs.                     |
 | **Pin an address**         | Where this copy lives, if it will not say itself. | A link to it, and a healthcheck prefilled.                 |
 | **Choose a deploy target** | The machine or account this copy deploys to.      | The Deploy and Environment tabs, and Backups on a machine. |
 
@@ -78,7 +78,6 @@ something behind it.
 | **Analytics**   | Visitors and page views. See [Telemetry](/lore/docs/ship-telemetry).                                 |
 | **Vitals**      | Web Vitals, per page.                                                                                |
 | **Errors**      | The errors this copy reported.                                                                       |
-| **Explore**     | The raw data, to slice by hand.                                                                      |
 | **Deploy**      | Deploy and roll back. See [Deploying an app](/lore/docs/ship-deploying).                             |
 | **Environment** | The variables and secrets the copy runs with.                                                        |
 | **Backups**     | The backups of a copy deployed to a machine.                                                         |

@@ -32,7 +32,7 @@ export const appInstanceResourceSchema = appInstances.schema
   .extend({
     /**
      * The telemetry credential, when this instance has minted one. Its
-     * presence is what unlocks Analytics, Vitals, Errors and Explore.
+     * presence is what unlocks Analytics, Vitals and Errors.
      *
      * `name` is not here on purpose: it is a mirror of `"<app>/<env>"`, which
      * the caller already holds as two fields. The address is `instance.url`.

@@ -7,7 +7,6 @@ export type AppTabRoute =
   | "appAnalytics"
   | "appVitals"
   | "appErrors"
-  | "appExplore"
   | "appDeploy"
   | "appEnvironment"
   | "appBackups"
@@ -19,7 +18,6 @@ export type AppTabLabelKey =
   | "app.tab.analytics"
   | "app.tab.vitals"
   | "app.tab.errors"
-  | "app.tab.explore"
   | "app.tab.deploy"
   | "app.tab.environment"
   | "app.tab.backups"
@@ -123,15 +121,6 @@ export const APP_TABS: AppTab[] = [
     route: "appErrors",
     labelKey: "app.tab.errors",
     unlockedBy: (instance) => collects(instance, "errors"),
-    option: "track",
-  },
-  // Last of the four on purpose. Analytics and Vitals answer the questions
-  // worth putting on a page; this one answers the ones nobody anticipated, so
-  // it belongs after the curated pair rather than in place of them.
-  {
-    route: "appExplore",
-    labelKey: "app.tab.explore",
-    unlockedBy: (instance) => collects(instance, "beacon"),
     option: "track",
   },
   // ⚠️ `deploy`, never `track`, for both of the two below. A project that

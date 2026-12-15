@@ -28,8 +28,8 @@ import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
  * The instance's credential: create it, rotate it, remove it.
  *
  * **A sigil is an unlock, not an identity.** The instance exists first; this
- * section is where telemetry gets turned on for it, and Analytics, Vitals,
- * Errors and Explore appear the moment it does. An instance without one is not
+ * section is where telemetry gets turned on for it, and Analytics, Vitals
+ * and Errors appear the moment it does. An instance without one is not
  * broken - it is a deployed copy nobody wired telemetry into.
  *
  * The three controls are deliberately not symmetric, and the copy on each says

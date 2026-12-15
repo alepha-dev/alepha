@@ -16,8 +16,8 @@ import {
  * The surface under test: an **app instance** is `(app, env)`, both required,
  * created by typing two names and minting nothing. A **sigil** is an optional
  * unlock on one of those - an `sg_` bearer token, shown exactly once and stored
- * hashed - and its presence is what puts Analytics, Vitals, Errors and Explore
- * on the tab bar. Ingest is a root `$route` (`POST /sigils/ingest`),
+ * hashed - and its presence is what puts Analytics, Vitals and Errors on the
+ * tab bar. Ingest is a root `$route` (`POST /sigils/ingest`),
  * authenticated by that token and by nothing else.
  *
  * ⚠️ **This file was `sigil.spec.ts`, rewritten in place rather than doubled.**
@@ -477,7 +477,7 @@ test.describe("Apps", () => {
       await expect(
         tabs.getByRole("link", { name: "Settings", exact: true }),
       ).toBeVisible();
-      for (const label of ["Analytics", "Vitals", "Errors", "Explore"]) {
+      for (const label of ["Analytics", "Vitals", "Errors"]) {
         await expect(
           tabs.getByRole("link", { name: label, exact: true }),
         ).toHaveCount(0);
@@ -593,11 +593,15 @@ test.describe("Apps", () => {
       await page.goto(`/${projectSlug}/apps/${appName}/${envName}`);
       await page.waitForLoadState("networkidle");
       const tabs = page.getByTestId("app-tabs");
-      for (const label of ["Analytics", "Vitals", "Errors", "Explore"]) {
+      for (const label of ["Analytics", "Vitals", "Errors"]) {
         await expect(
           tabs.getByRole("link", { name: label, exact: true }),
         ).toBeVisible({ timeout: 15_000 });
       }
+      // The query explorer left with #Q5170 (feedback #P2666): no tab.
+      await expect(
+        tabs.getByRole("link", { name: "Explore", exact: true }),
+      ).toHaveCount(0);
 
       // And NOT on the sibling: an unlock belongs to one deployed copy.
       await page.goto(`/${projectSlug}/apps/${appName}/${secondEnv}`);
@@ -606,7 +610,7 @@ test.describe("Apps", () => {
       await expect(
         siblingTabs.getByRole("link", { name: "Overview", exact: true }),
       ).toBeVisible({ timeout: 15_000 });
-      for (const label of ["Analytics", "Vitals", "Errors", "Explore"]) {
+      for (const label of ["Analytics", "Vitals", "Errors"]) {
         await expect(
           siblingTabs.getByRole("link", { name: label, exact: true }),
         ).toHaveCount(0);
@@ -809,7 +813,6 @@ test.describe("Apps", () => {
         // cannot give - it keys on `(project, fingerprint)` so a triage
         // decision does not fork, which merges every enrolled app into one row.
         "Errors",
-        "Explore",
         "Settings",
       ]) {
         await expect(
@@ -1160,100 +1163,6 @@ test.describe("Apps", () => {
       await page.waitForLoadState("networkidle");
     });
 
-    await test.step("the Explore tab offers the query builder without the scope", async () => {
-      await page
-        .getByTestId("app-tabs")
-        .getByRole("link", { name: "Explore", exact: true })
-        .click();
-      await expect(page).toHaveURL(/\/explore$/, { timeout: 15_000 });
-
-      // The scoped endpoint answered: `from` lists a dataset, so the
-      // descriptors arrived and the member gate let them through.
-      const from = page.getByRole("combobox", { name: /pick a dataset/i });
-      await expect(from).toContainText("sigil_views", { timeout: 15_000 });
-
-      // The real assertion of the whole feature. `sigilId` is ABSENT from the
-      // published descriptor, not hidden by this page, so the group-by chips
-      // cannot offer it — while every other dimension is still there. If the
-      // pin ever stops stripping the descriptor, this is what goes red, and
-      // it goes red before anyone can group a chart by a constant.
-      await expect(page.getByTitle("group by path")).toBeVisible({
-        timeout: 15_000,
-      });
-      await expect(page.getByTitle("group by country")).toBeVisible();
-      await expect(page.getByTitle("group by sigilId")).toHaveCount(0);
-
-      // #1747, feedback #2078: the builder sat in a gutter with a strip of
-      // plate showing under it. `AppLayout` used to wrap every tab in a shared
-      // `p-4` and hand it a scroll region, and neither is what a two-pane
-      // layout that scrolls its own panes wants: `flex-1` inside an
-      // `overflow-y-auto` box resolves against the content, so the builder
-      // ended up short of the plate rather than filling it.
-      //
-      // Asserted as the body matching the plate rather than as a class,
-      // because the claim is that it FILLS - a right answer reached another
-      // way is still a right answer.
-      const boxes = await page.evaluate(() => {
-        const tabs = document.querySelector('[data-testid="app-tabs"]')!;
-        const plate = tabs.closest<HTMLElement>(
-          ".flex.min-h-0.w-full.flex-1.flex-col",
-        )!;
-        const body = plate.lastElementChild as HTMLElement;
-        const r = (el: HTMLElement) => {
-          const b = el.getBoundingClientRect();
-          return {
-            left: Math.round(b.left),
-            right: Math.round(b.right),
-            bottom: Math.round(b.bottom),
-          };
-        };
-        return {
-          plate: r(plate),
-          body: r(body),
-          padding: getComputedStyle(body).padding,
-          pageOverflowY:
-            document.documentElement.scrollHeight -
-            document.documentElement.clientHeight,
-        };
-      });
-
-      expect(boxes.body.left).toBe(boxes.plate.left);
-      expect(boxes.body.right).toBe(boxes.plate.right);
-      expect(boxes.body.bottom).toBe(boxes.plate.bottom);
-      expect(boxes.padding).toBe("0px");
-      // The two panes scroll, the page does not.
-      expect(boxes.pageOverflowY).toBe(0);
-
-      // ⚠️ The default window ends YESTERDAY (the last complete UTC day), and
-      // everything this run reported was stamped today — so the panel opens on
-      // "No data for this query" and that is correct, not a failure. Reaching
-      // this run's own rows means moving `until` to today, which lives behind
-      // `advanced`.
-      await expect(page.getByText(/no data for this query/i)).toBeVisible({
-        timeout: 15_000,
-      });
-      await page.getByRole("button", { name: /^advanced/ }).click();
-      await page.getByRole("radio", { name: "today", exact: true }).click();
-
-      // Group by path so the rows name something assertable. `day` stays
-      // selected, so this is a second key rather than a replacement.
-      await page.getByTitle("group by path").click();
-
-      // The pin reached the QUERY, not just the descriptor: `/crawled` was
-      // reported by this sigil earlier in the run. The unit spec proves the
-      // arithmetic (2 rows, not 11); this proves it survives the real HTTP
-      // surface, `$secure` and serialization, which that spec bypasses.
-      await expect(page.getByText("/crawled").first()).toBeVisible({
-        timeout: 15_000,
-      });
-
-      // Back to Analytics on the default window: the step above this one
-      // ended there deliberately, so the leaderboard steps below can pin the
-      // numbers they expect.
-      await page.goto(`/${projectSlug}/apps/${appName}/${envName}/analytics`);
-      await page.waitForLoadState("networkidle");
-    });
-
     await test.step("clicking a leaderboard row narrows the whole page", async () => {
       // The interaction the section exists for: the leaderboards are how a
       // filter is reached, and everything re-queries under it together.
@@ -1588,7 +1497,7 @@ test.describe("Apps", () => {
       await expect(
         tabs.getByRole("link", { name: "Overview", exact: true }),
       ).toBeVisible({ timeout: 15_000 });
-      for (const label of ["Analytics", "Vitals", "Errors", "Explore"]) {
+      for (const label of ["Analytics", "Vitals", "Errors"]) {
         await expect(
           tabs.getByRole("link", { name: label, exact: true }),
         ).toHaveCount(0);

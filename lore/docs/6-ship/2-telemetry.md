@@ -59,8 +59,6 @@ exact value, and a page needs at least 30 samples before Lore rates it.
 **Errors** shows the distinct failures still happening in this copy, over time
 and split between the browser and the server.
 
-**Explore** holds the raw data, to slice by hand.
-
 The **Overview** tab shows the instance's address and last report, and what
 the app sends beside what Lore accepts from it. A copy that is wired but silent
 is usually explained there.

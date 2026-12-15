@@ -14,7 +14,6 @@ import { MonitorController } from "./controllers/MonitorController.ts";
 import { ProjectErrorController } from "./controllers/ProjectErrorController.ts";
 import { ProjectErrorThreadController } from "./controllers/ProjectErrorThreadController.ts";
 import { RegistryCredentialController } from "./controllers/RegistryCredentialController.ts";
-import { SigilAnalyticsController } from "./controllers/SigilAnalyticsController.ts";
 import { SigilController } from "./controllers/SigilController.ts";
 import { SigilIngestController } from "./controllers/SigilIngestController.ts";
 import { StackController } from "./controllers/StackController.ts";
@@ -292,7 +291,6 @@ export const LoreShipApi = $module({
     UptimePushController,
     BackupController,
     MachinePullController,
-    SigilAnalyticsController,
     InsightsController,
     MonitorController,
     ProjectErrorController,
@@ -314,7 +312,6 @@ export { DeployController } from "./controllers/DeployController.ts";
 export { InsightsController } from "./controllers/InsightsController.ts";
 
 export { DeliveryReportsController } from "./controllers/DeliveryReportsController.ts";
-export { SigilAnalyticsController } from "./controllers/SigilAnalyticsController.ts";
 export { SigilController } from "./controllers/SigilController.ts";
 export { StackController } from "./controllers/StackController.ts";
 export { StackVariableController } from "./controllers/StackVariableController.ts";

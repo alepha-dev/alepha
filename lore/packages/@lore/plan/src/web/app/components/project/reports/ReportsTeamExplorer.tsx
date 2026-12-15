@@ -7,15 +7,17 @@ import { useMemo } from "react";
 /**
  * The query explorer over the project's own datasets (#Q3014). `project` is
  * absent rather than hidden: the scoped endpoint strips it from the
- * descriptors, as `AppExplore` explains for an app.
+ * descriptors.
  */
 const ReportsTeamExplorer = () => {
   const client = useClient<ProjectAnalyticsController>();
   const [project] = useStore(currentProjectAtom);
   const projectId = project?.id;
 
-  // Memoised, and plain calls rather than `useQuery`, for `AppExplore`'s
-  // reason: `AdminAnalytics` awaits these and reads a rejection as a failure.
+  // Memoised: the transport is an effect dependency inside the panel, so a
+  // fresh object each render would re-fire every query. Plain calls rather
+  // than `useQuery` (#E59, #Q2329): `AdminAnalytics` awaits these and reads
+  // a rejection as a failure, where a `run()` would resolve `undefined`.
   const transport = useMemo<AnalyticsTransport | undefined>(() => {
     if (projectId === undefined) {
       return undefined;
