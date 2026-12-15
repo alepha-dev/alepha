@@ -309,7 +309,8 @@ export class CloudflareD1Provider extends DatabaseProvider {
     const queries = statements.map((statement) =>
       db.all(typeof statement === "string" ? sql.raw(statement) : statement),
     );
-    return (await db.batch(queries as never)) as Array<
+    // One round trip for the whole batch (#Q5164).
+    return (await this.measured(() => db.batch(queries as never))) as Array<
       Record<string, unknown>[]
     >;
   }

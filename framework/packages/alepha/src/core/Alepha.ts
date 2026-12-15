@@ -2675,6 +2675,23 @@ export interface Env {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+/**
+ * What one request spent on a resource: how many calls, and their summed
+ * duration in milliseconds. Calls running concurrently add up, so the sum can
+ * exceed the request's wall time.
+ */
+export interface RequestMetric {
+  count: number;
+  durationMs: number;
+}
+
+/**
+ * The resources a request used, by name. See `State["alepha.request.metrics"]`.
+ */
+export type RequestMetrics = Record<string, RequestMetric>;
+
+// ---------------------------------------------------------------------------------------------------------------------
+
 export interface State {
   [key: string]: unknown;
 
@@ -2722,6 +2739,18 @@ export interface State {
    * ```
    */
   "alepha.target"?: Service;
+
+  /**
+   * What the current request spent outside its own code, by resource: one
+   * entry per name (`db` for the database), counting calls and summing their
+   * time in milliseconds.
+   *
+   * A carrier the request owner creates (the HTTP router does, for every
+   * request), so a layer several async contexts below can add to it and the
+   * owner reads it back once the response is ready. Absent outside a request:
+   * a job or a boot step measures nothing.
+   */
+  "alepha.request.metrics"?: RequestMetrics;
 
   // test hooks
 
