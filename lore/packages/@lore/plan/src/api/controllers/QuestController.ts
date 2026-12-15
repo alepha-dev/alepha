@@ -70,6 +70,7 @@ import {
   questStatusSchema,
 } from "../schemas/questResourceSchema.ts";
 import { QUEST_STATUSES_WITH_DRAFTS } from "../schemas/questStatusesWithDrafts.ts";
+import { questUsageInputSchema } from "../schemas/questUsageInputSchema.ts";
 import type { ReleaseCascade } from "../schemas/releaseCascadeSchema.ts";
 import { AreaService } from "../services/AreaService.ts";
 import { DefaultReleaseService } from "../services/DefaultReleaseService.ts";
@@ -87,6 +88,7 @@ import { QuestLandingService } from "../services/QuestLandingService.ts";
 import { QuestResourceMapper } from "../services/QuestResourceMapper.ts";
 import { QuestService } from "../services/QuestService.ts";
 import { QuestShelvingService } from "../services/QuestShelvingService.ts";
+import { QuestUsageService } from "../services/QuestUsageService.ts";
 import { ReleaseAttachmentService } from "../services/ReleaseAttachmentService.ts";
 import { WorkBuckets } from "../services/WorkBuckets.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
@@ -263,6 +265,7 @@ export class QuestController {
   bound = $inject(BoundParameters);
   bestEffort = $inject(BestEffort);
   hostJobs = $inject(HostJobs);
+  protected readonly usage = $inject(QuestUsageService);
 
   /**
    * The bucket, declared on `WorkBuckets` so that this controller holds no boot
@@ -3303,11 +3306,21 @@ export class QuestController {
          * the merge.
          */
         commits: z.array(this.commitInputSchema).optional(),
+        /**
+         * What working the quest cost (#E212), one entry per model: the
+         * shortcut for `addQuestUsage` at the close. Checked, and refused
+         * to an agent job's key, before anything is written.
+         */
+        usage: z.array(questUsageInputSchema).max(20).optional(),
       }),
       response: questResourceSchema,
     },
     handler: async ({ params, body, user }) => {
       const { quest } = this.getQuestForTransition("complete", ["in_progress"]);
+      if (body?.usage?.length) {
+        await this.usage.refuseJobKey(user);
+        for (const entry of body.usage) this.usage.valuesOf(entry);
+      }
       // The epic, read ONCE for every rule below (#Q2637), and beside it the
       // default release the completion may land in.
       const [epic, openDefault] = await Promise.all([
@@ -3435,6 +3448,9 @@ export class QuestController {
         quest,
         this.owned.authority<Project>(),
       );
+      for (const entry of body?.usage ?? []) {
+        await this.usage.add(quest, entry, user);
+      }
 
       // The tail, concurrently (#Q2637): none of the three reads what
       // another writes. What a failure halfway leaves behind is what the

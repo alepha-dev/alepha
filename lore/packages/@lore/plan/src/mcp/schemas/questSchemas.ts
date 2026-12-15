@@ -12,6 +12,9 @@ import { z } from "alepha";
 import { questLiveCopySchema } from "../../api/schemas/questLiveCopySchema.ts";
 import { MAX_QUEST_OBJECTIVES } from "../../api/schemas/questObjectivesLimit.ts";
 import { questStatusSchema } from "../../api/schemas/questResourceSchema.ts";
+import { questUsageEntrySchema } from "../../api/schemas/questUsageEntrySchema.ts";
+import { questUsageInputSchema } from "../../api/schemas/questUsageInputSchema.ts";
+import { questUsageTotalSchema } from "../../api/schemas/questUsageTotalSchema.ts";
 import { objectiveInputSchema } from "./objectiveInputSchema.ts";
 import { objectiveSchema } from "./objectiveSchema.ts";
 import {
@@ -312,6 +315,25 @@ export const questCommitAddResultSchema = z.object({
   commits: z.array(questCommitRefSchema),
 });
 
+export const questUsageAddParamsSchema = entityRefSchema.extend(
+  questUsageInputSchema.shape,
+);
+
+export const questUsageAddResultSchema = z.object({
+  id: z.integer(),
+  shortId: z.integer(),
+  entry: questUsageEntrySchema,
+  total: questUsageTotalSchema,
+});
+
+/**
+ * A quest's usage on `quest_get` (#E212): present only when it has entries.
+ */
+const questUsageReadSchema = z.object({
+  entries: z.array(questUsageEntrySchema.omit({ authorId: true })),
+  total: questUsageTotalSchema,
+});
+
 export const questPullRequestAddParamsSchema = entityRefSchema.extend(
   pullRequestParamsShape,
 );
@@ -438,6 +460,11 @@ export const questGetResultSchema = z.object({
     .array(pullRequestRefSchema)
     .describe(
       "The epic's pull requests, present only when this quest is in an epic, has none of its own, and the epic has some: the pull request this quest shipped through, recorded once on the epic.",
+    )
+    .optional(),
+  usage: questUsageReadSchema
+    .describe(
+      "What working this quest cost: one entry per session or job and model, oldest first, and their total. The headline (`total.costUsd`) sums job and measured entries; `total.selfReported` sums the self-reported ones apart. `unpriced` counts entries with no known dollars, which are missing from the total, not zero. Absent when nothing was recorded.",
     )
     .optional(),
   live: z
@@ -782,6 +809,13 @@ export const questCompleteParamsSchema = entityRefSchema.extend({
     .array(questCommitInputSchema)
     .describe(
       "What shipped, recorded on the quest so the next reader does not have to grep a git log for the quest number. Add a sha that only turns up after the merge with `quest_commit_add`.",
+    )
+    .optional(),
+  usage: z
+    .array(questUsageInputSchema)
+    .max(20)
+    .describe(
+      "What working the quest cost, one entry per model, as `quest_usage_add` takes it. Measured figures (`lore quest usage add` reads them from your session's log) over self-reported ones; never invent numbers. Refused to an agent job, whose usage Lore records itself.",
     )
     .optional(),
 });

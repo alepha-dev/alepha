@@ -288,6 +288,7 @@ export class CapabilityRegistry {
         "area_delete",
         "quest_comment_add",
         "quest_commit_add",
+        "quest_usage_add",
         "quest_pull_request_add",
         "quest_attachment_add",
         "quest_attachment_get",

@@ -3,6 +3,7 @@ import type { EpicController } from "@lore/plan/api";
 import type { FeedbackController } from "@lore/plan/api";
 import type { QuestCommentController } from "@lore/plan/api";
 import type { QuestController } from "@lore/plan/api";
+import type { QuestUsageController } from "@lore/plan/api";
 import type { ReleaseController } from "@lore/plan/api";
 import type { LiveQuestController } from "@lore/ship/api";
 import { $inject, z } from "alepha";
@@ -27,7 +28,7 @@ import {
 
 /**
  * `lore quest list | get | create | update | accept | ready | draft |
- * objective set | comment add | commit add | hold | unhold | shelve |
+ * objective set | comment add | commit add | usage add | hold | unhold | shelve |
  * unshelve | assign | unassign | complete | delete | tags | attachment get`.
  *
  * ```bash
@@ -83,6 +84,9 @@ export class QuestCommand {
     this.client.scope(),
   );
   protected readonly epicApi = $client<EpicController>(this.client.scope());
+  protected readonly usageApi = $client<QuestUsageController>(
+    this.client.scope(),
+  );
   protected readonly pullRequestApi = $client<PullRequestController>(
     this.client.scope(),
   );
@@ -1114,6 +1118,120 @@ export class QuestCommand {
     },
   });
 
+  /**
+   * The figures of a usage entry, one flag each, as `quest_usage_add`'s
+   * params.
+   */
+  protected static readonly USAGE_FLAGS = {
+    agent: z.text({
+      maxLength: 64,
+      description:
+        "The agent: claude, copilot, antigravity, gemini-cli, codex, or another id.",
+    }),
+    model: z
+      .text({ maxLength: 128, description: "The model the figures are for." })
+      .optional(),
+    inputTokens: z
+      .integer()
+      .min(0)
+      .describe("Fresh input tokens, the cache's excluded.")
+      .optional(),
+    outputTokens: z.integer().min(0).describe("Output tokens.").optional(),
+    cacheReadTokens: z
+      .integer()
+      .min(0)
+      .describe("Input tokens read from the prompt cache.")
+      .optional(),
+    cacheWriteTokens: z
+      .integer()
+      .min(0)
+      .describe("Input tokens written to the prompt cache.")
+      .optional(),
+    requests: z
+      .integer()
+      .min(0)
+      .describe("Requests, for an agent billed by the request.")
+      .optional(),
+    turns: z.integer().min(0).describe("Agent turns.").optional(),
+    durationSec: z
+      .integer()
+      .min(0)
+      .describe("Wall time spent on the quest, in seconds.")
+      .optional(),
+    costUsd: z
+      .number()
+      .min(0)
+      .describe(
+        "Dollars, only when the agent or its account said so, with --cost-kind.",
+      )
+      .optional(),
+    costKind: z
+      .enum(["billed", "api-equivalent", "unknown"])
+      .describe("What --cost-usd is: billed or api-equivalent.")
+      .optional(),
+    source: z
+      .enum(["measured", "self-reported"])
+      .describe(
+        "measured: figures read from the session's log; self-reported: what you believe, shown as approximate.",
+      ),
+  };
+
+  public readonly usageAdd = $command({
+    name: "add",
+    description:
+      "Record what working a quest cost: one entry per session and model, completed quests included",
+    args: QuestCommand.REF_ARG,
+    flags: z.object({
+      ...QuestCommand.PROJECT_FLAG,
+      ...QuestCommand.USAGE_FLAGS,
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const shortId = this.refs.quest(args);
+        const { projectId } = await this.projects.named(flags.project, context);
+
+        const quest = await this.questApi.getQuestByShortId({
+          params: { projectId, shortId },
+        });
+        const entry = await this.usageApi.addQuestUsage({
+          params: { id: quest.id },
+          body: {
+            agent: flags.agent,
+            model: flags.model,
+            inputTokens: flags.inputTokens,
+            outputTokens: flags.outputTokens,
+            cacheReadTokens: flags.cacheReadTokens,
+            cacheWriteTokens: flags.cacheWriteTokens,
+            requests: flags.requests,
+            turns: flags.turns,
+            durationSec: flags.durationSec,
+            costUsd: flags.costUsd,
+            costKind: flags.costKind,
+            source: flags.source,
+          },
+        });
+
+        this.render.written(
+          print,
+          flags.output,
+          entry,
+          `Recorded ${entry.source} usage of ${entry.agent}${entry.model ? ` (${entry.model})` : ""} on Q${quest.shortId}`,
+        );
+      });
+    },
+  });
+
+  public readonly usage = $command({
+    name: "usage",
+    description: "What working a quest cost: record a usage entry",
+    children: [this.usageAdd],
+    handler: async ({ help }) => {
+      help();
+    },
+  });
+
   public readonly pullRequestAdd = $command({
     name: "add",
     description:
@@ -1507,6 +1625,7 @@ export class QuestCommand {
       this.comment,
       this.commit,
       this.pullRequest,
+      this.usage,
       this.hold,
       this.unhold,
       this.shelve,

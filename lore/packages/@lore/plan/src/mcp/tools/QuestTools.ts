@@ -20,6 +20,7 @@ import { EpicController } from "../../api/controllers/EpicController.ts";
 import { FeedbackController } from "../../api/controllers/FeedbackController.ts";
 import { QuestCommentController } from "../../api/controllers/QuestCommentController.ts";
 import { QuestController } from "../../api/controllers/QuestController.ts";
+import { QuestUsageController } from "../../api/controllers/QuestUsageController.ts";
 import { ReleaseController } from "../../api/controllers/ReleaseController.ts";
 import { QUEST_EPIC_NONE } from "../../api/schemas/questEpicFilter.ts";
 import type { QuestStatus } from "../../api/schemas/questResourceSchema.ts";
@@ -27,6 +28,7 @@ import { PlanLiveQuests } from "../../api/services/PlanLiveQuests.ts";
 import { QuestAssignedAt } from "../../api/services/QuestAssignedAt.ts";
 import { QuestDraftService } from "../../api/services/QuestDraftService.ts";
 import { QuestResourceMapper } from "../../api/services/QuestResourceMapper.ts";
+import { QuestUsageService } from "../../api/services/QuestUsageService.ts";
 import {
   pullRequestBodyOf,
   pullRequestRefsOf,
@@ -44,6 +46,8 @@ import {
   questCommentAddParamsSchema,
   questCommentAddResultSchema,
   questCommitAddParamsSchema,
+  questUsageAddParamsSchema,
+  questUsageAddResultSchema,
   questCommitAddResultSchema,
   questPullRequestAddParamsSchema,
   questPullRequestAddResultSchema,
@@ -92,6 +96,8 @@ import { ProjectMemberResolver } from "../services/ProjectMemberResolver.ts";
  */
 export class QuestTools {
   protected readonly questController = $inject(QuestController);
+  protected readonly usageController = $inject(QuestUsageController);
+  protected readonly usage = $inject(QuestUsageService);
   protected readonly pullRequestStates = $inject(PullRequestStateService);
   protected readonly drafts = $inject(QuestDraftService);
   protected readonly jobKeys = $inject(JobKeyService);
@@ -1020,6 +1026,7 @@ export class QuestTools {
           message: params.message,
           waive: params.waive,
           commits: params.commits,
+          usage: params.usage,
         },
       });
 
@@ -1130,6 +1137,52 @@ export class QuestTools {
   });
 
   /**
+   * Record what working a quest cost (#E212, #Q5134).
+   */
+  quest_usage_add = $tool({
+    description:
+      "Record what working a quest cost: one entry per session and model, at any time, a completed quest included. " +
+      'Measure, do not guess: run `lore quest usage add <quest>` in your session\'s working directory, which reads your session\'s own log and records a `measured` entry; call this tool yourself only with figures you read somewhere (`source: "measured"`), or, when nothing can be measured, what you believe (`source: "self-reported"`, shown as approximate and summed apart from the total). Never invent numbers, and never post zeros. ' +
+      "Leave `costUsd` out unless the agent or its account said it: Lore prices the tokens. " +
+      "Refused to an agent job's key: Lore records a job's usage itself when it ends.",
+    title: "Record quest usage",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+    schema: {
+      params: questUsageAddParamsSchema,
+      result: questUsageAddResultSchema,
+    },
+    handler: async ({ params }) => {
+      const id = await this.resolveQuestId(params);
+      const {
+        id: _id,
+        shortId: _shortId,
+        project: _p,
+        project_name: _n,
+        ...input
+      } = params;
+      const entry = await this.usageController.addQuestUsage({
+        params: { id },
+        body: input,
+      });
+      const [quest, usage] = await Promise.all([
+        this.questController.getQuestById({ params: { id } }),
+        this.usage.usageOf(id),
+      ]);
+      const { authorId: _author, ...shown } = entry;
+      return {
+        id: quest.id,
+        shortId: quest.shortId,
+        entry: shown,
+        total: usage.total,
+      };
+    },
+  });
+
+  /**
    * Record a pull request a quest shipped through (#Q3707).
    */
   quest_pull_request_add = $tool({
@@ -1203,6 +1256,7 @@ export class QuestTools {
         files,
         live,
         handleOf,
+        usage,
       ] = await Promise.all([
         quest.dependsOn != null
           ? this.questController.shortIdOf(quest.projectId, quest.dependsOn)
@@ -1230,6 +1284,8 @@ export class QuestTools {
           ),
         // Its owner by handle (#Q4822); no read when it has none.
         this.members.handles(quest.projectId, [quest.acceptedBy]),
+        // What it cost (#E212): one indexed read.
+        this.usage.usageOf(quest.id),
       ]);
       const attachments = files.map((file) => ({
         id: file.fileId,
@@ -1286,6 +1342,16 @@ export class QuestTools {
           : {}),
         attachments,
         epic,
+        ...(usage.entries.length
+          ? {
+              usage: {
+                entries: usage.entries.map(
+                  ({ authorId: _author, ...entry }) => entry,
+                ),
+                total: usage.total,
+              },
+            }
+          : {}),
         ...(live
           ? {
               live: live.map((copy) => ({
