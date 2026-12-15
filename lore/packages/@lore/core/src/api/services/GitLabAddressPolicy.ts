@@ -25,8 +25,11 @@ import { BadRequestError } from "alepha/server";
  *
  * The address rules are the framework's webhook destination rules. On
  * workerd there is no resolver, and the literal rules are the whole check.
- * Nothing is pinned: `fetch` resolves the name again, so a resolver that
- * answers differently between the check and the request is not stopped.
+ * On Node and Bun the address the check approved is pinned on the request
+ * ({@link check}, `GitLabTransport`, #Q5222): the request connects to it
+ * rather than resolving the name again, so a name that answers a public
+ * address to the check and a private one a moment later (DNS rebinding)
+ * never reaches the private one.
  */
 export class GitLabAddressPolicy {
   protected readonly rules = $inject(WebhookDestinationPolicy);
@@ -49,21 +52,40 @@ export class GitLabAddressPolicy {
    * lookup is not a refusal: the request that follows fails on its own.
    */
   public async refusal(url: string): Promise<string | undefined> {
-    if ((await this.network.get())?.allowPrivateAddresses === true) return;
+    return (await this.check(url)).refusal;
+  }
+
+  /**
+   * {@link refusal}, with the addresses the check approved when it resolved
+   * the name (#Q5222): the ones the request may connect to. None when the
+   * host is written as an address, when private addresses are allowed, or
+   * when this runtime cannot resolve (workerd); `unresolved` when the
+   * lookup failed.
+   */
+  public async check(url: string): Promise<GitLabAddressCheck> {
+    if ((await this.network.get())?.allowPrivateAddresses === true) return {};
     let host: string;
     try {
       host = new URL(url).hostname.toLowerCase();
     } catch {
-      return "The GitLab address is not a valid URL";
+      return { refusal: "The GitLab address is not a valid URL" };
     }
     if (this.rules.isLocalName(host) || this.rules.isPrivateAddress(host)) {
-      return this.message(host, "is");
+      return { refusal: this.message(host, "is") };
     }
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith("[")) return;
-    const addresses = await this.resolver.resolve(host).catch(() => undefined);
-    if (addresses?.some((it) => this.rules.isPrivateAddress(it))) {
-      return this.message(host, "resolves to");
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith("[")) return {};
+    let addresses: string[] | undefined;
+    try {
+      addresses = await this.resolver.resolve(host);
+    } catch {
+      return { unresolved: true };
     }
+    if (!addresses) return {};
+    if (addresses.length === 0) return { unresolved: true };
+    if (addresses.some((it) => this.rules.isPrivateAddress(it))) {
+      return { refusal: this.message(host, "resolves to") };
+    }
+    return { addresses };
   }
 
   /**
@@ -77,4 +99,20 @@ export class GitLabAddressPolicy {
   protected message(host: string, verb: "is" | "resolves to"): string {
     return `GitLab at ${host} ${verb} a loopback, private or link-local address, which this Lore does not call (lore.gitlab.network in Admin > Parameters allows it)`;
   }
+}
+
+/**
+ * What {@link GitLabAddressPolicy.check} found.
+ */
+export interface GitLabAddressCheck {
+  refusal?: string;
+  /**
+   * The resolved addresses the check approved, to connect to: every one
+   * the name answered, all public.
+   */
+  addresses?: string[];
+  /**
+   * The name did not resolve.
+   */
+  unresolved?: boolean;
 }
