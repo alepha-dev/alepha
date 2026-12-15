@@ -25,6 +25,7 @@ import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { AgentRunner, type RunJob, type RunOutcome } from "./AgentRunner.ts";
+import { JobCgroups } from "./JobCgroups.ts";
 import { IdleError, JobInput } from "./JobInput.ts";
 import { JobLog } from "./JobLog.ts";
 import {
@@ -91,6 +92,7 @@ export class Runners {
   protected readonly workspaces = $inject(Workspaces);
   protected readonly agents = $inject(AgentRunner);
   protected readonly probes = $inject(ToolProbes);
+  protected readonly cgroups = $inject(JobCgroups);
 
   protected readonly running = new Map<string, Running>();
   protected readonly dispatchers: JobDispatcher[] = [];
@@ -108,6 +110,7 @@ export class Runners {
       start: ({ paths }) => {
         this.dataDir = paths.dataDir;
         this.lost = this.recordLostJobs();
+        this.cgroups.setup(this.config.current.runners.enabled);
       },
       stop: () => this.stopAll(),
     });
@@ -571,6 +574,7 @@ export class Runners {
       asSelf: user.asSelf,
       running: this.runningIds(),
       lanes: config.concurrency,
+      memory: this.cgroups.status(),
       tools: this.tools.list,
     };
   }

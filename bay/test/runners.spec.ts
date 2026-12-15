@@ -21,6 +21,7 @@ import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { AlephaBay } from "../src/index.ts";
+import { JobCgroups } from "../src/runners/JobCgroups.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
 import type { JobSpec } from "../src/runners/jobSpec.ts";
 import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
@@ -368,6 +369,43 @@ describe.skipIf(asRoot)("runners", () => {
         (f) => f.type === "log" && f.id === JOB,
       );
       expect(logAt).toBeLessThan(ackAt);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("fails a job the kernel killed over its memory cap, saying so (#Q5210)", async () => {
+    const ctx = await setup({ [JOB]: agent() });
+    try {
+      // The job's cgroup, as JobCgroups makes it on a delegated host; the
+      // kernel's OOM kill is what its memory.events then reads.
+      const dir = join(ctx.dir, "cgroup-job");
+      await mkdir(dir);
+      let removed = false;
+      ctx.alepha.inject(JobCgroups).create = () => ({
+        dir,
+        limit: 2 * 1024 ** 3,
+        oomKilled: () => true,
+        remove: async () => {
+          removed = true;
+        },
+      });
+      ctx.send(JOB, "job-run");
+      ctx.start();
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual(
+        expect.objectContaining({
+          status: "failed",
+          reason: expect.stringContaining(
+            "went over its memory cap of 2 GB (runners:memoryMax)",
+          ),
+        }),
+      );
+      expect(removed).toBe(true);
+      expect(await Bun.file(join(dir, "cgroup.procs")).text()).toBe("0\n");
+      expect(ctx.logOf(JOB, "stderr")).toContain(
+        "memory cap 2 GB (runners:memoryMax)",
+      );
     } finally {
       await ctx.cleanup();
     }

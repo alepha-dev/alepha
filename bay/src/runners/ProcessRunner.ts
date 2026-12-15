@@ -32,6 +32,13 @@ export interface RunResult {
   code: number | null;
 }
 
+/**
+ * The shell that puts a job in its cgroup, then becomes the job: `$1` is the
+ * cgroup, the rest the command.
+ */
+const JOIN_CGROUP =
+  'echo 0 2>/dev/null > "$1/cgroup.procs" || echo "bay: the job could not join its cgroup $1 and runs without its memory cap" >&2; shift; exec "$@"';
+
 const USER_PATTERN = /^[a-z_][a-z0-9_-]{0,31}\$?$/i;
 const SYSTEM_PATH = ["/usr/local/bin", "/usr/bin", "/bin"];
 
@@ -184,15 +191,19 @@ export class ProcessRunner {
   }
 
   /**
-   * Start a process as the jobs user, in its own process group.
+   * Start a process as the jobs user, in its own process group. With
+   * `cgroup`, it joins that cgroup before it execs anything (#Q5210): a
+   * shell writes its own pid there, then execs the command, so the pid and
+   * the process group stay the ones Bay started. A cgroup it cannot join
+   * runs it outside, said on its stderr.
    */
   public spawn(
     user: JobsUser,
     bin: string,
     args: string[],
-    options: { cwd: string; env: Record<string, string> },
+    options: { cwd: string; env: Record<string, string>; cgroup?: string },
   ): ChildProcess {
-    const [file, argv] =
+    let [file, argv] =
       this.switchUser && !user.asSelf
         ? [
             this.setpriv(),
@@ -206,6 +217,10 @@ export class ProcessRunner {
             ],
           ]
         : [bin, args];
+    if (options.cgroup) {
+      argv = ["-c", JOIN_CGROUP, "bay-job", options.cgroup, file, ...argv];
+      file = "/bin/sh";
+    }
     return spawn(file, argv, {
       cwd: options.cwd,
       env: options.env,

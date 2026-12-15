@@ -20,6 +20,7 @@ import {
   copilotHostMcpServers,
   copilotProviderOverride,
 } from "./hostChecks.ts";
+import { formatBytes, type JobCgroup, JobCgroups } from "./JobCgroups.ts";
 import {
   DEFAULT_JOB_IDLE_SECONDS,
   IdleError,
@@ -93,6 +94,7 @@ export class AgentRunner {
   protected readonly config = $inject(ConfigStore);
   protected readonly info = $inject(BayInfo);
   protected readonly probes = $inject(ToolProbes);
+  protected readonly cgroups = $inject(JobCgroups);
 
   /** Seams for the tests. */
   public settingsFiles = claudeSettingsFiles;
@@ -326,10 +328,17 @@ export class AgentRunner {
       );
     }
 
+    // Its own cgroup and memory cap (#Q5210): a job past it is killed
+    // alone, never Bay and the apps beside it.
+    const cgroup: JobCgroup | undefined = this.cgroups.create(job.id);
+    if (cgroup) {
+      log.step(`memory cap ${formatBytes(cgroup.limit)} (runners:memoryMax)`);
+    }
     log.step(`agent ${adapter.name} started`);
     child = this.runner.spawn(ctx.user, ctx.bin, adapter.args(run), {
       cwd: ctx.dir,
       env,
+      ...(cgroup ? { cgroup: cgroup.dir } : {}),
     });
     const onAbort = () =>
       stop(new Error(String(job.signal.reason ?? "aborted")));
@@ -360,12 +369,26 @@ export class AgentRunner {
     const code = await new Promise<number | null>((resolve, reject) => {
       child!.on("error", reject);
       child!.on("exit", (exit) => resolve(exit));
-    }).finally(() => {
-      job.signal.removeEventListener("abort", onAbort);
-      guard?.end();
-      clearTimeout(chatTimer);
-      input.close();
-    });
+    })
+      .catch(async (error) => {
+        await cgroup?.remove();
+        throw error;
+      })
+      .finally(() => {
+        job.signal.removeEventListener("abort", onAbort);
+        guard?.end();
+        clearTimeout(chatTimer);
+        input.close();
+      });
+    if (cgroup) {
+      if (cgroup.oomKilled()) {
+        out.error = new Error(
+          `the job went over its memory cap of ${formatBytes(cgroup.limit)} (runners:memoryMax) and the kernel killed it; Bay and its other jobs kept running`,
+        );
+        log.note(out.error.message);
+      }
+      await cgroup.remove();
+    }
     // What the pipes still hold reaches the log; a descendant that keeps
     // them open is not waited for.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -374,7 +397,7 @@ export class AgentRunner {
     log.endRedaction();
 
     if (code !== null) log.step(`agent exited with status ${code}`);
-    if (stopReason instanceof IdleError) out.error = stopReason;
+    if (stopReason instanceof IdleError && !out.error) out.error = stopReason;
     if (lingered)
       log.note(
         `the agent's CLI did not exit within ${Math.round(this.finishGraceMillis / 1000)} s of its last turn; Bay stopped its process group`,
