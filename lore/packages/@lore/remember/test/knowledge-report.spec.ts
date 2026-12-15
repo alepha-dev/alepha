@@ -7,6 +7,7 @@ import {
   MemoryDestinationProvider,
 } from "alepha/logger";
 import { AlephaOrm, DatabaseProvider, sql } from "alepha/orm";
+import { CronProvider } from "alepha/scheduler";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -52,30 +53,29 @@ describe("ProjectKnowledgeReportService", () => {
 
   const service = () => alepha.inject(ProjectKnowledgeReportService);
 
-  // ⚠️ `travel()` fires every cron in the container, and core's host offline
-  // sweep runs each minute since #E166: 120 days is 172,800 of them, several
-  // seconds on a loaded runner.
-  it(
-    "puts a stale pinned folio first, and reads no period into staleness",
-    {
-      timeout: 60_000,
-    },
-    async ({ expect }) => {
-      const project = await createTestProject(alepha);
-      await createTestFolio(alepha, project, { title: "Older" });
-      await createTestFolio(alepha, project, { title: "Pinned", pinned: true });
-      const fresh = await createTestFolio(alepha, project, { title: "Fresh" });
-      // Travelled rather than patched: every update stamps `updatedAt` itself.
-      await alepha.inject(DateTimeProvider).travel(120 * day);
-      await repos.folios.updateById(fresh.id, { summary: "Touched" });
+  it("puts a stale pinned folio first, and reads no period into staleness", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    await createTestFolio(alepha, project, { title: "Older" });
+    await createTestFolio(alepha, project, { title: "Pinned", pinned: true });
+    const fresh = await createTestFolio(alepha, project, { title: "Fresh" });
+    // `travel()` fires every cron in the container on the way, and core's
+    // host offline sweep runs each minute: 120 days was 172,800 firings,
+    // past 60 s under coverage (#Q5133). The test reads the report, not
+    // what any cron does, so they stop first.
+    const cron = alepha.inject(CronProvider);
+    for (const job of cron.getCronJobs()) cron.abort(job);
+    // Travelled rather than patched: every update stamps `updatedAt` itself.
+    await alepha.inject(DateTimeProvider).travel(120 * day);
+    await repos.folios.updateById(fresh.id, { summary: "Touched" });
 
-      const report = await service().report(project.id, { staleDays: 90 });
+    const report = await service().report(project.id, { staleDays: 90 });
 
-      expect(report.stale.map((row) => row.title)).toEqual(["Pinned", "Older"]);
-      expect(report.staleCount).toBe(2);
-      expect(report.total).toBe(3);
-    },
-  );
+    expect(report.stale.map((row) => row.title)).toEqual(["Pinned", "Older"]);
+    expect(report.staleCount).toBe(2);
+    expect(report.total).toBe(3);
+  });
 
   it("calls a folio an orphan until something links to it", async ({
     expect,
