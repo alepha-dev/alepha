@@ -77,6 +77,11 @@ interface Running {
   lane: JobLane;
   controller: AbortController;
   input: JobInput;
+  /**
+   * Settles once a stop is written to the job's spool (#Q5220): what
+   * {@link Runners.stopAll} waits on.
+   */
+  stopped: Promise<void>;
 }
 
 /**
@@ -97,6 +102,9 @@ interface Running {
  * reported failed on the next welcome, its log first.
  */
 export class Runners {
+  /** How long a stop waits on the jobs' notes, at most (#Q5220). */
+  public static readonly STOP_MILLIS = 10_000;
+
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
   protected readonly daemon = $inject(BayDaemon);
@@ -218,7 +226,7 @@ export class Runners {
   protected async jobRun(
     id: string,
     { api, ack }: CommandContext,
-  ): Promise<void> {
+  ): Promise<void | "deferred"> {
     const prior = this.outcome(id);
     if (prior) {
       await this.drain(id, 10_000);
@@ -272,7 +280,9 @@ export class Runners {
     }
     const controller = new AbortController();
     const input = new JobInput();
-    this.running.set(id, { lane, controller, input });
+    const { promise: stopped, resolve: written } =
+      Promise.withResolvers<void>();
+    this.running.set(id, { lane, controller, input, stopped });
     const deadline = setTimeout(
       () => controller.abort("timeout"),
       spec.timeoutSeconds * 1000,
@@ -314,9 +324,16 @@ export class Runners {
       // reach Lore, since the link closes with it, and a recorded one hides
       // the job from the next start's lost jobs. The spool is left as it
       // is, and the next Bay reports the job failed, its log first.
-      log.note(STOPPED_JOB_NOTE);
-      return;
+      try {
+        log.note(STOPPED_JOB_NOTE);
+      } finally {
+        written();
+      }
+      // Deferred: the link, still up while the stop waits on this note,
+      // must not answer the command `done` for it.
+      return "deferred";
     }
+    written();
 
     const result = this.classify(
       spec,
@@ -571,8 +588,20 @@ export class Runners {
    * lost, and whose record then kept the next start from reporting the
    * job: Lore read it running for hours.
    */
-  protected stopAll(): void {
-    for (const job of this.running.values()) job.controller.abort(STOPPING);
+  protected async stopAll(): Promise<void> {
+    const jobs = [...this.running.values()];
+    for (const job of jobs) job.controller.abort(STOPPING);
+    // The stop resolves once each job's note is in its spool (#Q5220), so
+    // the next start reads it: a process group slow to die is not waited
+    // for past STOP_MILLIS.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all(jobs.map((job) => job.stopped)),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, Runners.STOP_MILLIS);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 
   /** The runners' part of the inventory: who jobs run as, the lanes, the tools. */

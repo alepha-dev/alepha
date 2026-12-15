@@ -473,8 +473,8 @@ describe.skipIf(asRoot)("runners", () => {
       ctx.send(JOB, "job-run");
       ctx.start();
       await ctx.until(() => ctx.runners.runningIds().includes(JOB));
+      // The stop resolves once the job's note is in its spool (#Q5220).
       await ctx.alepha.inject(BayDaemon).stop();
-      await Bun.sleep(200);
       expect(ctx.ack(JOB)).toBeUndefined();
       // The spool is kept, with no outcome: what the next start reports.
       const spool = new JobLog(JOB, JobLog.dir(ctx.paths.dataDir, JOB));
