@@ -50,6 +50,33 @@ export class ResourceGrantsProvider {
   ): Promise<ResourceGrantsDecision> {
     return { allowed: true };
   }
+
+  /**
+   * Start the reads {@link check} will need that depend on the resource
+   * alone, never on the caller's membership row: `$owns` calls it just
+   * before it reads that row, so the two run side by side instead of one
+   * after the other. On a database a statement away (D1), that is one trip
+   * fewer on every gated call whose caches are cold.
+   *
+   * It decides nothing and must not throw: whatever it starts, `check`
+   * reads again (through a request memo, so the read is not sent twice),
+   * and a failure surfaces there. The default starts nothing.
+   */
+  public prepare(_request: ResourceGrantsPrepareRequest): void {}
+}
+
+/**
+ * What {@link ResourceGrantsProvider.prepare} is given: what the gate knows
+ * before the membership read.
+ */
+export interface ResourceGrantsPrepareRequest {
+  user: UserAccountToken;
+  authority: Record<string, unknown>;
+  /**
+   * The id the membership row is read by: the authority's `via.key` column,
+   * or its own id.
+   */
+  resourceId: string | number;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

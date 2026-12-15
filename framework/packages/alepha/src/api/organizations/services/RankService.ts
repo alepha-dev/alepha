@@ -23,6 +23,17 @@ export class RankService {
   protected readonly definitions = $repository(organizationRanks);
   protected readonly members = $repository(organizationMembers);
 
+  /**
+   * Start reading an organization's rank definitions without waiting, so a
+   * later {@link ranksOf} in the same request takes the read in flight (the
+   * request memo) instead of sending its own. `$owns` starts it beside the
+   * membership read through `RankGrantsProvider.prepare`. A failure is left
+   * for that later read to report.
+   */
+  public prefetch(organizationId: string): void {
+    this.definitionsOf(organizationId).catch(() => undefined);
+  }
+
   public async ranksOf(organizationId: string): Promise<Rank[]> {
     return this.ranksFromRows(await this.definitionsOf(organizationId));
   }
