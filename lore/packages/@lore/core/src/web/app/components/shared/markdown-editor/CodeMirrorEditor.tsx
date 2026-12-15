@@ -1,3 +1,4 @@
+import { useToast } from "@alepha/ui";
 import type { CompletionSource } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -84,6 +85,13 @@ const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
   onViewReadyRef.current = props.onViewReady;
   const imageUploadRef = useRef(props.imageUploadHandler);
   imageUploadRef.current = props.imageUploadHandler;
+  // A paste or a drop has no caller to hand a refusal to: its reason is
+  // toasted, a too-large file's included (#Q5125).
+  const toaster = useToast();
+  const failedRef = useRef<(error: unknown) => void>(() => {});
+  failedRef.current = (error) => {
+    toaster.error(error instanceof Error ? error.message : String(error));
+  };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -140,9 +148,12 @@ const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
               // Not an image paste — let CodeMirror handle it as text.
               if (!file) return false;
               event.preventDefault();
-              void upload(file).then((reference) => {
-                insertAtCursor(view, imageMarkdown(file.name, reference));
-              });
+              void upload(file).then(
+                (reference) => {
+                  insertAtCursor(view, imageMarkdown(file.name, reference));
+                },
+                (error) => failedRef.current(error),
+              );
               return true;
             },
             drop: (event, view) => {
@@ -153,9 +164,12 @@ const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
               );
               if (!file) return false;
               event.preventDefault();
-              void upload(file).then((reference) => {
-                insertAtCursor(view, imageMarkdown(file.name, reference));
-              });
+              void upload(file).then(
+                (reference) => {
+                  insertAtCursor(view, imageMarkdown(file.name, reference));
+                },
+                (error) => failedRef.current(error),
+              );
               return true;
             },
           }),

@@ -1,5 +1,6 @@
 import { $storage } from "alepha/api/files";
 
+import { FOLIO_ATTACHMENT_MAX_SIZE_MB } from "../schemas/folioAttachmentLimits.ts";
 import { FolioAttachmentService } from "./FolioAttachmentService.ts";
 
 /**
@@ -13,9 +14,10 @@ import { FolioAttachmentService } from "./FolioAttachmentService.ts";
  */
 export class KnowledgeBuckets {
   /**
-   * One folio attachment's cap, in megabytes.
+   * One folio attachment's cap, in megabytes: the browser checks a file
+   * against the same constant before it uploads it (#Q5125).
    */
-  public static readonly MAX_SIZE_MB = 10;
+  public static readonly MAX_SIZE_MB = FOLIO_ATTACHMENT_MAX_SIZE_MB;
 
   /**
    * Storage for Folio attachments. Declared here so `?bucket=archive-blobs`

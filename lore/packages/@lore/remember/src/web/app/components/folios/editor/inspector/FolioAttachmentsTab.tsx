@@ -5,7 +5,6 @@ import {
   attachmentPreview,
   formatAttachmentBytes,
 } from "@lore/core/web";
-import { AlephaError } from "alepha";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
@@ -23,11 +22,7 @@ import type { FolioAttachmentController } from "../../../../../../api/controller
 import { currentFolioAttachmentsAtom } from "../../../../atoms/currentFolioAttachmentsAtom.ts";
 import { folioAssetEmbed } from "../../folioAssetReference.ts";
 import { FOLIO_IMAGE_MAX_WIDTH } from "../../folioImageBounds.ts";
-
-// Mirrors `FolioAttachmentService.BUCKET` — not imported so the
-// browser bundle does not pull a server-side module. Value stays
-// "archive-blobs": it is persisted on every existing `files` row.
-const FOLIO_ATTACHMENT_BUCKET = "archive-blobs";
+import { uploadFolioFile } from "../../uploadFolioFile.ts";
 
 export interface FolioAttachmentsTabProps {
   /**
@@ -102,7 +97,9 @@ const FolioAttachmentsTab = (props: FolioAttachmentsTabProps): ReactElement => {
    * A `useAction` whose failure is shown in this pane's own alert, with the
    * file's name in it (`onError`), so the root `ActionErrorToaster` leaves it
    * alone. The raw `fetch()` is the file endpoint's, which the client does
-   * not wrap; its refusal is thrown as an `AlephaError` like any other.
+   * not wrap: `uploadFolioFile` refuses a file over the bucket's cap before
+   * sending it, and tells a refusal in a sentence, as a 4xx the error inbox
+   * leaves out (#Q5125).
    */
   const uploadAction = useAction<[files: File[]], void>(
     {
@@ -119,18 +116,20 @@ const FolioAttachmentsTab = (props: FolioAttachmentsTabProps): ReactElement => {
           const file = await resizeImage(original, {
             maxWidth: FOLIO_IMAGE_MAX_WIDTH,
           });
-          const form = new FormData();
-          form.append("file", file);
-          const uploaded = await fetch(
-            `/api/files?bucket=${encodeURIComponent(FOLIO_ATTACHMENT_BUCKET)}`,
-            { method: "POST", body: form, credentials: "include" },
+          const { id } = await uploadFolioFile(
+            file,
+            {
+              tooLarge: (name, size, limit) =>
+                tr("folios.upload.tooLarge", { args: [name, size, limit] }),
+              tooLargeForServer: (name, size) =>
+                tr("folios.upload.tooLargeForServer", { args: [name, size] }),
+              refused: (name, reason) =>
+                tr("folios.upload.refused", { args: [name, reason] }),
+              failed: (name, status) =>
+                tr("folios.upload.failed", { args: [name, status] }),
+            },
+            original.name,
           );
-          if (!uploaded.ok) {
-            throw new AlephaError(
-              `${original.name} — upload failed (${uploaded.status})`,
-            );
-          }
-          const { id } = (await uploaded.json()) as { id: string };
           await attachmentApi.registerAttachment({
             params: { projectId },
             body: { fileId: id, name: file.name, folioId },
