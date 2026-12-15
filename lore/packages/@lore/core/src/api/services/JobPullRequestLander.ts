@@ -718,6 +718,54 @@ export class JobPullRequestLander {
       .isAfter(since.add(JobPullRequestLander.ORPHAN_HOURS, "hour"));
   }
 
+  /**
+   * The ready pull requests no other merger holds (#Q5201): one in GitHub's
+   * merge queue, or whose auto-merge someone turned on (a member's `gh pr
+   * merge --auto`, or the lander's own under the github policy), is
+   * GitHub's to merge, and a batch taking it would race that merge. Read
+   * from GitHub at the decision, since no delivery Lore keeps says
+   * auto-merge. The one a member asked for is never held back.
+   */
+  protected async notHeld(
+    connection: ProjectRepository,
+    ready: LandablePullRequest[],
+    include?: string,
+  ): Promise<LandablePullRequest[]> {
+    if (ready.length === 0 || connection.codeProvider !== "github") {
+      return ready;
+    }
+    let token: string;
+    try {
+      token = await this.repositories.readToken(connection);
+    } catch {
+      return ready;
+    }
+    const out: LandablePullRequest[] = [];
+    for (const it of ready) {
+      if (it.row.id === include) {
+        out.push(it);
+        continue;
+      }
+      if (it.row.queued) continue;
+      const fresh = await this.client
+        .getPullRequest(
+          token,
+          { owner: connection.owner, name: connection.name },
+          it.row.number,
+        )
+        .catch(() => undefined);
+      if (fresh?.auto_merge) {
+        this.log.info("Left to GitHub's auto-merge", {
+          projectId: connection.projectId,
+          number: it.row.number,
+        });
+        continue;
+      }
+      out.push(it);
+    }
+    return out;
+  }
+
   // ---- stalled ----------------------------------------------------------
 
   /**
@@ -942,7 +990,11 @@ export class JobPullRequestLander {
       };
     }
     if (open) return { outcome: "nothing" };
-    const ready = await this.ready(projectId, options.include);
+    const ready = await this.notHeld(
+      connection,
+      await this.ready(projectId, options.include),
+      options.include,
+    );
     if (ready.length === 0) return { outcome: "nothing" };
     if (ready.length === 1) {
       const lone = await this.lone(connection, policy, ready[0]!.row);
