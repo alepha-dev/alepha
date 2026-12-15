@@ -5,8 +5,14 @@ import {
   currentProjectMemberAtom,
   I18n,
 } from "@lore/core/web";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Alepha } from "alepha";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
@@ -212,7 +218,52 @@ describe("AppSettingsProtect", () => {
     );
   });
 
-  it("opens the generated password in the same dialog after Protect the app", async ({
+  it("shows an unprotected copy one Protect the app button, not the fields (#Q5171)", async ({
+    expect,
+  }) => {
+    const { view } = await mount(anInstance());
+
+    await screen.findByRole("button", { name: /protect the app/i });
+    expect(view.container.querySelector("#protect input")).toBeNull();
+    expect(screen.queryByTestId("app-protect-dialog")).toBeNull();
+  });
+
+  it("asks the username and password in a dialog, then opens the generated password in the credential dialog", async ({
+    expect,
+  }) => {
+    const bodies: unknown[] = [];
+    const { calls } = await mount(anInstance(), {
+      protectApp: (input: { body: unknown }) => {
+        bodies.push(input.body);
+        return {
+          username: "staging",
+          password: "generated-password-abc",
+          generated: true,
+        };
+      },
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /protect the app/i }),
+    );
+    const form = await screen.findByTestId("app-protect-dialog");
+    expect(calls).not.toContain("protectApp");
+    fireEvent.change(within(form).getByLabelText(/username/i), {
+      target: { value: "staging" },
+    });
+    fireEvent.click(
+      within(form).getByRole("button", { name: /protect the app/i }),
+    );
+
+    const dialog = await screen.findByTestId("app-protect-credential-dialog");
+    expect(bodies).toEqual([{ username: "staging" }]);
+    expect(dialog.textContent).toContain("generated-password-abc");
+    await waitFor(() =>
+      expect(screen.queryByTestId("app-protect-dialog")).toBeNull(),
+    );
+  });
+
+  it("closes the dialog on Cancel without protecting anything", async ({
     expect,
   }) => {
     const { calls } = await mount(anInstance());
@@ -220,10 +271,36 @@ describe("AppSettingsProtect", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: /protect the app/i }),
     );
+    const form = await screen.findByTestId("app-protect-dialog");
+    fireEvent.click(within(form).getByRole("button", { name: /cancel/i }));
 
-    const dialog = await screen.findByTestId("app-protect-credential-dialog");
-    expect(calls).toContain("protectApp");
-    expect(dialog.textContent).toContain("generated-password-abc");
+    await waitFor(() =>
+      expect(screen.queryByTestId("app-protect-dialog")).toBeNull(),
+    );
+    expect(calls).not.toContain("protectApp");
+  });
+
+  it("keeps a server error in the dialog, with the dialog open", async ({
+    expect,
+  }) => {
+    await mount(anInstance(), {
+      protectApp: () => {
+        throw new AlephaError("The copy is being deployed, try again shortly.");
+      },
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /protect the app/i }),
+    );
+    const form = await screen.findByTestId("app-protect-dialog");
+    fireEvent.click(
+      within(form).getByRole("button", { name: /protect the app/i }),
+    );
+
+    const error = await within(form).findByTestId("app-protect-error");
+    expect(error.textContent).toContain("being deployed");
+    expect(screen.getByTestId("app-protect-dialog")).toBeTruthy();
+    expect(screen.queryByTestId("app-protect-credential-dialog")).toBeNull();
   });
 
   it("keeps the Cloudflare public-files note on a Cloudflare copy", async ({

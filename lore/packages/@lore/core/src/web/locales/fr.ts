@@ -3001,6 +3001,8 @@ export default {
   "app.settings.protect.personas":
     "Les agents de Lore et « Ouvrir en tant que » y accèdent encore par un ticket de persona, sans mot de passe.",
   "app.settings.protect.label": "Protéger",
+  "app.settings.protect.offNow":
+    "Non protégée : quiconque a son adresse l'ouvre.",
   "app.settings.protect.help":
     "Laissez le mot de passe vide et Lore en génère un, affiché dans une fenêtre. Un mot de passe saisi fait au moins 12 caractères.",
   "app.settings.protect.username": "Identifiant",
