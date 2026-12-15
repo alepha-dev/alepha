@@ -754,5 +754,89 @@ describe("ExclusiveProvider", () => {
         rmSync(base, { recursive: true, force: true });
       }
     });
+
+    it("lets exactly one in when the later ticket's check runs before the earlier one's claim lands", async ({
+      expect,
+    }) => {
+      // The CI failure of #Q5167: two windows overlapping by a whole hold.
+      // B's ticket sorts EARLIER but lands after A's first read, as a slow
+      // process does on a loaded runner. A claims and checks before B's claim
+      // reaches the filesystem, so it sees no holder and goes in. B's claim
+      // then lands, and its check sees A holding: it must yield to that
+      // claim, wherever A sorts, or both are inside.
+      const base = scratch();
+      const key = "k";
+      const a = gated(base);
+      const b = gated(base);
+      const dir = a.queueDir(key);
+      await mkdir(dir, { recursive: true });
+
+      const aName = a.ticketName(2_000);
+      const bName = b.ticketName(1_000);
+      const aFile = join(dir, aName);
+      const bFile = join(dir, bName);
+      const ticket = (startedAt: number): ExclusiveTicket => ({
+        pid: process.pid,
+        key,
+        command: "verify",
+        cwd: process.cwd(),
+        startedAt,
+        heartbeatAt: startedAt,
+        holding: false,
+      });
+      const aTicket = ticket(2_000);
+      const bTicket = ticket(1_000);
+
+      let releaseA!: () => void;
+      a.arm(
+        new Promise<void>((resolve) => {
+          releaseA = resolve;
+        }),
+      );
+      let releaseB!: () => void;
+      b.arm(
+        new Promise<void>((resolve) => {
+          releaseB = resolve;
+        }),
+      );
+
+      try {
+        // A is alone when it reads, and stops at its claim.
+        writeFileSync(aFile, JSON.stringify(aTicket), "utf8");
+        let aEntered = false;
+        const aTurn = a.testWaitForTurn(dir, aFile, aName, aTicket).then(() => {
+          aEntered = true;
+          return undefined;
+        });
+        await a.reached;
+
+        // B lands, reads A unclaimed, is first in sort order, and stops at
+        // its own claim.
+        writeFileSync(bFile, JSON.stringify(bTicket), "utf8");
+        let bEntered = false;
+        const bTurn = b.testWaitForTurn(dir, bFile, bName, bTicket).then(() => {
+          bEntered = true;
+          return undefined;
+        });
+        await b.reached;
+
+        // A's claim lands and its check reads B still unclaimed: A is in.
+        releaseA();
+        await aTurn;
+        expect(aEntered).toBe(true);
+
+        // B's claim lands after that check. Its own check reads A holding.
+        releaseB();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(bEntered).toBe(false);
+
+        // A leaves: B goes in.
+        unlinkSync(aFile);
+        await bTurn;
+        expect(bEntered).toBe(true);
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    });
   });
 });
