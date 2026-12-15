@@ -181,6 +181,16 @@ export class ProjectRouter {
       this.alepha.store.set(currentProjectMemberAtom, member);
       this.alepha.store.set(inboxUnreadAtom, { count: unreadEverywhere });
 
+      // The side reads (#Q5153): in the browser their own requests, never
+      // awaited here, so the page does not wait on them, and written only
+      // while this project is still the open one. A server render has no
+      // batch to hold and no later moment to write them in: it awaits them.
+      const side = this.loaders.deferred(
+        project,
+        () => this.alepha.store.get(currentProjectAtom)?.id === project.id,
+      );
+      if (!this.alepha.isBrowser()) await side;
+
       return {
         project,
       };

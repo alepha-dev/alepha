@@ -443,6 +443,7 @@ export {
   ProjectLoaderRegistry,
   type ProjectLoaderSubject,
 } from "./app/registries/ProjectLoaderRegistry.ts";
+export { sideRead } from "./app/services/sideRead.ts";
 export {
   type ProjectCreateDialogProps,
   ProjectShellRegistry,
