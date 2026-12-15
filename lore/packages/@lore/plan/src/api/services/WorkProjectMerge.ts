@@ -27,6 +27,7 @@ import { epicReviews } from "../entities/epicReviews.ts";
 import { epics } from "../entities/epics.ts";
 import { feedback } from "../entities/feedback.ts";
 import { quests } from "../entities/quests.ts";
+import { questUsage } from "../entities/questUsage.ts";
 import { releases } from "../entities/releases.ts";
 
 /**
@@ -61,6 +62,7 @@ export class WorkProjectMerge {
   protected readonly epics = $repository(epics);
   protected readonly epicReviews = $repository(epicReviews);
   protected readonly epicReviewItems = $repository(epicReviewItems);
+  protected readonly questUsage = $repository(questUsage);
   protected readonly feedback = $repository(feedback);
   protected readonly releases = $repository(releases);
   protected readonly areas = $repository(areas);
@@ -73,6 +75,7 @@ export class WorkProjectMerge {
         "quests",
         "epics",
         "epic_reviews",
+        "quest_usage",
         "feedback",
         "releases",
         "areas",
@@ -161,6 +164,14 @@ export class WorkProjectMerge {
     // Their items name the epic alone, and the epic keeps its id.
     statements.push(this.move(this.epicReviews, context));
     moved.epic_reviews = await this.epicReviews.count(
+      { projectId: { eq: context.sourceProjectId } },
+      { force: true },
+    );
+
+    // A quest's usage (#E212) carries its project too, and moves with its
+    // quest, which keeps its id.
+    statements.push(this.move(this.questUsage, context));
+    moved.quest_usage = await this.questUsage.count(
       { projectId: { eq: context.sourceProjectId } },
       { force: true },
     );

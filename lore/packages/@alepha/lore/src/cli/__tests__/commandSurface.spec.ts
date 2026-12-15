@@ -348,6 +348,7 @@ describe("the Lore CLI command surface", () => {
         "comment",
         "commit",
         "pull-request",
+        "usage",
         "hold",
         "unhold",
         "shelve",

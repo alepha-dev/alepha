@@ -12,6 +12,7 @@ import { QuestAgentController } from "./controllers/QuestAgentController.ts";
 import { QuestAuthorshipController } from "./controllers/QuestAuthorshipController.ts";
 import { QuestCommentController } from "./controllers/QuestCommentController.ts";
 import { QuestController } from "./controllers/QuestController.ts";
+import { QuestUsageController } from "./controllers/QuestUsageController.ts";
 import { ReleaseController } from "./controllers/ReleaseController.ts";
 import { QuestMemberRemoval } from "./hooks/QuestMemberRemoval.ts";
 import { EpicJobs } from "./jobs/EpicJobs.ts";
@@ -73,6 +74,7 @@ import { QuestProjectDeletion } from "./services/QuestProjectDeletion.ts";
 import { QuestReminders } from "./services/QuestReminders.ts";
 import { QuestService } from "./services/QuestService.ts";
 import { QuestTagTallyService } from "./services/QuestTagTallyService.ts";
+import { QuestUsageService } from "./services/QuestUsageService.ts";
 import { RecentlyShippedMetric } from "./services/RecentlyShippedMetric.ts";
 import { ReleaseAttachmentService } from "./services/ReleaseAttachmentService.ts";
 import { ReleaseContentService } from "./services/ReleaseContentService.ts";
@@ -254,6 +256,9 @@ export const LorePlanApi = $module({
     // Controllers
     QuestController,
     QuestCommentController,
+    // What a quest cost (#E212).
+    QuestUsageController,
+    QuestUsageService,
     FeedbackCommentController,
     ReleaseController,
     EpicController,
@@ -298,6 +303,8 @@ export { ProjectReportsController } from "./controllers/ProjectReportsController
 export { QuestAuthorshipController } from "./controllers/QuestAuthorshipController.ts";
 export { QuestCommentController } from "./controllers/QuestCommentController.ts";
 export { QuestController } from "./controllers/QuestController.ts";
+export { QuestUsageController } from "./controllers/QuestUsageController.ts";
+export { QuestUsageService } from "./services/QuestUsageService.ts";
 export { QuestReminders } from "./services/QuestReminders.ts";
 export { QuestHoldLifts } from "./services/QuestHoldLifts.ts";
 export { ReleaseController } from "./controllers/ReleaseController.ts";
