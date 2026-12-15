@@ -105,6 +105,8 @@ export default {
   "notifications.event.account.revoked": "Account revoked",
   "notifications.event.account.deleted": "Account deleted",
   "notifications.event.account.invalid": "Account stopped working",
+  "notifications.event.account.exhausted":
+    "Your agent account ran out of credit",
   "notifications.event.host.expired": "Host past its time to live",
   "notifications.event.host.offline": "Host offline",
   "notifications.event.host.online": "Host back online",

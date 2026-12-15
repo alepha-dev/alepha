@@ -226,6 +226,67 @@ describe("agent account out of credit", () => {
     await expect(byHand()).rejects.toThrow("is out of credit since");
   });
 
+  it("tells the account's owner once per exhaustion, in the inbox, naming the job and what waits on it (#Q5163)", async ({
+    expect,
+  }) => {
+    const first = await job(
+      (await runs.run(w.projectId, w.owner, "work-loose-quests", {})).jobId,
+    );
+    await end(first.id, {
+      status: "failed",
+      reason:
+        "out_of_credit: (left unfinished: pull request #560 still a draft) Credit balance is too low",
+    });
+    // The probe stops again: no second message.
+    await w.alepha.inject(DateTimeProvider).travel([31, "minutes"]);
+    await end((await byHand()).jobId, {
+      status: "failed",
+      reason: "Credit balance is too low",
+    });
+    await w.drain(["project-events.deliver", "system.notifications.send"]);
+
+    const inbox = await w.repos.inbox.findMany({
+      where: { userId: { eq: w.owner.id } },
+    });
+    const told = inbox.filter((it) => it.title?.includes("ran out of credit"));
+    expect(told).toHaveLength(1);
+    expect(told[0]!.title).toBe("The agent account team-max ran out of credit");
+    expect(told[0]!.body ?? "").toContain(
+      `job ${first.id.slice(0, 8)} (work-loose-quests)`,
+    );
+    expect(told[0]!.body ?? "").toContain(
+      "Waiting on it: pull request #560 still a draft.",
+    );
+    expect(told[0]!.href ?? "").toMatch(/\/settings\/accounts$/);
+    // Its row, in-app and email, written for them.
+    const rows = await w.repos.subscriptions.findMany({
+      where: { event: { eq: "account.exhausted" } },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      memberId: w.owner.id,
+      channels: ["inapp", "email"],
+    });
+
+    // Works again, runs out again: told again.
+    await w.alepha
+      .inject(AccountCreditService)
+      .recover(first.input.agentAccount!.id, "job");
+    await w.alepha.inject(DateTimeProvider).travel([1, "minutes"]);
+    await end((await byHand()).jobId, {
+      status: "failed",
+      reason: "Credit balance is too low",
+    });
+    await w.drain(["project-events.deliver", "system.notifications.send"]);
+    expect(
+      (
+        await w.repos.inbox.findMany({
+          where: { userId: { eq: w.owner.id } },
+        })
+      ).filter((it) => it.title?.includes("ran out of credit")),
+    ).toHaveLength(2);
+  });
+
   describe("a job it stranded (#Q5161)", () => {
     const LEFT =
       "out_of_credit: (left unfinished: quest #Q1 still in progress and pull request #560 still a draft) Credit balance is too low";
