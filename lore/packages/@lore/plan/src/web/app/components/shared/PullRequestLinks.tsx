@@ -27,9 +27,8 @@ export interface PullRequestLinksProps {
   /**
    * One line when there is more than one (#Q4632): the most relevant pull
    * request with its state, `+N`, and a hover card listing them all. The
-   * quest rail, a narrow column whose rows are one line each, sets it. The
-   * epic page's aside does not: its column is wider, its values are not
-   * right-aligned beside a label, and an epic usually carries one or two.
+   * quest rail sets it, and the epic page's aside too (#Q5190), so the two
+   * read the same; the card opens on the side `align` names.
    */
   collapse?: boolean;
 }
@@ -144,6 +143,7 @@ const PullRequestLinks = (props: PullRequestLinksProps) => {
         count={all.length}
         label={tr("quest.rail.pullRequests.more", { args: [all.length] })}
         testId="pull-requests"
+        align={props.align === "start" ? "start" : "end"}
       >
         {all.map((pr) => (
           <div
