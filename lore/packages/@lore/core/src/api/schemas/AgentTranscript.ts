@@ -361,6 +361,32 @@ export class AgentTranscript {
   }
 
   /**
+   * Notices an ACP agent's CLI sends as a message chunk of its own, with no
+   * `messageId`, though the model never said them: Copilot's warning that
+   * the account's GitHub-hosted Connectors could not be loaded is one. The
+   * transcript shows them as their own line; a chat reply leaves them out.
+   *
+   * Bay keeps the same list for the job's reply (`bay/src/runners/results.ts`,
+   * `ACP_NOTICES`): a notice added here is added there.
+   */
+  public static readonly ACP_NOTICES: RegExp[] = [
+    /^Warning: Connected Connectors could not be loaded\b/,
+  ];
+
+  /**
+   * Whether an ACP `agent_message_chunk` update is a CLI notice.
+   */
+  public static acpNotice(update: unknown): boolean {
+    if (!update || typeof update !== "object") return false;
+    const record = update as Record<string, any>;
+    if (record.messageId) return false;
+    const text = record.content?.text;
+    if (typeof text !== "string") return false;
+    const trimmed = text.trimStart();
+    return AgentTranscript.ACP_NOTICES.some((notice) => notice.test(trimmed));
+  }
+
+  /**
    * ACP `session/update` kinds left out of the transcript: the session's
    * bookkeeping, its reasoning (no readable text) and a resumed session's
    * replay of what it already drew.
@@ -499,9 +525,12 @@ export class AgentTranscript {
             hidden++;
             continue;
           }
-          if (text.startsWith("Info: Operation cancelled by user")) {
-            // A poke cancelled the turn: its own line, never the start of
-            // the next turn's reply.
+          if (
+            text.startsWith("Info: Operation cancelled by user") ||
+            AgentTranscript.acpNotice(update)
+          ) {
+            // A poke cancelled the turn, or the CLI said something of its
+            // own: its own line, never part of the reply around it.
             entries.push({ kind: "text", text });
             writing = undefined;
             continue;

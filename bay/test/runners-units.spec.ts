@@ -18,6 +18,7 @@ import { laneOf, parseJobSpec } from "../src/runners/jobSpec.ts";
 import { StreamRedactor } from "../src/runners/redact.ts";
 import {
   AcpResult,
+  acpNotice,
   acpUsageTotals,
   ClaudeResult,
   normalizeContextLimit,
@@ -246,6 +247,48 @@ describe("result readers", () => {
       inputTokens: 10,
       outputTokens: 1,
     });
+  });
+});
+
+describe("ACP notices", () => {
+  it("keeps Copilot's Connectors warning out of the reply", () => {
+    const reader = new AcpResult();
+    const chunk = (text: string, messageId?: string) =>
+      reader.line(
+        JSON.stringify({
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text },
+              ...(messageId ? { messageId } : {}),
+            },
+          },
+        }),
+      );
+    chunk("Done, the quest is landing.", "m1");
+    chunk(
+      "Warning: Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available.",
+    );
+    reader.line(JSON.stringify({ id: 3, result: { stopReason: "end_turn" } }));
+    expect(reader.final()).toEqual({
+      reply: "Done, the quest is landing.",
+      isError: false,
+    });
+  });
+
+  it("tells a notice from the model's own text", () => {
+    const text =
+      "Warning: Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available.";
+    expect(acpNotice({ content: { type: "text", text } })).toBe(true);
+    expect(
+      acpNotice({ content: { type: "text", text }, messageId: "m1" }),
+    ).toBe(false);
+    expect(
+      acpNotice({
+        content: { type: "text", text: "Warning: this deletes it." },
+      }),
+    ).toBe(false);
   });
 });
 
