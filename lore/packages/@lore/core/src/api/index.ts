@@ -1197,6 +1197,7 @@ export { JobPullRequestJobs } from "./jobs/JobPullRequestJobs.ts";
 export {
   JobPullRequestLander,
   type JobPullRequestLanding,
+  type LandablePullRequest,
   type LandNowOutcome,
 } from "./services/JobPullRequestLander.ts";
 export { HostsMetric } from "./services/HostsMetric.ts";

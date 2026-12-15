@@ -79,10 +79,12 @@ The quest then lists the commit, and the pull request with its state (open,
 draft, merged, closed), its checks (passing, failing, pending) and its review.
 A pull request naming an epic as `#E3` attaches to the epic the same way.
 
-A pull request whose author has no write access to the repository is marked
-**Outside the team**. No prompt trigger acts on it until a member presses
-**Trust** on it, since its title and description were written by someone
-outside the project.
+A pull request whose author has write, maintain or admin access to the
+repository, or that Lore's own GitHub App opened, is from the team, read from
+GitHub with no question asked. Any other author is **outside the team**: no
+prompt trigger acts on that pull request and Lore never lands it, since its
+title and description were written by someone outside the project. To let
+triggers act on one anyway, trust it from a shell or an agent (below).
 
 ## Events and prompt triggers
 
@@ -147,12 +149,14 @@ fixes what is its own, and ends: never merging, never turning auto-merge on.
 
 #### One batch at a time
 
-A job's pull request is **ready to land** once the job that opened it
-succeeded and no other job works its branch, and it is not a draft. Lore does
-not land it at once: it waits **five minutes** after the last pull request
+A pull request is **ready to land** when it is not a draft, it goes into the
+default branch from a branch of the repository itself (not a fork), and its
+author is on the team. A job's pull request is ready once the job that opened
+it succeeded and no other job works its branch; a member's own pull request
+needs nothing more. Lore does not land it at once: it waits **five minutes** after the last pull request
 became ready, so the work of several jobs ending close together lands
-together. Each newly ready pull request (a job ending, a new push, a draft
-marked ready) starts the five minutes again.
+together. Each newly ready pull request (a job ending, a pull request opened,
+a new push, a draft marked ready) starts the five minutes again.
 
 When the wait runs out:
 
@@ -187,11 +191,12 @@ green pull request outside it still merges, the fix among them. The next merge
 into the default branch, whichever pull request it is, runs the batch again: a
 run that finds the default branch still red holds it again.
 
-Lore only ever lands a pull request a job of the project opened: on the
-repository's own branch that a job worked, into its default branch, by an
-author on the team or one a member trusted. A pull request opened by a person,
-or from a fork, is never merged, nor one whose job failed, timed out or was
-cancelled. **Needs you** on the dashboard lists only the job pull requests a person must
+Lore only ever lands a pull request on the repository's own branch, into its
+default branch, by an author on the team or one a member trusted: one a job
+of the project opened, or one a member opened. A pull request from a fork or
+from outside the team is never merged, nor one whose job failed, timed out or
+was cancelled. To keep a member's pull request out of the next batch, mark it
+a draft. **Needs you** on the dashboard lists only the job pull requests a person must
 act on: one **Left out of a landing** (skipped, with the landing job's
 reason), one of a **Landing abandoned**, every one under **Leave for review**,
 and a landing pull request still open after its run ended. The others are
