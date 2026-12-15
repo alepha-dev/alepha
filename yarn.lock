@@ -46,7 +46,7 @@ __metadata:
     "@capacitor/haptics": "npm:9.0.0"
     "@capacitor/splash-screen": "npm:9.0.2"
     "@capgo/capacitor-updater": "npm:9.1.2"
-    "@capgo/cli": "npm:8.129.0"
+    "@capgo/cli": "npm:8.129.1"
     "@types/bun": "npm:^1.4.5"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.3"
@@ -622,9 +622,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/cli@npm:8.129.0":
-  version: 8.129.0
-  resolution: "@capgo/cli@npm:8.129.0"
+"@capgo/cli@npm:8.129.1":
+  version: 8.129.1
+  resolution: "@capgo/cli@npm:8.129.1"
   dependencies:
     "@capgo/cli-helper-darwin-arm64": "npm:^1.1.1"
     "@capgo/cli-helper-darwin-x64": "npm:^1.1.1"
@@ -657,7 +657,7 @@ __metadata:
       optional: true
   bin:
     capgo: dist/index.js
-  checksum: 10c0/91ad9916cee383db5a025f07fd21de68fe71e708642fc958218c1f56cd1bdd8675e2343e2d22ccba7d63ab8d47e9ed4faaf55374b24f355dedfe66d2e500e47d
+  checksum: 10c0/c1c7da2e85db87951ffbe2c4dcf4ae5db33af7e0fe6d0c10b72e0b0215f480b71784633588851067e6ec60dff6240517d52fcca1822ab9b6f8447db1e32c1d54
   languageName: node
   linkType: hard
 
