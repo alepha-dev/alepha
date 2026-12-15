@@ -647,6 +647,10 @@ export default {
     "References to it in this folio are updated automatically.",
   "folios.editor.inspector.attachments-copy-ref": "Copy markdown reference",
   "folios.editor.inspector.attachments-total": "$1 files · $2",
+  "folios.upload.tooLarge": "$1 is $2; attachments are limited to $3 MB",
+  "folios.upload.tooLargeForServer": "$1 ($2) is larger than this server takes",
+  "folios.upload.refused": "$1 was refused: $2",
+  "folios.upload.failed": "$1 could not be uploaded (status $2)",
   "folios.editor.inspector.attachments-upload-failed": "Upload failed",
   "folios.editor.inspector.attachments-busy":
     "Wait for the current upload to finish",
