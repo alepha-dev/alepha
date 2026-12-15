@@ -72,7 +72,6 @@ describe("the instance's tab set", () => {
       "appAnalytics",
       "appVitals",
       "appErrors",
-      "appExplore",
       "appSettings",
     ]);
   });

@@ -21,8 +21,8 @@ import {
  *
  * ⚠️ **A sigil is no longer an app.** Since Apps v3 the app instance
  * (`app_instance_*`) is the identity - `(app, env)`, both required - and a
- * sigil is an optional unlock on one of those: it turns Analytics, Vitals,
- * Errors and Explore on for that copy. An instance without one is not broken,
+ * sigil is an optional unlock on one of those: it turns Analytics, Vitals
+ * and Errors on for that copy. An instance without one is not broken,
  * it is a copy nobody wired telemetry into.
  *
  * These tools keep their names on purpose, because an MCP tool that disappears

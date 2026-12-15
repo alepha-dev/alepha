@@ -30,7 +30,6 @@ const APP_TAB_ROUTES = new Set([
   "appAnalytics",
   "appVitals",
   "appErrors",
-  "appExplore",
   "appSettings",
 ]);
 
@@ -168,20 +167,15 @@ const AppLayout = () => {
       tabsTestId="app-tabs"
       tabs={plateTabs}
       active={activeRoute}
-      // Explore and Deploy own their scrolling. Deploy's history is a
-      // `DataTable` that fills the plate and scrolls its own rows.
-      // `AdminAnalytics` is a two-pane layout that
-      // never scrolls as a page - only the panel's clause list and the results
-      // grid do - and it says so on itself. Handing it a scroll region would
-      // give it a second scrollbar and, more to the point, a height it can
-      // grow past instead of one it fills: `flex-1` inside an `overflow-y-auto`
-      // box resolves against the CONTENT, so the builder ended up short of the
-      // plate rather than filling it.
+      // Deploy owns its scrolling: its history is a `DataTable` that fills
+      // the plate and scrolls its own rows. Handing it a scroll region would
+      // give it a second scrollbar and a height it can grow past instead of
+      // one it fills.
       //
       // Keyed on the route rather than on a flag each tab sets, because the
       // property belongs to the tab's layout and `PlateLayout` is rendered
       // once here, above the tab that would set it.
-      scroll={activeRoute !== "appExplore" && activeRoute !== "appDeploy"}
+      scroll={activeRoute !== "appDeploy"}
       plate={
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-4 pb-3">
           {/*
@@ -269,11 +263,10 @@ const AppLayout = () => {
       {/* Per-tab width rules stay inside the tabs, where they moved when the
           shell stopped capping them: Settings keeps `max-w-3xl`, the rest run
           full width. The PADDING moved in with them for the same reason
-          (#1747, feedback #2078): it used to be a shared `p-4` here, which
-          Explore had no way to opt out of, so the query builder sat in a
-          gutter with a strip of plate showing underneath it. Overview,
-          Analytics, Vitals and Settings each carry their own `p-4`
-          and render identically; Explore carries none. ⚠️ These tabs are card
+          (#1747, feedback #2078): it used to be a shared `p-4` here, which a
+          full-bleed tab had no way to opt out of. Overview, Analytics, Vitals
+          and Settings each carry their own `p-4` and render identically.
+          ⚠️ These tabs are card
           and chart surfaces, not tables, so the 8px frame #Q2266 gave the
           table pages is not theirs: it was applied here too and reverted by
           #Q2291. */}

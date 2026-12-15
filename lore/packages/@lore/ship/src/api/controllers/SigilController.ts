@@ -42,7 +42,7 @@ export class SigilController {
    *
    * ⚠️ **This does not create anything an operator can see.** Since Apps v3 the
    * instance exists first (`POST /projects/:projectId/apps`) and this turns
-   * telemetry ON for it: Analytics, Vitals, Errors and Explore appear the
+   * telemetry ON for it: Analytics, Vitals and Errors appear the
    * moment it succeeds. That is why the body names an instance rather than
    * carrying a `name` of its own — the name is `"<app>/<env>"`, derived by
    * `AppService`, and `claimName` went with the field.

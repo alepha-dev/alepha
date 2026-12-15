@@ -2699,7 +2699,6 @@ export default {
   "app.tab.analytics": "Analytics",
   "app.tab.vitals": "Vitals",
   "app.tab.errors": "Errors",
-  "app.tab.explore": "Explore",
   "app.tab.deploy": "Deploy",
   "apps.table.behind": "$1 behind",
   "apps.live.title": "Quests",
@@ -2890,7 +2889,7 @@ export default {
   "app.nextSteps.done": "Done",
   "app.nextSteps.sigil.title": "Create a sigil",
   "app.nextSteps.sigil.description":
-    "The key this copy reports with. Unlocks Analytics, Vitals, Errors and Explore.",
+    "The key this copy reports with. Unlocks Analytics, Vitals and Errors.",
   "app.nextSteps.url.title": "Pin an address",
   "app.nextSteps.url.description":
     "Where this copy lives, if it is not going to report one itself.",
@@ -3095,7 +3094,7 @@ export default {
   "app.settings.rotate.description":
     "Mints a new token and stops the current one immediately. Everything this app has reported is kept: this is how a leaked token is revoked without losing its history.",
   "app.settings.sigil.description":
-    "A sigil is the key this copy reports with. Create one and paste it into the app as SIGIL_KEY; Analytics, Vitals, Errors and Explore appear once it does.",
+    "A sigil is the key this copy reports with. Create one and paste it into the app as SIGIL_KEY; Analytics, Vitals and Errors appear once it does.",
   "app.settings.sigil.none": "No sigil yet",
   "app.settings.sigil.noneDescription":
     "Nothing is reporting for this copy. It is not broken: it is a deployment nobody wired telemetry into.",

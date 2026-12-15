@@ -15,8 +15,8 @@ export type SigilKind = (typeof SIGIL_KINDS)[number];
  *
  * ⚠️ **Since Apps v3 (#1767) a sigil is an unlock, not an identity.** The
  * identity is the `app_instances` row, which exists first and points here
- * through `sigilId`; minting a sigil is what turns Analytics, Vitals, Errors
- * and Explore on for that instance. {@link name} is a server-written mirror of
+ * through `sigilId`; minting a sigil is what turns Analytics, Vitals and
+ * Errors on for that instance. {@link name} is a server-written mirror of
  * the pair, kept as a column because five surfaces read it as a label.
  *
  * Before v3 it was the other way round: a sigil WAS the app, its name was free

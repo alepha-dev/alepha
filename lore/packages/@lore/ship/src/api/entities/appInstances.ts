@@ -44,7 +44,7 @@ import { stackEnvironments } from "./stackEnvironments.ts";
  * | column | unlocks |
  * |---|---|
  * | nothing | Overview, Artifacts, Settings |
- * | {@link sigilId} | Analytics, Vitals, Errors, Explore |
+ * | {@link sigilId} | Analytics, Vitals, Errors |
  * | {@link hostId} | a host on Settings, and Deploy when epic #1 lands |
  *
  * ⚠️ **The host is per instance, never per app.** That is why one app can

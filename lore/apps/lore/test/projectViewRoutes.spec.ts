@@ -49,10 +49,6 @@ describe("projectViewRoutes", () => {
   it("registers the per-app page and every tab under it", async () => {
     const names = await pageNamesUnder("projectApp");
 
-    // The tab that shipped half-registered. Delete this line only when the
-    // tab itself leaves the router.
-    expect(names).toContain("appExplore");
-
     for (const name of names) {
       expect(ROUTES_APP.has(name), `${name} is missing from ROUTES_APP`).toBe(
         true,

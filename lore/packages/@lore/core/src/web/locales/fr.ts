@@ -2693,7 +2693,6 @@ export default {
   "app.tab.analytics": "Audience",
   "app.tab.vitals": "Vitals",
   "app.tab.errors": "Erreurs",
-  "app.tab.explore": "Explorer",
   "app.tab.deploy": "Déploiement",
   "apps.table.behind": "$1 en retard",
   "apps.live.title": "Quêtes",
@@ -2889,7 +2888,7 @@ export default {
   "app.nextSteps.done": "Fait",
   "app.nextSteps.sigil.title": "Créer un sigil",
   "app.nextSteps.sigil.description":
-    "La clé avec laquelle cette copie remonte ses données. Débloque Analytics, Vitals, Erreurs et Explorer.",
+    "La clé avec laquelle cette copie remonte ses données. Débloque Analytics, Vitals et Erreurs.",
   "app.nextSteps.url.title": "Saisir une adresse",
   "app.nextSteps.url.description":
     "L\u2019adresse de cette copie, si elle ne va pas en remonter une elle-même.",
@@ -3098,7 +3097,7 @@ export default {
   "app.settings.rotate.description":
     "Génère un nouveau jeton et invalide l'actuel immédiatement. Tout ce que cette application a remonté est conservé : c'est ainsi qu'on révoque un jeton fuité sans perdre son historique.",
   "app.settings.sigil.description":
-    "Un sigil est la clé avec laquelle cette copie remonte ses données. Créez-en un et collez-le dans l’application comme SIGIL_KEY ; Analytics, Vitals, Erreurs et Explorer apparaissent dès lors.",
+    "Un sigil est la clé avec laquelle cette copie remonte ses données. Créez-en un et collez-le dans l’application comme SIGIL_KEY ; Analytics, Vitals et Erreurs apparaissent dès lors.",
   "app.settings.sigil.none": "Pas encore de sigil",
   "app.settings.sigil.noneDescription":
     "Rien ne remonte pour cette copie. Ce n’est pas un défaut : c’est un déploiement dans lequel personne n’a branché la télémétrie.",

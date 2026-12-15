@@ -71,7 +71,6 @@ const NAV_ROUTE_NAMES = [
   "appAnalytics",
   "appAnalyticsDimension",
   "appVitals",
-  "appExplore",
   "projectArtifact",
   "appSettings",
   // A stack environment's tab bar and its crumb — stackTabs.ts,
@@ -186,9 +185,6 @@ describe("the route table", () => {
         params: { ...params, analyticsDimension: "path" },
       }),
     ).toBe(`/demo/apps/${app}/${env}/analytics/path`);
-    expect(router.path("appExplore", { params })).toBe(
-      `/demo/apps/${app}/${env}/explore`,
-    );
     expect(router.path("appSettings", { params })).toBe(
       `/demo/apps/${app}/${env}/settings`,
     );
