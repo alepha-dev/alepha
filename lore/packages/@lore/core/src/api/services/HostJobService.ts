@@ -1510,6 +1510,9 @@ export class HostJobService {
     await this.bestEffort.run("end the jobs whose command ended", () =>
       this.reconcile(),
     );
+    await this.bestEffort.run("end the jobs their machine lost", () =>
+      this.endLost(),
+    );
     await this.bestEffort.run("poke the jobs past their last step", () =>
       this.pokeOverruns(),
     );
@@ -1739,6 +1742,68 @@ export class HostJobService {
     }
     return count;
   }
+
+  /**
+   * How long a running job may send nothing before {@link endLost} asks its
+   * machine's inventory whether it still runs it (#Q5211).
+   */
+  public static readonly SILENT_MS = 10 * 60_000;
+
+  /**
+   * Ends every running job its machine lost (#Q5211): nothing from it for
+   * {@link SILENT_MS}, and an inventory the machine sent since that does
+   * not list it among the jobs it runs. The backstop for a job whose end
+   * never reached Lore (a Bay killed before it could report it), which
+   * would otherwise read running until its timeout, hours later. Silence
+   * alone ends nothing: an agent waiting on a long tool prints nothing for
+   * as long, and its machine still lists it. Answers how many it ended.
+   */
+  public async endLost(): Promise<number> {
+    const now = this.dateTime.nowMillis();
+    const running = await this.jobs.findMany({
+      where: { status: { eq: "running" }, commandId: { isNotNull: true } },
+    });
+    let count = 0;
+    for (const job of running) {
+      if (!job.machineId || !job.commandId) continue;
+      const last = Date.parse(job.lastEventAt ?? job.startedAt ?? job.queuedAt);
+      if (now - last < HostJobService.SILENT_MS) continue;
+      const inventory = await this.inventories.findOne({
+        where: { machineId: { eq: job.machineId } },
+      });
+      // No word from the machine since: offline, or not reconnected yet.
+      if (!inventory || Date.parse(inventory.updatedAt) <= last) continue;
+      // Only a list of what it runs says the job is not among them: a
+      // machine whose runners part is off, or failed to report (no list),
+      // says nothing either way.
+      const runners = inventory.data?.runners as MachineRunners | undefined;
+      if (!Array.isArray(runners?.running)) continue;
+      if (runners.running.includes(job.commandId)) continue;
+      const minutes = Math.round(HostJobService.SILENT_MS / 60_000);
+      this.log.warn("A running job its machine no longer runs", {
+        jobId: job.id,
+        commandId: job.commandId,
+        machineId: job.machineId,
+        lastEventAt: job.lastEventAt,
+      });
+      const ended = await this.bestEffort.run(
+        "end a job its machine lost",
+        () =>
+          this.end(job.id, {
+            status: "failed",
+            reason: `${HostJobService.LOST_PREFIX} no event from the host for ${minutes} minutes, and its machine no longer runs it: it restarted, or lost the job before reporting its end`,
+          }).then(() => true),
+      );
+      if (ended) count++;
+    }
+    return count;
+  }
+
+  /**
+   * How the reason of a job its machine lost starts (#Q5211): Bay's report
+   * of a job a restart killed, or {@link endLost}'s.
+   */
+  public static readonly LOST_PREFIX = "lost:";
 
   /**
    * The `outcome.json` a job-run command's answer holds (#Q4968), or nothing
