@@ -13,9 +13,14 @@ import { ServiceManager } from "../core/ServiceManager.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { Ledger, LedgerBusy } from "../daemon/Ledger.ts";
 import { MachineLink } from "../link/MachineLink.ts";
+import { Runners } from "../runners/Runners.ts";
 import { Handoff } from "./Handoff.ts";
 import { InstallLayout, type InstallPaths } from "./InstallLayout.ts";
 import { EXACT_VERSION, VersionInstaller } from "./VersionInstaller.ts";
+
+/** Why a `job-run` sent while this Bay upgrades is refused (#Q5290). */
+export const UPGRADING_REASON =
+  "this bay is upgrading: it takes no new job until the new version is up";
 
 export type UpgradeOutcome = "current" | "handed-over" | "restarting";
 
@@ -39,6 +44,10 @@ export type UpgradeOutcome = "current" | "handed-over" | "restarting";
  *   launchd would not follow a successor): the links move and the agent
  *   restarts.
  *
+ * From the moment it starts, no new job is taken (#Q5290): the stop that
+ * follows would kill it, so a `job-run` is refused busy and Lore queues it
+ * again; a failed upgrade takes jobs again.
+ *
  * Either way, every failure is reported to Lore as an `upgrade-failed`
  * event, and after a success everything older than the previous version
  * (and the Buns nobody pins any more) is removed.
@@ -55,6 +64,7 @@ export class Upgrader {
   protected readonly services = $inject(ServiceManager);
   protected readonly link = $inject(MachineLink);
   protected readonly control = $inject(ControlServer);
+  protected readonly runners = $inject(Runners);
   protected paths?: BayPathSet;
   protected busy = false;
 
@@ -126,6 +136,7 @@ export class Upgrader {
     }
 
     this.busy = true;
+    this.runners.close(UPGRADING_REASON);
     try {
       const install = this.layout.resolve(paths.mode);
       const previous = await this.layout.active(install);
@@ -148,8 +159,14 @@ export class Upgrader {
         await this.prune(install, [version, previous]);
         const restart = this.services.command("restart", paths.mode);
         if (restart) {
-          // launchd stops this process; the new one reports to Lore.
-          void this.services.run(restart);
+          // launchd stops this process; the new one reports to Lore. One
+          // that does not leaves this Bay taking jobs again.
+          void this.services.run(restart).catch((error) => {
+            this.runners.reopen(UPGRADING_REASON);
+            this.log.warn("launchd did not restart Bay after its upgrade", {
+              error,
+            });
+          });
         }
         return "restarting";
       }
@@ -168,6 +185,7 @@ export class Upgrader {
       setTimeout(() => void this.daemon.stop(), 50);
       return "handed-over";
     } catch (error) {
+      this.runners.reopen(UPGRADING_REASON);
       await this.failed(version, error);
       throw error;
     } finally {

@@ -18,9 +18,10 @@ import { ConfigStore } from "../src/config/ConfigStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayPaths } from "../src/core/BayPaths.ts";
 import { AlephaBay } from "../src/index.ts";
+import { Runners } from "../src/runners/Runners.ts";
 import { InstallLayout } from "../src/upgrade/InstallLayout.ts";
 import { Provenance } from "../src/upgrade/Provenance.ts";
-import { Upgrader } from "../src/upgrade/Upgrader.ts";
+import { UPGRADING_REASON, Upgrader } from "../src/upgrade/Upgrader.ts";
 import {
   lockedIntegrity,
   VersionInstaller,
@@ -373,5 +374,26 @@ describe("installing and upgrading from a registry", () => {
     );
     const running = (await import("../package.json")).version;
     expect(await upgrader.upgrade(running)).toBe("current");
+  });
+
+  it("takes no new job while it upgrades, and takes them again when it fails (#Q5290)", async () => {
+    // No fake release: the install is replaced, and fails.
+    const alepha = Alepha.create().with(AlephaBay);
+    const upgrader = alepha.inject(Upgrader) as unknown as {
+      paths?: BayPathSet;
+      upgrade: (v: string) => Promise<string>;
+    };
+    upgrader.paths = alepha.inject(BayPaths).resolve(true);
+    const runners = alepha.inject(Runners);
+    let during: string | undefined;
+    alepha.inject(VersionInstaller).install = async () => {
+      during = runners.closedFor;
+      throw new Error("the registry is down");
+    };
+    expect(await failure(upgrader.upgrade("99.0.0"))).toContain(
+      "the registry is down",
+    );
+    expect(during).toBe(UPGRADING_REASON);
+    expect(runners.closedFor).toBeUndefined();
   });
 });

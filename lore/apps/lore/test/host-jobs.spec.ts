@@ -536,6 +536,65 @@ describe("HostJobService", () => {
     expect(again.commandId).not.toBe(busyCommand.id);
   });
 
+  it("sends no job to a machine whose Bay restart or upgrade is open, and offers its queue once that settles (#Q5290)", async ({
+    expect,
+  }) => {
+    await lanes(w, { read: 2 });
+    // Sent just before the restart: Bay refuses it busy, having decided to
+    // restart.
+    const early = await start(w);
+    const earlyCommand = await commandOf(w, early.id);
+    const restart = await w.commands.enqueue(w.machine, {
+      kind: "bay-restart",
+      payload: { app: "", environment: "" },
+    });
+    await ack(w, {
+      id: earlyCommand.id,
+      status: "failed",
+      step: "busy",
+      reason: "this bay is restarting: it takes no new job until it is back",
+    });
+    // Queued in the window between the restart's ack and its stop.
+    await ack(w, { id: restart.id, status: "running", step: "restarting" });
+    const late = await start(w);
+    expect(late.status).toBe("queued");
+    await w.service.sweep();
+    for (const id of [early.id, late.id]) {
+      const row = await w.repos.jobs.getOne({ where: { id: { eq: id } } });
+      expect(row.status).toBe("queued");
+      expect(row.commandId ?? undefined).toBeUndefined();
+    }
+    expect(
+      (await w.repos.commands.findMany({})).filter(
+        (c) => c.kind === "job-run" && c.id !== earlyCommand.id,
+      ),
+    ).toHaveLength(0);
+
+    // The new Bay is up: both start, the busy one included.
+    await ack(w, { id: restart.id, status: "done" });
+    for (const id of [early.id, late.id]) {
+      const row = await w.repos.jobs.getOne({ where: { id: { eq: id } } });
+      expect(row.status).toBe("running");
+      expect(row.busyAt ?? undefined).toBeUndefined();
+    }
+
+    // An upgrade holds the queue the same way, and a failed one frees it.
+    const upgrade = await w.commands.enqueue(w.machine, {
+      kind: "upgrade",
+      payload: { app: "", environment: "", version: "9.9.9" },
+    });
+    const third = await start(w);
+    expect(third.status).toBe("queued");
+    await ack(w, { id: upgrade.id, status: "failed", reason: "no network" });
+    await finish(w, (await commandOf(w, early.id)).id, {
+      status: "done",
+      exitCode: 0,
+    });
+    expect(
+      (await w.repos.jobs.getOne({ where: { id: { eq: third.id } } })).status,
+    ).toBe("running");
+  });
+
   it("offers a job whose pull failed once more, then fails it on a second refusal (#Q5204)", async ({
     expect,
   }) => {
