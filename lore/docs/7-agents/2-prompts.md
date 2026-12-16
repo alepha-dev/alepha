@@ -294,8 +294,8 @@ the first one is going, depending on the prompt:
 - **Waits**: the run is queued, and starts when the running one ends. Ask
   again while it waits and nothing more is added, since the next run reads
   everything anyway. **Run** says **Queued**.
-  **Triage** and **Work on loose quests** wait, and so does a prompt of your
-  own unless its editor says otherwise.
+  **Triage**, **Work on loose quests** and **Land pull requests** wait, and
+  so does a prompt of your own unless its editor says otherwise.
 - **Is refused**: **Run** says which job is already running. Every other
   built-in is refused, since a second run on the same epic, quest or pull
   request would redo the same work.
@@ -335,10 +335,11 @@ it has been quiet, and asked to check the background task it may be waiting
 on. An agent that is still working answers and carries on. One that answers
 nothing within as long again, ten minutes at most, is stopped, and the job
 ends **Timed out** with the reason "no output for 20 min". A run is poked once:
-an agent that answered and then falls silent again for as long is stopped
-without a second poke. Twenty minutes is
-twice the longest command Claude Code runs in the foreground, so a slow build
-or test run is never mistaken for a stuck agent.
+an agent that answered and then falls silent again is stopped without a
+second poke once it has written nothing for the idle time plus the poke window
+(30 minutes by default). Twenty minutes is twice the longest command Claude
+Code runs in the foreground, so a slow build or test run is never mistaken for
+a stuck agent.
 
 A run that has written its last reply is done, even when its agent does not
 exit: a minute later Bay stops it, and the job ends as that reply says.
