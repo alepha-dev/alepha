@@ -803,17 +803,27 @@ export class PlanPrompts {
   /**
    * `land-pull-requests` (#Q5100): the project's open landing batch,
    * appended to the prompt, on the fixed branch `lore/land` in the workspace
-   * `land`. Refused with no open batch: the lander stores one before it
-   * starts a run.
+   * `land`. With no open batch it still runs, on the prompt's own source,
+   * told there is nothing to land, so it ends having done nothing: a prompt
+   * is never refused for having no work.
    */
   protected async prepareLandPullRequests(
     context: PromptRunContext,
   ): Promise<PromptRunPlan> {
     const batch = await this.batches.openOf(context.projectId);
     if (!batch) {
-      throw new BadRequestError(
-        "No landing batch is open: Lore picks the pull requests to land before it starts this prompt",
-      );
+      return {
+        prompt: [
+          AgentJobs.PREAMBLE_MARKER,
+          "",
+          context.text,
+          "",
+          "## The batch",
+          "",
+          "No landing batch is open: there is nothing to land. Change nothing, push nothing, and end.",
+        ].join("\n"),
+        workspace: "land",
+      };
     }
     const sources = await this.batches.sourcesOf(batch.id);
     const rowIds = [

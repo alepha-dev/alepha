@@ -1910,9 +1910,15 @@ describe("the land-pull-requests prompt (#Q5100)", () => {
     expect(prompt(ctx).source).toBe("write");
   });
 
-  it("refuses a run with no open batch", async ({ expect }) => {
+  it("runs with no open batch, told there is nothing to land", async ({
+    expect,
+  }) => {
     const ctx = await setup();
-    await expect(prepare(ctx)).rejects.toThrow("No landing batch is open");
+    const plan = await prepare(ctx);
+    expect(plan.prompt).toContain("there is nothing to land");
+    expect(plan.workspace).toBe("land");
+    expect(plan.subjectType).toBeUndefined();
+    expect(plan.source).toBeUndefined();
   });
 
   it("renders the open batch, on lore/land in the workspace land", async ({
