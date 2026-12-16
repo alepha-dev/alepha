@@ -24,6 +24,7 @@ export class AppsDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "apps.platform",
+      docs: "installation#modules",
       run: async () => {
         if (this.config.platform !== "linux") {
           return {
@@ -37,6 +38,7 @@ export class AppsDoctorChecks {
 
     this.doctor.register({
       name: "apps.docker",
+      docs: "installation#what-a-host-needs",
       run: async (context) => {
         const config = await this.config.ensure(
           this.paths.forDoctor(context).config,

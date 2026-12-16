@@ -21,6 +21,7 @@ import { $logger } from "alepha/logger";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
+import { seeDocs } from "../core/BayDocs.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
@@ -301,7 +302,10 @@ export class Runners {
       const dispatcher = this.dispatchers.find((d) =>
         d.kinds.includes(spec.kind),
       );
-      if (!dispatcher) throw new Error(`this bay runs no ${spec.kind} job`);
+      if (!dispatcher)
+        throw new Error(
+          `this bay runs no ${spec.kind} job; ${seeDocs("lore-connector#turning-jobs-on")}`,
+        );
       outcome = await dispatcher.run({
         id,
         spec,

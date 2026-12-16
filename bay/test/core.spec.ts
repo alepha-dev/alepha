@@ -52,10 +52,19 @@ describe("forbiddenInput", () => {
 describe("BayDoctor", () => {
   it("fails on one failure, turns a throw into a failure, and keeps order", async () => {
     const doctor = new BayDoctor();
-    doctor.register({ name: "a", run: () => ({ status: "ok", detail: "" }) });
-    doctor.register({ name: "b", run: () => ({ status: "skip", detail: "" }) });
+    doctor.register({
+      name: "a",
+      docs: "operating#checking-the-host",
+      run: () => ({ status: "ok", detail: "" }),
+    });
+    doctor.register({
+      name: "b",
+      docs: "operating#checking-the-host",
+      run: () => ({ status: "skip", detail: "" }),
+    });
     doctor.register({
       name: "c",
+      docs: "operating#checking-the-host",
       run: () => {
         throw new Error("boom");
       },
@@ -63,25 +72,44 @@ describe("BayDoctor", () => {
     const report = await doctor.run();
     expect(report.ok).toBe(false);
     expect(report.checks.map((it) => it.name)).toEqual(["a", "b", "c"]);
+    // A failure ends with the section that explains it (#Q5268).
     expect(report.checks[2]).toEqual({
       name: "c",
       status: "fail",
-      detail: "boom",
+      detail: "boom; see: bay docs operating#checking-the-host",
+      docs: "operating#checking-the-host",
     });
+    expect(report.checks[0]).toEqual({ name: "a", status: "ok", detail: "" });
   });
 
   it("passes with warnings and skips", async () => {
     const doctor = new BayDoctor();
-    doctor.register({ name: "a", run: () => ({ status: "warn", detail: "" }) });
-    doctor.register({ name: "b", run: () => ({ status: "skip", detail: "" }) });
+    doctor.register({
+      name: "a",
+      docs: "operating#checking-the-host",
+      run: () => ({ status: "warn", detail: "" }),
+    });
+    doctor.register({
+      name: "b",
+      docs: "operating#checking-the-host",
+      run: () => ({ status: "skip", detail: "" }),
+    });
     expect((await doctor.run()).ok).toBe(true);
   });
 
   it("refuses a check registered twice", () => {
     const doctor = new BayDoctor();
-    doctor.register({ name: "a", run: () => ({ status: "ok", detail: "" }) });
+    doctor.register({
+      name: "a",
+      docs: "operating#checking-the-host",
+      run: () => ({ status: "ok", detail: "" }),
+    });
     expect(() =>
-      doctor.register({ name: "a", run: () => ({ status: "ok", detail: "" }) }),
+      doctor.register({
+        name: "a",
+        docs: "operating#checking-the-host",
+        run: () => ({ status: "ok", detail: "" }),
+      }),
     ).toThrow("twice");
   });
 });

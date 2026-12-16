@@ -63,6 +63,7 @@ export class BackupsDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "apps.backup",
+      docs: "backups#where-backups-go",
       network: true,
       run: async (context) => {
         const paths = this.paths.forDoctor(context);

@@ -103,6 +103,7 @@ describe("DoctorInventory", () => {
       let remote = 0;
       ctx.doctor.register({
         name: "spec.local",
+        docs: "operating#checking-the-host",
         run: () => {
           local++;
           return { status: "warn", detail: `local ${local}` };
@@ -112,6 +113,7 @@ describe("DoctorInventory", () => {
         name: "spec.remote",
         module: "apps",
         network: true,
+        docs: "backups#where-backups-go",
         run: () => {
           remote++;
           return { status: "fail", detail: `remote ${remote}` };
@@ -127,13 +129,13 @@ describe("DoctorInventory", () => {
             check: "spec.local",
             module: "spec",
             level: "warn",
-            line: "warn  spec.local: local 1",
+            line: "warn  spec.local: local 1; see: bay docs operating#checking-the-host",
           },
           {
             check: "spec.remote",
             module: "apps",
             level: "fail",
-            line: "FAIL  spec.remote: remote 1",
+            line: "FAIL  spec.remote: remote 1; see: bay docs backups#where-backups-go",
           },
         ]),
       );

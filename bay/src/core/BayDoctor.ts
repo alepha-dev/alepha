@@ -1,3 +1,4 @@
+import { seeDocs } from "./BayDocs.ts";
 import type { BayPathSet } from "./BayPaths.ts";
 
 /**
@@ -14,6 +15,8 @@ export type DoctorStatus = "ok" | "warn" | "fail" | "skip";
 export interface DoctorResult {
   status: DoctorStatus;
   detail: string;
+  /** The guide section that explains a warning or a failure. */
+  docs?: string;
 }
 
 export interface DoctorCheck {
@@ -30,6 +33,13 @@ export interface DoctorCheck {
    * the inventory keeps its last result longer rather than probe again.
    */
   network?: boolean;
+  /**
+   * The guide section that explains what the check looks at, as `bay docs`
+   * takes it (`lore-connector#agents`): a warning or a failure ends with
+   * `see: bay docs <it>` (#Q5268), so the reader on the machine knows where
+   * to read next. A spec resolves every one against the shipped pages.
+   */
+  docs: string;
   run: (context: DoctorContext) => Promise<DoctorResult> | DoctorResult;
 }
 
@@ -76,19 +86,26 @@ export class BayDoctor {
     return this.checks;
   }
 
-  /** One check, a throw read as its failure. */
+  /**
+   * One check, a throw read as its failure. A warning or a failure ends with
+   * the guide section to read (#Q5268).
+   */
   public async runOne(
     check: DoctorCheck,
     context: DoctorContext = {},
   ): Promise<DoctorResult> {
+    let result: DoctorResult;
     try {
-      return await check.run(context);
+      result = await check.run(context);
     } catch (error) {
-      return {
+      result = {
         status: "fail",
         detail: error instanceof Error ? error.message : String(error),
       };
     }
+    if (result.status !== "warn" && result.status !== "fail") return result;
+    const docs = result.docs ?? check.docs;
+    return { ...result, detail: `${result.detail}; ${seeDocs(docs)}`, docs };
   }
 
   public async run(context: DoctorContext = {}): Promise<DoctorReport> {
