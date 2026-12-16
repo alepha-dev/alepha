@@ -202,6 +202,7 @@ lore machine config patch web-1 --set runners:concurrency:write=2 --set runners:
 lore machine ingress set web-1 --mode caddy --acme-email ops@example.com
 lore machine lend web-1 --to crm
 lore machine upgrade web-1
+lore machine restart web-1
 lore machine apps scale web-1 --app crm.web -e production --replicas 3
 lore machine commands web-1
 lore machine jobs web-1 --status running
@@ -213,6 +214,9 @@ lore machine delete web-1 --yes
 other; `null` removes one, and `--expected-revision` refuses the patch when the
 configuration moved since you read it.
 Read the current one with `lore machine get web-1 --output json`.
+`restart` restarts Bay through its supervisor, so a tool installed since or a
+config edited by hand is read again; it is refused while a job runs on the
+machine, and a Bay too old to know it says it needs an upgrade.
 `lore machine jobs` lists every job that ran on the machine, whatever its
 project, and `--cancel <job>` stops one.
 
@@ -230,7 +234,7 @@ The full list is in [The lore CLI](/lore/docs/reference-cli#machines).
 
 An agent manages machines with `machine_list`, `machine_get`, `machine_create`,
 `machine_enrol`, `machine_update`, `machine_delete`, `machine_upgrade`,
-`machine_upgrade_all`, `machine_commands`, `machine_lend`, `machine_unlend`,
+`machine_upgrade_all`, `machine_restart`, `machine_commands`, `machine_lend`, `machine_unlend`,
 `machine_config_set`, `machine_config_patch`, `machine_ingress_get` and `machine_ingress_set`, and reads
 the jobs a machine ran with `host_jobs`. No tool buys a server. See
 [MCP tools](/lore/docs/reference-mcp-tools#machines).

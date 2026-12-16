@@ -173,6 +173,24 @@ export class MachineTools {
       }),
   });
 
+  machine_restart = $tool({
+    title: "Restart a machine's Bay",
+    description:
+      "Restart a machine's Bay through its supervisor (systemd or launchd), so a tool installed since or a config edited by hand is read again. Refused offline and while a job runs on it; the machine refuses where no supervisor would start it again, and an older Bay answers that it needs an upgrade. Answers the command id; machine_commands shows how it ended. Needs machine:update.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: machineParams,
+      result: z.object({ commandId: z.uuid() }),
+    },
+    handler: async ({ params }) =>
+      this.machines.restartMachine({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+      }),
+  });
+
   machine_apps_scale = $tool({
     title: "Scale an app of a machine",
     description:

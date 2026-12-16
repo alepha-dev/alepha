@@ -233,6 +233,33 @@ export class ProjectMachineController {
     },
   });
 
+  restartMachine = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/machines/:machine/restart",
+    description:
+      "Restart a machine's Bay through its supervisor; refused offline and while a job runs on it",
+    schema: {
+      params: ProjectMachineController.ONE,
+      response: z.object({ commandId: z.uuid() }),
+    },
+    handler: async ({ params, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      const command = await this.console.restart(machine, user!.id);
+      await this.audits.machine.logSuccess("restart", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+      });
+      return { commandId: command.id };
+    },
+  });
+
   scaleMachineApp = $action({
     use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
     method: "POST",

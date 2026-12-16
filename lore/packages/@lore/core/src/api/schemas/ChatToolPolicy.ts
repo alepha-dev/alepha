@@ -96,6 +96,7 @@ export class ChatToolPolicy {
     machine_commands: ChatToolPolicy.MACHINE,
     machine_config_set: ChatToolPolicy.MACHINE,
     machine_config_patch: ChatToolPolicy.MACHINE,
+    machine_restart: ChatToolPolicy.MACHINE,
     machine_create: ChatToolPolicy.MACHINE,
     machine_delete: ChatToolPolicy.MACHINE,
     machine_enrol: ChatToolPolicy.MACHINE,

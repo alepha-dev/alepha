@@ -1,0 +1,86 @@
+import { $inject } from "alepha";
+import { $logger } from "alepha/logger";
+
+import { StateStore } from "../config/StateStore.ts";
+import { ServiceManager } from "../core/ServiceManager.ts";
+import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { Ledger } from "../daemon/Ledger.ts";
+import { MachineLink } from "../link/MachineLink.ts";
+import { Runners } from "../runners/Runners.ts";
+
+/** The step a restart's `running` ack names. */
+export const STEP_RESTARTING = "restarting";
+
+/**
+ * `bay-restart` (#Q5284): Bay restarts itself through its supervisor, so a
+ * tool installed since, or a config edited by hand, is read again.
+ *
+ * Refused while a job, a deploy or a backup runs: a stop kills every job
+ * (`Runners.stop`). Refused too where no supervisor runs this process,
+ * since nothing would start it again. Otherwise it acknowledges `running`,
+ * writes the restart down and asks the supervisor; the Bay that comes up in
+ * the new process acknowledges `done` (`MachineLink.settleRestart`).
+ */
+export class Restarter {
+  protected readonly log = $logger();
+  protected readonly link = $inject(MachineLink);
+  protected readonly daemon = $inject(BayDaemon);
+  protected readonly state = $inject(StateStore);
+  protected readonly ledger = $inject(Ledger);
+  protected readonly runners = $inject(Runners);
+  protected readonly services = $inject(ServiceManager);
+
+  /** How long the ack has to leave before the supervisor stops this Bay. */
+  public delayMillis = 200;
+
+  constructor() {
+    this.link.handle("bay-restart", async (command, { ack }) => {
+      const paths = this.daemon.pathSet;
+      if (!paths) throw new Error("Bay is not running");
+      const jobs = this.runners.runningIds();
+      if (jobs.length > 0) {
+        throw new Error(
+          `Bay does not restart while ${jobs.length} job(s) run (${jobs.join(", ")}): a restart would kill them. Try again once they end`,
+        );
+      }
+      const running = this.ledger.running();
+      if (running.length > 0) {
+        throw new Error(
+          `Bay does not restart while this runs: ${running.join(", ")}. Try again once it is done`,
+        );
+      }
+      const restart = this.services.supervised(paths.mode)
+        ? this.services.selfRestart(paths.mode)
+        : undefined;
+      if (!restart) {
+        throw new Error(
+          "No supervisor runs this Bay (no systemd unit or LaunchAgent started it), so nothing would start it again: restart it on the machine",
+        );
+      }
+      ack("running", { step: STEP_RESTARTING });
+      await this.state.update((state) => {
+        state.restart = {
+          commandId: command.id,
+          at: new Date().toISOString(),
+          pid: process.pid,
+        };
+      });
+      setTimeout(() => {
+        void this.services.run(restart).catch(async (error) => {
+          this.log.warn("The supervisor did not restart Bay", { error });
+          await this.state.update((state) => {
+            state.restart = undefined;
+          });
+          ack("failed", {
+            reason:
+              `${restart.cmd.join(" ")} failed: ${(error as Error).message}`.slice(
+                0,
+                2000,
+              ),
+          });
+        });
+      }, this.delayMillis);
+      return "deferred";
+    });
+  }
+}

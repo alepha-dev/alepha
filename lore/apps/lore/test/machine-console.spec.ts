@@ -7,6 +7,7 @@ import {
   ProjectSecurityService,
 } from "@lore/core/api";
 import {
+  hostJobs,
   machineCommands,
   machineInventories,
   machineProjects,
@@ -53,6 +54,7 @@ class Repos {
   inventories = $repository(machineInventories);
   instances = $repository(appInstances);
   hours = $repository(machineStatHours);
+  jobs = $repository(hostJobs);
 }
 
 interface Ctx {
@@ -190,6 +192,72 @@ describe("ProjectMachineController", () => {
         { user: ada },
       ),
     ).rejects.toThrow(ForbiddenError);
+  });
+
+  it("queues a Bay restart, refused offline and under a running job, and reads an older Bay's refusal as needing an upgrade (#Q5284)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const params = { projectId: project.id, machine: "box" };
+    const minted = await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+    const id = minted.machine.id;
+
+    await expect(
+      ctx.api.restartMachine({ params }, { user: ada }),
+    ).rejects.toThrow(/not connected/);
+
+    await online(ctx, id, "1.4.0");
+    const job = await ctx.repos.jobs.create({
+      projectId: project.id,
+      machineId: id,
+      kind: "agent",
+      status: "running",
+      queuedAt: new Date().toISOString(),
+      input: { workspace: "w", prompt: "p", timeoutSeconds: 60 },
+    });
+    await expect(
+      ctx.api.restartMachine({ params }, { user: ada }),
+    ).rejects.toThrow(ConflictError);
+    await ctx.repos.jobs.updateById(job.id, { status: "succeeded" });
+
+    const commands = ctx.alepha.inject(MachineCommandService);
+    const first = await ctx.api.restartMachine({ params }, { user: ada });
+    const row = (id: string) =>
+      ctx.repos.commands.getOne({ where: { id: { eq: id } } });
+    expect(await row(first.commandId)).toMatchObject({
+      kind: "bay-restart",
+      timeoutSeconds: 120,
+    });
+    // Bay acks running, restarts, and the new process acks done.
+    await commands.ack(id, {
+      type: "ack",
+      id: first.commandId,
+      status: "running",
+      step: "restarting",
+    });
+    await commands.ack(id, {
+      type: "ack",
+      id: first.commandId,
+      status: "done",
+    });
+    expect((await row(first.commandId)).status).toBe("done");
+
+    // A Bay that predates the kind.
+    const second = await ctx.api.restartMachine({ params }, { user: ada });
+    await commands.ack(id, {
+      type: "ack",
+      id: second.commandId,
+      status: "failed",
+      reason: 'This Bay does not run "bay-restart"',
+    });
+    expect(await row(second.commandId)).toMatchObject({
+      status: "failed",
+      reason: MachineCommandService.NEEDS_UPGRADE,
+    });
   });
 
   it("queues a scale of an app the machine lists, and refuses one it does not or a machine offline", async ({
