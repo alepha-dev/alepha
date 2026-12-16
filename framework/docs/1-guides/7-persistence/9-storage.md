@@ -31,15 +31,16 @@ class MediaService {
 
 ### Options
 
-| Option          | Type                    | Default          | Description                                                             |
-| --------------- | ----------------------- | ---------------- | ----------------------------------------------------------------------- |
-| `name`          | `string`                | Property key     | Key prefix in the backend, and the `bucket` value on every `files` row  |
-| `mimeTypes`     | `string[]`              | any              | Allowed MIME types; anything else throws `InvalidFileError` (400)       |
-| `maxSize`       | `number`                | `10`             | Maximum size in **megabytes**; larger throws `FileTooLargeError` (413)  |
-| `ttl`           | `DurationLike`          | none             | Default retention; files are purged after it elapses                    |
-| `clientUploads` | `boolean`               | `false`          | Let a client name this storage in `POST /api/files?bucket=` (see below) |
-| `description`   | `string`                | -                | Shown by the inspector and the admin UI                                 |
-| `provider`      | `Service` or `"memory"` | injected default | Override the backend for this storage                                   |
+| Option          | Type                    | Default          | Description                                                                               |
+| --------------- | ----------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
+| `name`          | `string`                | Property key     | Key prefix in the backend, and the `bucket` value on every `files` row                    |
+| `mimeTypes`     | `string[]`              | any              | Allowed MIME types; anything else throws `InvalidFileError` (400)                         |
+| `maxSize`       | `number`                | `10`             | Maximum size in **megabytes**; larger throws `FileTooLargeError` (413)                    |
+| `ttl`           | `DurationLike`          | none             | Default retention; files are purged after it elapses                                      |
+| `clientUploads` | `boolean`               | `false`          | Let a client name this storage in `POST /api/files?bucket=` (see below)                   |
+| `userQuota`     | `boolean`               | `true`           | Count its files in their uploader's `maxUserSize` (see [Per-user quota](#per-user-quota)) |
+| `description`   | `string`                | -                | Shown by the inspector and the admin UI                                                   |
+| `provider`      | `Service` or `"memory"` | injected default | Override the backend for this storage                                                     |
 
 `mimeTypes` is checked against the client-supplied type: a usability guard, not a security control.
 
@@ -84,6 +85,11 @@ answer 413. `maxUserSize` caps what one user's uploads add up to (counted over
 the rows they created), **1 GB** by default, `0` for unlimited, and
 `FILES_MAX_USER_SIZE` wins over it. An upload with no user, from a job or other
 server code, is held to the total only. Whichever quota is tighter refuses.
+
+`userQuota: false` on a storage exempts it: for app-owned files (build
+artifacts, exports, backups) an upload still records its creator, but it is
+not checked against that user's quota, and the storage's files are left out of
+the per-user sum. They still count toward the total.
 
 ## Which storage a client may upload to
 
@@ -151,8 +157,9 @@ Alepha.create().with({ provide: FileAccessProvider, use: AppFileAccess });
 
 ## A storage is a prefix, not a bucket
 
-Every backend keys objects as `{prefix}/{storage}/{fileId}` inside
-**one** bucket (or one directory, on disk). Declaring twenty storages costs
+S3 and R2 key objects as `{prefix}/{storage}/{fileId}` inside **one**
+bucket; the local filesystem keys them as `{storage}/{fileId}` under its one
+directory. Declaring twenty storages costs
 nothing and provisions nothing - there is no per-storage cloud bucket and no
 account bucket limit to worry about.
 
