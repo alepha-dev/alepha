@@ -120,9 +120,9 @@ given that right in the **Ranks** tab ("Turn capabilities on and off").
 Only the owner can do it.
 
 **Plan** and **Prompts** then have their own settings section, named after
-them. The others add a tab to another section: Ship adds **Errors** under
-**Plan**, Chat adds **Bots** under **Machines**, and Reports' Quality option
-adds **Quality** under **General**.
+them. The others add to another section: Ship adds its error settings to
+**Plan ▸ Entries**, Chat adds **Bots** under **Machines**, and Reports' Quality
+option adds **Quality** under **General**.
 
 ## From the command line
 
