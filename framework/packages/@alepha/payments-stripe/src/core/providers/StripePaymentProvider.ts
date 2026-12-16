@@ -73,11 +73,7 @@ export class StripePaymentProvider implements PaymentProvider {
    */
   public static readonly CSP_SOURCES: Record<string, string[]> = {
     "script-src": ["https://js.stripe.com", "https://*.js.stripe.com"],
-    "frame-src": [
-      "https://js.stripe.com",
-      "https://*.js.stripe.com",
-      "https://hooks.stripe.com",
-    ],
+    "frame-src": ["https://js.stripe.com", "https://*.js.stripe.com", "https://hooks.stripe.com"],
     "connect-src": ["https://api.stripe.com"],
   };
 
@@ -88,9 +84,7 @@ export class StripePaymentProvider implements PaymentProvider {
     // provider adds none. Helmet sends them only while the CSP is on.
     if (this.alepha.has(ServerHelmetProvider)) {
       const helmet = this.alepha.inject(ServerHelmetProvider);
-      for (const [directive, sources] of Object.entries(
-        StripePaymentProvider.CSP_SOURCES,
-      )) {
+      for (const [directive, sources] of Object.entries(StripePaymentProvider.CSP_SOURCES)) {
         helmet.addCspSource(directive, ...sources);
       }
     }
@@ -125,9 +119,7 @@ export class StripePaymentProvider implements PaymentProvider {
     const key = `${options.stripeAccount ?? "platform"}:${userId}`;
     const cached = await this.customerCache.get(key);
     if (cached) return cached;
-    const account = options.stripeAccount
-      ? { stripeAccount: options.stripeAccount }
-      : undefined;
+    const account = options.stripeAccount ? { stripeAccount: options.stripeAccount } : undefined;
     const existing = await this.stripe.customers.search(
       {
         query: `metadata["alepha_user_id"]:"${userId}"`,
@@ -160,23 +152,19 @@ export class StripePaymentProvider implements PaymentProvider {
       label?: string;
     },
   ): Promise<CreateSessionResult> {
-    if (options.saveCard && !intent.userId)
-      throw new AlephaError("Saving a card requires a user");
+    if (options.saveCard && !intent.userId) throw new AlephaError("Saving a card requires a user");
     const customer =
       intent.userId && (!options.stripeAccount || options.saveCard)
         ? await this.getOrCreateCustomer(intent.userId, options)
         : undefined;
 
     const metadata = intent.metadata as { type?: string; guaranteeId?: string };
-    const isGuaranteeRecovery =
-      metadata?.type === "booking_guarantee" && !!metadata.guaranteeId;
+    const isGuaranteeRecovery = metadata?.type === "booking_guarantee" && !!metadata.guaranteeId;
     const checkoutMetadata = {
       ...(isGuaranteeRecovery
         ? Object.fromEntries(
             Object.entries(metadata)
-              .filter(([, value]) =>
-                ["string", "number", "boolean"].includes(typeof value),
-              )
+              .filter(([, value]) => ["string", "number", "boolean"].includes(typeof value))
               .map(([key, value]) => [key, String(value)]),
           )
         : {}),
@@ -193,9 +181,7 @@ export class StripePaymentProvider implements PaymentProvider {
     const session = await this.stripe.checkout.sessions.create(
       {
         mode: "payment",
-        ...(options.saveCard
-          ? { allowed_payment_method_types: ["card" as const] }
-          : {}),
+        ...(options.saveCard ? { allowed_payment_method_types: ["card" as const] } : {}),
         customer,
         // Mutually exclusive with `customer` per Stripe's API.
         customer_email: customer ? undefined : options.customerEmail,
@@ -210,9 +196,7 @@ export class StripePaymentProvider implements PaymentProvider {
           },
         ],
         payment_intent_data:
-          Object.keys(paymentIntentData).length > 0
-            ? paymentIntentData
-            : undefined,
+          Object.keys(paymentIntentData).length > 0 ? paymentIntentData : undefined,
         success_url: options.returnUrl,
         cancel_url: options.returnUrl,
         metadata: checkoutMetadata,
@@ -223,9 +207,7 @@ export class StripePaymentProvider implements PaymentProvider {
       },
       {
         stripeAccount: options.stripeAccount,
-        ...(options.idempotencyKey
-          ? { idempotencyKey: options.idempotencyKey }
-          : {}),
+        ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
       },
     );
 
@@ -284,15 +266,11 @@ export class StripePaymentProvider implements PaymentProvider {
         automatic_payment_methods: { enabled: true },
         metadata: { intentId: intent.id },
       },
-      options.stripeAccount
-        ? { stripeAccount: options.stripeAccount }
-        : undefined,
+      options.stripeAccount ? { stripeAccount: options.stripeAccount } : undefined,
     );
 
     if (!paymentIntent.client_secret) {
-      throw new AlephaError(
-        "Stripe PaymentIntent came back without a client_secret",
-      );
+      throw new AlephaError("Stripe PaymentIntent came back without a client_secret");
     }
 
     return {
@@ -321,9 +299,7 @@ export class StripePaymentProvider implements PaymentProvider {
     );
     const paymentIntent = session.payment_intent;
     if (!paymentIntent) {
-      throw new AlephaError(
-        `Stripe checkout session ${providerRef} has no PaymentIntent yet`,
-      );
+      throw new AlephaError(`Stripe checkout session ${providerRef} has no PaymentIntent yet`);
     }
     return typeof paymentIntent === "string" ? paymentIntent : paymentIntent.id;
   }
@@ -352,9 +328,7 @@ export class StripePaymentProvider implements PaymentProvider {
     });
     await this.stripe.paymentIntents.cancel(paymentIntent, undefined, {
       stripeAccount: options.stripeAccount,
-      ...(options.idempotencyKey
-        ? { idempotencyKey: options.idempotencyKey }
-        : {}),
+      ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
     });
   }
 
@@ -370,9 +344,7 @@ export class StripePaymentProvider implements PaymentProvider {
       { payment_intent: paymentIntent, amount },
       {
         stripeAccount: options.stripeAccount,
-        ...(options.idempotencyKey
-          ? { idempotencyKey: options.idempotencyKey }
-          : {}),
+        ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
       },
     );
     return { providerRef: refund.id };
@@ -415,10 +387,7 @@ export class StripePaymentProvider implements PaymentProvider {
     return this.verifyAndMapWebhook(request, secret);
   }
 
-  protected async verifyAndMapWebhook(
-    request: Request,
-    secret: string,
-  ): Promise<WebhookEvent> {
+  protected async verifyAndMapWebhook(request: Request, secret: string): Promise<WebhookEvent> {
     const body = await request.text();
     const signature = request.headers.get("stripe-signature");
     if (!signature) {
@@ -460,8 +429,7 @@ export class StripePaymentProvider implements PaymentProvider {
       // arrived: an unpaid completion is left unmapped so the order is not
       // marked paid (stock, invoice, mail) before the funds exist.
       const sessionStatus =
-        event.type === "checkout.session.completed" &&
-        session.payment_status !== "paid"
+        event.type === "checkout.session.completed" && session.payment_status !== "paid"
           ? event.type
           : status;
       return {
@@ -469,9 +437,7 @@ export class StripePaymentProvider implements PaymentProvider {
         // id otherwise (lazy PI): surface both and let the service match.
         providerRef: session.id,
         providerRefAlt:
-          typeof session.payment_intent === "string"
-            ? session.payment_intent
-            : undefined,
+          typeof session.payment_intent === "string" ? session.payment_intent : undefined,
         status: sessionStatus,
         account,
         raw: event,
@@ -499,9 +465,7 @@ export class StripePaymentProvider implements PaymentProvider {
       {
         customer: customerId,
       },
-      options.stripeAccount
-        ? { stripeAccount: options.stripeAccount }
-        : undefined,
+      options.stripeAccount ? { stripeAccount: options.stripeAccount } : undefined,
     );
 
     return {
@@ -518,27 +482,18 @@ export class StripePaymentProvider implements PaymentProvider {
     providerRef: string,
     options: ProviderAccountOptions = {},
   ): Promise<void> {
-    const account = options.stripeAccount
-      ? { stripeAccount: options.stripeAccount }
-      : undefined;
+    const account = options.stripeAccount ? { stripeAccount: options.stripeAccount } : undefined;
     try {
-      const method = await this.stripe.paymentMethods.retrieve(
-        providerRef,
-        undefined,
-        account,
-      );
+      const method = await this.stripe.paymentMethods.retrieve(providerRef, undefined, account);
       if (!method.customer) return;
     } catch (error) {
       const missing = error as { code?: string; statusCode?: number };
-      if (missing.code === "resource_missing" && missing.statusCode === 404)
-        return;
+      if (missing.code === "resource_missing" && missing.statusCode === 404) return;
       throw error;
     }
     await this.stripe.paymentMethods.detach(providerRef, undefined, {
       ...account,
-      ...(options.idempotencyKey
-        ? { idempotencyKey: options.idempotencyKey }
-        : {}),
+      ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
     });
   }
 
@@ -581,6 +536,46 @@ export class StripePaymentProvider implements PaymentProvider {
      */
     supportEmail?: string;
     /**
+     * Public support phone prefill (`configuration.merchant.support.phone`),
+     * in E.164 (`+33612345678`).
+     */
+    supportPhone?: string;
+    /**
+     * The business's public website (`defaults.profile.business_url`), which
+     * Stripe requires before `card_payments` turns on.
+     */
+    businessUrl?: string;
+    /**
+     * What the business sells, in a sentence
+     * (`defaults.profile.product_description`).
+     */
+    productDescription?: string;
+    /**
+     * The legal entity the platform already knows, for a `company` or a
+     * `non_profit`: it rides the account token's
+     * `identity.business_details`, and onboarding only asks the owner to
+     * confirm it. Ignored for an `individual`, whose identity is a person's.
+     */
+    business?: {
+      /** Legal name (raison sociale). */
+      registeredName?: string;
+      address?: {
+        line1: string;
+        line2?: string;
+        postalCode: string;
+        city: string;
+        /** ISO 3166-1 alpha-2; defaults to the account's `country`. */
+        country?: string;
+      };
+      /** Business phone, in E.164 (`+33612345678`). */
+      phone?: string;
+      /**
+       * Registration numbers, by Stripe's id type (`fr_siren`, `fr_rna`,
+       * `fr_vat`, ...).
+       */
+      idNumbers?: Array<{ type: string; value: string }>;
+    };
+    /**
      * Your own tags on the account, returned by {@link getConnectAccount}.
      * A platform that receives every connected account's events on one
      * webhook uses them to route each event to its owner (e.g. which tenant
@@ -600,28 +595,45 @@ export class StripePaymentProvider implements PaymentProvider {
     //  - `identity.country` is NOT tokenizable (per the account-tokens doc)
     //    and goes DIRECTLY on the create, and it is required for the
     //    entity_type/merchant configuration to apply.
+    //  - the legal entity the platform knows (`business`) is identity too,
+    //    so it rides the same token.
+    const country = (opts.country ?? "FR").toLowerCase();
+    const entityType = opts.entityType ?? "company";
+    const businessDetails =
+      entityType === "individual" ? undefined : this.connectBusinessDetails(opts.business, country);
     const token = await this.stripe.v2.core.accountTokens.create({
       contact_email: opts.email,
       display_name: opts.displayName,
-      identity: { entity_type: opts.entityType ?? "company" },
+      identity: {
+        entity_type: entityType,
+        ...(businessDetails ? { business_details: businessDetails } : {}),
+      },
     });
 
     // Merchant config carries non-identity prefill (mcc + public support
     // info): these live on `configuration.merchant`, NOT `identity`, so
-    // they go directly on the create (no account token needed).
-    const support: { email?: string; url?: string } = {};
+    // they go directly on the create (no account token needed). The public
+    // profile (website, what is sold) is not identity either.
+    const support: { email?: string; url?: string; phone?: string } = {};
     if (opts.supportEmail) support.email = opts.supportEmail;
     if (opts.supportUrl) support.url = opts.supportUrl;
+    if (opts.supportPhone) support.phone = opts.supportPhone;
+    const profile: { business_url?: string; product_description?: string } = {};
+    if (opts.businessUrl) profile.business_url = opts.businessUrl;
+    if (opts.productDescription) {
+      profile.product_description = opts.productDescription;
+    }
 
     const account = await this.stripe.v2.core.accounts.create({
       account_token: token.id,
-      identity: { country: (opts.country ?? "FR").toLowerCase() },
+      identity: { country },
       dashboard: "full",
       defaults: {
         responsibilities: {
           fees_collector: "stripe",
           losses_collector: "stripe",
         },
+        ...(Object.keys(profile).length > 0 ? { profile } : {}),
       },
       configuration: {
         merchant: {
@@ -635,6 +647,40 @@ export class StripePaymentProvider implements PaymentProvider {
     });
 
     return { id: account.id };
+  }
+
+  /**
+   * The account token's `identity.business_details` for what the caller
+   * knows of a company or a non-profit; `undefined` when it knows nothing,
+   * so the token carries no empty object.
+   */
+  protected connectBusinessDetails(
+    business: Parameters<StripePaymentProvider["createConnectAccount"]>[0]["business"],
+    country: string,
+  ): Stripe.V2.Core.AccountTokenCreateParams.Identity.BusinessDetails | undefined {
+    if (!business) return undefined;
+    const details: Stripe.V2.Core.AccountTokenCreateParams.Identity.BusinessDetails = {};
+    if (business.registeredName) {
+      details.registered_name = business.registeredName;
+    }
+    if (business.phone) details.phone = business.phone;
+    if (business.address) {
+      details.address = {
+        line1: business.address.line1,
+        ...(business.address.line2 ? { line2: business.address.line2 } : {}),
+        postal_code: business.address.postalCode,
+        city: business.address.city,
+        country: (business.address.country ?? country).toLowerCase(),
+      };
+    }
+    const idNumbers = (business.idNumbers ?? []).filter((n) => n.value);
+    if (idNumbers.length > 0) {
+      details.id_numbers = idNumbers.map((n) => ({
+        type: n.type,
+        value: n.value,
+      }));
+    }
+    return Object.keys(details).length > 0 ? details : undefined;
   }
 
   /**
@@ -718,8 +764,7 @@ export class StripePaymentProvider implements PaymentProvider {
     });
     // v2 has no flat charges_enabled/details_submitted/payouts_enabled; derive
     // from the merchant card_payments capability status.
-    const status =
-      account.configuration?.merchant?.capabilities?.card_payments?.status;
+    const status = account.configuration?.merchant?.capabilities?.card_payments?.status;
     const active = status === "active";
     return {
       detailsSubmitted: status != null && status !== "pending",
@@ -733,9 +778,7 @@ export class StripePaymentProvider implements PaymentProvider {
     providerRef: string,
     options: ProviderAccountOptions = {},
   ): Promise<CreatePaymentMethodResult | null> {
-    const account = options.stripeAccount
-      ? { stripeAccount: options.stripeAccount }
-      : undefined;
+    const account = options.stripeAccount ? { stripeAccount: options.stripeAccount } : undefined;
     let intent: Stripe.PaymentIntent | Stripe.SetupIntent;
     if (providerRef.startsWith("cs_")) {
       const session = await this.stripe.checkout.sessions.retrieve(
@@ -744,58 +787,30 @@ export class StripePaymentProvider implements PaymentProvider {
         account,
       );
       if (session.status !== "complete") return null;
-      const reference =
-        session.mode === "setup"
-          ? session.setup_intent
-          : session.payment_intent;
+      const reference = session.mode === "setup" ? session.setup_intent : session.payment_intent;
       if (!reference) return null;
       intent =
         typeof reference !== "string"
           ? reference
           : session.mode === "setup"
-            ? await this.stripe.setupIntents.retrieve(
-                reference,
-                undefined,
-                account,
-              )
-            : await this.stripe.paymentIntents.retrieve(
-                reference,
-                undefined,
-                account,
-              );
+            ? await this.stripe.setupIntents.retrieve(reference, undefined, account)
+            : await this.stripe.paymentIntents.retrieve(reference, undefined, account);
     } else {
-      intent = await this.stripe.paymentIntents.retrieve(
-        providerRef,
-        undefined,
-        account,
-      );
+      intent = await this.stripe.paymentIntents.retrieve(providerRef, undefined, account);
     }
     if (intent.status !== "succeeded") return null;
-    if (
-      intent.object === "payment_intent" &&
-      intent.setup_future_usage !== "off_session"
-    )
+    if (intent.object === "payment_intent" && intent.setup_future_usage !== "off_session")
       return null;
     const customer = await this.getOrCreateCustomer(userId, options);
-    const customerId =
-      typeof intent.customer === "string"
-        ? intent.customer
-        : intent.customer?.id;
-    if (customerId !== customer)
-      throw new AlephaError("Saved card belongs to another customer");
+    const customerId = typeof intent.customer === "string" ? intent.customer : intent.customer?.id;
+    if (customerId !== customer) throw new AlephaError("Saved card belongs to another customer");
     if (!intent.payment_method) return null;
     const method =
       typeof intent.payment_method === "string"
-        ? await this.stripe.paymentMethods.retrieve(
-            intent.payment_method,
-            undefined,
-            account,
-          )
+        ? await this.stripe.paymentMethods.retrieve(intent.payment_method, undefined, account)
         : intent.payment_method;
     const methodCustomer =
-      typeof method.customer === "string"
-        ? method.customer
-        : method.customer?.id;
+      typeof method.customer === "string" ? method.customer : method.customer?.id;
     if (methodCustomer !== customer || method.type !== "card")
       throw new AlephaError("Setup did not save a card for this customer");
     return {
@@ -826,12 +841,9 @@ export class StripePaymentProvider implements PaymentProvider {
           metadata: { ...options.metadata, alepha_user_id: userId },
         },
       },
-      options.stripeAccount
-        ? { stripeAccount: options.stripeAccount }
-        : undefined,
+      options.stripeAccount ? { stripeAccount: options.stripeAccount } : undefined,
     );
-    if (!session.url)
-      throw new AlephaError("Stripe setup session is missing URL");
+    if (!session.url) throw new AlephaError("Stripe setup session is missing URL");
     return { url: session.url, providerRef: session.id };
   }
 
@@ -859,12 +871,8 @@ export class StripePaymentProvider implements PaymentProvider {
           metadata: options.metadata,
         },
         {
-          ...(options.stripeAccount
-            ? { stripeAccount: options.stripeAccount }
-            : {}),
-          ...(options.idempotencyKey
-            ? { idempotencyKey: options.idempotencyKey }
-            : {}),
+          ...(options.stripeAccount ? { stripeAccount: options.stripeAccount } : {}),
+          ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
         },
       );
       if (
@@ -890,10 +898,7 @@ export class StripePaymentProvider implements PaymentProvider {
       const failure = error as Stripe.errors.StripeCardError;
       if (failure.type !== "StripeCardError") throw error;
       return {
-        status:
-          failure.code === "authentication_required"
-            ? "requires_action"
-            : "failed",
+        status: failure.code === "authentication_required" ? "requires_action" : "failed",
         providerRef: failure.payment_intent?.id,
         code: failure.code,
       };
@@ -971,28 +976,25 @@ export class StripePaymentProvider implements PaymentProvider {
     taxIdCollection?: boolean;
     billingAddressCollection?: "auto" | "required";
   }): Promise<{ url: string; sessionId: string }> {
-    const line_items: Stripe.Checkout.SessionCreateParams.LineItem[] =
-      opts.priceData
-        ? [
-            {
-              quantity: 1,
-              price_data: {
-                currency: opts.priceData.currency,
-                unit_amount: opts.priceData.unitAmount,
-                recurring: {
-                  interval: opts.priceData.interval,
-                  ...(opts.priceData.intervalCount
-                    ? { interval_count: opts.priceData.intervalCount }
-                    : {}),
-                },
-                product_data: { name: opts.priceData.productName },
-                ...(opts.priceData.taxBehavior
-                  ? { tax_behavior: opts.priceData.taxBehavior }
+    const line_items: Stripe.Checkout.SessionCreateParams.LineItem[] = opts.priceData
+      ? [
+          {
+            quantity: 1,
+            price_data: {
+              currency: opts.priceData.currency,
+              unit_amount: opts.priceData.unitAmount,
+              recurring: {
+                interval: opts.priceData.interval,
+                ...(opts.priceData.intervalCount
+                  ? { interval_count: opts.priceData.intervalCount }
                   : {}),
               },
+              product_data: { name: opts.priceData.productName },
+              ...(opts.priceData.taxBehavior ? { tax_behavior: opts.priceData.taxBehavior } : {}),
             },
-          ]
-        : [{ price: opts.priceId as string, quantity: 1 }];
+          },
+        ]
+      : [{ price: opts.priceId as string, quantity: 1 }];
     for (const item of opts.oneOffItems ?? []) {
       line_items.push({
         quantity: 1,
@@ -1016,15 +1018,11 @@ export class StripePaymentProvider implements PaymentProvider {
           opts.metadata || opts.trialPeriodDays
             ? {
                 ...(opts.metadata ? { metadata: opts.metadata } : {}),
-                ...(opts.trialPeriodDays
-                  ? { trial_period_days: opts.trialPeriodDays }
-                  : {}),
+                ...(opts.trialPeriodDays ? { trial_period_days: opts.trialPeriodDays } : {}),
               }
             : undefined,
         ...(opts.automaticTax ? { automatic_tax: { enabled: true } } : {}),
-        ...(opts.taxIdCollection
-          ? { tax_id_collection: { enabled: true } }
-          : {}),
+        ...(opts.taxIdCollection ? { tax_id_collection: { enabled: true } } : {}),
         ...(opts.billingAddressCollection
           ? { billing_address_collection: opts.billingAddressCollection }
           : {}),
@@ -1063,9 +1061,7 @@ export class StripePaymentProvider implements PaymentProvider {
     unitAmount: number,
     opts: { stripeAccount?: string } = {},
   ): Promise<Stripe.Subscription> {
-    const account = opts.stripeAccount
-      ? { stripeAccount: opts.stripeAccount }
-      : undefined;
+    const account = opts.stripeAccount ? { stripeAccount: opts.stripeAccount } : undefined;
     const subscription = await this.stripe.subscriptions.retrieve(
       subscriptionId,
       { expand: ["items.data.price.product"] },
@@ -1080,9 +1076,7 @@ export class StripePaymentProvider implements PaymentProvider {
     const [item] = items;
     const price = item.price;
     if (!price.recurring) {
-      throw new AlephaError(
-        `Subscription ${subscriptionId} holds a non-recurring price`,
-      );
+      throw new AlephaError(`Subscription ${subscriptionId} holds a non-recurring price`);
     }
     const recurring = {
       interval: price.recurring.interval,
@@ -1093,8 +1087,7 @@ export class StripePaymentProvider implements PaymentProvider {
         ? { tax_behavior: price.tax_behavior }
         : {};
     const ref = price.product;
-    const usable =
-      typeof ref === "string" || ("active" in ref && ref.active !== false);
+    const usable = typeof ref === "string" || ("active" in ref && ref.active !== false);
     if (!usable) {
       const name = "name" in ref && ref.name ? ref.name : "Subscription";
       const created = await this.stripe.prices.create(
@@ -1152,15 +1145,9 @@ export class StripePaymentProvider implements PaymentProvider {
     subscriptionId: string,
     opts: { atPeriodEnd?: boolean; stripeAccount?: string } = {},
   ): Promise<Stripe.Subscription> {
-    const account = opts.stripeAccount
-      ? { stripeAccount: opts.stripeAccount }
-      : undefined;
+    const account = opts.stripeAccount ? { stripeAccount: opts.stripeAccount } : undefined;
     if (opts.atPeriodEnd === false) {
-      return this.stripe.subscriptions.cancel(
-        subscriptionId,
-        undefined,
-        account,
-      );
+      return this.stripe.subscriptions.cancel(subscriptionId, undefined, account);
     }
     return this.stripe.subscriptions.update(
       subscriptionId,
@@ -1206,10 +1193,7 @@ export class StripePaymentProvider implements PaymentProvider {
    * webhook secret (STRIPE_WEBHOOK_SECRET). Connect events are verified by
    * {@link parseConnectWebhook} instead.
    */
-  public async constructPlatformEvent(
-    rawBody: string,
-    signature: string,
-  ): Promise<Stripe.Event> {
+  public async constructPlatformEvent(rawBody: string, signature: string): Promise<Stripe.Event> {
     return this.stripe.webhooks.constructEventAsync(
       rawBody,
       signature,
@@ -1272,10 +1256,7 @@ export class StripePaymentProvider implements PaymentProvider {
           return null;
       }
     } catch (error) {
-      this.log.warn(
-        `Failed to retrieve Stripe status for ${providerRef}`,
-        error,
-      );
+      this.log.warn(`Failed to retrieve Stripe status for ${providerRef}`, error);
       return null;
     }
   }
@@ -1291,11 +1272,7 @@ export class StripePaymentProvider implements PaymentProvider {
       if (providerRef.startsWith("cs_")) {
         // A lazily created PaymentIntent stores the session id itself, and
         // `sessions.list({ payment_intent })` rejects that filter.
-        await this.stripe.checkout.sessions.expire(
-          providerRef,
-          undefined,
-          requestOptions,
-        );
+        await this.stripe.checkout.sessions.expire(providerRef, undefined, requestOptions);
         return;
       }
       const sessions = await this.stripe.checkout.sessions.list(
@@ -1303,11 +1280,7 @@ export class StripePaymentProvider implements PaymentProvider {
         requestOptions,
       );
       if (sessions.data.length > 0) {
-        await this.stripe.checkout.sessions.expire(
-          sessions.data[0].id,
-          undefined,
-          requestOptions,
-        );
+        await this.stripe.checkout.sessions.expire(sessions.data[0].id, undefined, requestOptions);
         return;
       }
       // No Checkout session owns it: a Payment Element PaymentIntent. It
@@ -1319,10 +1292,7 @@ export class StripePaymentProvider implements PaymentProvider {
         requestOptions,
       );
     } catch (error) {
-      this.log.warn(
-        `Failed to expire Stripe session for ${providerRef}`,
-        error,
-      );
+      this.log.warn(`Failed to expire Stripe session for ${providerRef}`, error);
     }
   }
 }
