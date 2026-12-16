@@ -83,6 +83,33 @@ export class ServiceManager {
     return undefined;
   }
 
+  /**
+   * Whether the supervisor runs this very process, so it starts it again
+   * once stopped (#Q5284): a systemd unit names its invocation, launchd its
+   * job.
+   */
+  public supervised(mode: BayMode): boolean {
+    const supervisor = this.supervisor();
+    if (supervisor === "launchd") return this.underLaunchd();
+    if (supervisor === "systemd") {
+      return Boolean(process.env.INVOCATION_ID) && this.installed(mode);
+    }
+    return false;
+  }
+
+  /**
+   * The command that restarts this Bay from inside it: systemd queues the
+   * job without waiting on it (the stop kills its caller), launchd kills and
+   * starts the job again.
+   */
+  public selfRestart(mode: BayMode): ServiceCommand | undefined {
+    const command = this.command("restart", mode);
+    if (!command || command.cmd[0] !== "systemctl") return command;
+    return {
+      cmd: ["systemctl", "--no-block", ...command.cmd.slice(1)],
+    };
+  }
+
   public async run(command: ServiceCommand): Promise<void> {
     const proc = Bun.spawn(command.cmd, {
       stdout: "inherit",

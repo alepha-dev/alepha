@@ -341,6 +341,29 @@ export class MachineCommand {
     },
   });
 
+  public readonly restart = $command({
+    name: "restart",
+    description:
+      "Restart a machine's Bay through its supervisor; refused offline and while a job runs on it",
+    args: MachineCommand.MACHINE_ARG,
+    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
+        const queued = await this.api.restartMachine({
+          params: { projectId, machine: args },
+        });
+        this.render.written(
+          print,
+          flags.output,
+          queued,
+          `Restarting Bay on ${args}: lore machine commands ${args} shows how it ended`,
+        );
+      });
+    },
+  });
+
   public readonly appsScale = $command({
     name: "scale",
     description:
@@ -887,6 +910,7 @@ export class MachineCommand {
       this.delete,
       this.upgrade,
       this.upgradeAll,
+      this.restart,
       this.commands,
       this.apps,
       this.jobs,

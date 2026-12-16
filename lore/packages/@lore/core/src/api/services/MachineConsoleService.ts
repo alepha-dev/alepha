@@ -406,6 +406,34 @@ export class MachineConsoleService {
   }
 
   /**
+   * Queues a restart of the machine's Bay through its supervisor (#Q5284).
+   * Refused offline, like an upgrade, and while one of its jobs runs: a
+   * restart kills them. Bay decides again, and refuses where no supervisor
+   * would start it again.
+   */
+  async restart(machine: Machine, by?: string) {
+    if (!this.service.isOnline(machine)) {
+      throw new BadRequestError(
+        `Machine "${machine.slug}" is not connected right now, so its Bay cannot be restarted`,
+      );
+    }
+    const running = await this.jobs.count({
+      machineId: { eq: machine.id },
+      status: { eq: "running" },
+    });
+    if (running > 0) {
+      throw new ConflictError(
+        `Machine "${machine.slug}" runs ${running} job(s): a restart would kill them. Try again once they end`,
+      );
+    }
+    return await this.commands.enqueue(
+      machine,
+      { kind: "bay-restart", payload: { app: "", environment: "" } },
+      by,
+    );
+  }
+
+  /**
    * Queues running one app of the machine, or a stack's app service, at
    * `replicas` containers (#Q4984), as `bay apps scale` does. The app is
    * named as the machine's inventory lists it. Refused offline, like an
