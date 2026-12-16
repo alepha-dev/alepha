@@ -83,6 +83,10 @@ declare module "alepha" {
  * - `local`: tickets, and the picker's id-only POST (#Q5259). Refused at
  *   boot unless the server binds a loopback address (`SERVER_HOST`
  *   `127.0.0.1`, `::1` or `localhost`), so no reachable host offers it.
+ *   A loopback bind is not enough behind a proxy on the same host (Bay's
+ *   own deploy binds 127.0.0.1), so the picker is offered, and its POST
+ *   taken, only on a request that came straight to the loopback address
+ *   ({@link direct}, #Q5278).
  * - `public`, which let anyone reaching a deployed copy's login page pick a
  *   persona, is gone: refused at boot, naming `agents`.
  *
@@ -153,6 +157,48 @@ export class PersonaSignInService {
       .toLowerCase()
       .replace(/^\[(.*)\]$/, "$1");
     return PersonaSignInService.LOOPBACK_HOSTS.has(host);
+  }
+
+  /**
+   * The headers a proxy adds to a request it forwards. A request carrying
+   * one did not come straight to this server.
+   */
+  public static readonly PROXY_HEADERS: readonly string[] = [
+    "forwarded",
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-forwarded-proto",
+    "x-forwarded-port",
+    "x-forwarded-server",
+    "x-forwarded-prefix",
+    "via",
+    "x-real-ip",
+    "cf-connecting-ip",
+    "true-client-ip",
+  ];
+
+  /**
+   * Whether a request came straight to this server on a loopback name: no
+   * proxy header, and a `Host` of `127.0.0.1`, `::1` or `localhost` (any
+   * port). The picker of `local` mode answers such a request only, so a
+   * copy that sets `local` itself behind a proxy (Bay binds 127.0.0.1 and
+   * proxies a public domain to it) offers it to nobody (#Q5278).
+   */
+  public direct(headers: Record<string, string | undefined>): boolean {
+    for (const name of PersonaSignInService.PROXY_HEADERS) {
+      if (headers[name] !== undefined) return false;
+    }
+    const host = String(headers.host ?? "")
+      .trim()
+      .toLowerCase();
+    if (!host) return false;
+    let name: string;
+    try {
+      name = new URL(`http://${host}`).hostname.replace(/^\[(.*)\]$/, "$1");
+    } catch {
+      return false;
+    }
+    return PersonaSignInService.LOOPBACK_HOSTS.has(name);
   }
 
   /**
@@ -236,10 +282,15 @@ export class PersonaSignInService {
   }
 
   /**
-   * A picker card's persona: refused unless the mode is `local` and the
+   * A picker card's persona: refused unless the mode is `local`, the
+   * request came straight to the loopback address ({@link direct}), and the
    * persona is in the snapshot.
    */
-  public fromCard(id: string): LorePersona {
+  public fromCard(
+    id: string,
+    headers: Record<string, string | undefined>,
+  ): LorePersona {
+    if (!this.direct(headers)) throw new NotFoundError("Not found");
     const persona = this.snapshot()?.personas.find((it) => it.id === id);
     if (!persona) throw new NotFoundError("Not found");
     return persona;

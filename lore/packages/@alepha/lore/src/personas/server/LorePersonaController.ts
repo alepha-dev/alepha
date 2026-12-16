@@ -18,7 +18,8 @@ import { PersonaSignInService } from "./PersonaSignInService.ts";
  *   ticket that does not verify. On a protected copy the route is open, and a
  *   valid ticket also passes the site gate.
  * - `POST`: a picker card of a local build, by the persona's id. 404
- *   unless the mode is `local` (a server bound to a loopback address) and
+ *   unless the mode is `local` (a server bound to a loopback address), the
+ *   request came straight to it (no proxy header, a loopback `Host`), and
  *   the persona is in the snapshot, posted from a page of the same site
  *   (its `Origin` or `Referer`), and on a protected copy only from a
  *   browser that passed the gate. A POST rather than a GET, so a link
@@ -73,7 +74,7 @@ export class LorePersonaController {
       if (!this.sameOrigin(request)) {
         throw new ForbiddenError("A persona card posts from this site only.");
       }
-      const persona = this.personas.fromCard(body.persona);
+      const persona = this.personas.fromCard(body.persona, request.headers);
       await this.personas.signIn(persona, cookies, "card");
       reply.redirect(safeRedirectPath(body.redirect), 303);
     },

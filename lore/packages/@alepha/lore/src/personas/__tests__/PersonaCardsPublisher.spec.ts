@@ -62,6 +62,12 @@ const boot = async (mode: string) => {
   return alepha;
 };
 
+const render = (alepha: Alepha, headers?: Record<string, string>) =>
+  alepha.events.emit(
+    "react:server:render:begin",
+    (headers ? { request: { headers } } : {}) as never,
+  );
+
 /**
  * The server half of the login page cards (#Q4600): the snapshot reaches
  * the page at render, and Lore's origin joins `img-src` so the pictures
@@ -74,11 +80,27 @@ describe("PersonaCardsPublisher", () => {
       (alepha.inject(ServerHelmetProvider) as TestHelmet).sourcesOf("img-src"),
     ).toContain("https://lore.example.app");
 
-    await alepha.events.emit("react:server:render:begin", {} as never);
+    await render(alepha, { host: "127.0.0.1:3000" });
     const published = alepha.store.get(lorePersonaCardsAtom)?.personas;
     expect(published).toHaveLength(1);
     // Card fields only: the e-mail and attributes stay on the server.
     expect(published?.[0]).not.toHaveProperty("email");
+    await alepha.stop();
+  });
+
+  it("publishes nothing to a request a proxy forwarded, one for another host, or a render with no request (#Q5278)", async () => {
+    const alepha = await boot("local");
+    const renders: Array<Record<string, string> | undefined> = [
+      { host: "127.0.0.1:3000", "x-forwarded-for": "203.0.113.7" },
+      { host: "app.example.com" },
+      undefined,
+    ];
+    for (const headers of renders) {
+      await render(alepha, { host: "127.0.0.1:3000" });
+      expect(alepha.store.get(lorePersonaCardsAtom)?.personas).toHaveLength(1);
+      await render(alepha, headers);
+      expect(alepha.store.get(lorePersonaCardsAtom)?.personas).toEqual([]);
+    }
     await alepha.stop();
   });
 
@@ -87,7 +109,7 @@ describe("PersonaCardsPublisher", () => {
     expect(
       (alepha.inject(ServerHelmetProvider) as TestHelmet).sourcesOf("img-src"),
     ).not.toContain("https://lore.example.app");
-    await alepha.events.emit("react:server:render:begin", {} as never);
+    await render(alepha, { host: "127.0.0.1:3000" });
     expect(alepha.store.get(lorePersonaCardsAtom)?.personas).toEqual([]);
     await alepha.stop();
   });
