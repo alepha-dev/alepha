@@ -289,6 +289,13 @@ export class HostJobService {
    * other one. Bay sorts a job the same way, from the spec it pulls.
    */
   public lane(job: Pick<HostJob, "kind" | "input">): "read" | "write" | "chat" {
+    return HostJobService.laneOf(job);
+  }
+
+  /** {@link lane}, for a reader with no queue at hand. */
+  public static laneOf(
+    job: Pick<HostJob, "kind" | "input">,
+  ): "read" | "write" | "chat" {
     if (job.kind !== "agent") return "read";
     // Named on the job since #Q4586 (`chat` added in #Q4892).
     if (job.input.lane) return job.input.lane;

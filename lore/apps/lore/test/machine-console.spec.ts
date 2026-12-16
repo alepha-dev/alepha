@@ -851,4 +851,194 @@ describe("ProjectMachineController", () => {
     const old = MachineStatsHistory.hourOf(ago(40 * 24 * 60));
     expect(rows.some((it) => it.hour === old)).toBe(false);
   });
+
+  it("sums each listed machine up: load, jobs per lane, health, version and the readable projects it serves (#Q5272)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const grace = await user(ctx, "grace");
+    const home = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const theirs = await createTestProject(ctx.alepha, {
+      createdBy: grace.id,
+    });
+    const secret = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const params = { projectId: home.id };
+    const box = await ctx.api.createMachine(
+      { params, body: { slug: "box" } },
+      { user: ada },
+    );
+    const mac = await ctx.api.createMachine(
+      { params, body: { slug: "mac" } },
+      { user: ada },
+    );
+    await ctx.api.createMachine(
+      { params, body: { slug: "away" } },
+      { user: ada },
+    );
+    await online(ctx, box.machine.id, "1.3.0");
+    await online(ctx, mac.machine.id, "1.5.0-rc.1");
+    await createTestMemberByProjectId(ctx.alepha, theirs.id, ada.id, {
+      rank: "admin",
+    });
+    for (const projectId of [theirs.id, secret.id]) {
+      await ctx.api.lendMachine(
+        { params: { ...params, machine: "box" }, body: { projectId } },
+        { user: ada },
+      );
+    }
+
+    const runners = { lanes: { write: 2, read: 3, chat: 1 } };
+    await ctx.repos.inventories.create({
+      machineId: box.machine.id,
+      at: new Date().toISOString(),
+      data: {
+        cpus: 8,
+        memoryTotal: 16e9,
+        runners,
+        doctor: {
+          checks: [
+            {
+              check: "apps.ingress",
+              module: "ingress",
+              level: "warn",
+              line: "no ingress",
+            },
+          ],
+        },
+      },
+    });
+    await ctx.repos.inventories.create({
+      machineId: mac.machine.id,
+      at: new Date().toISOString(),
+      data: { runners: { error: "no agent" }, doctor: { checks: [] } },
+    });
+    const service = ctx.alepha.inject(MachineService);
+    const machine = (id: string) =>
+      ctx.repos.machines.getOne({ where: { id: { eq: id } } });
+    const minutesAgo = (n: number) =>
+      new Date(Date.now() - n * 60_000).toISOString();
+    await service.recordStats(await machine(box.machine.id), {
+      type: "stats",
+      at: minutesAgo(10),
+      gauges: { "cpu.percent": 90 },
+    });
+    const lastAt = minutesAgo(1);
+    await service.recordStats(await machine(box.machine.id), {
+      type: "stats",
+      at: lastAt,
+      gauges: { "cpu.percent": 40, "memory.percent": 55, "disk.percent": 70 },
+    });
+    const macAt = minutesAgo(2);
+    // macOS reports no CPU percent: the 1-minute load per core stands in.
+    await service.recordStats(await machine(mac.machine.id), {
+      type: "stats",
+      at: macAt,
+      gauges: { "load.1": 2, "cpu.count": 8 },
+    });
+    const job = (status: string, input: Record<string, unknown>) =>
+      ctx.repos.jobs.create({
+        projectId: home.id,
+        machineId: box.machine.id,
+        kind: "agent",
+        status,
+        queuedAt: new Date().toISOString(),
+        input: { workspace: "w", prompt: "p", timeoutSeconds: 60, ...input },
+      } as never);
+    await job("running", { lane: "write" });
+    await job("running", { lane: "chat" });
+    await job("queued", { lane: "read" });
+    await job("queued", { lane: "write" });
+    const killed = await job("failed", { lane: "read" });
+    const endedAt = minutesAgo(30);
+    await ctx.repos.jobs.updateById(killed.id, {
+      killedBy: "memory",
+      endedAt,
+    } as never);
+
+    const { items } = await ctx.api.listMachines({ params }, { user: ada });
+    const of = (slug: string) => items.find((it) => it.slug === slug)!;
+
+    expect(of("box").summary).toMatchObject({
+      hardware: { cpus: 8, memoryTotal: 16e9 },
+      load: {
+        at: lastAt,
+        cpu: 40,
+        cpuFrom: "percent",
+        memory: 55,
+        disk: 70,
+      },
+      jobs: {
+        width: { write: 2, read: 3, chat: 1 },
+        running: { write: 1, read: 0, chat: 1 },
+        queued: 2,
+        lastMemoryKillAt: endedAt,
+      },
+      health: { state: "warn" },
+      version: "behind",
+    });
+    expect(of("box").summary!.health.checks[0]).toMatchObject({
+      module: "ingress",
+      level: "warn",
+    });
+    // Every project Ada reads that uses it, and the one it defaults for.
+    expect(
+      of("box")
+        .summary!.lends.map((it) => [it.id, it.home, it.defaultAgentHost])
+        .toSorted((a, b) => Number(a[0]) - Number(b[0])),
+    ).toEqual(
+      [
+        [home.id, true, true],
+        [theirs.id, false, true],
+        [secret.id, false, true],
+      ].toSorted((a, b) => Number(a[0]) - Number(b[0])),
+    );
+
+    // Gone offline since: its last reading stays, with its time.
+    await ctx.repos.machines.updateById(mac.machine.id, {
+      connectedAt: null,
+    } as never);
+    const offline = (
+      await ctx.api.listMachines({ params }, { user: ada })
+    ).items.find((it) => it.slug === "mac")!;
+    expect(offline.online).toBe(false);
+    expect(offline.summary!.load).toMatchObject({ at: macAt });
+    expect(of("mac").summary).toMatchObject({
+      load: { cpu: 25, cpuFrom: "load" },
+      jobs: null,
+      health: { state: "healthy", checks: [] },
+      version: "custom",
+    });
+    // Never reported anything: no load, no jobs, health unknown.
+    expect(of("away").summary).toMatchObject({
+      load: null,
+      jobs: null,
+      health: { state: "unknown", checks: [] },
+      lends: [{ id: home.id, home: true, defaultAgentHost: false }],
+    });
+    expect(of("away").summary).not.toHaveProperty("version");
+
+    // Grace borrows it and reads only her project: not Ada's two.
+    const borrowed = await ctx.api.listMachines(
+      { params: { projectId: theirs.id } },
+      { user: grace },
+    );
+    expect(borrowed.items[0]!.projectIds).toEqual([theirs.id]);
+    expect(borrowed.items[0]!.summary!.lends).toEqual([
+      expect.objectContaining({ id: theirs.id, home: false }),
+    ]);
+    // Reading the one machine tells her no more.
+    const one = await ctx.api.getMachine(
+      { params: { projectId: theirs.id, machine: "box" } },
+      { user: grace },
+    );
+    expect(one.projectIds).toEqual([theirs.id]);
+    // Ada reads both: from the borrowing project, the home is in its lends.
+    const fromTheirs = await ctx.api.listMachines(
+      { params: { projectId: theirs.id } },
+      { user: ada },
+    );
+    expect(fromTheirs.items[0]!.summary!.lends).toContainEqual(
+      expect.objectContaining({ id: home.id, home: true }),
+    );
+  });
 });

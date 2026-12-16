@@ -8,6 +8,90 @@ export const machineIngressModeSchema = z.enum(["cloudflare", "caddy", "none"]);
 
 export type MachineIngressMode = Infer<typeof machineIngressModeSchema>;
 
+/** One `bay doctor` check at warn or fail, as Bay reports it (#Q5280). */
+export const machineDoctorCheckSchema = z.object({
+  check: z.string(),
+  module: z.string(),
+  level: z.enum(["warn", "fail"]),
+  line: z.string(),
+});
+
+export type MachineDoctorCheck = Infer<typeof machineDoctorCheckSchema>;
+
+export const machineLaneValues = ["write", "read", "chat"] as const;
+
+const laneCounts = z.object({
+  write: z.integer(),
+  read: z.integer(),
+  chat: z.integer(),
+});
+
+/**
+ * What the Machines page reads of each machine (#Q5272): how strong, how
+ * busy, who uses it. Built by the project list only.
+ */
+export const machineSummarySchema = z.object({
+  /** From the inventory's host part, whatever the modules. */
+  hardware: z
+    .object({
+      cpus: z.integer().optional(),
+      cpuModel: z.string().optional(),
+      memoryTotal: z.number().optional(),
+    })
+    .optional(),
+  /**
+   * The latest gauges, null without the metrics module or any reading.
+   * `cpu` is a percent: `cpu.percent` where the machine reports it (Linux),
+   * else `load.1 / cpu.count` as a percent (`cpuFrom: "load"`).
+   */
+  load: z
+    .object({
+      at: z.string(),
+      cpu: z.number().optional(),
+      cpuFrom: z.enum(["percent", "load"]).optional(),
+      memory: z.number().optional(),
+      disk: z.number().optional(),
+    })
+    .nullable(),
+  /**
+   * Lane widths from the inventory, running and queued from the job queue;
+   * null on a machine that runs no jobs.
+   */
+  jobs: z
+    .object({
+      width: laneCounts,
+      running: laneCounts,
+      queued: z.integer(),
+      lastMemoryKillAt: z.string().optional(),
+    })
+    .nullable(),
+  /** The doctor part; `unknown` from a Bay that sends none. */
+  health: z.object({
+    state: z.enum(["healthy", "warn", "fail", "unknown"]),
+    checks: z.array(machineDoctorCheckSchema),
+  }),
+  /**
+   * The projects that can use it and the caller can read, home included,
+   * and whether it is that project's effective default Agent host.
+   */
+  lends: z.array(
+    z.object({
+      id: z.integer(),
+      slug: z.string(),
+      title: z.string(),
+      home: z.boolean(),
+      defaultAgentHost: z.boolean(),
+    }),
+  ),
+  /**
+   * Against the Bay this Lore installs: `custom` for a pre-release or build
+   * suffix (`1.2.3-q5218`); absent when either is unknown.
+   */
+  version: z.enum(["current", "behind", "custom"]).optional(),
+});
+
+export type MachineSummary = Infer<typeof machineSummarySchema>;
+
 /**
  * A machine as a member reads it: never its bearer, its enrolment token or
  * a sealed configuration secret.
@@ -51,6 +135,8 @@ export const machineResourceSchema = z.object({
     delete: z.boolean(),
     lend: z.boolean(),
   }),
+  /** The project list's summary (#Q5272); absent elsewhere. */
+  summary: machineSummarySchema.optional(),
 });
 
 export type MachineResource = Infer<typeof machineResourceSchema>;
