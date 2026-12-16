@@ -24,6 +24,11 @@ Each row of the list reads:
 | **Platform**   | Linux or macOS and the architecture (hidden at first)                                                             |
 | **Memory cap** | `runners:memoryMax`, red when a job was killed for memory in the last 24 hours (hidden at first)                  |
 
+The rail on the left narrows the list to the machines **Online**, **Offline**,
+**Busy** (a full write lane or jobs waiting), whose Bay can **Upgrade**, or with health **Alerts**; the filters add module, agent, platform and project, and the
+search reads a machine's name, display name and hostname. A queued job links to
+the machines that could run it.
+
 An offline machine keeps its last load, greyed, with its age. Pick the columns
 with the column button; the choice is kept per project in this browser.
 

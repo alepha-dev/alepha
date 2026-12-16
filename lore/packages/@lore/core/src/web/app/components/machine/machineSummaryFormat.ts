@@ -1,4 +1,32 @@
-import type { MachineSummary } from "../../../../api/schemas/machineResourceSchema.ts";
+import type {
+  MachineResource,
+  MachineSummary,
+} from "../../../../api/schemas/machineResourceSchema.ts";
+
+/**
+ * The Machines list's presets (#Q5275), each a value of its `status` filter.
+ */
+export const machineStatusValues = [
+  "online",
+  "offline",
+  "busy",
+  "upgrade",
+  "warnings",
+] as const;
+
+export type MachineStatus = (typeof machineStatusValues)[number];
+
+/**
+ * The Machines list's filter values, as its table hands them over.
+ */
+export interface MachineFilterValues {
+  search?: string;
+  status?: MachineStatus[];
+  module?: string[];
+  agent?: string[];
+  platform?: string[];
+  lent?: string[];
+}
 
 /**
  * How the Machines list writes a machine's summary (#Q5273): its capacity,
@@ -64,5 +92,67 @@ export class MachineSummaryFormat {
     if (!jobs) return -1;
     const running = jobs.running.write + jobs.running.read + jobs.running.chat;
     return (MachineSummaryFormat.busy(jobs) ? 1000 : 0) + running + jobs.queued;
+  }
+
+  /**
+   * Whether a machine is in one of the presets: Busy is a full write lane or
+   * a job waiting, Can upgrade a Bay behind this Lore's, Has warnings a
+   * doctor check that warns or fails.
+   */
+  public static is(machine: MachineResource, status: MachineStatus): boolean {
+    const summary = machine.summary;
+    switch (status) {
+      case "online":
+        return machine.online;
+      case "offline":
+        return !machine.online;
+      case "busy":
+        return (
+          MachineSummaryFormat.busy(summary?.jobs ?? null) ||
+          (summary?.jobs?.queued ?? 0) > 0
+        );
+      case "upgrade":
+        return summary?.version === "behind";
+      case "warnings":
+        return (
+          summary?.health.state === "warn" || summary?.health.state === "fail"
+        );
+    }
+  }
+
+  /**
+   * Whether a machine passes the list's filters: any of the values of one
+   * filter, every filter at once.
+   */
+  public static matches(
+    machine: MachineResource,
+    values: MachineFilterValues,
+  ): boolean {
+    const any = <V>(chosen: V[] | undefined, test: (value: V) => boolean) =>
+      !chosen?.length || chosen.some(test);
+    const search = values.search?.toLowerCase().trim();
+    const modules = new Set([
+      ...machine.modules,
+      ...(machine.ingress && machine.ingress !== "none" ? ["ingress"] : []),
+    ]);
+    return (
+      (!search ||
+        [machine.slug, machine.label, machine.summary?.hostname].some((it) =>
+          it?.toLowerCase().includes(search),
+        )) &&
+      any(values.status, (status) =>
+        MachineSummaryFormat.is(machine, status),
+      ) &&
+      any(values.module, (module) => modules.has(module)) &&
+      any(values.agent, (agent) =>
+        (machine.summary?.agents ?? []).includes(agent),
+      ) &&
+      any(values.platform, (platform) => machine.platform === platform) &&
+      any(values.lent, (id) =>
+        (machine.summary?.lends ?? []).some(
+          (it) => !it.home && String(it.id) === id,
+        ),
+      )
+    );
   }
 }

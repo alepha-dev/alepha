@@ -99,6 +99,8 @@ class FakeLinkProvider extends LinkProvider {
                 },
               ],
               version: "behind",
+              hostname: "ns3001.example.app",
+              agents: ["claude"],
             },
           }),
           machine({
@@ -131,6 +133,7 @@ class FakeLinkProvider extends LinkProvider {
               health: { state: "healthy", checks: [] },
               lends: [],
               version: "custom",
+              agents: ["claude", "antigravity"],
             },
           }),
           machine({
@@ -199,12 +202,16 @@ describe("ProjectSettingsMachinesPage", () => {
 
   afterEach(async () => {
     cleanup();
+    localStorage.clear();
     world.calls = [];
     await alepha?.stop();
     alepha = undefined;
   });
 
-  const show = async (lang: "en" | "fr" = "en") => {
+  const show = async (
+    lang: "en" | "fr" = "en",
+    query?: Record<string, string>,
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -216,6 +223,18 @@ describe("ProjectSettingsMachinesPage", () => {
     alepha.inject(Routes);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
+    // A filter persisted by the test before must not narrow this one.
+    localStorage.clear();
+    if (query) {
+      const state = alepha.store.get("alepha.react.router.state" as never);
+      alepha.store.set(
+        "alepha.react.router.state" as never,
+        {
+          ...(state as object),
+          query,
+        } as never,
+      );
+    }
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ id: 7, title: "Acme", slug: "acme" }),
@@ -228,8 +247,8 @@ describe("ProjectSettingsMachinesPage", () => {
       </AlephaContext.Provider>,
     );
     await waitFor(() => {
-      if (screen.queryAllByTestId("machine-slug").length !== 3) {
-        throw new Error("the three machines are not drawn yet");
+      if (!document.querySelector("tbody tr td")) {
+        throw new Error("the machines are not drawn yet");
       }
     });
   };
@@ -318,12 +337,56 @@ describe("ProjectSettingsMachinesPage", () => {
     expect(screen.queryByText("macOS")).toBeNull();
   });
 
+  it("narrows the list by preset, each with its count (#Q5275)", async ({
+    expect,
+  }) => {
+    await show();
+    const slugs = () =>
+      screen.queryAllByTestId("machine-slug").map((it) => it.textContent);
+    const preset = (key: string) =>
+      document.querySelector(`[data-preset="${key}"]`) as HTMLElement;
+    const expected: Record<string, string[]> = {
+      online: ["ovh-2", "studio"],
+      offline: ["box"],
+      busy: ["ovh-2"],
+      upgrade: ["ovh-2"],
+      warnings: ["box"],
+    };
+    for (const [key, machines] of Object.entries(expected)) {
+      expect(preset(key).textContent).toContain(String(machines.length));
+      fireEvent.click(preset(key));
+      await waitFor(() => {
+        expect(slugs().toSorted()).toEqual(machines);
+      });
+    }
+  });
+
+  it("opens seeded by a link, and searches the hostname (#Q5275)", async ({
+    expect,
+  }) => {
+    // What a queued job links to: the Agent hosts with its agent.
+    await show("en", { module: "runners", agent: "antigravity" });
+    await waitFor(() => {
+      expect(
+        screen.queryAllByTestId("machine-slug").map((it) => it.textContent),
+      ).toEqual(["studio"]);
+    });
+    cleanup();
+    await alepha?.stop();
+    await show("en", { search: "ns3001" });
+    await waitFor(() => {
+      expect(
+        screen.queryAllByTestId("machine-slug").map((it) => it.textContent),
+      ).toEqual(["ovh-2"]);
+    });
+  });
+
   it("enrols a machine and shows its install command once", async ({
     expect,
   }) => {
     await show();
     fireEvent.click(screen.getByRole("button", { name: "Add a machine" }));
-    const input = await screen.findByRole("textbox");
+    const input = await screen.findByPlaceholderText("ovh-2");
     fireEvent.change(input, { target: { value: "new-one" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await waitFor(() => {
