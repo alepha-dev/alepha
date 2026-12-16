@@ -350,6 +350,7 @@ takes `machine:read`; changing one takes `machine:create`, `machine:update`,
 | `machine_apps_scale`                         | Run one of its apps at 1 to 32 replicas, live; the machine's answer is on the command.          |
 | `machine_lend`, `machine_unlend`             | Lend it to another project (`to`, a project id), or take that loan back (`from`).               |
 | `machine_config_set`                         | Replace its configuration; secrets left out are kept.                                           |
+| `machine_config_patch`                       | Set some keys (`set`, by colon path; `null` removes one) and keep the rest; `expectedRevision`. |
 | `machine_ingress_get`, `machine_ingress_set` | How it takes public traffic: a Cloudflare tunnel, Caddy or none.                                |
 | `host_jobs`                                  | Every job that ran on a machine, whatever its project, newest first.                            |
 

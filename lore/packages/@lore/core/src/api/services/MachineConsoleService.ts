@@ -10,6 +10,7 @@ import {
 } from "alepha/server";
 
 import { MACHINE_CONFIG_SECRET_KEYS } from "../../machine/constants.ts";
+import { isMemoryMax } from "../../machine/memoryMax.ts";
 import { hostJobs } from "../entities/hostJobs.ts";
 import {
   type MachineCommand,
@@ -475,7 +476,11 @@ export class MachineConsoleService {
   }
 
   /** The configuration Lore holds, with the secrets it keeps carried over. */
-  async configure(machine: Machine, config: Tree): Promise<number> {
+  async configure(
+    machine: Machine,
+    config: Tree,
+    base?: number,
+  ): Promise<number> {
     const merged = structuredClone(config);
     // A secret left out of the new tree is kept, as `bay set` keeps it: the
     // page never holds one to send back.
@@ -485,8 +490,105 @@ export class MachineConsoleService {
         this.write(merged, key.split(":"), value);
       }
     }
-    return this.service.setConfig(machine.id, merged);
+    const revision = await this.service.setConfig(machine.id, merged, base);
+    if (revision === undefined) {
+      throw new ConflictError(
+        `Machine "${machine.slug}" changed its configuration meanwhile: read it again`,
+      );
+    }
+    return revision;
   }
+
+  /**
+   * Sets some keys of a machine's configuration and keeps every other
+   * (#Q5283): a bulk edit of lanes or the memory cap across machines never
+   * replaces what else each config holds. Keys are Bay's colon paths
+   * (`runners:concurrency:write`); a `null` value removes the key, so Bay's
+   * default applies. Applied on top of Lore's stored copy at its current
+   * revision, refused with a conflict when `expectedRevision` is given and
+   * stale. Keys the machine or Lore owns are refused, as is a parent of one.
+   * The push to Bay is the whole patched copy, as {@link configure}'s.
+   */
+  async patchConfig(
+    machine: Machine,
+    set: Record<string, unknown>,
+    expectedRevision?: number,
+  ): Promise<number> {
+    const keys = Object.keys(set);
+    if (keys.length === 0) {
+      throw new BadRequestError("Name at least one key to set");
+    }
+    const owned = [
+      ...MachineService.HOST_LOCAL_KEYS,
+      ...MachineService.LORE_OWNED_KEYS,
+    ] as string[];
+    for (const key of keys) {
+      if (!MachineConsoleService.CONFIG_KEY.test(key)) {
+        throw new BadRequestError(
+          `"${key}" is not a configuration key: Bay's colon path, such as runners:concurrency:write`,
+        );
+      }
+      const root = key.split(":")[0];
+      // The key itself, a section holding one, or a key under one.
+      const mine = owned.find(
+        (it) =>
+          it === key || it.startsWith(`${key}:`) || key.startsWith(`${it}:`),
+      );
+      if (root === "lore" || mine) {
+        throw new BadRequestError(
+          root === "lore"
+            ? `"${key}" is in the machine's own lore section, never set from Lore`
+            : `"${key}" ${mine === key ? "is" : `holds ${mine}, which is`} ${
+                (MachineService.HOST_LOCAL_KEYS as readonly string[]).includes(
+                  mine!,
+                )
+                  ? "the machine's own (bay set on the machine)"
+                  : "Lore's own"
+              }`,
+        );
+      }
+    }
+    // The values Bay checks, checked here too: a value it refuses would be
+    // stored, reported done, and leave the machine on a config error.
+    for (const [key, value] of Object.entries(set)) {
+      if (value === null) continue;
+      if (
+        key === "runners:memoryMax" &&
+        (typeof value !== "string" || !isMemoryMax(value))
+      ) {
+        throw new BadRequestError(
+          `"${key}" takes off, a share of the host's memory (50%) or a size of 64M or more (16G, 512M)`,
+        );
+      }
+      if (
+        /^runners:concurrency:(write|read|chat)$/.test(key) &&
+        !(Number.isInteger(value) && (value as number) >= 0)
+      ) {
+        throw new BadRequestError(`"${key}" takes a whole number, 0 or more`);
+      }
+    }
+    const revision = machine.configRevision ?? 0;
+    if (expectedRevision !== undefined && expectedRevision !== revision) {
+      throw new ConflictError(
+        `Machine "${machine.slug}" is at configuration revision ${revision}, not ${expectedRevision}: read it again`,
+      );
+    }
+    const config = structuredClone((machine.config ?? {}) as Tree);
+    for (const [key, value] of Object.entries(set)) {
+      const path = key.split(":");
+      if (value === null) this.remove(config, path);
+      else this.write(config, path, value);
+    }
+    return this.configure(machine, config, revision);
+  }
+
+  /**
+   * A colon path of plain words: `runners:memoryMax`. A segment naming an
+   * object's prototype is never one, or a patch would write into every
+   * object of the server.
+   */
+  protected static readonly CONFIG_KEY =
+    /^(?!(?:.*:)?(?:__proto__|prototype|constructor)(?::|$))[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)*$/;
 
   ingress(machine: Machine, reported?: Tree): MachineIngress {
     const config = (machine.config ?? {}) as Tree;
@@ -795,6 +897,13 @@ export class MachineConsoleService {
       node = (node as Tree)[key];
     }
     return node;
+  }
+
+  protected remove(tree: Tree, path: string[]): void {
+    const parent = this.read(tree, path.slice(0, -1));
+    if (parent && typeof parent === "object") {
+      delete (parent as Tree)[path[path.length - 1]!];
+    }
   }
 
   protected write(tree: Tree, path: string[], value: unknown): void {

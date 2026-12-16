@@ -365,7 +365,11 @@ export class MachineService {
    * new revision. Secrets are sealed apart; the machine's own `lore`
    * section is refused, since the machine owns it.
    */
-  async setConfig(machineId: string, config: Tree): Promise<number> {
+  async setConfig(
+    machineId: string,
+    config: Tree,
+    base?: number,
+  ): Promise<number | undefined> {
     if (MACHINE_LOCAL_CONFIG_SECTION in config) {
       throw new AlephaError(
         `The "${MACHINE_LOCAL_CONFIG_SECTION}" section is the machine's own and is never set from Lore`,
@@ -385,18 +389,37 @@ export class MachineService {
         secrets[key] = value;
       }
     }
+    if (base !== undefined && (machine.configRevision ?? 0) !== base) {
+      return undefined;
+    }
     const revision = (machine.configRevision ?? 0) + 1;
-    await this.machines.updateById(machineId, {
-      config: plain,
-      configSecrets: Object.keys(secrets).length
-        ? await this.seal.seal(
-            JSON.stringify(secrets),
-            CredentialSealService.MACHINE_PURPOSE,
-          )
-        : null,
-      configRevision: revision,
-      configError: null,
-    });
+    // With a base, the write lands only on that revision (#Q5283): a patch
+    // read on it and another write in between must not drop either's keys.
+    const written = await this.machines.updateMany(
+      base === undefined
+        ? { id: { eq: machineId } }
+        : base === 0
+          ? {
+              id: { eq: machineId },
+              or: [
+                { configRevision: { isNull: true } },
+                { configRevision: { eq: 0 } },
+              ],
+            }
+          : { id: { eq: machineId }, configRevision: { eq: base } },
+      {
+        config: plain,
+        configSecrets: Object.keys(secrets).length
+          ? await this.seal.seal(
+              JSON.stringify(secrets),
+              CredentialSealService.MACHINE_PURPOSE,
+            )
+          : null,
+        configRevision: revision,
+        configError: null,
+      },
+    );
+    if (written.length === 0) return undefined;
     // A connected machine gets it now; any other on its next `hello`.
     const updated = await this.machines.findOne({
       where: { id: { eq: machineId } },

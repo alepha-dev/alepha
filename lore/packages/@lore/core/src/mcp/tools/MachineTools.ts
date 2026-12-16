@@ -302,6 +302,41 @@ export class MachineTools {
       }),
   });
 
+  machine_config_patch = $tool({
+    title: "Patch a machine's configuration",
+    description:
+      "Set some keys of the configuration Lore holds for a machine, by Bay's colon path (runners:concurrency:write, runners:memoryMax), keeping every other; null removes a key. Keys the machine or Lore owns are refused. With expectedRevision, refused when the configuration moved since. Needs machine:update.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: machineParams.extend({
+        set: z
+          .record(z.string(), z.any())
+          .describe("Keys to set, by colon path; null removes one."),
+        expectedRevision: z
+          .integer()
+          .min(0)
+          .optional()
+          .describe(
+            "The configuration revision this patch was read at; a newer one refuses it.",
+          ),
+      }),
+      result: z.object({ revision: z.integer() }),
+    },
+    handler: async ({ params }) =>
+      this.machines.patchMachineConfig({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+        body: {
+          set: params.set,
+          ...(params.expectedRevision === undefined
+            ? {}
+            : { expectedRevision: params.expectedRevision }),
+        },
+      }),
+  });
+
   machine_ingress_get = $tool({
     title: "Read a machine's ingress",
     description:

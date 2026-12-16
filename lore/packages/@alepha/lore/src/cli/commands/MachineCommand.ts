@@ -611,10 +611,79 @@ export class MachineCommand {
     },
   });
 
+  public readonly configPatch = $command({
+    name: "patch",
+    description:
+      "Set some keys of the configuration Lore holds for a machine, keeping every other: --set runners:memoryMax=85% --set runners:concurrency:write=2 (a value is read as JSON when it parses, else as text; null removes the key)",
+    args: MachineCommand.MACHINE_ARG,
+    flags: z.object({
+      ...MachineCommand.PROJECT_FLAG,
+      set: z
+        .array(z.text())
+        .describe("key=value, by Bay's colon path; repeated."),
+      expectedRevision: z
+        .integer()
+        .min(0)
+        .describe(
+          "The configuration revision this patch was read at; a newer one refuses it.",
+        )
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const set = MachineCommand.patchOf(flags.set);
+        const { projectId } = await this.projects.named(flags.project, context);
+        const result = await this.api.patchMachineConfig({
+          params: { projectId, machine: args },
+          body: {
+            set,
+            ...(flags.expectedRevision === undefined
+              ? {}
+              : { expectedRevision: flags.expectedRevision }),
+          },
+        });
+        this.render.written(
+          print,
+          flags.output,
+          result,
+          `Sent configuration revision ${result.revision} to ${args}`,
+        );
+      });
+    },
+  });
+
+  /**
+   * `key=value` pairs as a patch: a value that parses as JSON is that value
+   * (`2`, `true`, `null`), anything else its text (`85%`, `9.7GB`).
+   */
+  public static patchOf(pairs: string[]): Record<string, unknown> {
+    const set: Record<string, unknown> = {};
+    for (const pair of pairs) {
+      const at = pair.indexOf("=");
+      if (at <= 0) {
+        throw new UsageError(`"${pair}" is not key=value.`);
+      }
+      const raw = pair.slice(at + 1);
+      let value: unknown = raw;
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        // Plain text.
+      }
+      set[pair.slice(0, at)] = value;
+    }
+    if (Object.keys(set).length === 0) {
+      throw new UsageError("Give at least one --set key=value.");
+    }
+    return set;
+  }
+
   public readonly config = $command({
     name: "config",
     description: "The configuration Lore holds for a machine",
-    children: [this.configSet],
+    children: [this.configSet, this.configPatch],
     handler: async ({ help }) => help(),
   });
 
