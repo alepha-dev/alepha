@@ -1,5 +1,7 @@
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
+  readFileSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -7,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { zstdDecompressSync } from "node:zlib";
 
 import { Alepha } from "alepha";
 import {
@@ -145,9 +148,15 @@ describe("WorkspacePacker", () => {
       // appears, so `dist`'s contents land at the root and `migrations` is
       // then added from one level up, under its own name.
       expect(tar).toContain("-C '/project/dist' .");
-      expect(tar).toContain("-C '/project' 'migrations'");
+      // From a staged copy, which leaves the drizzle snapshots out (#Q5318).
+      expect(tar).toContain(
+        "-C '/out/.alepha/acme-app-latest.tar.zst.staging' 'migrations'",
+      );
       // The wrapper is gone: nothing may add `dist` as a named operand.
       expect(tar).not.toContain("'dist' 'migrations'");
+      expect(
+        fs.wasDeleted("/out/.alepha/acme-app-latest.tar.zst.staging"),
+      ).toBe(true);
     });
 
     it("packs a workspace with no migrations", async ({ expect }) => {
@@ -273,6 +282,66 @@ describe("WorkspacePacker", () => {
         expect(existsSync(result.outputPath)).toBe(true);
         expect(existsSync(`${result.outputPath}.tar`)).toBe(false);
         expect(existsSync(join(root, "INJECTED"))).toBe(false);
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    });
+
+    /**
+     * drizzle-kit writes a `snapshot.json` of the whole schema beside every
+     * `migration.sql`, about 400 KB each, and nothing deployed reads one: they
+     * filled 83% of an app's artifact and ran Lore's deploy Worker out of
+     * memory (#Q5318). A site file of the same name is still the site's.
+     */
+    it("leaves the migrations' snapshot.json out, and only theirs", async ({
+      expect,
+    }) => {
+      const { base, root, output, packer } = aRealWorkspace("snapshots");
+      const write = (path: string, content: string) => {
+        mkdirSync(join(root, path, ".."), { recursive: true });
+        writeFileSync(join(root, path), content);
+      };
+      write("migrations/sqlite/20261001000000_a/migration.sql", "select 1;");
+      write("migrations/sqlite/20261001000000_a/snapshot.json", "{}");
+      write("migrations/postgres/20261002000000_b/migration.sql", "select 2;");
+      write("migrations/postgres/20261002000000_b/snapshot.json", "{}");
+      write("migrations/sqlite/.keep", "");
+      write("dist/public/snapshot.json", "{}");
+      write("dist/public/migrations/x/snapshot.json", "{}");
+      try {
+        const result = await packer.pack({ root, name: "app", output });
+
+        const members = execFileSync("tar", ["-tf", "-"], {
+          input: zstdDecompressSync(readFileSync(result.outputPath)),
+        })
+          .toString()
+          .split("\n")
+          .map((it) => it.replace(/^\.\//, "").replace(/\/$/, ""))
+          .filter((it) => it !== "" && it !== ".");
+
+        expect(members).toContain(
+          "migrations/sqlite/20261001000000_a/migration.sql",
+        );
+        expect(members).toContain(
+          "migrations/postgres/20261002000000_b/migration.sql",
+        );
+        expect(members.filter((it) => it.startsWith("migrations/"))).toEqual(
+          expect.not.arrayContaining([
+            expect.stringMatching(/snapshot\.json$/),
+          ]),
+        );
+        expect(members).toContain("migrations/sqlite/.keep");
+        expect(members).toContain("public/snapshot.json");
+        expect(members).toContain("public/migrations/x/snapshot.json");
+        // The checkout keeps them: `db:generate` reads them there.
+        expect(
+          existsSync(
+            join(root, "migrations/sqlite/20261001000000_a/snapshot.json"),
+          ),
+        ).toBe(true);
+        expect(
+          existsSync(join(output, ".alepha", "app-latest.tar.zst.staging")),
+        ).toBe(false);
       } finally {
         rmSync(base, { recursive: true, force: true });
       }
