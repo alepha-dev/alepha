@@ -204,6 +204,14 @@ export class MachineConsoleService {
       const width = (lane: "write" | "read" | "chat") =>
         Math.max(0, runners?.lanes?.[lane] ?? 1);
       const lastKill = killed.find((job) => job.machineId === machine.id);
+      const cap = this.read((machine.config ?? {}) as Tree, [
+        "runners",
+        "memoryMax",
+      ]);
+      const memoryMax =
+        typeof cap === "string" || typeof cap === "number"
+          ? String(cap)
+          : undefined;
       const users = new Set([
         machine.projectId,
         ...projectLoans
@@ -246,6 +254,7 @@ export class MachineConsoleService {
                 ...(lastKill?.endedAt
                   ? { lastMemoryKillAt: lastKill.endedAt }
                   : {}),
+                ...(memoryMax === undefined ? {} : { memoryMax }),
               }
             : null,
         health: {
@@ -264,6 +273,7 @@ export class MachineConsoleService {
             id: project.id,
             slug: project.slug ?? String(project.id),
             title: project.title,
+            ...(project.icon ? { icon: project.icon } : {}),
             home: project.id === machine.projectId,
             defaultAgentHost: defaults.get(project.id) === machine.id,
           })),
