@@ -108,6 +108,7 @@ class FakeLinkProvider extends LinkProvider {
           machine({
             id: "00000000-0000-4000-8000-0000000000d1",
             slug: "studio",
+            label: "Office Mac",
             projectIds: [7, 9],
             version: "1.4.0-q5218",
             upgradable: false,
@@ -385,6 +386,16 @@ describe("ProjectSettingsMachinesPage", () => {
     expect(
       within(rowOf("ovh-2")).getByRole("link", { name: "ovh-2" }),
     ).toHaveProperty("pathname", "/acme/machines/ovh-2");
+  });
+
+  it("shows a machine's Display name beside its slug, and none when unset (#Q5269)", async ({
+    expect,
+  }) => {
+    await show();
+    const studio = within(rowOf("studio"));
+    expect(studio.getByTestId("machine-slug").textContent).toBe("studio");
+    expect(studio.getByTestId("machine-label").textContent).toBe("Office Mac");
+    expect(within(rowOf("ovh-2")).queryByTestId("machine-label")).toBeNull();
   });
 
   it("colours each module, and dims one the doctor warns about (#Q5274)", async ({

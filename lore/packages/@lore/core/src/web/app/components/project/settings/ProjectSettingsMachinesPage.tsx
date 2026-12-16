@@ -610,6 +610,16 @@ const ProjectSettingsMachinesPage = () => {
                     {row.slug}
                   </span>
                 )}
+                {/* Its Display name, beside the slug that stays its address
+                    (#Q5269), muted as the console header shows it. */}
+                {row.label && (
+                  <span
+                    className="text-muted-foreground truncate text-sm"
+                    data-testid="machine-label"
+                  >
+                    {row.label}
+                  </span>
+                )}
                 {row.default && (
                   <Badge variant="secondary" data-testid="machine-default">
                     {tr("machines.default")}
