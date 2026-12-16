@@ -1,8 +1,14 @@
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useRouterState } from "alepha/react/router";
+import { useMemo } from "react";
 
 import type { ProjectMachineController } from "../../../../api/controllers/ProjectMachineController.ts";
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
+import {
+  type MachineRunnersInventory,
+  machineRunnersInventorySchema,
+  machineToolSchema,
+} from "../../../../machine/schemas/machineRunnersInventorySchema.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 
 /**
@@ -29,11 +35,18 @@ export const useMachine = () => {
     },
     [api, project?.id, slug],
   );
+  // The runners part, typed once here (#Q5300): undefined when the module
+  // is off, or the part is not one this Lore can read.
+  const runners = useMemo(
+    () => runnersOf(query.data),
+    [query.data?.inventory?.runners],
+  );
   return {
     api,
     project,
     slug,
     machine: query.data,
+    runners,
     loading: query.loading,
     error: query.error,
     refetch: query.refetch,
@@ -52,4 +65,27 @@ export const inventoryPart = (
   return value && typeof value === "object"
     ? (value as Record<string, any>)
     : undefined;
+};
+
+/**
+ * The runners part of a machine's inventory, parsed with Bay's schema
+ * (`@lore/core/machine`), or undefined when it reports none or one this
+ * Lore cannot read.
+ */
+export const runnersOf = (
+  machine: MachineDetail | undefined,
+): MachineRunnersInventory | undefined => {
+  const part = machine?.inventory?.runners;
+  const parsed = machineRunnersInventorySchema.safeParse(part);
+  if (parsed.success) return parsed.data;
+  // A tool shaped as this Lore does not know (an older or newer Bay) costs
+  // that tool, not the tab: the part is read again without it.
+  if (!part || typeof part !== "object" || !Array.isArray(part.tools)) {
+    return undefined;
+  }
+  const tools = (part.tools as unknown[]).filter(
+    (tool) => machineToolSchema.safeParse(tool).success,
+  );
+  const again = machineRunnersInventorySchema.safeParse({ ...part, tools });
+  return again.success ? again.data : undefined;
 };

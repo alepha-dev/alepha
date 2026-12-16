@@ -212,6 +212,8 @@ describe("A machine's jobs, read from its console (#Q4524)", () => {
       kind: "agent",
       status: "queued",
       queuedAt: "2026-11-26T11:00:00.000Z",
+      // The machine's half (#Q5300): the Runners tab sorts jobs by it.
+      lane: "read",
       project: {
         id: w.borrower.id,
         title: w.borrower.title,

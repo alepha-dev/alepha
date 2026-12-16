@@ -574,6 +574,7 @@ export class HostJobController {
         ...(row.inputTokens != null ? { inputTokens: row.inputTokens } : {}),
         ...(row.outputTokens != null ? { outputTokens: row.outputTokens } : {}),
         ...(row.killedBy ? { killedBy: row.killedBy } : {}),
+        lane: HostJobService.laneOf(row),
         project: {
           id: row.projectId,
           title: project?.title ?? "",
