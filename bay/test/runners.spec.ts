@@ -7,6 +7,7 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -229,6 +230,7 @@ async function setup(specs: Record<string, Record<string, unknown>>) {
     logOf,
     cleanup,
     loreUrl,
+    daemon,
   };
 }
 
@@ -268,6 +270,58 @@ const failure = async (promise: Promise<unknown>): Promise<Error> => {
 const asRoot = process.getuid?.() === 0;
 
 describe.skipIf(asRoot)("runners", () => {
+  it("stops the daemon once every queued state write is on disk, and the inventory's late write never lands (#Q5226)", async () => {
+    const ctx = await setup({});
+    const store = ctx.alepha.inject(StateStore) as unknown as {
+      persist: (...args: unknown[]) => Promise<void>;
+    };
+    // Every write is slow, so one queued before the stop is still running
+    // when the stop begins.
+    const persist = store.persist.bind(store);
+    store.persist = async (...args) => {
+      await Bun.sleep(300);
+      await persist(...args);
+    };
+    // The inventory's tool probe holds until released: the runners part
+    // writes `state.runners` only after it, that is after the stop.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let probing = false;
+    (
+      ctx.alepha.inject(ToolProbes) as unknown as {
+        readTools: () => Promise<unknown[]>;
+      }
+    ).readTools = async () => {
+      probing = true;
+      await gate;
+      return [];
+    };
+    const state = ctx.alepha.inject(StateStore);
+    const onDisk = async () =>
+      JSON.parse(await readFile(ctx.paths.state, "utf8"));
+    try {
+      ctx.start();
+      await ctx.until(() => probing);
+      // A write queued before the stop, as the metrics reporter's or an
+      // app's record would be: the stop resolves only once it is on disk.
+      void state.update((it) => {
+        it.version = "queued-before-the-stop";
+      });
+      await ctx.daemon.stop();
+      expect((await onDisk()).version).toBe("queued-before-the-stop");
+
+      release();
+      await ctx.until(() => state.current.runners?.probedAt);
+      await Bun.sleep(500);
+      expect((await onDisk()).runners?.probedAt).toBeUndefined();
+    } finally {
+      release();
+      await ctx.cleanup();
+    }
+  });
+
   it("runs an agent job, streams its log redacted, and uploads its outcome", async () => {
     const ctx = await setup({
       [JOB]: agent({
