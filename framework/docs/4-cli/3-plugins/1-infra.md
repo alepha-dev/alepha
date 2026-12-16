@@ -91,14 +91,17 @@ From `alepha/cli/infra`. Node only.
 
 From `alepha/cli/infra`. Node only.
 
-| Option    | Type              | Description                                                                                                                                                                                                                        |
-| --------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`    | `string`          | **Required**, here or through `BAY_HOST`. SSH destination of the Bay server (an ssh alias works). `BAY_HOST` overrides it.                                                                                                         |
-| `domain`  | `string`          | Domain Bay registers for the app, which answers ACME for it. A plain host.                                                                                                                                                         |
-| `socket`  | `string`          | Absolute path of Bay's control socket - required on any host whose Bay root isn't `$HOME/bay-data`. See the [Bay guide](/docs/guides-deployment-bay).                                                                              |
-| `stack`   | `string`          | Bay stack the app is deployed into: redeploys only the service whose `x-lore: { app }` names it, in the stack environment named like this environment. `BAY_STACK` overrides it. See the [Bay guide](/docs/guides-deployment-bay). |
-| `runtime` | `"node" \| "bun"` | The runtime Bay runs the app on, `"node"` by default. `"bun"` builds and ships the `bun` slice, which Bay runs in its `oven/bun` image. Ignored for a static site.                                                                 |
-| `backup`  | `object`          | This app's backup policy on the Bay (schedule, `onDeploy`, retention, restore test), sent with each deploy as `--backup-policy`. Unknown keys are refused. See the [Bay guide](/docs/guides-deployment-bay#backups).       |
+| Option     | Type              | Description                                                                                                                                                                                                                                                       |
+| ---------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host`     | `string`          | **Required**, here or through `BAY_HOST`. SSH destination of the Bay server (an ssh alias works). `BAY_HOST` overrides it.                                                                                                                                        |
+| `domain`   | `string`          | Domain Bay registers for the app, which answers ACME for it. A plain host.                                                                                                                                                                                        |
+| `socket`   | `string`          | Absolute path of Bay's control socket, needed only for a Bay run in user mode by another account (a deploy user of the system Bay reaches `/run/bay/control.sock` with nothing set). `BAY_SOCKET` overrides it. See the [Bay guide](/docs/guides-deployment-bay). |
+| `stack`    | `string`          | Bay stack the app is deployed into: redeploys only the service whose `x-lore: { app }` names it, in the stack environment named like this environment. `BAY_STACK` overrides it. See the [Bay guide](/docs/guides-deployment-bay).                                |
+| `runtime`  | `"node" \| "bun"` | The runtime Bay runs the app on, `"node"` by default. `"bun"` builds and ships the `bun` slice, which Bay runs in its `oven/bun` image. Ignored for a static site.                                                                                                |
+| `backup`   | `object`          | This app's backup policy on the Bay (schedule, `onDeploy`, retention, restore test), sent with each deploy as `--backup-policy`. Unknown keys are refused. See the [Bay guide](/docs/guides-deployment-bay#backups).                                              |
+| `memory`   | `string`          | The app's memory limit, `<n>k`, `<n>m`, `<n>g` or `"default"` (Bay's own), applied with `bay apps harden` after every deploy. See the [Bay guide](/docs/guides-deployment-bay#configuration).                                                                     |
+| `pids`     | `number`          | The app's process limit, 64 to 32768, applied with `bay apps harden` after every deploy. See the [Bay guide](/docs/guides-deployment-bay#configuration).                                                                                                          |
+| `replicas` | `number`          | How many copies of the app Bay runs, 1 to 32, behind its domain. `BAY_REPLICAS` overrides it. See the [Bay guide](/docs/guides-deployment-bay#configuration).                                                                                                     |
 
 ```typescript check filename=alepha.config.ts
 import { defineConfig } from "alepha/cli/config";
@@ -230,7 +233,7 @@ Tear down all resources for an environment. Requires `--env`.
 alepha infra down --env staging
 ```
 
-Prompts for confirmation before deleting. Environments starting with `tmp` skip the confirmation, and `--yes` (`-y`) skips it for non-interactive callers (CI).
+Prompts for confirmation before deleting. Environments starting with `tmp-` skip the confirmation, and `--yes` (`-y`) skips it for non-interactive callers (CI).
 
 ### status
 
@@ -338,7 +341,7 @@ Alepha detects primitives in your code and maps them to Cloudflare resources:
 | `$entity` / `$repository` | D1 (SQLite)         | `DATABASE_URL` is absent or not Postgres                                                                                                                                                                       |
 | `$entity` / `$repository` | Hyperdrive          | `DATABASE_URL` starts with `postgres:`                                                                                                                                                                         |
 | `$storage`                | R2                  | Any `$storage` primitive detected                                                                                                                                                                              |
-| `$cache`                  | KV                  | Any `$cache` _without_ an explicit `provider` (an explicit choice opts out of the platform default)                                                                                                            |
+| `$cache`                  | KV                  | Any `$cache` _without_ an explicit `provider` (an explicit choice opts out of the platform default), unless the app registers `alepha/cache/database`                                                          |
 | `$job`                    | Queue               | `JobQueueProvider` registered (via `AlephaApiJobsQueue`) - i.e. `$job` dispatch routed through a broker. There is no `$queue` primitive; `alepha/queue` is the transport `$job` sits on, never called directly |
 | `$websocket` / `$room`    | Durable Objects     | Either primitive detected - the `ALEPHA_WEBSOCKET` binding and its migration are written into `wrangler.jsonc` at build time                                                                                   |
 | `$analytics`              | Analytics Engine    | Any `$analytics` primitive detected - the dataset binding (`ANALYTICS`) is named `<project>-<env>` unless `CLOUDFLARE_ANALYTICS_DATASET` is set in `.env.{env}`                                                |
@@ -448,7 +451,7 @@ This authenticates with Cloudflare, provisions D1 + R2 + KV + Queue (based on yo
 
 ### Temporary Environments
 
-Prefix an environment name with `tmp` to create a throwaway deployment. Teardown skips the confirmation prompt.
+Prefix an environment name with `tmp-` to create a throwaway deployment. Teardown skips the confirmation prompt.
 
 ```typescript
 environments: {
