@@ -215,6 +215,42 @@ describe("StateStore", () => {
     }
   });
 
+  it("closes once its queued writes land, each as it was queued, and writes nothing after until loaded again", async () => {
+    const dir = await folder();
+    try {
+      const path = join(dir, "state.json");
+      const state = Alepha.create().inject(StateStore);
+      await state.load(path);
+      const onDisk = async () => JSON.parse(await readFile(path, "utf8"));
+      const queued = state.update((it) => {
+        it.version = "1.0.0";
+      });
+      const closing = state.close();
+      await state.update((it) => {
+        it.machineId = "0193a9c2-6c55-7000-8000-000000000001";
+      });
+      await closing;
+      await queued;
+      expect((await onDisk()).version).toBe("1.0.0");
+      expect((await onDisk()).machineId).toBeUndefined();
+      expect(state.current.machineId).toBeDefined();
+
+      // A frozen store closed by the stop of a handoff writes nothing on thaw.
+      state.freeze();
+      await state.thaw();
+      expect((await onDisk()).machineId).toBeUndefined();
+
+      // The next start loads it again, and writes resume.
+      await state.load(path);
+      await state.update((it) => {
+        it.version = "2.0.0";
+      });
+      expect((await onDisk()).version).toBe("2.0.0");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("starts empty from a state file it cannot read", async () => {
     const dir = await folder();
     try {

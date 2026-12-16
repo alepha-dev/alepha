@@ -45,7 +45,10 @@ export class CoreParts {
           state.startedAt = new Date().toISOString();
         });
       },
-      stop: () => {},
+      // Stops after every module (parts stop in reverse): the writes they
+      // queued land, and one a module still makes after its own stop stays
+      // in memory, so nothing writes state.json once the daemon has stopped.
+      stop: () => this.state.close(),
     });
 
     this.control.route("GET", "/v1/status", () => ({

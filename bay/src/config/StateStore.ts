@@ -11,6 +11,13 @@ import { type BayState, stateSchema } from "./stateSchema.ts";
  * and their write. `freeze()` stops them (the self-upgrade does it while two
  * Bays share the machine, so the outgoing one never overwrites what the
  * incoming one wrote); updates made while frozen stay in memory only.
+ *
+ * `close()` is the daemon's stop: it waits for every write already queued,
+ * each as the state was when it was queued, and any update from the close
+ * on changes memory only. A module that writes after the daemon stopped
+ * (the inventory's runners part after its probe, the metrics reporter, an
+ * operation outliving its part's stop) then never writes a state file the
+ * daemon no longer owns: that record is lost with the process.
  */
 export class StateStore {
   protected readonly log = $logger();
@@ -18,6 +25,7 @@ export class StateStore {
   protected state: BayState = stateSchema.parse({});
   protected queue: Promise<void> = Promise.resolve();
   protected frozen = false;
+  protected closed = false;
 
   public get current(): BayState {
     return this.state;
@@ -29,6 +37,7 @@ export class StateStore {
 
   public async load(path: string): Promise<BayState> {
     this.path = path;
+    this.closed = false;
     const raw = await JsonFile.read(path);
     const parsed = stateSchema.safeParse(raw ?? {});
     if (!parsed.success) {
@@ -43,23 +52,38 @@ export class StateStore {
   }
 
   /**
-   * Change the state and persist it. Resolves once written (or, frozen,
-   * once changed in memory).
+   * Change the state and persist it. Resolves once written (or, frozen or
+   * closed, once changed in memory).
    */
   public update(change: (state: BayState) => void): Promise<void> {
     change(this.state);
-    const next = this.queue.then(() => this.persist());
+    if (this.closed) {
+      return Promise.resolve();
+    }
+    // The state as it is now: a write still queued when the store closes
+    // must not carry an update made after the close.
+    const snapshot = structuredClone(this.state);
+    const next = this.queue.then(() => this.persist(snapshot));
     this.queue = next.catch((error) => {
       this.log.error("state.json could not be written", error);
     });
     return next;
   }
 
-  protected async persist(): Promise<void> {
+  protected async persist(snapshot: BayState = this.state): Promise<void> {
     if (this.frozen || !this.path) {
       return;
     }
-    await JsonFile.write(this.path, this.state);
+    await JsonFile.write(this.path, snapshot);
+  }
+
+  /**
+   * Wait for the writes already queued, and write nothing after them until
+   * the next `load`.
+   */
+  public async close(): Promise<void> {
+    this.closed = true;
+    await this.queue;
   }
 
   public freeze(): void {
