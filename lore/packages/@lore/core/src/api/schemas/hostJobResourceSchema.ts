@@ -43,6 +43,8 @@ export const hostJobResourceSchema = z.object({
    */
   lastEventAt: z.string().optional(),
   reason: z.string().optional(),
+  /** `memory` for a job killed at the runners' memory cap (#Q5280). */
+  killedBy: z.enum(["memory"]).optional(),
   exitCode: z.integer().optional(),
   commit: z.string().optional(),
   warning: z.string().optional(),

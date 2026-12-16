@@ -1347,12 +1347,16 @@ export class HostJobService {
     limit = 100,
     kind?: HostJobKind,
     endedSince?: string,
-    options?: { excludeChat?: boolean },
+    options?: { excludeChat?: boolean; machineId?: string },
   ): Promise<HostJob[]> {
     const excludeChat = options?.excludeChat === true;
     const conditions: PgQueryWhere<typeof hostJobs.schema>[] = [
       { projectId: { eq: projectId } },
     ];
+    // One machine's (#Q5277): a borrower's jobs on a machine it borrows.
+    if (options?.machineId) {
+      conditions.push({ machineId: { eq: options.machineId } });
+    }
     if (kind) {
       conditions.push({ kind: { eq: kind } });
     }

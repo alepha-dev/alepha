@@ -29,6 +29,11 @@ The rail on the left narrows the list to the machines **Online**, **Offline**,
 search reads a machine's name, display name and hostname. A queued job links to
 the machines that could run it.
 
+Clicking a row opens the machine in a side panel without leaving the list: its
+last five jobs (a job killed at the memory cap says so), the apps and stacks it
+runs, the doctor's warnings, and a link to its page. On a machine another
+project lends you, the jobs are this project's own.
+
 An offline machine keeps its last load, greyed, with its age. Pick the columns
 with the column button; the choice is kept per project in this browser.
 
