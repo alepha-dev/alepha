@@ -4,8 +4,10 @@ import {
   canInProject,
   currentProjectAtom,
   hasCapability,
+  RedirectPage,
 } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
+import { Redirection } from "alepha/react/router";
 import { NotFoundError } from "alepha/server";
 
 /**
@@ -41,18 +43,34 @@ export class ChatRouter {
   });
 
   /**
-   * Settings > Hosts > Bots (#E170, #Q4199, moved to Hosts by #Q4935): the
-   * project's chat agents. Listed while chat is on, to every rank that reads
-   * it; writing them is `chat:agent`, which the page and the server both
-   * check.
+   * Settings > Members > Bots (#E170, #Q4199; under Hosts from #Q4935, back
+   * under Members since #Q5262): the project's bots. Listed while chat is on
+   * and the project can run one, to every rank that reads chat; writing
+   * them is `chat:agent`, which the page and the server both check.
    */
-  projectSettingsChatAgents = $pageProjectSettings({
-    name: "projectSettingsChatAgents",
-    path: "/hosts/bots",
+  projectSettingsBots = $pageProjectSettings({
+    name: "projectSettingsBots",
+    path: "/members/bots",
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Bots`,
     }),
-    lazy: () => import("./components/settings/ChatAgentsSettingsPage.tsx"),
+    lazy: () => import("./components/settings/BotsSettingsPage.tsx"),
+  });
+
+  /**
+   * Where the Bots tab was under Hosts (#Q4935): kept for the links people
+   * hold, and landing on its place under Members (#Q5262).
+   */
+  projectSettingsBotsUnderHosts = $pageProjectSettings({
+    name: "projectSettingsBotsUnderHosts",
+    path: "/hosts/bots",
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect: url.pathname.replace(/\/hosts\/bots\/?$/, "/members/bots"),
+      });
+    },
   });
 
   /**

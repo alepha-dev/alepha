@@ -5,9 +5,12 @@ import {
   hasCapability,
   MemberFeedHub,
 } from "@lore/core/web";
-import { useInject, useStore } from "alepha/react";
+import { useAlepha, useClient, useInject, useStore } from "alepha/react";
+import { useRouterState } from "alepha/react/router";
 import { useEffect, useRef } from "react";
 
+import type { ChatAgentController } from "../../../api/controllers/ChatAgentController.ts";
+import { botsAvailableAtom } from "../atoms/botsAvailableAtom.ts";
 import { useChatFeed } from "../hooks/useChatFeed.ts";
 import { ChatFeedHub } from "../services/ChatFeedHub.ts";
 import { ChatUnread } from "../services/ChatUnread.ts";
@@ -24,7 +27,45 @@ const ChatLiveFeed = () => {
     !!project &&
     hasCapability(project, "chat") &&
     canInProject(project, "chat:read");
-  return live ? <ChatLiveConnection projectId={project.id} /> : null;
+  return live ? (
+    <>
+      <ChatLiveConnection projectId={project.id} />
+      <BotsAvailability projectId={project.id} />
+    </>
+  ) : null;
+};
+
+/**
+ * Reads whether the project can run bots (#Q5262), for the Bots tab's
+ * predicate under Settings > Members: once per project, and again on every
+ * settings page, so a machine or an agent account added or removed in
+ * Settings shows or hides the tab without a reload.
+ */
+const BotsAvailability = (props: { projectId: number }) => {
+  const alepha = useAlepha();
+  const api = useClient<ChatAgentController>();
+  const route = useRouterState().name ?? "";
+  const settingsPage = route.startsWith("projectSettings") ? route : "";
+  useEffect(() => {
+    let current = true;
+    api
+      .getBotsAvailability({ params: { projectId: props.projectId } })
+      .then(({ available }) => {
+        if (current) {
+          alepha.store.set(botsAvailableAtom, {
+            projectId: props.projectId,
+            available,
+          });
+        }
+      })
+      .catch(() => {
+        // The tab stays hidden: nothing to show without the answer.
+      });
+    return () => {
+      current = false;
+    };
+  }, [alepha, api, props.projectId, settingsPage]);
+  return null;
 };
 
 export interface ChatLiveConnectionProps {

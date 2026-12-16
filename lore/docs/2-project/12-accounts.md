@@ -25,12 +25,12 @@ Each account comes from one **provider** and serves one or more
 | **GitHub**     | Nothing: created by installing the GitHub App from Lore       | `code`              |
 | **GitLab**     | An access token, with the GitLab address it belongs to        | `code`              |
 
-| Capability  | What it is for                                                                                                        |
-| ----------- | --------------------------------------------------------------------------------------------------------------------- |
-| **agent**   | Signing in the agent CLI of an [agent job](/lore/docs/agents-jobs) or a [chat agent](/lore/docs/project-chat-agents). |
-| **deploy**  | Deploying a copy of an app as a Cloudflare Worker (see [Deploying](/lore/docs/ship-deploying)).                       |
-| **ingress** | The Cloudflare tunnel of a machine's [ingress](/lore/docs/project-hosts#ingress).                                     |
-| **code**    | Reaching the repository the project is connected to, on GitHub (see [GitHub](/lore/docs/project-github)) or GitLab.   |
+| Capability  | What it is for                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| **agent**   | Signing in the agent CLI of an [agent job](/lore/docs/agents-jobs) or a [bot](/lore/docs/project-chat-agents).      |
+| **deploy**  | Deploying a copy of an app as a Cloudflare Worker (see [Deploying](/lore/docs/ship-deploying)).                     |
+| **ingress** | The Cloudflare tunnel of a machine's [ingress](/lore/docs/project-hosts#ingress).                                   |
+| **code**    | Reaching the repository the project is connected to, on GitHub (see [GitHub](/lore/docs/project-github)) or GitLab. |
 
 A Cloudflare account may serve both of its capabilities, or one: a token for
 `ingress` only needs no Workers permission at all.

@@ -1,3 +1,4 @@
+import type { Atom } from "alepha";
 import {
   BellRing,
   type LucideIcon,
@@ -16,6 +17,7 @@ import {
   canInProject,
   type ProjectRankSource,
 } from "../../../services/projectRank.ts";
+import type { ProjectShellContext } from "../capabilityNav.ts";
 
 type ProjectCapabilitySubject = Pick<ProjectResource, "capabilities"> &
   ProjectRankSource;
@@ -62,6 +64,19 @@ export interface SettingsTab {
   visible?: (
     project: (ProjectResource & ProjectRankSource) | undefined,
   ) => boolean;
+  /**
+   * A say from a module's state, for a tab the project row cannot decide
+   * (#Q5262: Bots shows only when the project has a machine and an agent
+   * account). Read through `get`, never a hook, like a sidebar entry's
+   * `available`; the atoms it reads are listed in {@link reads}. Hidden
+   * while the caller passes no `get`.
+   */
+  available?: (
+    context: Pick<ProjectShellContext, "get">,
+    project: (ProjectResource & ProjectRankSource) | undefined,
+  ) => boolean;
+  /** The atoms {@link available} reads, so the shell redraws when they move. */
+  reads?: Atom<any>[];
 }
 
 export interface SettingsSectionDef {
@@ -200,6 +215,7 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
 export const visibleSettingsTabs = (
   section: SettingsSectionDef,
   project: ProjectCapabilitySubject | undefined,
+  get?: ProjectShellContext["get"],
 ): SettingsTab[] => {
   if (section.capability && !hasCapability(project, section.capability)) {
     return [];
@@ -218,6 +234,12 @@ export const visibleSettingsTabs = (
       (!tab.visible ||
         tab.visible(
           project as (ProjectResource & ProjectRankSource) | undefined,
-        )),
+        )) &&
+      (!tab.available ||
+        (get !== undefined &&
+          tab.available(
+            { get },
+            project as (ProjectResource & ProjectRankSource) | undefined,
+          ))),
   );
 };

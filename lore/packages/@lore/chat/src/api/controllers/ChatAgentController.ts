@@ -53,6 +53,26 @@ export class ChatAgentController {
     }),
   });
 
+  /**
+   * Whether the project can run bots (#Q5262): a machine, its own or lent,
+   * and an agent account. The Bots tab under Settings > Members shows only
+   * then.
+   */
+  getBotsAvailability = $action({
+    method: "GET",
+    path: "/projects/:projectId/chat/bots/availability",
+    use: [this.ownsProject("chat:read")],
+    description:
+      "Whether the project can run bots: it holds or borrows a machine and has an agent account.",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      response: z.object({ available: z.boolean() }),
+    },
+    handler: async ({ params }) => ({
+      available: await this.service.available(params.projectId),
+    }),
+  });
+
   getChatAgent = $action({
     method: "GET",
     path: "/projects/:projectId/chat/agents/:agentId",

@@ -56,11 +56,11 @@ describe("settings tabs fullWidth", () => {
     }
   });
 
-  it("should expose a dedicated Machines section with Machines, Accounts and Bots tabs", ({
+  it("should expose a dedicated Machines section with Machines and Accounts, and Bots under Members (#Q5262)", ({
     expect,
   }) => {
-    // #Q4935: Machines, Accounts and Bots (chat agents) sit together under
-    // Settings > Machines.
+    // #Q4935: Machines and Accounts sit together under Settings > Machines;
+    // #Q5262 moved Bots back under Members.
     const hostsSection = shell
       .settingsSections()
       .find((section) => section.key === "hosts");
@@ -69,7 +69,6 @@ describe("settings tabs fullWidth", () => {
     expect(hostsSection?.tabs.map((tab) => tab.route)).toEqual([
       "projectSettingsMachines",
       "projectSettingsAccounts",
-      "projectSettingsChatAgents",
     ]);
 
     const accounts = shell.findSettingsTab("projectSettingsAccounts");
@@ -77,11 +76,12 @@ describe("settings tabs fullWidth", () => {
     expect(accounts?.tab.requires).toBe("account:read");
     expect(accounts?.tab.fullWidth).toBe(true);
 
-    const bots = shell.findSettingsTab("projectSettingsChatAgents");
-    expect(bots?.section.key).toBe("hosts");
-    expect(bots?.tab.labelKey).toBe("project.settings.tab.chatAgents");
+    const bots = shell.findSettingsTab("projectSettingsBots");
+    expect(bots?.section.key).toBe("members");
+    expect(bots?.tab.labelKey).toBe("project.settings.tab.bots");
     expect(bots?.tab.capability).toBe("chat");
     expect(bots?.tab.requires).toBe("chat:read");
+    expect(bots?.tab.available).toBeTypeOf("function");
 
     const general = shell
       .settingsSections()
@@ -96,9 +96,11 @@ describe("settings tabs fullWidth", () => {
     const members = shell
       .settingsSections()
       .find((section) => section.key === "members");
-    expect(members?.tabs.map((tab) => tab.route)).not.toContain(
-      "projectSettingsChatAgents",
-    );
+    expect(members?.tabs.map((tab) => tab.route)).toEqual([
+      "projectSettingsMembers",
+      "projectSettingsRanks",
+      "projectSettingsBots",
+    ]);
 
     expect(
       shell.settingsSections().some((section) => section.key === "chat"),

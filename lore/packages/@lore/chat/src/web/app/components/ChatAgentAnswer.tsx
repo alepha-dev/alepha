@@ -77,7 +77,7 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
             data-testid="chat-agent-thinking"
           >
             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            {tr("chat.agent.thinking")}
+            {tr("chat.bot.thinking")}
           </p>
         )}
       {run.status === "paused" && Card && (
@@ -97,7 +97,7 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
           </fieldset>
           {!mine && (
             <p className="text-muted-foreground mt-1 text-xs">
-              {tr("chat.agent.waitingFor", { args: [props.mentioner] })}
+              {tr("chat.bot.waitingFor", { args: [props.mentioner] })}
             </p>
           )}
         </div>
@@ -108,7 +108,7 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
           className="text-muted-foreground hover:text-foreground mt-1 inline-block text-xs underline underline-offset-2"
           data-testid="chat-agent-job-link"
         >
-          {tr("chat.agent.viewJob")}
+          {tr("chat.bot.viewJob")}
         </a>
       )}
     </>

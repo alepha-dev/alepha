@@ -105,8 +105,10 @@ const ROUTES_SETTINGS = [
   // Ship's page under Plan's section (#Q3703), missed here until #Q4063:
   // it rendered in the centred column under a "Plan" crumb.
   "projectSettingsErrors",
-  // Chat's agents (#E170).
-  "projectSettingsChatAgents",
+  // Chat's bots (#E170), under Members since #Q5262, and their old place
+  // under Hosts, a redirect.
+  "projectSettingsBots",
+  "projectSettingsBotsUnderHosts",
 ];
 
 export const ROUTES_FULL_WIDTH = new Set([

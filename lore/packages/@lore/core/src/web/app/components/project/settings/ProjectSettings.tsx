@@ -1,11 +1,12 @@
 import { PlateLayout, type PlateTab } from "@alepha/ui/shell";
-import { useInject, useStore } from "alepha/react";
+import { useAlepha, useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { NestedView, useRouter, useRouterState } from "alepha/react/router";
 
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { ProjectShellRegistry } from "../../../registries/ProjectShellRegistry.ts";
 import type { I18n } from "../../../services/I18n.ts";
+import { useAtomsVersion } from "../../shared/useAtomsVersion.ts";
 import ProjectSettingsBody from "./ProjectSettingsBody.tsx";
 import { visibleSettingsTabs } from "./projectSettingsSections.ts";
 
@@ -33,7 +34,10 @@ const ProjectSettings = () => {
   const routerState = useRouterState();
   const [project] = useStore(currentProjectAtom);
   const shell = useInject(ProjectShellRegistry);
+  const alepha = useAlepha();
   const activeRoute = routerState.name ?? "";
+  // The module atoms a tab's `available` reads (#Q5262), as ProjectView.
+  useAtomsVersion(shell.reads());
 
   if (!project) {
     return null;
@@ -41,7 +45,9 @@ const ProjectSettings = () => {
 
   const found = shell.findSettingsTab(activeRoute);
   const tabs: PlateTab[] = found
-    ? visibleSettingsTabs(found.section, project).map((tab) => ({
+    ? visibleSettingsTabs(found.section, project, (atom) =>
+        alepha.store.get(atom),
+      ).map((tab) => ({
         key: tab.route,
         label: tr(tab.labelKey),
         href: router.path(tab.route, {

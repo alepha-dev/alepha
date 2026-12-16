@@ -8,44 +8,44 @@ import { ToolTrace, type ToolKind } from "../services/toolTrace.ts";
 // Spelled out, so the i18n check finds every key it reads.
 const KIND_LABELS = {
   quest: {
-    one: "chat.agent.trace.quest.one",
-    other: "chat.agent.trace.quest.other",
+    one: "chat.bot.trace.quest.one",
+    other: "chat.bot.trace.quest.other",
   },
   epic: {
-    one: "chat.agent.trace.epic.one",
-    other: "chat.agent.trace.epic.other",
+    one: "chat.bot.trace.epic.one",
+    other: "chat.bot.trace.epic.other",
   },
   folio: {
-    one: "chat.agent.trace.folio.one",
-    other: "chat.agent.trace.folio.other",
+    one: "chat.bot.trace.folio.one",
+    other: "chat.bot.trace.folio.other",
   },
   release: {
-    one: "chat.agent.trace.release.one",
-    other: "chat.agent.trace.release.other",
+    one: "chat.bot.trace.release.one",
+    other: "chat.bot.trace.release.other",
   },
   feedback: {
-    one: "chat.agent.trace.feedback.one",
-    other: "chat.agent.trace.feedback.other",
+    one: "chat.bot.trace.feedback.one",
+    other: "chat.bot.trace.feedback.other",
   },
   project: {
-    one: "chat.agent.trace.project",
-    other: "chat.agent.trace.project",
+    one: "chat.bot.trace.project",
+    other: "chat.bot.trace.project",
   },
   search: {
-    one: "chat.agent.trace.search.one",
-    other: "chat.agent.trace.search.other",
+    one: "chat.bot.trace.search.one",
+    other: "chat.bot.trace.search.other",
   },
   file: {
-    one: "chat.agent.trace.file.one",
-    other: "chat.agent.trace.file.other",
+    one: "chat.bot.trace.file.one",
+    other: "chat.bot.trace.file.other",
   },
   command: {
-    one: "chat.agent.trace.command.one",
-    other: "chat.agent.trace.command.other",
+    one: "chat.bot.trace.command.one",
+    other: "chat.bot.trace.command.other",
   },
   other: {
-    one: "chat.agent.trace.other.one",
-    other: "chat.agent.trace.other.other",
+    one: "chat.bot.trace.other.one",
+    other: "chat.bot.trace.other.other",
   },
 } as const;
 
@@ -68,13 +68,13 @@ export const useChatToolSummary = (): AiChatToolSummary => {
         .join(", ");
     const { read, changed } = trace.summarize(tools);
     return read.length && changed.length
-      ? tr("chat.agent.trace.readAndChanged", {
+      ? tr("chat.bot.trace.readAndChanged", {
           args: [counted(read), counted(changed)],
         })
       : changed.length
-        ? tr("chat.agent.trace.changed", { args: [counted(changed)] })
+        ? tr("chat.bot.trace.changed", { args: [counted(changed)] })
         : read.length
-          ? tr("chat.agent.trace.read", { args: [counted(read)] })
-          : tr("chat.agent.trace.failed");
+          ? tr("chat.bot.trace.read", { args: [counted(read)] })
+          : tr("chat.bot.trace.failed");
   };
 };
