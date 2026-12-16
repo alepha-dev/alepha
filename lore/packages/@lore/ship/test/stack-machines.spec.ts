@@ -1,4 +1,5 @@
 import { MachineCommandService } from "@lore/core/api";
+import { machineAppLogsPayloadSchema } from "@lore/core/machine";
 import { machineCommands, machineProjects, machines } from "@lore/core/schemas";
 import type { Alepha } from "alepha";
 import { $repository } from "alepha/orm";
@@ -157,7 +158,16 @@ describe("stacks on machines", () => {
       { user: w.user },
     );
     await api.requestStackLogs.fetch(
-      { params, body: { service: "web", lines: 50, replica: 2 } } as never,
+      {
+        params,
+        body: {
+          service: "web",
+          lines: 50,
+          replica: 2,
+          grep: "ECONN",
+          sinceSeconds: 900,
+        },
+      } as never,
       { user: w.user },
     );
     const removal = (
@@ -181,8 +191,12 @@ describe("stacks on machines", () => {
     expect(commands[2].payload).toMatchObject({
       app: "shop.web",
       environment: "production",
-      logs: { lines: 50, replica: 2 },
+      logs: { lines: 50, replica: 2, grep: "ECONN", sinceSeconds: 900 },
     });
+    // The filters survive the machine's own parse (#Q5227).
+    expect(
+      machineAppLogsPayloadSchema.parse(commands[2].payload).logs,
+    ).toMatchObject({ grep: "ECONN", sinceSeconds: 900 });
     expect(commands[3].payload).toMatchObject({
       app: "",
       stack: "shop",

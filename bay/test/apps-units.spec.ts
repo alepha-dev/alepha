@@ -29,7 +29,13 @@ import {
   unquoteEnvValue,
   writeEnvFile,
 } from "../src/apps/appEnv.ts";
-import { mergeReplicaLogs } from "../src/apps/Apps.ts";
+import {
+  compileLogGrep,
+  fitLogsAnswer,
+  logPredicate,
+  MAX_LOG_LINE,
+  mergeReplicaLogs,
+} from "../src/apps/Apps.ts";
 import { AppsDoctorChecks } from "../src/apps/AppsDoctorChecks.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import {
@@ -752,6 +758,75 @@ describe("replicas", () => {
         10,
       ).map((l) => l.text),
     ).toEqual(["only"]);
+  });
+
+  it("keep only the lines matching grep and those of the last sinceSeconds (#Q5227)", () => {
+    const now = Date.parse("2026-12-14T10:01:00.000Z");
+    const replica = {
+      index: 1,
+      lines: [
+        {
+          stream: "stdout" as const,
+          text: "2026-12-14T09:00:00.123456789Z ECONNREFUSED old",
+        },
+        {
+          stream: "stdout" as const,
+          text: "2026-12-14T10:00:30.000000000Z ECONNREFUSED new",
+        },
+        {
+          stream: "stdout" as const,
+          text: "2026-12-14T10:00:40.000000000Z fine",
+        },
+        { stream: "stdout" as const, text: "no time ECONNREFUSED" },
+      ],
+    };
+    const texts = (filter: Parameters<typeof logPredicate>[0]) =>
+      mergeReplicaLogs([replica], 10, logPredicate(filter, now)).map(
+        (l) => l.text,
+      );
+    // A line with no time sorts first, as the merge always did.
+    expect(texts({ grep: /ECONN/ })).toEqual([
+      "no time ECONNREFUSED",
+      "ECONNREFUSED old",
+      "ECONNREFUSED new",
+    ]);
+    expect(texts({ sinceSeconds: 60 })).toEqual([
+      "no time ECONNREFUSED",
+      "ECONNREFUSED new",
+      "fine",
+    ]);
+    expect(texts({ grep: /ECONN/, sinceSeconds: 60 })).toEqual([
+      "no time ECONNREFUSED",
+      "ECONNREFUSED new",
+    ]);
+    expect(texts({ sinceSeconds: 0 })).toHaveLength(4);
+    // RE2: linear, so a pattern that backtracks forever in a RegExp answers.
+    const evil = compileLogGrep("(a+)+$");
+    expect(evil.test(`${"a".repeat(5000)}!`)).toBe(false);
+    expect(compileLogGrep("ECONN(REFUSED|RESET)").test("x ECONNRESET")).toBe(
+      true,
+    );
+    expect(() => compileLogGrep("(")).toThrow(/does not compile/);
+  });
+
+  it("cut a long line with an ellipsis and drop the oldest lines past the answer's cap, counting them (#Q5227)", () => {
+    const long = fitLogsAnswer([{ stream: "stdout", text: "x".repeat(5000) }]);
+    expect(long.logs[0]!.text).toHaveLength(MAX_LOG_LINE);
+    expect(long.logs[0]!.text.endsWith("…")).toBe(true);
+    expect(long.truncated).toBeUndefined();
+
+    const lines = Array.from({ length: 100 }, (_, i) => ({
+      stream: "stdout" as const,
+      text: `line ${i} ${"y".repeat(90)}`,
+    }));
+    const fitted = fitLogsAnswer(lines, 2048);
+    expect(fitted.truncated).toBeGreaterThan(0);
+    expect(fitted.logs.length + fitted.truncated!).toBe(100);
+    // The newest are kept.
+    expect(fitted.logs.at(-1)!.text).toContain("line 99 ");
+    expect(
+      new TextEncoder().encode(JSON.stringify(fitted)).length,
+    ).toBeLessThanOrEqual(2048);
   });
 
   it("leave BAY_REPLICAS and BAY_REPLICA_INDEX out of the definition's hash, so neither a scale nor a Bay upgrade restarts a replica", () => {
