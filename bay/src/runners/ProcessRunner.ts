@@ -6,8 +6,12 @@ import { join } from "node:path";
 import { $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
+import { seeDocs } from "../core/BayDocs.ts";
 import { AGENT_ADAPTERS, adapterNames } from "./adapters.ts";
 import { NAME_PATTERN } from "./jobSpec.ts";
+
+/** Where a job's user is explained, for the refusals below (#Q5268). */
+const JOBS_USER_DOCS = "lore-connector#who-a-job-runs-as";
 
 /** Who a job runs as. */
 export interface JobsUser {
@@ -78,7 +82,7 @@ export class ProcessRunner {
       const me = userInfo();
       if (configured && configured !== me.username) {
         throw new Error(
-          `bay runs as ${me.username} and cannot run a job as ${configured}: a jobs user is for a Bay running as root (bay del runners:user)`,
+          `bay runs as ${me.username} and cannot run a job as ${configured}: a jobs user is for a Bay running as root (bay del runners:user); ${seeDocs(JOBS_USER_DOCS)}`,
         );
       }
       return {
@@ -91,7 +95,7 @@ export class ProcessRunner {
     }
     if (!configured) {
       throw new Error(
-        "this Bay runs as root and has no jobs user: run `sudo bay runners setup --user <name>` with a dedicated Unix user first",
+        `this Bay runs as root and has no jobs user: run \`sudo bay runners setup --user <name>\` with a dedicated Unix user first; ${seeDocs(JOBS_USER_DOCS)}`,
       );
     }
     const user = await this.lookupUser(configured);
@@ -106,7 +110,9 @@ export class ProcessRunner {
     const id = async (flag: string) => {
       const out = await this.capture("id", [flag, "--", name]);
       if (out.code !== 0) {
-        throw new Error(`the jobs user "${name}" does not exist on this host`);
+        throw new Error(
+          `the jobs user "${name}" does not exist on this host; ${seeDocs(JOBS_USER_DOCS)}`,
+        );
       }
       return Number(out.stdout.trim());
     };
@@ -127,7 +133,9 @@ export class ProcessRunner {
       home = out.stdout.trim();
     }
     if (!home.startsWith("/")) {
-      throw new Error(`the jobs user "${name}" has no home directory`);
+      throw new Error(
+        `the jobs user "${name}" has no home directory; ${seeDocs(JOBS_USER_DOCS)}`,
+      );
     }
     return { name, uid, gid, home, asSelf: false };
   }
@@ -244,7 +252,7 @@ export class ProcessRunner {
     ].find(isExecutable);
     if (!found) {
       throw new Error(
-        "a Bay running as root runs jobs as its jobs user through setpriv (util-linux), which this host lacks: install util-linux",
+        `a Bay running as root runs jobs as its jobs user through setpriv (util-linux), which this host lacks: install util-linux; ${seeDocs(JOBS_USER_DOCS)}`,
       );
     }
     return found;

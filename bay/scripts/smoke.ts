@@ -4,8 +4,9 @@
  * through `bunx` (`version`, and `start --user --foreground` until it says it
  * runs, then SIGTERM).
  *
- * It also checks what the tarball holds: `dist/bay.js`, the package.json and
- * the readme or licence npm adds, no source and no runtime dependency.
+ * It also checks what the tarball holds: `dist/bay.js`, every guide under
+ * `docs/` (which `bay docs` prints, #Q5268), the package.json and the readme
+ * or licence npm adds, no source and no runtime dependency.
  *
  * Run after `yarn build`.
  */
@@ -56,10 +57,21 @@ try {
 
   const listing = await exec(["tar", "-tzf", join(work, tarball)], work);
   const files = listing.trim().split("\n").sort();
-  const allowed = /^package\/(dist\/bay\.js|package\.json|README\.md|LICENSE)$/;
+  const allowed =
+    /^package\/(dist\/bay\.js|docs\/\d+-[a-z-]+\/\d+-[a-z0-9-]+\.md|package\.json|README\.md|LICENSE)$/;
   const extra = files.filter((it) => !allowed.test(it));
   if (extra.length > 0 || !files.includes("package/dist/bay.js")) {
     fail(`the tarball holds ${files.join(", ")}`);
+  }
+  // Every guide of the repository is in it: `bay docs` reads them there.
+  const guides = (await readdir(join(root, "docs"), { recursive: true }))
+    .filter((it) => it.endsWith(".md"))
+    .map((it) => `package/docs/${it.split("\\").join("/")}`);
+  const missing = guides.filter((it) => !files.includes(it));
+  if (!guides.length || missing.length) {
+    fail(
+      `the tarball lacks the guides ${missing.join(", ") || "(none found)"}`,
+    );
   }
 
   const project = join(work, "try");
@@ -72,6 +84,17 @@ try {
   );
   if (version.version !== pkg.version) {
     fail(`bunx bay version answered ${version.version}, not ${pkg.version}`);
+  }
+
+  // The guides print from the installed package, offline.
+  const section = await exec(
+    ["bunx", "bay", "docs", "lore-connector#agents"],
+    project,
+  );
+  if (!section.startsWith("### Agents")) {
+    fail(
+      `bunx bay docs lore-connector#agents printed ${section.slice(0, 200)}`,
+    );
   }
 
   const home = join(work, "home");

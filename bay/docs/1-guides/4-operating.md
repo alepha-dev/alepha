@@ -232,6 +232,11 @@ One line per check, each `ok`, `warn`, `FAIL` or `skip`: a check that does not
 apply here (a module that is off, a Linux-only check on macOS) says `skip`,
 never `ok`.
 
+A warning or a failure ends with the guide section that explains it, such as
+`see: bay docs lore-connector#agents`: run that command on the machine to read
+it for the installed version. A job Bay refuses (an agent CLI missing or signed
+out) names its section the same way.
+
 | Check                             | What it looks at                                                                 |
 | --------------------------------- | -------------------------------------------------------------------------------- |
 | `bun`, `platform`                 | the Bun Bay runs on is in its tested range; Linux or macOS, 64-bit               |

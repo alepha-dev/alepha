@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
+import { seeDocs } from "../core/BayDocs.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import {
   AcpClient,
@@ -68,6 +69,9 @@ export interface RunOutcome {
 
 /** Once its input closed on its last turn, a CLI has this long to exit. */
 export const FINISH_GRACE_MILLIS = 60_000;
+
+/** The guide section a refused agent job points at (#Q5268). */
+export const AGENTS_DOCS = "lore-connector#agents";
 
 /** How often a capped job's memory is looked at (#Q5271). */
 export const JOB_MEMORY_SAMPLE_MILLIS = 2_000;
@@ -137,7 +141,7 @@ export class AgentRunner {
       bin = this.runner.lookPath(user.home, adapter.binary);
     } catch (error) {
       throw new Error(
-        `the agent CLI ${adapter.binary} is not installed for ${user.name}: ${(error as Error).message}`,
+        `the agent CLI ${adapter.binary} is not installed for ${user.name}: ${(error as Error).message}; ${seeDocs(AGENTS_DOCS)}`,
       );
     }
     if (spec.agentAccount && adapter.name === "claude") {
@@ -145,11 +149,11 @@ export class AgentRunner {
         this.settingsFiles(user.home),
         spec.agentAccount.env,
       );
-      if (why) throw new Error(why);
+      if (why) throw new Error(`${why}; ${seeDocs(AGENTS_DOCS)}`);
     }
     if (adapter.name === "copilot" && spec.kind === "agent") {
       const why = copilotProviderOverride(this.copilotHome(user.home));
-      if (why) throw new Error(why);
+      if (why) throw new Error(`${why}; ${seeDocs(AGENTS_DOCS)}`);
     }
 
     await this.probes.requireSignedIn(user, spec);

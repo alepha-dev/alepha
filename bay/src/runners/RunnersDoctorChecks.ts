@@ -80,6 +80,7 @@ export class RunnersDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "runners.user",
+      docs: "lore-connector#who-a-job-runs-as",
       run: async (context) => {
         const config = await this.config.ensure(
           this.paths.forDoctor(context).config,
@@ -102,6 +103,7 @@ export class RunnersDoctorChecks {
 
     this.doctor.register({
       name: "runners.tools",
+      docs: "lore-connector#agents",
       run: async (context) => {
         const config = await this.config.ensure(
           this.paths.forDoctor(context).config,

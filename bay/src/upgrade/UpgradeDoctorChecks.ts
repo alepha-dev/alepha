@@ -23,6 +23,7 @@ export class UpgradeDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "upgrade.registry",
+      docs: "installation#proxies-and-mirrors",
       network: true,
       run: async (context) => {
         const raw = await this.config.readRaw(
@@ -53,6 +54,7 @@ export class UpgradeDoctorChecks {
 
     this.doctor.register({
       name: "upgrade.bun",
+      docs: "installation#upgrading-bay",
       network: true,
       run: () =>
         reach(

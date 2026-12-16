@@ -22,6 +22,7 @@ export class CoreDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "bun",
+      docs: "installation#upgrading-bay",
       run: () =>
         this.info.bunInRange()
           ? {
@@ -36,6 +37,7 @@ export class CoreDoctorChecks {
 
     this.doctor.register({
       name: "platform",
+      docs: "installation#what-a-host-needs",
       run: () => {
         const { platform, arch } = this.info;
         if (platform !== "linux" && platform !== "darwin") {
@@ -53,6 +55,7 @@ export class CoreDoctorChecks {
 
     this.doctor.register({
       name: "service",
+      docs: "installation#install",
       run: (context) => {
         const mode = this.paths.forDoctor(context).mode;
         const supervisor = this.services.supervisor();
@@ -78,6 +81,7 @@ export class CoreDoctorChecks {
 
     this.doctor.register({
       name: "config",
+      docs: "installation#configuration",
       run: async (context) => {
         const { config } = this.paths.forDoctor(context);
         this.config.parse(await this.config.readRaw(config));
@@ -87,6 +91,7 @@ export class CoreDoctorChecks {
 
     this.doctor.register({
       name: "daemon",
+      docs: "operating#stopping-and-starting",
       run: async (context) => {
         const { socket } = this.paths.forDoctor(context);
         if (!(await this.control.alive(socket))) {
