@@ -198,6 +198,7 @@ only.
 lore machine list
 lore machine create web-1 --label "Paris rack"
 lore machine config set web-1 '{"apps":{"enabled":true,"baseDomain":"apps.example.com"}}'
+lore machine config patch web-1 --set runners:concurrency:write=2 --set runners:memoryMax=85%
 lore machine ingress set web-1 --mode caddy --acme-email ops@example.com
 lore machine lend web-1 --to crm
 lore machine upgrade web-1
@@ -208,6 +209,9 @@ lore machine delete web-1 --yes
 ```
 
 `config set` replaces the whole configuration; secrets you leave out are kept.
+`config patch` sets the keys you name, by Bay's colon path, and keeps every
+other; `null` removes one, and `--expected-revision` refuses the patch when the
+configuration moved since you read it.
 Read the current one with `lore machine get web-1 --output json`.
 `lore machine jobs` lists every job that ran on the machine, whatever its
 project, and `--cancel <job>` stops one.
@@ -227,7 +231,7 @@ The full list is in [The lore CLI](/lore/docs/reference-cli#machines).
 An agent manages machines with `machine_list`, `machine_get`, `machine_create`,
 `machine_enrol`, `machine_update`, `machine_delete`, `machine_upgrade`,
 `machine_upgrade_all`, `machine_commands`, `machine_lend`, `machine_unlend`,
-`machine_config_set`, `machine_ingress_get` and `machine_ingress_set`, and reads
+`machine_config_set`, `machine_config_patch`, `machine_ingress_get` and `machine_ingress_set`, and reads
 the jobs a machine ran with `host_jobs`. No tool buys a server. See
 [MCP tools](/lore/docs/reference-mcp-tools#machines).
 
