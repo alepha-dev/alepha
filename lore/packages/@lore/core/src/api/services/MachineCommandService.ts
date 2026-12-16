@@ -119,6 +119,17 @@ export class MachineCommandService {
       timeoutSeconds?: number;
     },
     requestedBy?: string,
+    options: {
+      /**
+       * Writes what the machine's pulls for this command resolve from (a
+       * deploy row carrying its id), after the command row exists and
+       * before its frame is pushed (#Q5261): the machine pulls within
+       * milliseconds of the frame, and a row written after the push was not
+       * there yet, so the pull was answered "No such command". A throw
+       * fails the command, never sent, and is thrown again.
+       */
+      beforeSend?: (command: MachineCommand) => Promise<void>;
+    } = {},
   ): Promise<MachineCommand> {
     const created = await this.commands.create({
       machineId: machine.id,
@@ -129,6 +140,24 @@ export class MachineCommandService {
         input.timeoutSeconds ??
         MachineCommandService.RUN_TIMEOUT_SECONDS[input.kind],
     });
+    if (options.beforeSend) {
+      try {
+        await options.beforeSend(created);
+      } catch (error) {
+        // Failed, so no hello redelivers a command nothing was written for,
+        // and said, so a deploy row `beforeSend` wrote before it threw is
+        // failed with it rather than left queued.
+        const failed = await this.commands.updateById(created.id, {
+          status: "failed",
+          reason: `Not sent: ${(error as Error).message}`.slice(0, 2000),
+          finishedAt: this.now(),
+        });
+        await this.alepha.events.emit("machine:command:progressed", {
+          command: failed,
+        });
+        throw error;
+      }
+    }
     const transport = this.alepha.inject(MachineCommandTransport);
     const pushed = await transport.push(machine, this.frameOf(created));
     this.log.info("Machine command enqueued", {

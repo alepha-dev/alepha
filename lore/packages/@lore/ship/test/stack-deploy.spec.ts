@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { MachineCommandService } from "@lore/core/api";
+import { MachineCommandService, MachineCommandTransport } from "@lore/core/api";
 import {
   machineCommandFrameSchema,
   machineStackDeployPayloadSchema,
@@ -441,6 +441,41 @@ describe("stack deploys", () => {
         where: { commandId: { eq: deployed.commandId } },
       });
       expect(row).toMatchObject({ status: "succeeded" });
+    });
+
+    it("answers the secrets a machine pulls the moment it is sent the frame, before the deploy call returns (#Q5261)", async ({
+      expect,
+    }) => {
+      const { w, secret, params } = await arrange();
+      await pairedCopy(w);
+      // A machine that already holds the revision's bundle skips the
+      // artifact pull and asks for the secrets as soon as the frame lands:
+      // here, inside the push, before enqueue writes anything else.
+      const transport = alepha.inject(MachineCommandTransport);
+      const pulled: Array<{ status: number; body: Record<string, string> }> =
+        [];
+      transport.push = async (_machine, frame) => {
+        const id = (frame as { id: string }).id;
+        const answer = await pull(secret, id, "secrets");
+        pulled.push({ status: answer.status, body: await answer.json() });
+        const registries = await pull(secret, id, "registries");
+        pulled.push({ status: registries.status, body: {} });
+        return true;
+      };
+
+      const deployed = await deploy(w, params);
+
+      expect(deployed.status).toBe(200);
+      expect(pulled.map((p) => p.status)).toEqual([200, 200]);
+      expect(pulled[0]!.body).toMatchObject({
+        DB_PASSWORD: "production-db-password",
+        LORE_PERSONA_MODE_CACHE: "agents",
+      });
+      expect(pulled[0]!.body.LORE_PERSONA_KEY_CACHE).toMatch(/^.{32,}$/);
+      const command = await w.rows.commands.getOne({
+        where: { id: { eq: deployed.data.commandId } },
+      });
+      expect(command).toMatchObject({ status: "sent" });
     });
 
     it("redeploys the stack environment's revision when the copy's environment changes", async ({

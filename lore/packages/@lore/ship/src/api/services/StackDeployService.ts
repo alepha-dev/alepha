@@ -153,46 +153,49 @@ export class StackDeployService {
         baseDomain: environment.baseDomain,
       },
     };
-    const command = await this.onMachines.enqueue(
-      machine,
-      stackDeploy,
-      input.createdBy,
-    );
-    const row = await this.rows.create({
-      projectId: stack.projectId,
-      environmentId: environment.id,
-      revisionId: revision.id,
-      revision: revision.number,
-      sha256: revision.sha256,
-      // The machine's id: the column is a soft reference.
-      hostId: machine.id,
-      commandId: command.id,
-      status: "queued",
-      createdBy: input.createdBy,
+    // The deploy rows are written before the frame is pushed (#Q5261): a
+    // machine that already holds the bundle asks for the secrets at once,
+    // and those are resolved from these rows.
+    let row: StackDeployment | undefined;
+    await this.onMachines.enqueue(machine, stackDeploy, input.createdBy, {
+      beforeSend: async (command) => {
+        row = await this.rows.create({
+          projectId: stack.projectId,
+          environmentId: environment.id,
+          revisionId: revision.id,
+          revision: revision.number,
+          sha256: revision.sha256,
+          // The machine's id: the column is a soft reference.
+          hostId: machine.id,
+          commandId: command.id,
+          status: "queued",
+          createdBy: input.createdBy,
+        });
+        const now = new Date(this.dateTime.nowMillis()).toISOString();
+        for (const instance of paired) {
+          await this.appDeployments.create({
+            projectId: instance.projectId,
+            instanceId: instance.id,
+            app: instance.app,
+            tag: `${stack.name}@r${revision.number}`,
+            sha256: revision.sha256,
+            status: "queued",
+            commandId: command.id,
+            // What the variables carry for persona sign-in (#Q4596).
+            personaMode: AppPersonaModeService.modeOf(instance),
+            createdBy: input.createdBy,
+            log: [
+              ...(input.reason ? [{ at: now, text: input.reason }] : []),
+              {
+                at: now,
+                text: `Queued with ${where} revision ${revision.number} on ${machine.slug}`,
+              },
+            ],
+          });
+        }
+      },
     });
-    const now = new Date(this.dateTime.nowMillis()).toISOString();
-    for (const instance of paired) {
-      await this.appDeployments.create({
-        projectId: instance.projectId,
-        instanceId: instance.id,
-        app: instance.app,
-        tag: `${stack.name}@r${revision.number}`,
-        sha256: revision.sha256,
-        status: "queued",
-        commandId: command.id,
-        // What the variables carry for persona sign-in (#Q4596).
-        personaMode: AppPersonaModeService.modeOf(instance),
-        createdBy: input.createdBy,
-        log: [
-          ...(input.reason ? [{ at: now, text: input.reason }] : []),
-          {
-            at: now,
-            text: `Queued with ${where} revision ${revision.number} on ${machine.slug}`,
-          },
-        ],
-      });
-    }
-    return row;
+    return row as StackDeployment;
   }
 
   /**
@@ -390,29 +393,32 @@ export class StackDeployService {
         },
       },
     };
-    const command = await this.onMachines.enqueue(
-      machine,
-      memberDeploy,
-      input.createdBy,
-    );
-    return await this.appDeployments.create({
-      projectId: instance.projectId,
-      instanceId: instance.id,
-      artifactId: artifact.id,
-      app: artifact.app,
-      tag: artifact.tag,
-      sha256: artifact.sha256,
-      ...ArtifactService.commitOf(artifact),
-      status: "queued",
-      commandId: command.id,
-      createdBy: input.createdBy,
-      log: [
-        {
-          at: new Date(this.dateTime.nowMillis()).toISOString(),
-          text: `Queued for ${service.name} in ${where} on ${machine.slug}`,
-        },
-      ],
+    // The deploy row is written before the frame is pushed (#Q5261): the
+    // machine's pulls for this command are resolved from it.
+    let created: Deployment | undefined;
+    await this.onMachines.enqueue(machine, memberDeploy, input.createdBy, {
+      beforeSend: async (command) => {
+        created = await this.appDeployments.create({
+          projectId: instance.projectId,
+          instanceId: instance.id,
+          artifactId: artifact.id,
+          app: artifact.app,
+          tag: artifact.tag,
+          sha256: artifact.sha256,
+          ...ArtifactService.commitOf(artifact),
+          status: "queued",
+          commandId: command.id,
+          createdBy: input.createdBy,
+          log: [
+            {
+              at: new Date(this.dateTime.nowMillis()).toISOString(),
+              text: `Queued for ${service.name} in ${where} on ${machine.slug}`,
+            },
+          ],
+        });
+      },
     });
+    return created as Deployment;
   }
 
   /**
