@@ -1,8 +1,9 @@
 import {
   BayReleaseTarget,
   MachineCommandService,
+  MachineGaugeSeries,
   MachineService,
-  MachineStatsHistory,
+  ProjectAnalytics,
   ProjectMachineController,
   ProjectSecurityService,
 } from "@lore/core/api";
@@ -11,7 +12,6 @@ import {
   machineCommands,
   machineInventories,
   machineProjects,
-  machineStatHours,
   machines,
   projects,
 } from "@lore/core/schemas";
@@ -55,7 +55,6 @@ class Repos {
   commands = $repository(machineCommands);
   inventories = $repository(machineInventories);
   instances = $repository(appInstances);
-  hours = $repository(machineStatHours);
   jobs = $repository(hostJobs);
   projects = $repository(projects);
 }
@@ -898,7 +897,7 @@ describe("ProjectMachineController", () => {
     expect(again.machine.enrolled).toBe(false);
   });
 
-  it("rolls a machine's stats up by the hour, and answers each range in buckets (#Q5212)", async ({
+  it("records a machine's stats in the machine_gauges series, answers each range in buckets of means, and keeps the current reading on its row (#Q5310)", async ({
     expect,
   }) => {
     const ada = await user(ctx, "ada");
@@ -915,84 +914,185 @@ describe("ProjectMachineController", () => {
       );
 
     // An empty machine: every bucket, none with a gauge; no summary, no
-    // last reading.
+    // current reading.
     const empty = await metrics("24h");
-    expect(empty.points).toHaveLength(144);
+    expect(empty.bucketSeconds).toBe(3600);
+    expect(empty.points).toHaveLength(24);
     expect(
       empty.points.every((it) => Object.keys(it.gauges).length === 0),
     ).toBe(true);
     expect(empty.summary).toEqual({});
     expect(empty.last).toBeUndefined();
+    expect(empty.estimated).toBe(false);
     const filled = (it: { points: Array<{ gauges: object }> }) =>
       it.points.filter((point) => Object.keys(point.gauges).length > 0);
 
-    const machine = await ctx.repos.machines.getOne({
-      where: { id: { eq: minted.machine.id } },
-    });
     const now = Date.now();
     const ago = (minutes: number) =>
       new Date(now - minutes * 60_000).toISOString();
-    const frame = (minutes: number, cpu: number) =>
-      ctx.alepha.inject(MachineService).recordStats(machine, {
-        type: "stats",
-        at: ago(minutes),
-        gauges: { "cpu.percent": cpu, "load.1": cpu / 10 },
-      });
-    await frame(40 * 24 * 60, 99); // past the roll-up's 31 days
-    await frame(3 * 24 * 60, 90);
-    await frame(50, 10);
-    await frame(30, 30);
-    await frame(5, 50);
+    const frame = async (minutes: number, gauges: Record<string, number>) =>
+      ctx.alepha.inject(MachineService).recordStats(
+        await ctx.repos.machines.getOne({
+          where: { id: { eq: minted.machine.id } },
+        }),
+        { type: "stats", at: ago(minutes), gauges },
+      );
+    const load = (one: number) => ({
+      "load.1": one,
+      "load.5": one,
+      "load.15": one,
+    });
+    await frame(50, { "cpu.percent": 10, ...load(1) });
+    await frame(30, { "cpu.percent": 30, ...load(3) });
+    // A memory group sent whole counts; one missing a gauge does not drag
+    // its mean towards zero.
+    await frame(5, {
+      "cpu.percent": 50,
+      ...load(5),
+      "memory.percent": 40,
+      "memory.used": 4,
+      "memory.total": 10,
+      "uptime.seconds": 600,
+    });
+    await frame(4, { "memory.percent": 90 });
 
+    // The last hour is two hour buckets while hours are the finest the
+    // store keeps (#Q5311): means only, no min or max.
     const hour = await metrics("1h");
-    expect(hour.bucketSeconds).toBe(60);
-    // Every minute of the hour, three with a reading: a gap is a gap.
-    expect(hour.points).toHaveLength(60);
-    expect(filled(hour)).toHaveLength(3);
-    expect(hour.summary["cpu.percent"]).toEqual({ min: 10, avg: 30, max: 50 });
-    expect(hour.last?.gauges["cpu.percent"]).toBe(50);
+    expect(hour.bucketSeconds).toBe(3600);
+    expect(hour.points).toHaveLength(2);
+    expect(hour.summary["cpu.percent"]).toEqual({ avg: 30 });
+    expect(hour.summary["load.15"]).toEqual({ avg: 3 });
+    expect(hour.summary["memory.percent"]).toEqual({ avg: 40 });
+    expect(hour.summary["memory.total"]).toEqual({ avg: 10 });
+    // Not a series: uptime is read from the current reading only.
+    expect(hour.summary["uptime.seconds"]).toBeUndefined();
+    // The current reading is the machine's row: the last frame, whole.
+    expect(hour.last).toEqual({
+      at: ago(4),
+      gauges: { "memory.percent": 90 },
+    });
 
+    // Each frame lands in the hour the machine took it.
     const day = await metrics("24h");
-    expect(day.bucketSeconds).toBe(600);
-    expect(day.summary["cpu.percent"]).toEqual({ min: 10, avg: 30, max: 50 });
+    expect(day.points).toHaveLength(24);
+    expect(filled(day).length).toBeGreaterThanOrEqual(1);
+    expect(filled(day).length).toBeLessThanOrEqual(2);
+    expect(day.summary["cpu.percent"]).toEqual({ avg: 30 });
 
-    // Seven days read the hourly roll-up, the frame of three days ago in it.
+    // Older points, as the dataset holds them: three days ago, and forty
+    // days ago, past every range.
+    const analytics = ctx.alepha.inject(ProjectAnalytics);
+    const point = (minutes: number, cpu: number) =>
+      analytics.machineGauges.record({
+        machineId: minted.machine.id,
+        at: now - minutes * 60_000,
+        ...Object.fromEntries(
+          MachineGaugeSeries.GROUPS.flatMap((group) => [
+            [group.samples, 0],
+            ...Object.values(group.gauges).map((it) => [it, 0]),
+          ]),
+        ),
+        cpu,
+        cpuSamples: 1,
+      });
+    await point(3 * 24 * 60, 90);
+    await point(40 * 24 * 60, 99);
+
     const week = await metrics("7d");
     expect(week.bucketSeconds).toBe(3600);
-    expect(week.summary["cpu.percent"]).toEqual({ min: 10, avg: 45, max: 90 });
     expect(week.points).toHaveLength(168);
     expect(filled(week).length).toBeGreaterThanOrEqual(2);
     expect(filled(week).length).toBeLessThanOrEqual(3);
-    const month = await metrics("30d");
-    expect(month.bucketSeconds).toBe(4 * 3600);
-    expect(month.summary["cpu.percent"]?.max).toBe(90);
-    expect(month.points).toHaveLength(180);
+    expect(week.summary["cpu.percent"]).toEqual({ avg: 45 });
 
-    // Raw frames are a count: where they do not reach back a day (a short
-    // interval), the day reads the hourly roll-up for the rest.
-    const hours = ctx.alepha.inject(MachineStatsHistory);
-    const other = await ctx.api.createMachine(
-      { params, body: { slug: "fast" } },
+    // Thirty days read days, the rolled-up tier past the hot hours.
+    const month = await metrics("30d");
+    expect(month.bucketSeconds).toBe(86_400);
+    expect(month.points).toHaveLength(30);
+    expect(filled(month).length).toBeGreaterThanOrEqual(2);
+    expect(filled(month).length).toBeLessThanOrEqual(3);
+    expect(month.summary["cpu.percent"]).toEqual({ avg: 45 });
+
+    // Hours kept 30 days, then days kept 400; the slots pinned in their
+    // order, a new measure only ever appended.
+    expect(analytics.machineGauges.dataset.retention).toEqual({
+      hot: "30d",
+      rollup: "day",
+      cold: "400d",
+    });
+    expect(analytics.machineGauges.dataset.slots).toEqual({
+      dimensions: ["machineId"],
+      measures: [
+        "cpu",
+        "cpuSamples",
+        "memory",
+        "memoryUsed",
+        "memoryTotal",
+        "memorySamples",
+        "disk",
+        "diskUsed",
+        "diskTotal",
+        "diskSamples",
+        "load1",
+        "load5",
+        "load15",
+        "loadSamples",
+        "swapUsed",
+        "swapTotal",
+        "swapSamples",
+      ],
+    });
+
+    // A frame older than the reading held moves the series, in its own
+    // hour, never the current reading.
+    await frame(3 * 60, { "cpu.percent": 70 });
+    const after = await metrics("1h");
+    expect(after.last?.at).toBe(ago(4));
+    expect(after.summary["cpu.percent"]).toEqual({ avg: 30 });
+    expect((await metrics("24h")).summary["cpu.percent"]).toEqual({
+      avg: 40,
+    });
+
+    // The console's detail holds the current reading alone.
+    const detail = await ctx.api.getMachine(
+      { params: { ...params, machine: "box" } },
       { user: ada },
     );
-    await ctx.repos.hours.create({
-      machineId: other.machine.id,
-      hour: MachineStatsHistory.hourOf(ago(5 * 60))!,
-      count: 360,
-      gauges: {
-        "cpu.percent": { sum: 360 * 70, min: 60, max: 80, count: 360 },
-      },
-    });
-    const fast = await hours.series(other.machine.id, "24h");
-    expect(fast.summary["cpu.percent"]).toEqual({ min: 60, avg: 70, max: 80 });
+    expect(detail.stats).toEqual([
+      { at: ago(4), gauges: { "memory.percent": 90 } },
+    ]);
 
-    // One row per hour, its frames folded in; none past 31 days.
-    const rows = await ctx.repos.hours.findMany({
-      where: { machineId: { eq: machine.id } },
-    });
-    expect(rows.reduce((sum, it) => sum + it.count, 0)).toBe(4);
-    const old = MachineStatsHistory.hourOf(ago(40 * 24 * 60));
-    expect(rows.some((it) => it.hour === old)).toBe(false);
+    // The machine's daily means, for the hostStats tile.
+    const means = await ctx.alepha
+      .inject(MachineGaugeSeries)
+      .dailyMeans(minted.machine.id, "cpu.percent", ago(31 * 24 * 60));
+    expect(means.estimated).toBe(false);
+    expect(means.series[0]?.value).toBe(90);
+    // Today's frames, and yesterday's when they straddle midnight.
+    expect(means.series.length).toBeGreaterThanOrEqual(2);
+    expect(means.series.length).toBeLessThanOrEqual(3);
+
+    // A clock running ahead never holds the current reading: its time is
+    // Lore's at most, and the next frame replaces it.
+    const ahead = new Date(now + 365 * 24 * 3_600_000).toISOString();
+    await ctx.alepha.inject(MachineService).recordStats(
+      await ctx.repos.machines.getOne({
+        where: { id: { eq: minted.machine.id } },
+      }),
+      { type: "stats", at: ahead, gauges: { "cpu.percent": 1 } },
+    );
+    await ctx.alepha.inject(MachineService).recordStats(
+      await ctx.repos.machines.getOne({
+        where: { id: { eq: minted.machine.id } },
+      }),
+      {
+        type: "stats",
+        at: new Date(Date.now() + 1_000).toISOString(),
+        gauges: { "cpu.percent": 2 },
+      },
+    );
+    expect((await metrics("1h")).last?.gauges).toEqual({ "cpu.percent": 2 });
   });
 
   it("sums each listed machine up: load, jobs per lane, health, version and the readable projects it serves (#Q5272)", async ({

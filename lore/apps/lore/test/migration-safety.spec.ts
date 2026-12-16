@@ -124,6 +124,10 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // Machine stats on `$analytics` (#Q5310): both tables are leaves, read
+  // by nothing since, and losing their history is accepted (pre-v1).
+  "20261216201245_machine_gauges": ["machine_stats", "machine_stat_hours"],
+  "20261216201303_machine_gauges": ["machine_stats", "machine_stat_hours"],
   // Code accounts (#Q4969): `project_repositories` is a leaf, rebuilt to make
   // `installation_id` nullable and key it by forge, every row copied.
   // `pull_requests` has children and changes in place in the same migration.

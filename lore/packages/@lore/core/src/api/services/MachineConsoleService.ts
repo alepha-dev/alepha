@@ -1,6 +1,6 @@
-import { $inject, z } from "alepha";
+import { $inject } from "alepha";
 import { RankService } from "alepha/api/organizations";
-import { $repository, type PgQueryWhere, sql } from "alepha/orm";
+import { $repository, type PgQueryWhere } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -20,7 +20,6 @@ import { machineEvents } from "../entities/machineEvents.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
 import { machineProjects } from "../entities/machineProjects.ts";
 import { type Machine, machines } from "../entities/machines.ts";
-import { machineStats } from "../entities/machineStats.ts";
 import { projects } from "../entities/projects.ts";
 import { BayUpgrade } from "../schemas/BayUpgrade.ts";
 import { HOST_SLUG_PATTERN } from "../schemas/hostSlugSchema.ts";
@@ -60,7 +59,6 @@ export class MachineConsoleService {
   protected readonly loans = $repository(machineProjects);
   protected readonly projects = $repository(projects);
   protected readonly inventories = $repository(machineInventories);
-  protected readonly stats = $repository(machineStats);
   protected readonly events = $repository(machineEvents);
   protected readonly commandRows = $repository(machineCommands);
   protected readonly service = $inject(MachineService);
@@ -144,9 +142,10 @@ export class MachineConsoleService {
 
   /**
    * Each listed machine's summary (#Q5272), in a fixed number of queries
-   * whatever the list's length: the inventories, the latest stat of each,
-   * the open and memory-killed jobs, and the readable projects' loans,
-   * machines and default for the effective default Agent host.
+   * whatever the list's length: the inventories (the current reading is on
+   * each machine's row since #Q5310), the open and memory-killed jobs, and
+   * the readable projects' loans, machines and default for the effective
+   * default Agent host.
    */
   protected async summaries(
     rows: Machine[],
@@ -154,10 +153,9 @@ export class MachineConsoleService {
   ): Promise<Map<string, MachineSummary>> {
     const ids = rows.map((it) => it.id);
     const projectIds = [...readable];
-    const [inventories, latest, open, killed, projectRows, projectLoans] =
+    const [inventories, open, killed, projectRows, projectLoans] =
       await Promise.all([
         this.inventories.findMany({ where: { machineId: { inArray: ids } } }),
-        this.latestStats(ids),
         this.jobs.findMany({
           where: {
             machineId: { inArray: ids },
@@ -191,7 +189,10 @@ export class MachineConsoleService {
       const data = (inventories.find((it) => it.machineId === machine.id)
         ?.data ?? {}) as Record<string, unknown>;
       const runners = data.runners as MachineRunners | undefined;
-      const stat = latest.get(machine.id);
+      const stat =
+        machine.gauges && machine.gaugesAt
+          ? { at: machine.gaugesAt, gauges: machine.gauges }
+          : undefined;
       const modules = machine.modules ?? [];
       const doctor = data.doctor as
         | { checks?: MachineDoctorCheck[] }
@@ -386,37 +387,6 @@ export class MachineConsoleService {
     return out;
   }
 
-  /** The latest stat of each machine, in one statement. */
-  protected async latestStats(
-    ids: string[],
-  ): Promise<Map<string, { at: string; gauges: Record<string, number> }>> {
-    const out = new Map<
-      string,
-      { at: string; gauges: Record<string, number> }
-    >();
-    if (!ids.length) return out;
-    const list = sql.join(
-      ids.map((id) => sql`${id}`),
-      sql`, `,
-    );
-    const rows = await this.stats.query(
-      sql`SELECT s.machine_id AS "machineId", s.at AS "at", s.gauges AS "gauges"
-          FROM machine_stats s
-          JOIN (
-            SELECT machine_id, MAX(at) AS at FROM machine_stats
-            WHERE machine_id IN (${list})
-            GROUP BY machine_id
-          ) m ON m.machine_id = s.machine_id AND m.at = s.at`,
-      z.object({ machineId: z.string(), at: z.string(), gauges: z.any() }),
-    );
-    for (const row of rows) {
-      const gauges =
-        typeof row.gauges === "string" ? JSON.parse(row.gauges) : row.gauges;
-      out.set(row.machineId, { at: row.at, gauges: gauges ?? {} });
-    }
-    return out;
-  }
-
   /**
    * A stat as the Load column reads it: `cpu.percent` where reported, else
    * the 1-minute load per core as a percent (macOS reports no CPU percent).
@@ -525,14 +495,9 @@ export class MachineConsoleService {
     projectId: number,
     user: UserAccountToken,
   ): Promise<MachineDetail> {
-    const [resource, inventory, stats, events, commands] = await Promise.all([
+    const [resource, inventory, events, commands] = await Promise.all([
       this.resource(machine, projectId, user),
       this.inventories.findOne({ where: { machineId: { eq: machine.id } } }),
-      this.stats.findMany({
-        where: { machineId: { eq: machine.id } },
-        orderBy: [{ column: "at", direction: "desc" }],
-        limit: 120,
-      }),
       this.events.findMany({
         where: { machineId: { eq: machine.id } },
         orderBy: [{ column: "at", direction: "desc" }],
@@ -547,7 +512,11 @@ export class MachineConsoleService {
       ...(inventory
         ? { inventory: inventory.data, inventoryAt: inventory.at }
         : {}),
-      stats: stats.toReversed().map((it) => ({ at: it.at, gauges: it.gauges })),
+      // The current reading alone (#Q5310): the history is the Metrics tab's.
+      stats:
+        machine.gauges && machine.gaugesAt
+          ? [{ at: machine.gaugesAt, gauges: machine.gauges }]
+          : [],
       events: events.map((it) => ({
         at: it.at,
         kind: it.kind,

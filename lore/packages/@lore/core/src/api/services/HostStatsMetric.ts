@@ -48,8 +48,8 @@ export class HostStatsMetric implements DashboardMetricResolver {
   }
 
   /**
-   * The card on a machine (#Q5091): the current reading from its last
-   * stats frame, and the daily means of the frames it keeps. A machine
+   * The card on a machine (#Q5091): the current reading on its row, and
+   * the daily means of its `machine_gauges` series (#Q5310). A machine
    * always collects, so a series only stops where its frames do.
    */
   protected async resolveMachine(
@@ -72,10 +72,12 @@ export class HostStatsMetric implements DashboardMetricResolver {
     const since = new Date(
       this.dateTime.nowMillis() - entry.windowDays * 24 * 3600_000,
     ).toISOString();
-    const [last, series] = await Promise.all([
-      this.machineMetrics.lastGauges(machine.id),
-      this.machineMetrics.dailyMeans(machine.id, gauge, since),
-    ]);
+    const last = this.machineMetrics.lastGauges(machine);
+    const { series, estimated } = await this.machineMetrics.dailyMeans(
+      machine.id,
+      gauge,
+      since,
+    );
     const current = last?.gauges[gauge];
     if (current === undefined && series.length === 0) {
       return { empty: "noData", detail: { host: machine.slug, measure } };
@@ -87,6 +89,8 @@ export class HostStatsMetric implements DashboardMetricResolver {
         : { value: Math.round(current * 100) / 100 }),
       ...(measure === "load" ? {} : { unit: "percent" as const }),
       series,
+      // The chart's means come from a sample on Analytics Engine (#Q5310).
+      ...(estimated ? { estimated: true } : {}),
       detail: {
         host: machine.slug,
         measure,

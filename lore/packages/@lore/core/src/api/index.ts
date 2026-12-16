@@ -168,13 +168,13 @@ import { MachineAuth } from "./services/MachineAuth.ts";
 import { MachineCommandService } from "./services/MachineCommandService.ts";
 import { MachineCommandTransport } from "./services/MachineCommandTransport.ts";
 import { MachineConsoleService } from "./services/MachineConsoleService.ts";
+import { MachineGaugeSeries } from "./services/MachineGaugeSeries.ts";
 import { MachineHomeGuards } from "./services/MachineHomeGuards.ts";
 import { MachineMetrics } from "./services/MachineMetrics.ts";
 import { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
 import { MachineProjectMerge } from "./services/MachineProjectMerge.ts";
 import { MachineReadAccess } from "./services/MachineReadAccess.ts";
 import { MachineService } from "./services/MachineService.ts";
-import { MachineStatsHistory } from "./services/MachineStatsHistory.ts";
 import { MachineTokenService } from "./services/MachineTokenService.ts";
 import { MachineUsageRegistry } from "./services/MachineUsageRegistry.ts";
 import { McpProjectScope } from "./services/McpProjectScope.ts";
@@ -501,7 +501,7 @@ export const LoreCoreApi = $module({
     MachineCommandService,
     MachineReadAccess,
     MachineMetrics,
-    MachineStatsHistory,
+    MachineGaugeSeries,
     MachineService,
     MachineProjectEvents,
     MachineAlerts,
@@ -1198,7 +1198,7 @@ export { MachineCommandService } from "./services/MachineCommandService.ts";
 export { MachineReadAccess } from "./services/MachineReadAccess.ts";
 export { MachineCommandTransport } from "./services/MachineCommandTransport.ts";
 export { MachineMetrics } from "./services/MachineMetrics.ts";
-export { MachineStatsHistory } from "./services/MachineStatsHistory.ts";
+export { MachineGaugeSeries } from "./services/MachineGaugeSeries.ts";
 export { MachineService } from "./services/MachineService.ts";
 export { MachineConsoleService } from "./services/MachineConsoleService.ts";
 export { MachineUsageRegistry } from "./services/MachineUsageRegistry.ts";
