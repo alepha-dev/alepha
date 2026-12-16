@@ -28,6 +28,7 @@ __metadata:
     "@types/bun": "npm:^1.4.5"
     alepha: "workspace:*"
     cron-schedule: "npm:^8.0.1"
+    re2js: "npm:^2.11.0"
     s3mini: "npm:^1.0.3"
     typescript: "npm:^7.0.2"
   bin:
@@ -9395,6 +9396,13 @@ __metadata:
     iconv-lite: "npm:~0.7.0"
     unpipe: "npm:~1.0.0"
   checksum: 10c0/d266678d08e1e7abea62c0ce5864344e980fa81c64f6b481e9842c5beaed2cdcf975f658a3ccd67ad35fc919c1f6664ccc106067801850286a6cbe101de89f29
+  languageName: node
+  linkType: hard
+
+"re2js@npm:^2.11.0":
+  version: 2.11.0
+  resolution: "re2js@npm:2.11.0"
+  checksum: 10c0/02b07ac9bc73559be825e04fb6eaed833a517f86bd083b04dc7551d6fff0c8b94ab04f6b402aac685859aa08af8a145a8916589d79885f71927caebbb76c3b83
   languageName: node
   linkType: hard
 

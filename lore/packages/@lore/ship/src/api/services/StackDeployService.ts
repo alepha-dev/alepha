@@ -559,6 +559,7 @@ export class StackDeployService {
       );
       return {
         status: "done",
+        ...(outcome.truncated ? { truncated: outcome.truncated } : {}),
         lines: (outcome.logs ?? []).map((l) => ({
           level: l.stream === "stderr" ? "error" : undefined,
           text: l.text,

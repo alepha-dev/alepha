@@ -337,6 +337,10 @@ export const machineAppLogsPayloadSchema = machineAppPayloadSchema.extend({
       lines: z.integer().min(1).max(2000).optional(),
       /** One replica's lines, by its index; absent, every replica's. */
       replica: z.integer().min(1).max(32).optional(),
+      /** Only the lines of the tail matching this regular expression. */
+      grep: z.string().max(500).optional(),
+      /** Only the lines of the tail from the last this many seconds. */
+      sinceSeconds: z.integer().min(0).optional(),
     })
     .optional(),
 });
@@ -443,6 +447,8 @@ export const machineAppOutcomeSchema = z.object({
     )
     .max(2000)
     .optional(),
+  /** How many of the oldest `logs` lines were dropped to fit 1 MiB. */
+  truncated: z.integer().min(0).optional(),
   /** What a `scale` changed: the replica count before and after. */
   scale: z
     .object({
