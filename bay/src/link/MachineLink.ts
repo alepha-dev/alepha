@@ -401,6 +401,7 @@ export class MachineLink {
         this.sayHello();
       }
       await this.settleUpgrade();
+      await this.settleRestart();
       this.welcomes += 1;
       this.welcomedSocket = this.socket;
       // Not awaited: a listener may wait on the link for long (Runners drains
@@ -580,6 +581,27 @@ export class MachineLink {
     });
     await this.state.update((state) => {
       state.upgrade = undefined;
+    });
+  }
+
+  /**
+   * After a restart Lore asked for (#Q5284), the Bay that comes up in a new
+   * process acknowledges it. The process that asked never does: its
+   * supervisor did not restart it, and it reports that itself.
+   */
+  protected async settleRestart(): Promise<void> {
+    const restart = this.state.current.restart;
+    if (!restart || restart.pid === process.pid) return;
+    const frame: MachineClientFrame = {
+      type: "ack",
+      id: restart.commandId,
+      status: "done",
+    };
+    this.settled.set(restart.commandId, frame);
+    this.logAck(frame, "bay-restart");
+    this.send(frame);
+    await this.state.update((state) => {
+      state.restart = undefined;
     });
   }
 

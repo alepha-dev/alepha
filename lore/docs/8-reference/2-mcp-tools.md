@@ -346,6 +346,7 @@ takes `machine:read`; changing one takes `machine:create`, `machine:update`,
 | `machine_update`                             | Change its slug or label.                                                                       |
 | `machine_delete`                             | Delete it. Refused while an app, a stack or a job names it; nothing on the server stops.        |
 | `machine_upgrade`, `machine_upgrade_all`     | Upgrade Bay on one machine (to `version` if given), or on every machine that runs an older one. |
+| `machine_restart`                            | Restart its Bay through its supervisor. Refused offline and while a job runs on it.             |
 | `machine_commands`                           | What it was sent, newest first.                                                                 |
 | `machine_apps_scale`                         | Run one of its apps at 1 to 32 replicas, live; the machine's answer is on the command.          |
 | `machine_lend`, `machine_unlend`             | Lend it to another project (`to`, a project id), or take that loan back (`from`).               |

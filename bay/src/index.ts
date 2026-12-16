@@ -55,6 +55,7 @@ import { BunInstaller } from "./upgrade/BunInstaller.ts";
 import { Handoff } from "./upgrade/Handoff.ts";
 import { InstallLayout } from "./upgrade/InstallLayout.ts";
 import { Provenance } from "./upgrade/Provenance.ts";
+import { Restarter } from "./upgrade/Restarter.ts";
 import { ServiceFiles } from "./upgrade/ServiceFiles.ts";
 import { UpgradeDoctorChecks } from "./upgrade/UpgradeDoctorChecks.ts";
 import { Upgrader } from "./upgrade/Upgrader.ts";
@@ -114,6 +115,7 @@ export const AlephaBay = $module({
     ServiceFiles,
     Handoff,
     Upgrader,
+    Restarter,
     CoreDoctorChecks,
     UpgradeDoctorChecks,
     MetricsDoctorChecks,

@@ -38,6 +38,18 @@ export const stateSchema = z
         commandId: z.string().optional(),
       })
       .optional(),
+    /**
+     * A restart Lore asked for (#Q5284), written before the supervisor is
+     * told: the Bay that comes up in another process acknowledges Lore's
+     * command.
+     */
+    restart: z
+      .object({
+        commandId: z.string(),
+        at: z.string(),
+        pid: z.number(),
+      })
+      .optional(),
     metrics: z
       .object({
         /** The last state seen of each watched unit, by name. */

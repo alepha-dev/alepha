@@ -108,6 +108,9 @@ export class MachineCommandService {
       "job-workspace-remove": 300,
       // A write of one small file.
       "jobs-limits": 60,
+      // A stop, a start by the supervisor and a new link: the new Bay
+      // acknowledges once it is welcomed.
+      "bay-restart": 120,
     };
 
   protected readonly log = $logger();
@@ -247,7 +250,9 @@ export class MachineCommandService {
         : frame.status !== "running" && command.step === "running"
           ? { step: null as never }
           : {}),
-      ...(frame.reason ? { reason: frame.reason } : {}),
+      ...(frame.reason
+        ? { reason: MachineCommandService.reasonOf(command.kind, frame) }
+        : {}),
       ...(frame.status === "running"
         ? { runningAt: command.runningAt ?? now }
         : { finishedAt: now }),
@@ -257,6 +262,26 @@ export class MachineCommandService {
       ...(frame.killedBy ? { killedBy: frame.killedBy } : {}),
     });
   }
+
+  /**
+   * A failure's reason as a member reads it: a Bay too old to know a kind
+   * Lore added since (`bay-restart`, #Q5284) says it needs an upgrade.
+   */
+  public static reasonOf(kind: string, frame: MachineAckFrame): string {
+    const reason = frame.reason ?? "";
+    if (
+      frame.status === "failed" &&
+      kind === "bay-restart" &&
+      reason.startsWith(`This Bay does not run "${kind}"`)
+    ) {
+      return MachineCommandService.NEEDS_UPGRADE;
+    }
+    return reason;
+  }
+
+  /** What an older Bay's refusal of `bay-restart` reads as. */
+  public static readonly NEEDS_UPGRADE =
+    "This machine's Bay is too old to restart from Lore: it needs a Bay upgrade";
 
   /**
    * The command a machine may pull for: its own, and still open. `pending`

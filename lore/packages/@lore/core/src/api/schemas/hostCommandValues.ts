@@ -67,6 +67,12 @@ export const HOST_COMMAND_KINDS = [
   // switch on both sides; and a host that cannot hand its sockets over
   // refuses it. Bay's `actionUpgrade` is its other half.
   "upgrade",
+  // Restart Bay itself through its supervisor (#Q5284, epic #E214 review
+  // answer 1): no payload but the empty app pair, nothing to point it
+  // elsewhere. Refused on both sides while a job runs, since a stop kills
+  // every job, and by Bay where no supervisor would start it again. The Bay
+  // that comes up acknowledges it. Bay's `Restarter` is its other half.
+  "bay-restart",
   // One-shot jobs (#Q3983, folio #F1500 decision 9): `job-run` carries
   // nothing but its id, and the machine PULLS the job's structured spec by
   // that id and validates it; Bay builds the command line itself, so no

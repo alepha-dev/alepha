@@ -395,6 +395,7 @@ export class LoreAudits {
       "enrol",
       "configure",
       "upgrade",
+      "restart",
       "scale",
       "delete",
       "attach",

@@ -297,6 +297,7 @@ describe("the Lore CLI command surface", () => {
         "delete",
         "upgrade",
         "upgrade-all",
+        "restart",
         "commands",
         "apps",
         "jobs",
