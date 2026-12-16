@@ -22,8 +22,30 @@ export interface JobCgroup {
   limit: number;
   /** Whether the kernel OOM-killed anything in it. */
   oomKilled(): boolean;
+  /**
+   * Look at the job's memory now (#Q5271): when it is the most the job has
+   * used yet, remember its largest process. An OOM kill takes the whole
+   * cgroup at once, so this is how its reason can still name the process
+   * that held the most; the runner calls it every few seconds.
+   */
+  sample(): void;
+  /** The largest process at the job's most-memory sample, if one was seen. */
+  largest(): JobProcess | undefined;
+  /** The most memory the job used (`memory.peak`), in bytes, when the kernel says. */
+  peak(): number | undefined;
   /** Kill what is left in it and remove it. */
   remove(): Promise<void>;
+}
+
+/** A process of a job, as {@link JobCgroup.largest} names it. */
+export interface JobProcess {
+  pid: number;
+  /** Its command line, cut to 120 characters. */
+  command: string;
+  /** Its resident memory, in bytes. */
+  rss: number;
+  /** The whole job's memory at that moment, in bytes. */
+  total: number;
 }
 
 /**
@@ -48,6 +70,7 @@ export class JobCgroups {
 
   /** Seams for the tests: the cgroup v2 mount, this process's cgroup file, the host's memory. */
   public mount = "/sys/fs/cgroup";
+  public proc = "/proc";
   public selfCgroupFile = "/proc/self/cgroup";
   public platform: string = process.platform;
   public totalMemory: () => number = totalmem;
@@ -230,9 +253,23 @@ export class JobCgroups {
   }
 
   protected handle(dir: string, limit: number): JobCgroup {
+    let most = 0;
+    let largest: JobProcess | undefined;
     return {
       dir,
       limit,
+      sample: () => {
+        const total = Number(this.read(join(dir, "memory.current")).trim());
+        if (!Number.isFinite(total) || total <= most) return;
+        most = total;
+        const top = this.largestProcess(dir);
+        if (top) largest = { ...top, total };
+      },
+      largest: () => largest,
+      peak: () => {
+        const peak = Number(this.read(join(dir, "memory.peak")).trim());
+        return peak > 0 ? peak : undefined;
+      },
       oomKilled: () => {
         const events = this.read(join(dir, "memory.events"));
         return /^oom(?:_group)?_kill [1-9]/m.test(events);
@@ -258,6 +295,30 @@ export class JobCgroups {
         this.log.warn("A job's cgroup could not be removed", { dir });
       },
     };
+  }
+
+  /** The process of the cgroup with the most resident memory. */
+  protected largestProcess(dir: string): Omit<JobProcess, "total"> | undefined {
+    let top: Omit<JobProcess, "total"> | undefined;
+    for (const pid of this.pids(dir)) {
+      const status = this.read(join(this.proc, pid, "status"));
+      const kb = /^VmRSS:\s+(\d+)\s+kB/m.exec(status)?.[1];
+      if (!kb) continue;
+      const rss = Number(kb) * 1024;
+      if (top && rss <= top.rss) continue;
+      const argv = this.read(join(this.proc, pid, "cmdline"))
+        .split("\0")
+        .filter(Boolean)
+        .join(" ");
+      const name = /^Name:\s+(.+)$/m.exec(status)?.[1] ?? pid;
+      const command = argv || name;
+      top = {
+        pid: Number(pid),
+        command: command.length > 120 ? `${command.slice(0, 119)}…` : command,
+        rss,
+      };
+    }
+    return top;
   }
 
   protected pids(dir: string): string[] {

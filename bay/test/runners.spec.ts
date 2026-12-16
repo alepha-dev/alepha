@@ -478,6 +478,14 @@ describe.skipIf(asRoot)("runners", () => {
         dir,
         limit: 2 * 1024 ** 3,
         oomKilled: () => true,
+        sample: () => {},
+        largest: () => ({
+          pid: 77,
+          command: "node tsc --noEmit",
+          rss: 1.5 * 1024 ** 3,
+          total: 2 * 1024 ** 3,
+        }),
+        peak: () => 2 * 1024 ** 3,
         remove: async () => {
           removed = true;
         },
@@ -489,7 +497,7 @@ describe.skipIf(asRoot)("runners", () => {
         expect.objectContaining({
           status: "failed",
           reason: expect.stringContaining(
-            "went over its memory cap of 2 GB (runners:memoryMax)",
+            "went over its memory cap of 2 GB (runners:memoryMax) and the kernel killed it (peak 2 GB; largest process node tsc --noEmit (pid 77, 1.5 GB of the job's 2 GB))",
           ),
         }),
       );
@@ -656,7 +664,9 @@ describe.skipIf(asRoot)("workspaces", () => {
         execFileSync(
           "sh",
           ["-c", `echo x > ${join(first.dir, "src", "README.md")}`],
-          { stdio: "ignore" },
+          {
+            stdio: "ignore",
+          },
         ),
       ).toThrow();
       await first.release();

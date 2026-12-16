@@ -300,6 +300,15 @@ machine's configuration in Lore (its **Settings** tab: `"runners":
 {"memoryMax": "16G"}`), which replaces what `bay set` wrote; on any other,
 `sudo bay set runners:memoryMax 16G`. A new cap holds from the next job.
 
+Half the memory is little on a small host. A job that installs and checks a
+large TypeScript monorepo (a typecheck, a linter and a test suite with a worker
+per core) can need 6 to 7 GB at its peak, the agent CLI included: on an 11 GB
+host the default cap of about 5.7 GB kills it partway. Give such a host a larger
+share, such as `85%`, and keep `runners:concurrency.write` at 1 so two write
+jobs never share it. When a job is killed anyway, its reason says how much it
+used at its peak and names the process that held the most, such as
+`largest process node tsc --noEmit (pid 4242, 3.9 GB of the job's 5.6 GB)`.
+
 The cap needs the unit `bay install` writes: it carries `Delegate=yes`, which
 gives Bay its cgroup, and `OOMPolicy=continue`, so a process the kernel kills
 for memory never stops the service. A Bay upgraded from a version without them

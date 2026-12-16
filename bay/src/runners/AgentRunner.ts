@@ -67,6 +67,27 @@ export interface RunOutcome {
 /** Once its input closed on its last turn, a CLI has this long to exit. */
 export const FINISH_GRACE_MILLIS = 60_000;
 
+/** How often a capped job's memory is looked at (#Q5271). */
+export const JOB_MEMORY_SAMPLE_MILLIS = 2_000;
+
+/**
+ * What an OOM-killed job's reason adds (#Q5271): the most it used, and its
+ * largest process at its most-memory sample, so the step that went over
+ * can be told without a reproduction.
+ */
+export const oomDetail = (cgroup: JobCgroup): string => {
+  const parts: string[] = [];
+  const peak = cgroup.peak();
+  if (peak) parts.push(`peak ${formatBytes(peak)}`);
+  const top = cgroup.largest();
+  if (top) {
+    parts.push(
+      `largest process ${top.command} (pid ${top.pid}, ${formatBytes(top.rss)} of the job's ${formatBytes(top.total)})`,
+    );
+  }
+  return parts.length ? ` (${parts.join("; ")})` : "";
+};
+
 export const agentRunOf = (spec: JobSpec): AgentRun => {
   if (spec.kind === "check") return { prompt: CHECK_PROMPT, model: spec.model };
   const adapter = adapterFor(spec.agent);
@@ -335,12 +356,19 @@ export class AgentRunner {
     if (cgroup) {
       log.step(`memory cap ${formatBytes(cgroup.limit)} (runners:memoryMax)`);
     }
+    // What the job holds, sampled while it runs (#Q5271): an OOM kill ends
+    // every process of it at once, so its reason names the largest one
+    // from here.
     log.step(`agent ${adapter.name} started`);
     child = this.runner.spawn(ctx.user, ctx.bin, adapter.args(run), {
       cwd: ctx.dir,
       env,
       ...(cgroup ? { cgroup: cgroup.dir } : {}),
     });
+    // Started once the spawn returned: a spawn that throws leaves no timer.
+    const sampler = cgroup
+      ? setInterval(() => cgroup.sample(), JOB_MEMORY_SAMPLE_MILLIS)
+      : undefined;
     const onAbort = () =>
       stop(new Error(String(job.signal.reason ?? "aborted")));
     if (job.signal.aborted) onAbort();
@@ -376,6 +404,7 @@ export class AgentRunner {
         throw error;
       })
       .finally(() => {
+        clearInterval(sampler);
         job.signal.removeEventListener("abort", onAbort);
         guard?.end();
         clearTimeout(chatTimer);
@@ -384,7 +413,7 @@ export class AgentRunner {
     if (cgroup) {
       if (cgroup.oomKilled()) {
         out.error = new Error(
-          `the job went over its memory cap of ${formatBytes(cgroup.limit)} (runners:memoryMax) and the kernel killed it; Bay and its other jobs kept running`,
+          `the job went over its memory cap of ${formatBytes(cgroup.limit)} (runners:memoryMax) and the kernel killed it${oomDetail(cgroup)}; Bay and its other jobs kept running`,
         );
         log.note(out.error.message);
       }
