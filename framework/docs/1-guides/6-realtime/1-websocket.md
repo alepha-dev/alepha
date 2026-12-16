@@ -271,7 +271,7 @@ A client gives up after `maxReconnectAttempts` failed attempts (ten by default, 
 
 The connection URL is resolved in this order:
 
-1. The `url` option, used as given (the client only appends `?roomIds=`).
+1. The `url` option, used as given (the client only appends one `roomId=` per subscribed room, unless the URL already names `roomId=` or `roomIds=`).
 2. In a browser, `window.location`: `ws:` or `wss:` to match the page, the page's host, and the channel path.
 3. Outside a browser, `WEBSOCKET_URL` followed by the channel path.
 
