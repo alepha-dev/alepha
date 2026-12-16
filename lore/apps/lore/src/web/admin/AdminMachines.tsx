@@ -27,7 +27,9 @@ export const AdminMachines = () => {
     search: {
       preset: "search",
       placeholder: "Search machines…",
-      control: { inputProps: { "aria-label": "Search machines by slug" } },
+      control: {
+        inputProps: { "aria-label": "Search machines by slug or name" },
+      },
     },
   } satisfies DataTableFilterFields;
   return (
@@ -55,15 +57,26 @@ export const AdminMachines = () => {
             label: "Machine",
             sortable: true,
             cell: (machine) => (
-              <Link
-                href={`/admin/machines/${machine.id}`}
-                className={cn(
-                  textLinkUnderlineClassName,
-                  "hover:text-foreground font-medium",
+              <span className="flex items-center gap-2">
+                <Link
+                  href={`/admin/machines/${machine.id}`}
+                  className={cn(
+                    textLinkUnderlineClassName,
+                    "hover:text-foreground font-medium",
+                  )}
+                >
+                  {machine.slug}
+                </Link>
+                {/* Its Display name, beside the slug (#Q5269). */}
+                {machine.label && (
+                  <span
+                    className="text-muted-foreground truncate text-sm"
+                    data-testid="machine-label"
+                  >
+                    {machine.label}
+                  </span>
                 )}
-              >
-                {machine.slug}
-              </Link>
+              </span>
             ),
           },
           homeProjectSlug: {
