@@ -41,6 +41,11 @@ export const hostMachineJobSchema = z.object({
    * whatever the reader may open.
    */
   killedBy: z.enum(["memory"]).optional(),
+  /**
+   * The lane it runs in (#Q5300): `write`, `read` or `chat`. The machine's
+   * half, as `killedBy`: the Runners tab sorts its running jobs by it.
+   */
+  lane: z.enum(["write", "read", "chat"]).optional(),
   project: z.object({
     id: z.integer(),
     title: z.string(),
