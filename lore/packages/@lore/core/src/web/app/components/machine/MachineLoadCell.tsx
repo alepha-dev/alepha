@@ -22,7 +22,7 @@ export interface MachineLoadCellProps {
 /**
  * A machine's latest load in the Machines list (#Q5273): two thin bars, CPU
  * (or the load per core where the machine reports no CPU percent) and
- * memory, the disk only past 80 %; greyed with its age once the machine is
+ * memory, and the disk (#Q5302); greyed with its age once the machine is
  * offline. Hovered, the last hour's CPU, read from the metrics only then.
  * Empty without the metrics module.
  */
@@ -70,7 +70,7 @@ const MachineLoadCell = (props: MachineLoadCellProps) => {
   if (load.memory !== undefined) {
     bars.push([tr("machines.load.memory"), load.memory, "memory"]);
   }
-  if (load.disk !== undefined && load.disk > 80) {
+  if (load.disk !== undefined) {
     bars.push([tr("machines.load.disk"), load.disk, "disk"]);
   }
   const offline = !props.machine.online;
