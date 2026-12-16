@@ -13,11 +13,13 @@ import {
   machineProjects,
   machineStatHours,
   machines,
+  projects,
 } from "@lore/core/schemas";
 import {
   createTestMemberByProjectId,
   createTestProject,
 } from "@lore/core/testing";
+import { setTestRunners } from "@lore/core/testing/machines";
 import { LoreShipApi } from "@lore/ship/api";
 import { appInstances } from "@lore/ship/schemas";
 import { DeployTestEntities } from "@lore/ship/testing";
@@ -55,6 +57,7 @@ class Repos {
   instances = $repository(appInstances);
   hours = $repository(machineStatHours);
   jobs = $repository(hostJobs);
+  projects = $repository(projects);
 }
 
 interface Ctx {
@@ -735,6 +738,96 @@ describe("ProjectMachineController", () => {
     await ctx.repos.instances.deleteMany({ app: { eq: "crm" } });
     await ctx.api.deleteMachine({ params: at }, { user: ada });
     expect(await ctx.repos.machines.count()).toBe(0);
+  });
+
+  it("sets the project's default machine, held or borrowed, only one that runs jobs (#Q5266)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const grace = await user(ctx, "grace");
+    const home = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const theirs = await createTestProject(ctx.alepha, {
+      createdBy: grace.id,
+    });
+    await createTestMemberByProjectId(ctx.alepha, theirs.id, ada.id, {
+      rank: "admin",
+    });
+    const mint = (slug: string) =>
+      ctx.api.createMachine(
+        { params: { projectId: home.id }, body: { slug } },
+        { user: ada },
+      );
+    const box = await mint("box");
+    const rig = await mint("rig");
+    const zed = await mint("zed");
+    // `box` runs no jobs; `rig` was added before `zed`.
+    await ctx.repos.machines.updateById(rig.machine.id, {
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    await setTestRunners(ctx.alepha, rig.machine.id, {});
+    await setTestRunners(ctx.alepha, zed.machine.id, {});
+    const defaults = async (projectId: number, as = ada) =>
+      (
+        await ctx.api.listMachines({ params: { projectId } }, { user: as })
+      ).items
+        .filter((it) => it.default)
+        .map((it) => it.slug);
+
+    // Nothing set: the oldest machine that runs jobs stands in.
+    expect(await defaults(home.id)).toEqual(["rig"]);
+
+    const set = await ctx.api.setDefaultMachine(
+      { params: { projectId: home.id, machine: "zed" } },
+      { user: ada },
+    );
+    expect(set).toMatchObject({ slug: "zed", default: true });
+    expect(await defaults(home.id)).toEqual(["zed"]);
+    expect((await ctx.repos.projects.findById(home.id))?.defaultMachineId).toBe(
+      zed.machine.id,
+    );
+
+    // One that runs no jobs is refused, and the default stays.
+    await expect(
+      ctx.api.setDefaultMachine(
+        { params: { projectId: home.id, machine: "box" } },
+        { user: ada },
+      ),
+    ).rejects.toThrow(BadRequestError);
+    expect(box.machine.default).toBeUndefined();
+    expect(await defaults(home.id)).toEqual(["zed"]);
+
+    // A borrower makes a lent machine its own default, which leaves the
+    // home's untouched.
+    await ctx.api.lendMachine(
+      {
+        params: { projectId: home.id, machine: "rig" },
+        body: { projectId: theirs.id },
+      },
+      { user: ada },
+    );
+    await ctx.api.lendMachine(
+      {
+        params: { projectId: home.id, machine: "zed" },
+        body: { projectId: theirs.id },
+      },
+      { user: ada },
+    );
+    await ctx.api.setDefaultMachine(
+      { params: { projectId: theirs.id, machine: "rig" } },
+      { user: grace },
+    );
+    expect(await defaults(theirs.id, grace)).toEqual(["rig"]);
+    expect(await defaults(home.id)).toEqual(["zed"]);
+
+    // A plain member reads the default and cannot set it.
+    const linus = await user(ctx, "linus");
+    await createTestMemberByProjectId(ctx.alepha, home.id, linus.id);
+    await expect(
+      ctx.api.setDefaultMachine(
+        { params: { projectId: home.id, machine: "rig" } },
+        { user: linus },
+      ),
+    ).rejects.toThrow(ForbiddenError);
   });
 
   it("mints a new enrolment token and retires the bearer", async ({

@@ -36,7 +36,9 @@ import type {
   MachineUpgradeAll,
 } from "../schemas/machineResourceSchema.ts";
 import { AccountService } from "./AccountService.ts";
+import { AgentHostService } from "./AgentHostService.ts";
 import { BayReleaseTarget } from "./BayReleaseTarget.ts";
+import { HostJobs } from "./HostJobs.ts";
 import { HostJobService, type MachineRunners } from "./HostJobService.ts";
 import { MachineCommandService } from "./MachineCommandService.ts";
 import { MachineService } from "./MachineService.ts";
@@ -69,6 +71,8 @@ export class MachineConsoleService {
   protected readonly target = $inject(BayReleaseTarget);
   protected readonly jobs = $repository(hostJobs);
   protected readonly usage = $inject(MachineUsageRegistry);
+  protected readonly agentHosts = $inject(AgentHostService);
+  protected readonly hostJobs = $inject(HostJobs);
 
   constructor() {
     // A job still queued or running on the machine holds it.
@@ -1094,6 +1098,24 @@ export class MachineConsoleService {
     return this.readIngress((await this.machines.findById(machine.id))!);
   }
 
+  /**
+   * Makes a machine the project holds or borrows its default (#Q5266): the
+   * one a run that names no machine takes (`projects.defaultMachineId`).
+   * Refused for a machine that runs no jobs, whose inventory reports no
+   * runners part: no run could take it.
+   */
+  async setDefault(projectId: number, ref: string): Promise<Machine> {
+    const machine = await this.find(projectId, ref);
+    const runners = await this.agentHosts.list(projectId);
+    if (!runners.some((it) => it.id === machine.id)) {
+      throw new BadRequestError(
+        `Machine "${machine.slug}" runs no jobs: its Bay reports no working runners module (turn it on with bay set runners:enabled true, or run bay doctor on the machine for its error), so it cannot be the project's default`,
+      );
+    }
+    await this.projects.updateById(projectId, { defaultMachineId: machine.id });
+    return machine;
+  }
+
   /** Lends a machine to another project: `machine:lend` in both. */
   async lend(
     machine: Machine,
@@ -1212,6 +1234,17 @@ export class MachineConsoleService {
       }),
     ]);
     const target = this.target.version();
+    // The machine a run naming none takes (#Q5266): the one set by hand
+    // while it still runs jobs, else the oldest that does, as runs pick it.
+    const defaultId =
+      projectId === undefined
+        ? undefined
+        : (
+            await this.hostJobs.defaultAgentHost(
+              projectId,
+              (await this.projects.findById(projectId))?.defaultMachineId,
+            )
+          )?.id;
     const perms = new Map<
       number,
       { update: boolean; delete: boolean; lend: boolean }
@@ -1265,6 +1298,7 @@ export class MachineConsoleService {
         ...(machine.platform ? { platform: machine.platform } : {}),
         ...(machine.arch ? { arch: machine.arch } : {}),
         modules: machine.modules ?? [],
+        ...(defaultId === machine.id ? { default: true } : {}),
         ...(machine.config ? { ingress: ingress.mode } : {}),
         ...(ingress.accountId ? { ingressAccountId: ingress.accountId } : {}),
         ...(target ? { targetVersion: target } : {}),
