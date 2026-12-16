@@ -245,6 +245,28 @@ export const parseAgyModels = (stdout: string) => {
   return models;
 };
 
+/**
+ * The tools a job signs in with credentials Lore hands it, never the host's
+ * own login (#Q5267): Claude and Copilot through the project's agent
+ * account, `gh` through the job's own `GH_TOKEN`. Signed out on the host,
+ * they are not a fault. Any other agent (Antigravity) signs in on the host.
+ */
+export const ACCOUNT_FED_TOOLS: ReadonlySet<string> = new Set([
+  "claude",
+  "copilot",
+  "gh",
+]);
+
+/** What a signed-out account-fed tool means, said as the default it is. */
+export const noHostSignInReason = (name: string): string =>
+  name === "gh"
+    ? "no host sign-in (jobs get their own token)"
+    : "no host sign-in (jobs use the project's agent account)";
+
+/** The same, named: `claude: no host sign-in (...)`. */
+export const noHostSignIn = (name: string): string =>
+  `${name}: ${noHostSignInReason(name)}`;
+
 export const signInCommand = (
   name: string,
   user: string,

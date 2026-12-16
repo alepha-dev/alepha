@@ -5,6 +5,10 @@ import { $action } from "alepha/server";
 import { projects } from "../entities/projects.ts";
 import { agentAccountResourceSchema } from "../schemas/agentAccountResourceSchema.ts";
 import { agentHostStatusOf } from "../schemas/agentHostStatus.ts";
+import {
+  agentHostToolSignIn,
+  agentHostToolSignInSchema,
+} from "../schemas/agentHostToolSignIn.ts";
 import { hostJobToolSchema } from "../schemas/hostInventoryJobsSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { AgentAccountService } from "../services/AgentAccountService.ts";
@@ -49,7 +53,17 @@ export class AgentHostController {
             /** The project's default Agent host (#Q4636). */
             default: z.boolean(),
             agents: z.array(z.string()),
-            tools: z.array(hostJobToolSchema),
+            tools: z.array(
+              hostJobToolSchema.extend({
+                /**
+                 * Where a job gets the tool's sign-in (#Q5267): only
+                 * `needed` asks for one on the host.
+                 */
+                signIn: agentHostToolSignInSchema.optional(),
+                /** The project's agent account a job signs in with. */
+                projectAccount: z.string().optional(),
+              }),
+            ),
             /** Chat lane width when Bay supports chat sessions (#Q4892). */
             maxChatJobs: z.integer().optional(),
           }),
@@ -65,6 +79,8 @@ export class AgentHostController {
         params.projectId,
         project?.defaultMachineId,
       );
+      const accounts = await this.accounts.list(params.projectId);
+      const hostDefault = await this.accounts.defaultAgentOf(params.projectId);
       return {
         items: machines.map(({ machine, runners }) => ({
           id: machine.id,
@@ -72,7 +88,10 @@ export class AgentHostController {
           ...agentHostStatusOf({ agentHost: true, jobsTools: runners.tools }),
           default: fallback?.id === machine.id,
           agents: AgentHostService.agentsOf(runners.tools),
-          tools: runners.tools ?? [],
+          tools: (runners.tools ?? []).map((tool) => ({
+            ...tool,
+            ...agentHostToolSignIn(tool, accounts, hostDefault),
+          })),
           maxChatJobs: Math.max(1, runners.lanes?.chat ?? 1),
         })),
       };

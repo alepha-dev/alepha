@@ -7,7 +7,11 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
-import { signInCommand } from "../runners/hostChecks.ts";
+import {
+  ACCOUNT_FED_TOOLS,
+  noHostSignInReason,
+  signInCommand,
+} from "../runners/hostChecks.ts";
 import { checkJobsUser, ProcessRunner } from "../runners/ProcessRunner.ts";
 import { ToolProbes } from "../runners/ToolProbes.ts";
 import type { JobWorkspace } from "../runners/Workspaces.ts";
@@ -106,7 +110,7 @@ export class RunnersCommand {
           ? "missing"
           : tool.error
             ? `error: ${tool.error}`
-            : `${tool.version}${tool.signedIn === true ? `, signed in${tool.account ? ` as ${tool.account}` : ""}` : tool.signedIn === false ? ", signed out" : ""}`;
+            : `${tool.version}${tool.signedIn === true ? `, signed in${tool.account ? ` as ${tool.account}` : ""}` : tool.signedIn === false ? (ACCOUNT_FED_TOOLS.has(tool.name) ? `, ${noHostSignInReason(tool.name)}` : ", signed out") : ""}`;
         this.out.line(`${tool.name.padEnd(16)} ${state}`);
       }
       const agents = tools.filter(
@@ -118,8 +122,13 @@ export class RunnersCommand {
           `\nwarning: the jobs user's lore CLI is signed in: a job would reach past its key's pins (${user.asSelf ? "" : `sudo -iu ${user.name} `}lore logout)`,
         );
       }
+      // Claude, Copilot and gh sign in per job with Lore's credentials
+      // (#Q5267): only a tool the host itself signs in is asked for.
       for (const tool of tools.filter(
-        (t) => t.signedIn === false && t.name !== "lore",
+        (t) =>
+          t.signedIn === false &&
+          t.name !== "lore" &&
+          !ACCOUNT_FED_TOOLS.has(t.name),
       )) {
         this.out.line(
           `sign ${tool.name} in: ${signInCommand(tool.name, user.name, !user.asSelf)}`,

@@ -298,9 +298,14 @@ export class AgentCommand {
                         `quota: ${primary.map((q) => `${q.label} ${Math.round(q.usedPercent)}%`).join(", ")}`,
                       );
                     }
+                  } else if (tool.signIn === "account") {
+                    // Signed in per job (#Q5267), whatever the host says.
+                    parts.push(`via account ${tool.projectAccount}`);
                   } else if (tool.signedIn === false) {
-                    parts.push("signed out");
+                    parts.push("signed out on the host");
                   }
+                } else if (tool.name === "gh" && tool.signedIn === false) {
+                  parts.push("jobs get their own token");
                 }
                 return parts.join(" ");
               })

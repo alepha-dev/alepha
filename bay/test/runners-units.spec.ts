@@ -27,6 +27,7 @@ import {
   ClaudeResult,
   normalizeContextLimit,
 } from "../src/runners/results.ts";
+import { runnersToolsVerdict } from "../src/runners/RunnersDoctorChecks.ts";
 import { stripImages } from "../src/runners/stripImages.ts";
 import { WorkspaceLocks } from "../src/runners/WorkspaceLocks.ts";
 
@@ -777,5 +778,60 @@ describe("Lore's config push", () => {
     const bare: Record<string, any> = {};
     keepMachineLocalKeys({ runners: { user: "bay-runner" } }, bare);
     expect(bare).toEqual({ runners: { user: "bay-runner" } });
+  });
+});
+
+describe("bay doctor's runners.tools (#Q5267)", () => {
+  const jobs = { name: "bay-agent", asSelf: false };
+  const agent = (name: string, signedIn?: boolean) => ({
+    name,
+    kind: "agent",
+    found: true,
+    ...(signedIn === undefined ? {} : { signedIn }),
+  });
+  const tool = (name: string, signedIn?: boolean) => ({
+    name,
+    kind: "tool",
+    found: true,
+    ...(signedIn === undefined ? {} : { signedIn }),
+  });
+
+  it("does not warn for a signed-out claude, copilot or gh: jobs get Lore's credentials", () => {
+    const verdict = runnersToolsVerdict(
+      [agent("claude", false), agent("copilot", false), tool("gh", false)],
+      jobs,
+    );
+    expect(verdict.status).toBe("ok");
+    expect(verdict.detail).toContain(
+      "claude: no host sign-in (jobs use the project's agent account)",
+    );
+    expect(verdict.detail).toContain(
+      "copilot: no host sign-in (jobs use the project's agent account)",
+    );
+    expect(verdict.detail).toContain(
+      "gh: no host sign-in (jobs get their own token)",
+    );
+    expect(verdict.detail).not.toContain("signed out");
+    expect(verdict.detail).not.toContain("auth login");
+  });
+
+  it("warns for a signed-out antigravity, with its sign-in command", () => {
+    const verdict = runnersToolsVerdict(
+      [agent("claude", false), agent("antigravity", false)],
+      jobs,
+    );
+    expect(verdict.status).toBe("warn");
+    expect(verdict.detail).toContain(
+      "antigravity signed out (sudo -iu bay-agent agy acp --login)",
+    );
+    expect(verdict.detail).toContain("claude: no host sign-in");
+  });
+
+  it("still fails with no agent CLI, and warns on a signed-in lore", () => {
+    expect(runnersToolsVerdict([tool("gh", false)], jobs).status).toBe("fail");
+    expect(
+      runnersToolsVerdict([agent("claude", true), tool("lore", true)], jobs)
+        .status,
+    ).toBe("warn");
   });
 });
