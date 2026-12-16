@@ -12,18 +12,27 @@ npm create alepha my-app
 
 React, SSR and Tailwind are part of every Alepha project - there is no flag to enable them. This generates two entry points:
 
-- `src/main.server.ts`: server entry, registers the API and web modules and starts the app
+- `src/main.server.ts`: server entry, turns on a strict Content Security Policy, registers the API and web modules and starts the app
 - `src/main.browser.ts`: browser entry, registers the web module and hydrates
 
 **Server entry (`main.server.ts`):**
 
 ```typescript
 import { Alepha, run } from "alepha";
+import { helmetOptions } from "alepha/server";
 
 import { ApiModule } from "./api/index.ts";
 import { WebModule } from "./web/index.ts";
 
 const alepha = Alepha.create();
+
+// A strict Content Security Policy: no inline script the framework did not
+// hash or nonce, no third-party host it was not told about. Allow a host with
+// alepha.inject(ServerHelmetProvider).addCspSource("script-src", "https://...").
+alepha.store.mut(helmetOptions, (old) => ({
+  ...old,
+  contentSecurityPolicy: {},
+}));
 
 alepha.with(ApiModule);
 alepha.with(WebModule);
