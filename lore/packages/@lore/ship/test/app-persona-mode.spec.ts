@@ -113,7 +113,7 @@ describe("a copy's persona mode", () => {
   const setMode = async (
     w: Awaited<ReturnType<typeof world>>,
     body: {
-      personaMode: "off" | "agents" | "public";
+      personaMode: "off" | "agents";
       confirmProduction?: boolean;
     },
   ) =>
@@ -150,17 +150,35 @@ describe("a copy's persona mode", () => {
     expect(set.LORE_PERSONA_KEY).toMatch(/^[A-Za-z0-9_-]{64}$/);
   });
 
-  it("keeps the key stable across opens and between agents and public", async () => {
+  it("keeps the key stable across opens", async () => {
     const w = await world();
     await setMode(w, { personaMode: "agents" });
     const first = (await opened(w)).LORE_PERSONA_KEY;
     // Two deploys open the set twice: the same key both times.
     expect((await opened(w)).LORE_PERSONA_KEY).toBe(first);
+  });
 
-    await setMode(w, { personaMode: "public" });
-    const set = await opened(w);
-    expect(set.LORE_PERSONA_KEY).toBe(first);
-    expect(set.LORE_PERSONA_MODE).toBe("public");
+  it("has no public mode, and delivers a mode row sealed as public as agents (#Q5259)", async () => {
+    const w = await world();
+    await expect(
+      setMode(w, { personaMode: "public" as "agents" }),
+    ).rejects.toThrow();
+
+    await setMode(w, { personaMode: "agents" });
+    // A row sealed before the mode was removed: the migration rewrote the
+    // copy's mode, not this sealed value.
+    await alepha.inject(AppSecretService).setManaged({
+      instanceId: w.instance.id,
+      key: "LORE_PERSONA_MODE",
+      value: "public",
+      readable: true,
+    });
+    expect((await opened(w)).LORE_PERSONA_MODE).toBe("agents");
+    expect(
+      await alepha
+        .inject(AppSecretService)
+        .openManaged(w.instance.id, "LORE_PERSONA_MODE"),
+    ).toBe("agents");
   });
 
   it("deletes both rows when set off, and mints a new key when turned on again", async () => {
@@ -180,11 +198,9 @@ describe("a copy's persona mode", () => {
   it("refuses any mode but off on production without a confirmation", async () => {
     const w = await world("production");
 
-    for (const personaMode of ["agents", "public"] as const) {
-      await expect(setMode(w, { personaMode })).rejects.toThrow(
-        /production copy/,
-      );
-    }
+    await expect(setMode(w, { personaMode: "agents" })).rejects.toThrow(
+      /production copy/,
+    );
     expect(await opened(w)).not.toHaveProperty("LORE_PERSONA_KEY");
 
     const updated = await setMode(w, {
@@ -204,11 +220,11 @@ describe("a copy's persona mode", () => {
     const machine = await alepha.inject(DeployTargetRows).machine(w.project.id);
     await rows.instances.updateById(w.instance.id, { machineId: machine.id });
 
-    await setMode(w, { personaMode: "public" });
+    await setMode(w, { personaMode: "agents" });
     const pulled = await alepha
       .inject(AppSecretService)
       .open(w.instance.id, { except: BAY_OWNED_SECRET_KEYS });
-    expect(pulled.LORE_PERSONA_MODE).toBe("public");
+    expect(pulled.LORE_PERSONA_MODE).toBe("agents");
     expect(pulled.LORE_PERSONA_KEY).toBeTruthy();
   });
 

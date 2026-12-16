@@ -3,7 +3,6 @@ import { LoreRememberApi } from "@lore/remember/api";
 import { LoreShipApi } from "@lore/ship/api";
 import { $module } from "alepha";
 
-import { PersonaAvatarController } from "./controllers/PersonaAvatarController.ts";
 import { PersonaController } from "./controllers/PersonaController.ts";
 import { PersonaInsightController } from "./controllers/PersonaInsightController.ts";
 import { RequirementController } from "./controllers/RequirementController.ts";
@@ -62,7 +61,7 @@ export const LorePlanRequirementsApi = $module({
     // Every bucket of the package, at boot, and who reads each.
     RequirementsBuckets,
     PersonaRoleService,
-    // Writes LORE_PERSONAS on a public demo copy's deploy (#Q4605).
+    // A persona as a ticket and a local run hand it to the app.
     PersonaSnapshotService,
     PersonaTicketService,
     RequirementsFileAccess,
@@ -98,7 +97,6 @@ export const LorePlanRequirementsApi = $module({
     RequirementsProjectMerge,
     // Controllers
     PersonaController,
-    PersonaAvatarController,
     UseCaseController,
     RequirementController,
     RunController,
@@ -124,5 +122,4 @@ export { PersonaRoleService } from "./services/PersonaRoleService.ts";
 export { PersonaSnapshotService } from "./services/PersonaSnapshotService.ts";
 export { LocalRunEnv } from "./services/LocalRunEnv.ts";
 export { PersonaTicketService } from "./services/PersonaTicketService.ts";
-export { PersonaAvatarController } from "./controllers/PersonaAvatarController.ts";
 export { RequirementsBuckets } from "./services/RequirementsBuckets.ts";

@@ -44,7 +44,7 @@ shell `export` lines:
 export APP_SECRET='…'          # drawn for this prompt, thrown away after
 export SERVER_HOST='127.0.0.1'
 export SERVER_PORT='24817'     # drawn at random: another free port if taken
-export LORE_PERSONA_MODE='public'
+export LORE_PERSONA_MODE='local'
 export LORE_PERSONA_KEY='…'    # drawn for this prompt
 export LORE_PERSONAS='{"v":1,"personas":[…]}'
 export SITE_GATE_USERNAME=''
@@ -54,7 +54,8 @@ export SITE_GATE_PASSWORD=''
 - The secrets are new at every copy or run, and belong to nobody: a deployed
   copy's key never leaves Lore.
 - The server listens on `127.0.0.1` only, since anyone reaching its login
-  page could sign in as a persona.
+  page could sign in as a persona: in `local` mode the app refuses to start
+  on any other address.
 - `LORE_PERSONAS` holds the personas the run plays: a use case's actors, or
   a persona and those it plays with. The site gate is left off.
 

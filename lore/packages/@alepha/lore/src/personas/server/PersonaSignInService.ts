@@ -41,17 +41,19 @@ const envSchema = z.object({
   LORE_PERSONA_MODE: z
     .text({
       description:
-        "Who may sign in as a persona, written by Lore: agents (tickets) or public (tickets and login page cards). Unset: off.",
+        "Who may sign in as a persona: agents (Lore's tickets), written by Lore on a deployed copy, or local (tickets, and the login page's persona picker), for a local build bound to a loopback SERVER_HOST only. Unset: off.",
     })
     .optional(),
   LORE_PERSONAS: z
     .text({
-      // Lore writes up to 5000 characters: "long" (1024) refused a demo of
-      // sixteen personas at boot.
+      // "long" (1024) refused a run of sixteen personas at boot.
       size: "rich",
       description:
-        "The personas a public demo copy shows as login cards, written by Lore at deploy.",
+        "The personas a local build's login page offers, in local mode only: set by Lore's test and explore runs.",
     })
+    .optional(),
+  SERVER_HOST: z
+    .text({ description: "The address the server binds." })
     .optional(),
 });
 
@@ -72,8 +74,17 @@ declare module "alepha" {
 }
 
 /**
- * Signs a persona in with no password (#E186): from a ticket Lore minted, or
- * from a card of a public demo copy's login page.
+ * Signs a persona in with no password (#E186): from a ticket Lore minted, or,
+ * on a local build in `local` mode, from the login page's persona picker.
+ *
+ * ## Modes
+ *
+ * - `agents`: tickets only. What Lore writes into a deployed copy.
+ * - `local`: tickets, and the picker's id-only POST (#Q5259). Refused at
+ *   boot unless the server binds a loopback address (`SERVER_HOST`
+ *   `127.0.0.1`, `::1` or `localhost`), so no reachable host offers it.
+ * - `public`, which let anyone reaching a deployed copy's login page pick a
+ *   persona, is gone: refused at boot, naming `agents`.
  *
  * ## The account is the persona's own, never somebody else's
  *
@@ -113,19 +124,42 @@ export class PersonaSignInService {
   public static readonly JTI_CACHE = "lore:persona:jti";
 
   /**
-   * The copy's mode, as Lore wrote it. Anything unknown reads as `off`.
+   * The addresses `local` mode accepts as `SERVER_HOST`.
    */
-  public mode(): "off" | "agents" | "public" {
+  public static readonly LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+    "127.0.0.1",
+    "::1",
+    "localhost",
+  ]);
+
+  /**
+   * The copy's mode. Anything unknown reads as `off`, and so does `local`
+   * on a server that does not bind a loopback address (refused at boot).
+   */
+  public mode(): "off" | "agents" | "local" {
     const mode = String(this.env.LORE_PERSONA_MODE ?? "").trim();
     if (!this.env.LORE_PERSONA_KEY) return "off";
-    return mode === "agents" || mode === "public" ? mode : "off";
+    if (mode === "agents") return mode;
+    if (mode === "local" && this.loopback()) return mode;
+    return "off";
   }
 
   /**
-   * The personas the login page shows, `public` mode only.
+   * Whether the server binds a loopback address only.
+   */
+  public loopback(): boolean {
+    const host = String(this.env.SERVER_HOST ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/^\[(.*)\]$/, "$1");
+    return PersonaSignInService.LOOPBACK_HOSTS.has(host);
+  }
+
+  /**
+   * The personas the login page's picker offers, `local` mode only.
    */
   public snapshot(): LorePersonasSnapshot | undefined {
-    if (this.mode() !== "public" || !this.env.LORE_PERSONAS) return undefined;
+    if (this.mode() !== "local" || !this.env.LORE_PERSONAS) return undefined;
     try {
       const parsed = lorePersonasSnapshotSchema.safeParse(
         JSON.parse(String(this.env.LORE_PERSONAS)),
@@ -151,6 +185,17 @@ export class PersonaSignInService {
       if (realms.length === 0) {
         throw new AlephaError(
           "@alepha/lore/personas signs a persona into an account of an `alepha/api/users` realm, and this app declares none. Declare one with `$realm()` (alepha/api/users), or do not install AlephaLorePersonas.",
+        );
+      }
+      const asked = String(this.env.LORE_PERSONA_MODE ?? "").trim();
+      if (asked === "public") {
+        throw new AlephaError(
+          "LORE_PERSONA_MODE=public is no longer supported: a deployed copy never lets a visitor of its login page pick a persona. Use agents (Lore's tickets: Open as, lore persona signin, the loginAs fixture), or local on a build bound to 127.0.0.1.",
+        );
+      }
+      if (asked === "local" && !this.loopback()) {
+        throw new AlephaError(
+          `LORE_PERSONA_MODE=local signs anyone reaching the login page in as a persona, so it runs only on a server bound to a loopback address (SERVER_HOST 127.0.0.1, ::1 or localhost), not ${this.env.SERVER_HOST ? `'${this.env.SERVER_HOST}'` : "an unset SERVER_HOST"}. A deployed copy uses agents.`,
         );
       }
       this.alepha.inject(ServerSiteGateProvider).allow(LORE_PERSONA_PATH);
@@ -191,8 +236,8 @@ export class PersonaSignInService {
   }
 
   /**
-   * A public demo card's persona: refused unless the mode is `public` and
-   * the persona is in the snapshot.
+   * A picker card's persona: refused unless the mode is `local` and the
+   * persona is in the snapshot.
    */
   public fromCard(id: string): LorePersona {
     const persona = this.snapshot()?.personas.find((it) => it.id === id);

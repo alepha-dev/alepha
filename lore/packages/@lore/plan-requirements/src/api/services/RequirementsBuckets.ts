@@ -21,8 +21,7 @@ export class RequirementsBuckets {
 
   /**
    * A persona's picture (#Q4598): read by the project's members through the
-   * files route, and by a public demo copy's visitors through the public
-   * avatar route (#Q4605).
+   * files route.
    */
   public readonly avatars = $storage({
     name: RequirementsBuckets.AVATAR_BUCKET,

@@ -40,8 +40,7 @@ case, and the use cases never run.
 The areas of the project a persona touches are set from the command line, with
 `--area` on `lore persona create` or `update`, not in this form.
 
-On edit, the form also takes a **picture**, which their card shows on a
-public demo's login page.
+On edit, the form also takes a **picture**, which their card shows in Lore.
 
 **Realm** and **Alepha role** are pickers once the app copy has reported its
 roles, which an app built with Alepha does through its telemetry key at its
@@ -95,8 +94,8 @@ An app built with Alepha signs its personas in with no password through
 - A **test or explore prompt** plays a build of its own, started with a
   persona environment the prompt carries, and signs in through its login
   page: see [On a local build](#on-a-local-build).
-- **Open as**, a **public demo** and **end-to-end tests** sign into a deployed
-  copy, once the copy allows it.
+- **Open as** and **end-to-end tests** sign into a deployed copy, once the
+  copy allows it.
 
 ### On a deployed copy
 
@@ -105,47 +104,35 @@ A deployed copy signs its personas in once it allows it. Each copy has a **Perso
 shows only while the project's **Requirements** option is on; a copy left on
 another setting when it was turned off keeps it, to set it back to **Off**:
 
-| Access          | Who signs in as a persona                                                        |
-| --------------- | -------------------------------------------------------------------------------- |
-| **Off**         | Nobody: the default.                                                             |
-| **Agents only** | Lore: **Open as**, end-to-end tests and agents, each through a sign-in link.     |
-| **Public demo** | The same, and anyone reaching the copy's login page, through its persona picker. |
+| Access          | Who signs in as a persona                                                    |
+| --------------- | ---------------------------------------------------------------------------- |
+| **Off**         | Nobody: the default.                                                         |
+| **Agents only** | Lore: **Open as**, end-to-end tests and agents, each through a sign-in link. |
 
-- A setting other than **Off** on a copy named `production` asks you to
-  confirm it, since anyone holding a link, or reaching the login page of a
-  public demo, signs in with no password.
+- A deployed copy's login page never offers its personas: a persona is
+  reached only through a link Lore minted, used once and valid about a
+  minute.
+- **Agents only** on a copy named `production` asks you to confirm it, since
+  anyone holding a link signs in with no password.
 - It takes effect when the copy is next deployed: Lore redeploys it on its
   own a minute after the change, with the build it already runs.
 - A copy that is a service of a stack ships with the stack's deploy, and its
   Compose file passes the setting on (see [Stacks](/lore/docs/ship-stacks)).
-- A **Public demo** that is not protected says so: anyone reaching its login
-  page signs in as any of its personas. [Protect the
-  app](/lore/docs/ship-deploying) puts a password in front of it.
 - A persona signs into an account of its own, which the app creates the
   first time and updates afterwards. Lore never signs a persona into an
   account somebody else made: an e-mail already taken refuses the sign-in.
 
-#### The persona picker of a public demo
-
-A public demo copy's login page shows, under its sign-in form and an "or",
-a **Sign in as a persona** button beside the other ways to sign in. It opens
-the list of the personas bound to the copy, each with its picture, name and
-title; picking one signs it in. Lore writes the personas into the copy when
-it deploys it, at most 5,000 characters of them: past that, the deploy is
-refused, saying how many personas fit, rather than leaving some out. Editing
-a persona bound to a public demo redeploys the copy a minute later, so its
-picker follows; a persona whose role the copy does not run blocks that
-redeploy, and the persona's card in Lore says why, as does the copy's
-**Protect the app** setting, with a **Try again** button.
-
 ### On a local build
 
-A test or explore prompt carries `LORE_PERSONA_MODE=public`, a throwaway
+A test or explore prompt carries `LORE_PERSONA_MODE=local`, a throwaway
 `LORE_PERSONA_KEY` and `LORE_PERSONAS`, the personas the run plays (see
 [Tests and runs](/lore/docs/plan-verify)). The agent starts the built app with
-them on `127.0.0.1` and signs in on its login page:
+them on `127.0.0.1` and signs in on its login page. The app refuses to start
+in `local` mode unless it listens on a loopback address (`127.0.0.1`, `::1`
+or `localhost`), so nobody else can reach that page:
 
-- with the persona picker, when the app installs `AlephaLorePersonaCards`;
+- with the persona picker (**Sign in as a persona**, under the sign-in form),
+  when the app installs `AlephaLorePersonaCards`;
 - without it, by posting the form the picker would to `/_lore/persona`, with
   the persona's id, from a page of the app. An app that installs
   `AlephaLorePersonas` alone needs nothing more.

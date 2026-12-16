@@ -248,7 +248,22 @@ describe("@alepha/lore/personas", () => {
     await alepha.stop();
   });
 
-  describe("public demo cards", () => {
+  it("refuses to boot in public mode, naming agents (#Q5259)", async () => {
+    await expect(boot({ LORE_PERSONA_MODE: "public" })).rejects.toThrow(
+      /no longer supported.*Use agents/,
+    );
+  });
+
+  it("refuses to boot in local mode unless the server binds a loopback address (#Q5259)", async () => {
+    await expect(boot({ LORE_PERSONA_MODE: "local" })).rejects.toThrow(
+      /loopback/,
+    );
+    await expect(
+      boot({ LORE_PERSONA_MODE: "local", SERVER_HOST: "0.0.0.0" }),
+    ).rejects.toThrow(/not '0.0.0.0'/);
+  });
+
+  describe("local build cards", () => {
     const snapshot = JSON.stringify({ v: 1, personas: [lea] });
     const post = (
       host: string,
@@ -262,9 +277,10 @@ describe("@alepha/lore/personas", () => {
         body: JSON.stringify({ persona, redirect: "/" }),
       });
 
-    it("sign in a persona of the snapshot, by POST, in public mode", async () => {
+    it("sign in a persona of the snapshot, by POST, in local mode", async () => {
       const { alepha, host } = await boot({
-        LORE_PERSONA_MODE: "public",
+        LORE_PERSONA_MODE: "local",
+        SERVER_HOST: "127.0.0.1",
         LORE_PERSONAS: snapshot,
       });
       const res = await post(host, "41");
@@ -274,9 +290,9 @@ describe("@alepha/lore/personas", () => {
       await alepha.stop();
     });
 
-    it("boot with a snapshot as long as Lore writes one, past 1024 characters", async () => {
-      // Lore caps a snapshot at 5000 characters: a demo of sixteen personas
-      // is past 1024, the size the variable was first declared with.
+    it("boot with a snapshot past 1024 characters", async () => {
+      // A run of sixteen personas is past 1024, the size the variable was
+      // first declared with.
       const many = Array.from({ length: 20 }, (_, i) => ({
         ...lea,
         id: String(100 + i),
@@ -288,7 +304,8 @@ describe("@alepha/lore/personas", () => {
       expect(long.length).toBeGreaterThan(1024);
       expect(long.length).toBeLessThanOrEqual(5000);
       const { alepha, host } = await boot({
-        LORE_PERSONA_MODE: "public",
+        LORE_PERSONA_MODE: "local",
+        SERVER_HOST: "127.0.0.1",
         LORE_PERSONAS: long,
       });
       expect((await post(host, "119")).status).toBe(303);
@@ -297,7 +314,8 @@ describe("@alepha/lore/personas", () => {
 
     it("are refused from another site, and on a protected copy without the gate", async () => {
       const { alepha, host } = await boot({
-        LORE_PERSONA_MODE: "public",
+        LORE_PERSONA_MODE: "local",
+        SERVER_HOST: "127.0.0.1",
         LORE_PERSONAS: snapshot,
       });
       expect(
@@ -307,7 +325,8 @@ describe("@alepha/lore/personas", () => {
       await alepha.stop();
 
       const gated = await boot({
-        LORE_PERSONA_MODE: "public",
+        LORE_PERSONA_MODE: "local",
+        SERVER_HOST: "127.0.0.1",
         LORE_PERSONAS: snapshot,
         SITE_GATE_USERNAME: "acme",
         SITE_GATE_PASSWORD: "correct-horse-battery",
@@ -327,7 +346,7 @@ describe("@alepha/lore/personas", () => {
       await gated.alepha.stop();
     });
 
-    it("are refused outside public mode", async () => {
+    it("are refused outside local mode", async () => {
       const { alepha, host } = await boot({
         LORE_PERSONA_MODE: "agents",
         LORE_PERSONAS: snapshot,
