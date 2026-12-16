@@ -24,6 +24,17 @@ and stacks are Linux only (see [A Mac as an agent host](/bay/docs/guides-mac-hos
 The installer needs `curl`, `unzip`, and `sha256sum` or `shasum`. It does not
 install Docker: install Docker Engine first on a host that will run apps.
 
+Bay itself is small. Measured idle on a 1 GB Linux arm64 host:
+
+| Modules on                 | Bay's memory (RSS) | Bay's CPU | Whole host in use |
+| -------------------------- | ------------------ | --------- | ----------------- |
+| `metrics`                  | 64 MB              | 0.1 %     | 414 MB            |
+| `metrics`, `apps`, one app | 52 MB              | 0.1 %     | 442 MB            |
+
+Most of what the host uses is the system and Docker (`dockerd` and
+`containerd` hold about 115 MB between them), so 1 GB runs Bay and a few small
+apps; give each app the memory it needs on top.
+
 ## Try it without installing
 
 ```bash
