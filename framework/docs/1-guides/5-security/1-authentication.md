@@ -931,16 +931,17 @@ have their own permissions.
 Declared paths are shown; as `$action`s they serve under the `/api` prefix
 (`GET /api/users/me`).
 
-| Controller               | Endpoints                                                                                                                                                        |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MyProfileController`    | `GET`/`PATCH /users/me`, `POST /users/me/email-verification`, `POST /users/me/email-verification/verify`                                                         |
-| `MyAvatarController`     | `POST`/`DELETE /users/me/avatar`                                                                                                                                 |
-| `MyIdentityController`   | `GET /users/me/identities`, `POST /users/me/identities/password`, `DELETE /users/me/identities/:id`                                                              |
-| `MyPasswordController`   | `POST /users/me/password`, `DELETE /users/me/password`                                                                                                           |
-| `MySessionController`    | `GET /users/me/sessions`, `DELETE /users/me/sessions/:id`, `POST /users/me/sessions/revoke-others`                                                               |
-| `MyConnectionController` | `GET /users/me/connections`, `DELETE /users/me/connections/:id`                                                                                                  |
-| `MyAccountController`    | `DELETE /users/me`                                                                                                                                               |
-| `MyMfaController`        | `GET /users/me/mfa`, `POST /users/me/mfa/totp/enroll`, `POST /users/me/mfa/totp/activate`, `DELETE /users/me/mfa/totp`, `POST /users/me/mfa/totp/recovery-codes` |
+| Controller               | Endpoints                                                                                                                                                                                             |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MyProfileController`    | `GET`/`PATCH /users/me`, `POST /users/me/email-verification`, `POST /users/me/email-verification/verify`                                                                                              |
+| `MyAvatarController`     | `POST`/`DELETE /users/me/avatar`                                                                                                                                                                      |
+| `MyIdentityController`   | `GET /users/me/identities`, `POST /users/me/identities/password`, `DELETE /users/me/identities/:id`                                                                                                   |
+| `MyPasswordController`   | `POST /users/me/password`, `DELETE /users/me/password`                                                                                                                                                |
+| `MySessionController`    | `GET /users/me/sessions`, `DELETE /users/me/sessions/:id`, `POST /users/me/sessions/revoke-others`                                                                                                    |
+| `MyConnectionController` | `GET /users/me/connections`, `DELETE /users/me/connections/:id`                                                                                                                                       |
+| `MyAccountController`    | `DELETE /users/me`                                                                                                                                                                                    |
+| `MyMfaController`        | `GET /users/me/mfa`, `POST /users/me/mfa/totp/enroll`, `POST /users/me/mfa/totp/activate`, `DELETE /users/me/mfa/totp`, `POST /users/me/mfa/totp/recovery-codes`                                      |
+| `MyPasskeyController`    | `GET`/`POST /users/me/passkeys`, `POST /users/me/passkeys/options`, `PATCH`/`DELETE /users/me/passkeys/:id`, `POST /users/me/passkeys/proof/options` (see [Passkeys](/docs/guides-security-passkeys)) |
 
 The second-factor endpoints are covered in
 [Two-factor authentication](/docs/guides-security-two-factor-authentication).
@@ -1301,7 +1302,7 @@ first or to name its realm as a string.
 
 ## $secure Options
 
-`$secure()` accepts five options. All are optional - when none are provided, it only checks authentication.
+`$secure()` accepts six options. All are optional - when none are provided, it only checks authentication.
 
 ```typescript
 $secure({
@@ -1310,8 +1311,14 @@ $secure({
   permissions?: (string | Permission)[],
   sessionOnly?: boolean,
   guard?: (ctx: SecureGuardContext) => Async<boolean>,
+  privileged?: "any" | "identity" | (() => "any" | "identity" | undefined),
 })
 ```
+
+`privileged` decides which callers the gate passes on as unrestricted
+(`ownership: false`): `"any"`, the default, takes a role holding `*` as well as
+an identity built with `ownership: false`; `"identity"` only the latter. See
+[Privileged identities](/docs/guides-security-resource-authorization#privileged-identities).
 
 `sessionOnly` refuses any identity authenticated by a machine credential (an
 API key or an OAuth access token): see
