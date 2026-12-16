@@ -190,6 +190,16 @@ projects. The borrower sees the machine in its **Settings ▸ Machines**, marked
 **Lent by** your project, and may deploy onto it and run jobs on it. It cannot
 manage it.
 
+## The default machine
+
+A run that names no machine, an agent job or a bot's reply, takes the
+project's default machine, marked **Default** in **Settings ▸ Machines**. Until
+you pick one, it is the oldest machine of the project that runs jobs. **Make
+default**, in a row's menu, picks another, the project's own or a lent one. It
+must run jobs (the `runners` module), and it needs `machine:update` in this
+project. If the default stops running jobs, or its loan ends, the oldest one
+that still does stands in.
+
 ## Delete a machine
 
 **Delete**, in the row menu, removes its link and history. Nothing on the server
@@ -236,6 +246,7 @@ lore machine config set web-1 '{"apps":{"enabled":true,"baseDomain":"apps.exampl
 lore machine config patch web-1 --set runners:concurrency:write=2 --set runners:memoryMax=85%
 lore machine ingress set web-1 --mode caddy --acme-email ops@example.com
 lore machine lend web-1 --to crm
+lore machine default web-1
 lore machine upgrade web-1
 lore machine restart web-1
 lore machine apps scale web-1 --app crm.web -e production --replicas 3
@@ -270,7 +281,7 @@ The full list is in [The lore CLI](/lore/docs/reference-cli#machines).
 An agent manages machines with `machine_list`, `machine_get`, `machine_create`,
 `machine_enrol`, `machine_update`, `machine_delete`, `machine_upgrade`,
 `machine_upgrade_all`, `machine_restart`, `machine_commands`, `machine_lend`, `machine_unlend`,
-`machine_config_set`, `machine_config_patch`, `machine_ingress_get` and `machine_ingress_set`, and reads
+`machine_default`, `machine_config_set`, `machine_config_patch`, `machine_ingress_get` and `machine_ingress_set`, and reads
 the jobs a machine ran with `host_jobs`. No tool buys a server. See
 [MCP tools](/lore/docs/reference-mcp-tools#machines).
 

@@ -303,6 +303,7 @@ describe("the Lore CLI command surface", () => {
         "jobs",
         "lend",
         "unlend",
+        "default",
         "config",
         "ingress",
         "provision",
