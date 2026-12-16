@@ -1,0 +1,271 @@
+import { DialogProvider, Toaster } from "@alepha/ui";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Alepha } from "alepha";
+import { AlephaDateTime } from "alepha/datetime";
+import { AlephaLogger } from "alepha/logger";
+import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
+import { LinkProvider } from "alepha/server/links";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, it } from "vitest";
+
+import { projectFixture } from "../../../../testing/projectFixture.ts";
+import { virtualClientFake } from "../../../../testing/virtualClientFake.ts";
+import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
+import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
+import { I18n } from "../../services/I18n.ts";
+import MachineSettings from "./MachineSettings.tsx";
+
+const MACHINE = "00000000-0000-4000-8000-0000000000a1";
+
+const world = {
+  home: true,
+  ack: 4,
+  configError: undefined as string | undefined,
+  patches: [] as unknown[],
+};
+
+/**
+ * The machine's Settings tab, as `MachineLayout` mounts it.
+ */
+class Routes {
+  machineSettings = $page({
+    name: "machineSettings",
+    path: "/:projectSlug/machines/:machineSlug/settings",
+    component: () => null,
+  });
+  projectSettingsMachines = $page({
+    name: "projectSettingsMachines",
+    path: "/:projectSlug/settings/machines",
+    component: () => null,
+  });
+}
+
+class FakeLinkProvider extends LinkProvider {
+  override client(): any {
+    return virtualClientFake({
+      getMachine: async () => ({
+        id: MACHINE,
+        slug: "nfo-server-1",
+        label: "Home server",
+        home: world.home,
+        homeProjectId: world.home ? 7 : 3,
+        homeProjectSlug: world.home ? "acme" : "everyday",
+        projectIds: [7],
+        modules: ["runners"],
+        upgradable: false,
+        configRevision: 4,
+        configAckRevision: world.ack,
+        ...(world.configError ? { configError: world.configError } : {}),
+        can: { update: world.home, delete: world.home, lend: world.home },
+        config: {
+          runners: {
+            enabled: true,
+            concurrency: { write: 1, read: 3, chat: 4 },
+          },
+          metrics: { units: ["caddy.service"] },
+          apps: { backup: { bucket: "backups" } },
+        },
+        configSecretKeys: ["apps:backup:secretAccessKey"],
+        inventory: { runners: { user: "nfo", asSelf: true } },
+        stats: [],
+        events: [],
+        commands: [],
+      }),
+      patchMachineConfig: async (request: unknown) => {
+        world.patches.push(request);
+        return { revision: 5 };
+      },
+      getMachineIngress: async () => ({ mode: "none", tunnelTokenSet: false }),
+      listAccounts: async () => ({ items: [] }),
+    });
+  }
+}
+
+/**
+ * A machine's Settings tab in the settings kit (#Q5299): typed rows read
+ * from the configuration Lore holds, Bay's defaults where it says nothing,
+ * a save that sends only what moved at the revision it was read on, Bay's
+ * own rules checked before anything is sent, and a lent machine read only
+ * under one banner.
+ */
+describe("MachineSettings", () => {
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  let alepha: Alepha | undefined;
+
+  afterEach(async () => {
+    cleanup();
+    world.home = true;
+    world.ack = 4;
+    world.configError = undefined;
+    world.patches = [];
+    await alepha?.stop();
+    alepha = undefined;
+  });
+
+  const show = async () => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactRouter)
+      .with(AlephaReactI18n)
+      .with(I18n);
+    alepha.inject(Routes);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ id: 7, title: "Acme", slug: "acme" }),
+    );
+    alepha.store.set(userProjectsAtom, {
+      projects: [],
+      totalCount: 0,
+      ownedCount: 0,
+      maxProjects: 10,
+      canCreate: true,
+    });
+    await alepha
+      .inject(ReactRouter)
+      .push("/acme/machines/nfo-server-1/settings");
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <Toaster />
+          <MachineSettings />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    await screen.findByText("Runners");
+  };
+
+  /** A field by its form's id: `<section>-<colon path as underscores>`. */
+  const input = (id: string) => {
+    const section = id.split("_")[0];
+    const element = document.getElementById(
+      `machine-config-${section}-${id}`,
+    ) as HTMLInputElement | null;
+    if (!element) throw new Error(`no field ${id}`);
+    return element;
+  };
+
+  it("reads typed rows from the configuration, Bay's defaults and the machine's report", async ({
+    expect,
+  }) => {
+    await show();
+    expect(input("runners_concurrency_write").value).toBe("1");
+    expect(input("runners_concurrency_read").value).toBe("3");
+    // Not in the configuration: Bay's default, from the shared schema.
+    expect(input("runners_idleTimeout").value).toBe("30m");
+    expect(input("metrics_interval").value).toBe("1m");
+    expect(input("apps_backup_bucket").value).toBe("backups");
+    // A key the machine owns is shown from its report, never edited here.
+    expect(screen.getByTestId("machine-config-runners_user").textContent).toBe(
+      "nfo",
+    );
+    expect(
+      screen.getByTestId("machine-secret-apps_backup_secretAccessKey")
+        .textContent,
+    ).toBe("Set");
+    expect(
+      screen.getByTestId("machine-secret-apps_storage_accessKeyId").textContent,
+    ).toBe("Not set");
+    expect(
+      screen.getByTestId("machine-config-status").getAttribute("data-state"),
+    ).toBe("applied");
+    expect(screen.queryByText("{")).toBeNull();
+  });
+
+  it("sends only the keys that moved, at the revision it read", async ({
+    expect,
+  }) => {
+    await show();
+    const save = screen.getByTestId("machine-config-runners-save");
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(input("runners_concurrency_write"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(input("runners_copilotHost"), {
+      target: { value: "ghe.example.app" },
+    });
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(world.patches).toEqual([
+        {
+          params: { projectId: 7, machine: MACHINE },
+          body: {
+            set: {
+              "runners:concurrency:write": 2,
+              "runners:copilotHost": "ghe.example.app",
+            },
+            expectedRevision: 4,
+          },
+        },
+      ]),
+    );
+  });
+
+  it("refuses a value Bay would refuse, naming the key, and sends nothing", async ({
+    expect,
+  }) => {
+    await show();
+    fireEvent.change(input("metrics_interval"), { target: { value: "60" } });
+    const save = screen.getByTestId("machine-config-metrics-save");
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save);
+    expect(
+      (await screen.findByTestId("machine-config-metrics-error")).textContent,
+    ).toContain("metrics:interval");
+    expect(world.patches).toEqual([]);
+  });
+
+  it("says when the machine has not applied the last revision, or refused it", async ({
+    expect,
+  }) => {
+    world.ack = 3;
+    await show();
+    expect(
+      screen.getByTestId("machine-config-status").getAttribute("data-state"),
+    ).toBe("waiting");
+    cleanup();
+    await alepha?.stop();
+    world.configError = "runners:user nobody does not exist";
+    await show();
+    expect(
+      screen.getByTestId("machine-config-status").getAttribute("data-state"),
+    ).toBe("error");
+    expect(screen.getByText("runners:user nobody does not exist")).toBeTruthy();
+  });
+
+  it("reads a lent machine only, under one banner naming its home", async ({
+    expect,
+  }) => {
+    world.home = false;
+    await show();
+    expect(screen.getByTestId("machine-lent-banner").textContent).toContain(
+      "everyday",
+    );
+    expect(input("runners_concurrency_write").disabled).toBe(true);
+    expect(screen.queryByTestId("machine-config-runners-save")).toBeNull();
+    expect(
+      (screen.getByTestId("machine-delete") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+  });
+});

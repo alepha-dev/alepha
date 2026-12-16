@@ -217,7 +217,7 @@ test.describe("Machines", () => {
     ).toBeVisible();
 
     // Renaming moves the console to the machine's new address.
-    const slugInput = page.getByRole("textbox", { name: "Slug" });
+    const slugInput = page.getByRole("textbox", { name: "Address" });
     await slugInput.fill("ovh-9");
     await page.getByTestId("machine-rename-save").click();
     await page.waitForURL(`**/${project.slug}/machines/ovh-9/settings`, {

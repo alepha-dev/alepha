@@ -85,7 +85,7 @@ const openSettings = async (
 ): Promise<void> => {
   await page.goto(`/${projectSlug}/machines/${machineSlug}/settings`);
   await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("textbox", { name: "Slug" })).toBeVisible({
+  await expect(page.getByRole("textbox", { name: "Address" })).toBeVisible({
     timeout: 15_000,
   });
 };
@@ -138,7 +138,7 @@ test.describe("Project machines", () => {
       ).toHaveCount(0);
       await openSettings(reader.page, project.slug, "ovh-team");
       await expect(
-        reader.page.getByRole("textbox", { name: "Slug" }),
+        reader.page.getByRole("textbox", { name: "Address" }),
       ).toBeDisabled();
       await expect(reader.page.getByTestId("machine-rename-save")).toHaveCount(
         0,
@@ -151,7 +151,7 @@ test.describe("Project machines", () => {
       // ── A manager on the Admin rank: mints a new token ──────────────────
       await openSettings(manager.page, project.slug, "ovh-team");
       await expect(
-        manager.page.getByRole("textbox", { name: "Slug" }),
+        manager.page.getByRole("textbox", { name: "Address" }),
       ).toBeEnabled();
       await expect(
         manager.page.getByTestId("machine-rename-save"),
@@ -240,20 +240,23 @@ test.describe("Project machines", () => {
       ).status,
     ).toBe(403);
     await openSettings(page, first.slug, slug);
-    await page.getByRole("combobox", { name: "Project" }).click();
+    await page.getByRole("combobox", { name: "Lend to..." }).click();
     await page.getByRole("option", { name: t2, exact: true }).click();
     await releasePointerEvents(page);
     await page.getByTestId("machine-lend").click();
-    await expect(page.getByTestId("machine-lent-to")).toContainText(t2, {
-      timeout: 15_000,
-    });
+    // Shared with: one row per project it is lent to, with its Unlend
+    // (#Q5299).
+    await expect(
+      page.locator("#sharing").getByTestId("machine-unlend"),
+    ).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator("#sharing")).toContainText(t2);
     // The borrower sees it lent, and manages nothing of it.
     const borrowed = await openMachineRow(page, second.slug, slug);
     await expect(borrowed).toContainText(`Lent by ${first.slug}`);
     await openSettings(page, second.slug, slug);
-    await expect(
-      page.getByText("it is managed from its home project"),
-    ).toBeVisible();
+    await expect(page.getByTestId("machine-lent-banner")).toContainText(
+      first.slug,
+    );
 
     // 7. Owner removes Builder from the project: the machine stays, lent.
     await page.goto(`/${first.slug}`);
@@ -366,7 +369,7 @@ test.describe("Project machines", () => {
 
     await openSettings(page, project.slug, "ovh-alerts");
     await expect(
-      page.getByRole("heading", { name: "Resource alerts" }),
+      page.getByText("Resource alerts", { exact: true }),
     ).toBeVisible();
     await page.getByRole("spinbutton", { name: "Disk (%)" }).fill("85");
     await page.getByRole("spinbutton", { name: "Memory (%)" }).fill("90");
