@@ -319,13 +319,13 @@ describe("the Lore link", () => {
       prepare: (state) => {
         const store = state as unknown as {
           current: { lore: { lastConnectedAt?: string } };
-          persist: () => Promise<void>;
+          persist: (...args: unknown[]) => Promise<void>;
           update: (change: (state: any) => void) => Promise<void>;
         };
         const persist = store.persist.bind(store);
-        store.persist = async () => {
+        store.persist = async (...args) => {
           await Bun.sleep(300);
-          await persist();
+          await persist(...args);
         };
         const update = store.update.bind(store);
         store.update = (change) => {
