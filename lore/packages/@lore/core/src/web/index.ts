@@ -147,6 +147,7 @@ export { $pageProject, $pageProjectSettings } from "./app/$pageProject.ts";
 export { CoreRouter } from "./app/CoreRouter.ts";
 export { HostRouter } from "./app/HostRouter.ts";
 export { MachineShell } from "./app/shell/MachineShell.ts";
+export { default as MachineModuleBadge } from "./app/components/machine/MachineModuleBadge.tsx";
 export { QualityRouter } from "./app/QualityRouter.ts";
 export { QualityShell } from "./app/shell/QualityShell.ts";
 export { currentProjectAtom } from "./app/atoms/currentProjectAtom.ts";

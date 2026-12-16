@@ -1,9 +1,11 @@
-import { Badge, Card, CardContent, TimeAgo } from "@alepha/ui";
+import { Card, CardContent, TimeAgo } from "@alepha/ui";
 import { AccountPage } from "@alepha/ui/account";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
 
+import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
 import type { I18n } from "../../services/I18n.ts";
+import MachineModuleBadge from "./MachineModuleBadge.tsx";
 import { useMachine } from "./useMachine.ts";
 
 /**
@@ -20,6 +22,10 @@ const MachineOverview = () => {
   // Bay merges its host's own facts into the top level of the inventory.
   const host = machine.inventory as Record<string, any> | undefined;
   const last = machine.stats.at(-1);
+  // Bay's doctor part (#Q5280); absent from an older Bay, which dims nothing.
+  const checks = Array.isArray(host?.doctor?.checks)
+    ? (host.doctor.checks as MachineDoctorCheck[])
+    : undefined;
   const gauge = (key: string, unit = "%") => {
     const value = last?.gauges[key];
     return typeof value === "number"
@@ -44,10 +50,15 @@ const MachineOverview = () => {
       machine.modules.length ? (
         <span className="flex flex-wrap gap-1">
           {machine.modules.map((module) => (
-            <Badge key={module} variant="outline">
-              {module}
-            </Badge>
+            <MachineModuleBadge key={module} module={module} checks={checks} />
           ))}
+          {machine.ingress && machine.ingress !== "none" && (
+            <MachineModuleBadge
+              module="ingress"
+              mode={machine.ingress}
+              checks={checks}
+            />
+          )}
         </span>
       ) : undefined,
     ],

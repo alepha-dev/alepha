@@ -80,6 +80,22 @@ class FakeLinkProvider extends LinkProvider {
             ingress: "none",
             modules: ["runners"],
             can: { update: false, delete: false, lend: false },
+            summary: {
+              load: null,
+              jobs: null,
+              lends: [],
+              health: {
+                state: "warn",
+                checks: [
+                  {
+                    check: "runners.claude",
+                    module: "runners",
+                    level: "warn",
+                    line: "claude is not signed in",
+                  },
+                ],
+              },
+            },
           }),
         ],
       }),
@@ -167,11 +183,33 @@ describe("ProjectSettingsMachinesPage", () => {
     const lent = rowOf("box").textContent ?? "";
     expect(lent).toContain("Offline");
     expect(lent).toContain("Lent by infra");
-    expect(within(rowOf("box")).queryByTestId("machine-ingress")).toBeNull();
+    expect(
+      within(rowOf("box")).queryByTestId("machine-module-ingress"),
+    ).toBeNull();
     // Each row opens the machine's console (#Q5091).
     expect(
       within(rowOf("ovh-2")).getByRole("link", { name: "ovh-2" }),
     ).toHaveProperty("pathname", "/acme/machines/ovh-2");
+  });
+
+  it("colours each module, and dims one the doctor warns about (#Q5274)", async ({
+    expect,
+  }) => {
+    await show();
+    const metrics = within(rowOf("ovh-2")).getByTestId(
+      "machine-module-metrics",
+    );
+    expect(metrics.dataset.health).toBe("healthy");
+    expect(
+      within(rowOf("ovh-2")).getByTestId("machine-module-ingress").textContent,
+    ).toBe("ingress caddy");
+    const runners = within(rowOf("box")).getByTestId("machine-module-runners");
+    expect(runners.dataset.health).toBe("unhealthy");
+    fireEvent.mouseEnter(runners);
+    fireEvent.focus(runners);
+    await waitFor(() => {
+      expect(document.body.textContent).toContain("claude is not signed in");
+    });
   });
 
   it("enrols a machine and shows its install command once", async ({

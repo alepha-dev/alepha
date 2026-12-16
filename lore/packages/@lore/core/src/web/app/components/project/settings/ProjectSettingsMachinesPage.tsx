@@ -17,6 +17,7 @@ import type { ProjectMachineController } from "../../../../../api/controllers/Pr
 import type { MachineResource } from "../../../../../api/schemas/machineResourceSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { type I18n } from "../../../services/I18n.ts";
+import MachineModuleBadge from "../../machine/MachineModuleBadge.tsx";
 import TokenReveal from "../../shared/TokenReveal.tsx";
 import { useRank } from "../../shared/useRank.ts";
 
@@ -324,14 +325,26 @@ const ProjectSettingsMachinesPage = () => {
             cell: (row) => (
               <span className="flex flex-wrap gap-1.5">
                 {row.modules.map((module) => (
-                  <Badge key={module} variant="secondary">
-                    {module}
-                  </Badge>
+                  <MachineModuleBadge
+                    key={module}
+                    module={module}
+                    checks={
+                      row.summary?.health.state === "unknown"
+                        ? undefined
+                        : row.summary?.health.checks
+                    }
+                  />
                 ))}
                 {row.ingress && row.ingress !== "none" && (
-                  <Badge variant="outline" data-testid="machine-ingress">
-                    {row.ingress}
-                  </Badge>
+                  <MachineModuleBadge
+                    module="ingress"
+                    mode={row.ingress}
+                    checks={
+                      row.summary?.health.state === "unknown"
+                        ? undefined
+                        : row.summary?.health.checks
+                    }
+                  />
                 )}
               </span>
             ),
