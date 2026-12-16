@@ -31,6 +31,7 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
 import { InFlight } from "../daemon/InFlight.ts";
+import { Ledger } from "../daemon/Ledger.ts";
 import { caddyCertFor, caddyDirs } from "../ingress/caddy.ts";
 import {
   compose,
@@ -154,6 +155,7 @@ export class Stacks {
   protected readonly state = $inject(StateStore);
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
+  protected readonly ledger = $inject(Ledger);
   public readonly tcp = new TcpForwarder();
   protected readonly locks = new Map<string, Promise<unknown>>();
   protected readonly inFlight = new InFlight();
@@ -489,7 +491,11 @@ export class Stacks {
 
   public deploy(opts: StackDeployOptions): Promise<StackOutcome> {
     Stacks.checkNames(opts.stack, opts.env);
-    return this.serial(opts.stack, opts.env, () => this.deployNow(opts));
+    // An upgrade waits for it, queued behind another deploy included (#Q5301).
+    return this.ledger.run(
+      `stack deploy ${stackKey(opts.stack, opts.env)}`,
+      () => this.serial(opts.stack, opts.env, () => this.deployNow(opts)),
+    );
   }
 
   protected async deployNow(opts: StackDeployOptions): Promise<StackOutcome> {

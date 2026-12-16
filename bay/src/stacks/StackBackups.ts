@@ -29,6 +29,7 @@ import { containerName } from "../apps/DockerClient.ts";
 import { Backups } from "../backups/Backups.ts";
 import type { BackupTarget } from "../backups/BackupTarget.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
+import { Ledger } from "../daemon/Ledger.ts";
 import { compose, composeCommand } from "./compose.ts";
 import { Stacks, stackKey } from "./Stacks.ts";
 import type { StackBackup } from "./xlore.ts";
@@ -92,6 +93,7 @@ export class StackBackups {
   protected readonly stacks = $inject(Stacks);
   protected readonly backups = $inject(Backups);
   protected readonly supervisor = $inject(AppSupervisor);
+  protected readonly ledger = $inject(Ledger);
 
   protected target(): BackupTarget {
     const store = this.backups.target();
@@ -133,8 +135,23 @@ export class StackBackups {
     return dir;
   }
 
-  /** Take one dump now. */
-  public async backup(
+  /** Take one dump now. An upgrade waits for it (#Q5301). */
+  public backup(
+    stack: string,
+    env: string,
+    service: string,
+  ): Promise<{
+    key: string;
+    bytes: number;
+    storedBytes: number;
+    pruned: number;
+  }> {
+    return this.ledger.run(`backup ${appKey(service, env)} of ${stack}`, () =>
+      this.takeDump(stack, env, service),
+    );
+  }
+
+  protected async takeDump(
     stack: string,
     env: string,
     service: string,
@@ -229,7 +246,18 @@ export class StackBackups {
    * the one named. Refuses a dump whose manifest is missing, not signed
    * with this target's key, or not of this service.
    */
-  public async restore(
+  public restore(
+    stack: string,
+    env: string,
+    service: string,
+    key?: string,
+  ): Promise<{ key: string; bytes: number }> {
+    return this.ledger.run(`restore ${appKey(service, env)} of ${stack}`, () =>
+      this.putBack(stack, env, service, key),
+    );
+  }
+
+  protected async putBack(
     stack: string,
     env: string,
     service: string,

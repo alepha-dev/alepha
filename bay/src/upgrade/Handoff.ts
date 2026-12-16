@@ -81,7 +81,8 @@ export class Handoff {
    * Resolves once it is ready; throws (having rolled back) otherwise.
    */
   public async handOver(paths: BayPathSet, command: string[]): Promise<void> {
-    this.ledger.freeze();
+    // The Upgrader froze it already, right after its check.
+    if (!this.ledger.isFrozen) this.ledger.freeze();
     this.state.freeze();
     const [file, ...args] = command as [string, ...string[]];
     this.log.info(`Handing over to ${command.join(" ")}`);

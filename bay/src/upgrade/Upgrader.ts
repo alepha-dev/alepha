@@ -128,12 +128,10 @@ export class Upgrader {
     if (this.busy) {
       throw new LedgerBusy("an upgrade is already running");
     }
-    const running = this.ledger.running();
-    if (running.length > 0) {
-      throw new LedgerBusy(
-        `Bay cannot upgrade while this is running: ${running.join(", ")}. Try again once it is done`,
-      );
-    }
+    // Frozen from here, not from the handoff: no deploy, backup or write
+    // job may start during the install, nor before launchd's restart
+    // (#Q5301). Throws, naming what runs, while the ledger holds work.
+    this.ledger.freeze();
 
     this.busy = true;
     this.runners.close(UPGRADING_REASON);
@@ -163,6 +161,7 @@ export class Upgrader {
           // that does not leaves this Bay taking jobs again.
           void this.services.run(restart).catch((error) => {
             this.runners.reopen(UPGRADING_REASON);
+            this.ledger.unfreeze();
             this.log.warn("launchd did not restart Bay after its upgrade", {
               error,
             });
@@ -186,6 +185,7 @@ export class Upgrader {
       return "handed-over";
     } catch (error) {
       this.runners.reopen(UPGRADING_REASON);
+      this.ledger.unfreeze();
       await this.failed(version, error);
       throw error;
     } finally {
