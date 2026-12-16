@@ -11,6 +11,7 @@ import {
   AccountProviderRegistry,
 } from "./AccountProviderRegistry.ts";
 import { AnthropicKeyProbe } from "./AnthropicKeyProbe.ts";
+import { CopilotQuotaProbe } from "./CopilotQuotaProbe.ts";
 
 /**
  * The agent account providers (#Q4960, epic #E206): `claude` and `copilot`,
@@ -22,6 +23,9 @@ import { AnthropicKeyProbe } from "./AnthropicKeyProbe.ts";
  * A `claude` API key (`api_key`) is checked with Anthropic when it is added,
  * rotated or verified again (`AnthropicKeyProbe`, #Q5116), so a key Anthropic
  * refuses reads `invalid` from the start rather than on its first job.
+ *
+ * A Copilot account's month is read from GitHub with its token
+ * (`CopilotQuotaProbe`, #Q5297), never to judge the token.
  *
  * A subscription token (`subscription`) and a Copilot token are not checked:
  * the job that spends one proves it, failing with the agent's own message.
@@ -38,6 +42,7 @@ import { AnthropicKeyProbe } from "./AnthropicKeyProbe.ts";
 export class AgentAccountProviders {
   protected readonly registry = $inject(AccountProviderRegistry);
   protected readonly anthropic = $inject(AnthropicKeyProbe);
+  protected readonly copilot = $inject(CopilotQuotaProbe);
 
   constructor() {
     this.registry.register({
@@ -54,6 +59,8 @@ export class AgentAccountProviders {
       capabilities: ["agent"],
       secret: "required",
       config: (config) => this.configOf("copilot", config, "github_token"),
+      quota: async (input) =>
+        input.secret ? this.copilot.read(input.secret) : undefined,
     });
   }
 

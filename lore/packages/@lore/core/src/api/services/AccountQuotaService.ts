@@ -20,12 +20,10 @@ import type { AccountQuotaWindow } from "../schemas/accountQuotaWindowSchema.ts"
  * A line cut across two chunks is missed; the next event of the run, which
  * Claude Code sends on every turn, carries the same windows.
  *
- * A Copilot job says it too (#Q5257): Copilot CLI prints no quota, so Bay
- * asks GitHub with the job's account token once the job has ended, and
- * writes the answer as its own ACP extension notification,
- * `{"method":"_bay/quota","params":{"windows":{"monthly":{...}}}}`, its
- * fields named as a Claude window's. `monthly` is the month's included
- * allowance, reset on the first of the next month.
+ * A Copilot account's is not in its jobs' logs: Lore asks GitHub for it
+ * (`CopilotQuotaProbe`, #Q5297) and keeps it here through {@link record},
+ * as a `monthly` window, the month's included allowance, reset on the
+ * first of the next month.
  *
  * A window `rejected` until a time still ahead refuses the account's jobs
  * ({@link limitedRefusal}): the run would end on the same limit, later.
@@ -64,34 +62,19 @@ export class AccountQuotaService {
   }
 
   /**
-   * The method of Bay's own quota line in an ACP job's log (#Q5257).
-   */
-  public static readonly BAY_QUOTA_METHOD = "_bay/quota";
-
-  /**
    * Whether a chunk or a line may carry a quota report: a string search,
    * so every other chunk costs no parse.
    */
   public static mayReport(text: string): boolean {
-    return (
-      text.includes("rate_limit_event") ||
-      text.includes(AccountQuotaService.BAY_QUOTA_METHOD)
-    );
+    return text.includes("rate_limit_event");
   }
 
   /**
-   * The windows one parsed line reports, by name: a Claude
-   * `rate_limit_event`'s, or Bay's `_bay/quota` notification's. Empty for
-   * any other line.
+   * The windows one parsed Claude `rate_limit_event` reports, by name.
+   * Empty for any other line.
    */
   protected static reportedWindows(event: any): Record<string, any> {
     if (!event || typeof event !== "object") return {};
-    if (event.method === AccountQuotaService.BAY_QUOTA_METHOD) {
-      const windows = event.params?.windows;
-      return windows && typeof windows === "object" && !Array.isArray(windows)
-        ? { ...windows }
-        : {};
-    }
     if (event.type !== "rate_limit_event") return {};
     const info = event.rate_limit_info;
     if (!info || typeof info !== "object") return {};
@@ -199,8 +182,7 @@ export class AccountQuotaService {
   /**
    * Keeps what a stored stdout chunk of a job says about its account's
    * quota. Only a job that ran with an account, and only a chunk naming a
-   * `rate_limit_event` or Bay's `_bay/quota`: every other chunk costs a
-   * string search.
+   * `rate_limit_event`: every other chunk costs a string search.
    */
   protected readonly onJobLog = $hook({
     on: "host:job:log",
@@ -209,10 +191,9 @@ export class AccountQuotaService {
       const job = await this.jobs.findOne({ where: { id: { eq: jobId } } });
       const accountId = job?.input?.agentAccount?.id;
       if (!accountId) return;
-      // Claude Code prints these events, and Bay reports a Copilot
-      // account's: no other agent's log is believed.
+      // Claude Code prints these events: no other agent's log is believed.
       const agent = job?.input?.agent;
-      if (agent && agent !== "claude" && agent !== "copilot") return;
+      if (agent && agent !== "claude") return;
       const seen = AccountQuotaService.windowsOf(
         chunk,
         this.dateTime.nowISOString(),
@@ -223,7 +204,8 @@ export class AccountQuotaService {
   });
 
   /**
-   * Lays windows a job reported over the account's.
+   * Lays windows a job or the account's provider reported over the
+   * account's.
    */
   public async record(
     accountId: string,

@@ -14,7 +14,6 @@ import {
 } from "./AcpClient.ts";
 import { adapterFor, type AgentRun, JOB_KEY_ENV } from "./adapters.ts";
 import { claudeUsageTimeline } from "./claudeTimeline.ts";
-import { copilotQuotaLine } from "./copilotQuota.ts";
 import { GitCredentials } from "./GitCredentials.ts";
 import {
   claudeSettingsFiles,
@@ -431,18 +430,6 @@ export class AgentRunner {
     await new Promise((resolve) => setTimeout(resolve, 50));
     lines.end();
     merger?.flush();
-    // A Copilot account's monthly quota (#Q5257): its CLI no longer logs
-    // it, so it is asked once the job is over, with the account's token,
-    // and written as Bay's own line for Lore to keep on the account.
-    if (isAgent && adapter.name === "copilot" && spec.agentAccount) {
-      const quota = await this.probes
-        .copilotAccountQuota(
-          spec.agentAccount.value,
-          this.config.current.runners.copilotHost,
-        )
-        .catch(() => undefined);
-      if (quota) writeOut(copilotQuotaLine(quota));
-    }
     log.endRedaction();
 
     if (code !== null) log.step(`agent exited with status ${code}`);

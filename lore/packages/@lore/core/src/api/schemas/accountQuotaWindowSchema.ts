@@ -5,9 +5,9 @@ import { type Infer, z } from "alepha";
  * (#Q5010): Claude Code's stream-json `rate_limit_event` names the window
  * (`five_hour`, `seven_day`, a per-model one), its status and, since late
  * 2026, its utilization and reset time; a Copilot account's is `monthly`,
- * which Bay reports at a job's end (#Q5257). Kept on the account so its page can
- * draw the same bar as a host's sign-in, "as of" `seenAt`, since it is the
- * last job's value and not a live read.
+ * which Lore reads from GitHub (#Q5297). Kept on the account so its page
+ * can draw the same bar as a host's sign-in, "as of" `seenAt`, since it is
+ * the last value seen and not a live read.
  */
 export const accountQuotaWindowSchema = z.object({
   window: z.string().max(40),
