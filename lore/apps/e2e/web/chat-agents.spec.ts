@@ -18,8 +18,8 @@ const PNG = Buffer.from(
 );
 
 /**
- * Chat agents, end to end (#E170, #Q4201, moved to Settings > Machines > Bots
- * in #Q4935): the owner creates `@jarvis` on Settings > Machines > Bots with a
+ * Bots, end to end (#E170, #Q4201, under Settings > Members > Bots since
+ * #Q5262): the owner creates `@jarvis` on Settings > Members > Bots with a
  * playbook, a model and an avatar; a Member sees it and its playbook but
  * cannot create one, by the page or by the API.
  *
@@ -51,7 +51,7 @@ test.describe("Chat agents", () => {
     try {
       await inviteAndAccept(page, member, slug);
 
-      await page.goto(`/${slug}/settings/hosts/bots`);
+      await page.goto(`/${slug}/settings/members/bots`);
       // AI is off on the e2e server: the page lists and edits, and says so.
       await expect(page.getByTestId("chat-agents-ai-off")).toBeVisible();
       await expect(page.getByTestId("chat-agents-empty")).toBeVisible();
@@ -140,7 +140,7 @@ test.describe("Chat agents", () => {
       await page.emulateMedia({ colorScheme: "light" });
 
       // A Member reads the list and the playbook, and has no write control.
-      await member.page.goto(`/${slug}/settings/hosts/bots`);
+      await member.page.goto(`/${slug}/settings/members/bots`);
       const theirs = member.page.locator(
         '[data-testid="chat-agent-row"][data-handle="jarvis"]',
       );
@@ -173,9 +173,9 @@ test.describe("Chat agents", () => {
       ).toHaveCount(0);
 
       // Deleting asks, then frees the handle.
-      await page.goto(`/${slug}/settings/hosts/bots`);
+      await page.goto(`/${slug}/settings/members/bots`);
       await row.getByTestId("chat-agent-delete").click();
-      await confirmDialog(page, "Delete agent");
+      await confirmDialog(page, "Delete bot");
       await expect(row).toHaveCount(0);
     } finally {
       await member.ctx.close();
@@ -202,7 +202,7 @@ test.describe("Chat agent dialog", () => {
     const { slug } = await createProjectViaWizard(page, "Long playbook", {
       capabilities: ["chat"],
     });
-    await page.goto(`/${slug}/settings/hosts/bots`);
+    await page.goto(`/${slug}/settings/members/bots`);
     await page.getByTestId("chat-agent-create").click();
     const form = page.getByTestId("chat-agent-form");
     await expect(form).toBeVisible();

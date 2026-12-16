@@ -30,17 +30,17 @@ import { useState } from "react";
 import type { ChatAgentController } from "../../../../api/controllers/ChatAgentController.ts";
 import type { ChatAgentResource } from "../../../../api/schemas/chatAgentResourceSchema.ts";
 import ChatAgentAvatar from "../ChatAgentAvatar.tsx";
-import ChatAgentDialog from "./ChatAgentDialog.tsx";
+import BotDialog from "./BotDialog.tsx";
 
 /**
- * Settings > Hosts > Bots (#E170, #Q4199, #Q4935): the project's chat agents.
+ * Settings > Members > Bots (#E170, #Q4199, #Q4935, #Q5262): the project's bots.
  *
  * Every rank that reads chat sees the list, the built-in `@lore` first when
  * AI is on; creating, editing and deleting are `chat:agent`'s, hidden
  * without it (the server checks again). With AI off the agents are still
  * listed and edited, with one line saying none answers.
  */
-const ChatAgentsSettingsPage = () => {
+const BotsSettingsPage = () => {
   const { tr } = useI18n<I18n, "en">();
   const toaster = useToast();
   const dialog = useDialog();
@@ -70,9 +70,9 @@ const ChatAgentsSettingsPage = () => {
     {
       handler: async (_context, agent) => {
         const confirmed = await dialog.confirm({
-          title: tr("chat.agents.deleteTitle", { args: [agent.handle] }),
-          description: tr("chat.agents.deleteDescription"),
-          confirmLabel: tr("chat.agents.deleteConfirm"),
+          title: tr("chat.bots.deleteTitle", { args: [agent.handle] }),
+          description: tr("chat.bots.deleteDescription"),
+          confirmLabel: tr("chat.bots.deleteConfirm"),
           destructive: true,
         });
         if (!confirmed) return;
@@ -80,7 +80,7 @@ const ChatAgentsSettingsPage = () => {
           params: { projectId, agentId: agent.id },
         });
         refresh();
-        toaster.success(tr("chat.agents.deleted"));
+        toaster.success(tr("chat.bots.deleted"));
       },
     },
     [api, projectId, dialog],
@@ -89,8 +89,8 @@ const ChatAgentsSettingsPage = () => {
   const toolCount = (agent: ChatAgentResource) => {
     const count = agent.tools?.length ?? 0;
     return count === 1
-      ? tr("chat.agents.toolCount.one", { args: [String(count)] })
-      : tr("chat.agents.toolCount.other", { args: [String(count)] });
+      ? tr("chat.bots.toolCount.one", { args: [String(count)] })
+      : tr("chat.bots.toolCount.other", { args: [String(count)] });
   };
 
   const creator = (agent: ChatAgentResource) => {
@@ -105,10 +105,10 @@ const ChatAgentsSettingsPage = () => {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">
               <span className="text-sm font-medium">
-                {tr("chat.agents.title")}
+                {tr("chat.bots.title")}
               </span>
               <span className="text-muted-foreground text-xs">
-                {tr("chat.agents.description")}
+                {tr("chat.bots.description")}
               </span>
             </div>
             {canWrite && (
@@ -118,7 +118,7 @@ const ChatAgentsSettingsPage = () => {
                 data-testid="chat-agent-create"
               >
                 <Plus className="size-4" aria-hidden="true" />
-                {tr("chat.agents.create")}
+                {tr("chat.bots.create")}
               </Button>
             )}
           </div>
@@ -128,7 +128,7 @@ const ChatAgentsSettingsPage = () => {
               className="text-muted-foreground text-xs"
               data-testid="chat-agents-ai-off"
             >
-              {tr("chat.agents.aiOff")}
+              {tr("chat.bots.aiOff")}
             </p>
           )}
 
@@ -137,14 +137,14 @@ const ChatAgentsSettingsPage = () => {
               className="text-muted-foreground text-sm"
               data-testid="chat-agents-empty"
             >
-              {tr("chat.agents.empty")}{" "}
+              {tr("chat.bots.empty")}{" "}
               <a
                 href={loreDocsUrl("project-chat-agents")}
                 target="_blank"
                 rel="noreferrer"
                 className="text-primary underline-offset-2 hover:underline"
               >
-                {tr("chat.agents.docs")}
+                {tr("chat.bots.docs")}
               </a>
             </p>
           )}
@@ -173,7 +173,7 @@ const ChatAgentsSettingsPage = () => {
                       </span>
                       {agent.builtin && (
                         <Badge variant="tint" tone="violet">
-                          {tr("chat.agents.builtin")}
+                          {tr("chat.bots.builtin")}
                         </Badge>
                       )}
                     </div>
@@ -182,11 +182,11 @@ const ChatAgentsSettingsPage = () => {
                         {[
                           agent.hostSlug,
                           agent.agentAccountName,
-                          agent.model ?? tr("chat.agents.defaultModel"),
+                          agent.model ?? tr("chat.bots.defaultModel"),
                           agent.source,
                           agent.tools?.length ? toolCount(agent) : undefined,
                           creator(agent)
-                            ? tr("chat.agents.by", { args: [creator(agent)!] })
+                            ? tr("chat.bots.by", { args: [creator(agent)!] })
                             : undefined,
                         ]
                           .filter(Boolean)
@@ -203,7 +203,7 @@ const ChatAgentsSettingsPage = () => {
                       data-testid="chat-agent-memory"
                     >
                       <Brain className="size-3.5" aria-hidden="true" />
-                      {tr("chat.agents.memory")}
+                      {tr("chat.bots.memory")}
                     </Link>
                   )}
                   {canWrite && !agent.builtin && (
@@ -211,7 +211,7 @@ const ChatAgentsSettingsPage = () => {
                       <Button
                         size="sm"
                         variant="minimal"
-                        aria-label={tr("chat.agents.edit")}
+                        aria-label={tr("chat.bots.edit")}
                         onClick={() => setEditing(agent)}
                         data-testid="chat-agent-edit"
                       >
@@ -220,7 +220,7 @@ const ChatAgentsSettingsPage = () => {
                       <Button
                         size="sm"
                         variant="minimal"
-                        aria-label={tr("chat.agents.delete")}
+                        aria-label={tr("chat.bots.delete")}
                         onClick={() => void remove.run(agent)}
                         data-testid="chat-agent-delete"
                       >
@@ -234,7 +234,7 @@ const ChatAgentsSettingsPage = () => {
           )}
 
           {editing && (
-            <ChatAgentDialog
+            <BotDialog
               projectId={projectId}
               agentId={editing === "new" ? undefined : editing.id}
               tools={data?.tools ?? []}
@@ -242,7 +242,7 @@ const ChatAgentsSettingsPage = () => {
               onSaved={() => {
                 setEditing(undefined);
                 refresh();
-                toaster.success(tr("chat.agents.saved"));
+                toaster.success(tr("chat.bots.saved"));
               }}
             />
           )}
@@ -252,4 +252,4 @@ const ChatAgentsSettingsPage = () => {
   );
 };
 
-export default ChatAgentsSettingsPage;
+export default BotsSettingsPage;

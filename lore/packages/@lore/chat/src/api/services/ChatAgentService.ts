@@ -11,6 +11,7 @@ import {
   ChatToolPolicy,
   DEFAULT_AGENT,
   jobRepositoryOf,
+  machineProjects,
   modelBelongsTo,
   projects,
 } from "@lore/core/schemas";
@@ -62,6 +63,7 @@ export class ChatAgentService {
   protected readonly alepha = $inject(Alepha);
   protected readonly agents = $repository(chatAgents);
   protected readonly projects = $repository(projects);
+  protected readonly machineLoans = $repository(machineProjects);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentAccounts = $inject(AgentAccountService);
   protected readonly roster = $inject(ProjectRoster);
@@ -77,6 +79,19 @@ export class ChatAgentService {
    */
   public async enabled(projectId: number): Promise<boolean> {
     return (await this.engine.of(projectId)).ok;
+  }
+
+  /**
+   * Whether the project can run bots at all (#Q5262): it holds or borrows a
+   * machine, and an account with the `agent` capability. What lists the Bots
+   * tab under Settings > Members; offline or busy changes nothing here.
+   */
+  public async available(projectId: number): Promise<boolean> {
+    const machines = await this.machineLoans.count({
+      projectId: { eq: projectId },
+    });
+    if (!machines) return false;
+    return (await this.agentAccounts.list(projectId)).length > 0;
   }
 
   /**

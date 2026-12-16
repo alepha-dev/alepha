@@ -116,9 +116,7 @@ describe("ChatComposer", () => {
     ).toBe("JA");
     // The built-in keeps its bot and its hint.
     type(input, "@lor");
-    expect(screen.getByRole("option").textContent).toContain(
-      "Prompt the agent",
-    );
+    expect(screen.getByRole("option").textContent).toContain("Prompt the bot");
 
     type(input, "@ja");
     fireEvent.keyDown(input, { key: "Enter" });

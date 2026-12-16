@@ -173,7 +173,7 @@ const ProjectView = () => {
     label: tr("project.menu.settings"),
     icon: Cog,
     children: shell.settingsSections().flatMap((section) => {
-      const tabs = visibleSettingsTabs(section, project);
+      const tabs = visibleSettingsTabs(section, project, context.get);
       const first = tabs[0];
       if (!first) return [];
       return [

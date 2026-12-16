@@ -17,7 +17,7 @@ import { LinkProvider } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
 
 import type { ChatAgentResource } from "../../../../api/schemas/chatAgentResourceSchema.ts";
-import ChatAgentsSettingsPage from "./ChatAgentsSettingsPage.tsx";
+import BotsSettingsPage from "./BotsSettingsPage.tsx";
 
 // The lazy editor chunk, loaded before any spec waits on the dialog.
 preloadMarkdownEditor();
@@ -134,7 +134,7 @@ describe("Settings > Hosts > Bots", () => {
     render(
       <AlephaContext.Provider value={alepha}>
         <DialogProvider>
-          <ChatAgentsSettingsPage />
+          <BotsSettingsPage />
         </DialogProvider>
       </AlephaContext.Provider>,
     );
@@ -250,7 +250,7 @@ describe("Settings > Hosts > Bots", () => {
     fireEvent.click(screen.getByTestId("chat-agent-delete"));
     const confirm = await screen.findByText(/Its past answers keep showing/);
     expect(confirm).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Delete agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete bot" }));
 
     await waitFor(() => expect(fake.deleted).toEqual([JARVIS.id]));
   });

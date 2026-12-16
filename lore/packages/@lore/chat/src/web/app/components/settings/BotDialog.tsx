@@ -46,7 +46,7 @@ import {
   chatAgentBodySchema,
 } from "../../../../api/schemas/chatAgentResourceSchema.ts";
 
-export interface ChatAgentDialogProps {
+export interface BotDialogProps {
   projectId: number;
   /**
    * The agent to edit; absent creates one.
@@ -67,7 +67,7 @@ export interface ChatAgentDialogProps {
  *
  * Editing reads the agent first: the list leaves the pre-prompt out.
  */
-const ChatAgentDialog = (props: ChatAgentDialogProps) => {
+const BotDialog = (props: BotDialogProps) => {
   const api = useClient<ChatAgentController>();
   const { data: agent } = useQuery(
     {
@@ -99,7 +99,7 @@ const ChatAgentDialog = (props: ChatAgentDialogProps) => {
   );
 };
 
-const CreateForm = (props: ChatAgentDialogProps) => {
+const CreateForm = (props: BotDialogProps) => {
   const api = useClient<ChatAgentController>();
   const [project] = useStore(currentProjectAtom);
   const hasRepo = jobRepositoryOf(project?.repositoryUrl) !== undefined;
@@ -132,9 +132,7 @@ const CreateForm = (props: ChatAgentDialogProps) => {
   );
 };
 
-const EditForm = (
-  props: ChatAgentDialogProps & { agent: ChatAgentResource },
-) => {
+const EditForm = (props: BotDialogProps & { agent: ChatAgentResource }) => {
   const api = useClient<ChatAgentController>();
   const [project] = useStore(currentProjectAtom);
   const hasRepo = jobRepositoryOf(project?.repositoryUrl) !== undefined;
@@ -269,9 +267,9 @@ const AgentForm = (props: {
 
   const sourceItems = [
     ...(props.hasRepo || selectedSource === "read"
-      ? [{ value: "read", label: tr("chat.agents.form.source.read") }]
+      ? [{ value: "read", label: tr("chat.bots.form.source.read") }]
       : []),
-    { value: "none", label: tr("chat.agents.form.source.none") },
+    { value: "none", label: tr("chat.bots.form.source.none") },
   ];
 
   return (
@@ -286,8 +284,8 @@ const AgentForm = (props: {
       <DialogHeader>
         <DialogTitle>
           {props.title
-            ? tr("chat.agents.form.editTitle", { args: [props.title] })
-            : tr("chat.agents.form.createTitle")}
+            ? tr("chat.bots.form.editTitle", { args: [props.title] })
+            : tr("chat.bots.form.createTitle")}
         </DialogTitle>
       </DialogHeader>
       <div
@@ -298,7 +296,7 @@ const AgentForm = (props: {
           <div data-testid="chat-agent-avatar-field">
             <Control
               input={props.input.avatar}
-              label={tr("chat.agents.form.avatar")}
+              label={tr("chat.bots.form.avatar")}
               upload={{
                 accept: "image/*",
                 maxSize: 2 * 1024 * 1024,
@@ -313,15 +311,15 @@ const AgentForm = (props: {
             <div data-testid="chat-agent-handle">
               <Control
                 input={props.input.handle}
-                label={tr("chat.agents.form.handle")}
-                description={tr("chat.agents.form.handleHint")}
+                label={tr("chat.bots.form.handle")}
+                description={tr("chat.bots.form.handleHint")}
                 icon={AtSign}
               />
             </div>
             <div data-testid="chat-agent-name">
               <Control
                 input={props.input.name}
-                label={tr("chat.agents.form.name")}
+                label={tr("chat.bots.form.name")}
                 icon={Bot}
               />
             </div>
@@ -331,16 +329,16 @@ const AgentForm = (props: {
           <div data-testid="chat-agent-host">
             <Control
               input={props.input.host}
-              label={tr("chat.agents.form.host")}
-              description={tr("chat.agents.form.hostHint")}
+              label={tr("chat.bots.form.host")}
+              description={tr("chat.bots.form.hostHint")}
               select
               clearable
               clearLabel={
                 defaults.defaultHost
-                  ? tr("chat.agents.form.projectDefault", {
+                  ? tr("chat.bots.form.projectDefault", {
                       args: [defaults.defaultHost],
                     })
-                  : tr("chat.agents.form.projectDefaultNone")
+                  : tr("chat.bots.form.projectDefaultNone")
               }
               items={hostItems}
               icon={Server}
@@ -349,16 +347,16 @@ const AgentForm = (props: {
           <div data-testid="chat-agent-account">
             <Control
               input={props.input.agentAccount}
-              label={tr("chat.agents.form.account")}
-              description={tr("chat.agents.form.accountHint")}
+              label={tr("chat.bots.form.account")}
+              description={tr("chat.bots.form.accountHint")}
               select
               clearable
               clearLabel={
                 defaults.defaultAccount
-                  ? tr("chat.agents.form.projectDefault", {
+                  ? tr("chat.bots.form.projectDefault", {
                       args: [defaults.defaultAccount],
                     })
-                  : tr("chat.agents.form.projectDefaultNone")
+                  : tr("chat.bots.form.projectDefaultNone")
               }
               items={accountItems}
               icon={KeyRound}
@@ -367,11 +365,11 @@ const AgentForm = (props: {
           <div data-testid="chat-agent-model">
             <Control
               input={props.input.model}
-              label={tr("chat.agents.form.model")}
-              description={tr("chat.agents.form.modelHint")}
+              label={tr("chat.bots.form.model")}
+              description={tr("chat.bots.form.modelHint")}
               select
               clearable
-              clearLabel={tr("chat.agents.form.modelPlaceholder")}
+              clearLabel={tr("chat.bots.form.modelPlaceholder")}
               items={modelItems}
               icon={Cpu}
             />
@@ -379,7 +377,7 @@ const AgentForm = (props: {
           <div className="flex flex-col gap-1" data-testid="chat-agent-source">
             <Control
               input={props.input.source}
-              label={tr("chat.agents.form.source")}
+              label={tr("chat.bots.form.source")}
               select
               items={sourceItems}
               icon={FolderGit2}
@@ -389,8 +387,8 @@ const AgentForm = (props: {
               data-testid="chat-agent-source-notice"
             >
               {props.hasRepo
-                ? tr("chat.agents.form.sourceHint")
-                : tr("chat.agents.form.sourceNoRepo")}
+                ? tr("chat.bots.form.sourceHint")
+                : tr("chat.bots.form.sourceNoRepo")}
             </p>
           </div>
         </div>
@@ -399,11 +397,11 @@ const AgentForm = (props: {
         <div data-testid="chat-agent-tools">
           <Control
             input={props.input.tools}
-            label={tr("chat.agents.form.tools")}
-            description={tr("chat.agents.form.toolsHint")}
-            placeholder={tr("chat.agents.form.toolsPlaceholder")}
+            label={tr("chat.bots.form.tools")}
+            description={tr("chat.bots.form.toolsHint")}
+            placeholder={tr("chat.bots.form.toolsPlaceholder")}
             countLabel={(count) =>
-              tr("chat.agents.toolCount.other", { args: [String(count)] })
+              tr("chat.bots.toolCount.other", { args: [String(count)] })
             }
             items={props.tools}
             icon={Wrench}
@@ -411,17 +409,17 @@ const AgentForm = (props: {
         </div>
         <Control
           input={props.input.prePrompt}
-          label={tr("chat.agents.form.prePrompt")}
-          description={tr("chat.agents.form.prePromptHint")}
+          label={tr("chat.bots.form.prePrompt")}
+          description={tr("chat.bots.form.prePromptHint")}
           custom={PrePromptEditor}
         />
       </div>
       <DialogFooter className="mt-0">
         <Button type="button" variant="outlined" onClick={props.onClose}>
-          {tr("chat.agents.form.cancel")}
+          {tr("chat.bots.form.cancel")}
         </Button>
         <Button type="submit" loading={loading} data-testid="chat-agent-save">
-          {tr("chat.agents.form.save")}
+          {tr("chat.bots.form.save")}
         </Button>
       </DialogFooter>
     </form>
@@ -460,4 +458,4 @@ const PrePromptEditor = (props: {
   );
 };
 
-export default ChatAgentDialog;
+export default BotDialog;

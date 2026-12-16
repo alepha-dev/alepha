@@ -281,6 +281,9 @@ export class ProjectShellRegistry {
           .flat()
           .flatMap((it) => it.reads ?? []),
         ...this.crumbs.flatMap((it) => it.reads ?? []),
+        ...this.sections.flatMap((section) =>
+          section.tabs.flatMap((tab) => tab.reads ?? []),
+        ),
         ...this.palette.flatMap((it) => it.reads ?? []),
       ]),
     ];
