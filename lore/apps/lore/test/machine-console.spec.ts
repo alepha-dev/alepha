@@ -677,6 +677,56 @@ describe("ProjectMachineController", () => {
     expect(renamed.slug).toBe("box-2");
   });
 
+  it("sets and clears a machine's disk and memory thresholds (#Q5289)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const at = { projectId: project.id, machine: "box" };
+    await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+
+    const set = await ctx.api.updateMachine(
+      { params: at, body: { alertDiskPercent: 85, alertMemoryPercent: 90 } },
+      { user: ada },
+    );
+    expect(set).toMatchObject({ alertDiskPercent: 85, alertMemoryPercent: 90 });
+
+    // null turns one off and leaves the other alone.
+    const cleared = await ctx.api.updateMachine(
+      { params: at, body: { alertDiskPercent: null } },
+      { user: ada },
+    );
+    expect(cleared.alertDiskPercent).toBeUndefined();
+    expect(cleared.alertMemoryPercent).toBe(90);
+
+    // A moved threshold drops the alert raised against the old line, so the
+    // next reading over the new one raises again; the other alert stays.
+    const row = (await ctx.repos.machines.findById(set.id))!;
+    await ctx.repos.machines.updateById(row.id, {
+      resourceAlerts: {
+        memory: "2026-12-16T10:00:00.000Z",
+        disk: "2026-12-16T10:00:00.000Z",
+      },
+    });
+    await ctx.api.updateMachine(
+      { params: at, body: { alertMemoryPercent: 95 } },
+      { user: ada },
+    );
+    expect((await ctx.repos.machines.findById(row.id))!.resourceAlerts).toEqual(
+      { disk: "2026-12-16T10:00:00.000Z" },
+    );
+
+    await expect(
+      ctx.api.updateMachine(
+        { params: at, body: { alertMemoryPercent: 101 } },
+        { user: ada },
+      ),
+    ).rejects.toThrow();
+  });
+
   it("lends with machine:lend in both projects, and never deletes one an app uses", async ({
     expect,
   }) => {

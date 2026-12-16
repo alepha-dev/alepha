@@ -348,4 +348,52 @@ test.describe("Project machines", () => {
     ).toBe(200);
     await guest.ctx.close();
   });
+  /**
+   * A machine's resource alerts are set and cleared on its Settings tab
+   * (#Q5289).
+   */
+  test("sets and clears a machine's resource alerts", async ({
+    page,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+    const ts = Date.now();
+    const title = `Ra1${ts}`.slice(0, 20);
+    await registerAndVerify(page, `ra-owner-${ts}@example.com`, "GoodPassw0rd");
+    const project = await createProjectViaWizard(page, title);
+    await createMachineInProject(page, baseURL!, project.id, "ovh-alerts");
+    const at = { projectId: project.id, machine: "ovh-alerts" };
+
+    await openSettings(page, project.slug, "ovh-alerts");
+    await expect(
+      page.getByRole("heading", { name: "Resource alerts" }),
+    ).toBeVisible();
+    await page.getByRole("spinbutton", { name: "Disk (%)" }).fill("85");
+    await page.getByRole("spinbutton", { name: "Memory (%)" }).fill("90");
+    await page.getByTestId("machine-alerts-save").click();
+    await expect(page.getByText("Resource alerts saved")).toBeVisible({
+      timeout: 15_000,
+    });
+    const set = await callApi(page, "getMachine", "GET", at);
+    expect(set.body).toMatchObject({
+      alertDiskPercent: 85,
+      alertMemoryPercent: 90,
+    });
+
+    // An empty field turns its threshold off.
+    await page.getByRole("spinbutton", { name: "Disk (%)" }).fill("");
+    await page.getByTestId("machine-alerts-save").click();
+    await expect
+      .poll(
+        async () =>
+          (await callApi(page, "getMachine", "GET", at)).body.alertDiskPercent,
+        {
+          timeout: 15_000,
+        },
+      )
+      .toBeUndefined();
+    expect(
+      (await callApi(page, "getMachine", "GET", at)).body.alertMemoryPercent,
+    ).toBe(90);
+  });
 });

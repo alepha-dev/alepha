@@ -150,12 +150,19 @@ export class ProjectMachineController {
     use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
     method: "PATCH",
     path: "/projects/:projectId/machines/:machine",
-    description: "Rename a machine, or change its label",
+    description:
+      "Rename a machine, change its label, or set its disk and memory alert thresholds",
     schema: {
       params: ProjectMachineController.ONE,
       body: z.object({
         slug: z.string().min(1).max(64).optional(),
         label: z.string().max(100).nullable().optional(),
+        /**
+         * Disk and memory use, in percent, at which `machine.resource_high`
+         * is raised (#Q5289); `null` turns one off.
+         */
+        alertDiskPercent: z.integer().min(1).max(100).nullable().optional(),
+        alertMemoryPercent: z.integer().min(1).max(100).nullable().optional(),
       }),
       response: machineResourceSchema,
     },
@@ -164,7 +171,7 @@ export class ProjectMachineController {
         params.projectId,
         params.machine,
       );
-      const updated = await this.console.rename(machine, body);
+      const updated = await this.console.update(machine, body);
       await this.audits.machine.logSuccess("update", {
         ...this.audits.actor(user!),
         ...this.audits.scope(params.projectId),

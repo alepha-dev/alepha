@@ -337,24 +337,24 @@ The twins of `lore machine`, for [machines](/lore/docs/project-hosts). Reading
 takes `machine:read`; changing one takes `machine:create`, `machine:update`,
 `machine:delete` or `machine:lend`. A bot gets none of them.
 
-| Tool                                         | What it does                                                                                    |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `machine_list`                               | The machines the project holds or borrows: online or not, Bay version, modules, ingress.        |
-| `machine_get`                                | One machine: what it reported, its configuration without secrets, and its last commands.        |
-| `machine_create`                             | Add a machine and mint its one-time enrolment token, valid 30 minutes and shown once.           |
-| `machine_enrol`                              | A new enrolment token; the one the machine holds stops working.                                 |
-| `machine_update`                             | Change its slug or label.                                                                       |
-| `machine_delete`                             | Delete it. Refused while an app, a stack or a job names it; nothing on the server stops.        |
-| `machine_upgrade`, `machine_upgrade_all`     | Upgrade Bay on one machine (to `version` if given), or on every machine that runs an older one. |
-| `machine_restart`                            | Restart its Bay through its supervisor. Refused offline and while a job runs on it.             |
-| `machine_commands`                           | What it was sent, newest first.                                                                 |
-| `machine_apps_scale`                         | Run one of its apps at 1 to 32 replicas, live; the machine's answer is on the command.          |
-| `machine_lend`, `machine_unlend`             | Lend it to another project (`to`, a project id), or take that loan back (`from`).               |
-| `machine_default`                            | Make it the project's default, what a run naming no machine takes; it must run jobs.            |
-| `machine_config_set`                         | Replace its configuration; secrets left out are kept.                                           |
-| `machine_config_patch`                       | Set some keys (`set`, by colon path; `null` removes one) and keep the rest; `expectedRevision`. |
-| `machine_ingress_get`, `machine_ingress_set` | How it takes public traffic: a Cloudflare tunnel, Caddy or none.                                |
-| `host_jobs`                                  | Every job that ran on a machine, whatever its project, newest first.                            |
+| Tool                                         | What it does                                                                                                                      |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `machine_list`                               | The machines the project holds or borrows: online or not, Bay version, modules, ingress.                                          |
+| `machine_get`                                | One machine: what it reported, its configuration without secrets, and its last commands.                                          |
+| `machine_create`                             | Add a machine and mint its one-time enrolment token, valid 30 minutes and shown once.                                             |
+| `machine_enrol`                              | A new enrolment token; the one the machine holds stops working.                                                                   |
+| `machine_update`                             | Change its slug or label, or its disk and memory alert thresholds (`alertDisk`, `alertMemory`, in percent; `null` turns one off). |
+| `machine_delete`                             | Delete it. Refused while an app, a stack or a job names it; nothing on the server stops.                                          |
+| `machine_upgrade`, `machine_upgrade_all`     | Upgrade Bay on one machine (to `version` if given), or on every machine that runs an older one.                                   |
+| `machine_restart`                            | Restart its Bay through its supervisor. Refused offline and while a job runs on it.                                               |
+| `machine_commands`                           | What it was sent, newest first.                                                                                                   |
+| `machine_apps_scale`                         | Run one of its apps at 1 to 32 replicas, live; the machine's answer is on the command.                                            |
+| `machine_lend`, `machine_unlend`             | Lend it to another project (`to`, a project id), or take that loan back (`from`).                                                 |
+| `machine_default`                            | Make it the project's default, what a run naming no machine takes; it must run jobs.                                              |
+| `machine_config_set`                         | Replace its configuration; secrets left out are kept.                                                                             |
+| `machine_config_patch`                       | Set some keys (`set`, by colon path; `null` removes one) and keep the rest; `expectedRevision`.                                   |
+| `machine_ingress_get`, `machine_ingress_set` | How it takes public traffic: a Cloudflare tunnel, Caddy or none.                                                                  |
+| `host_jobs`                                  | Every job that ran on a machine, whatever its project, newest first.                                                              |
 
 `host_jobs` takes the machine's slug as `host`, and `project` or `project_name`
 narrows it. A job of a project where you hold no `machine:read` comes with
