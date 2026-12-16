@@ -7,17 +7,36 @@ import {
   useToast,
 } from "@alepha/ui";
 import { DataTable, type RowActionEntry } from "@alepha/ui/table";
-import { useAction, useClient, useQuery, useStore } from "alepha/react";
+import { DateTimeProvider } from "alepha/datetime";
+import {
+  useAction,
+  useClient,
+  useInject,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { ArrowUpCircle, Cpu, KeyRound, Plus, Trash2 } from "lucide-react";
+import {
+  Apple,
+  ArrowUpCircle,
+  Cpu,
+  KeyRound,
+  Plus,
+  Server,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 
 import type { ProjectMachineController } from "../../../../../api/controllers/ProjectMachineController.ts";
 import type { MachineResource } from "../../../../../api/schemas/machineResourceSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { type I18n } from "../../../services/I18n.ts";
+import MachineJobsCell from "../../machine/MachineJobsCell.tsx";
+import MachineLendsCell from "../../machine/MachineLendsCell.tsx";
+import MachineLoadCell from "../../machine/MachineLoadCell.tsx";
 import MachineModuleBadge from "../../machine/MachineModuleBadge.tsx";
+import { MachineSummaryFormat } from "../../machine/machineSummaryFormat.ts";
 import TokenReveal from "../../shared/TokenReveal.tsx";
 import { useRank } from "../../shared/useRank.ts";
 
@@ -43,6 +62,7 @@ const ProjectSettingsMachinesPage = () => {
   const [project] = useStore(currentProjectAtom);
   const router = useRouter();
   const [install, setInstall] = useState<string | undefined>();
+  const dateTime = useInject(DateTimeProvider);
 
   const list = useQuery(
     {
@@ -222,6 +242,7 @@ const ProjectSettingsMachinesPage = () => {
         loading={list.data === undefined}
         rowKey={(row) => row.id}
         defaultSize={100}
+        persistenceKey={`lore.machines.${project.id}`}
         actions={[
           {
             icon: ArrowUpCircle,
@@ -280,6 +301,85 @@ const ProjectSettingsMachinesPage = () => {
               </span>
             ),
           },
+          capacity: {
+            label: tr("machines.table.capacity"),
+            cell: (row) => (
+              <span
+                className="text-muted-foreground text-xs whitespace-nowrap"
+                data-testid="machine-capacity"
+              >
+                {MachineSummaryFormat.capacity(row.summary?.hardware)}
+              </span>
+            ),
+          },
+          load: {
+            label: tr("machines.table.load"),
+            sortable: true,
+            sortValue: (row) => row.summary?.load?.cpu ?? -1,
+            cell: (row) => (
+              <MachineLoadCell machine={row} projectId={project.id} />
+            ),
+          },
+          jobs: {
+            label: tr("machines.table.jobs"),
+            sortable: true,
+            sortValue: (row) =>
+              MachineSummaryFormat.jobsRank(row.summary?.jobs ?? null),
+            cell: (row) => <MachineJobsCell jobs={row.summary?.jobs ?? null} />,
+          },
+          lends: {
+            label: tr("machines.table.lends"),
+            cell: (row) => (
+              <MachineLendsCell lends={row.summary?.lends ?? []} />
+            ),
+          },
+          platform: {
+            label: tr("machines.table.platform"),
+            defaultHidden: true,
+            cell: (row) =>
+              row.platform ? (
+                <span className="flex items-center gap-1.5 text-xs">
+                  {row.platform === "darwin" ? (
+                    <Apple className="size-3.5" />
+                  ) : (
+                    <Server className="size-3.5" />
+                  )}
+                  {row.platform === "darwin"
+                    ? "macOS"
+                    : row.platform === "linux"
+                      ? "Linux"
+                      : row.platform}
+                  {row.arch && (
+                    <span className="text-muted-foreground">{row.arch}</span>
+                  )}
+                </span>
+              ) : null,
+          },
+          memoryMax: {
+            label: tr("machines.table.memoryMax"),
+            defaultHidden: true,
+            cell: (row) => {
+              const jobs = row.summary?.jobs;
+              if (!jobs) return null;
+              const killedAt = jobs.lastMemoryKillAt;
+              const recent =
+                killedAt !== undefined &&
+                dateTime.nowMillis() - Date.parse(killedAt) < 24 * 3600_000;
+              return (
+                <span
+                  className={cn(
+                    "font-mono text-xs",
+                    recent && "text-danger-text font-semibold",
+                  )}
+                  title={recent ? tr("machines.memoryMax.killed") : undefined}
+                  data-testid="machine-memory-max"
+                  data-killed={recent ? "true" : undefined}
+                >
+                  {jobs.memoryMax}
+                </span>
+              );
+            },
+          },
           state: {
             label: tr("machines.table.state"),
             cell: (row) => (
@@ -305,7 +405,17 @@ const ProjectSettingsMachinesPage = () => {
             cell: (row) =>
               row.version ? (
                 <span className="flex items-center gap-2 font-mono text-xs">
-                  {row.version}
+                  <span
+                    className={cn(
+                      row.summary?.version === "behind" && "text-warning-text",
+                      row.summary?.version === "custom" &&
+                        "text-violet-600 dark:text-violet-400",
+                    )}
+                    data-testid="machine-version"
+                    data-state={row.summary?.version}
+                  >
+                    {row.version}
+                  </span>
                   {row.upgradable && (
                     <Badge
                       variant="tint"

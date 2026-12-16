@@ -11,6 +11,22 @@ and the ones other projects lend it. Every project has the page, whatever its
 [capabilities](/lore/docs/project-capabilities), and a project may exist only
 to hold machines and lend them.
 
+Each row of the list reads:
+
+| Column         | What it shows                                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Capacity**   | Cores, CPU and memory, as `12 × i7-8850H · 31 GB`; a Mac shows its chip                                           |
+| **Load**       | CPU and memory as two bars, and the disk once past 80 %; hover it for the last hour. A Mac reports load per core  |
+| **Jobs**       | Jobs running over each lane's width, write · read · chat, and how many wait; **Busy** when the write lane is full |
+| **Lent to**    | The projects using it that you can see, ringed where it is their default Agent host                               |
+| **Modules**    | One coloured chip per module and for the ingress, dimmed while the machine's health check warns about it          |
+| **Bay**        | Its version: amber when an upgrade is available, violet for a custom build                                        |
+| **Platform**   | Linux or macOS and the architecture (hidden at first)                                                             |
+| **Memory cap** | `runners:memoryMax`, red when a job was killed for memory in the last 24 hours (hidden at first)                  |
+
+An offline machine keeps its last load, greyed, with its age. Pick the columns
+with the column button; the choice is kept per project in this browser.
+
 A Cloudflare account is not a machine: it is an
 [account](/lore/docs/project-accounts), on the **Accounts** tab of the same
 page.
@@ -189,7 +205,7 @@ a machine, so they do not fire.
 ## For an instance admin
 
 **Admin ▸ Machines** lists every machine of the instance: its home project,
-state, Bay version, who it is lent to and when it was last seen. It is read
+state, Bay version, its modules, who it is lent to and when it was last seen. It is read
 only.
 
 ## From the command line
