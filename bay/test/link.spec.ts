@@ -5,6 +5,10 @@ import { join } from "node:path";
 
 import { MACHINE_WS_PATH } from "@lore/core/machine";
 import { Alepha } from "alepha";
+import {
+  LogDestinationProvider,
+  MemoryDestinationProvider,
+} from "alepha/logger";
 import { AlephaServerLinksClient } from "alepha/server/links";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
@@ -284,6 +288,32 @@ describe("the Lore link", () => {
       dropped: ["apps:port"],
       replaced: ["apps:enabled"],
     });
+  });
+
+  it("logs Lore's { error } answer as a refusal, not as a frame it does not know (#Q5265)", async () => {
+    class TestLink extends MachineLink {
+      public testReceive = this.receive.bind(this);
+    }
+    const alepha = Alepha.create()
+      .with({ provide: LogDestinationProvider, use: MemoryDestinationProvider })
+      .with(AlephaServerLinksClient);
+    const link = alepha.inject(TestLink);
+    const logs = alepha.inject(MemoryDestinationProvider);
+
+    await link.testReceive(
+      JSON.stringify({
+        error: "Invalid input: a version is x.y.z at /version",
+      }),
+    );
+    expect(logs.wasLogged("Lore refused a frame this Bay sent", "WARN")).toBe(
+      true,
+    );
+    expect(logs.wasLogged("does not know")).toBe(false);
+
+    await link.testReceive(JSON.stringify({ type: "nonsense" }));
+    expect(logs.wasLogged("Lore sent a frame this Bay does not know")).toBe(
+      true,
+    );
   });
 
   it("says hello again at revision 0 when Lore welcomes it as another machine (#Q5123)", async () => {
