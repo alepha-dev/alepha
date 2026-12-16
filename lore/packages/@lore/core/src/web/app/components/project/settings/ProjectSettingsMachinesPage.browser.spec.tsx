@@ -69,6 +69,8 @@ class FakeLinkProvider extends LinkProvider {
       listMachines: async () => ({
         items: [
           machine({
+            // Lent to Shop, which runs a job there (#Q5276).
+            projectIds: [7, 9],
             summary: {
               hardware: {
                 cpus: 12,
@@ -106,6 +108,7 @@ class FakeLinkProvider extends LinkProvider {
           machine({
             id: "00000000-0000-4000-8000-0000000000d1",
             slug: "studio",
+            projectIds: [7, 9],
             version: "1.4.0-q5218",
             upgradable: false,
             platform: "darwin",
@@ -131,7 +134,7 @@ class FakeLinkProvider extends LinkProvider {
                 queued: 0,
               },
               health: { state: "healthy", checks: [] },
-              lends: [],
+              lends: [{ id: 9, title: "Shop", default: false }],
               version: "custom",
               agents: ["claude", "antigravity"],
             },
@@ -269,18 +272,24 @@ class FakeLinkProvider extends LinkProvider {
           ].filter((job) => job.machineId === request.query.machineId),
         };
       },
-      createMachine: record("createMachine", {
-        machine: machine({ slug: "new-one", enrolled: false }),
-        enrolmentToken: "mch_enr_secret",
-        enrolmentExpiresAt: "2026-12-13T11:00:00.000Z",
-      }),
       upgradeMachine: record("upgradeMachine", {
         commandId: "00000000-0000-4000-8000-0000000000c1",
         version: "1.4.0",
       }),
-      upgradeAllMachines: record("upgradeAllMachines", {
-        queued: [{ slug: "ovh-2", version: "1.4.0" }],
-        skipped: [],
+      patchMachineConfig: record("patchMachineConfig", { revision: 3 }),
+      // The server refuses to take a machine back from a project with a job
+      // running there (#Q5276): the page shows its reason, unchanged.
+      unlendMachine: async (request: { params: { machine: string } }) => {
+        world.calls.push({ action: "unlendMachine", request });
+        if (request.params.machine.endsWith("a1")) {
+          throw new Error("ovh-2 runs a job of that project: wait for it");
+        }
+        return { ok: true };
+      },
+      createMachine: record("createMachine", {
+        machine: machine({ slug: "new-one", enrolled: false }),
+        enrolmentToken: "mch_enr_secret",
+        enrolmentExpiresAt: "2026-12-13T11:00:00.000Z",
       }),
     });
   }
@@ -578,13 +587,114 @@ describe("ProjectSettingsMachinesPage", () => {
     });
   });
 
-  it("upgrades every machine that can be", async ({ expect }) => {
-    await show();
-    fireEvent.click(screen.getByRole("button", { name: "Upgrade all" }));
-    await waitFor(() => {
+  describe("bulk actions (#Q5276)", () => {
+    const select = (...slugs: string[]) => {
+      for (const slug of slugs) {
+        fireEvent.click(within(rowOf(slug)).getByRole("checkbox"));
+      }
+    };
+    const bulkButton = (name: string) => screen.getByRole("button", { name });
+
+    it("upgrades the machines it fits and names the rest, a borrowed one included", async ({
+      expect,
+    }) => {
+      await show();
+      expect(screen.queryByRole("button", { name: "Upgrade all" })).toBeNull();
+      select("ovh-2", "studio", "box");
+      fireEvent.click(bulkButton("Upgrade 1"));
+      const confirm = await screen.findByRole("alertdialog");
+      expect(confirm.textContent).toContain("Touches ovh-2.");
+      expect(confirm.textContent).toContain("Left out: studio, box.");
+      fireEvent.click(within(confirm).getByRole("button", { name: "Go" }));
+      await waitFor(() => {
+        expect(world.calls).toEqual([
+          {
+            action: "upgradeMachine",
+            request: {
+              params: {
+                projectId: 7,
+                machine: "00000000-0000-4000-8000-0000000000a1",
+              },
+              body: {},
+            },
+          },
+        ]);
+      });
+    });
+
+    it("reports a refused unlend with the server's reason, the rest done", async ({
+      expect,
+    }) => {
+      await show();
+      select("ovh-2", "studio");
+      fireEvent.click(bulkButton("Unlend from"));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Shop" }));
+      const confirm = await screen.findByRole("alertdialog");
+      expect(confirm.textContent).toContain("Touches ovh-2, studio.");
+      fireEvent.click(within(confirm).getByRole("button", { name: "Go" }));
+      await waitFor(() => {
+        const report = screen.getByRole("alertdialog");
+        expect(report.textContent).toContain("Done on 1 of 2 machines");
+        expect(report.textContent).toContain(
+          "ovh-2: ovh-2 runs a job of that project: wait for it",
+        );
+        expect(report.textContent).toContain("studio: done");
+      });
       expect(world.calls.map((it) => it.action)).toEqual([
-        "upgradeAllMachines",
+        "unlendMachine",
+        "unlendMachine",
       ]);
+    });
+
+    it("sends no memory cap Bay would refuse", async ({ expect }) => {
+      await show();
+      select("studio");
+      fireEvent.click(bulkButton("Lanes and memory cap 1"));
+      const form = await screen.findByTestId("machine-bulk-config");
+      fireEvent.change(within(form).getByLabelText("Memory cap per job"), {
+        target: { value: "10M" },
+      });
+      fireEvent.click(within(form).getByTestId("machine-bulk-config-submit"));
+      await waitFor(() => {
+        expect(form.textContent).toContain("off, 50%, 16G or 512M");
+      });
+      expect(world.calls).toEqual([]);
+    });
+
+    it("patches only the lanes and memory cap filled in", async ({
+      expect,
+    }) => {
+      await show();
+      select("studio", "box");
+      fireEvent.click(bulkButton("Lanes and memory cap 1"));
+      const form = await screen.findByTestId("machine-bulk-config");
+      expect(form.textContent).toContain("Left out: box.");
+      fireEvent.change(within(form).getByLabelText("Write"), {
+        target: { value: "2" },
+      });
+      fireEvent.change(within(form).getByLabelText("Memory cap per job"), {
+        target: { value: "85%" },
+      });
+      fireEvent.click(within(form).getByTestId("machine-bulk-config-submit"));
+      await waitFor(() => {
+        expect(world.calls).toEqual([
+          {
+            action: "patchMachineConfig",
+            request: {
+              params: {
+                projectId: 7,
+                machine: "00000000-0000-4000-8000-0000000000d1",
+              },
+              body: {
+                set: {
+                  "runners:concurrency:write": 2,
+                  "runners:memoryMax": "85%",
+                },
+              },
+            },
+          },
+        ]);
+      });
     });
   });
 
