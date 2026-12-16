@@ -192,7 +192,7 @@ The **Add card** panel lists them in these groups.
 | **Personas**             | Each persona's use cases passed, and whether its scope changed since its last run                 |
 | **Coverage over time**   | The share of requirements verified, day by day                                                    |
 
-**Knowledge**
+**Folios**
 
 | Card                    | What it shows                                  |
 | ----------------------- | ---------------------------------------------- |
@@ -214,7 +214,7 @@ The **Add card** panel lists them in these groups.
 | Card                                           | What it shows                                                                                                                                               |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **App health**                                 | One pill per app instance: its last deploy, and whether it reports                                                                                          |
-| **Errors**                                     | Occurrences per day, with a mark at each deployment                                                                                                         |
+| **Error occurrences**                          | Occurrences per day, with a mark at each deployment                                                                                                         |
 | **Coverage**                                   | Line coverage over the recorded runs                                                                                                                        |
 | **Line, Statement, Function, Branch coverage** | One coverage figure for yesterday on a branch, one card each                                                                                                |
 | **Total, Passed, Failed, Skipped tests**       | One test count for yesterday on a branch, one card each                                                                                                     |
