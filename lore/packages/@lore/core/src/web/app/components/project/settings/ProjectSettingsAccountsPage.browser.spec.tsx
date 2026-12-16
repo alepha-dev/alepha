@@ -26,6 +26,7 @@ import ProjectSettingsAccountsPage from "./ProjectSettingsAccountsPage.tsx";
 const CF = "00000000-0000-4000-8000-0000000000a1";
 const CLAUDE = "00000000-0000-4000-8000-0000000000b1";
 const GONE = "00000000-0000-4000-8000-0000000000c1";
+const GITHUB = "00000000-0000-4000-8000-0000000000d1";
 
 const account = (over: Record<string, unknown>) => ({
   provider: "claude",
@@ -51,6 +52,8 @@ const world = {
   hosts: [] as unknown[],
   /** team-max out of credit, when a spec says so (#Q5162). */
   exhaustion: undefined as unknown,
+  /** A GitHub code account as a fourth row, when a spec says so (#Q5263). */
+  github: false,
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -89,6 +92,17 @@ class FakeLinkProvider extends LinkProvider {
             isHome: false,
             lentTo: undefined,
           }),
+          ...(world.github
+            ? [
+                account({
+                  id: GITHUB,
+                  name: "github-acme",
+                  provider: "github",
+                  capabilities: ["code"],
+                  accountCapabilities: ["code"],
+                }),
+              ]
+            : []),
           account({
             id: GONE,
             name: "old-token",
@@ -148,6 +162,7 @@ describe("ProjectSettingsAccountsPage", () => {
     world.quota = undefined;
     world.hosts = [];
     world.exhaustion = undefined;
+    world.github = false;
     localStorage.clear();
     await alepha?.stop();
     alepha = undefined;
@@ -181,8 +196,10 @@ describe("ProjectSettingsAccountsPage", () => {
       </AlephaContext.Provider>,
     );
     await waitFor(() => {
-      if (screen.queryAllByTestId("account-row").length !== 3) {
-        throw new Error("the three accounts are not drawn yet");
+      if (
+        screen.queryAllByTestId("account-row").length !== (world.github ? 4 : 3)
+      ) {
+        throw new Error("the accounts are not drawn yet");
       }
     });
   };
@@ -237,6 +254,22 @@ describe("ProjectSettingsAccountsPage", () => {
     expect(rowOf("old-token").textContent).toContain("Revoked");
     // Never more than the hint: no secret field exists to leak.
     expect(document.body.textContent).not.toMatch(/token:|secret:/i);
+  });
+
+  it("draws a GitHub account with GitHub's mark, not the generic cloud (#Q5263)", async ({
+    expect,
+  }) => {
+    world.github = true;
+    await show();
+
+    expect(
+      within(rowOf("github-acme"))
+        .getByTestId("provider-avatar")
+        .getAttribute("data-provider"),
+    ).toBe("github");
+    expect(
+      within(rowOf("github-acme")).getByTestId("provider-avatar-icon"),
+    ).toBeTruthy();
   });
 
   it("hides the agent default badge while a host agent is the default (#Q4914)", async ({
