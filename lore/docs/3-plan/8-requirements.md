@@ -12,8 +12,9 @@ capability. See [Personas](/lore/docs/plan-personas) for turning it on.
 
 **Requirements** in the sidebar opens a page whose **List** tab lists every
 requirement, numbered `#S1`, `#S2` and so on, grouped by chapter. The
-counters at the top filter by status; below them, **Type**, **Verified by** and
-**Release** narrow the list further. Each starts empty and shows everything.
+counters at the top filter by status; below them, **Type**, **Priority**,
+**Verified by** and **Release** narrow the list further. Each starts empty
+and shows everything.
 
 ![The Requirements page with a requirement open](/screenshots/lore/requirements-list-light.png)
 
