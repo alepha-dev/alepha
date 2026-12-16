@@ -10,7 +10,7 @@ import { DataTable, type RowActionEntry } from "@alepha/ui/table";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { ArrowUpCircle, Cpu, KeyRound, Plus, Trash2 } from "lucide-react";
+import { ArrowUpCircle, Cpu, KeyRound, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import type { ProjectMachineController } from "../../../../../api/controllers/ProjectMachineController.ts";
@@ -32,6 +32,10 @@ const INSTALL_URL = "https://alepha.dev/bay/install.sh";
  * Lore installs, its modules and its ingress; Upgrade and Upgrade all queue
  * the `upgrade` command, refused by the server for an offline machine or a
  * downgrade. A borrowed machine is managed from its home project.
+ *
+ * The Default badge marks the machine a run that names none takes, and Make
+ * default sets it (#Q5266), on any machine of the project that runs jobs,
+ * held or borrowed.
  */
 const ProjectSettingsMachinesPage = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -138,6 +142,20 @@ const ProjectSettingsMachinesPage = () => {
     [api, project, toaster, tr],
   );
 
+  const defaultAction = useAction<[machine: MachineResource], void>(
+    {
+      handler: async (_ctx, machine) => {
+        if (!project) return;
+        await api.setDefaultMachine({
+          params: { projectId: project.id, machine: machine.id },
+        });
+        await list.refetch();
+        toaster.success(tr("machines.toast.default", { args: [machine.slug] }));
+      },
+    },
+    [api, project, list, toaster, tr],
+  );
+
   const deleteAction = useAction<[machine: MachineResource], void>(
     {
       handler: async (_ctx, machine) => {
@@ -166,6 +184,7 @@ const ProjectSettingsMachinesPage = () => {
     reenrolAction.loading ||
     upgradeAction.loading ||
     upgradeAllAction.loading ||
+    defaultAction.loading ||
     deleteAction.loading;
 
   const rowActions = (
@@ -180,6 +199,19 @@ const ProjectSettingsMachinesPage = () => {
         }),
         disabled: () => busy,
         onClick: () => void upgradeAction.run(machine),
+      });
+    }
+    // The project's own setting, so its rank decides, home or borrowed.
+    if (
+      can("machine:update") &&
+      !machine.default &&
+      machine.modules.includes("runners")
+    ) {
+      actions.push({
+        icon: Star,
+        label: tr("machines.action.default"),
+        disabled: () => busy,
+        onClick: () => void defaultAction.run(machine),
       });
     }
     if (machine.can.update) {
@@ -268,6 +300,11 @@ const ProjectSettingsMachinesPage = () => {
                   <span className="font-medium" data-testid="machine-slug">
                     {row.slug}
                   </span>
+                )}
+                {row.default && (
+                  <Badge variant="secondary" data-testid="machine-default">
+                    {tr("machines.default")}
+                  </Badge>
                 )}
                 {!row.home && (
                   <Badge variant="outline">

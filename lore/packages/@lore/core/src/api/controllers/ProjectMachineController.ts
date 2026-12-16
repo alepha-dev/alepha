@@ -387,6 +387,37 @@ export class ProjectMachineController {
       ),
   });
 
+  /**
+   * Makes a machine, held or borrowed, the project's default (#Q5266): what
+   * a run that names no machine takes. Refused for one that runs no jobs.
+   */
+  setDefaultMachine = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "POST",
+    path: "/projects/:projectId/machines/:machine/default",
+    description:
+      "Make a machine the project's default: what a run that names no machine takes",
+    schema: {
+      params: ProjectMachineController.ONE,
+      response: machineResourceSchema,
+    },
+    handler: async ({ params, user }) => {
+      const machine = await this.console.setDefault(
+        params.projectId,
+        params.machine,
+      );
+      await this.audits.machine.logSuccess("update", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+        metadata: { default: true },
+      });
+      return this.console.resource(machine, params.projectId, user!);
+    },
+  });
+
   lendMachine = $action({
     use: [$ownsProject({ requires: "machine:lend", param: "projectId" })],
     method: "POST",

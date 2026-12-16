@@ -29,6 +29,7 @@ import { HostProviders } from "../services/providers/HostProviders.ts";
  * lore machine list -p acme
  * lore machine jobs ovh-2 -p acme --status running
  * lore machine upgrade ovh-2 -p acme
+ * lore machine default ovh-2 -p acme   # what a run naming no machine takes
  * lore machine ingress set ovh-2 --mode caddy --acme-email ops@acme.app
  * ```
  *
@@ -84,7 +85,7 @@ export class MachineCommand {
       : undefined;
     return {
       handle: machine.slug,
-      title: `${this.state(machine)}${machine.home ? "" : ` (lent by ${machine.homeProjectSlug ?? machine.homeProjectId})`}`,
+      title: `${this.state(machine)}${machine.default ? " (default)" : ""}${machine.home ? "" : ` (lent by ${machine.homeProjectSlug ?? machine.homeProjectId})`}`,
       fields: [
         version,
         [machine.modules.join(","), machine.ingress].filter(Boolean).join(" "),
@@ -537,6 +538,29 @@ export class MachineCommand {
     },
   });
 
+  public readonly default = $command({
+    name: "default",
+    description:
+      "Make a machine the project holds or borrows its default: the one a run that names no machine takes; it must run jobs",
+    args: MachineCommand.MACHINE_ARG,
+    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const { projectId } = await this.projects.named(flags.project, context);
+        const machine = await this.api.setDefaultMachine({
+          params: { projectId, machine: args },
+        });
+        this.render.written(
+          print,
+          flags.output,
+          machine,
+          `${machine.slug} is the project's default machine`,
+        );
+      });
+    },
+  });
+
   public readonly unlend = $command({
     name: "unlend",
     description: "Take a machine's loan to another project back",
@@ -823,6 +847,7 @@ export class MachineCommand {
       this.jobs,
       this.lend,
       this.unlend,
+      this.default,
       this.config,
       this.ingress,
       this.provision,

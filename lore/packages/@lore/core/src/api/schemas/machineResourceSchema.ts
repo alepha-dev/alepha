@@ -35,6 +35,11 @@ export const machineResourceSchema = z.object({
   platform: z.string().optional(),
   arch: z.string().optional(),
   modules: z.array(z.string()),
+  /**
+   * The project's default machine, the one a run naming none takes: set by
+   * hand, else the oldest that runs jobs. Absent when it is not.
+   */
+  default: z.boolean().optional(),
   ingress: machineIngressModeSchema.optional(),
   /** The Account a `cloudflare` ingress runs through (#E206). */
   ingressAccountId: z.uuid().optional(),
