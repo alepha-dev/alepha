@@ -251,6 +251,47 @@ describe("the machine link", () => {
     ).rejects.toThrow();
   });
 
+  it("fails a command, never sent, whose beforeSend throws (#Q5261)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await enrolled(ctx);
+    const machine = await ctx.repos.machines.getOne({
+      where: { id: { eq: ctx.created.machine.id } },
+    });
+    const commands = ctx.lore.inject(MachineCommandService);
+    let seen: string | undefined;
+    const progressed: string[] = [];
+    ctx.lore.events.on("machine:command:progressed", ({ command }) => {
+      progressed.push(`${command.id}:${command.status}`);
+    });
+
+    await expect(
+      commands.enqueue(
+        machine,
+        { kind: "restart", payload: { app: "my-app", environment: "dev" } },
+        undefined,
+        {
+          beforeSend: async (command) => {
+            seen = command.id;
+            throw new Error("the deploy row could not be written");
+          },
+        },
+      ),
+    ).rejects.toThrow("the deploy row could not be written");
+
+    const row = await ctx.repos.commands.getOne({
+      where: { id: { eq: seen! } },
+    });
+    expect(row).toMatchObject({
+      status: "failed",
+      reason: "Not sent: the deploy row could not be written",
+    });
+    expect(await commands.pendingFor(machine.id)).toEqual([]);
+    // Said, so a deploy row written before the throw follows it.
+    expect(progressed).toEqual([`${seen}:failed`]);
+  });
+
   it("delivers commands and config over /ws/machines", async ({ expect }) => {
     const ctx = await setup();
     const { token } = await enrolled(ctx);

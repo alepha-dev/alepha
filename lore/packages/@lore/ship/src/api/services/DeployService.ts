@@ -409,38 +409,41 @@ export class DeployService {
         ...(input.replicas ? { replicas: input.replicas } : {}),
       },
     };
-    const command = await this.onMachines.enqueue(
-      where.machine,
-      order,
-      input.createdBy,
-    );
-    return await this.rows.create({
-      projectId: input.projectId,
-      instanceId: instance.id,
-      artifactId: artifact.id,
-      app: artifact.app,
-      tag: artifact.tag,
-      sha256: artifact.sha256,
-      ...ArtifactService.commitOf(artifact),
-      status: "queued",
-      commandId: command.id,
-      personaMode: AppPersonaModeService.modeOf(instance),
-      createdBy: input.createdBy,
-      log: [
-        ...(input.reason
-          ? [
-              {
-                at: new Date(this.dateTime.nowMillis()).toISOString(),
-                text: input.reason,
-              },
-            ]
-          : []),
-        {
-          at: new Date(this.dateTime.nowMillis()).toISOString(),
-          text: `Queued on ${where.slug}`,
-        },
-      ],
+    // The deploy row is written before the frame is pushed (#Q5261): the
+    // machine's pulls for this command are resolved from it.
+    let created: Deployment | undefined;
+    await this.onMachines.enqueue(where.machine, order, input.createdBy, {
+      beforeSend: async (command) => {
+        created = await this.rows.create({
+          projectId: input.projectId,
+          instanceId: instance.id,
+          artifactId: artifact.id,
+          app: artifact.app,
+          tag: artifact.tag,
+          sha256: artifact.sha256,
+          ...ArtifactService.commitOf(artifact),
+          status: "queued",
+          commandId: command.id,
+          personaMode: AppPersonaModeService.modeOf(instance),
+          createdBy: input.createdBy,
+          log: [
+            ...(input.reason
+              ? [
+                  {
+                    at: new Date(this.dateTime.nowMillis()).toISOString(),
+                    text: input.reason,
+                  },
+                ]
+              : []),
+            {
+              at: new Date(this.dateTime.nowMillis()).toISOString(),
+              text: `Queued on ${where.slug}`,
+            },
+          ],
+        });
+      },
     });
+    return created as Deployment;
   }
 
   /**

@@ -422,8 +422,9 @@ export class StackMachines {
     machine: Machine,
     input: { kind: HostCommandKind; payload: HostCommandPayload },
     requestedBy?: string,
+    options: { beforeSend?: (command: MachineCommand) => Promise<void> } = {},
   ): Promise<MachineCommand> {
-    return await this.queue.enqueue(machine, input, requestedBy);
+    return await this.queue.enqueue(machine, input, requestedBy, options);
   }
 
   async command(id: string): Promise<MachineCommand | undefined> {
