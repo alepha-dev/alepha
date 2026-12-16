@@ -28,6 +28,7 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { Ledger } from "../daemon/Ledger.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { Stacks } from "../stacks/Stacks.ts";
@@ -288,6 +289,7 @@ export class Apps {
   protected readonly inventory = $inject(MachineInventory);
   protected readonly store = $inject(AppStore);
   protected readonly deployer = $inject(AppDeployer);
+  protected readonly ledger = $inject(Ledger);
   public readonly supervisor = $inject(AppSupervisor);
   protected readonly backups = $inject(Backups);
   protected readonly stacks = $inject(Stacks);
@@ -391,7 +393,13 @@ export class Apps {
    * was not running is started, and rolled back to its previous release if
    * it does not come up. Either way a new release is watched for two minutes.
    */
-  public async deploy(input: DeployInput): Promise<DeployOutcome> {
+  public deploy(input: DeployInput): Promise<DeployOutcome> {
+    // An upgrade waits for it (#Q5301).
+    const what = input.name ? appKey(input.name, input.env) : "an app";
+    return this.ledger.run(`deploy ${what}`, () => this.deployArtifact(input));
+  }
+
+  protected async deployArtifact(input: DeployInput): Promise<DeployOutcome> {
     const root = this.appsRoot;
     // The name keys the lock, the pre-deploy backup and blue/green: a
     // deploy without one would skip all three on a running app.
@@ -497,7 +505,15 @@ export class Apps {
    * serves. A failure puts the previous record back, so the instance names
    * what is actually running; a first deploy that fails is removed.
    */
-  public async deployImage(
+  public deployImage(
+    input: Omit<ImageDeployOptions, "root" | "baseDomain">,
+  ): Promise<AppRecord> {
+    return this.ledger.run(`deploy ${appKey(input.name, input.env)}`, () =>
+      this.deployImageNow(input),
+    );
+  }
+
+  protected async deployImageNow(
     input: Omit<ImageDeployOptions, "root" | "baseDomain">,
   ): Promise<AppRecord> {
     const root = this.appsRoot;

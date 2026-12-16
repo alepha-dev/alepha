@@ -22,6 +22,7 @@ import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
+import { Ledger, LedgerBusy } from "../src/daemon/Ledger.ts";
 import { AlephaBay } from "../src/index.ts";
 import { JobCgroups } from "../src/runners/JobCgroups.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
@@ -44,6 +45,7 @@ import { BusyError, Workspaces } from "../src/runners/Workspaces.ts";
  */
 const JOB = "0193a9c2-6c55-7000-8000-0000000000c1";
 const JOB2 = "0193a9c2-6c55-7000-8000-0000000000c2";
+const JOB3 = "0193a9c2-6c55-7000-8000-0000000000c3";
 const CANCEL = "0193a9c2-6c55-7000-8000-0000000000d1";
 const MESSAGE = "0193a9c2-6c55-7000-8000-0000000000d2";
 const FIXTURE = join(import.meta.dir, "fixtures", "bay-fixture.ts");
@@ -432,6 +434,55 @@ describe.skipIf(asRoot)("runners", () => {
       // The sleep the agent started went with its group.
       const left = execFileSync("ps", ["-ax", "-o", "command"]).toString();
       expect(left).not.toContain("sleep 600");
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("holds an upgrade with a job changing code, never with one that reads, and refuses a write job during a handoff (#Q5301)", async () => {
+    const ctx = await setup({
+      [JOB]: agent({ prompt: "sleep-forever", lane: "write" }),
+      [JOB2]: agent({ workspace: "w2", prompt: "sleep-forever" }),
+      [JOB3]: agent({
+        workspace: "w3",
+        prompt: "sleep-forever",
+        lane: "write",
+      }),
+    });
+    try {
+      const ledger = ctx.alepha.inject(Ledger);
+      ctx.start();
+      await ctx.until(() => ctx.received.some((f) => f.type === "hello"));
+      ctx.send(JOB2, "job-run");
+      await ctx.until(() => ctx.runners.runningIds().includes(JOB2));
+      expect(ledger.running()).toEqual([]);
+
+      ctx.send(JOB, "job-run");
+      await ctx.until(() => ctx.runners.runningIds().includes(JOB));
+      expect(ledger.running()).toEqual([`job ${JOB}`]);
+      expect(() => ledger.freeze()).toThrow(LedgerBusy);
+
+      ctx.send(CANCEL, "job-cancel", { jobCommandId: JOB });
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ledger.running()).toEqual([]);
+
+      // A handoff under way: a write job is refused busy, to come back.
+      ledger.freeze();
+      try {
+        ctx.send(JOB3, "job-run");
+        await ctx.until(() =>
+          ctx.received.some(
+            (f) =>
+              f.type === "ack" &&
+              f.id === JOB3 &&
+              f.status === "failed" &&
+              f.step === "busy",
+          ),
+        );
+      } finally {
+        ledger.unfreeze();
+      }
+      expect(ctx.runners.runningIds()).toEqual([JOB2]);
     } finally {
       await ctx.cleanup();
     }

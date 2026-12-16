@@ -26,6 +26,7 @@ import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { Ledger } from "../daemon/Ledger.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import {
@@ -185,6 +186,7 @@ export class Backups {
   protected readonly inventory = $inject(MachineInventory);
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
+  protected readonly ledger = $inject(Ledger);
   protected readonly retries = new Map<
     string,
     { failures: number; at: number }
@@ -391,9 +393,19 @@ export class Backups {
    * Take one backup. `schedule` and `pre-deploy` wait while the app is held
    * (its restore is pending); a backup by hand and a pre-restore one do not.
    */
-  public async backup(
+  public backup(
     key: string,
     options: { trigger: string; tag?: string } = { trigger: "manual" },
+  ): Promise<BackupResult & { pruned: string[]; pruneSuspended?: string }> {
+    // An upgrade waits for it (#Q5301).
+    return this.ledger.run(`backup ${key}`, () =>
+      this.takeBackup(key, options),
+    );
+  }
+
+  protected async takeBackup(
+    key: string,
+    options: { trigger: string; tag?: string },
   ): Promise<BackupResult & { pruned: string[]; pruneSuspended?: string }> {
     const app = this.app(key);
     const refusal = this.backsUp(app);
@@ -666,7 +678,13 @@ export class Backups {
    * database of the backup (all or none), settles the APP_SECRET, and
    * starts the app again.
    */
-  public async restore(key: string, options: RestoreOptions) {
+  public restore(key: string, options: RestoreOptions) {
+    return this.ledger.run(`restore ${key}`, () =>
+      this.restoreBackup(key, options),
+    );
+  }
+
+  protected async restoreBackup(key: string, options: RestoreOptions) {
     const app = this.app(key);
     const refusal = this.backsUp(app);
     if (refusal) throw new BackupRefused(refusal);

@@ -18,6 +18,7 @@ import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { BayOutput } from "../src/core/BayOutput.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayPaths } from "../src/core/BayPaths.ts";
+import { Ledger, LedgerBusy } from "../src/daemon/Ledger.ts";
 import { AlephaBay } from "../src/index.ts";
 import { InstallLayout } from "../src/upgrade/InstallLayout.ts";
 import { Provenance } from "../src/upgrade/Provenance.ts";
@@ -436,5 +437,34 @@ describe("installing and upgrading from a registry", () => {
     );
     const running = (await import("../package.json")).version;
     expect(await upgrader.upgrade(running)).toBe("current");
+  });
+
+  it("refuses while a deploy runs, saying to try again, and installs nothing (#Q5301)", async () => {
+    const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
+    const upgrader = ctx.alepha.inject(Upgrader) as unknown as {
+      paths?: BayPathSet;
+      upgrade: (v: string) => Promise<string>;
+    };
+    upgrader.paths = ctx.paths;
+    const ledger = ctx.alepha.inject(Ledger);
+    const end = ledger.begin("deploy web.production");
+    try {
+      const error = await upgrader.upgrade("99.0.0").catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(LedgerBusy);
+      expect((error as LedgerBusy).status).toBe(503);
+      expect((error as Error).message).toContain(
+        "while this is running: deploy web.production",
+      );
+    } finally {
+      end();
+    }
+    expect(ledger.running()).toEqual([]);
+
+    // Frozen while it installs, so no work starts; thawed when it fails.
+    const failing = upgrader.upgrade("99.0.0");
+    expect(ledger.isFrozen).toBe(true);
+    expect(() => ledger.begin("deploy web.production")).toThrow(LedgerBusy);
+    expect(await failure(failing)).toBeTruthy();
+    expect(ledger.isFrozen).toBe(false);
   });
 });

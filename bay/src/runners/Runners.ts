@@ -23,6 +23,7 @@ import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { seeDocs } from "../core/BayDocs.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { Ledger, LedgerBusy } from "../daemon/Ledger.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { AgentRunner, type RunJob, type RunOutcome } from "./AgentRunner.ts";
@@ -109,6 +110,7 @@ export class Runners {
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
   protected readonly daemon = $inject(BayDaemon);
+  protected readonly ledger = $inject(Ledger);
   protected readonly link = $inject(MachineLink);
   protected readonly control = $inject(ControlServer);
   protected readonly inventory = $inject(MachineInventory);
@@ -279,6 +281,19 @@ export class Runners {
       });
       return;
     }
+    // A write-lane job changes code: an upgrade waits for it, and one under
+    // way refuses it (#Q5301). A read or a chat job is stopped by an
+    // upgrade and reported lost on the next start.
+    let ended = () => {};
+    if (lane === "write") {
+      try {
+        ended = this.ledger.begin(`job ${id}`);
+      } catch (error) {
+        if (!(error instanceof LedgerBusy)) throw error;
+        ack("failed", { step: STEP_BUSY, reason: error.message });
+        return;
+      }
+    }
     const controller = new AbortController();
     const input = new JobInput();
     const { promise: stopped, resolve: written } =
@@ -289,8 +304,17 @@ export class Runners {
       spec.timeoutSeconds * 1000,
     );
     const dir = JobLog.dir(this.root, id);
-    rmSync(dir, { recursive: true, force: true });
-    const log = new JobLog(id, dir);
+    let log: JobLog;
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      log = new JobLog(id, dir);
+    } catch (error) {
+      // A leaked entry would refuse every upgrade until Bay restarts.
+      clearTimeout(deadline);
+      this.running.delete(id);
+      ended();
+      throw error;
+    }
     const secret = spec.agentAccount?.value;
     log.redact(secret);
     const streamer = setInterval(() => this.flush(log), JobLog.FLUSH_MILLIS);
@@ -321,6 +345,7 @@ export class Runners {
       clearTimeout(deadline);
       clearInterval(streamer);
       this.running.delete(id);
+      ended();
     }
 
     if (controller.signal.reason === STOPPING) {

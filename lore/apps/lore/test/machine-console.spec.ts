@@ -197,6 +197,49 @@ describe("ProjectMachineController", () => {
     ).rejects.toThrow(ForbiddenError);
   });
 
+  it("refuses an upgrade while a job changing code runs, not while one only reads (#Q5301)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const params = { projectId: project.id, machine: "box" };
+    const minted = await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+    const id = minted.machine.id;
+    await online(ctx, id, "1.3.0");
+    const job = (lane: "write" | "read") =>
+      ctx.repos.jobs.create({
+        projectId: project.id,
+        machineId: id,
+        kind: "agent",
+        status: "running",
+        queuedAt: new Date().toISOString(),
+        input: { workspace: "w", prompt: "p", timeoutSeconds: 60, lane },
+      });
+
+    const writer = await job("write");
+    await expect(
+      ctx.api.upgradeMachine({ params, body: {} }, { user: ada }),
+    ).rejects.toThrow(/1 job\(s\) changing code/);
+    const all = await ctx.api.upgradeAllMachines(
+      { params: { projectId: project.id } },
+      { user: ada },
+    );
+    expect(all.skipped).toEqual([
+      { slug: "box", reason: expect.stringMatching(/changing code/) },
+    ]);
+
+    await ctx.repos.jobs.updateById(writer.id, { status: "succeeded" });
+    await job("read");
+    const queued = await ctx.api.upgradeMachine(
+      { params, body: {} },
+      { user: ada },
+    );
+    expect(queued.version).toBe("1.4.0");
+  });
+
   it("queues a Bay restart, refused offline and under a running job, and reads an older Bay's refusal as needing an upgrade (#Q5284)", async ({
     expect,
   }) => {
