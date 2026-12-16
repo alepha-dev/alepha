@@ -30,7 +30,8 @@ class TestStripeProvider extends StripePaymentProvider {
     params: unknown;
     options: unknown;
   }> {
-    const calls: Array<{ call: string; params: unknown; options: unknown }> = [];
+    const calls: Array<{ call: string; params: unknown; options: unknown }> =
+      [];
     const subscription = { id: "sub_1", object: "subscription" };
     (this as unknown as { stripe: unknown }).stripe = {
       checkout: {
@@ -154,7 +155,10 @@ class TestStripeProvider extends StripePaymentProvider {
         },
       },
       refunds: {
-        create: async (params: { payment_intent: string }, options: unknown) => {
+        create: async (
+          params: { payment_intent: string },
+          options: unknown,
+        ) => {
           calls.push({ call: "refund", id: params.payment_intent, options });
           return { id: "re_1" };
         },
@@ -218,7 +222,9 @@ const sessionEvent = (
 describe("StripePaymentProvider", () => {
   describe("parseWebhook status mapping", () => {
     it("maps payment_intent.succeeded to captured", async () => {
-      const event = await make().parseWebhook(webhookRequest(piEvent("payment_intent.succeeded")));
+      const event = await make().parseWebhook(
+        webhookRequest(piEvent("payment_intent.succeeded")),
+      );
       expect(event.status).toBe("captured");
       expect(event.providerRef).toBe("pi_123");
     });
@@ -243,7 +249,9 @@ describe("StripePaymentProvider", () => {
     });
 
     it("passes unmapped event types through as the status", async () => {
-      const event = await make().parseWebhook(webhookRequest(piEvent("payment_intent.processing")));
+      const event = await make().parseWebhook(
+        webhookRequest(piEvent("payment_intent.processing")),
+      );
       expect(event.status).toBe("payment_intent.processing");
     });
 
@@ -256,7 +264,10 @@ describe("StripePaymentProvider", () => {
     });
 
     it("rejects a body signed with the wrong secret", async () => {
-      const request = webhookRequest(piEvent("payment_intent.succeeded"), "whsec_wrong_secret");
+      const request = webhookRequest(
+        piEvent("payment_intent.succeeded"),
+        "whsec_wrong_secret",
+      );
       await expect(make().parseWebhook(request)).rejects.toThrow();
     });
   });
@@ -291,18 +302,29 @@ describe("StripePaymentProvider", () => {
       // the session before the money arrives; marking the order paid here
       // shipped goods, issued the invoice and mailed the buyer on credit.
       const event = await make().parseWebhook(
-        webhookRequest(sessionEvent("checkout.session.completed", "pi_777", undefined, "unpaid")),
+        webhookRequest(
+          sessionEvent(
+            "checkout.session.completed",
+            "pi_777",
+            undefined,
+            "unpaid",
+          ),
+        ),
       );
       expect(event.status).not.toBe("captured");
     });
 
     it("maps the async payment outcome events", async () => {
       const succeeded = await make().parseWebhook(
-        webhookRequest(sessionEvent("checkout.session.async_payment_succeeded", "pi_777")),
+        webhookRequest(
+          sessionEvent("checkout.session.async_payment_succeeded", "pi_777"),
+        ),
       );
       expect(succeeded.status).toBe("captured");
       const failed = await make().parseWebhook(
-        webhookRequest(sessionEvent("checkout.session.async_payment_failed", "pi_777")),
+        webhookRequest(
+          sessionEvent("checkout.session.async_payment_failed", "pi_777"),
+        ),
       );
       expect(failed.status).toBe("failed");
     });
@@ -311,7 +333,9 @@ describe("StripePaymentProvider", () => {
   describe("parseConnectWebhook", () => {
     it("throws when STRIPE_CONNECT_WEBHOOK_SECRET is not configured", async () => {
       await expect(
-        make().parseConnectWebhook(webhookRequest(piEvent("payment_intent.succeeded"))),
+        make().parseConnectWebhook(
+          webhookRequest(piEvent("payment_intent.succeeded")),
+        ),
       ).rejects.toThrow(AlephaError);
     });
 
@@ -483,17 +507,19 @@ describe("StripePaymentProvider", () => {
 
       const [checkout] = calls;
       expect(checkout.options).toBeUndefined();
-      expect((checkout.params as { line_items: unknown[] }).line_items).toEqual([
-        {
-          quantity: 1,
-          price_data: {
-            currency: "eur",
-            unit_amount: 7900,
-            recurring: { interval: "month" },
-            product_data: { name: "PRO" },
+      expect((checkout.params as { line_items: unknown[] }).line_items).toEqual(
+        [
+          {
+            quantity: 1,
+            price_data: {
+              currency: "eur",
+              unit_amount: 7900,
+              recurring: { interval: "month" },
+              product_data: { name: "PRO" },
+            },
           },
-        },
-      ]);
+        ],
+      );
     });
 
     it("opens a trial with Stripe Tax, the VAT number and the billing address", async () => {
@@ -696,9 +722,9 @@ describe("StripePaymentProvider", () => {
         },
       };
 
-      await expect(provider.updateSubscriptionPrice("sub_1", 4900)).rejects.toBeInstanceOf(
-        AlephaError,
-      );
+      await expect(
+        provider.updateSubscriptionPrice("sub_1", 4900),
+      ).rejects.toBeInstanceOf(AlephaError);
     });
 
     it("schedules, clears, reads and cancels a subscription on the account", async () => {
@@ -773,7 +799,11 @@ describe("StripePaymentProvider", () => {
         supportPhone: "+33612345678",
         business: {
           registeredName: "Riverside Tennis Club",
-          address: { line1: "1 rue du Court", postalCode: "75001", city: "Paris" },
+          address: {
+            line1: "1 rue du Court",
+            postalCode: "75001",
+            city: "Paris",
+          },
           phone: "+33612345678",
           idNumbers: [
             { type: "fr_siren", value: "123456789" },
@@ -801,7 +831,10 @@ describe("StripePaymentProvider", () => {
         },
       });
       expect(created[0]?.defaults).toEqual({
-        responsibilities: { fees_collector: "stripe", losses_collector: "stripe" },
+        responsibilities: {
+          fees_collector: "stripe",
+          losses_collector: "stripe",
+        },
         profile: {
           business_url: "https://riverside.test",
           product_description: "Court bookings and lessons",
@@ -827,7 +860,9 @@ describe("StripePaymentProvider", () => {
       });
       await provider.createConnectAccount({ business: {} });
 
-      expect(provider.tokens[0]?.identity).toEqual({ entity_type: "individual" });
+      expect(provider.tokens[0]?.identity).toEqual({
+        entity_type: "individual",
+      });
       expect(provider.tokens[1]?.identity).toEqual({ entity_type: "company" });
       expect(created[1]?.defaults).not.toHaveProperty("profile");
     });
@@ -911,7 +946,9 @@ describe("StripePaymentProvider", () => {
         { status: "processing" },
       );
 
-      await expect(provider.retrieveSessionStatus("cs_test_1")).resolves.toBe(null);
+      await expect(provider.retrieveSessionStatus("cs_test_1")).resolves.toBe(
+        null,
+      );
     });
   });
 
@@ -959,7 +996,9 @@ describe("StripePaymentProvider", () => {
       const provider = make();
       provider.stubSessionPayment({ payment_intent: null });
 
-      await expect(provider.refundPayment("cs_test_1", 500)).rejects.toThrow(AlephaError);
+      await expect(provider.refundPayment("cs_test_1", 500)).rejects.toThrow(
+        AlephaError,
+      );
     });
   });
 });
