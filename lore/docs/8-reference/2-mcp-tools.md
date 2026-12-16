@@ -315,7 +315,7 @@ the rest needs `app:manage` and the **Monitor apps** option.
 
 See [Accounts](/lore/docs/project-accounts). No tool ever carries a secret:
 reading needs `account:read`, changing `account:manage`, lending
-`account:lend`. They are not offered to Chat and chat agents.
+`account:lend`. They are not offered to Chat and bots.
 
 | Tool                               | What it does                                                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -335,7 +335,7 @@ would land in the transcript. Use the page, `lore account create` or
 
 The twins of `lore machine`, for [machines](/lore/docs/project-hosts). Reading
 takes `machine:read`; changing one takes `machine:create`, `machine:update`,
-`machine:delete` or `machine:lend`. A chat agent gets none of them.
+`machine:delete` or `machine:lend`. A bot gets none of them.
 
 | Tool                                         | What it does                                                                                    |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -390,7 +390,7 @@ with `agent_run` needs `prompt:manage` and `machine:update` besides. Called with
 an agent job's own key, prompt writes, `prompt_run`, `agent_run`, `job_poke`
 `job_pull_request_land` and `job_landing_now` are refused (except
 `prompt_create`, `prompt_run`, `job_pull_request_land` and `job_landing_now`
-called by a chat agent, as the member who asked). The `prompt_*` tools and `agent_run` need the
+called by a bot, as the member who asked). The `prompt_*` tools and `agent_run` need the
 `prompts` capability, and are refused while the project has it off; `agent_hosts`
 and the `job_*` tools do not. Accounts are the [`account_*` tools](#accounts);
 making a signed-in host agent the default has no tool (`lore agent default`).
@@ -407,8 +407,8 @@ making a signed-in host agent the default has no tool (`lore agent default`).
 | `agent_hosts`                       | The project's Agent hosts, whether each is available, its agent CLIs and tools (with host sign-in state, optional quota, and live models), and which is the default.                                                                                                                                                                                                                 |
 | `job_list`, `job_get`, `job_cancel` | The project's jobs, one job with its prompt, args, cause, reply and log, and stopping one.                                                                                                                                                                                                                                                                                           |
 | `job_poke`                          | A message to a running agent job (Claude Code, Copilot, or Antigravity); without `message`, the Wake up preset.                                                                                                                                                                                                                                                                      |
-| `job_pull_request_land`             | Land the PR: lands a pull request an agent job left open now, with the project's other ready ones: merged if alone, green and clean, else stacked by the landing job, the note shown under it. Takes the pull request's number. A chat agent may call it, as the member who asked.                                                                                                   |
-| `job_landing_now`                   | Land now: the project's ready job pull requests land without the five-minute wait. Refused while a batch is landing. A chat agent may call it, as the member who asked.                                                                                                                                                                                                              |
+| `job_pull_request_land`             | Land the PR: lands a pull request an agent job left open now, with the project's other ready ones: merged if alone, green and clean, else stacked by the landing job, the note shown under it. Takes the pull request's number. A bot may call it, as the member who asked.                                                                                                          |
+| `job_landing_now`                   | Land now: the project's ready job pull requests land without the five-minute wait. Refused while a batch is landing. A bot may call it, as the member who asked.                                                                                                                                                                                                                     |
 | `job_stalled`                       | The pull requests nothing moved for two hours: a job's draft its job left (`unfinished`), a failed job's pull request (`failed`), a ready one no landing took (`idle`), each with the job's reason.                                                                                                                                                                                  |
 | `landing_skip`                      | Called by the landing job only, under its own key: records that a pull request of its batch was left out of the landing pull request, with the reason.                                                                                                                                                                                                                               |
 | `landing_hold`                      | Called by the landing job only, under its own key: holds its batch while the default branch fails the check the landing pull request fails. No run is counted, and the next merge into the default branch runs it again.                                                                                                                                                             |

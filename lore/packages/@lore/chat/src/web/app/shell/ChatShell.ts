@@ -2,6 +2,7 @@ import { ProjectShellRegistry, ShellExtensionRegistry } from "@lore/core/web";
 import { $inject } from "alepha";
 import { MessagesSquare } from "lucide-react";
 
+import { botsAvailableAtom } from "../atoms/botsAvailableAtom.ts";
 import { chatUnreadAtom } from "../atoms/chatUnreadAtom.ts";
 import ChatLiveFeed from "../components/ChatLiveFeed.tsx";
 
@@ -37,13 +38,19 @@ export class ChatShell {
         },
       },
     ]);
-    // The project's chat agents (#E170) sit beside Hosts and Accounts, as
-    // Settings > Hosts' Bots tab (#Q4935), while chat is on.
-    this.shell.registerSettingsTab("hosts", {
-      route: "projectSettingsChatAgents",
-      labelKey: "project.settings.tab.chatAgents",
+    // The project's bots (#E170) under Settings > Members, as #Q4260 had
+    // them before #Q4935 moved them to Hosts, while chat is on and the
+    // project can run one: a machine and an agent account (#Q5262).
+    this.shell.registerSettingsTab("members", {
+      route: "projectSettingsBots",
+      labelKey: "project.settings.tab.bots",
       capability: "chat",
       requires: "chat:read",
+      reads: [botsAvailableAtom],
+      available: ({ get }, project) => {
+        const bots = get(botsAvailableAtom);
+        return !!bots?.available && bots.projectId === project?.id;
+      },
     });
     this.extensions.registerOverlay({
       key: "chat-live",

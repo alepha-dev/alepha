@@ -14,7 +14,7 @@ export interface ChatAgentMarkProps {
  */
 const ChatAgentMark = (props: ChatAgentMarkProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const label = tr("chat.agent.tag");
+  const label = tr("chat.bot.tag");
   return (
     <span
       role="img"

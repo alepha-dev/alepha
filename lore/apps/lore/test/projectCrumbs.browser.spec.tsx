@@ -299,7 +299,7 @@ describe("the leaf crumb of a detail page", () => {
     );
   });
 
-  it("renders Project › Settings › Machines for the Machines, Accounts and Bots tabs (#Q4935)", async ({
+  it("renders Project › Settings › Machines for the Machines and Accounts tabs (#Q4935), and Members for Bots (#Q5262)", async ({
     expect,
   }) => {
     const { alepha } = await setup();
@@ -308,9 +308,11 @@ describe("the leaf crumb of a detail page", () => {
     for (const route of [
       "projectSettingsMachines",
       "projectSettingsAccounts",
-      "projectSettingsChatAgents",
     ]) {
       expect(trail.title(route, {}), route).toBe("MCS › Settings › Machines");
     }
+    expect(trail.title("projectSettingsBots", {})).toBe(
+      "MCS › Settings › Members",
+    );
   });
 });

@@ -96,9 +96,9 @@ describe("ChatMessageRow, an agent's answer", () => {
     await mount(answer(), "Jarvis");
 
     expect(screen.getByText("Jarvis")).toBeTruthy();
-    // A small icon named "Agent", no longer a pill reading "agent".
-    const mark = screen.getByRole("img", { name: "Agent" });
-    expect(mark.getAttribute("title")).toBe("Agent");
+    // A small icon named "Bot" (#Q5262), no longer a pill reading "agent".
+    const mark = screen.getByRole("img", { name: "Bot" });
+    expect(mark.getAttribute("title")).toBe("Bot");
     expect(screen.queryByText("agent")).toBeNull();
     expect(screen.getByTestId("chat-agent-initials").textContent).toBe("JA");
   });

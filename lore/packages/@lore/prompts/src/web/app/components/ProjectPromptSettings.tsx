@@ -509,8 +509,8 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
         </SettingsRow>
         {hasRoomArg && (
           <SettingsRow
-            label={tr("prompts.settings.chatAgent")}
-            description={tr("prompts.settings.chatAgent.description")}
+            label={tr("prompts.settings.bot")}
+            description={tr("prompts.settings.bot.description")}
           >
             <Control
               select
@@ -519,10 +519,10 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
               label=""
               disabled={props.busy}
               triggerClassName="w-full sm:w-64"
-              clearLabel={tr("prompts.settings.chatAgent.default")}
+              clearLabel={tr("prompts.settings.bot.default")}
               items={chatAgentItems}
               inputProps={{
-                "aria-label": tr("prompts.settings.chatAgent"),
+                "aria-label": tr("prompts.settings.bot"),
                 "data-testid": "prompt-settings-chat-agent",
               }}
             />

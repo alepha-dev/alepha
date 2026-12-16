@@ -221,7 +221,7 @@ request in, even one whose job failed or that a landing job skipped. You may
 add a note, shown to the landing job under that pull request, such as a check
 to ignore. The same action takes the pull request's number alone, from a
 shell or an agent: `lore job land 118`, or the `job_pull_request_land` MCP
-tool. A chat agent asked about a stuck pull request can call either, with the
+tool. A bot asked about a stuck pull request can call either, with the
 rights of the member who asked.
 
 A landing run's own page shows its batch: each pull request it took, landed or
