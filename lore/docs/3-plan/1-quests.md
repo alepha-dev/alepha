@@ -16,7 +16,8 @@ quest.
 ![The Quests page, listing the project's quests](/screenshots/lore/quests-light.png)
 
 The bar above the table searches, and filters by **Status**, **Area**, **Tag**,
-**Release**, **Epic** and **Assignee**. Two kinds of quests are left out until you ask for
+**Release**, **Epic**, **Assignee**, **Priority**, **Taken over** and
+**Completed within** (the last two over 7, 14 or 30 days). Two kinds of quests are left out until you ask for
 them: shelved quests, which appear when the Status filter names **Shelved**, and
 [drafts](#drafts), which appear when it names **Draft**. Naming an
 [epic](/lore/docs/plan-epics) in the Epic filter lists all of its quests,
@@ -26,8 +27,9 @@ needs its colour to be told apart. The Release and Epic filters both start with 
 that belong to no release or no epic.
 
 A row's menu accepts, edits, shelves or deletes the quest, sets its release and
-copies its ID. Tick several rows to shelve, unshelve, delete them or add them to
-a release in one go.
+copies its ID. Tick several rows to assign them, gather them into a new draft
+epic (**Epic**), export them, shelve, unshelve or delete them, or add them to a
+release, in one go.
 
 ## Creating a quest
 
@@ -70,8 +72,8 @@ and pause on the quest. With **Reminders**, whoever holds the quest can ask for
 a daily, weekly or monthly nudge, which Lore sends at the top of the hour it
 falls due (see [Quest reminders](/lore/docs/project-notifications#quest-reminders)).
 All three are switched in **Settings ▸ Plan ▸ Quests**. **Export**, on
-**Settings ▸ General**, takes the project's quests, epics and folios as
-Markdown files in a zip, or its quests as a CSV file (see
+**Settings ▸ General**, takes the project's quests and epics as CSV files and
+its folios as Markdown, several kinds together in one zip (see
 [Export](/lore/docs/project-export)).
 
 ### Areas
@@ -121,7 +123,7 @@ feedback item.
 
 ## Statuses
 
-A quest is always in one of six statuses:
+A quest is always in one of seven statuses:
 
 | Status          | Meaning                                                                      |
 | --------------- | ---------------------------------------------------------------------------- |
