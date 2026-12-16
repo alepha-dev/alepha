@@ -277,6 +277,12 @@ export class MachineConsoleService {
             home: project.id === machine.projectId,
             defaultAgentHost: defaults.get(project.id) === machine.id,
           })),
+        ...(typeof data.hostname === "string"
+          ? { hostname: data.hostname }
+          : {}),
+        agents: (Array.isArray(runners?.tools) ? runners.tools : [])
+          .filter((tool) => tool.kind === "agent" && tool.found)
+          .map((tool) => tool.name),
         ...(MachineConsoleService.versionState(machine.version, target)
           ? {
               version: MachineConsoleService.versionState(

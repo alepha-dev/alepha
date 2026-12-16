@@ -95,6 +95,14 @@ export const machineSummarySchema = z.object({
    * suffix (`1.2.3-q5218`); absent when either is unknown.
    */
   version: z.enum(["current", "behind", "custom"]).optional(),
+  /**
+   * The host's name, as its inventory reports it (#Q5275).
+   */
+  hostname: z.string().optional(),
+  /**
+   * The agent CLIs its inventory found (#Q5275), by registry name.
+   */
+  agents: z.array(z.string()),
 });
 
 export type MachineSummary = Infer<typeof machineSummarySchema>;

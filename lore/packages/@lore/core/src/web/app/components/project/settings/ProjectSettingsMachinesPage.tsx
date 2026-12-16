@@ -6,7 +6,12 @@ import {
   useDialog,
   useToast,
 } from "@alepha/ui";
-import { DataTable, type RowActionEntry } from "@alepha/ui/table";
+import {
+  DataTable,
+  type DataTableFilterFields,
+  type RowActionEntry,
+} from "@alepha/ui/table";
+import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,
@@ -18,11 +23,19 @@ import {
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import {
+  AlertTriangle,
   Apple,
   ArrowUpCircle,
+  Blocks,
+  Bot,
+  CircleDot,
   Cpu,
+  FolderOpen,
   KeyRound,
+  Loader,
   Plus,
+  Power,
+  PowerOff,
   Server,
   Trash2,
 } from "lucide-react";
@@ -36,7 +49,10 @@ import MachineJobsCell from "../../machine/MachineJobsCell.tsx";
 import MachineLendsCell from "../../machine/MachineLendsCell.tsx";
 import MachineLoadCell from "../../machine/MachineLoadCell.tsx";
 import MachineModuleBadge from "../../machine/MachineModuleBadge.tsx";
-import { MachineSummaryFormat } from "../../machine/machineSummaryFormat.ts";
+import {
+  MachineSummaryFormat,
+  machineStatusValues,
+} from "../../machine/machineSummaryFormat.ts";
 import TokenReveal from "../../shared/TokenReveal.tsx";
 import { useRank } from "../../shared/useRank.ts";
 
@@ -180,6 +196,87 @@ const ProjectSettingsMachinesPage = () => {
     [api, project, dialog, list, toaster, tr],
   );
 
+  const rows = list.data?.items ?? [];
+  const lentOptions = [
+    ...new Map(
+      rows
+        .flatMap((row) => row.summary?.lends ?? [])
+        // Lent to: a machine's home is not one of them.
+        .filter((it) => !it.home)
+        .map((it) => [
+          String(it.id),
+          { value: String(it.id), label: it.title },
+        ]),
+    ).values(),
+  ];
+  const agentOptions = [
+    ...new Set(rows.flatMap((row) => row.summary?.agents ?? [])),
+  ].map((agent) => ({ value: agent, label: agent }));
+  const filterFields = {
+    search: {
+      preset: "search",
+      placeholder: tr("machines.filter.search"),
+    },
+    status: {
+      schema: z.array(z.enum(machineStatusValues)),
+      label: tr("machines.filter.status"),
+      icon: CircleDot,
+      optionLabel: (status: (typeof machineStatusValues)[number]) =>
+        tr(`machines.preset.${status}`),
+    },
+    module: {
+      schema: z.array(z.string()),
+      label: tr("machines.filter.module"),
+      icon: Blocks,
+      items: ["metrics", "apps", "runners", "ingress"].map((it) => ({
+        value: it,
+        label: it,
+      })),
+    },
+    agent: {
+      schema: z.array(z.string()),
+      label: tr("machines.filter.agent"),
+      icon: Bot,
+      items: agentOptions,
+      hidden: agentOptions.length === 0,
+    },
+    platform: {
+      schema: z.array(z.string()),
+      label: tr("machines.filter.platform"),
+      icon: Server,
+      items: [
+        { value: "linux", label: "Linux" },
+        { value: "darwin", label: "macOS" },
+      ],
+    },
+    lent: {
+      schema: z.array(z.string()),
+      label: tr("machines.filter.lent"),
+      icon: FolderOpen,
+      items: lentOptions,
+      hidden: lentOptions.length === 0,
+    },
+  } satisfies DataTableFilterFields;
+  const presetIcons = {
+    online: Power,
+    offline: PowerOff,
+    busy: Loader,
+    upgrade: ArrowUpCircle,
+    warnings: AlertTriangle,
+  } as const;
+  const presets = machineStatusValues.map((status) => ({
+    key: status,
+    label: tr(`machines.preset.${status}`),
+    hint: tr(`machines.preset.${status}.hint`),
+    icon: presetIcons[status],
+    count: rows.filter((row) => MachineSummaryFormat.is(row, status)).length,
+    tone:
+      status === "warnings" || status === "offline"
+        ? ("danger" as const)
+        : ("default" as const),
+    values: { status: [status] },
+  }));
+
   if (!project) return null;
 
   const busy =
@@ -235,10 +332,19 @@ const ProjectSettingsMachinesPage = () => {
           onDismiss={() => setInstall(undefined)}
         />
       )}
-      <DataTable<MachineResource>
+      <DataTable<MachineResource, typeof filterFields>
         className="min-h-0 flex-1"
         flat
-        data={list.data?.items ?? []}
+        data={rows}
+        filters={{
+          fields: filterFields,
+          fromQuery: true,
+          presets: {
+            items: presets,
+            all: { label: tr("machines.preset.all") },
+          },
+        }}
+        filter={(row, values) => MachineSummaryFormat.matches(row, values)}
         loading={list.data === undefined}
         rowKey={(row) => row.id}
         defaultSize={100}
