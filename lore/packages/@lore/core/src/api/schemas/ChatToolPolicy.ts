@@ -95,6 +95,7 @@ export class ChatToolPolicy {
     machine_apps_scale: ChatToolPolicy.MACHINE,
     machine_commands: ChatToolPolicy.MACHINE,
     machine_config_set: ChatToolPolicy.MACHINE,
+    machine_config_patch: ChatToolPolicy.MACHINE,
     machine_create: ChatToolPolicy.MACHINE,
     machine_delete: ChatToolPolicy.MACHINE,
     machine_enrol: ChatToolPolicy.MACHINE,

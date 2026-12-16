@@ -7,6 +7,7 @@ import { machines } from "../entities/machines.ts";
 import { machineCommandListQuerySchema } from "../schemas/machineCommandListQuerySchema.ts";
 import {
   machineCommandResourceSchema,
+  machineConfigPatchSchema,
   machineDetailSchema,
   machineIngressBodySchema,
   machineIngressSchema,
@@ -314,6 +315,39 @@ export class ProjectMachineController {
         resourceId: machine.id,
         description: machine.slug,
         metadata: { revision },
+      });
+      return { revision };
+    },
+  });
+
+  patchMachineConfig = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "PATCH",
+    path: "/projects/:projectId/machines/:machine/config",
+    description:
+      "Set some keys of the configuration Lore holds for a machine, by Bay's colon path (null removes one), keeping every other; refused when expectedRevision is stale",
+    schema: {
+      params: ProjectMachineController.ONE,
+      body: machineConfigPatchSchema,
+      response: z.object({ revision: z.integer() }),
+    },
+    handler: async ({ params, body, user }) => {
+      const machine = await this.console.findHome(
+        params.projectId,
+        params.machine,
+      );
+      const revision = await this.console.patchConfig(
+        machine,
+        body.set,
+        body.expectedRevision,
+      );
+      await this.audits.machine.logSuccess("configure", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+        metadata: { revision, keys: Object.keys(body.set) },
       });
       return { revision };
     },

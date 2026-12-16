@@ -178,3 +178,15 @@ export const machineIngressBodySchema = z.object({
 });
 
 export type MachineIngressBody = Infer<typeof machineIngressBodySchema>;
+
+/**
+ * Some keys of a machine's configuration (#Q5283), by Bay's colon path
+ * (`runners:concurrency:write`); `null` removes a key. `expectedRevision`,
+ * when given, refuses the patch if the configuration moved since.
+ */
+export const machineConfigPatchSchema = z.object({
+  set: z.record(z.string().max(200), z.any()),
+  expectedRevision: z.integer().min(0).optional(),
+});
+
+export type MachineConfigPatch = Infer<typeof machineConfigPatchSchema>;

@@ -427,6 +427,127 @@ describe("ProjectMachineController", () => {
     expect(detail.config?.apps?.backup?.bucket).toBe("b2");
   });
 
+  it("patches some config keys and keeps the rest, refusing a stale revision and the keys it does not own (#Q5283)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const minted = await ctx.api.createMachine(
+      { params: { projectId: project.id }, body: { slug: "box" } },
+      { user: ada },
+    );
+    const at = { projectId: project.id, machine: "box" };
+    await ctx.api.configureMachine(
+      {
+        params: at,
+        body: {
+          config: {
+            apps: { enabled: true, backup: { secretAccessKey: "s3-secret" } },
+            runners: { enabled: true, concurrency: { write: 1, read: 3 } },
+          },
+        },
+      },
+      { user: ada },
+    );
+
+    const patched = await ctx.api.patchMachineConfig(
+      {
+        params: at,
+        body: {
+          set: {
+            "runners:concurrency:write": 2,
+            "runners:memoryMax": "85%",
+          },
+          expectedRevision: 1,
+        },
+      },
+      { user: ada },
+    );
+    expect(patched.revision).toBe(2);
+    const row = (await ctx.repos.machines.findById(minted.machine.id))!;
+    // Untouched keys stay, the secret included.
+    expect(row.config).toEqual({
+      apps: { enabled: true, backup: {} },
+      runners: {
+        enabled: true,
+        concurrency: { write: 2, read: 3 },
+        memoryMax: "85%",
+      },
+    });
+    expect(await ctx.alepha.inject(MachineService).openSecrets(row)).toEqual({
+      "apps:backup:secretAccessKey": "s3-secret",
+    });
+
+    // null removes a key; with no expectedRevision it applies to the latest.
+    await ctx.api.patchMachineConfig(
+      { params: at, body: { set: { "runners:memoryMax": null } } },
+      { user: ada },
+    );
+    const after = (await ctx.repos.machines.findById(minted.machine.id))!;
+    expect(after.configRevision).toBe(3);
+    expect(
+      (after.config as { runners: Record<string, unknown> }).runners,
+    ).not.toHaveProperty("memoryMax");
+
+    // A revision read before the last write is refused, and writes nothing.
+    await expect(
+      ctx.api.patchMachineConfig(
+        {
+          params: at,
+          body: { set: { "runners:enabled": false }, expectedRevision: 2 },
+        },
+        { user: ada },
+      ),
+    ).rejects.toThrow(ConflictError);
+    for (const key of [
+      "runners:path",
+      "runners:user",
+      "runners",
+      "lore:url",
+      "apps:ingress:cloudflare:tunnelId",
+      // Under a key the machine owns, and into an object's prototype.
+      "runners:path:x",
+      "__proto__:polluted",
+      "runners:__proto__:polluted",
+      "apps:constructor:prototype",
+      "not a key",
+    ]) {
+      await expect(
+        ctx.api.patchMachineConfig(
+          { params: at, body: { set: { [key]: "x" } } },
+          { user: ada },
+        ),
+        key,
+      ).rejects.toThrow(BadRequestError);
+    }
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    // A value Bay would refuse is refused here, before it is stored.
+    for (const set of [
+      { "runners:memoryMax": "10M" },
+      { "runners:memoryMax": "150%" },
+      { "runners:concurrency:write": -1 },
+      { "runners:concurrency:read": "two" },
+    ]) {
+      await expect(
+        ctx.api.patchMachineConfig(
+          { params: at, body: { set } },
+          { user: ada },
+        ),
+        JSON.stringify(set),
+      ).rejects.toThrow(BadRequestError);
+    }
+    // A write based on a revision another write moved past lands nowhere:
+    // the patch it carries is refused rather than dropping the other's keys.
+    expect(
+      await ctx.alepha
+        .inject(MachineService)
+        .setConfig(minted.machine.id, { runners: { enabled: false } }, 2),
+    ).toBeUndefined();
+    expect(
+      (await ctx.repos.machines.findById(minted.machine.id))!.configRevision,
+    ).toBe(3);
+  });
+
   it("gates every act on machine:* in the home project, and reading on machine:read", async ({
     expect,
   }) => {
