@@ -242,6 +242,24 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
+      # The service holds throwaway test schemas (#Q5086): a service container
+      # cannot pass server flags, so durability and autovacuum go off by ALTER
+      # SYSTEM and a reload (all four settings are reloadable). With them on,
+      # CREATE INDEX on an empty table took 2-5 s when the runner's disk
+      # stalled, and autovacuum's truncation of pg_constraint and pg_depend
+      # queued every schema build behind it, until a shard's Postgres specs
+      # timed out together.
+      - name: Tune Postgres For Tests
+        run: |
+          pg() { docker exec -e PGPASSWORD=postgres ${{ job.services.postgres.id }} psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -tAq "$@"; }
+          for _ in $(seq 1 60); do pg -c 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+          pg -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET autovacuum = off" \
+            -c "SELECT pg_reload_conf()" >/dev/null
+          pg -c "SHOW fsync" -c "SHOW autovacuum"
+
       - name: Clean
         run: yarn clean
 
@@ -562,7 +580,8 @@ jobs:
         run: |
           docker run -d --name postgres -p 15432:5432 --shm-size=1g \
             -e POSTGRES_DB=postgres -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
-            postgres -c max_locks_per_transaction=1024
+            postgres -c max_locks_per_transaction=1024 \
+              -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off
           # The image's entrypoint initialises the cluster with a temporary
           # server, stops it, then starts the real one: a check over the Unix
           # socket can answer from the temporary server, which then shuts down
