@@ -8,6 +8,8 @@ import {
 } from "@alepha/ui";
 import {
   DataTable,
+  type BulkAction,
+  type BulkMenuAction,
   type DataTableFilterFields,
   type RowActionEntry,
 } from "@alepha/ui/table";
@@ -36,6 +38,10 @@ import {
   Plus,
   Power,
   PowerOff,
+  RotateCw,
+  Share2,
+  SlidersHorizontal,
+  Unlink,
   Server,
   Trash2,
 } from "lucide-react";
@@ -44,7 +50,15 @@ import { useState } from "react";
 import type { ProjectMachineController } from "../../../../../api/controllers/ProjectMachineController.ts";
 import type { MachineResource } from "../../../../../api/schemas/machineResourceSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
+import { userProjectsAtom } from "../../../atoms/userProjectsAtom.ts";
 import { type I18n } from "../../../services/I18n.ts";
+import { useUserProjects } from "../../account/useUserProjects.ts";
+import {
+  MachineBulk,
+  type MachineBulkKind,
+  type MachineBulkResult,
+} from "../../machine/machineBulk.ts";
+import MachineBulkConfigDialog from "../../machine/MachineBulkConfigDialog.tsx";
 import MachineJobsCell from "../../machine/MachineJobsCell.tsx";
 import MachineLendsCell from "../../machine/MachineLendsCell.tsx";
 import MachineLoadCell from "../../machine/MachineLoadCell.tsx";
@@ -79,6 +93,13 @@ const ProjectSettingsMachinesPage = () => {
   const [project] = useStore(currentProjectAtom);
   const router = useRouter();
   const [install, setInstall] = useState<string | undefined>();
+  // The selection the lanes and memory cap dialog is open on (#Q5276).
+  const [configFor, setConfigFor] = useState<
+    | { fit: MachineResource[]; left: MachineResource[]; done: () => void }
+    | undefined
+  >();
+  useUserProjects();
+  const [overview] = useStore(userProjectsAtom);
   // The machine the side panel is open on (#Q5277), one at a time.
   const [open, setOpen] = useState<string | undefined>();
   const dateTime = useInject(DateTimeProvider);
@@ -154,23 +175,6 @@ const ProjectSettingsMachinesPage = () => {
         toaster.success(
           tr("machines.toast.upgrading", {
             args: [machine.slug, queued.version],
-          }),
-        );
-      },
-    },
-    [api, project, toaster, tr],
-  );
-
-  const upgradeAllAction = useAction<[], void>(
-    {
-      handler: async () => {
-        if (!project) return;
-        const result = await api.upgradeAllMachines({
-          params: { projectId: project.id },
-        });
-        toaster.success(
-          tr("machines.toast.upgradingAll", {
-            args: [String(result.queued.length), String(result.skipped.length)],
           }),
         );
       },
@@ -286,8 +290,185 @@ const ProjectSettingsMachinesPage = () => {
     createAction.loading ||
     reenrolAction.loading ||
     upgradeAction.loading ||
-    upgradeAllAction.loading ||
     deleteAction.loading;
+
+  // Bulk actions (#Q5276): each touches the selected machines it fits,
+  // names the rest in its confirm, and reports per machine.
+  const names = (machines: MachineResource[]) =>
+    machines.map((it) => it.slug).join(", ");
+  const scope = (fit: MachineResource[], left: MachineResource[]) =>
+    [
+      tr("machines.bulk.touches", { args: [names(fit)] }),
+      ...(left.length
+        ? [tr("machines.bulk.leftOut", { args: [names(left)] })]
+        : []),
+    ].join(" ");
+  const report = async (results: MachineBulkResult[]) => {
+    await list.refetch();
+    const failed = results.filter((it) => !it.ok);
+    if (failed.length === 0) {
+      toaster.success(
+        tr("machines.bulk.done", { args: [String(results.length)] }),
+      );
+      return;
+    }
+    await dialog.alert({
+      title: tr("machines.bulk.partial", {
+        args: [String(results.length - failed.length), String(results.length)],
+      }),
+      description: results
+        .map((it) =>
+          it.ok
+            ? tr("machines.bulk.ok", { args: [it.slug] })
+            : `${it.slug}: ${it.error}`,
+        )
+        .join(" · "),
+    });
+  };
+  const bulk = async (
+    title: string,
+    kind: MachineBulkKind,
+    selected: MachineResource[],
+    act: (machine: MachineResource) => Promise<unknown>,
+    done: () => void,
+    otherProjectId?: number,
+  ) => {
+    const { fit, left } = MachineBulk.split(selected, kind, otherProjectId);
+    if (fit.length === 0) {
+      toaster.info(tr("machines.bulk.none"));
+      return;
+    }
+    const ok = await dialog.confirm({
+      title,
+      description: scope(fit, left),
+      confirmLabel: tr("machines.bulk.confirm"),
+    });
+    if (!ok) return;
+    const results = await MachineBulk.run(fit, act);
+    done();
+    await report(results);
+  };
+  const fitting = (kind: MachineBulkKind) => ({
+    count: (selected: MachineResource[]) =>
+      MachineBulk.split(selected, kind).fit.length,
+    visible: (selected: MachineResource[]) =>
+      MachineBulk.split(selected, kind).fit.length > 0,
+  });
+  const lendable = (selected: MachineResource[]) =>
+    selected.some((it) => it.home && it.can.lend);
+  const projectTitle = (id: number) =>
+    overview?.projects.find((it) => it.id === id)?.title ??
+    rows.flatMap((it) => it.summary?.lends ?? []).find((it) => it.id === id)
+      ?.title ??
+    `#${id}`;
+  const bulkActions: Array<
+    BulkAction<MachineResource> | BulkMenuAction<MachineResource>
+  > = [
+    {
+      label: tr("machines.bulk.upgrade"),
+      icon: ArrowUpCircle,
+      ...fitting("upgrade"),
+      onClick: (selected, ctx) =>
+        bulk(
+          tr("machines.bulk.upgrade"),
+          "upgrade",
+          selected,
+          (machine) =>
+            api.upgradeMachine({
+              params: { projectId: project.id, machine: machine.id },
+              body: {},
+            }),
+          ctx.clearSelection,
+        ),
+    },
+    {
+      label: tr("machines.bulk.restart"),
+      icon: RotateCw,
+      ...fitting("restart"),
+      onClick: (selected, ctx) =>
+        bulk(
+          tr("machines.bulk.restart"),
+          "restart",
+          selected,
+          (machine) =>
+            api.restartMachine({
+              params: { projectId: project.id, machine: machine.id },
+            }),
+          ctx.clearSelection,
+        ),
+    },
+    {
+      label: tr("machines.bulk.lend"),
+      icon: Share2,
+      visible: lendable,
+      items: () =>
+        (overview?.projects ?? [])
+          .filter((it) => it.id !== project.id)
+          .map((target) => ({
+            label: target.title,
+            onClick: (selected, ctx) =>
+              bulk(
+                tr("machines.bulk.lendTo", { args: [target.title] }),
+                "lend",
+                selected,
+                (machine) =>
+                  api.lendMachine({
+                    params: { projectId: project.id, machine: machine.id },
+                    body: { projectId: target.id },
+                  }),
+                ctx.clearSelection,
+                target.id,
+              ),
+          })),
+    },
+    {
+      label: tr("machines.bulk.unlend"),
+      icon: Unlink,
+      visible: (selected) =>
+        selected.some(
+          (it) =>
+            it.home &&
+            it.can.lend &&
+            it.projectIds.some((id) => id !== project.id),
+        ),
+      items: () =>
+        [
+          ...new Set(
+            rows
+              .filter((it) => it.home)
+              .flatMap((it) => it.projectIds)
+              .filter((id) => id !== project.id),
+          ),
+        ].map((id) => ({
+          label: projectTitle(id),
+          onClick: (selected, ctx) =>
+            bulk(
+              tr("machines.bulk.unlendFrom", { args: [projectTitle(id)] }),
+              "unlend",
+              selected,
+              (machine) =>
+                api.unlendMachine({
+                  params: {
+                    projectId: project.id,
+                    machine: machine.id,
+                    otherProjectId: id,
+                  },
+                }),
+              ctx.clearSelection,
+              id,
+            ),
+        })),
+    },
+    {
+      label: tr("machines.bulk.config"),
+      icon: SlidersHorizontal,
+      ...fitting("config"),
+      onClick: (selected, ctx) => {
+        const { fit, left } = MachineBulk.split(selected, "config");
+        setConfigFor({ fit, left, done: ctx.clearSelection });
+      },
+    },
+  ];
 
   const rowActions = (
     machine: MachineResource,
@@ -356,15 +537,6 @@ const ProjectSettingsMachinesPage = () => {
         persistenceKey={`lore.machines.${project.id}`}
         actions={[
           {
-            icon: ArrowUpCircle,
-            label: tr("machines.action.upgradeAll"),
-            disabled:
-              busy ||
-              !can("machine:update") ||
-              !(list.data?.items ?? []).some((it) => it.upgradable),
-            onClick: () => void upgradeAllAction.run(),
-          },
-          {
             icon: Plus,
             label: tr("machines.action.create"),
             primary: true,
@@ -374,6 +546,7 @@ const ProjectSettingsMachinesPage = () => {
         ]}
         emptyState={{ icon: Cpu, title: tr("machines.empty") }}
         rowActions={rowActions}
+        bulkActions={bulkActions}
         columns={{
           slug: {
             label: tr("machines.table.machine"),
@@ -588,6 +761,24 @@ const ProjectSettingsMachinesPage = () => {
                 </span>
               ),
           },
+        }}
+      />
+      <MachineBulkConfigDialog
+        open={configFor !== undefined}
+        onOpenChange={(next) => {
+          if (!next) setConfigFor(undefined);
+        }}
+        description={configFor ? scope(configFor.fit, configFor.left) : ""}
+        onSubmit={async (set) => {
+          if (!configFor) return;
+          const results = await MachineBulk.run(configFor.fit, (machine) =>
+            api.patchMachineConfig({
+              params: { projectId: project.id, machine: machine.id },
+              body: { set },
+            }),
+          );
+          configFor.done();
+          await report(results);
         }}
       />
       <MachinePanel
