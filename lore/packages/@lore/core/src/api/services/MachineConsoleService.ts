@@ -1,6 +1,6 @@
-import { $inject } from "alepha";
+import { $inject, z } from "alepha";
 import { RankService } from "alepha/api/organizations";
-import { $repository, type PgQueryWhere } from "alepha/orm";
+import { $repository, type PgQueryWhere, sql } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -30,11 +30,14 @@ import type {
   MachineDetail,
   MachineIngress,
   MachineIngressBody,
+  MachineDoctorCheck,
   MachineResource,
+  MachineSummary,
   MachineUpgradeAll,
 } from "../schemas/machineResourceSchema.ts";
 import { AccountService } from "./AccountService.ts";
 import { BayReleaseTarget } from "./BayReleaseTarget.ts";
+import { HostJobService, type MachineRunners } from "./HostJobService.ts";
 import { MachineCommandService } from "./MachineCommandService.ts";
 import { MachineService } from "./MachineService.ts";
 import { MachineUsageRegistry } from "./MachineUsageRegistry.ts";
@@ -96,7 +99,350 @@ export class MachineConsoleService {
       (a, b) =>
         Number(b.projectId === projectId) - Number(a.projectId === projectId),
     );
-    return this.resources(rows, projectId, user);
+    const resources = await this.resources(rows, projectId, user);
+    // A borrower reads only the projects it may read (#Q5272): the loans
+    // of a machine are nobody else's business.
+    // A borrowed machine's home counts too, read or not like any other.
+    const readable = await this.readableProjects(
+      [
+        ...new Set([
+          projectId,
+          ...rows.map((it) => it.projectId),
+          ...resources.flatMap((it) => it.projectIds),
+        ]),
+      ],
+      user,
+    );
+    const summaries = await this.summaries(rows, readable);
+    return resources.map((resource) => ({
+      ...resource,
+      projectIds: resource.projectIds.filter((id) => readable.has(id)),
+      summary: summaries.get(resource.id)!,
+    }));
+  }
+
+  /** Of `projectIds`, those whose `project:read` the caller holds. */
+  protected async readableProjects(
+    projectIds: number[],
+    user: UserAccountToken,
+  ): Promise<Set<number>> {
+    const readable = new Set<number>();
+    for (const id of projectIds) {
+      const org = await this.projectSecurity
+        .organizationIdOf(id)
+        .catch(() => undefined);
+      if (org && (await this.ranks.can(org, "project:read", user))) {
+        readable.add(id);
+      }
+    }
+    return readable;
+  }
+
+  /**
+   * Each listed machine's summary (#Q5272), in a fixed number of queries
+   * whatever the list's length: the inventories, the latest stat of each,
+   * the open and memory-killed jobs, and the readable projects' loans,
+   * machines and default for the effective default Agent host.
+   */
+  protected async summaries(
+    rows: Machine[],
+    readable: Set<number>,
+  ): Promise<Map<string, MachineSummary>> {
+    const ids = rows.map((it) => it.id);
+    const projectIds = [...readable];
+    const [inventories, latest, open, killed, projectRows, projectLoans] =
+      await Promise.all([
+        this.inventories.findMany({ where: { machineId: { inArray: ids } } }),
+        this.latestStats(ids),
+        this.jobs.findMany({
+          where: {
+            machineId: { inArray: ids },
+            status: { inArray: ["queued", "running"] },
+          },
+          columns: ["machineId", "status", "kind", "input"],
+        }),
+        this.jobs.findMany({
+          where: { machineId: { inArray: ids }, killedBy: { eq: "memory" } },
+          columns: ["machineId", "endedAt"],
+          orderBy: [{ column: "endedAt", direction: "desc" }],
+          limit: 500,
+        }),
+        projectIds.length
+          ? this.projects.findMany({ where: { id: { inArray: projectIds } } })
+          : Promise.resolve([]),
+        projectIds.length
+          ? this.loans.findMany({
+              where: { projectId: { inArray: projectIds } },
+            })
+          : Promise.resolve([]),
+      ]);
+    const defaults = await this.effectiveDefaults(
+      projectIds,
+      projectRows,
+      projectLoans,
+    );
+    const target = this.target.version();
+    const out = new Map<string, MachineSummary>();
+    for (const machine of rows) {
+      const data = (inventories.find((it) => it.machineId === machine.id)
+        ?.data ?? {}) as Record<string, unknown>;
+      const runners = data.runners as MachineRunners | undefined;
+      const stat = latest.get(machine.id);
+      const modules = machine.modules ?? [];
+      const doctor = data.doctor as
+        | { checks?: MachineDoctorCheck[] }
+        | undefined;
+      const checks = Array.isArray(doctor?.checks) ? doctor.checks : [];
+      const mine = open.filter((job) => job.machineId === machine.id);
+      const count = (status: string, lane?: string) =>
+        mine.filter(
+          (job) =>
+            job.status === status &&
+            (lane === undefined || HostJobService.laneOf(job) === lane),
+        ).length;
+      // A lane set to 0 takes no job: 0 wide, so its write lane reads full.
+      const width = (lane: "write" | "read" | "chat") =>
+        Math.max(0, runners?.lanes?.[lane] ?? 1);
+      const lastKill = killed.find((job) => job.machineId === machine.id);
+      const users = new Set([
+        machine.projectId,
+        ...projectLoans
+          .filter((loan) => loan.machineId === machine.id)
+          .map((loan) => loan.projectId),
+      ]);
+      out.set(machine.id, {
+        ...(typeof data.cpus === "number" ||
+        typeof data.memoryTotal === "number"
+          ? {
+              hardware: {
+                ...(typeof data.cpus === "number" ? { cpus: data.cpus } : {}),
+                ...(typeof data.cpuModel === "string"
+                  ? { cpuModel: data.cpuModel }
+                  : {}),
+                ...(typeof data.memoryTotal === "number"
+                  ? { memoryTotal: data.memoryTotal }
+                  : {}),
+              },
+            }
+          : {}),
+        load:
+          modules.includes("metrics") && stat
+            ? MachineConsoleService.loadOf(stat)
+            : null,
+        jobs:
+          runners && typeof runners === "object" && !runners.error
+            ? {
+                width: {
+                  write: width("write"),
+                  read: width("read"),
+                  chat: width("chat"),
+                },
+                running: {
+                  write: count("running", "write"),
+                  read: count("running", "read"),
+                  chat: count("running", "chat"),
+                },
+                queued: count("queued"),
+                ...(lastKill?.endedAt
+                  ? { lastMemoryKillAt: lastKill.endedAt }
+                  : {}),
+              }
+            : null,
+        health: {
+          state: !doctor
+            ? "unknown"
+            : checks.some((it) => it.level === "fail")
+              ? "fail"
+              : checks.length
+                ? "warn"
+                : "healthy",
+          checks,
+        },
+        lends: projectRows
+          .filter((project) => users.has(project.id))
+          .map((project) => ({
+            id: project.id,
+            slug: project.slug ?? String(project.id),
+            title: project.title,
+            home: project.id === machine.projectId,
+            defaultAgentHost: defaults.get(project.id) === machine.id,
+          })),
+        ...(MachineConsoleService.versionState(machine.version, target)
+          ? {
+              version: MachineConsoleService.versionState(
+                machine.version,
+                target,
+              ),
+            }
+          : {}),
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Each project's effective default Agent host, as
+   * `HostJobs.defaultAgentHost` decides it: the machine set by hand while
+   * it is still one of its Agent hosts, else the oldest of them (created or
+   * lent first). Computed for all of them at once from their loans.
+   */
+  protected async effectiveDefaults(
+    projectIds: number[],
+    projectRows: Array<{ id: number; defaultMachineId?: string | null }>,
+    projectLoans: Array<{
+      machineId: string;
+      projectId: number;
+      createdAt: string;
+    }>,
+  ): Promise<Map<number, string>> {
+    const out = new Map<number, string>();
+    if (!projectIds.length) return out;
+    const candidates = await this.machines.findMany({
+      where: {
+        or: [
+          { projectId: { inArray: projectIds } },
+          ...(projectLoans.length
+            ? [
+                {
+                  id: {
+                    inArray: [
+                      ...new Set(projectLoans.map((loan) => loan.machineId)),
+                    ],
+                  },
+                },
+              ]
+            : []),
+        ],
+      },
+    });
+    if (!candidates.length) return out;
+    const inventories = await this.inventories.findMany({
+      where: { machineId: { inArray: candidates.map((it) => it.id) } },
+    });
+    const runsJobs = new Set(
+      inventories
+        .filter((row) => {
+          const runners = row.data?.runners as MachineRunners | undefined;
+          return runners && typeof runners === "object" && !runners.error;
+        })
+        .map((row) => row.machineId),
+    );
+    for (const projectId of projectIds) {
+      const hosts = candidates
+        .filter(
+          (machine) =>
+            runsJobs.has(machine.id) &&
+            (machine.projectId === projectId ||
+              projectLoans.some(
+                (loan) =>
+                  loan.projectId === projectId && loan.machineId === machine.id,
+              )),
+        )
+        .map((machine) => ({
+          id: machine.id,
+          slug: machine.slug,
+          addedAt:
+            machine.projectId === projectId
+              ? String(machine.createdAt)
+              : String(
+                  projectLoans.find(
+                    (loan) =>
+                      loan.projectId === projectId &&
+                      loan.machineId === machine.id,
+                  )!.createdAt,
+                ),
+        }))
+        .sort((a, b) => a.slug.localeCompare(b.slug));
+      const set = projectRows.find(
+        (it) => it.id === projectId,
+      )?.defaultMachineId;
+      const chosen =
+        hosts.find((host) => host.id === set) ??
+        [...hosts].sort(
+          (a, b) => Date.parse(a.addedAt) - Date.parse(b.addedAt),
+        )[0];
+      if (chosen) out.set(projectId, chosen.id);
+    }
+    return out;
+  }
+
+  /** The latest stat of each machine, in one statement. */
+  protected async latestStats(
+    ids: string[],
+  ): Promise<Map<string, { at: string; gauges: Record<string, number> }>> {
+    const out = new Map<
+      string,
+      { at: string; gauges: Record<string, number> }
+    >();
+    if (!ids.length) return out;
+    const list = sql.join(
+      ids.map((id) => sql`${id}`),
+      sql`, `,
+    );
+    const rows = await this.stats.query(
+      sql`SELECT s.machine_id AS "machineId", s.at AS "at", s.gauges AS "gauges"
+          FROM machine_stats s
+          JOIN (
+            SELECT machine_id, MAX(at) AS at FROM machine_stats
+            WHERE machine_id IN (${list})
+            GROUP BY machine_id
+          ) m ON m.machine_id = s.machine_id AND m.at = s.at`,
+      z.object({ machineId: z.string(), at: z.string(), gauges: z.any() }),
+    );
+    for (const row of rows) {
+      const gauges =
+        typeof row.gauges === "string" ? JSON.parse(row.gauges) : row.gauges;
+      out.set(row.machineId, { at: row.at, gauges: gauges ?? {} });
+    }
+    return out;
+  }
+
+  /**
+   * A stat as the Load column reads it: `cpu.percent` where reported, else
+   * the 1-minute load per core as a percent (macOS reports no CPU percent).
+   */
+  public static loadOf(stat: {
+    at: string;
+    gauges: Record<string, number>;
+  }): NonNullable<MachineSummary["load"]> {
+    const g = stat.gauges;
+    const num = (key: string) =>
+      typeof g[key] === "number" && Number.isFinite(g[key])
+        ? g[key]
+        : undefined;
+    const percent = num("cpu.percent");
+    const load = num("load.1");
+    const count = num("cpu.count");
+    const cpu =
+      percent !== undefined
+        ? { cpu: percent, cpuFrom: "percent" as const }
+        : load !== undefined && count
+          ? { cpu: (load / count) * 100, cpuFrom: "load" as const }
+          : {};
+    const memory = num("memory.percent");
+    const disk = num("disk.percent");
+    return {
+      at: stat.at,
+      ...cpu,
+      ...(memory !== undefined ? { memory } : {}),
+      ...(disk !== undefined ? { disk } : {}),
+    };
+  }
+
+  /**
+   * A machine's Bay against the one this Lore installs: `custom` for a
+   * pre-release or build suffix, else `behind` or `current`.
+   */
+  public static versionState(
+    version: string | undefined | null,
+    target: string | undefined,
+  ): MachineSummary["version"] {
+    if (!version) return undefined;
+    if (/^\d+\.\d+\.\d+[-+]/.test(version)) return "custom";
+    if (!target || !BayUpgrade.isVersion(version)) return undefined;
+    const order = BayUpgrade.compare(target, version);
+    if (order === undefined) return undefined;
+    return order > 0 ? "behind" : "current";
   }
 
   /** Every machine of the instance, for the admin page. */
@@ -141,7 +487,17 @@ export class MachineConsoleService {
     user: UserAccountToken | undefined,
   ): Promise<MachineResource> {
     const [one] = await this.resources([machine], projectId, user);
-    return one!;
+    if (projectId === undefined || !user) return one!;
+    // As in the list (#Q5272): a reader of one machine sees only the
+    // projects it may read among those the machine serves.
+    const readable = await this.readableProjects(
+      [...new Set([projectId, ...one!.projectIds])],
+      user,
+    );
+    return {
+      ...one!,
+      projectIds: one!.projectIds.filter((id) => readable.has(id)),
+    };
   }
 
   async detail(
