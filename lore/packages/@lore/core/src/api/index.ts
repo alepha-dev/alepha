@@ -63,6 +63,7 @@ import { UserPreferenceController } from "./controllers/UserPreferenceController
 import { OrganizationHooks } from "./hooks/OrganizationHooks.ts";
 import { UserDeletionHook } from "./hooks/UserDeletionHook.ts";
 import { UserDockHooks } from "./hooks/UserDockHooks.ts";
+import { AccountQuotaJobs } from "./jobs/AccountQuotaJobs.ts";
 import { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 import { DefaultRankJobs } from "./jobs/DefaultRankJobs.ts";
 import { GitHubCodeAccountBackfillJobs } from "./jobs/GitHubCodeAccountBackfillJobs.ts";
@@ -122,6 +123,7 @@ import { CodeForgeRegistry } from "./services/CodeForgeRegistry.ts";
 import { CodeRepositoryService } from "./services/CodeRepositoryService.ts";
 import { CommentService } from "./services/CommentService.ts";
 import { CommitReferenceRegistry } from "./services/CommitReferenceRegistry.ts";
+import { CopilotQuotaProbe } from "./services/CopilotQuotaProbe.ts";
 import { CoreBuckets } from "./services/CoreBuckets.ts";
 import { CoreDashboard } from "./services/CoreDashboard.ts";
 import { CoreGitHubHandlers } from "./services/CoreGitHubHandlers.ts";
@@ -452,10 +454,12 @@ export const LoreCoreApi = $module({
     AgentAccountProviders,
     // Checks a claude API key with Anthropic (#Q5116).
     AnthropicKeyProbe,
+    CopilotQuotaProbe,
     // Copies the legacy `agent_accounts` rows into accounts, at the first
     // read and nightly: an instance that has not run it keeps its accounts
     // there until it does.
     AgentAccountBackfill,
+    AccountQuotaJobs,
     AgentAccountBackfillJobs,
     // Accounts (#E206, folio #F1596): every external provider's credential
     // a project holds, by capability. The registries are filled by the
@@ -1182,6 +1186,8 @@ export { AgentAccountService } from "./services/AgentAccountService.ts";
 export { AgentAccountBackfill } from "./services/AgentAccountBackfill.ts";
 export { AgentAccountProviders } from "./services/AgentAccountProviders.ts";
 export { AnthropicKeyProbe } from "./services/AnthropicKeyProbe.ts";
+export { CopilotQuotaProbe } from "./services/CopilotQuotaProbe.ts";
+export { AccountQuotaJobs } from "./jobs/AccountQuotaJobs.ts";
 export { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 export { AccountProjectEvents } from "./services/AccountProjectEvents.ts";
 export { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";

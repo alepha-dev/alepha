@@ -1,5 +1,7 @@
 import { BadRequestError } from "alepha/server";
 
+import type { AccountQuotaWindow } from "../schemas/accountQuotaWindowSchema.ts";
+
 /**
  * The providers an account may be of (#E206, folio #F1596), each with the
  * capabilities it serves. Core holds none: a module registers its own at
@@ -129,6 +131,16 @@ export interface AccountProvider {
    * Absent, an account is `active` as created.
    */
   verify?: (input: AccountVerifyInput) => Promise<AccountVerification>;
+  /**
+   * Reads how much of the account's allowance is spent, from the provider
+   * itself (a Copilot account's month, #Q5297): when the account is
+   * created, rotated or verified, and on the quarter-hour sweep. Undefined
+   * when the provider says nothing, which keeps the last windows. Absent,
+   * the account's quota is only what its jobs report.
+   */
+  quota?: (
+    input: AccountVerifyInput,
+  ) => Promise<AccountQuotaWindow[] | undefined>;
 }
 
 export interface AccountVerifyInput {

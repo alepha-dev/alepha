@@ -31,6 +31,7 @@ import {
   type AccountProvider,
   AccountProviderRegistry,
 } from "./AccountProviderRegistry.ts";
+import { AccountQuotaService } from "./AccountQuotaService.ts";
 import {
   type AccountReference,
   AccountUsageRegistry,
@@ -87,6 +88,7 @@ export class AccountService {
   protected readonly atomic = $inject(GuardedBatch);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly credit = $inject(AccountCreditService);
+  protected readonly quotas = $inject(AccountQuotaService);
 
   // ---------------------------------------------------------------------------
   // Writes
@@ -161,7 +163,8 @@ export class AccountService {
     });
     await this.audit("create", account, projectId, user);
     await this.emit("account.created", projectId, account, user.id);
-    return this.resourceOf(account, projectId);
+    await this.readQuota(account);
+    return this.resourceOf(await this.accounts.getById(account.id), projectId);
   }
 
   /**
@@ -305,6 +308,7 @@ export class AccountService {
           }
         : {}),
     });
+    await this.readQuota(await this.accounts.getById(account.id));
     const updated = await this.accounts.getById(account.id);
     await this.audit("rotate", updated, projectId, user);
     return this.resourceOf(updated, projectId);
@@ -341,6 +345,7 @@ export class AccountService {
    */
   public async reverify(account: Account): Promise<AccountStatus> {
     const provider = this.providers.require(account.provider);
+    await this.readQuota(account);
     const verified = await this.runVerify(provider, {
       secret: await this.secretOf(account),
       config: account.config,
@@ -873,6 +878,47 @@ export class AccountService {
       return `The account "${name}" does not serve ${capability} in this project`;
     }
     return undefined;
+  }
+
+  /**
+   * Asks the account's provider how much of its allowance is spent, when
+   * the provider can say (a Copilot account's month, #Q5297), and lays the
+   * answer over the account's windows. Best effort: a provider that cannot
+   * be reached never fails the action that asked.
+   */
+  public async readQuota(account: Account): Promise<void> {
+    const provider = this.providers.get(account.provider);
+    if (!provider?.quota || account.revokedAt) return;
+    await this.bestEffort.run("account quota read failed", async () => {
+      const windows = await provider.quota!({
+        secret: await this.secretOf(account),
+        config: account.config,
+        capabilities: account.capabilities,
+      });
+      if (windows?.length) await this.quotas.record(account.id, windows);
+    });
+  }
+
+  /**
+   * The quarter-hour sweep (#Q5297): reads the quota of every account whose
+   * provider can tell it, revoked ones left out.
+   */
+  public async readQuotas(): Promise<number> {
+    const readable = new Set(
+      this.providers
+        .list()
+        .filter((it) => it.quota)
+        .map((it) => it.id),
+    );
+    if (readable.size === 0) return 0;
+    const rows = await this.accounts.findMany({
+      where: {
+        provider: { inArray: [...readable] },
+        revokedAt: { isNull: true },
+      },
+    });
+    for (const account of rows) await this.readQuota(account);
+    return rows.length;
   }
 
   /**

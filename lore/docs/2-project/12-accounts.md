@@ -195,8 +195,11 @@ A Claude subscription shows how much of it is spent: its five-hour and weekly
 windows, with the same bars as a host sign-in. A Copilot account shows its
 **month**: the share of the month's included allowance used, and when it
 resets. Spending past the allowance, and any budget set on GitHub, is not
-shown. Lore reads them from the account's own jobs, so they are **as of** the
-last job that ran with it, not live. A window the provider refused shows
+shown. Lore reads a Claude subscription's windows from the account's own
+jobs, so they are **as of** the last job that ran with it. It asks GitHub for
+a Copilot account's month itself, when you add the account, rotate its token
+or verify it again, and every 15 minutes, so it shows before any job runs. A
+token GitHub does not answer for shows no bar and still works. A window the provider refused shows
 **Limited until** its reset, and jobs that would take the account are refused
 until then, with a message naming the account.
 
