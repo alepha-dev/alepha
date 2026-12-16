@@ -19,6 +19,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import { projectFixture } from "../../../../testing/projectFixture.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
+import { AccountProviderUiRegistry } from "../../registries/AccountProviderUiRegistry.ts";
 import { I18n } from "../../services/I18n.ts";
 import ProjectUpdate from "./ProjectUpdate.tsx";
 import ProjectSettingsGitHubSection from "./settings/ProjectSettingsGitHubSection.tsx";
@@ -131,6 +132,7 @@ describe("ProjectUpdate", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(AccountProviderUiRegistry);
     const links = alepha.inject(LinkProvider) as GitHubLinks;
     links.connection = connection;
     await alepha.start();
@@ -159,11 +161,12 @@ describe("ProjectUpdate", () => {
     expect,
   }) => {
     const links = await boot(undefined);
-    await screen.findByTestId("project-settings-github-connect");
-    // The way in where the App is installed already (#Q4651).
+    // A repository connects only through a code account (#Q5298).
+    await screen.findByTestId("project-settings-repository-account");
+    expect(screen.queryByTestId("project-settings-github-connect")).toBeNull();
     expect(
-      screen.getByTestId("project-settings-github-installed").textContent,
-    ).toBe("Already installed on GitHub");
+      screen.queryByTestId("project-settings-github-installed"),
+    ).toBeNull();
 
     expect(repositoryField().disabled).toBe(false);
     expect(repositoryField().value).toBe("https://github.com/acme/old");
@@ -221,5 +224,18 @@ describe("ProjectUpdate", () => {
     // The server's URL, the connected repository's, not the one the atom
     // held before the connection.
     expect(repositoryField().value).toBe("https://github.com/acme/shop");
+  });
+
+  it("offers to add an account when the project holds none (#Q5298)", async ({
+    expect,
+  }) => {
+    await boot(undefined);
+    fireEvent.click(
+      await screen.findByTestId("project-settings-repository-account"),
+    );
+    fireEvent.click(
+      await screen.findByTestId("repository-connect-add-account"),
+    );
+    expect(await screen.findByTestId("account-add-dialog")).toBeTruthy();
   });
 });

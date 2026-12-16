@@ -15,19 +15,17 @@ import ProjectSettingsJobMergePolicy from "./ProjectSettingsJobMergePolicy.tsx";
 import ProjectSettingsRepositoryConnectDialog from "./ProjectSettingsRepositoryConnectDialog.tsx";
 
 /**
- * Settings > General's GitHub card (#Q4362): the repository the project is
- * connected to, or the button that installs the instance's App on one, and
- * the one that picks a repository where the App is installed already
- * (#Q4651).
+ * Settings > General's Repository card (#Q4362, #Q4972): the repository the
+ * project is connected to, on any forge, or **Connect through an account**,
+ * which picks a GitHub or GitLab code account the project holds, its own or
+ * lent, then one of its repositories. It is the only way in since #Q5298:
+ * GitHub's App is installed as an account (Settings > Accounts), never
+ * straight onto the project.
  *
- * Unavailable while the instance has no GitHub App, with a link to Admin >
- * GitHub for an instance admin. A connection GitHub ended (uninstalled,
- * suspended, repository removed) says so, and offers to connect again.
- *
- * Since #Q4972 it is the project's repository on any forge: **Connect
- * through an account** picks a GitHub or GitLab code account the project
- * holds, its own or lent, then one of its repositories. How a job's pull
- * request lands stays GitHub's.
+ * Without a GitHub App on the instance, an instance admin gets a link to
+ * Admin > GitHub beside it. A connection GitHub ended (uninstalled,
+ * suspended, repository removed) says so. How a job's pull request lands
+ * stays GitHub's.
  */
 const ProjectSettingsGitHubSection = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -45,23 +43,6 @@ const ProjectSettingsGitHubSection = () => {
       handler: () =>
         api.getProjectGitHub({ params: { projectId: projectId! } }),
       enabled: projectId !== undefined,
-    },
-    [api, projectId],
-  );
-
-  const connect = useAction<[installed?: boolean], void>(
-    {
-      handler: async (installed) => {
-        const link = await api.getProjectGitHubInstallLink({
-          params: { projectId: projectId! },
-        });
-        // Where the App is installed already, GitHub's install page only
-        // opens the installation's settings: the authorization page comes
-        // back with the repositories the member reaches (#Q4651).
-        window.location.assign(
-          installed && link.authorizeUrl ? link.authorizeUrl : link.url,
-        );
-      },
     },
     [api, projectId],
   );
@@ -99,7 +80,7 @@ const ProjectSettingsGitHubSection = () => {
 
   if (!project || !status.data) return null;
   const { available, connection } = status.data;
-  const busy = connect.loading || disconnect.loading;
+  const busy = disconnect.loading;
   const onGitLab = connection?.codeProvider === "gitlab";
   const throughAccount = canEdit && (
     <Button
@@ -211,30 +192,7 @@ const ProjectSettingsGitHubSection = () => {
                 </span>
               )}
             </div>
-            {canEdit && (
-              <div className="flex flex-wrap items-center gap-2">
-                {throughAccount}
-                <Button
-                  type="button"
-                  variant="outlined"
-                  disabled={busy}
-                  onClick={() => connect.run(true)}
-                  data-testid="project-settings-github-installed"
-                >
-                  {tr("project.github.installed")}
-                </Button>
-                <Button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => connect.run()}
-                  data-testid="project-settings-github-connect"
-                >
-                  {connection
-                    ? tr("project.github.reconnect")
-                    : tr("project.github.connect")}
-                </Button>
-              </div>
-            )}
+            {throughAccount}
           </div>
         )}
       </CardContent>

@@ -57,7 +57,7 @@ export class WorkflowCommand {
         }
         if (!it.connected) {
           print(
-            "The project is not connected to GitHub: lore github install, then open the link",
+            "The project is not connected to GitHub: lore account create --provider github, then lore repo connect",
           );
           return;
         }
