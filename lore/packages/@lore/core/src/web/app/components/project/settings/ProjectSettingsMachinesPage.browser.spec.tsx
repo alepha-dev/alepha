@@ -171,6 +171,104 @@ class FakeLinkProvider extends LinkProvider {
           }),
         ],
       }),
+      // The side panel's reads (#Q5277), by machine.
+      getMachine: async (request: { params: { machine: string } }) => {
+        world.calls.push({ action: "getMachine", request });
+        const appServer = request.params.machine.endsWith("a1");
+        return {
+          ...machine({ id: request.params.machine }),
+          configSecretKeys: [],
+          stats: [],
+          events: [],
+          commands: [],
+          inventory: appServer
+            ? {
+                doctor: {
+                  checks: [
+                    {
+                      check: "caddy.cert",
+                      module: "apps",
+                      level: "warn",
+                      line: "the certificate of shop.example.app expires in 3 days",
+                    },
+                  ],
+                },
+                apps: {
+                  list: [
+                    {
+                      key: "shop/prod",
+                      name: "shop",
+                      env: "prod",
+                      state: "serving",
+                    },
+                    {
+                      key: "crm/db",
+                      name: "db",
+                      env: "prod",
+                      stack: "crm",
+                      service: "db",
+                      state: "restarting",
+                    },
+                  ],
+                },
+              }
+            : {},
+        };
+      },
+      listHostJobs: async (request: { params: { machineId: string } }) => {
+        world.calls.push({ action: "listHostJobs", request });
+        return {
+          items: [
+            {
+              id: "00000000-0000-4000-8000-0000000000f1",
+              kind: "agent",
+              status: "failed",
+              queuedAt: "2026-12-13T09:00:00.000Z",
+              startedAt: "2026-12-13T09:00:00.000Z",
+              endedAt: "2026-12-13T09:12:00.000Z",
+              killedBy: "memory",
+              project: { id: 7, title: "Acme", slug: "acme" },
+              readable: true,
+              prompt: "work-quest",
+            },
+            {
+              id: "00000000-0000-4000-8000-0000000000f2",
+              kind: "agent",
+              status: "succeeded",
+              queuedAt: "2026-12-13T08:00:00.000Z",
+              project: { id: 9, title: "Shop" },
+              readable: false,
+            },
+          ],
+        };
+      },
+      listProjectJobs: async (request: { query: { machineId?: string } }) => {
+        world.calls.push({ action: "listProjectJobs", request });
+        return {
+          items: [
+            {
+              id: "00000000-0000-4000-8000-0000000000f3",
+              projectId: 7,
+              machineId: "00000000-0000-4000-8000-0000000000b1",
+              kind: "agent",
+              status: "running",
+              input: {},
+              queuedAt: "2026-12-13T10:00:00.000Z",
+              prompt: "review",
+            },
+            {
+              id: "00000000-0000-4000-8000-0000000000f4",
+              projectId: 7,
+              machineId: "00000000-0000-4000-8000-0000000000a1",
+              kind: "agent",
+              status: "succeeded",
+              input: {},
+              queuedAt: "2026-12-13T07:00:00.000Z",
+              prompt: "elsewhere",
+            },
+          ].filter((job) => job.machineId === request.query.machineId),
+        };
+      },
       createMachine: record("createMachine", {
         machine: machine({ slug: "new-one", enrolled: false }),
         enrolmentToken: "mch_enr_secret",
@@ -378,6 +476,86 @@ describe("ProjectSettingsMachinesPage", () => {
       expect(
         screen.queryAllByTestId("machine-slug").map((it) => it.textContent),
       ).toEqual(["ovh-2"]);
+    });
+  });
+
+  describe("side panel (#Q5277)", () => {
+    const openPanel = async (slug: string) => {
+      const cell = screen
+        .getAllByTestId("machine-slug")
+        .find((it) => it.textContent === slug)!;
+      fireEvent.click(cell.closest("tr")!.querySelector("td:nth-child(2)")!);
+      return await screen.findByTestId("machine-panel");
+    };
+    const actions = () => world.calls.map((it) => it.action);
+
+    it("reads nothing until a row opens it, and Escape closes it", async ({
+      expect,
+    }) => {
+      await show();
+      expect(actions()).not.toContain("getMachine");
+      // The slug is the machine's page, never the panel.
+      fireEvent.click(
+        screen
+          .getAllByTestId("machine-slug")
+          .find((it) => it.textContent === "studio")!,
+      );
+      expect(screen.queryByTestId("machine-panel")).toBeNull();
+      const panel = await openPanel("studio");
+      expect(
+        panel.querySelector('[data-testid="machine-panel-apps"]'),
+      ).toBeNull();
+      fireEvent.keyDown(panel, { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByTestId("machine-panel")).toBeNull();
+      });
+    });
+
+    it("shows an app server's jobs, apps and stacks, and doctor warnings", async ({
+      expect,
+    }) => {
+      await show();
+      const panel = await openPanel("ovh-2");
+      await waitFor(() => {
+        expect(within(panel).getAllByTestId("machine-panel-job")).toHaveLength(
+          2,
+        );
+      });
+      const [own, other] = within(panel).getAllByTestId("machine-panel-job");
+      expect(own!.textContent).toContain("work-quest");
+      expect(own!.textContent).toContain("12 min");
+      expect(within(own!).getByTestId("machine-panel-killed")).toBeTruthy();
+      // Another project's job: its project and status, no prompt, no link.
+      expect(other!.textContent).toContain("Shop");
+      expect(other!.querySelector("a")).toBeNull();
+      await waitFor(() => {
+        expect(
+          within(panel).getByTestId("machine-panel-apps").textContent,
+        ).toContain("crm / db");
+      });
+      expect(
+        within(panel).getByTestId("machine-panel-checks").textContent,
+      ).toContain("expires in 3 days");
+      fireEvent.click(within(panel).getByRole("button", { name: /close/i }));
+      await waitFor(() => {
+        expect(screen.queryByTestId("machine-panel")).toBeNull();
+      });
+    });
+
+    it("lists this project's own jobs on a borrowed machine", async ({
+      expect,
+    }) => {
+      await show();
+      const panel = await openPanel("box");
+      await waitFor(() => {
+        expect(within(panel).getAllByTestId("machine-panel-job")).toHaveLength(
+          1,
+        );
+      });
+      expect(
+        within(panel).getByTestId("machine-panel-job").textContent,
+      ).toContain("review");
+      expect(actions()).not.toContain("listHostJobs");
     });
   });
 

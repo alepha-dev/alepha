@@ -49,6 +49,7 @@ import MachineJobsCell from "../../machine/MachineJobsCell.tsx";
 import MachineLendsCell from "../../machine/MachineLendsCell.tsx";
 import MachineLoadCell from "../../machine/MachineLoadCell.tsx";
 import MachineModuleBadge from "../../machine/MachineModuleBadge.tsx";
+import MachinePanel from "../../machine/MachinePanel.tsx";
 import {
   MachineSummaryFormat,
   machineStatusValues,
@@ -78,6 +79,8 @@ const ProjectSettingsMachinesPage = () => {
   const [project] = useStore(currentProjectAtom);
   const router = useRouter();
   const [install, setInstall] = useState<string | undefined>();
+  // The machine the side panel is open on (#Q5277), one at a time.
+  const [open, setOpen] = useState<string | undefined>();
   const dateTime = useInject(DateTimeProvider);
 
   const list = useQuery(
@@ -345,6 +348,8 @@ const ProjectSettingsMachinesPage = () => {
           },
         }}
         filter={(row, values) => MachineSummaryFormat.matches(row, values)}
+        onRowClick={(row) => setOpen(row.id)}
+        isRowActive={(row) => row.id === open}
         loading={list.data === undefined}
         rowKey={(row) => row.id}
         defaultSize={100}
@@ -389,6 +394,8 @@ const ProjectSettingsMachinesPage = () => {
                       "hover:text-foreground font-medium",
                     )}
                     data-testid="machine-slug"
+                    // The machine's page, not the side panel.
+                    onClick={(event) => event.stopPropagation()}
                   >
                     {row.slug}
                   </Link>
@@ -582,6 +589,17 @@ const ProjectSettingsMachinesPage = () => {
               ),
           },
         }}
+      />
+      <MachinePanel
+        {...(rows.find((it) => it.id === open)
+          ? { machine: rows.find((it) => it.id === open) }
+          : {})}
+        project={{
+          id: project.id,
+          title: project.title,
+          slug: project.slug ?? "",
+        }}
+        onClose={() => setOpen(undefined)}
       />
     </div>
   );

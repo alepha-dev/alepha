@@ -35,6 +35,12 @@ export const hostMachineJobSchema = z.object({
   turns: z.integer().optional(),
   inputTokens: z.integer().optional(),
   outputTokens: z.integer().optional(),
+  /**
+   * What stopped it, when the machine did (#Q5280): `memory` for a job the
+   * kernel killed at the runners' memory cap. The machine's half, answered
+   * whatever the reader may open.
+   */
+  killedBy: z.enum(["memory"]).optional(),
   project: z.object({
     id: z.integer(),
     title: z.string(),
