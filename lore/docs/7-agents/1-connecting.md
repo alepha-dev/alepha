@@ -114,6 +114,17 @@ export LORE_API_KEY=ak_...
 lore quest list -p acme
 ```
 
+On your own instance, set `LORE_URL` as well. The key goes only to the
+instance `LORE_URL` names, or to lore.alepha.app when it is unset. It never
+goes to an instance picked from `.alepha/lore.json` or your last `lore login`:
+there the command stops, exit code 3, and asks you to set `LORE_URL`.
+
+```bash
+export LORE_URL=https://lore.example.com
+export LORE_API_KEY=ak_...
+lore quest list -p acme
+```
+
 Any other client sends it as a bearer token, to the MCP server or to the API:
 
 ```http
