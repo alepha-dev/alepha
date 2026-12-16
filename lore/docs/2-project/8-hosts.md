@@ -34,6 +34,15 @@ last five jobs (a job killed at the memory cap says so), the apps and stacks it
 runs, the doctor's warnings, and a link to its page. On a machine another
 project lends you, the jobs are this project's own.
 
+Tick machines to act on several at once: **Upgrade**, **Restart Bay**, **Lend
+to** or **Unlend from** a project, and **Lanes and memory cap**, which sets
+only the fields you fill in and keeps the rest of each machine's configuration.
+Each action touches the machines this project owns and may change, and its
+confirm names those it leaves out, a borrowed machine among them. The result
+is told per machine, with the reason of any refusal, such as a machine taken
+back from a project while one of its jobs runs there. Deleting stays one
+machine at a time.
+
 An offline machine keeps its last load, greyed, with its age. Pick the columns
 with the column button; the choice is kept per project in this browser.
 
@@ -163,9 +172,9 @@ one replica, so move it to Postgres first. A stack's compose file can set
 ## Upgrade Bay
 
 The list shows each machine's Bay version, and a badge when your Lore installs a
-newer one. **Upgrade to Bay x.y.z**, in the row menu, upgrades one machine, and
-**Upgrade all** upgrades every one that runs an older Bay. The machine has to be
-online, and Lore never downgrades.
+newer one. **Upgrade to Bay x.y.z**, in the row menu, upgrades one machine; to
+upgrade several, tick them and pick **Upgrade**. The machine has to be online,
+and Lore never downgrades.
 
 The machine installs the new version from npm beside the running one, checks
 its provenance, and hands over without dropping a connection; it refuses while
