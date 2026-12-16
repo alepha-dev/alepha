@@ -6119,6 +6119,15 @@ export default {
     "A fine-grained GitHub token with the Copilot permission. Never shown again.",
   "accounts.addDialog.hint.cloudflare":
     "A token with the permissions of the capabilities ticked above. Never shown again.",
+  "accounts.cloudflare.accountId": "Cloudflare account id",
+  "accounts.cloudflare.accountId.placeholder":
+    "0123456789abcdef0123456789abcdef",
+  "accounts.cloudflare.accountId.hint":
+    "32 characters, shown on the right of your Cloudflare dashboard's overview page.",
+  "accounts.cloudflare.guide": "Which token, and which permissions",
+  "accounts.addDialog.mint": "Mint a token for these capabilities",
+  "accounts.addDialog.mintScope":
+    "The form opens with these capabilities' permissions filled in. Narrow Account Resources to the one account before you create it.",
   "accounts.addDialog.secret.gitlab": "GitLab access token",
   "accounts.addDialog.hint.gitlab":
     "Developer role or above, with the api scope. Never shown again.",

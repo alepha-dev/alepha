@@ -22,6 +22,7 @@ import { StackVariableController } from "./controllers/StackVariableController.t
 import { UptimePushController } from "./controllers/UptimePushController.ts";
 import { WorkflowController } from "./controllers/WorkflowController.ts";
 import { AppRedeployJobs } from "./jobs/AppRedeployJobs.ts";
+import { DeployAccountCredentialJobs } from "./jobs/DeployAccountCredentialJobs.ts";
 import { DeployJobs } from "./jobs/DeployJobs.ts";
 import { ProjectErrorJobs } from "./jobs/ProjectErrorJobs.ts";
 import { SigilJobs } from "./jobs/SigilJobs.ts";
@@ -176,6 +177,8 @@ export const LoreShipApi = $module({
     UptimeHttpProber,
     UptimeSocketProber,
     SigilJobs,
+    // The nightly re-check of every Cloudflare account token (#Q5229).
+    DeployAccountCredentialJobs,
     ArtifactTarReader,
     ArtifactDetailService,
     ArtifactService,
@@ -339,6 +342,7 @@ export { LiveQuestService } from "./services/LiveQuestService.ts";
 export { QuestBitmap } from "./services/QuestBitmap.ts";
 export { DeployJobs } from "./jobs/DeployJobs.ts";
 export { SigilJobs } from "./jobs/SigilJobs.ts";
+export { DeployAccountCredentialJobs } from "./jobs/DeployAccountCredentialJobs.ts";
 
 export { StackBundleReader } from "./services/StackBundleReader.ts";
 export { StackComposeParser } from "./services/StackComposeParser.ts";
