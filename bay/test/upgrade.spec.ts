@@ -15,6 +15,7 @@ import { Alepha } from "alepha";
 
 import { InstallCommand } from "../src/commands/InstallCommand.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
+import { BayOutput } from "../src/core/BayOutput.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayPaths } from "../src/core/BayPaths.ts";
 import { AlephaBay } from "../src/index.ts";
@@ -150,6 +151,17 @@ describe("lockedIntegrity", () => {
 });
 
 /**
+ * What a command printed, kept rather than written to stdout.
+ */
+class RecordedOutput extends BayOutput {
+  public readonly lines: string[] = [];
+
+  public override line(text = ""): void {
+    this.lines.push(text);
+  }
+}
+
+/**
  * Installs against a local registry and a fake Bun release, in-process, with
  * the Sigstore signature check stood in for (proved above on a real one).
  */
@@ -186,6 +198,7 @@ describe("installing and upgrading from a registry", () => {
     process.env.BAY_BUN_RELEASES = release.buns;
     const alepha = Alepha.create()
       .with({ provide: Provenance, use: UnsignedProvenance })
+      .with({ provide: BayOutput, use: RecordedOutput })
       .with(AlephaBay);
     const paths: BayPathSet = alepha.inject(BayPaths).resolve(true);
     await alepha.inject(ConfigStore).load(paths.config);
@@ -196,6 +209,8 @@ describe("installing and upgrading from a registry", () => {
       layout,
       install: layout.resolve("user"),
       installer: alepha.inject(VersionInstaller),
+      output: alepha.inject(BayOutput) as RecordedOutput,
+      config: alepha.inject(ConfigStore),
       command: alepha.inject(InstallCommand) as unknown as {
         run: (
           p: BayPathSet,
@@ -350,6 +365,54 @@ describe("installing and upgrading from a registry", () => {
         acmeEmail: "ops@example.app",
         acmeCa: "https://acme-staging-v02.api.letsencrypt.org/directory",
       },
+    });
+  });
+
+  describe("the hint for a Bay with no Lore link (#Q5260)", () => {
+    const hint = (lines: string[]) =>
+      lines.filter((it) => it.startsWith("No Lore link"));
+
+    it("prints it on Linux once the install succeeded", async () => {
+      const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
+      ctx.config.platform = "linux";
+      await ctx.command.run(ctx.paths, "1.0.0", true);
+      expect(hint(ctx.output.lines)).toHaveLength(1);
+      // After the install line, never before it.
+      const installed = ctx.output.lines.findIndex((it) =>
+        it.startsWith("Bay 1.0.0 installed"),
+      );
+      expect(ctx.output.lines.indexOf(hint(ctx.output.lines)[0])).toBe(
+        installed + 1,
+      );
+    });
+
+    it("never prints it on macOS, where apps and their ingress do not run", async () => {
+      const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
+      ctx.config.platform = "darwin";
+      await ctx.command.run(ctx.paths, "1.0.0", true);
+      expect(ctx.output.lines.some((it) => it.startsWith("Bay 1.0.0"))).toBe(
+        true,
+      );
+      expect(hint(ctx.output.lines)).toEqual([]);
+    });
+
+    it("never prints it before an install it refuses", async () => {
+      const ctx = await serve([
+        { version: "1.0.0", bun: "9.9.1", unattested: true },
+      ]);
+      ctx.config.platform = "linux";
+      expect(
+        await failure(ctx.command.run(ctx.paths, "1.0.0", true)),
+      ).toContain("has no SLSA provenance");
+      expect(hint(ctx.output.lines)).toEqual([]);
+    });
+
+    it("never prints it for a Bay given a Lore link", async () => {
+      const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
+      ctx.config.platform = "linux";
+      process.env.LORE_URL = "https://lore.example.app";
+      await ctx.command.run(ctx.paths, "1.0.0", true);
+      expect(hint(ctx.output.lines)).toEqual([]);
     });
   });
 
