@@ -126,6 +126,30 @@ describe("Agent machines", () => {
     });
   });
 
+  it("says where a job gets each tool's sign-in, asking the host only when nothing else signs it in (#Q5267)", async ({
+    expect,
+  }) => {
+    await setTestRunners(w.alepha, w.machineId, {
+      tools: [
+        { name: "claude", kind: "agent", found: true, signedIn: false },
+        { name: "antigravity", kind: "agent", found: true, signedIn: false },
+        { name: "gh", kind: "tool", found: true, signedIn: false },
+        { name: "git", kind: "tool", found: true },
+      ],
+    });
+    const [machine] = await agentMachines(w);
+    const signIn = Object.fromEntries(
+      machine!.tools.map((tool) => [tool.name, tool.signIn]),
+    );
+    // No agent account in this project: Claude needs the host too.
+    expect(signIn).toEqual({
+      claude: "needed",
+      antigravity: "needed",
+      gh: "token",
+      git: undefined,
+    });
+  });
+
   it("reads unavailable with the agent CLI's error, or why none answers", async ({
     expect,
   }) => {

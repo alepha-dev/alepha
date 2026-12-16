@@ -77,8 +77,9 @@ bay runners setup
 ```
 
 It prints every tool it finds or misses, with its version and sign-in state,
-and the command to sign in one that is signed out. `bay doctor` repeats the
-check (`runners.tools`).
+and the command to sign in one only the host can sign in (Antigravity, `cf`):
+Claude Code, Copilot CLI and `gh` get their credentials from Lore with each
+job. `bay doctor` repeats the check (`runners.tools`).
 
 ## Keep it running
 

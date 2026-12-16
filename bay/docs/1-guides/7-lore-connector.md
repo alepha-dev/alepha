@@ -198,8 +198,12 @@ As root, `bay runners setup` creates the jobs user when it does not exist
 and Bay's own user. As a normal user it takes no `--user`: a Bay running as
 you runs its jobs as you. Either way it records the PATH of the shell it runs
 in as `runners:path`, lists each tool of the jobs user with its version and
-sign-in, prints the command that signs in each one that is signed out, and
-warns when the jobs user's `lore` CLI is signed in. It installs nothing, and
+sign-in, prints the command that signs in each tool only the host can sign
+in (Antigravity, `cf`), and warns when the jobs user's `lore` CLI is signed
+in. Claude Code, Copilot CLI and `gh` need no sign-in on the host: Lore hands
+each job its credentials, the project's agent account or a GitHub token of the
+job's own, so `bay runners setup` and `bay doctor` say `no host sign-in`
+rather than asking for one. It installs nothing, and
 fails while no agent CLI is installed for that user: install one, then run it
 again.
 
