@@ -496,6 +496,18 @@ describe("ProjectMachineController", () => {
     ]);
     expect(detail.ingress).toBe("cloudflare");
     expect(detail.config?.apps?.backup?.bucket).toBe("b2");
+
+    // A whole tree Bay would refuse is refused before it is stored, naming
+    // the key (#Q5299).
+    await expect(
+      ctx.api.configureMachine(
+        {
+          params: at,
+          body: { config: { runners: { idleTimeout: "30" } } },
+        },
+        { user: ada },
+      ),
+    ).rejects.toThrow(/runners:idleTimeout/);
   });
 
   it("patches some config keys and keeps the rest, refusing a stale revision and the keys it does not own (#Q5283)", async ({
@@ -598,6 +610,11 @@ describe("ProjectMachineController", () => {
       { "runners:memoryMax": "150%" },
       { "runners:concurrency:write": -1 },
       { "runners:concurrency:read": "two" },
+      // Checked against Bay's own schema, shared through @lore/core/machine
+      // (#Q5299): a duration needs its unit, an enum its values.
+      { "metrics:interval": "60" },
+      { "apps:backup:target": "ftp" },
+      { "apps:backup:endpoint": "not a url" },
     ]) {
       await expect(
         ctx.api.patchMachineConfig(
@@ -617,6 +634,26 @@ describe("ProjectMachineController", () => {
     expect(
       (await ctx.repos.machines.findById(minted.machine.id))!.configRevision,
     ).toBe(3);
+
+    // A copy stored before the check (#Q5299) does not block an unrelated
+    // save, and a save that repairs it goes through.
+    await ctx.repos.machines.updateById(minted.machine.id, {
+      config: { metrics: { interval: "60" }, runners: { enabled: true } },
+    });
+    await ctx.api.patchMachineConfig(
+      { params: at, body: { set: { "runners:concurrency:write": 3 } } },
+      { user: ada },
+    );
+    await ctx.api.patchMachineConfig(
+      { params: at, body: { set: { "metrics:interval": "2m" } } },
+      { user: ada },
+    );
+    expect(
+      (await ctx.repos.machines.findById(minted.machine.id))!.config,
+    ).toMatchObject({
+      metrics: { interval: "2m" },
+      runners: { enabled: true, concurrency: { write: 3 } },
+    });
   });
 
   it("gates every act on machine:* in the home project, and reading on machine:read", async ({

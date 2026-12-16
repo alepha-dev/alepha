@@ -1,0 +1,176 @@
+import { Button, useDialog, useToast } from "@alepha/ui";
+import { SettingsDangerSection, SettingsRow } from "@alepha/ui/settings";
+import { useAction } from "alepha/react";
+import { useI18n } from "alepha/react/i18n";
+import { useRouter } from "alepha/react/router";
+import { useState } from "react";
+
+import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
+import type { I18n } from "../../services/I18n.ts";
+import TokenReveal from "../shared/TokenReveal.tsx";
+import { useMachine } from "./useMachine.ts";
+
+export interface MachineDangerSectionProps {
+  machine: MachineDetail;
+}
+
+/** The script a new enrolment token is run with, as Settings > Machines. */
+const INSTALL_URL = "https://alepha.dev/bay/install.sh";
+
+/**
+ * What cannot be taken back on a machine (#Q5299), where Settings >
+ * Machines offers it too: upgrade its Bay to the one this Lore installs, mint
+ * a new enrolment token (the bearer it holds is retired), and delete it.
+ * Each asks the home project's rank, through the API's `can`.
+ */
+const MachineDangerSection = (props: MachineDangerSectionProps) => {
+  const { tr } = useI18n<I18n, "en">();
+  const toaster = useToast();
+  const dialog = useDialog();
+  const router = useRouter();
+  const { api, project, refetch } = useMachine();
+  const [install, setInstall] = useState<string | undefined>();
+
+  const upgrade = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!project) return;
+        const queued = await api.upgradeMachine({
+          params: { projectId: project.id, machine: props.machine.id },
+          body: {},
+        });
+        toaster.success(
+          tr("machines.toast.upgrading", {
+            args: [props.machine.slug, queued.version],
+          }),
+        );
+      },
+    },
+    [api, project, props.machine, toaster, tr],
+  );
+
+  const reenrol = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!project) return;
+        const ok = await dialog.confirm({
+          title: tr("machines.reenrol.title", { args: [props.machine.slug] }),
+          description: tr("machines.reenrol.description"),
+          confirmLabel: tr("machines.reenrol.confirm"),
+          destructive: true,
+        });
+        if (!ok) return;
+        const minted = await api.reenrolMachine({
+          params: { projectId: project.id, machine: props.machine.id },
+        });
+        setInstall(
+          `curl -sSL ${INSTALL_URL} | sudo LORE_URL=${window.location.origin} LORE_TOKEN=${minted.enrolmentToken} sh`,
+        );
+        await refetch();
+      },
+    },
+    [api, project, props.machine, dialog, refetch, tr],
+  );
+
+  const remove = useAction<[], void>(
+    {
+      handler: async () => {
+        if (!project) return;
+        const ok = await dialog.confirm({
+          title: tr("machines.delete.title", { args: [props.machine.slug] }),
+          description: tr("machines.delete.description"),
+          confirmLabel: tr("machines.delete.confirm"),
+          destructive: true,
+        });
+        if (!ok) return;
+        await api.deleteMachine({
+          params: { projectId: project.id, machine: props.machine.id },
+        });
+        toaster.success(tr("machines.toast.deleted"));
+        await router.push("projectSettingsMachines", {
+          params: { projectSlug: project.slug },
+        });
+      },
+    },
+    [api, project, props.machine, dialog, router, toaster, tr],
+  );
+
+  const busy = upgrade.loading || reenrol.loading || remove.loading;
+  return (
+    <div className="flex flex-col gap-4">
+      {install && (
+        <TokenReveal
+          token={install}
+          title={tr("machines.install.title")}
+          copyLabel={tr("machines.install.copy")}
+          doneLabel={tr("machines.install.done")}
+          copiedMessage={tr("machines.toast.copied")}
+          onDismiss={() => setInstall(undefined)}
+        />
+      )}
+      <SettingsDangerSection id="danger">
+        <SettingsRow
+          label={tr("machine.settings.upgrade")}
+          description={
+            props.machine.upgradable
+              ? tr("machine.settings.upgrade.description", {
+                  args: [
+                    props.machine.version ?? "?",
+                    props.machine.targetVersion ?? "?",
+                  ],
+                })
+              : tr("machine.settings.upgrade.current")
+          }
+        >
+          <Button
+            type="button"
+            variant="outlined"
+            loading={upgrade.loading}
+            disabled={
+              !props.machine.can.update || !props.machine.upgradable || busy
+            }
+            onClick={() => void upgrade.run()}
+            data-testid="machine-upgrade"
+          >
+            {tr("machines.action.upgrade", {
+              args: [props.machine.targetVersion ?? ""],
+            })}
+          </Button>
+        </SettingsRow>
+        <SettingsRow
+          label={tr("machines.action.reenrol")}
+          description={tr("machines.reenrol.description")}
+        >
+          <Button
+            type="button"
+            intent="danger"
+            variant="outlined"
+            loading={reenrol.loading}
+            disabled={!props.machine.can.update || busy}
+            onClick={() => void reenrol.run()}
+            data-testid="machine-reenrol"
+          >
+            {tr("machines.action.reenrol")}
+          </Button>
+        </SettingsRow>
+        <SettingsRow
+          label={tr("machine.settings.delete")}
+          description={tr("machines.delete.description")}
+        >
+          <Button
+            type="button"
+            intent="danger"
+            loading={remove.loading}
+            disabled={!props.machine.can.delete || busy}
+            onClick={() => void remove.run()}
+            data-testid="machine-delete"
+          >
+            {tr("machines.action.delete")}
+          </Button>
+        </SettingsRow>
+      </SettingsDangerSection>
+    </div>
+  );
+};
+
+export default MachineDangerSection;

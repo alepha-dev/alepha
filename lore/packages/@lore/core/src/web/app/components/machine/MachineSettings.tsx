@@ -1,20 +1,35 @@
-import { AccountPage } from "@alepha/ui/account";
+import { Alert } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import type { I18n } from "../../services/I18n.ts";
-import MachineAlertsCard from "./MachineAlertsCard.tsx";
-import MachineConfigCard from "./MachineConfigCard.tsx";
-import MachineIngressCard from "./MachineIngressCard.tsx";
-import MachineLendingCard from "./MachineLendingCard.tsx";
-import MachineRenameCard from "./MachineRenameCard.tsx";
+import ProjectSettingsBody from "../project/settings/ProjectSettingsBody.tsx";
+import MachineAdvancedSection from "./MachineAdvancedSection.tsx";
+import MachineAlertsSection from "./MachineAlertsSection.tsx";
+import {
+  MACHINE_CONFIG_SECTIONS,
+  sectionInitialValues,
+} from "./machineConfigFields.ts";
+import MachineConfigSection from "./MachineConfigSection.tsx";
+import MachineDangerSection from "./MachineDangerSection.tsx";
+import MachineGeneralSection from "./MachineGeneralSection.tsx";
+import MachineIngressSection from "./MachineIngressSection.tsx";
+import MachineSharingSection from "./MachineSharingSection.tsx";
+import MachineStatusSection from "./MachineStatusSection.tsx";
 import { useMachine } from "./useMachine.ts";
 
 /**
- * A machine's Settings tab (#Q5091): its name, the configuration Lore
- * holds for it, its resource alerts (#Q5289), its ingress (a tab of its own until #Q5213), and the
- * projects it is lent to. A lent machine is read
- * here and managed from its home project: the API's `can` says which.
- * Enrolment, upgrade and delete stay on Settings > Machines.
+ * A machine's Settings tab (#Q5091), built from the settings kit like the
+ * project's own settings (#Q5299): General, the configuration's Status,
+ * one section per module (Runners, Metrics, Apps) with typed rows, each
+ * saved on its own through `patchMachineConfig`, Alerts, Ingress, Shared
+ * with, the raw JSON folded under Advanced, and the Danger zone.
+ *
+ * A lent machine is read here and managed from its home project: the API's
+ * `can` says which, and one banner says why every row is disabled.
+ *
+ * Each config section is keyed on its own values, so a save remounts the
+ * section it changed on the new values and leaves what another section is
+ * still editing alone; each sends the revision it reads at save time.
  */
 const MachineSettings = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -22,25 +37,37 @@ const MachineSettings = () => {
   if (!machine) {
     return null;
   }
+  const revision = machine.configRevision ?? 0;
   return (
-    <AccountPage variant="form" className="max-w-3xl gap-4">
+    <ProjectSettingsBody>
       {!machine.home && (
-        <p className="text-muted-foreground text-sm">
-          {tr("machine.readOnly")}
-        </p>
+        <Alert data-testid="machine-lent-banner">
+          {tr("machine.settings.lentBanner", {
+            args: [machine.homeProjectSlug ?? `#${machine.homeProjectId}`],
+          })}
+        </Alert>
       )}
-      <MachineRenameCard key={`rename-${machine.slug}`} machine={machine} />
-      <MachineConfigCard
-        key={`config-${machine.configRevision ?? 0}`}
+      <MachineGeneralSection
+        key={`general-${machine.slug}-${machine.label ?? ""}`}
         machine={machine}
       />
-      <MachineAlertsCard
+      <MachineStatusSection machine={machine} />
+      {MACHINE_CONFIG_SECTIONS.map((spec) => (
+        <MachineConfigSection
+          key={`${spec.id}-${JSON.stringify(sectionInitialValues(spec, machine.config))}`}
+          spec={spec}
+          machine={machine}
+        />
+      ))}
+      <MachineAlertsSection
         key={`alerts-${machine.alertDiskPercent ?? ""}-${machine.alertMemoryPercent ?? ""}`}
         machine={machine}
       />
-      <MachineIngressCard />
-      <MachineLendingCard machine={machine} />
-    </AccountPage>
+      <MachineIngressSection />
+      <MachineSharingSection machine={machine} />
+      <MachineAdvancedSection key={`advanced-${revision}`} machine={machine} />
+      <MachineDangerSection machine={machine} />
+    </ProjectSettingsBody>
   );
 };
 

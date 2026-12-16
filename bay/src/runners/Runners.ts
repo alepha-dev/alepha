@@ -645,6 +645,8 @@ export class Runners {
     return {
       user: user.name,
       asSelf: user.asSelf,
+      // The PATH jobs see, host-local: Lore shows it, never sets it (#Q5299).
+      ...(config.path ? { path: config.path } : {}),
       running: this.runningIds(),
       lanes: config.concurrency,
       memory: this.cgroups.status(),

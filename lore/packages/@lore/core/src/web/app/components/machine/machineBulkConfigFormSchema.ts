@@ -1,6 +1,6 @@
 import { z } from "alepha";
 
-import { isMemoryMax } from "../../../../machine/memoryMax.ts";
+import { isMemoryMax } from "../../../../machine/schemas/machineConfigSchema.ts";
 
 /**
  * The bulk lanes and memory cap form (#Q5276): each field optional, and

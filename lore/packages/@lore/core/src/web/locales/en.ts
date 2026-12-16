@@ -5923,8 +5923,6 @@ export default {
   "machines.toast.default": "$1 is the default machine",
   "machines.toast.deleted": "Machine deleted",
   "machine.back": "All machines",
-  "machine.readOnly":
-    "This machine is lent to this project: it is managed from its home project.",
   "machine.tab.overview": "Overview",
   "machine.tab.apps": "Apps",
   "machine.tab.metrics": "Metrics",
@@ -6017,9 +6015,8 @@ export default {
   "machine.commands.filter.allKinds": "Every command",
   "machine.commands.filter.allStatuses": "Every status",
   "machine.commands.filter.anyDate": "Any day",
-  "machine.settings.rename": "Name",
   "machine.settings.ingress": "Ingress",
-  "machine.settings.slug": "Slug",
+  "machine.settings.slug": "Address",
   "machine.settings.label": "Display name",
   "machine.settings.save": "Save",
   "machine.settings.renamed": "Machine renamed",
@@ -6035,14 +6032,115 @@ export default {
   "machine.settings.config.invalid": "Not valid JSON: $1",
   "machine.settings.config.object": "The configuration is a JSON object.",
   "machine.settings.config.secrets": "Secrets held by Lore: $1",
-  "machine.settings.lending": "Lent to",
+  "machine.settings.lending": "Shared with",
   "machine.settings.lending.none":
     "This machine is not lent to another project.",
-  "machine.settings.lend.project": "Project",
   "machine.settings.lend": "Lend",
   "machine.settings.lent": "Lent to $1",
   "machine.settings.unlend": "Stop lending to $1",
   "machine.settings.unlent": "No longer lent to $1",
+  "machine.settings.general": "General",
+  "machine.settings.label.description":
+    "How the machine reads in lists, beside its address.",
+  "machine.settings.slug.description":
+    "The machine's address in Lore and its console's URL.",
+  "machine.settings.default": "Default machine",
+  "machine.settings.default.description":
+    "The machine a run that names none takes, in this project. Only a machine that runs jobs can be it.",
+  "machine.settings.status": "Status",
+  "machine.settings.status.revision": "Configuration revision $1",
+  "machine.settings.status.applied": "Applied",
+  "machine.settings.status.waiting": "Waiting for the machine",
+  "machine.settings.status.error": "Refused",
+  "machine.settings.status.waiting.description":
+    "The machine still runs revision $1: it applies the new one on its next link to Lore.",
+  "machine.config.enabled": "Enabled",
+  "machine.config.duration": "A number and a unit: 30s, 1m, 2h.",
+  "machine.config.hostLocal":
+    "Set on the machine itself, with bay set: Lore reads it from the machine's last report.",
+  "machine.config.unknown": "Not reported",
+  "machine.config.save.description":
+    "Only the fields you changed are sent; an emptied field goes back to Bay's default.",
+  "machine.config.runners": "Runners",
+  "machine.config.runners.description":
+    "Agent jobs: who they run as, how many at once, and how long they may idle.",
+  "machine.config.runners.enabled.description":
+    "Whether this machine takes agent jobs.",
+  "machine.config.runners.user": "Run as user",
+  "machine.config.runners.path": "PATH",
+  "machine.config.runners.concurrency": "Concurrency",
+  "machine.config.runners.concurrency.description":
+    "Jobs at once in each lane: write, read and chat.",
+  "machine.lane.write": "Write",
+  "machine.lane.read": "Read",
+  "machine.lane.chat": "Chat",
+  "machine.config.runners.idleTimeout": "Idle timeout",
+  "machine.config.runners.memoryMax": "Memory per job",
+  "machine.config.runners.memoryMax.description":
+    "A share of the host's memory (50%), a size (16G, 512M) or off.",
+  "machine.config.runners.copilotHost": "Copilot host",
+  "machine.config.runners.copilotHost.description":
+    "A GitHub Enterprise host for Copilot; empty for github.com.",
+  "machine.config.metrics": "Metrics",
+  "machine.config.metrics.description":
+    "The readings the machine sends Lore: CPU, memory, disk and watched units.",
+  "machine.config.metrics.interval": "Interval",
+  "machine.config.metrics.units": "Watched systemd units",
+  "machine.config.metrics.units.description":
+    "Reported when one fails or recovers. Type a name to add it.",
+  "machine.config.apps": "Apps",
+  "machine.config.apps.description":
+    "Apps and stacks deployed to this machine, their backups and their storage.",
+  "machine.config.apps.baseDomain": "Base domain",
+  "machine.config.apps.baseDomain.description":
+    "An app with no domain of its own answers on its name under it.",
+  "machine.config.apps.backup": "Backups",
+  "machine.config.apps.backup.description":
+    "Nightly backups of every app's data, to a bucket or a folder.",
+  "machine.config.apps.backup.target": "Backup target",
+  "machine.config.apps.backup.path": "Backup folder",
+  "machine.config.apps.backup.path.description":
+    "For a dir target, on another disk than the apps' data.",
+  "machine.config.apps.backup.endpoint": "Backup endpoint",
+  "machine.config.apps.backup.bucket": "Backup bucket",
+  "machine.config.apps.backup.prefix": "Backup prefix",
+  "machine.config.apps.backup.region": "Backup region",
+  "machine.config.apps.backup.schedule": "Backup schedule",
+  "machine.config.apps.backup.schedule.description":
+    "Five-field cron, in the machine's local time.",
+  "machine.config.apps.backup.accessKeyId": "Backup access key ID",
+  "machine.config.apps.backup.secretAccessKey": "Backup secret access key",
+  "machine.config.apps.storage.endpoint": "Storage endpoint",
+  "machine.config.apps.storage.description":
+    "The bucket apps keep their uploads in, never the backup one.",
+  "machine.config.apps.storage.bucket": "Storage bucket",
+  "machine.config.apps.storage.prefix": "Storage prefix",
+  "machine.config.apps.storage.region": "Storage region",
+  "machine.config.apps.storage.accessKeyId": "Storage access key ID",
+  "machine.config.apps.storage.secretAccessKey": "Storage secret access key",
+  "machine.config.secret.set": "Set",
+  "machine.config.secret.unset": "Not set",
+  "machine.config.secret.replace": "Replace",
+  "machine.config.secret.add": "Set",
+  "machine.config.secret.replace.title": "New value for $1",
+  "machine.config.secret.required": "Enter a value.",
+  "machine.config.secret.replaced": "$1 replaced",
+  "machine.settings.ingress.description":
+    "How the machine's apps are reached from the internet.",
+  "machine.settings.lending.description":
+    "Projects that may deploy to this machine and run their stacks on it.",
+  "machine.settings.unlend.short": "Unlend",
+  "machine.settings.lend.to": "Lend to...",
+  "machine.settings.advanced": "Advanced",
+  "machine.settings.advanced.description":
+    "The whole configuration as JSON, for keys the sections above do not show. Saving it replaces the configuration; secrets left out are kept.",
+  "machine.settings.upgrade": "Upgrade Bay",
+  "machine.settings.upgrade.description": "Runs Bay $1; this Lore installs $2.",
+  "machine.settings.upgrade.current":
+    "Runs the Bay this Lore installs, or one Lore does not upgrade.",
+  "machine.settings.delete": "Delete the machine",
+  "machine.settings.lentBanner":
+    "This machine belongs to $1 and is lent to this project: it is managed there, and every setting here is read only.",
   "accounts.table.name": "Name",
   "accounts.table.provider": "Provider",
   "accounts.table.kind": "Kind",

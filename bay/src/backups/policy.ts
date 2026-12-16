@@ -1,50 +1,17 @@
-import { type Infer, z } from "alepha";
+import { backupPolicySchema } from "@lore/core/machine";
+import type { Infer } from "alepha";
 import { parseCronExpression } from "cron-schedule";
 
 import { parseDuration } from "../config/duration.ts";
 import type { RetentionRules } from "./retention.ts";
 
 /**
- * A backup policy, as one layer states it. Every field is optional: a
- * layer says only what it changes, and the layers resolve in order,
- * built-in < global (`apps:backup`) < app (what the deploy declares) <
- * operator (`bay apps backup <app> --policy`), each field taking the last
- * layer that sets it.
+ * A backup policy, as one layer states it: `@lore/core/machine`'s schema,
+ * the one Lore validates `apps:backup:policy` with (#Q5299).
  */
-const scheduleSchema = z.object({
-  /** Five-field cron, in the machine's local time. */
-  cron: z.string().optional(),
-  /** A duration instead of a cron: `6h`. */
-  every: z.string().optional(),
-});
+export { backupPolicySchema };
 
-export const backupPolicySchema = z
-  .object({
-    enabled: z.boolean().optional(),
-    schedule: scheduleSchema.optional(),
-    /** A backup tagged `pre-deploy` before every deploy of a running app. */
-    onDeploy: z.boolean().optional(),
-    retention: z
-      .object({
-        keep: z.number().int().min(0).max(100000).optional(),
-        hourly: z.number().int().min(0).max(100000).optional(),
-        daily: z.number().int().min(0).max(100000).optional(),
-        weekly: z.number().int().min(0).max(100000).optional(),
-        monthly: z.number().int().min(0).max(100000).optional(),
-        yearly: z.number().int().min(0).max(100000).optional(),
-        maxAge: z.string().optional(),
-        keepPreDeploy: z.number().int().min(0).max(1000).optional(),
-        keepTagged: z.boolean().optional(),
-        /** The timezone hours, days and weeks are counted in. */
-        timezone: z.string().optional(),
-      })
-      .optional(),
-    /** `lifecycle`: the bucket's own rules prune, Bay deletes nothing. */
-    prune: z.enum(["bay", "lifecycle"]).optional(),
-    /** How often a restore test runs on the newest backup, or `off`. */
-    verify: z.string().optional(),
-  })
-  .strict();
+const scheduleSchema = backupPolicySchema.shape.schedule.unwrap();
 
 export type BackupPolicy = Infer<typeof backupPolicySchema>;
 

@@ -1,5 +1,6 @@
-import { Button, Card, CardContent, useToast } from "@alepha/ui";
+import { Button, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
+import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -23,8 +24,10 @@ export interface MachineIngressFormProps {
 }
 
 /**
- * The ingress form of a machine's Settings (#Q5091, #Q5213): the mode, a
- * select, and the fields that mode reads. A token is never shown back; the field says when one is held.
+ * The ingress section of a machine's Settings (#Q5091, #Q5213, in the
+ * settings kit since #Q5299): the mode, a select, and the rows that mode
+ * reads, then what the machine last reported, folded. A token is never
+ * shown back; its row says when one is held.
  */
 const MachineIngressForm = (props: MachineIngressFormProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -47,6 +50,7 @@ const MachineIngressForm = (props: MachineIngressFormProps) => {
   );
   const form = useForm(
     {
+      id: "machine-ingress",
       schema: machineIngressFormSchema,
       initialValues: {
         mode: props.ingress?.mode ?? "none",
@@ -119,94 +123,128 @@ const MachineIngressForm = (props: MachineIngressFormProps) => {
   );
 
   const canEdit = props.canEdit;
+  const disabled = !canEdit || save.loading;
+  const field = (input: (typeof form.input)[keyof typeof form.input]) => (
+    <div className="w-full sm:w-72">
+      <Control input={input} label="" disabled={disabled} />
+    </div>
+  );
   return (
-    <>
-      <Card>
-        <CardContent className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">
-            {tr("machine.settings.ingress")}
-          </h3>
-          <Control
-            select
-            input={form.input.mode}
-            inputProps={{ "data-testid": "machine-ingress-mode" }}
-            label={tr("machine.ingress.mode")}
-            disabled={!canEdit || save.loading}
-            items={(["cloudflare", "caddy", "none"] as const).map((mode) => ({
-              value: mode,
-              label: tr(`machine.ingress.mode.${mode}`),
-            }))}
-          />
-          {values.mode === "cloudflare" && (
-            <>
-              <Control
-                select
-                input={form.input.accountId}
-                label={tr("machine.ingress.account")}
-                description={tr("machine.ingress.account.default")}
-                disabled={!canEdit || save.loading}
-                items={(accounts.data?.items ?? []).map((account) => ({
-                  value: account.id,
-                  label: account.name,
-                }))}
-              />
+    <SettingsSection
+      id="ingress"
+      title={tr("machine.settings.ingress")}
+      description={tr("machine.settings.ingress.description")}
+    >
+      <SettingsRow label={tr("machine.ingress.mode")}>
+        <Control
+          select
+          input={form.input.mode}
+          inputProps={{
+            "data-testid": "machine-ingress-mode",
+            "aria-label": tr("machine.ingress.mode"),
+          }}
+          label=""
+          disabled={disabled}
+          triggerClassName="w-full sm:w-72"
+          items={(["cloudflare", "caddy", "none"] as const).map((mode) => ({
+            value: mode,
+            label: tr(`machine.ingress.mode.${mode}`),
+          }))}
+        />
+      </SettingsRow>
+      {values.mode === "cloudflare" && (
+        <>
+          <SettingsRow
+            label={tr("machine.ingress.account")}
+            description={tr("machine.ingress.account.default")}
+          >
+            <Control
+              select
+              input={form.input.accountId}
+              label=""
+              disabled={disabled}
+              inputProps={{ "aria-label": tr("machine.ingress.account") }}
+              triggerClassName="w-full sm:w-72"
+              items={(accounts.data?.items ?? []).map((account) => ({
+                value: account.id,
+                label: account.name,
+              }))}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label={tr("machine.ingress.tunnelToken")}
+            htmlFor={form.input.tunnelToken.props.id}
+            description={
+              props.ingress?.tunnelTokenSet
+                ? tr("machine.ingress.tunnelToken.set")
+                : undefined
+            }
+          >
+            <div className="w-full sm:w-72">
               <Control
                 input={form.input.tunnelToken}
-                label={tr("machine.ingress.tunnelToken")}
-                description={
-                  props.ingress?.tunnelTokenSet
-                    ? tr("machine.ingress.tunnelToken.set")
-                    : undefined
-                }
+                label=""
                 password
                 autoComplete="off"
-                disabled={!canEdit || save.loading}
+                disabled={disabled}
               />
-              <Control
-                input={form.input.replicas}
-                label={tr("machine.ingress.replicas")}
-                disabled={!canEdit || save.loading}
-              />
-            </>
-          )}
-          {values.mode === "caddy" && (
-            <>
-              <Control
-                input={form.input.acmeEmail}
-                label={tr("machine.ingress.acmeEmail")}
-                disabled={!canEdit || save.loading}
-              />
-              <Control
-                input={form.input.httpPort}
-                label={tr("machine.ingress.httpPort")}
-                disabled={!canEdit || save.loading}
-              />
-              <Control
-                input={form.input.httpsPort}
-                label={tr("machine.ingress.httpsPort")}
-                disabled={!canEdit || save.loading}
-              />
-            </>
-          )}
-          {canEdit ? (
-            <div>
-              <Button
-                type="button"
-                loading={save.loading}
-                onClick={() => void save.run()}
-                data-testid="machine-ingress-save"
-              >
-                {tr("machine.ingress.save")}
-              </Button>
             </div>
-          ) : (
-            <p className="text-muted-foreground text-xs">
-              {tr("machine.readOnly")}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    </>
+          </SettingsRow>
+          <SettingsRow
+            label={tr("machine.ingress.replicas")}
+            htmlFor={form.input.replicas.props.id}
+          >
+            {field(form.input.replicas)}
+          </SettingsRow>
+        </>
+      )}
+      {values.mode === "caddy" && (
+        <>
+          <SettingsRow
+            label={tr("machine.ingress.acmeEmail")}
+            htmlFor={form.input.acmeEmail.props.id}
+          >
+            {field(form.input.acmeEmail)}
+          </SettingsRow>
+          <SettingsRow
+            label={tr("machine.ingress.httpPort")}
+            htmlFor={form.input.httpPort.props.id}
+          >
+            {field(form.input.httpPort)}
+          </SettingsRow>
+          <SettingsRow
+            label={tr("machine.ingress.httpsPort")}
+            htmlFor={form.input.httpsPort.props.id}
+          >
+            {field(form.input.httpsPort)}
+          </SettingsRow>
+        </>
+      )}
+      {canEdit && (
+        <SettingsRow label="">
+          <Button
+            type="button"
+            loading={save.loading}
+            onClick={() => void save.run()}
+            data-testid="machine-ingress-save"
+          >
+            {tr("machine.ingress.save")}
+          </Button>
+        </SettingsRow>
+      )}
+      {props.ingress?.reported && (
+        <SettingsRow label="" className="sm:block">
+          <details>
+            <summary className="text-muted-foreground cursor-pointer text-sm">
+              {tr("machine.ingress.reported")}
+            </summary>
+            <pre className="bg-background mt-2 overflow-x-auto rounded-md border p-3 font-mono text-xs">
+              {JSON.stringify(props.ingress.reported, null, 2)}
+            </pre>
+          </details>
+        </SettingsRow>
+      )}
+    </SettingsSection>
   );
 };
 

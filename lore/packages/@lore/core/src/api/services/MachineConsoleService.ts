@@ -10,7 +10,10 @@ import {
 } from "alepha/server";
 
 import { MACHINE_CONFIG_SECRET_KEYS } from "../../machine/constants.ts";
-import { isMemoryMax } from "../../machine/memoryMax.ts";
+import {
+  isMemoryMax,
+  machineConfigSchema,
+} from "../../machine/schemas/machineConfigSchema.ts";
 import { hostJobs } from "../entities/hostJobs.ts";
 import {
   type MachineCommand,
@@ -929,6 +932,7 @@ export class MachineConsoleService {
         this.write(merged, key.split(":"), value);
       }
     }
+    this.assertBayRuns(machine, merged, current);
     const revision = await this.service.setConfig(machine.id, merged, base);
     if (revision === undefined) {
       throw new ConflictError(
@@ -936,6 +940,43 @@ export class MachineConsoleService {
       );
     }
     return revision;
+  }
+
+  /**
+   * Refuses a configuration Bay's own schema would refuse (#Q5299), so the
+   * machine never sits on a config error for a value Lore stored. Only
+   * checked, never stored parsed: its defaults stay Bay's to apply.
+   *
+   * A problem the copy Lore already holds has too is not this write's: a
+   * copy stored before the check (a duration with no unit, say) would
+   * otherwise refuse every later save of an unrelated key, the one that
+   * repairs it included. Only what the write breaks is refused.
+   */
+  protected assertBayRuns(
+    machine: Machine,
+    next: Tree,
+    secrets: Record<string, string>,
+  ): void {
+    const checked = machineConfigSchema.safeParse(next);
+    if (checked.success) return;
+    const held = structuredClone((machine.config ?? {}) as Tree);
+    for (const [key, value] of Object.entries(secrets)) {
+      if (this.read(held, key.split(":")) === undefined) {
+        this.write(held, key.split(":"), value);
+      }
+    }
+    const before = machineConfigSchema.safeParse(held);
+    const known = new Set(
+      before.success ? [] : before.error.issues.map((it) => it.path.join(":")),
+    );
+    const issue = checked.error.issues.find(
+      (it) => !known.has(it.path.join(":")),
+    );
+    if (!issue) return;
+    const where = issue.path.length ? `"${issue.path.join(":")}": ` : "";
+    throw new BadRequestError(
+      `The configuration is not one Bay runs: ${where}${issue.message}`,
+    );
   }
 
   /**
@@ -1115,13 +1156,6 @@ export class MachineConsoleService {
     const set = (path: string[], value: unknown) => {
       if (value !== undefined) this.write(config, path, value);
     };
-    // An Account and no token: Lore creates the tunnel (or finds the one it
-    // made before) and hands the machine its token, never the API token.
-    if (body.mode === "cloudflare" && body.accountId && !body.tunnelToken) {
-      const tunnel = await this.usage.provisionIngress(machine, body.accountId);
-      set(["apps", "ingress", "cloudflare", "tunnelId"], tunnel.tunnelId);
-      set(["apps", "ingress", "cloudflare", "tunnelToken"], tunnel.tunnelToken);
-    }
     set(["apps", "ingress", "mode"], body.mode);
     set(["apps", "ingress", "cloudflare", "accountId"], body.accountId);
     set(["apps", "ingress", "cloudflare", "tunnelToken"], body.tunnelToken);
@@ -1129,6 +1163,23 @@ export class MachineConsoleService {
     set(["apps", "ingress", "caddy", "acmeEmail"], body.acmeEmail);
     set(["apps", "ingress", "caddy", "httpPort"], body.httpPort);
     set(["apps", "ingress", "caddy", "httpsPort"], body.httpsPort);
+    // Checked before a tunnel is made (#Q5299): a configuration refused
+    // after it would leave a tunnel nobody holds the token of.
+    const held = await this.service.openSecrets(machine);
+    const preview = structuredClone(config);
+    for (const [key, value] of Object.entries(held)) {
+      if (this.read(preview, key.split(":")) === undefined) {
+        this.write(preview, key.split(":"), value);
+      }
+    }
+    this.assertBayRuns(machine, preview, held);
+    // An Account and no token: Lore creates the tunnel (or finds the one it
+    // made before) and hands the machine its token, never the API token.
+    if (body.mode === "cloudflare" && body.accountId && !body.tunnelToken) {
+      const tunnel = await this.usage.provisionIngress(machine, body.accountId);
+      set(["apps", "ingress", "cloudflare", "tunnelId"], tunnel.tunnelId);
+      set(["apps", "ingress", "cloudflare", "tunnelToken"], tunnel.tunnelToken);
+    }
     await this.configure(machine, config);
     return this.readIngress((await this.machines.findById(machine.id))!);
   }

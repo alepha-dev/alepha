@@ -5988,8 +5988,6 @@ export default {
   "machines.toast.default": "$1 est la machine par défaut",
   "machines.toast.deleted": "Machine supprimée",
   "machine.back": "Toutes les machines",
-  "machine.readOnly":
-    "Cette machine est prêtée à ce projet : elle se gère depuis son projet d'origine.",
   "machine.tab.overview": "Aperçu",
   "machine.tab.apps": "Apps",
   "machine.tab.metrics": "Mesures",
@@ -6085,9 +6083,8 @@ export default {
   "machine.commands.filter.allKinds": "Toutes les commandes",
   "machine.commands.filter.allStatuses": "Tous les statuts",
   "machine.commands.filter.anyDate": "N'importe quel jour",
-  "machine.settings.rename": "Nom",
   "machine.settings.ingress": "Entrée",
-  "machine.settings.slug": "Identifiant",
+  "machine.settings.slug": "Adresse",
   "machine.settings.label": "Nom affiché",
   "machine.settings.save": "Enregistrer",
   "machine.settings.renamed": "Machine renommée",
@@ -6103,14 +6100,118 @@ export default {
   "machine.settings.config.invalid": "JSON invalide : $1",
   "machine.settings.config.object": "La configuration est un objet JSON.",
   "machine.settings.config.secrets": "Secrets conservés par Lore : $1",
-  "machine.settings.lending": "Prêtée à",
+  "machine.settings.lending": "Partagée avec",
   "machine.settings.lending.none":
     "Cette machine n'est prêtée à aucun autre projet.",
-  "machine.settings.lend.project": "Projet",
   "machine.settings.lend": "Prêter",
   "machine.settings.lent": "Prêtée à $1",
   "machine.settings.unlend": "Ne plus prêter à $1",
   "machine.settings.unlent": "N'est plus prêtée à $1",
+  "machine.settings.general": "Général",
+  "machine.settings.label.description":
+    "Comment la machine apparaît dans les listes, à côté de son adresse.",
+  "machine.settings.slug.description":
+    "L'adresse de la machine dans Lore et l'URL de sa console.",
+  "machine.settings.default": "Machine par défaut",
+  "machine.settings.default.description":
+    "La machine que prend une exécution qui n'en nomme aucune, dans ce projet. Seule une machine qui exécute des tâches peut l'être.",
+  "machine.settings.status": "État",
+  "machine.settings.status.revision": "Révision de configuration $1",
+  "machine.settings.status.applied": "Appliquée",
+  "machine.settings.status.waiting": "En attente de la machine",
+  "machine.settings.status.error": "Refusée",
+  "machine.settings.status.waiting.description":
+    "La machine exécute encore la révision $1 : elle appliquera la nouvelle à sa prochaine connexion à Lore.",
+  "machine.config.enabled": "Activé",
+  "machine.config.duration": "Un nombre et une unité : 30s, 1m, 2h.",
+  "machine.config.hostLocal":
+    "Réglé sur la machine elle-même, avec bay set : Lore le lit dans le dernier rapport de la machine.",
+  "machine.config.unknown": "Non signalé",
+  "machine.config.save.description":
+    "Seuls les champs modifiés sont envoyés ; un champ vidé revient à la valeur par défaut de Bay.",
+  "machine.config.runners": "Exécuteurs",
+  "machine.config.runners.description":
+    "Les tâches d'agent : sous quel utilisateur, combien à la fois, et combien de temps elles peuvent rester inactives.",
+  "machine.config.runners.enabled.description":
+    "Si cette machine prend des tâches d'agent.",
+  "machine.config.runners.user": "Utilisateur d'exécution",
+  "machine.config.runners.path": "PATH",
+  "machine.config.runners.concurrency": "Simultanéité",
+  "machine.config.runners.concurrency.description":
+    "Tâches simultanées par file : écriture, lecture et discussion.",
+  "machine.lane.write": "Écriture",
+  "machine.lane.read": "Lecture",
+  "machine.lane.chat": "Discussion",
+  "machine.config.runners.idleTimeout": "Délai d'inactivité",
+  "machine.config.runners.memoryMax": "Mémoire par tâche",
+  "machine.config.runners.memoryMax.description":
+    "Une part de la mémoire de l'hôte (50%), une taille (16G, 512M) ou off.",
+  "machine.config.runners.copilotHost": "Hôte Copilot",
+  "machine.config.runners.copilotHost.description":
+    "Un hôte GitHub Enterprise pour Copilot ; vide pour github.com.",
+  "machine.config.metrics": "Métriques",
+  "machine.config.metrics.description":
+    "Les mesures que la machine envoie à Lore : processeur, mémoire, disque et unités surveillées.",
+  "machine.config.metrics.interval": "Intervalle",
+  "machine.config.metrics.units": "Unités systemd surveillées",
+  "machine.config.metrics.units.description":
+    "Signalées quand l'une tombe ou se rétablit. Saisissez un nom pour l'ajouter.",
+  "machine.config.apps": "Applications",
+  "machine.config.apps.description":
+    "Les applications et piles déployées sur cette machine, leurs sauvegardes et leur stockage.",
+  "machine.config.apps.baseDomain": "Domaine de base",
+  "machine.config.apps.baseDomain.description":
+    "Une application sans domaine propre répond sur son nom sous celui-ci.",
+  "machine.config.apps.backup": "Sauvegardes",
+  "machine.config.apps.backup.description":
+    "Sauvegardes de nuit des données de chaque application, vers un bucket ou un dossier.",
+  "machine.config.apps.backup.target": "Cible des sauvegardes",
+  "machine.config.apps.backup.path": "Dossier des sauvegardes",
+  "machine.config.apps.backup.path.description":
+    "Pour une cible dir, sur un autre disque que les données des applications.",
+  "machine.config.apps.backup.endpoint": "Point d'accès des sauvegardes",
+  "machine.config.apps.backup.bucket": "Bucket des sauvegardes",
+  "machine.config.apps.backup.prefix": "Préfixe des sauvegardes",
+  "machine.config.apps.backup.region": "Région des sauvegardes",
+  "machine.config.apps.backup.schedule": "Planification des sauvegardes",
+  "machine.config.apps.backup.schedule.description":
+    "Cron à cinq champs, à l'heure locale de la machine.",
+  "machine.config.apps.backup.accessKeyId": "ID de clé d'accès des sauvegardes",
+  "machine.config.apps.backup.secretAccessKey":
+    "Clé d'accès secrète des sauvegardes",
+  "machine.config.apps.storage.endpoint": "Point d'accès du stockage",
+  "machine.config.apps.storage.description":
+    "Le bucket où les applications gardent leurs fichiers, jamais celui des sauvegardes.",
+  "machine.config.apps.storage.bucket": "Bucket du stockage",
+  "machine.config.apps.storage.prefix": "Préfixe du stockage",
+  "machine.config.apps.storage.region": "Région du stockage",
+  "machine.config.apps.storage.accessKeyId": "ID de clé d'accès du stockage",
+  "machine.config.apps.storage.secretAccessKey":
+    "Clé d'accès secrète du stockage",
+  "machine.config.secret.set": "Défini",
+  "machine.config.secret.unset": "Non défini",
+  "machine.config.secret.replace": "Remplacer",
+  "machine.config.secret.add": "Définir",
+  "machine.config.secret.replace.title": "Nouvelle valeur pour $1",
+  "machine.config.secret.required": "Saisissez une valeur.",
+  "machine.config.secret.replaced": "$1 remplacé",
+  "machine.settings.ingress.description":
+    "Comment les applications de la machine sont jointes depuis Internet.",
+  "machine.settings.lending.description":
+    "Les projets qui peuvent déployer sur cette machine et y exécuter leurs piles.",
+  "machine.settings.unlend.short": "Ne plus prêter",
+  "machine.settings.lend.to": "Prêter à...",
+  "machine.settings.advanced": "Avancé",
+  "machine.settings.advanced.description":
+    "Toute la configuration en JSON, pour les clés que les sections ci-dessus n'affichent pas. L'enregistrer remplace la configuration ; les secrets omis sont conservés.",
+  "machine.settings.upgrade": "Mettre à jour Bay",
+  "machine.settings.upgrade.description":
+    "Exécute Bay $1 ; ce Lore installe $2.",
+  "machine.settings.upgrade.current":
+    "Exécute le Bay que ce Lore installe, ou un Bay que Lore ne met pas à jour.",
+  "machine.settings.delete": "Supprimer la machine",
+  "machine.settings.lentBanner":
+    "Cette machine appartient à $1 et est prêtée à ce projet : elle se gère là-bas, et chaque réglage ici est en lecture seule.",
   "accounts.table.name": "Nom",
   "accounts.table.provider": "Fournisseur",
   "accounts.table.kind": "Type",
