@@ -17,7 +17,7 @@
     "verify": "yarn alepha verify",
     "clean": "yarn alepha clean",
     "lint": "alepha lint",
-    "typecheck": "tsc --noEmit && yarn workspaces foreach -Wpt --exclude lore-monorepo -j 4 run typecheck",
+    "typecheck": "tsc --noEmit && yarn workspaces foreach -Wpt --exclude lore-monorepo -j 2 run typecheck",
     "test": "yarn vitest run",
     "check:deps": "yarn workspaces foreach -Wpt exec depcheck .",
     "check:conventions": "node scripts/check-conventions.ts && alepha check",

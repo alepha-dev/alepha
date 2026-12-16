@@ -126,6 +126,48 @@ describe("JobCgroups", () => {
     expect(existsSync(job!.dir)).toBe(false);
   });
 
+  it("remembers the largest process at the job's most-memory sample, and reads its peak (#Q5271)", async () => {
+    const { mount, root, cgroups } = await tree("/system.slice/bay.service");
+    cgroups.setup();
+    const proc = join(mount, "..", "proc");
+    cgroups.proc = proc;
+    const ps = async (pid: number, kb: number, argv: string[]) => {
+      await mkdir(join(proc, String(pid)), { recursive: true });
+      await writeFile(
+        join(proc, String(pid), "status"),
+        `Name:\t${argv[0]}\nVmRSS:\t  ${kb} kB\n`,
+      );
+      await writeFile(join(proc, String(pid), "cmdline"), argv.join("\0"));
+    };
+    const job = cgroups.create("job-1")!;
+    expect(job.largest()).toBeUndefined();
+    expect(job.peak()).toBeUndefined();
+
+    await ps(10, 300 * 1024, ["claude", "-p"]);
+    await ps(11, 4 * 1024 * 1024, ["node", "tsc", "--noEmit"]);
+    await writeFile(join(job.dir, "cgroup.procs"), "10\n11\n");
+    await writeFile(join(job.dir, "memory.current"), String(5 * GB));
+    job.sample();
+    expect(job.largest()).toEqual({
+      pid: 11,
+      command: "node tsc --noEmit",
+      rss: 4 * GB,
+      total: 5 * GB,
+    });
+
+    // Less memory than the job's most: the sample keeps the earlier one.
+    await ps(12, 2 * 1024 * 1024, ["vitest"]);
+    await writeFile(join(job.dir, "cgroup.procs"), "10\n12\n");
+    await writeFile(join(job.dir, "memory.current"), String(3 * GB));
+    job.sample();
+    expect(job.largest()?.command).toBe("node tsc --noEmit");
+
+    await writeFile(join(job.dir, "memory.peak"), String(6 * GB));
+    expect(job.peak()).toBe(6 * GB);
+    await job.remove();
+    expect(existsSync(join(root, "jobs", "job-1"))).toBe(false);
+  });
+
   it("finds the delegated cgroup again from its leaf, and removes the job cgroups a previous Bay left", async () => {
     const { root, cgroups } = await tree("/system.slice/bay.service");
     await mkdir(join(root, "jobs", "left-over"), { recursive: true });
