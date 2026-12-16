@@ -210,13 +210,13 @@ that is the home of a machine cannot be deleted until its machines are.
 
 The permissions are read in the machine's home project:
 
-| Permission       | Lets a member                                                                    |
-| ---------------- | -------------------------------------------------------------------------------- |
-| `machine:read`   | See the project's machines and their pages.                                      |
-| `machine:create` | Add a machine.                                                                   |
-| `machine:update` | Rename, configure, set the ingress, upgrade and mint a new token.                |
-| `machine:delete` | Delete a machine of the project.                                                 |
-| `machine:lend`   | Lend a machine to another project, and take it back (needed in both of the two). |
+| Permission       | Lets a member                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| `machine:read`   | See the project's machines and their pages.                                                                  |
+| `machine:create` | Add a machine.                                                                                               |
+| `machine:update` | Rename, configure, set the ingress, upgrade, scale an app's replicas, stop a job on it and mint a new token. |
+| `machine:delete` | Delete a machine of the project.                                                                             |
+| `machine:lend`   | Lend a machine to another project, and take it back (needed in both of the two).                             |
 
 A plain member has `machine:read`. The owner and the **Admin** rank have all
 five (see [Members](/lore/docs/project-members)).
@@ -280,8 +280,10 @@ The full list is in [The lore CLI](/lore/docs/reference-cli#machines).
 
 An agent manages machines with `machine_list`, `machine_get`, `machine_create`,
 `machine_enrol`, `machine_update`, `machine_delete`, `machine_upgrade`,
-`machine_upgrade_all`, `machine_restart`, `machine_commands`, `machine_lend`, `machine_unlend`,
-`machine_default`, `machine_config_set`, `machine_config_patch`, `machine_ingress_get` and `machine_ingress_set`, and reads
+`machine_upgrade_all`, `machine_restart`, `machine_commands`, `machine_lend`,
+`machine_unlend`, `machine_default`, `machine_config_set`,
+`machine_config_patch`, `machine_ingress_get`, `machine_ingress_set` and
+`machine_apps_scale`, and reads
 the jobs a machine ran with `host_jobs`. No tool buys a server. See
 [MCP tools](/lore/docs/reference-mcp-tools#machines).
 
