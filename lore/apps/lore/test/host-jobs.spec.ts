@@ -63,6 +63,36 @@ class RecordingTransport extends MachineCommandTransport {
  */
 class CountingHostJobService extends HostJobService {
   public frames = 0;
+  /**
+   * Run as a move checks its target, before its write: where a spec lets a
+   * dispatch race the move (#Q5293).
+   */
+  public beforeMoveWrite?: () => Promise<void>;
+  /**
+   * Run as a pump claims a job, before its write: where a spec lets a move
+   * race the dispatch (#Q5293).
+   */
+  public beforeClaim?: (jobId: string) => Promise<void>;
+  protected override async transition(
+    ...args: Parameters<HostJobService["transition"]>
+  ): Promise<boolean> {
+    const [job, values] = args;
+    const hook = this.beforeClaim;
+    if (hook && values.status === "running") {
+      this.beforeClaim = undefined;
+      await hook(job.id);
+    }
+    return super.transition(...args);
+  }
+  protected override async refusalOf(
+    ...args: Parameters<HostJobService["refusalOf"]>
+  ): Promise<string | undefined> {
+    const refusal = await super.refusalOf(...args);
+    const hook = this.beforeMoveWrite;
+    this.beforeMoveWrite = undefined;
+    await hook?.();
+    return refusal;
+  }
   protected override async keepFrame(
     ...args: Parameters<HostJobService["keepFrame"]>
   ): Promise<boolean> {
@@ -1044,6 +1074,253 @@ describe("HostJobService", () => {
       where: { id: { eq: running.id } },
     });
     expect(ended.status).toBe("cancelled");
+  });
+
+  describe("moving a queued job to another machine (#Q5293)", () => {
+    const other = (
+      options: Partial<Parameters<typeof createTestMachine>[1]> = {},
+    ) =>
+      createTestMachine(w.alepha, {
+        slug: "agent-2",
+        projectId: w.projectId,
+        createdBy: w.ownerId,
+        ...options,
+      });
+
+    it("moves a queued job, which the free target starts at once, and frees the old machine's queue", async ({
+      expect,
+    }) => {
+      const feed = w.alepha.inject(RecordingMemberFeed);
+      const background = w.alepha.inject(BackgroundTaskProvider);
+      const target = await other();
+      await start(w);
+      const waiting = await start(w);
+      expect(waiting.status).toBe("queued");
+
+      const moved = await w.service.move(waiting.id, target.id);
+
+      expect(moved.machineId).toBe(target.id);
+      // The target had a free slot: dispatched there, on its own link.
+      expect(moved.status).toBe("running");
+      const command = await commandOf(w, waiting.id);
+      expect(command.machineId).toBe(target.id);
+      expect(
+        w.transport.pushed.some(
+          (it) =>
+            it.machineId === target.id &&
+            (it.frame as { id?: string }).id === command.id,
+        ),
+      ).toBe(true);
+      await background.flush();
+      // Told on both machines: the old one drops it, the new one lists it.
+      const machines = feed.frames
+        .filter(
+          (it) =>
+            it.frame.kind === "job.changed" &&
+            it.frame.data.jobId === waiting.id &&
+            it.frame.data.status === "queued",
+        )
+        .map((it) => it.frame.data.machineId);
+      expect(machines).toEqual(
+        expect.arrayContaining([w.machineId, target.id]),
+      );
+    });
+
+    it("clears the old machine's busy ack, which says nothing of the new one", async ({
+      expect,
+    }) => {
+      const target = await other();
+      await setTestRunners(w.alepha, target.id, {
+        lanes: { write: 1, read: 0, chat: 1 },
+      });
+      await lanes(w, { read: 2 });
+      await start(w);
+      const b = await start(w);
+      await ack(w, {
+        id: (await commandOf(w, b.id)).id,
+        status: "failed",
+        step: "busy",
+        reason: "busy",
+      });
+      expect(
+        (await w.repos.jobs.getOne({ where: { id: { eq: b.id } } })).busyAt,
+      ).toBeDefined();
+      // A target whose read lane is taken: it waits there, not busy.
+      await start(w);
+      const held = await w.service.start({
+        projectId: w.projectId,
+        machineId: target.id,
+        kind: "agent",
+        input,
+        startedBy: w.ownerId,
+      });
+      expect(held.status).toBe("running");
+
+      const moved = await w.service.move(b.id, target.id);
+      expect(moved.machineId).toBe(target.id);
+      expect(moved.status).toBe("queued");
+      expect(moved.busyAt ?? undefined).toBeUndefined();
+    });
+
+    it("refuses a job that runs, and one that ended", async ({ expect }) => {
+      const target = await other();
+      const running = await start(w);
+      await expect(w.service.move(running.id, target.id)).rejects.toThrow(
+        "only a queued job can move",
+      );
+      const queued = await start(w);
+      await w.service.cancel(queued.id);
+      await expect(w.service.move(queued.id, target.id)).rejects.toThrow(
+        "is cancelled: only a queued job can move",
+      );
+    });
+
+    it("loses to a dispatch that claims the job while it moves: it runs where it was", async ({
+      expect,
+    }) => {
+      const target = await other();
+      const first = await start(w);
+      const waiting = await start(w);
+      const service = w.service as CountingHostJobService;
+      // The old machine frees its slot and its pump claims the job, between
+      // the move's checks and its write.
+      service.beforeMoveWrite = async () => {
+        await finish(w, (await commandOf(w, first.id)).id, {
+          status: "done",
+          exitCode: 0,
+        });
+      };
+
+      await expect(w.service.move(waiting.id, target.id)).rejects.toThrow(
+        "it started before it could move",
+      );
+      const row = await w.repos.jobs.getOne({
+        where: { id: { eq: waiting.id } },
+      });
+      expect(row.status).toBe("running");
+      expect(row.machineId).toBe(w.machineId);
+    });
+
+    it("wins over a dispatch that read the job before the move: the old machine never claims it", async ({
+      expect,
+    }) => {
+      // The target takes no more read jobs: the moved job waits there.
+      const target = await other();
+      await setTestRunners(w.alepha, target.id, {
+        lanes: { write: 1, read: 1, chat: 1 },
+      });
+      await w.service.start({
+        projectId: w.projectId,
+        machineId: target.id,
+        kind: "agent",
+        input,
+        startedBy: w.ownerId,
+      });
+      const first = await start(w);
+      const waiting = await start(w);
+      const service = w.service as CountingHostJobService;
+      // The old machine's pump has read the job as queued, and the move
+      // lands before its claim.
+      service.beforeClaim = async (jobId) => {
+        if (jobId === waiting.id) await w.service.move(waiting.id, target.id);
+      };
+
+      await finish(w, (await commandOf(w, first.id)).id, {
+        status: "done",
+        exitCode: 0,
+      });
+
+      const row = await w.repos.jobs.getOne({
+        where: { id: { eq: waiting.id } },
+      });
+      expect(row.machineId).toBe(target.id);
+      expect(row.status).toBe("queued");
+      expect(row.commandId ?? undefined).toBeUndefined();
+    });
+
+    it("refuses a target that cannot run it, saying why", async ({
+      expect,
+    }) => {
+      await start(w);
+      const waiting = await start(w);
+
+      const idle = await other({ slug: "idle", runners: false });
+      await expect(w.service.move(waiting.id, idle.id)).rejects.toThrow(
+        'Machine "idle" runs no job',
+      );
+
+      const elsewhere = await createTestMachine(w.alepha, {
+        slug: "elsewhere",
+        createdBy: w.ownerId,
+      });
+      // Another project's machine does not exist for this job: neither its
+      // slug nor its runners' state is told.
+      const refused = await w.service.move(waiting.id, elsewhere.id).then(
+        () => "",
+        (error: Error) => error.message,
+      );
+      expect(refused).toContain("No such machine");
+      expect(refused).not.toContain("elsewhere");
+
+      // Its agent signs in on the host, and the target has no claude.
+      const bare = await other({ slug: "bare", runners: { tools: [] } });
+      await expect(w.service.move(waiting.id, bare.id)).rejects.toThrow(
+        'cannot run on "bare": Claude is not installed on this machine',
+      );
+
+      const row = await w.repos.jobs.getOne({
+        where: { id: { eq: waiting.id } },
+      });
+      expect(row.status).toBe("queued");
+      expect(row.machineId).toBe(w.machineId);
+    });
+
+    it("moves to a machine lent to the project", async ({ expect }) => {
+      await start(w);
+      const waiting = await start(w);
+      const lent = await createTestMachine(w.alepha, {
+        slug: "lent",
+        createdBy: w.ownerId,
+        lendTo: [w.projectId],
+      });
+      const moved = await w.service.move(waiting.id, lent.id);
+      expect(moved.machineId).toBe(lent.id);
+    });
+
+    it("keeps a job tied to its machine: a chat's turn, a resumed conversation, a continued worktree", async ({
+      expect,
+    }) => {
+      const target = await other();
+      await lanes(w, { read: 0, write: 0, chat: 0 });
+      const queue = (extra: Record<string, unknown>) =>
+        w.service.start({
+          projectId: w.projectId,
+          machineId: w.machineId,
+          kind: "agent",
+          input: { ...input, ...extra } as typeof input,
+          startedBy: w.ownerId,
+        });
+      // A lane width of 0 still runs one: fill each lane first.
+      await queue({});
+      await queue({ source: { mode: "write", branch: "lore/q2" } });
+      await queue({ lane: "chat" });
+      const chat = await queue({ lane: "chat" });
+      await expect(w.service.move(chat.id, target.id)).rejects.toThrow(
+        "A chat's turn runs on the project's Agent host",
+      );
+      const resumed = await queue({
+        session: { id: crypto.randomUUID(), resume: true },
+      });
+      await expect(w.service.move(resumed.id, target.id)).rejects.toThrow(
+        "resumes a conversation kept on its machine",
+      );
+      const continued = await queue({
+        source: { mode: "write", branch: "lore/q1", resume: true },
+      });
+      await expect(w.service.move(continued.id, target.id)).rejects.toThrow(
+        "continues the worktree its machine kept",
+      );
+    });
   });
 
   it("pokes a running Claude Code job with a job-message naming its job-run, refused where its agent reads no message, and lists the pokes (#Q4456)", async ({

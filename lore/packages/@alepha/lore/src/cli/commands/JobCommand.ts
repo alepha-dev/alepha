@@ -1,4 +1,7 @@
-import type { HostJobController } from "@lore/core/api";
+import type {
+  HostJobController,
+  ProjectMachineController,
+} from "@lore/core/api";
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { DateTimeProvider } from "alepha/datetime";
@@ -15,7 +18,8 @@ import {
 
 /**
  * `lore job`: a project's host jobs from a shell (#Q3984), the twins of
- * `job_list`, `job_get`, `job_cancel` and `job_poke` (#Q4456), `job_freeze`
+ * `job_list`, `job_get`, `job_cancel`, `job_move` (#Q5293) and `job_poke`
+ * (#Q4456), `job_freeze`
  * and `job_unfreeze` (#Q4917), `job_pull_request_land` (#Q5087) and
  * `job_landing_now` (#Q5101), plus `logs`, which follows a running job's
  * output until it ends.
@@ -38,6 +42,9 @@ export class JobCommand {
    * below it sees `undefined`.
    */
   protected readonly api = $client<HostJobController>(this.client.scope());
+  protected readonly machineApi = $client<ProjectMachineController>(
+    this.client.scope(),
+  );
 
   protected static readonly STATUSES = [
     "queued",
@@ -268,6 +275,38 @@ export class JobCommand {
           job.status === "cancelled"
             ? `Cancelled job ${job.id}`
             : `Asked ${job.machineSlug ?? "its machine"} to stop job ${job.id}`,
+        );
+      });
+    },
+  });
+
+  public readonly move = $command({
+    name: "move",
+    description:
+      "Move a queued host job to another machine of its project, its own or one lent to it, that runs jobs",
+    args: z.text({ title: "id", description: "The job's id." }),
+    flags: z.object({
+      machine: z.text({
+        description: "The machine to move it to, by slug or id.",
+      }),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const context: LoreRefusalContext = {};
+      await this.refusals.guard(context, async () => {
+        const current = await this.api.getJob({ params: { jobId: args } });
+        const machine = await this.machineApi.getMachine({
+          params: { projectId: current.projectId, machine: flags.machine },
+        });
+        const job = await this.api.moveJob({
+          params: { jobId: args },
+          body: { machineId: machine.id },
+        });
+        this.render.written(
+          print,
+          flags.output,
+          job,
+          `Moved job ${job.id} to ${job.machineSlug ?? machine.slug}`,
         );
       });
     },
@@ -511,11 +550,12 @@ export class JobCommand {
   public readonly job = $command({
     name: "job",
     description:
-      "A project's host jobs (agent jobs on an Agent host): list, read, follow, poke, cancel, land a job's pull request, and freeze them all",
+      "A project's host jobs (agent jobs on an Agent host): list, read, follow, poke, cancel or move a queued one, land a job's pull request, and freeze them all",
     children: [
       this.list,
       this.get,
       this.cancel,
+      this.move,
       this.poke,
       this.land,
       this.landNow,

@@ -157,6 +157,21 @@ describe("the machine link", () => {
     expect(listed).not.toContain("machineArtifact");
   });
 
+  it("lists the job actions a member calls, Move to included (#Q5293)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const user = await ctx.lore
+      .inject(DeployTestEntities)
+      .users.create({ username: "grace" });
+    const registry = await ctx.lore
+      .inject(ServerLinksProvider)
+      .getUserApiLinks({ user: { id: user.id, roles: ["user"] } });
+    expect(Object.keys(registry.actions)).toEqual(
+      expect.arrayContaining(["cancelJob", "moveJob", "pokeJob"]),
+    );
+  });
+
   it("refuses an enrolment token that is not one", async ({ expect }) => {
     const ctx = await setup();
     await expect(

@@ -356,8 +356,13 @@ export class HostJobService {
       const workspace = `${next.projectId}/${next.input.workspace ?? ""}`;
       if (next.kind === "agent" && held.has(workspace)) continue;
       // Claimed first, by one conditional write: a second pump racing this
-      // one finds the row no longer queued.
-      if (!(await this.transition(next, { status: "running" }, ["queued"]))) {
+      // one finds the row no longer queued, and a job moved to another
+      // machine since this list was read (#Q5293) is no longer this one's.
+      if (
+        !(await this.transition(next, { status: "running" }, ["queued"], {
+          machineId,
+        }))
+      ) {
         continue;
       }
       const refusal = await this.refusalOf(runners, next).catch((error) =>
@@ -824,6 +829,104 @@ export class HostJobService {
       by,
     );
     return job;
+  }
+
+  /**
+   * Moves a job that is still queued to another machine (#Q5293): one a
+   * busy or offline machine holds back. Only while it is `queued` with no
+   * command sent, by one conditional write, so a dispatch racing it wins
+   * cleanly: the job then runs where it was, and the move is refused. The
+   * target must run jobs for the job's project (`assertRuns`), and take
+   * this one: an agent it cannot start there (`refusalOf`, against the
+   * target's own runners) is refused now, not failed at dispatch. A job
+   * tied to its machine stays: a chat session, a resumed conversation, or
+   * a write continued in the worktree its machine kept.
+   *
+   * Only this job moves: a prompt's machine pin, which chose its machine,
+   * is left as it is. Both machines are pumped: the target may start it at
+   * once, and the old one has a queued slot freed.
+   */
+  public async move(jobId: string, machineId: string): Promise<HostJob> {
+    const job = await this.getRow(jobId);
+    if (job.status !== "queued" || job.commandId) {
+      throw new ConflictError(
+        `Job ${job.id} is ${job.status}: only a queued job can move to another machine`,
+      );
+    }
+    const target = await this.machines.findOne({
+      where: { id: { eq: machineId } },
+    });
+    if (!target) {
+      throw new NotFoundError("No such machine");
+    }
+    if (target.id === job.machineId) {
+      return job;
+    }
+    // A machine neither the project's nor lent to it does not exist for
+    // this member: never its slug or its runners' error (`assertRuns` says
+    // both, for the project's own).
+    if (
+      target.projectId !== job.projectId &&
+      !(await this.loans.findOne({
+        where: {
+          machineId: { eq: target.id },
+          projectId: { eq: job.projectId },
+        },
+      }))
+    ) {
+      throw new NotFoundError("No such machine");
+    }
+    if (this.lane(job) === "chat") {
+      throw new ConflictError(
+        "A chat's turn runs on the project's Agent host, where its conversation is: it cannot move",
+      );
+    }
+    if (job.input.session?.resume) {
+      throw new ConflictError(
+        "This job resumes a conversation kept on its machine: it cannot move",
+      );
+    }
+    if (job.input.source?.resume) {
+      throw new ConflictError(
+        "This job continues the worktree its machine kept, uncommitted changes included: it cannot move",
+      );
+    }
+    await this.assertRuns(target, job.projectId);
+    const refusal = await this.refusalOf(await this.runnersOf(target.id), job);
+    if (refusal) {
+      throw new BadRequestError(
+        `Job ${job.id} cannot run on "${target.slug}": ${refusal}`,
+      );
+    }
+    const written = await this.jobs.updateMany(
+      {
+        id: { eq: job.id },
+        status: { eq: "queued" },
+        commandId: { isNull: true },
+      },
+      // The old machine's busy ack says nothing of the new one.
+      { machineId: target.id, busyAt: null } as Parameters<
+        typeof this.jobs.updateMany
+      >[1],
+    );
+    if (Array.isArray(written) ? written.length === 0 : !written) {
+      const now = await this.getRow(job.id);
+      throw new ConflictError(
+        `Job ${job.id} is ${now.status}: it started before it could move`,
+      );
+    }
+    this.log.info("Host job moved", {
+      jobId: job.id,
+      from: job.machineId,
+      to: target.id,
+    });
+    // Told on both machines' feeds: the old one's console drops it, the new
+    // one's lists it.
+    this.announce(job, "queued");
+    this.announce({ ...job, machineId: target.id }, "queued");
+    await this.pump(target.id);
+    if (job.machineId) await this.pump(job.machineId);
+    return this.getRow(job.id);
   }
 
   /**
@@ -1920,7 +2023,8 @@ export class HostJobService {
    * Writes a job's row and tells who reads it (#Q4760): every write of a
    * job's `status` (and of its `startedAt`) goes through here, so none can
    * forget the `job.changed` frame. `from` makes it a claim: the row is
-   * written only while its status is one of those. Answers whether it was.
+   * written only while its status is one of those, and `on` only while it
+   * names that machine. Answers whether it was.
    */
   protected async transition(
     job: Pick<
@@ -1938,9 +2042,15 @@ export class HostJobService {
     >,
     values: { [K in keyof HostJob]?: HostJob[K] | null },
     from?: HostJob["status"][],
+    on?: { machineId: string },
   ): Promise<boolean> {
     const written = await this.jobs.updateMany(
-      { id: { eq: job.id }, ...(from ? { status: { inArray: from } } : {}) },
+      {
+        id: { eq: job.id },
+        ...(from ? { status: { inArray: from } } : {}),
+        // Only while the row still names this machine (#Q5293).
+        ...(on ? { machineId: { eq: on.machineId } } : {}),
+      },
       values as Parameters<typeof this.jobs.updateMany>[1],
     );
     if (Array.isArray(written) ? written.length === 0 : !written) {
