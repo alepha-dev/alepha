@@ -5872,6 +5872,8 @@ export default {
   "machines.action.create": "Ajouter une machine",
   "machines.action.upgrade": "Passer à Bay $1",
   "machines.action.upgradeAll": "Tout mettre à jour",
+  "machines.action.upgradeAllNone":
+    "Tout mettre à jour : aucune machine ne peut être mise à jour depuis Lore pour l'instant",
   "machines.action.reenrol": "Nouveau jeton d'inscription",
   "machines.action.delete": "Supprimer",
   "machines.create.title": "Ajouter une machine",

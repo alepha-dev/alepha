@@ -5810,6 +5810,8 @@ export default {
   "machines.action.create": "Add a machine",
   "machines.action.upgrade": "Upgrade to Bay $1",
   "machines.action.upgradeAll": "Upgrade all",
+  "machines.action.upgradeAllNone":
+    "Upgrade all: no machine can be upgraded from Lore right now",
   "machines.action.reenrol": "New enrolment token",
   "machines.action.delete": "Delete",
   "machines.create.title": "Add a machine",

@@ -225,6 +225,11 @@ const ProjectSettingsMachinesPage = () => {
           {
             icon: ArrowUpCircle,
             label: tr("machines.action.upgradeAll"),
+            // Disabled most of the time: the tooltip says why (#Q5264).
+            ...(list.data !== undefined &&
+            !list.data.items.some((it) => it.upgradable)
+              ? { tooltip: tr("machines.action.upgradeAllNone") }
+              : {}),
             disabled:
               busy ||
               !can("machine:update") ||

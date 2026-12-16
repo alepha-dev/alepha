@@ -336,6 +336,10 @@ export interface TableAction {
   icon: IconType;
   label: string;
   onClick: () => void;
+  /**
+   * The action takes no click. An icon-only (non-primary) action stays
+   * focusable and keeps its tooltip while disabled, so `tooltip` can say why.
+   */
   disabled?: boolean;
   /**
    * The work this action started is running: the button shows the spinner
