@@ -123,21 +123,21 @@ to it, and what was said about it.
 
 The history is written by Lore, one line per change:
 
-| Line                                                | What happened                                       |
-| --------------------------------------------------- | --------------------------------------------------- |
-| First reported                                      | The first report arrived.                           |
-| Trusted on arrival                                  | A server error an app reported: agents may read it. |
-| _name_ trusted this error                           | A member read it and let agents in.                 |
-| _name_ withdrew the trust                           | A member closed it to agents again.                 |
-| _name_ resolved this error                          | A member closed it.                                 |
-| _name_ forwarded this error to a new quest          | A quest was created for it.                         |
-| _name_ linked this error to a quest                 | It was attached to a quest already filed.           |
-| Lore reopened this error: its quest was deleted     | The quest it was forwarded to is gone.              |
-| Lore resolved this error: a run passed              | A use case run error whose criterion passes again.  |
-| Lore reopened this error: a run failed              | The criterion failed again after a resolve.         |
-| Lore resolved this error: the monitor recovered     | An outage that ended.                               |
-| Lore reopened this error: a new outage started      | A new outage of the same monitor.                   |
-| Lore reopened this error: its app reported it again | The app reported it again after a resolve.          |
+| Line                                                | What happened                                                                                   |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| First reported                                      | The first report arrived.                                                                       |
+| Trusted on arrival                                  | A server error an app reported, while server errors are trusted on arrival: agents may read it. |
+| _name_ trusted this error                           | A member read it and let agents in.                                                             |
+| _name_ withdrew the trust                           | A member closed it to agents again.                                                             |
+| _name_ resolved this error                          | A member closed it.                                                                             |
+| _name_ forwarded this error to a new quest          | A quest was created for it.                                                                     |
+| _name_ linked this error to a quest                 | It was attached to a quest already filed.                                                       |
+| Lore reopened this error: its quest was deleted     | The quest it was forwarded to is gone.                                                          |
+| Lore resolved this error: a run passed              | A use case run error whose criterion passes again.                                              |
+| Lore reopened this error: a run failed              | The criterion failed again after a resolve.                                                     |
+| Lore resolved this error: the monitor recovered     | An outage that ended.                                                                           |
+| Lore reopened this error: a new outage started      | A new outage of the same monitor.                                                               |
+| Lore reopened this error: its app reported it again | The app reported it again after a resolve.                                                      |
 
 A line with a member's name is something that member did. A line that starts
 with Lore is something Lore did by itself.
@@ -167,8 +167,11 @@ could be steered by a stranger. So:
   names it. Its page says **No agent reads this error yet**, with the
   **Trust** button for a member who may triage. An outage and a use case run
   error wait the same way.
-- **A server error an app reports is trusted on arrival**, since it comes
-  from your own server.
+- **A server error an app reports is trusted on arrival** by default, since
+  it comes from your own server. Turn off **Trust server errors on arrival**,
+  in **Settings ▸ Plan ▸ Entries** beside the ignore rules, and server errors
+  wait for a member's trust too. Errors already trusted stay trusted. Changing
+  it needs the `project:update` permission.
 
 ![An error awaiting trust: the notice, and the agent button greyed out](/screenshots/lore/error-trust-light.png)
 
