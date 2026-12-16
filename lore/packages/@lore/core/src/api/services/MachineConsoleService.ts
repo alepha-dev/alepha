@@ -732,6 +732,11 @@ export class MachineConsoleService {
    * Queues the upgrade of a machine's Bay to `version`, or to the one this
    * Lore installs (#Q4934: offered on every connected machine). Every
    * refusal is decided here, and decided again by Bay.
+   *
+   * Refused while a write-lane job runs on the machine (#Q5301): an upgrade
+   * would kill it mid-change. A read or a chat job does not hold it: the
+   * upgrade stops it and Bay reports it lost. Bay refuses too while a
+   * deploy, a backup or a restore runs, which only it knows.
    */
   async upgrade(machine: Machine, version: string | undefined, by?: string) {
     if (!this.service.isOnline(machine)) {
@@ -767,6 +772,19 @@ export class MachineConsoleService {
     if (order === 0) {
       throw new BadRequestError(
         `Machine "${machine.slug}" already runs Bay ${current}`,
+      );
+    }
+    const writing = (
+      await this.jobs.findMany({
+        where: {
+          machineId: { eq: machine.id },
+          status: { eq: "running" },
+        },
+      })
+    ).filter((job) => HostJobService.laneOf(job) === "write").length;
+    if (writing > 0) {
+      throw new ConflictError(
+        `Machine "${machine.slug}" runs ${writing} job(s) changing code: an upgrade would kill them. Try again once they end`,
       );
     }
     const command = await this.commands.enqueue(

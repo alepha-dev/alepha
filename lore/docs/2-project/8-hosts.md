@@ -178,11 +178,15 @@ upgrade several, tick them and pick **Upgrade**. The machine has to be online,
 and Lore never downgrades.
 
 The machine installs the new version from npm beside the running one, checks
-its provenance, and hands over without dropping a connection; it refuses while
-a deploy, a backup or a job that changes code runs, and the machine's commands
-say why. While an upgrade or a restart of Bay is under way, the machine starts
-no new job: the jobs sent to it wait in its queue and start once Bay is back.
-Going back to an older version is done on the server: see
+its provenance, and hands over without dropping a connection. It refuses while
+a deploy, a backup, a restore or a job that changes code runs, and says why: Lore
+refuses the job case before queuing anything, the machine the rest in its
+commands. A job that only reads, or a bot's reply, does not hold the upgrade:
+the upgrade stops it, and it ends failed, lost to the restart. **Restart Bay**
+is stricter: it refuses while any job runs, and while a deploy, a backup or a
+restore does. While an upgrade or a restart of Bay is under way, the machine
+starts no new job: the jobs sent to it wait in its queue and start once Bay is
+back. Going back to an older version is done on the server: see
 [Upgrading Bay](/bay/docs/guides-installation#upgrading-bay).
 
 ## Lend a machine
