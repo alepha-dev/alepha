@@ -142,8 +142,10 @@ To enable chat agents on a project:
    [machine for jobs](/lore/docs/agents-jobs#set-up-a-machine-for-jobs), which
    makes it an Agent host, and add a session-capable account (**Claude Code** or
    **GitHub Copilot CLI**) in **Settings ▸ Machines ▸ Accounts**.
-3. Grant the **Talk to assistant** (`ai:chat`) realm permission to the roles
-   allowed to use chat agents.
+
+Every account may talk to the assistant: the **Talk to the assistant**
+(`ai:chat`) permission comes with the default `user` role, so there is nothing
+to grant.
 
 ## Next
 
