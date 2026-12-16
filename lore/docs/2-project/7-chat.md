@@ -21,23 +21,29 @@ while you are there, and its button brings it back.
   digits and hyphens) and whether it is private. You are its first member.
 - The list shows every room in one flat list, in the order set by dragging or
   by creation date.
-- The room's name at the top of the conversation opens a list of every room
-  you can see, to jump to another.
+- You switch rooms from the room list beside the conversation; the room's
+  name at the top of the conversation is a plain heading.
 - A room's link is `/<project>/chat/<room>`.
 
 On a phone, the list and the conversation are two screens.
 
 ## Members of a room
 
-The people button at the top right of a room opens its panel:
+The people button at the top right of a room opens its panel, which lists
+the room's members and the agents that answered in it:
 
-- **Join** an open room to follow it; **Leave** it when you are done.
 - In a private room, its members **invite** other project members, and its
   creator or a rank with chat management **removes** them. Someone removed
   stops seeing the room at once.
-- **Notify me**: when you are mentioned (the default), or never.
-- The room's creator, or a rank with chat management, **renames** and
-  **archives** it. An archived room stays readable and takes no new message.
+
+The rest is elsewhere:
+
+- The room row's **...** menu in the room list holds **Join** (an open room,
+  to follow it) and **Leave**, and, for the room's creator or a rank with chat
+  management, **Rename** and **Archive**. An archived room stays readable and
+  takes no new message.
+- The bell in the room's header, once you have joined, sets when you are
+  notified: when you are mentioned (the default), or never.
 
 ## Writing
 
@@ -117,10 +123,11 @@ Viewers read; members write; admins manage. See
 
 `lore chat room list`, `lore chat message list <room>` and
 `lore chat message send <room> <text>` read and post as you, so a script can
-report into a room. A sent `@lore` asks Lore with your rights. See the
+report into a room. `lore chat attachment get <file> [--out <path>]` reads a
+file attached to a message: text is printed, `--out` saves anything. A sent `@lore` asks Lore with your rights. See the
 [CLI reference](/lore/docs/reference-cli).
 
 ## From an agent
 
-Over MCP, `chat_room_list`, `chat_message_list` and `chat_message_send` do the
-same. See [MCP tools](/lore/docs/reference-mcp-tools).
+Over MCP, `chat_room_list`, `chat_message_list`, `chat_message_send` and
+`chat_attachment_get` do the same. See [MCP tools](/lore/docs/reference-mcp-tools).
