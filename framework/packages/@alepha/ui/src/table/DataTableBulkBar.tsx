@@ -9,6 +9,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "../core/Tooltip.tsx";
+import { cn } from "../core/utils.ts";
 import { DataTableBulkMenu } from "./DataTableBulkMenu.tsx";
 import type {
   BulkAction,
@@ -101,6 +102,19 @@ export const DataTableBulkBar = <T,>(props: DataTableBulkBarProps<T>) => {
             // gradient and top highlight survive a `bg-*` override and draw a
             // blue ring on this dark pill. `minimal` carries none of them, so a
             // destructive action paints its red fill onto that instead.
+            //
+            // An icon alone says nothing, so its tooltip must open even while
+            // a bulk action runs and the pill is disabled. A native
+            // `disabled` button gets no pointer events and never opens one:
+            // `focusableWhenDisabled` renders `aria-disabled` instead (Base UI
+            // still swallows the click), and the classes put back the pointer
+            // and the disabled look the Button's
+            // `aria-disabled:pointer-events-none` and `disabled:` styles would
+            // otherwise take away, keep the running action's progress cursor,
+            // and stop the press-down nudge, which would promise a click. The
+            // nudge's `!`: the Button's `not-disabled:active:...` rule
+            // outranks a plain `aria-disabled:active:` one, and without the
+            // native attribute `:not(:disabled)` matches.
             if (ActionIcon) {
               return (
                 <Tooltip key={action.label}>
@@ -111,12 +125,14 @@ export const DataTableBulkBar = <T,>(props: DataTableBulkBarProps<T>) => {
                         size="icon"
                         variant="minimal"
                         intent={action.destructive ? "danger" : "none"}
-                        className={
+                        className={cn(
+                          "rounded-full aria-disabled:pointer-events-auto aria-disabled:opacity-50 aria-disabled:not-aria-busy:cursor-not-allowed aria-disabled:active:translate-y-0!",
                           action.destructive
-                            ? "rounded-full bg-red-600 text-white hover:bg-red-500 hover:text-white"
-                            : "rounded-full text-zinc-100 hover:bg-white/10 hover:text-zinc-100"
-                        }
+                            ? "bg-red-600 text-white hover:bg-red-500 hover:text-white"
+                            : "text-zinc-100 hover:bg-white/10 hover:text-zinc-100",
+                        )}
                         aria-label={accessibleLabel}
+                        focusableWhenDisabled
                         disabled={running !== undefined}
                         loading={running === action.label}
                         onClick={() => void run(action)}

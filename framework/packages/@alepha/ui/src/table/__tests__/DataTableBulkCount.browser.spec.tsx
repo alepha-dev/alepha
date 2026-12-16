@@ -160,13 +160,77 @@ describe("DataTable (bulk action count and pending state)", () => {
 
     fireEvent.click(shelveBtn);
 
-    await waitFor(() => expect(exportBtn.disabled).toBe(true));
-    expect(shelveBtn.disabled).toBe(true);
+    // An icon-only action is disabled with `aria-disabled`, never the native
+    // attribute, so its tooltip still opens (#Q5295).
+    await waitFor(() =>
+      expect(exportBtn.getAttribute("aria-disabled")).toBe("true"),
+    );
+    expect(shelveBtn.getAttribute("aria-disabled")).toBe("true");
     expect(shelveBtn.getAttribute("aria-busy")).toBe("true");
 
     settle();
 
-    await waitFor(() => expect(exportBtn.disabled).toBe(false));
+    await waitFor(() =>
+      expect(exportBtn.getAttribute("aria-disabled")).not.toBe("true"),
+    );
     expect(shelveBtn.getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("opens a disabled icon-only action's tooltip on hover and on focus, and takes no click", async () => {
+    let settle: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    let exported = 0;
+    await mount([
+      { icon: Archive, label: "Shelve", onClick: () => pending },
+      {
+        icon: Download,
+        label: "Export",
+        onClick: () => {
+          exported += 1;
+        },
+      },
+    ]);
+
+    selectRow(0);
+    fireEvent.click(screen.getByRole("button", { name: "Shelve" }));
+
+    const exportBtn = screen.getByRole("button", {
+      name: "Export",
+    }) as HTMLButtonElement;
+    await waitFor(() =>
+      expect(exportBtn.getAttribute("aria-disabled")).toBe("true"),
+    );
+    // Not the native attribute: a native `disabled` button gets no pointer
+    // events, and its tooltip never opened.
+    expect(exportBtn.disabled).toBe(false);
+
+    fireEvent.click(exportBtn);
+    expect(exported).toBe(0);
+
+    const tooltip = () =>
+      document.querySelector('[data-slot="tooltip-content"]')?.textContent;
+
+    fireEvent.pointerEnter(exportBtn, { pointerType: "mouse" });
+    fireEvent.mouseEnter(exportBtn);
+    fireEvent.pointerMove(exportBtn, { pointerType: "mouse" });
+    fireEvent.mouseMove(exportBtn);
+    await waitFor(() => expect(tooltip()).toBe("Export"), { timeout: 2000 });
+
+    fireEvent.pointerLeave(exportBtn, { pointerType: "mouse" });
+    fireEvent.mouseLeave(exportBtn);
+    await waitFor(() => expect(tooltip()).toBeUndefined(), { timeout: 2000 });
+
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    exportBtn.focus();
+    fireEvent.focus(exportBtn);
+    expect(document.activeElement).toBe(exportBtn);
+    await waitFor(() => expect(tooltip()).toBe("Export"), { timeout: 2000 });
+
+    settle();
+    await waitFor(() =>
+      expect(exportBtn.getAttribute("aria-disabled")).not.toBe("true"),
+    );
   });
 });
