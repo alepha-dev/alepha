@@ -498,12 +498,14 @@ export {
 export type {
   MachineCommandResource,
   MachineDetail,
+  MachineDoctorCheck,
   MachineIngress,
   MachineIngressBody,
   MachineIngressMode,
   MachineMetricsRange,
   MachineMetricsResource,
   MachineResource,
+  MachineSummary,
   MachineUpgradeAll,
   MintedMachine,
 } from "../api/schemas/machineResourceSchema.ts";

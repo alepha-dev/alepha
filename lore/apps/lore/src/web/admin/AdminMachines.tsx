@@ -3,6 +3,7 @@ import { AdminPage } from "@alepha/ui/admin";
 import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
 import type { AdminMachineController } from "@lore/core/api";
 import type { MachineResource } from "@lore/core/schemas";
+import { MachineModuleBadge } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { Link } from "alepha/react/router";
 
@@ -90,6 +91,19 @@ export const AdminMachines = () => {
             cell: (machine) => (
               <span className="text-muted-foreground font-mono text-xs">
                 {machine.version ?? "–"}
+              </span>
+            ),
+          },
+          modules: {
+            label: "Modules",
+            cell: (machine) => (
+              <span className="flex flex-wrap gap-1">
+                {machine.modules.map((module) => (
+                  <MachineModuleBadge key={module} module={module} />
+                ))}
+                {machine.ingress && machine.ingress !== "none" && (
+                  <MachineModuleBadge module="ingress" mode={machine.ingress} />
+                )}
               </span>
             ),
           },
