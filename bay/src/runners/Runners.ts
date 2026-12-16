@@ -120,6 +120,13 @@ export class Runners {
   protected readonly cgroups = $inject(JobCgroups);
 
   protected readonly running = new Map<string, Running>();
+  /** The jobs pulling their spec: not running yet, already taken (#Q5290). */
+  protected readonly starting = new Set<string>();
+  /**
+   * Why this Bay takes no new job: it is about to stop ({@link close}). One
+   * reason per closer, so a failed upgrade reopens nothing a restart closed.
+   */
+  protected readonly closing = new Set<string>();
   protected readonly dispatchers: JobDispatcher[] = [];
   protected dataDir?: string;
   protected lost: string[] = [];
@@ -215,6 +222,38 @@ export class Runners {
       .sort();
   }
 
+  /**
+   * Every job this Bay holds: running, or still pulling its spec. What a
+   * restart or an upgrade checks, since its stop kills them all (#Q5290).
+   */
+  public activeIds(): string[] {
+    return [...new Set([...this.runningIds(), ...this.starting])].sort();
+  }
+
+  /**
+   * Takes no new job from now on, each `job-run` refused busy with `reason`
+   * so Lore queues it again (#Q5290): called by a restart or an upgrade the
+   * moment it decides to stop this Bay, so no job slips in between its
+   * check and its stop. {@link reopen} undoes it when the stop does not
+   * happen.
+   */
+  public close(reason: string): void {
+    this.closing.add(reason);
+  }
+
+  /** Why this Bay takes no new job, while a restart or an upgrade runs. */
+  public get closedFor(): string | undefined {
+    return this.closing.values().next().value;
+  }
+
+  /**
+   * Takes jobs again, as far as `reason`'s closer goes: the restart or the
+   * upgrade that closed it with that reason failed.
+   */
+  public reopen(reason: string): void {
+    this.closing.delete(reason);
+  }
+
   protected get root(): string {
     if (!this.dataDir) throw new Error("the runners module has not started");
     return this.dataDir;
@@ -241,12 +280,19 @@ export class Runners {
       });
       return;
     }
+    const closed = this.closedFor;
+    if (closed) {
+      ack("failed", { step: STEP_BUSY, reason: closed });
+      return;
+    }
     let spec: JobSpec;
+    this.starting.add(id);
     try {
       ack("running", { step: "pulling" });
       const raw = await api.machineJob({ params: { id } });
       spec = parseJobSpec(raw, config.lore.url ?? "");
     } catch (error) {
+      this.starting.delete(id);
       if (!(error instanceof JobSpecError)) {
         // What Lore answered (#Q5141), or the network error with no
         // status: a 404 here is a command Lore does not hold open, which a
@@ -262,6 +308,12 @@ export class Runners {
         step: error instanceof JobSpecError ? "validating" : "pulling",
         reason: cut((error as Error).message, 2000),
       });
+      return;
+    }
+    this.starting.delete(id);
+    const closedSince = this.closedFor;
+    if (closedSince) {
+      ack("failed", { step: STEP_BUSY, reason: closedSince });
       return;
     }
     const lane = laneOf(spec);

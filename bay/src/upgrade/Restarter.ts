@@ -11,13 +11,18 @@ import { Runners } from "../runners/Runners.ts";
 /** The step a restart's `running` ack names. */
 export const STEP_RESTARTING = "restarting";
 
+/** Why a `job-run` sent while this Bay restarts is refused (#Q5290). */
+export const RESTARTING_REASON =
+  "this bay is restarting: it takes no new job until it is back";
+
 /**
  * `bay-restart` (#Q5284): Bay restarts itself through its supervisor, so a
  * tool installed since, or a config edited by hand, is read again.
  *
  * Refused while a job, a deploy or a backup runs: a stop kills every job
- * (`Runners.stop`). Refused too where no supervisor runs this process,
- * since nothing would start it again. Otherwise it acknowledges `running`,
+ * (`Runners.stop`), and from the ack on no new job is taken (#Q5290).
+ * Refused too where no supervisor runs this process, since nothing would
+ * start it again. Otherwise it acknowledges `running`,
  * writes the restart down and asks the supervisor; the Bay that comes up in
  * the new process acknowledges `done` (`MachineLink.settleRestart`).
  */
@@ -37,7 +42,7 @@ export class Restarter {
     this.link.handle("bay-restart", async (command, { ack }) => {
       const paths = this.daemon.pathSet;
       if (!paths) throw new Error("Bay is not running");
-      const jobs = this.runners.runningIds();
+      const jobs = this.runners.activeIds();
       if (jobs.length > 0) {
         throw new Error(
           `Bay does not restart while ${jobs.length} job(s) run (${jobs.join(", ")}): a restart would kill them. Try again once they end`,
@@ -57,17 +62,26 @@ export class Restarter {
           "No supervisor runs this Bay (no systemd unit or LaunchAgent started it), so nothing would start it again: restart it on the machine",
         );
       }
+      // From the check above to the stop, no job is taken (#Q5290): one
+      // sent meanwhile is refused busy, and Lore queues it again.
+      this.runners.close(RESTARTING_REASON);
       ack("running", { step: STEP_RESTARTING });
-      await this.state.update((state) => {
-        state.restart = {
-          commandId: command.id,
-          at: new Date().toISOString(),
-          pid: process.pid,
-        };
-      });
+      try {
+        await this.state.update((state) => {
+          state.restart = {
+            commandId: command.id,
+            at: new Date().toISOString(),
+            pid: process.pid,
+          };
+        });
+      } catch (error) {
+        this.runners.reopen(RESTARTING_REASON);
+        throw error;
+      }
       setTimeout(() => {
         void this.services.run(restart).catch(async (error) => {
           this.log.warn("The supervisor did not restart Bay", { error });
+          this.runners.reopen(RESTARTING_REASON);
           await this.state.update((state) => {
             state.restart = undefined;
           });
