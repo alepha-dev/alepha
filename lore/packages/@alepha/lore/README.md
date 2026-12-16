@@ -250,7 +250,14 @@ the built server with: a throwaway `APP_SECRET` and `LORE_PERSONA_KEY`,
 `LORE_PERSONA_MODE=local`, `LORE_PERSONAS` (the personas the run plays),
 `SERVER_HOST=127.0.0.1` and an empty site gate. `local` mode refuses to
 start unless `SERVER_HOST` is a loopback address (`127.0.0.1`, `::1` or
-`localhost`), so it never runs where somebody else could reach it. The agent then signs in on
+`localhost`), so it never runs where somebody else could reach it. A loopback
+bind alone is not enough behind an HTTP proxy on the same machine, so the
+picker is shown, and its post accepted, only for a request with no proxy
+header (`Forwarded`, `Via`, `X-Forwarded-For`, `-Host`, `-Proto`, `-Port`,
+`-Server`, `-Prefix`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`) and a
+`Host` of `127.0.0.1`, `::1` or `localhost`; anything else gets no picker and
+a 404. A plain TCP forwarder adds no header and lets its client pick the
+`Host`: never forward a port of a `local` build. The agent then signs in on
 the login page: through the picker when the app installs
 `AlephaLorePersonaCards`, or else by posting the same form, `persona` (the
 persona's Lore id) and `redirect`, to `/_lore/persona` from a page of the app.
