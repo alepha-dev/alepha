@@ -62,23 +62,24 @@ renews its certificates, the machine reports their expiry, and the
 Workers as on Node. They turn amber 14 days before expiry. A machine lent by
 another project is not listed, nor a proxy Bay does not run.
 
-| Setting              | Default | Range                       | What it does                                                                               |
-| -------------------- | ------- | --------------------------- | ------------------------------------------------------------------------------------------ |
-| Interval             | 60 s    | From 60 s, in whole minutes | How often it is checked. On a push monitor, labelled **Stale after**, the silence allowed. |
-| Timeout              | 10 s    | 1 to 30 s                   | How long a check waits.                                                                    |
-| Failures before down | 2       | 1 to 100                    | Consecutive failures that open an outage.                                                  |
-| Expected status      | 2xx     | 100 to 599                  | HTTP only.                                                                                 |
-| Body keyword         | none    | Up to 1,000 characters      | HTTP only. The response must contain it, and be under 2 MiB.                               |
-| Latency budget       | none    | In milliseconds             | HTTP only. Over budget is recorded and shown as **Slow**, and the monitor stays up.        |
-| Warn before expiry   | 14 days | 0 to 365 days               | Certificates only. Closer than this counts as a failure.                                   |
+| Setting              | Default | Range                       | What it does                                                                                |
+| -------------------- | ------- | --------------------------- | ------------------------------------------------------------------------------------------- |
+| Interval             | 60 s    | From 60 s, in whole minutes | How often it is checked. On a push monitor, labelled **Stale after**, the silence allowed.  |
+| Timeout              | 10 s    | 1 to 30 s                   | How long a check waits.                                                                     |
+| Failures before down | 2       | 1 to 100                    | Consecutive failures that open an outage.                                                   |
+| Expected status      | 2xx     | 100 to 599                  | HTTP only.                                                                                  |
+| Body keyword         | none    | Up to 1,000 characters      | HTTP only. The response must contain it, and be under 2 MiB.                                |
+| Latency budget       | none    | In milliseconds             | HTTP only. Over budget is recorded and shown as **Slow**, and the monitor stays up.         |
+| Warn before expiry   | 14 days | 0 to 365 days               | Certificates only. Closer than this counts as a failure.                                    |
+| Hold while machine   | off     | 60 to 86,400 s (1,500 s)    | A machine of the project and one of its watched units: failures while it restarts are held. |
 
 ## Push monitors
 
 A push monitor watches something that runs on its own schedule, such as a backup
 or a cron job. It is the one kind Lore does not call: the job calls Lore.
 
-Creating one (`lore monitor create --kind push`) prints a private URL,
-**once**. Copy it then:
+Creating one (`lore monitor create --kind push`) prints a push token
+(`up_...`), **once**. Copy it then. The job calls your Lore's address with it:
 
 ```bash
 curl -fsS https://lore.alepha.app/uptime/push/up_...
@@ -98,6 +99,12 @@ working.
 Lore checks due monitors every minute. A failed check is not yet an outage: the
 monitor goes **Down** once **Failures before down** checks fail in a row, and a
 single success brings it back **Up**.
+
+A monitor set to **Hold while machine** (`--grace-host`, `--grace-unit` and
+`--grace-secs` on the command line) follows one watched unit of a machine:
+while that unit starts or stops, for at most the time set, a failed check is
+held. It does not count toward **Failures before down** and opens no outage,
+so a deploy that restarts the app pages nobody.
 
 | Status  | Meaning                                                           |
 | ------- | ----------------------------------------------------------------- |
