@@ -170,9 +170,9 @@ stack's deploy as that instance's deploy:
   `crm@r12`;
 - what Lore writes for the instance itself, such as [persona
   sign-in](/lore/docs/plan-personas), reaches the server as variables of the
-  stack, each named after the service: `LORE_PERSONA_KEY_HUB`,
-  `LORE_PERSONA_MODE_HUB` and `LORE_PERSONAS_HUB` for `hub`. The Compose file
-  passes them on to the service:
+  stack, each named after the service: `LORE_PERSONA_KEY_HUB` and
+  `LORE_PERSONA_MODE_HUB` for `hub`. The Compose file passes them on to the
+  service:
 
 ```yaml
 services:
@@ -181,7 +181,6 @@ services:
     environment:
       LORE_PERSONA_KEY: ${LORE_PERSONA_KEY_HUB:-}
       LORE_PERSONA_MODE: ${LORE_PERSONA_MODE_HUB:-}
-      LORE_PERSONAS: ${LORE_PERSONAS_HUB:-}
 ```
 
 - a change to one of those settings deploys the stack environment's current

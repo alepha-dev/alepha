@@ -15,8 +15,7 @@ export interface PersonaAvatarFieldProps {
 
 /**
  * The persona's picture, on the edit form (#Q4598): uploaded on its own, at
- * once, since a file is not a field the form submits. A public demo copy's
- * login cards load it from Lore (#Q4605); without one they show initials.
+ * once, since a file is not a field the form submits.
  */
 const PersonaAvatarField = (props: PersonaAvatarFieldProps) => {
   const { tr } = useI18n<I18n, "en">();

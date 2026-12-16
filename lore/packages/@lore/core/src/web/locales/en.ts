@@ -2978,22 +2978,18 @@ export default {
   "app.settings.domains.saved": "Domains saved: deploy to apply them",
   "app.settings.personas.title": "Persona sign-in",
   "app.settings.personas.description":
-    "Who may sign in as this copy's personas, with no password: Lore's agents, Open as and the Playwright fixture through a short-lived ticket, or anyone from a card on the login page.",
+    "Who may sign in as this copy's personas, with no password: Lore's agents, Open as and the Playwright fixture, through a short-lived ticket Lore mints. Its login page never offers them.",
   "app.settings.personas.label": "Access",
   "app.settings.personas.redeploys":
     "Lore redeploys the copy on its own about a minute after a change: the key and the mode travel with the copy's environment. A copy never deployed carries them on its first deploy.",
   "app.settings.personas.mode.off": "Off",
   "app.settings.personas.mode.agents": "Agents only",
-  "app.settings.personas.mode.public": "Public demo",
-  "app.settings.personas.unprotected":
-    "This copy is not protected: anyone reaching its login page can sign in as any of its personas.",
   "app.settings.personas.requirementsOff":
     "Requirements is off in this project, so it declares no personas. Set Access to Off: the section then leaves this page.",
-  "app.settings.personas.protect": "Protect the app",
   "app.settings.personas.confirm.title":
     "Turn on persona sign-in in production?",
   "app.settings.personas.confirm.description":
-    "$1 is a production copy. Anyone holding a ticket, or reaching its login page in public demo mode, signs in as its personas with no password.",
+    "$1 is a production copy. Anyone holding a ticket Lore minted signs in as its personas with no password.",
   "app.settings.personas.confirm.action": "Turn it on",
   "app.settings.protect.title": "Protect the app",
   "app.settings.protect.description":

@@ -48,6 +48,7 @@ const boot = async (mode: string) => {
       LORE_PERSONA_KEY: "k".repeat(64),
       LORE_PERSONA_MODE: mode,
       LORE_PERSONAS: snapshot,
+      SERVER_HOST: "127.0.0.1",
     },
   })
     .with({ provide: ServerHelmetProvider, use: TestHelmet })
@@ -64,11 +65,11 @@ const boot = async (mode: string) => {
 /**
  * The server half of the login page cards (#Q4600): the snapshot reaches
  * the page at render, and Lore's origin joins `img-src` so the pictures
- * load; nothing of either outside `public` mode.
+ * load; nothing of either outside `local` mode.
  */
 describe("PersonaCardsPublisher", () => {
   it("publishes the snapshot at render and lets Lore's pictures load", async () => {
-    const alepha = await boot("public");
+    const alepha = await boot("local");
     expect(
       (alepha.inject(ServerHelmetProvider) as TestHelmet).sourcesOf("img-src"),
     ).toContain("https://lore.example.app");

@@ -14,13 +14,14 @@ import { PersonaSignInService } from "./PersonaSignInService.ts";
  * The app's persona route (#E186), `/_lore/persona`.
  *
  * - `GET ?ticket=`: a ticket Lore minted (Open as, an agent, the Playwright
- *   fixture). 404 unless the copy's mode is `agents` or `public`, and for any
+ *   fixture). 404 unless the copy's mode is `agents` or `local`, and for any
  *   ticket that does not verify. On a protected copy the route is open, and a
  *   valid ticket also passes the site gate.
- * - `POST`: a public demo card, by the persona's id. 404 unless the mode is
- *   `public` and the persona is in the snapshot, posted from a page of the
- *   same site (its `Origin` or `Referer`), and on a protected copy only from
- *   a browser that passed the gate. A POST rather than a GET, so a link
+ * - `POST`: a picker card of a local build, by the persona's id. 404
+ *   unless the mode is `local` (a server bound to a loopback address) and
+ *   the persona is in the snapshot, posted from a page of the same site
+ *   (its `Origin` or `Referer`), and on a protected copy only from a
+ *   browser that passed the gate. A POST rather than a GET, so a link
  *   cannot sign a visitor in, and same-origin, so a form another site
  *   submits cannot either.
  *

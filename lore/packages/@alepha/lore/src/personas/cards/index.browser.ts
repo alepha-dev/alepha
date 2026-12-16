@@ -9,7 +9,7 @@ export { default as PersonaCards } from "./PersonaCards.tsx";
 export { PersonaAvatar, PersonaCardColors } from "./PersonaCards.tsx";
 
 /**
- * The persona picker on a public demo copy's login page (#Q4600), browser
+ * The persona picker on a local build's login page (#Q4600), browser
  * side: the select, reading what the server published.
  *
  * @module alepha.lore.personas.cards

@@ -3,10 +3,9 @@ import { type Infer, z } from "alepha";
 import { lorePersonaSchema } from "./lorePersonaSchema.ts";
 
 /**
- * `LORE_PERSONAS`: the personas a public demo copy shows as login cards
- * (#E186), written by Lore at deploy. At most 5,000 characters as JSON,
- * the cap of a value of the copy's secret set: Lore refuses the deploy
- * rather than truncate it.
+ * `LORE_PERSONAS`: the personas a local build shows as login cards
+ * (#E186), in `local` mode only: set by Lore's test and explore runs on
+ * the build they start, never written into a deployed copy (#Q5259).
  */
 export const lorePersonasSnapshotSchema = z.object({
   v: z.literal(1),

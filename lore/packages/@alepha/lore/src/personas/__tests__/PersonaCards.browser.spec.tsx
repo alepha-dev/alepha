@@ -24,7 +24,7 @@ import {
 import type { LorePersona } from "../shared/lorePersonaSchema.ts";
 
 /**
- * The login page of a public demo copy (#Q4600, #Q4694): under the sign-in
+ * The login page of a local build (#Q4600, #Q4694): under the sign-in
  * form, an "or" and one select of the personas, whose pick posts the
  * persona's id to the persona route.
  */
@@ -86,7 +86,7 @@ describe("the persona picker on the login page", () => {
     );
   };
 
-  it("shows nothing outside public mode, where the snapshot is empty", async () => {
+  it("shows nothing outside local mode, where the snapshot is empty", async () => {
     await mount([]);
     expect(screen.queryByTestId("lore-persona-cards")).toBeNull();
   });

@@ -313,7 +313,7 @@ describe("Requirements built-in prompts", () => {
     expect(explore).toContain('persona #A1, "Léa"');
     expect(explore).toContain("- #U1 Create a promo code");
     expect(explore).toContain(`- #A1 Léa: persona id "${persona.id}"`);
-    expect(explore).toContain("export LORE_PERSONA_MODE='public'");
+    expect(explore).toContain("export LORE_PERSONA_MODE='local'");
     expect(explore).not.toContain("persona_signin_url");
 
     const folio = (
@@ -409,7 +409,7 @@ describe("Requirements built-in prompts", () => {
       expect(text).toContain("Record ONE run per use case");
       expect(text).toContain(`- #A1 Léa: persona id "${persona.id}"`);
       expect(text).toContain(`- #A2 Marc: persona id "${marc.id}"`);
-      expect(text).toContain("export LORE_PERSONA_MODE='public'");
+      expect(text).toContain("export LORE_PERSONA_MODE='local'");
       expect(text).not.toContain("persona_signin_url");
       expect(text).not.toContain("{{");
     });
@@ -469,7 +469,7 @@ describe("Requirements built-in prompts", () => {
         ),
       ) as Record<string, string>;
 
-    it("carries throwaway secrets drawn at each render, 127.0.0.1, public mode, the played personas without avatar, and an empty site gate", async ({
+    it("carries throwaway secrets drawn at each render, 127.0.0.1, local mode, the played personas without avatar, and an empty site gate", async ({
       expect,
     }) => {
       const first = blockOf(await render("test-use-case", { useCase: "1" }));
@@ -479,7 +479,7 @@ describe("Requirements built-in prompts", () => {
 
       expect(env.SERVER_HOST).toBe("127.0.0.1");
       expect(Number(env.SERVER_PORT)).toBeGreaterThanOrEqual(20_000);
-      expect(env.LORE_PERSONA_MODE).toBe("public");
+      expect(env.LORE_PERSONA_MODE).toBe("local");
       expect(env.APP_SECRET!.length).toBeGreaterThanOrEqual(32);
       expect(env.LORE_PERSONA_KEY!.length).toBeGreaterThanOrEqual(32);
       expect(again.APP_SECRET).not.toBe(env.APP_SECRET);

@@ -1,4 +1,4 @@
-import { cn, textLinkUnderlineClassName, useDialog } from "@alepha/ui";
+import { useDialog } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import {
@@ -18,19 +18,18 @@ import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
 import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
 
 const personaModeFieldSchema = z.object({
-  personaMode: z.enum(["off", "agents", "public"]),
+  personaMode: z.enum(["off", "agents"]),
 });
 
 /**
- * Who may sign in as this copy's personas (#Q4596): off, Lore's agents only,
- * or a public demo with a card per persona on the login page. Shown only
- * with Plan's Requirements on, where personas are declared, or while the
- * copy still has a mode other than off (#Q4868).
+ * Who may sign in as this copy's personas (#Q4596): off, or Lore's tickets
+ * (Open as, agents, the Playwright fixture). There is no public demo mode
+ * (#Q5259): a deployed copy's login page never offers its personas. Shown
+ * only with Plan's Requirements on, where personas are declared, or while
+ * the copy still has a mode other than off (#Q4868).
  *
  * Saves on change, like the host row. On an env named `production` a mode
  * other than off asks first, and the server refuses it without that answer.
- * A public demo on a copy that is not protected says so, with a link to
- * Protect the app: a warning, never a refusal.
  */
 const AppSettingsPersonas = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -51,15 +50,9 @@ const AppSettingsPersonas = () => {
         if (mode !== "off" && production) {
           const ok = await dialog.confirm({
             title: tr("app.settings.personas.confirm.title"),
-            description: [
-              tr("app.settings.personas.confirm.description", {
-                args: [`${instance.app}/${instance.env}`],
-              }),
-              // The page's warning, where the choice is made.
-              ...(mode === "public" && !instance.siteGate
-                ? [tr("app.settings.personas.unprotected")]
-                : []),
-            ].join(" "),
+            description: tr("app.settings.personas.confirm.description", {
+              args: [`${instance.app}/${instance.env}`],
+            }),
             confirmLabel: tr("app.settings.personas.confirm.action"),
             destructive: true,
           });
@@ -119,8 +112,6 @@ const AppSettingsPersonas = () => {
     return null;
   }
 
-  const publicUnprotected = current === "public" && !instance.siteGate;
-
   return (
     <SettingsSection
       id="personas"
@@ -150,10 +141,6 @@ const AppSettingsPersonas = () => {
                 value: "agents",
                 label: tr("app.settings.personas.mode.agents"),
               },
-              {
-                value: "public",
-                label: tr("app.settings.personas.mode.public"),
-              },
             ] as const
           ).filter(
             (it) => requirements || it.value === "off" || it.value === current,
@@ -171,23 +158,6 @@ const AppSettingsPersonas = () => {
           </div>
         </div>
       )}
-      {publicUnprotected ? (
-        <div className="px-4 pb-3">
-          <div
-            role="status"
-            data-testid="app-settings-personas-unprotected"
-            className="border-warning/40 bg-warning/10 rounded-md border px-3 py-2 text-sm"
-          >
-            {tr("app.settings.personas.unprotected")}{" "}
-            <a
-              href="#protect"
-              className={cn(textLinkUnderlineClassName, "font-medium")}
-            >
-              {tr("app.settings.personas.protect")}
-            </a>
-          </div>
-        </div>
-      ) : null}
     </SettingsSection>
   );
 };

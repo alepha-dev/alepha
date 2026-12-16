@@ -1,9 +1,6 @@
 import { ProjectCapabilityController } from "@lore/core/api";
 import { machineProjects, machines, projects } from "@lore/core/schemas";
-import {
-  PersonaController,
-  PersonaSnapshotService,
-} from "@lore/plan-requirements/api";
+import { PersonaController } from "@lore/plan-requirements/api";
 import { AppController, AppSecretService, DeployService } from "@lore/ship/api";
 import { appInstances, artifacts } from "@lore/ship/schemas";
 import { BAY_OWNED_SECRET_KEYS } from "alepha/cli/infra-lib";
@@ -24,12 +21,11 @@ class Rows {
 }
 
 /**
- * `LORE_PERSONAS` (#Q4605): built at each deploy of a public demo copy from
- * the personas bound to it, carried by both targets as a Lore-managed row,
- * removed in any other mode, refused over its cap rather than truncated.
- * And the public avatar route its cards load.
+ * No deployed copy carries its personas (#Q5259): there is no public demo
+ * mode, so a deploy writes no `LORE_PERSONAS` and Lore serves no persona
+ * picture without a session.
  */
-describe("the personas snapshot of a public demo copy", () => {
+describe("a deployed copy's personas", () => {
   let ctx: RequirementsProject;
 
   beforeEach(async () => {
@@ -90,7 +86,7 @@ describe("the personas snapshot of a public demo copy", () => {
     return copy;
   };
 
-  const setMode = (mode: "off" | "agents" | "public") =>
+  const setMode = (mode: "off" | "agents") =>
     ctx.alepha.inject(AppController).updateApp.fetch(
       {
         params: { projectId: ctx.projectId, app: "shop", env: "staging" },
@@ -121,130 +117,49 @@ describe("the personas snapshot of a public demo copy", () => {
       )
     ).data;
 
-  it("carries card and sign-in fields only, on both targets' paths", async ({
+  it("are never written into its environment, in agents mode or with a picture", async ({
     expect,
   }) => {
     const copy = await aCopy();
-    const lea = await persona({
-      name: "Léa Martin",
-      role: "Shop manager",
-      who: "A long story nobody's card needs.",
-      goals: "Ship fast",
-      alephaRole: "manager",
-      attributes: { team: "north" },
-    });
-    await persona({ name: "Elsewhere", environmentEnv: "production" });
-    await setMode("public");
+    await persona({ name: "Léa Martin", alephaRole: "manager" });
+    await setMode("agents");
 
     await deploy(copy.id);
 
     const secrets = ctx.alepha.inject(AppSecretService);
     const cloudflare = await secrets.open(copy.id);
     const bay = await secrets.open(copy.id, { except: BAY_OWNED_SECRET_KEYS });
-    expect(bay.LORE_PERSONAS).toBe(cloudflare.LORE_PERSONAS);
-    const slug = (await ctx.alepha
-      .inject(Rows)
-      .projects.findById(ctx.projectId))!.slug;
-    expect(JSON.parse(cloudflare.LORE_PERSONAS!)).toEqual({
-      v: 1,
-      personas: [
+    expect(cloudflare.LORE_PERSONA_MODE).toBe("agents");
+    expect(cloudflare).not.toHaveProperty("LORE_PERSONAS");
+    expect(bay).not.toHaveProperty("LORE_PERSONAS");
+  });
+
+  it("refuses public as a mode", async ({ expect }) => {
+    await aCopy();
+    await expect(setMode("public" as "agents")).rejects.toThrow();
+  });
+
+  it("serves no persona picture without a session", async ({ expect }) => {
+    await aCopy();
+    const lea = await persona({ name: "Léa" });
+    const saved = (
+      await ctx.alepha.inject(PersonaController).uploadPersonaAvatar.fetch(
         {
-          id: String(lea.id),
-          number: lea.number,
-          name: "Léa Martin",
-          title: "Shop manager",
-          email: `persona-${lea.number}.${slug}@personas.invalid`,
-          role: "manager",
-          attributes: { team: "north" },
+          params: { id: lea.id },
+          body: {
+            file: new File([new Uint8Array([137, 80, 78, 71, 9, 9])], "a.png", {
+              type: "image/png",
+            }),
+          },
         },
-      ],
-    });
-  });
-
-  it("is removed at the next deploy once the copy leaves public mode", async ({
-    expect,
-  }) => {
-    const copy = await aCopy();
-    await persona({ name: "Léa" });
-    await setMode("public");
-    await deploy(copy.id);
-    expect(
-      await ctx.alepha.inject(AppSecretService).has(copy.id, "LORE_PERSONAS"),
-    ).toBe(true);
-
+        ctx.as(ctx.owner),
+      )
+    ).data;
     await setMode("agents");
-    await deploy(copy.id);
-    expect(
-      await ctx.alepha.inject(AppSecretService).has(copy.id, "LORE_PERSONAS"),
-    ).toBe(false);
-  });
-
-  it("refuses the deploy over the cap, with the count, and never truncates", async ({
-    expect,
-  }) => {
-    const copy = await aCopy();
-    const attributes = Object.fromEntries(
-      Array.from({ length: 10 }, (_, i) => [`key${i}`, "v".repeat(200)]),
+    expect(saved.avatarHash).toBeTruthy();
+    const res = await fetch(
+      `${ctx.baseUrl}/public/persona-avatars/${saved.avatarHash}`,
     );
-    for (let i = 0; i < 4; i++) {
-      await persona({ name: `Persona ${i}`, attributes });
-    }
-    await setMode("public");
-
-    await expect(deploy(copy.id)).rejects.toThrow(
-      /4 personas are bound to shop\/staging .* which is 2 of them/,
-    );
-    expect(
-      await ctx.alepha.inject(AppSecretService).has(copy.id, "LORE_PERSONAS"),
-    ).toBe(false);
-  });
-
-  describe("the public avatar route", () => {
-    const png = () =>
-      new File([new Uint8Array([137, 80, 78, 71, 9, 9])], "a.png", {
-        type: "image/png",
-      });
-
-    it("serves a public demo persona's picture by its hash, cached for good, and 404 otherwise", async ({
-      expect,
-    }) => {
-      const copy = await aCopy();
-      const lea = await persona({ name: "Léa" });
-      const saved = (
-        await ctx.alepha
-          .inject(PersonaController)
-          .uploadPersonaAvatar.fetch(
-            { params: { id: lea.id }, body: { file: png() } },
-            ctx.as(ctx.owner),
-          )
-      ).data;
-      const url = `${ctx.baseUrl}${PersonaSnapshotService.AVATAR_PATH}/${saved.avatarHash}`;
-
-      // Agents mode: not public.
-      await setMode("agents");
-      expect((await fetch(url)).status).toBe(404);
-
-      await setMode("public");
-      const res = await fetch(url);
-      expect(res.status).toBe(200);
-      expect(res.headers.get("cache-control")).toContain("immutable");
-
-      await deploy(copy.id);
-      const snapshot = JSON.parse(
-        (await ctx.alepha.inject(AppSecretService).open(copy.id))
-          .LORE_PERSONAS!,
-      );
-      expect(snapshot.personas[0].avatar).toBe(
-        `https://lore.example.app${PersonaSnapshotService.AVATAR_PATH}/${saved.avatarHash}`,
-      );
-
-      expect(
-        (
-          await fetch(
-            `${ctx.baseUrl}${PersonaSnapshotService.AVATAR_PATH}/0000000000000000`,
-          )
-        ).status,
-      ).toBe(404);
-    });
+    expect(res.status).toBe(404);
   });
 });

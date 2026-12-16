@@ -4,13 +4,13 @@ import { lorePersonaSchema } from "../shared/lorePersonaSchema.ts";
 
 /**
  * The login page's persona cards (#Q4600), published by the server at each
- * render from `LORE_PERSONAS` on a copy in `public` mode, and read by the
+ * render from `LORE_PERSONAS` on a local build in `local` mode, and read by the
  * page in the browser. Empty in any other mode: the cards render nothing.
  */
 export const lorePersonaCardsAtom = $atom({
   name: "alepha.lore.personas.cards",
   description:
-    "The personas a public demo copy shows on its login page: card fields only, never a key.",
+    "The personas a local build shows on its login page: card fields only, never a key.",
   schema: z.object({
     // What a card shows and posts, nothing more: the e-mail and the
     // attributes are the server's, for the sign-in, never the page's.

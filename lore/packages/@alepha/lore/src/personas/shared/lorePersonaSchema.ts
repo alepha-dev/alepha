@@ -2,7 +2,7 @@ import { type Infer, z } from "alepha";
 
 /**
  * A persona as Lore hands it to an app (#E186): in a sign-in ticket, and in
- * the `LORE_PERSONAS` snapshot a public demo copy shows as login cards.
+ * the `LORE_PERSONAS` snapshot a local build shows as login cards.
  *
  * What a card shows and what a sign-in needs, nothing more: never who the
  * persona is, its goals or its frustrations, and never image bytes. The app
