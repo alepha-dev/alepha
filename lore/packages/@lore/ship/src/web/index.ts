@@ -5,6 +5,7 @@ import { DeployAppsDashboardMetrics } from "../api/services/DeployAppsDashboardM
 import { DeployDashboardMetrics } from "../api/services/DeployDashboardMetrics.ts";
 import { DeployRouter } from "./app/DeployRouter.ts";
 import { DeployProjectLoader } from "./app/loaders/DeployProjectLoader.ts";
+import { DeployAccountProviders } from "./app/shell/DeployAccountProviders.ts";
 import { DeployShell } from "./app/shell/DeployShell.ts";
 
 /**
@@ -35,6 +36,7 @@ export const LoreShipWeb = $module({
     alepha.with(DeployRouter);
     alepha.inject(DeployProjectLoader);
     alepha.inject(DeployShell);
+    alepha.inject(DeployAccountProviders);
     alepha.inject(DeployDashboardMetrics);
     alepha.inject(DeployAppsDashboardMetrics);
   },
