@@ -308,13 +308,17 @@ export class HostJobService {
    * `runners:concurrency` for it, as its inventory reports, less the jobs of
    * that lane running. A job the machine acked busy waits for a job of that
    * machine to end ({@link end} clears it), and a job whose workspace a
-   * running write job holds waits for that job.
+   * running write job holds waits for that job. A machine whose Bay is
+   * restarting or upgrading gets nothing ({@link stopping}).
    */
   public async pump(machineId: string): Promise<void> {
     const machine = await this.machines.findOne({
       where: { id: { eq: machineId } },
     });
     if (!machine) {
+      return;
+    }
+    if (await this.stopping(machineId)) {
       return;
     }
     const runners = await this.runnersOf(machineId);
@@ -407,6 +411,30 @@ export class HostJobService {
         });
       }
     }
+  }
+
+  /**
+   * The commands that stop the machine's Bay (#Q5290): its stop kills every
+   * job it runs, so none is dispatched while one is open. Bay refuses a
+   * `job-run` busy too from the moment it decides to stop, for the one sent
+   * before the command was.
+   */
+  public static readonly STOPPING_KINDS = ["bay-restart", "upgrade"] as const;
+
+  /**
+   * Whether a command that stops the machine's Bay is open: the queue waits
+   * until it settles ({@link onCommandProgressed} pumps it then), or until
+   * the command sweep fails it past its time.
+   */
+  protected async stopping(machineId: string): Promise<boolean> {
+    const open = await this.commandRows.findOne({
+      where: {
+        machineId: { eq: machineId },
+        kind: { inArray: [...HostJobService.STOPPING_KINDS] },
+        status: { inArray: ["pending", "sent", "running"] },
+      },
+    });
+    return open !== undefined;
   }
 
   /**
@@ -1714,6 +1742,16 @@ export class HostJobService {
   protected readonly onCommandProgressed = $hook({
     on: "machine:command:progressed",
     handler: async ({ command, killedBy }) => {
+      if (
+        (HostJobService.STOPPING_KINDS as readonly string[]).includes(
+          command.kind,
+        )
+      ) {
+        if (command.status === "done" || command.status === "failed") {
+          await this.resume(command.machineId);
+        }
+        return;
+      }
       if (command.kind !== "job-run") return;
       const job = await this.jobOf(command);
       if (!job) {
@@ -1731,6 +1769,28 @@ export class HostJobService {
       await this.follow(job, command, killedBy);
     },
   });
+
+  /**
+   * The machine's Bay restarted or upgraded, or gave up doing so (#Q5290):
+   * what it acked busy meanwhile may start now, and the queue it held back
+   * is offered.
+   */
+  protected async resume(machineId: string): Promise<void> {
+    await this.jobs.updateMany(
+      {
+        machineId: { eq: machineId },
+        status: { eq: "queued" },
+        busyAt: { isNotNull: true },
+      },
+      { busyAt: null },
+    );
+    await this.pump(machineId).catch((error) =>
+      this.log.warn("The queue a Bay restart held back was not offered", {
+        machineId,
+        error,
+      }),
+    );
+  }
 
   /**
    * Moves a job to where its `job-run` command is: started on `running`,

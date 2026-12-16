@@ -180,7 +180,9 @@ and Lore never downgrades.
 The machine installs the new version from npm beside the running one, checks
 its provenance, and hands over without dropping a connection; it refuses while
 a deploy, a backup or a job that changes code runs, and the machine's commands
-say why. Going back to an older version is done on the server: see
+say why. While an upgrade or a restart of Bay is under way, the machine starts
+no new job: the jobs sent to it wait in its queue and start once Bay is back.
+Going back to an older version is done on the server: see
 [Upgrading Bay](/bay/docs/guides-installation#upgrading-bay).
 
 ## Lend a machine
