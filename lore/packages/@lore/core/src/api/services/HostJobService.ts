@@ -1771,11 +1771,15 @@ export class HostJobService {
   });
 
   /**
-   * The machine's Bay restarted or upgraded, or gave up doing so (#Q5290):
-   * what it acked busy meanwhile may start now, and the queue it held back
-   * is offered.
+   * The machine's Bay restarted or upgraded, or gave up doing so (#Q5290),
+   * or a Bay said `hello` (#Q5313): what it acked busy meanwhile may start
+   * now, and the queue it held back is offered. A hello is the new Bay of a
+   * handoff, which a dispatch that raced the upgrade's command found frozen:
+   * without it, that job waited the sweep's `BUSY_WAIT_MS` on an idle
+   * machine. A hello after a mere reconnect offers a busy job once more, at
+   * worst refused busy again: once per hello, never a loop.
    */
-  protected async resume(machineId: string): Promise<void> {
+  public async resume(machineId: string): Promise<void> {
     await this.jobs.updateMany(
       {
         machineId: { eq: machineId },
