@@ -271,6 +271,17 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
                     </Button>
                   );
                 }
+                // An icon alone says nothing, so its tooltip must open even
+                // while the action is disabled, which is when a reader most
+                // wants to know what it is. A native `disabled` button gets
+                // no pointer events and never opens one:
+                // `focusableWhenDisabled` renders `aria-disabled` instead
+                // (Base UI still swallows the click), and the classes put
+                // back the pointer and the disabled look the Button's
+                // `aria-disabled:pointer-events-none` and `disabled:` styles
+                // would otherwise take away, keep a loading action's progress
+                // cursor, and stop the press-down nudge, which keys on the
+                // native `:disabled` and would promise a click (#Q5264).
                 return (
                   <Tooltip key={action.label}>
                     <TooltipTrigger
@@ -279,8 +290,12 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
                           type="button"
                           size="sm"
                           variant="minimal"
-                          className={cn("h-9 w-9 p-0", action.className)}
+                          className={cn(
+                            "h-9 w-9 p-0 aria-disabled:pointer-events-auto aria-disabled:opacity-50 aria-disabled:not-aria-busy:cursor-not-allowed aria-disabled:active:translate-y-0",
+                            action.className,
+                          )}
                           aria-label={action.label}
+                          focusableWhenDisabled
                           disabled={action.disabled}
                           loading={action.loading}
                           onClick={action.onClick}
