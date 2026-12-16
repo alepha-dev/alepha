@@ -20,9 +20,9 @@ export interface MachineLoadCellProps {
 }
 
 /**
- * A machine's latest load in the Machines list (#Q5273): two thin bars, CPU
+ * A machine's latest load in the Machines list (#Q5273): three thin bars, CPU
  * (or the load per core where the machine reports no CPU percent) and
- * memory, the disk only past 80 %; greyed with its age once the machine is
+ * memory, and the disk (#Q5302); greyed with its age once the machine is
  * offline. Hovered, the last 24 hours' CPU, hour by hour, read from the
  * metrics only then: an hour is the finest bucket the series keeps, sum only
  * while Lore runs on Workers (Analytics Engine samples); min, max and last,
@@ -73,7 +73,7 @@ const MachineLoadCell = (props: MachineLoadCellProps) => {
   if (load.memory !== undefined) {
     bars.push([tr("machines.load.memory"), load.memory, "memory"]);
   }
-  if (load.disk !== undefined && load.disk > 80) {
+  if (load.disk !== undefined) {
     bars.push([tr("machines.load.disk"), load.disk, "disk"]);
   }
   const offline = !props.machine.online;

@@ -472,7 +472,7 @@ describe("ProjectSettingsMachinesPage", () => {
     expect(busy.getByTestId("machine-capacity").textContent).toBe(
       "12 × i7-8850H · 31 GB",
     );
-    // CPU and memory, and the disk past 80 %.
+    // CPU, memory and disk, on every machine that reports one (#Q5302).
     expect(busy.getByTestId("machine-load").textContent).toContain("86%");
     expect(busy.getByTestId("machine-jobs").textContent).toContain(
       "1/1 · 0/3 · 0/1",
@@ -488,7 +488,8 @@ describe("ProjectSettingsMachinesPage", () => {
     );
     // macOS reports no CPU percent: the load per core, labelled so.
     expect(mac.getByTestId("machine-load").textContent).toContain("Load");
-    expect(mac.getByTestId("machine-load").textContent).not.toContain("Disk");
+    expect(mac.getByTestId("machine-load").textContent).toContain("Disk");
+    expect(mac.getByTestId("machine-load").textContent).toContain("40%");
     expect(mac.getByTestId("machine-jobs").textContent).not.toContain("Busy");
     expect(mac.getByTestId("machine-version").dataset.state).toBe("custom");
 
