@@ -370,6 +370,13 @@ export class MachineLink {
       return;
     }
     const frame = machineServerFrameSchema.safeParse(parsed);
+    const refusal = (parsed as { error?: unknown } | null)?.error;
+    if (!frame.success && typeof refusal === "string") {
+      // Lore answers a frame it could not handle with `{ error }` and no
+      // type: say what it refused, not that the answer is unknown (#Q5265).
+      this.log.warn("Lore refused a frame this Bay sent", { error: refusal });
+      return;
+    }
     if (!frame.success) {
       this.log.warn("Lore sent a frame this Bay does not know", {
         type: (parsed as { type?: unknown })?.type,
