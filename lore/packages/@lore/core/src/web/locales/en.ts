@@ -1327,8 +1327,6 @@ export default {
   "jobs.landingBatch.outcome.skipped": "Skipped",
   "project.github.guide": "The GitHub guide",
   "project.github.notConnected": "Not connected",
-  "project.github.connect": "Connect GitHub",
-  "project.github.reconnect": "Connect again",
   "project.github.installed": "Already installed on GitHub",
   "project.github.disconnect": "Disconnect",
   "project.github.mergePolicy": "Job pull requests",
@@ -1362,19 +1360,18 @@ export default {
   "project.repository.connectDialog.account": "Code account",
   "project.repository.connectDialog.repository": "Repository",
   "project.repository.connectDialog.noAccount":
-    "This project holds no GitHub or GitLab account yet: add one in Settings, Accounts, or ask another project to lend one.",
+    "This project holds no GitHub or GitLab account yet: add one, or ask another project to lend one.",
+  "project.repository.connectDialog.addAccount": "Add an account",
   "project.repository.connectDialog.submit": "Connect",
   "project.repository.webhook.manual":
     "The account's token may not write webhooks. Add this one in the GitLab project's Settings, Webhooks, with push and merge request events. The secret is shown this once.",
   "project.repository.webhook.url": "Webhook URL",
   "project.repository.webhook.secret": "Secret token",
   "project.repository.webhook.done": "Done",
-  "github.connect.title": "Connect GitHub",
+  "github.connect.title": "Add a GitHub account",
   "github.connect.working": "Connecting…",
   "github.connect.requested":
     "An organization owner has to approve the install. Connect again once they have.",
-  "github.connect.repository": "Repository",
-  "github.connect.submit": "Connect",
   "github.connect.back": "Back to the project's settings",
   "project.update.repositoryUrl.label": "Repository",
   "project.update.repositoryUrl.helper":

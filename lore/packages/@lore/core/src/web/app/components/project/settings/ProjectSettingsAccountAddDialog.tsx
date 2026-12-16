@@ -24,6 +24,11 @@ export interface ProjectSettingsAccountAddDialogProps {
   onOpenChange: (open: boolean) => void;
   projectId: number;
   /**
+   * The provider the dialog opens on, when it is registered: the first
+   * one otherwise.
+   */
+  provider?: string;
+  /**
    * Called once the server took the account.
    */
   onAdded: () => void;
@@ -53,7 +58,8 @@ const ProjectSettingsAccountAddDialog = (
   const api = useClient<AccountController>();
   const github = useClient<ProjectGitHubController>();
   const providers = useInject(AccountProviderUiRegistry).all();
-  const first = providers[0];
+  const first =
+    providers.find((it) => it.provider === props.provider) ?? providers[0];
 
   const form = useForm({
     schema: z.object({

@@ -421,18 +421,17 @@ See [GitHub](/lore/docs/project-github). Connecting and disconnecting need
 re-running or cancelling a workflow `deploy:workflow`. Called with an agent
 job's own key, every workflow write is refused.
 
-| Tool                                  | What it does                                                                                                          |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `github_status`                       | Whether the instance offers GitHub, and the repository the project is connected to.                                   |
-| `github_install`                      | The App's install link for the project, and the link for an App already installed, for a person to open in a browser. |
-| `github_connect`, `github_disconnect` | Connect a repository of an installation whose GitHub account the project holds; disconnect it.                        |
-| `repo_status`                         | The repository the project is connected to, on GitHub or GitLab.                                                      |
-| `repo_repositories`                   | The repositories a GitHub or GitLab account the project holds can push to.                                            |
-| `repo_connect`, `repo_disconnect`     | Connect a repository through a GitHub or GitLab account the project holds, its own or lent; disconnect it.            |
-| `pull_request_trust`                  | Trust a pull request from outside the team, so prompt triggers act on it.                                             |
-| `workflow_list`                       | The workflows that declare `workflow_dispatch`, with their inputs, and the recent runs.                               |
-| `workflow_run`                        | Start a workflow on a branch or tag, its `inputs` checked against what it declares.                                   |
-| `workflow_rerun`, `workflow_cancel`   | Re-run a run, or only its failed jobs with `failed_only`; cancel one.                                                 |
+| Tool                                | What it does                                                                                               |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `github_status`                     | Whether the instance offers GitHub, and the repository the project is connected to.                        |
+| `github_disconnect`                 | Disconnect the project's GitHub repository.                                                                |
+| `repo_status`                       | The repository the project is connected to, on GitHub or GitLab.                                           |
+| `repo_repositories`                 | The repositories a GitHub or GitLab account the project holds can push to.                                 |
+| `repo_connect`, `repo_disconnect`   | Connect a repository through a GitHub or GitLab account the project holds, its own or lent; disconnect it. |
+| `pull_request_trust`                | Trust a pull request from outside the team, so prompt triggers act on it.                                  |
+| `workflow_list`                     | The workflows that declare `workflow_dispatch`, with their inputs, and the recent runs.                    |
+| `workflow_run`                      | Start a workflow on a branch or tag, its `inputs` checked against what it declares.                        |
+| `workflow_rerun`, `workflow_cancel` | Re-run a run, or only its failed jobs with `failed_only`; cancel one.                                      |
 
 ## What has no tool
 

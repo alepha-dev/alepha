@@ -12,29 +12,24 @@ admin creates it once (see [Setting up the GitHub App](#setting-up-the-github-ap
 
 ## Connecting a project
 
-In **Settings ▸ General**, the **Repository** card shows the repository the
-project is connected to, or **Connect GitHub**. Connecting needs the
-`project:update` permission.
+A project connects its repository through a GitHub account it holds, its own
+or lent by another project (see [Accounts](/lore/docs/project-accounts)).
+Connecting needs the `project:update` permission.
 
-1. Press **Connect GitHub**. GitHub opens on the App's install page.
-2. Pick the account or organization, then the repository. Install the App on
-   that repository only: Lore never needs more.
+1. In **Settings ▸ Accounts**, press **Add account**, pick **GitHub**, then
+   **Install the GitHub App**. When the App is already installed on the
+   account or organization that holds the repository, for another project or
+   by someone else, press **Already installed on GitHub** instead.
+2. On GitHub, pick the account or organization, then the repository. Install
+   the App on that repository only: Lore never needs more.
 3. GitHub sends you back to Lore, which checks that your own GitHub account
-   reaches the repository you picked, then connects it.
+   can push to a repository of that installation, then adds the account.
+4. In **Settings ▸ General**, the **Repository** card shows the repository
+   the project is connected to, or **Connect through an account**: pick the
+   account, then one of the repositories its installation holds.
 
-When the App is already installed on the account or organization that holds
-the repository, for another project or by someone else, press **Already
-installed on GitHub** instead: GitHub's install page would only open the
-installation's settings. GitHub asks you to authorize the App, then sends you
-back to Lore, which lists the repositories your GitHub account can push to
-wherever the App is installed (at most 200): pick the one to connect. If the
-repository is not in the list, the App is not installed on it: ask whoever
-manages the installation to add it, or use **Connect GitHub**.
-
-Once the project holds a GitHub account, its own or lent by another project
-(see [Accounts](/lore/docs/project-accounts)), **Connect through an account**
-picks the account, then one of the repositories its installation holds,
-without going through GitHub again.
+A project that holds no account yet can start from the card too: **Connect
+through an account** offers **Add an account**.
 
 A project holds one repository, and a repository belongs to one project. To
 change it, press **Disconnect**, then connect the other one. Disconnecting
@@ -42,8 +37,8 @@ keeps what was recorded: the commits and pull requests already on quests stay
 there.
 
 GitHub can also end a connection: the App uninstalled or suspended, or the
-repository removed from the installation. The card then says so, with
-**Connect again**.
+repository removed from the installation. The card then says so, and
+**Connect through an account** connects it again.
 
 ### What the App can reach
 
@@ -248,7 +243,7 @@ its pull requests for review, has no Agent host, or Prompts is off.
 
 ```bash
 lore github status
-lore github install          # prints the install link, and the one for an App already installed
+lore account create github --provider github   # prints the App's install link
 lore github disconnect
 lore repo status             # the same repository, on GitHub or GitLab
 lore repo connect --account github-acme --repo acme/web
@@ -261,8 +256,7 @@ lore workflow cancel --run-id 9001
 
 ## From an agent
 
-The MCP tools `github_status`, `github_install`, `github_connect`,
-`github_disconnect`, `repo_status`, `repo_repositories`, `repo_connect`,
+The MCP tools `github_status`, `github_disconnect`, `repo_status`, `repo_repositories`, `repo_connect`,
 `repo_disconnect`, `pull_request_trust`, `workflow_list`, `workflow_run`,
 `workflow_rerun` and `workflow_cancel` do what the commands above do.
 

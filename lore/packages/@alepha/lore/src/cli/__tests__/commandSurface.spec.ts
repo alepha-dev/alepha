@@ -254,7 +254,7 @@ describe("the Lore CLI command surface", () => {
         "disable",
       ],
       commits: ["push"],
-      github: ["status", "install", "connect", "disconnect", "app", "rotate"],
+      github: ["status", "disconnect", "app", "rotate"],
       repo: ["status", "repositories", "connect", "disconnect"],
       "pull-request": ["trust"],
       workflow: ["list", "run", "rerun", "cancel"],

@@ -792,23 +792,21 @@ same quests.
 
 See [GitHub](/lore/docs/project-github).
 
-| Command                       | What it does                                                                                             | Flags                                                                           |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `lore github status`          | Whether the instance offers GitHub, and the project's repository.                                        |                                                                                 |
-| `lore github install`         | The App's install link for the project, and the link for an App already installed, to open in a browser. |                                                                                 |
-| `lore github connect`         | Connect a repository of an installation whose GitHub account the project holds, its own or lent.         | `--installation-id`, `--repository-id` (both required)                          |
-| `lore github disconnect`      | Disconnect the project's repository.                                                                     |                                                                                 |
-| `lore github app`             | The instance's GitHub App: its source, slug, install link and webhook (an instance admin's key).         |                                                                                 |
-| `lore github rotate`          | Replace the stored App's private key, webhook secret or client secret (an instance admin's key).         | `--private-key`, `--webhook-secret`, `--client-secret`, each as `@file` or `@-` |
-| `lore repo status`            | The repository the project is connected to, on GitHub or GitLab.                                         |                                                                                 |
-| `lore repo repositories`      | The repositories a GitHub or GitLab account the project holds can push to.                               | `--account` (required), `--search`                                              |
-| `lore repo connect`           | Connect a repository through a GitHub or GitLab account the project holds, its own or lent.              | `--account`, `--repo` (both required): a full path or a numeric id              |
-| `lore repo disconnect`        | Disconnect the project's repository, on GitHub or GitLab.                                                |                                                                                 |
-| `lore pull-request trust <n>` | Trust a pull request from outside the team, so prompt triggers act on it.                                |                                                                                 |
-| `lore workflow list`          | The workflows that declare `workflow_dispatch`, with their inputs, and the recent runs.                  |                                                                                 |
-| `lore workflow run`           | Start a workflow on a branch or tag.                                                                     | `--workflow-id`, `--ref` (both required), `--inputs name=value`, repeated       |
-| `lore workflow rerun`         | Re-run a run, or only its failed jobs.                                                                   | `--run-id` (required), `--failed-only`                                          |
-| `lore workflow cancel`        | Cancel a run.                                                                                            | `--run-id` (required)                                                           |
+| Command                       | What it does                                                                                     | Flags                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `lore github status`          | Whether the instance offers GitHub, and the project's repository.                                |                                                                                 |
+| `lore github disconnect`      | Disconnect the project's repository.                                                             |                                                                                 |
+| `lore github app`             | The instance's GitHub App: its source, slug, install link and webhook (an instance admin's key). |                                                                                 |
+| `lore github rotate`          | Replace the stored App's private key, webhook secret or client secret (an instance admin's key). | `--private-key`, `--webhook-secret`, `--client-secret`, each as `@file` or `@-` |
+| `lore repo status`            | The repository the project is connected to, on GitHub or GitLab.                                 |                                                                                 |
+| `lore repo repositories`      | The repositories a GitHub or GitLab account the project holds can push to.                       | `--account` (required), `--search`                                              |
+| `lore repo connect`           | Connect a repository through a GitHub or GitLab account the project holds, its own or lent.      | `--account`, `--repo` (both required): a full path or a numeric id              |
+| `lore repo disconnect`        | Disconnect the project's repository, on GitHub or GitLab.                                        |                                                                                 |
+| `lore pull-request trust <n>` | Trust a pull request from outside the team, so prompt triggers act on it.                        |                                                                                 |
+| `lore workflow list`          | The workflows that declare `workflow_dispatch`, with their inputs, and the recent runs.          |                                                                                 |
+| `lore workflow run`           | Start a workflow on a branch or tag.                                                             | `--workflow-id`, `--ref` (both required), `--inputs name=value`, repeated       |
+| `lore workflow rerun`         | Re-run a run, or only its failed jobs.                                                           | `--run-id` (required), `--failed-only`                                          |
+| `lore workflow cancel`        | Cancel a run.                                                                                    | `--run-id` (required)                                                           |
 
 ## Container registries
 
