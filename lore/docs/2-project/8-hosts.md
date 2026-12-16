@@ -117,7 +117,7 @@ Click a machine's name:
 | **Metrics**  | The page to watch a machine by: its state, last reading, uptime and Bay, then one card per gauge (CPU, memory, disk, load) with its current value, its min, mean and max, and its chart, over the last hour, 24 hours, 7 or 30 days. The last 1440 readings are kept (a day at one a minute), and an hourly roll-up 31 days; a stretch with no reading shows as a gap. |
 | **Runners**  | What its runners module reports.                                                                                                                                                                                                                                                                                                                                       |
 | **Commands** | What Lore asked of it, when, with the status and the reason, newest first and a page at a time, narrowed by command, status, day or words of the reason.                                                                                                                                                                                                               |
-| **Settings** | Rename it, send its configuration, set its ingress (the mode above), lend it.                                                                                                                                                                                                                                                                                          |
+| **Settings** | Rename it, set its resource alerts, send its configuration, set its ingress (the mode above), lend it.                                                                                                                                                                                                                                                                 |
 
 A machine lent to the project is read only there: it is managed from its home
 project.
@@ -182,9 +182,13 @@ A machine's events are in **Settings ▸ Notifications**, under **Hosts**:
 **Machine offline** (once per outage, after five minutes), **Machine back
 online**, **Watched unit failed on a machine** and **Watched unit recovered on
 a machine**, each for any machine or one. Watched units are listed in the
-configuration as `"metrics": { "units": ["docker.service"] }`. The list also
-offers time-to-live and resource-threshold events: nothing sets those limits on
-a machine, so they do not fire.
+configuration as `"metrics": { "units": ["docker.service"] }`.
+
+**Machine over a resource threshold** and **Machine back under a resource
+threshold** fire for a machine whose **Settings** tab sets **Resource alerts**:
+the disk and memory use, in percent, at which it alerts, once, until the
+reading falls more than 5 points under. An empty field is off. The list also offers a
+time-to-live event: nothing sets that limit on a machine, so it does not fire.
 
 ## For an instance admin
 

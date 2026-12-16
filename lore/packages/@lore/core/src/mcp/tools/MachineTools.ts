@@ -108,9 +108,9 @@ export class MachineTools {
   });
 
   machine_update = $tool({
-    title: "Rename a machine",
+    title: "Update a machine",
     description:
-      "Change a machine's slug or label. Needs machine:update in its home project.",
+      "Change a machine's slug or label, or its disk and memory alert thresholds. Needs machine:update in its home project.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: machineParams.extend({
@@ -121,6 +121,24 @@ export class MachineTools {
           .nullable()
           .optional()
           .describe("Its new label; null clears it."),
+        alertDisk: z
+          .integer()
+          .min(1)
+          .max(100)
+          .nullable()
+          .optional()
+          .describe(
+            "Disk use, in percent, at which machine.resource_high is raised; null turns it off.",
+          ),
+        alertMemory: z
+          .integer()
+          .min(1)
+          .max(100)
+          .nullable()
+          .optional()
+          .describe(
+            "Memory use, in percent, at which machine.resource_high is raised; null turns it off.",
+          ),
       }),
       result: machineResourceSchema,
     },
@@ -133,6 +151,12 @@ export class MachineTools {
         body: {
           ...(params.name !== undefined ? { slug: params.name } : {}),
           ...(params.label !== undefined ? { label: params.label } : {}),
+          ...(params.alertDisk !== undefined
+            ? { alertDiskPercent: params.alertDisk }
+            : {}),
+          ...(params.alertMemory !== undefined
+            ? { alertMemoryPercent: params.alertMemory }
+            : {}),
         },
       }),
   });

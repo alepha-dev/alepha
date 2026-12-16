@@ -68,6 +68,20 @@ export class MachineCommand {
     description: "The machine's slug in the project, or its id.",
   });
 
+  /**
+   * A threshold flag (#Q5289): a whole percent from 1 to 100, or `none`,
+   * which turns it off.
+   */
+  protected static percentLimitOf(flag: string, raw: string): number | null {
+    const text = raw.trim().toLowerCase();
+    if (text === "none") return null;
+    const value = /^\d{1,3}%?$/.test(text) ? Number.parseInt(text, 10) : NaN;
+    if (!Number.isInteger(value) || value < 1 || value > 100) {
+      throw new UsageError(`${flag} takes a percent from 1 to 100, or none.`);
+    }
+    return value;
+  }
+
   /** The one line to run on the machine, as the page shows it. */
   public installLine(token: string): string {
     return `curl -sSL ${LoreMachineProvisioner.INSTALL_URL} | sudo LORE_URL=${this.client.hostname()} LORE_TOKEN=${token} sh`;
@@ -143,6 +157,21 @@ export class MachineCommand {
             ["modules", machine.modules.join(", ")],
             ["ingress", machine.ingress],
             ["public ip", machine.publicIp],
+            [
+              "alerts",
+              machine.alertDiskPercent || machine.alertMemoryPercent
+                ? [
+                    machine.alertDiskPercent
+                      ? `disk ${machine.alertDiskPercent}%`
+                      : undefined,
+                    machine.alertMemoryPercent
+                      ? `memory ${machine.alertMemoryPercent}%`
+                      : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")
+                : undefined,
+            ],
             ["last seen", machine.lastSeenAt],
             [
               "config",
@@ -220,7 +249,8 @@ export class MachineCommand {
 
   public readonly update = $command({
     name: "update",
-    description: "Rename a machine, or change its label",
+    description:
+      "Rename a machine, change its label, or set its disk and memory alert thresholds",
     args: MachineCommand.MACHINE_ARG,
     flags: z.object({
       ...MachineCommand.PROJECT_FLAG,
@@ -228,14 +258,47 @@ export class MachineCommand {
       label: z
         .text({ description: "Its new label; an empty one clears it." })
         .optional(),
+      "alert-disk": z
+        .text({
+          description:
+            "Alert when disk use reaches this percent (85), or none to turn it off.",
+        })
+        .optional(),
+      "alert-memory": z
+        .text({
+          description:
+            "Alert when memory use reaches this percent (90), or none to turn it off.",
+        })
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
-        if (flags.name === undefined && flags.label === undefined) {
-          throw new UsageError("Nothing to change: pass --name or --label.");
+        if (
+          flags.name === undefined &&
+          flags.label === undefined &&
+          flags["alert-disk"] === undefined &&
+          flags["alert-memory"] === undefined
+        ) {
+          throw new UsageError(
+            "Nothing to change: pass --name, --label, --alert-disk or --alert-memory.",
+          );
         }
+        const alertDisk =
+          flags["alert-disk"] === undefined
+            ? undefined
+            : MachineCommand.percentLimitOf(
+                "--alert-disk",
+                flags["alert-disk"],
+              );
+        const alertMemory =
+          flags["alert-memory"] === undefined
+            ? undefined
+            : MachineCommand.percentLimitOf(
+                "--alert-memory",
+                flags["alert-memory"],
+              );
         const { projectId } = await this.projects.named(flags.project, context);
         const updated = await this.api.updateMachine({
           params: { projectId, machine: args },
@@ -243,6 +306,10 @@ export class MachineCommand {
             ...(flags.name !== undefined ? { slug: flags.name } : {}),
             ...(flags.label !== undefined
               ? { label: flags.label || null }
+              : {}),
+            ...(alertDisk !== undefined ? { alertDiskPercent: alertDisk } : {}),
+            ...(alertMemory !== undefined
+              ? { alertMemoryPercent: alertMemory }
               : {}),
           },
         });

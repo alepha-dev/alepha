@@ -93,7 +93,7 @@ describe("prompt machine pins", () => {
       cause: { kind: "hand" },
     });
 
-    await machines.rename(w.machine, { slug: "vps" });
+    await machines.update(w.machine, { slug: "vps" });
 
     expect(await hostOf(w.atHome)).toBe("vps");
     expect(await hostOf(w.borrowing)).toBe("vps");

@@ -5933,6 +5933,12 @@ export default {
   "machine.settings.label": "Display name",
   "machine.settings.save": "Save",
   "machine.settings.renamed": "Machine renamed",
+  "machine.settings.alerts": "Resource alerts",
+  "machine.settings.alerts.description":
+    "Raise an alert when disk or memory use reaches this percent, and another once it falls more than 5 points under. Empty is off.",
+  "machine.settings.alerts.disk": "Disk (%)",
+  "machine.settings.alerts.memory": "Memory (%)",
+  "machine.settings.alerts.saved": "Resource alerts saved",
   "machine.settings.config": "Configuration",
   "machine.settings.config.save": "Send configuration",
   "machine.settings.config.saved": "Configuration revision $1 sent",
