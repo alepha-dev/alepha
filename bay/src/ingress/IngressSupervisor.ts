@@ -23,6 +23,7 @@ import type { BayConfig } from "../config/configSchema.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { InFlight } from "../daemon/InFlight.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import {
   ADMIN_SOCKET_MOUNT,
@@ -102,6 +103,8 @@ export class IngressSupervisor {
   protected root?: string;
   protected running = false;
   protected queue: Promise<void> = Promise.resolve();
+  /** The passes queued or running: the stop waits for them. */
+  protected readonly inFlight = new InFlight();
   protected timer?: ReturnType<typeof setInterval>;
   protected debounce?: ReturnType<typeof setTimeout>;
   /** The mode the last pass applied; unset until the first, which cleans up. */
@@ -134,10 +137,17 @@ export class IngressSupervisor {
         await this.reconcile();
         this.timer = setInterval(() => void this.check(), this.checkEveryMs);
       },
-      stop: () => {
+      stop: async () => {
         this.running = false;
         if (this.timer) clearInterval(this.timer);
         if (this.debounce) clearTimeout(this.debounce);
+        // The pass in flight outlives no stop (#Q5258): its report is
+        // written while the state store still takes writes.
+        if (!(await this.inFlight.drain())) {
+          this.log.warn(
+            "An ingress pass was still running when Bay stopped: its report is not recorded",
+          );
+        }
       },
     });
     this.inventory.register("ingress", async () =>
@@ -167,7 +177,7 @@ export class IngressSupervisor {
 
   /** One pass: tear down the mode that left, apply the one configured. */
   public reconcile(): Promise<void> {
-    const next = this.queue.then(() => this.pass());
+    const next = this.inFlight.track(this.queue.then(() => this.pass()));
     this.queue = next.catch(() => {});
     return next;
   }
@@ -427,7 +437,7 @@ export class IngressSupervisor {
 
   /** Every 30 s: restart a replica that stopped, refresh the report. */
   public check(): Promise<void> {
-    const next = this.queue.then(() => this.checkPass());
+    const next = this.inFlight.track(this.queue.then(() => this.checkPass()));
     this.queue = next.catch(() => {});
     return next;
   }

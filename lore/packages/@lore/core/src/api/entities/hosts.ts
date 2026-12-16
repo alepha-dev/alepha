@@ -191,12 +191,6 @@ export const hosts = $entity({
      */
     credentialExpiresAt: z.string().optional(),
     /**
-     * Whether CPU and memory pushes are also written to the `$analytics`
-     * series. Gates the series only: the live gauge on this row is always
-     * kept, because the host list reads it (#1627).
-     */
-    collectSeries: db.default(z.boolean(), false),
-    /**
      * Whether a `deploy` command may be enqueued for this host. Off by
      * default, so a freshly enrolled machine is stats-only until its owner
      * says otherwise: #1626 refuses at enqueue, and the connector refuses

@@ -1,11 +1,15 @@
 import { z } from "alepha";
 import { $analytics } from "alepha/api/analytics";
+import { db } from "alepha/orm";
+
+import { machines } from "./machines.ts";
 
 /**
  * Core's portable analytics datasets (#E75: `LoreAnalytics` split per module,
  * dataset names unchanged): the project activity rates, keyed by project,
  * and the MCP tool calls, keyed by tool. Deploy's datasets (views, vitals,
- * errors) are in `DeployAnalytics`.
+ * errors) are in `DeployAnalytics`. A machine's gauges over time are here
+ * too (#Q5310): a monitored machine reports with Ship off.
  */
 export class ProjectAnalytics {
   /**
@@ -223,6 +227,93 @@ export class ProjectAnalytics {
       dimensions: ["tool", "outcome", "actor", "project"],
       measures: ["count"],
     },
+    retention: { hot: "30d", rollup: "day", cold: "400d" },
+  });
+  /**
+   * A machine's gauges over time (#Q5310): the series its Metrics tab and
+   * the dashboard's `hostStats` tile draw. Replaces the hand-made
+   * `machine_stats` and `machine_stat_hours`, as `host_stats` served the
+   * legacy hosts before #Q4968.
+   *
+   * Two questions, two places: "CPU is 34% now" is the gauge on the
+   * `machines` row (`gauges`, `gaugesAt`), upserted on every frame and never
+   * read back from here; "CPU over 30 days" is this dataset.
+   *
+   * Sum only while Lore runs on Workers (Analytics Engine samples); min, max
+   * and last come back with #Q5311. Each group of gauges is a sum per gauge
+   * and one sample count, so a mean is `sum / samples` on the way out
+   * (`MachineGaugeSeries`), never a stored average of averages. A group is
+   * recorded only from a frame carrying every gauge of it, so a Bay that
+   * sends no disk, or a first frame with no CPU percent yet, never drags a
+   * mean towards zero. See `MachineGaugeSeries.GROUPS`.
+   *
+   * Not series: `cpu.count`, `uptime.seconds` and the network counters
+   * (`net.rx.bytes`, cumulative, whose mean means nothing). They are read
+   * from the current reading only.
+   *
+   * `machineId` is the index and a `db.ref` into `machines` with
+   * `onDelete: "cascade"`, like `host_stats`: on the relational backend a
+   * deleted machine takes its series with it.
+   *
+   * ⚠️ Pinned from the first commit. A new measure goes on the END of the
+   * slot list, whatever it is called, and moves nothing.
+   */
+  public readonly machineGauges = $analytics({
+    name: "machine_gauges",
+    index: "machineId",
+    dimensions: z.object({
+      machineId: db.ref(z.uuid(), () => machines.cols.id, {
+        onDelete: "cascade",
+      }),
+    }),
+    measures: z.object({
+      cpu: z.number(),
+      cpuSamples: z.number(),
+      memory: z.number(),
+      memoryUsed: z.number(),
+      memoryTotal: z.number(),
+      memorySamples: z.number(),
+      disk: z.number(),
+      diskUsed: z.number(),
+      diskTotal: z.number(),
+      diskSamples: z.number(),
+      load1: z.number(),
+      load5: z.number(),
+      load15: z.number(),
+      loadSamples: z.number(),
+      swapUsed: z.number(),
+      swapTotal: z.number(),
+      swapSamples: z.number(),
+    }),
+    slots: {
+      dimensions: ["machineId"],
+      measures: [
+        "cpu",
+        "cpuSamples",
+        "memory",
+        "memoryUsed",
+        "memoryTotal",
+        "memorySamples",
+        "disk",
+        "diskUsed",
+        "diskTotal",
+        "diskSamples",
+        "load1",
+        "load5",
+        "load15",
+        "loadSamples",
+        "swapUsed",
+        "swapTotal",
+        "swapSamples",
+      ],
+    },
+    /**
+     * Hours for 30 days, which the 1h, 24h and 7d ranges read, then days
+     * for 400. Hours are the finest Analytics Engine records, so the 1h
+     * range draws hour buckets: sum only while Lore runs on Workers
+     * (Analytics Engine samples); min, max and last, and a finer
+     * resolution, come back with #Q5311.
+     */
     retention: { hot: "30d", rollup: "day", cold: "400d" },
   });
 }

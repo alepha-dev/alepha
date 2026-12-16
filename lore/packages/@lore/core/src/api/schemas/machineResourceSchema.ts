@@ -199,6 +199,10 @@ export const machineDetailSchema = machineResourceSchema.extend({
   configSecretKeys: z.array(z.string()),
   inventory: z.record(z.string(), z.any()).optional(),
   inventoryAt: z.string().optional(),
+  /**
+   * The machine's current reading, alone (#Q5310): one entry once it sent
+   * a `stats` frame, none before. Its history is `getMachineMetrics`.
+   */
   stats: z.array(
     z.object({ at: z.string(), gauges: z.record(z.string(), z.any()) }),
   ),
@@ -222,19 +226,25 @@ export const machineMetricsRangeSchema = z.enum(["1h", "24h", "7d", "30d"]);
 
 export type MachineMetricsRange = Infer<typeof machineMetricsRangeSchema>;
 
-/** One gauge over a bucket or a range: its lowest, mean and highest value. */
+/**
+ * One gauge over a bucket or a range: its mean, and its lowest and highest
+ * value where the store keeps them. Sum only while Lore runs on Workers
+ * (Analytics Engine samples); min, max and last come back with #Q5311, so
+ * `min` and `max` are absent until then.
+ */
 export const machineGaugeSpreadSchema = z.object({
-  min: z.number(),
+  min: z.number().optional(),
   avg: z.number(),
-  max: z.number(),
+  max: z.number().optional(),
 });
 
 export type MachineGaugeSpread = Infer<typeof machineGaugeSpreadSchema>;
 
 /**
- * A machine's gauges over a range, in buckets (#Q5212): one point per
- * bucket, each gauge's spread in it, and each gauge's spread over the whole
- * range, beside the last frame the machine sent.
+ * A machine's gauges over a range, in buckets (#Q5212, #Q5310): one point
+ * per bucket, each gauge's spread in it, and each gauge's spread over the
+ * whole range, beside the machine's current reading. `estimated` says the
+ * figures come from a sample (Analytics Engine), `sampleInterval` how wide.
  */
 export const machineMetricsSchema = z.object({
   range: machineMetricsRangeSchema,
@@ -248,6 +258,8 @@ export const machineMetricsSchema = z.object({
     }),
   ),
   summary: z.record(z.string(), machineGaugeSpreadSchema),
+  estimated: z.boolean(),
+  sampleInterval: z.number().optional(),
   last: z
     .object({ at: z.string(), gauges: z.record(z.string(), z.number()) })
     .optional(),

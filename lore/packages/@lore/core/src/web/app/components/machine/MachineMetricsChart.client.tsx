@@ -47,9 +47,14 @@ const GROUPS: Array<{
 
 /**
  * A machine's gauges over a range (#Q5212): one card per gauge, titled,
- * with its current value, its min, mean and max over the range, and its
- * chart, the bucket's mean and peak for a percent, the three load averages
- * for the load. Points come bucketed from the server.
+ * with its current value, its mean over the range, and its chart, the
+ * bucket's mean for a percent, the three load averages for the load.
+ * Points come bucketed from the server.
+ *
+ * Sum only while Lore runs on Workers (Analytics Engine samples); min, max
+ * and last come back with #Q5311: the min · avg · max line and the peak
+ * line are drawn only where the server sends a min and a max, which it
+ * does not until then (#Q5310).
  */
 const MachineMetricsChart = (props: MachineMetricsChartProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -101,7 +106,19 @@ const MachineMetricsChart = (props: MachineMetricsChartProps) => {
       ).map((group) => {
         const head = group.gauges[0]!;
         const spread = metrics.summary[head];
-        const series = group.percent ? ["avg", "max"] : group.gauges;
+        // The peak line only where the store keeps a max (#Q5311).
+        const peaks = metrics.points.some(
+          (point) => point.gauges[head]?.max !== undefined,
+        );
+        const series = group.percent
+          ? peaks
+            ? ["avg", "max"]
+            : ["avg"]
+          : group.gauges;
+        // A line of one point draws nothing: the last hour is one bucket
+        // while hours are the finest the store keeps (#Q5311).
+        const sparse =
+          metrics.points.filter((point) => point.gauges[head]).length < 2;
         const data = metrics.points.map((point) => ({
           at: point.at,
           ...(group.percent
@@ -142,13 +159,17 @@ const MachineMetricsChart = (props: MachineMetricsChartProps) => {
               <div className="text-muted-foreground flex flex-wrap justify-between gap-2 text-xs">
                 <span data-testid={`machine-metrics-${group.key}-spread`}>
                   {spread
-                    ? tr("machine.metrics.spread", {
-                        args: [
-                          value(head, group.percent, spread.min),
-                          value(head, group.percent, spread.avg),
-                          value(head, group.percent, spread.max),
-                        ],
-                      })
+                    ? spread.min !== undefined && spread.max !== undefined
+                      ? tr("machine.metrics.spread", {
+                          args: [
+                            value(head, group.percent, spread.min),
+                            value(head, group.percent, spread.avg),
+                            value(head, group.percent, spread.max),
+                          ],
+                        })
+                      : tr("machine.metrics.mean", {
+                          args: [value(head, group.percent, spread.avg)],
+                        })
                     : null}
                 </span>
                 <span>
@@ -189,7 +210,7 @@ const MachineMetricsChart = (props: MachineMetricsChartProps) => {
                       dataKey={key(name)}
                       stroke={`var(--color-${key(name)})`}
                       strokeDasharray={name === "max" ? "4 3" : undefined}
-                      dot={false}
+                      dot={sparse}
                       isAnimationActive={false}
                     />
                   ))}

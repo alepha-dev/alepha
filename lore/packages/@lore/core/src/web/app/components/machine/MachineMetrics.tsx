@@ -102,6 +102,12 @@ const MachineMetrics = () => {
           }}
         />
         <span className="text-muted-foreground text-xs">
+          {/* Sampled by Analytics Engine (#Q5310), said beside the figures. */}
+          {metrics.data?.estimated ? (
+            <span data-testid="machine-metrics-estimated">
+              {tr("machine.metrics.estimated")} ·{" "}
+            </span>
+          ) : null}
           {tr("machine.metrics.retention")}
         </span>
       </div>

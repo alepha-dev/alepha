@@ -31,7 +31,7 @@ const keyOf = (value: unknown): { stack: string; env: string } => {
 const textOf = (value: unknown): string =>
   typeof value === "string" ? value : "";
 
-const refusing = async <T>(run: () => Promise<T>): Promise<T> => {
+const refusingAny = async <T>(run: () => Promise<T>): Promise<T> => {
   try {
     return await run();
   } catch (error) {
@@ -65,6 +65,7 @@ export class StackCommands {
       name: "stacks",
       restartOn: appsRestartOn,
       start: async ({ paths }) => {
+        this.stacks.open();
         if (!this.config.current.apps.enabled) return;
         this.stacks.use(this.config.current.apps.dataDir ?? paths.dataDir);
         await this.stacks.syncTcp();
@@ -76,8 +77,16 @@ export class StackCommands {
             );
         }, TCP_SYNC_EVERY_MILLIS);
       },
-      stop: () => {
+      // A stack operation outlives no stop (#Q5258): its record is written
+      // while the state store still takes writes.
+      stop: async () => {
         if (this.timer) clearInterval(this.timer);
+        this.stacks.close();
+        if (!(await this.stacks.drain())) {
+          this.log.warn(
+            "A stack operation was still running when Bay stopped: what it changes is not recorded",
+          );
+        }
         this.stacks.tcp.stop();
       },
     });
@@ -111,6 +120,7 @@ export class StackCommands {
     ) =>
       this.link.handle(kind, async (command, context) => {
         try {
+          this.stacks.refuseIfStopping();
           if (!this.config.current.apps.enabled)
             throw new Error(
               "this machine does not run apps (apps:enabled is off)",
@@ -184,6 +194,11 @@ export class StackCommands {
   // ------------------------------------------------------ the control socket
 
   protected registerRoutes(): void {
+    const refusing = <T>(run: () => Promise<T>): Promise<T> =>
+      refusingAny(async () => {
+        this.stacks.refuseIfStopping();
+        return run();
+      });
     this.control.route("GET", "/v1/stacks", () =>
       refusing(async () => ({ stacks: await this.stacks.status() })),
     );

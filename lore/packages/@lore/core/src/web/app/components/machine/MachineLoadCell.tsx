@@ -20,10 +20,13 @@ export interface MachineLoadCellProps {
 }
 
 /**
- * A machine's latest load in the Machines list (#Q5273): two thin bars, CPU
+ * A machine's latest load in the Machines list (#Q5273): three thin bars, CPU
  * (or the load per core where the machine reports no CPU percent) and
  * memory, and the disk (#Q5302); greyed with its age once the machine is
- * offline. Hovered, the last hour's CPU, read from the metrics only then.
+ * offline. Hovered, the last 24 hours' CPU, hour by hour, read from the
+ * metrics only then: an hour is the finest bucket the series keeps, sum only
+ * while Lore runs on Workers (Analytics Engine samples); min, max and last,
+ * and minute buckets, come back with #Q5311.
  * Empty without the metrics module.
  */
 const MachineLoadCell = (props: MachineLoadCellProps) => {
@@ -34,11 +37,11 @@ const MachineLoadCell = (props: MachineLoadCellProps) => {
   const hour = useQuery(
     {
       enabled: open && !!load,
-      key: ["machine-metrics-1h", props.projectId, props.machine.id],
+      key: ["machine-metrics-24h", props.projectId, props.machine.id],
       handler: () =>
         api.getMachineMetrics({
           params: { projectId: props.projectId, machine: props.machine.id },
-          query: { range: "1h" },
+          query: { range: "24h" },
         }),
     },
     [api, open, props.projectId, props.machine.id],

@@ -19,7 +19,8 @@ import { MachineTokenService } from "../services/MachineTokenService.ts";
  * The link a machine holds open to Lore: one outbound WebSocket, a room per
  * machine. On `hello` Lore answers `welcome`, then the configuration it
  * holds when the machine runs an older revision, then every command the
- * machine has not acknowledged, under their own ids.
+ * machine has not acknowledged, under their own ids, then the jobs it
+ * acked busy, offered again (#Q5313).
  *
  * A disconnect only counts when it is the link that holds the machine now
  * (`connectionId`): a reconnect racing the old socket's close is not marked
@@ -106,6 +107,14 @@ export class MachineSocketController {
             await this.commands.markSent(command);
             await reply({ message: this.commands.frameOf(command) });
           }
+          // A new Bay (#Q5313): what the old one refused busy during its
+          // handoff is offered now, not after the sweep's wait.
+          await this.jobs.resume(machine.id).catch((error) =>
+            this.log.warn("The jobs a Bay acked busy were not offered", {
+              machineId: machine.id,
+              error,
+            }),
+          );
           return;
         }
         case "ack":
@@ -117,8 +126,8 @@ export class MachineSocketController {
           }
           return;
         case "stats":
+          // Marks the machine seen in the same write (#Q5310).
           await this.service.recordStats(machine, message);
-          await this.service.seen(machine.id);
           await this.alerts.stats(machine, message);
           return;
         case "inventory":

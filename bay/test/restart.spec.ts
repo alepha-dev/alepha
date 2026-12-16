@@ -13,7 +13,11 @@ import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { ServiceManager } from "../src/core/ServiceManager.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { Runners } from "../src/runners/Runners.ts";
-import { Restarter, STEP_RESTARTING } from "../src/upgrade/Restarter.ts";
+import {
+  RESTARTING_REASON,
+  Restarter,
+  STEP_RESTARTING,
+} from "../src/upgrade/Restarter.ts";
 
 /**
  * `bay-restart` (#Q5284): refused while a job runs or with no supervisor,
@@ -26,6 +30,7 @@ const COMMAND_ID = "0193a9c2-6c55-7000-8000-0000000000e1";
 async function setup(
   options: {
     jobs?: string[];
+    pulling?: string[];
     supervised?: boolean;
     restartCmd?: string[];
     state?: Record<string, unknown>;
@@ -95,7 +100,11 @@ async function setup(
     restarts += 1;
     await run(command);
   };
-  alepha.inject(Runners).runningIds = () => options.jobs ?? [];
+  const runners = alepha.inject(Runners);
+  runners.runningIds = () => options.jobs ?? [];
+  for (const id of options.pulling ?? []) {
+    (runners as unknown as { starting: Set<string> }).starting.add(id);
+  }
   const daemon = alepha.inject(BayDaemon);
   const state = alepha.inject(StateStore);
   await alepha.inject(ConfigStore).load(paths.config);
@@ -117,7 +126,15 @@ async function setup(
     await lore.stop(true);
     await rm(dir, { recursive: true, force: true });
   };
-  return { until, acks, final, state, restarts: () => restarts, cleanup };
+  return {
+    until,
+    acks,
+    final,
+    state,
+    runners,
+    restarts: () => restarts,
+    cleanup,
+  };
 }
 
 describe("bay-restart", () => {
@@ -161,6 +178,8 @@ describe("bay-restart", () => {
         at: expect.any(String),
         pid: process.pid,
       });
+      // No job is taken until the stop (#Q5290).
+      expect(ctx.runners.closedFor).toBe(RESTARTING_REASON);
       await Bun.sleep(100);
       expect(ctx.final()).toBeUndefined();
     } finally {
@@ -179,6 +198,19 @@ describe("bay-restart", () => {
         }),
       );
       expect(ctx.state.current.restart).toBeUndefined();
+      // It did not restart: jobs are taken again (#Q5290).
+      expect(ctx.runners.closedFor).toBeUndefined();
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("counts a job still pulling its spec as one that runs (#Q5290)", async () => {
+    const ctx = await setup({ jobs: [], pulling: ["job-2"], supervised: true });
+    try {
+      await ctx.until(ctx.final);
+      expect(ctx.final()?.reason).toContain("while 1 job(s) run (job-2)");
+      expect(ctx.runners.closedFor).toBeUndefined();
     } finally {
       await ctx.cleanup();
     }

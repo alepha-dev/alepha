@@ -19,10 +19,9 @@ import { machineEvents } from "../entities/machineEvents.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
 import { machineProjects } from "../entities/machineProjects.ts";
 import { type Machine, machines } from "../entities/machines.ts";
-import { machineStats } from "../entities/machineStats.ts";
 import { CredentialSealService } from "./CredentialSealService.ts";
 import { MachineCommandTransport } from "./MachineCommandTransport.ts";
-import { MachineStatsHistory } from "./MachineStatsHistory.ts";
+import { MachineGaugeSeries } from "./MachineGaugeSeries.ts";
 import { MachineTokenService } from "./MachineTokenService.ts";
 import { MachineUsageRegistry } from "./MachineUsageRegistry.ts";
 
@@ -34,13 +33,6 @@ type Tree = Record<string, unknown>;
  * MCP) calls into this.
  */
 export class MachineService {
-  /**
-   * Stats rows kept per machine, oldest dropped first: a day at Bay's
-   * default one-minute interval. Longer ranges read their hourly roll-up
-   * (`MachineStatsHistory`, #Q5212).
-   */
-  public static readonly KEEP_STATS = 1440;
-
   /** Events kept per machine, oldest dropped first. */
   public static readonly KEEP_EVENTS = 1000;
 
@@ -50,11 +42,10 @@ export class MachineService {
   protected readonly seal = $inject(CredentialSealService);
   protected readonly transport = $inject(MachineCommandTransport);
   protected readonly usage = $inject(MachineUsageRegistry);
-  protected readonly history = $inject(MachineStatsHistory);
+  protected readonly series = $inject(MachineGaugeSeries);
   protected readonly machines = $repository(machines);
   protected readonly projects = $repository(machineProjects);
   protected readonly events = $repository(machineEvents);
-  protected readonly stats = $repository(machineStats);
   protected readonly inventories = $repository(machineInventories);
 
   /**
@@ -328,15 +319,38 @@ export class MachineService {
     return true;
   }
 
+  /**
+   * A `stats` frame (#Q5310): the current reading on the machine's row, in
+   * the same write that marks it seen, then a point into the
+   * `machine_gauges` series. A frame older than the reading held moves the
+   * series, never the reading. The reading's time is the machine's, but
+   * never past Lore's clock: one frame from a clock running ahead would
+   * otherwise hold every later reading as older. The series is best effort:
+   * a lost point costs one sample of a mean.
+   */
   async recordStats(machine: Machine, frame: MachineStatsFrame): Promise<void> {
-    await this.stats.create({
-      machineId: machine.id,
-      at: frame.at,
-      gauges: frame.gauges,
+    const now = this.dateTime.nowMillis();
+    const taken = Date.parse(frame.at);
+    const at = Number.isFinite(taken) ? Math.min(taken, now) : now;
+    const stale =
+      machine.gaugesAt !== undefined && at < Date.parse(machine.gaugesAt);
+    await this.machines.updateById(machine.id, {
+      lastSeenAt: this.now(),
+      ...(stale
+        ? {}
+        : {
+            gauges: frame.gauges,
+            gaugesAt: at === taken ? frame.at : new Date(at).toISOString(),
+          }),
     });
-    await this.trimStats(machine.id);
-    // The hourly roll-up the 7 and 30 day ranges read (#Q5212).
-    await this.history.fold(machine.id, frame);
+    try {
+      await this.series.record(machine.id, frame);
+    } catch (error) {
+      this.log.warn("A stats frame was not recorded in the series", {
+        machineId: machine.id,
+        error,
+      });
+    }
   }
 
   async recordInventory(
@@ -472,17 +486,6 @@ export class MachineService {
             ),
           },
     );
-  }
-
-  protected async trimStats(machineId: string): Promise<void> {
-    const count = await this.stats.count({ machineId: { eq: machineId } });
-    if (count <= MachineService.KEEP_STATS) return;
-    const oldest = await this.stats.findMany({
-      where: { machineId: { eq: machineId } },
-      orderBy: { column: "at", direction: "asc" },
-      limit: count - MachineService.KEEP_STATS,
-    });
-    await this.stats.deleteMany({ id: { inArray: oldest.map((it) => it.id) } });
   }
 
   protected async trimEvents(machineId: string): Promise<void> {

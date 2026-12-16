@@ -5,24 +5,25 @@ import { machineEvents } from "../entities/machineEvents.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
 import { machineProjects } from "../entities/machineProjects.ts";
 import { type Machine, machines } from "../entities/machines.ts";
-import { machineStats } from "../entities/machineStats.ts";
+import { MachineGaugeSeries } from "./MachineGaugeSeries.ts";
 import { MachineService } from "./MachineService.ts";
 
 type Tree = Record<string, any>;
 
 /**
  * What the host tiles read of machines (#Q5091): the TypeScript Bay reports
- * through its own tables (`machine_stats`, `machine_inventories`,
- * `machine_events`), so each tile asks here beside its host query. One
+ * through its own tables (`machine_inventories`, `machine_events`), its
+ * current reading on its row and its gauges' series in `machine_gauges`
+ * (#Q5310), so each tile asks here beside its host query. One
  * place, so the five tiles read one shape.
  */
 export class MachineMetrics {
   protected readonly machines = $repository(machines);
   protected readonly loans = $repository(machineProjects);
-  protected readonly stats = $repository(machineStats);
   protected readonly inventories = $repository(machineInventories);
   protected readonly events = $repository(machineEvents);
   protected readonly service = $inject(MachineService);
+  protected readonly series = $inject(MachineGaugeSeries);
 
   /**
    * The machines a project is home to, and those lent to it (home ones
@@ -74,48 +75,33 @@ export class MachineMetrics {
   }
 
   /**
-   * The machine's last gauges (`cpu.percent`, `memory.percent`,
-   * `disk.percent`, `load.1`, ...), undefined when it never sent any.
+   * The machine's current reading (`cpu.percent`, `memory.percent`,
+   * `disk.percent`, `load.1`, ...), from its row (#Q5310); undefined when
+   * it never sent any.
    */
-  async lastGauges(
-    machineId: string,
-  ): Promise<{ at: string; gauges: Record<string, number> } | undefined> {
-    const [row] = await this.stats.findMany({
-      where: { machineId: { eq: machineId } },
-      orderBy: [{ column: "at", direction: "desc" }],
-      limit: 1,
-    });
-    return row ? { at: row.at, gauges: row.gauges } : undefined;
+  lastGauges(
+    machine: Machine,
+  ): { at: string; gauges: Record<string, number> } | undefined {
+    return machine.gauges && machine.gaugesAt
+      ? { at: machine.gaugesAt, gauges: machine.gauges }
+      : undefined;
   }
 
   /**
-   * One gauge's daily means since `since`, oldest first, from the frames
-   * the machine keeps (`MachineService.KEEP_STATS`).
+   * One gauge's daily means since `since`, oldest first, from the
+   * `machine_gauges` series (#Q5310), and whether they are estimated. Means
+   * only: sum only while Lore runs on Workers (Analytics Engine samples);
+   * min, max and last come back with #Q5311.
    */
-  async dailyMeans(
+  dailyMeans(
     machineId: string,
     gauge: string,
     since: string,
-  ): Promise<Array<{ at: string; value: number }>> {
-    const rows = await this.stats.findMany({
-      where: { machineId: { eq: machineId }, at: { gte: since } },
-      orderBy: [{ column: "at", direction: "asc" }],
-      limit: 5_000,
-    });
-    const days = new Map<string, { sum: number; count: number }>();
-    for (const row of rows) {
-      const value = row.gauges[gauge];
-      if (typeof value !== "number" || !Number.isFinite(value)) continue;
-      const day = row.at.slice(0, 10);
-      const bucket = days.get(day) ?? { sum: 0, count: 0 };
-      bucket.sum += value;
-      bucket.count += 1;
-      days.set(day, bucket);
-    }
-    return [...days.entries()].map(([day, it]) => ({
-      at: day,
-      value: Math.round((it.sum / it.count) * 100) / 100,
-    }));
+  ): Promise<{
+    series: Array<{ at: string; value: number }>;
+    estimated: boolean;
+  }> {
+    return this.series.dailyMeans(machineId, gauge, since);
   }
 
   /**

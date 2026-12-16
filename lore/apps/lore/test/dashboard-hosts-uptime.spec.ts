@@ -1,4 +1,4 @@
-import { DashboardMetricRegistry } from "@lore/core/api";
+import { DashboardMetricRegistry, MachineService } from "@lore/core/api";
 import {
   type DashboardCardValue,
   DashboardMetricCatalog,
@@ -7,7 +7,6 @@ import {
   machineInventories,
   machineProjects,
   machines,
-  machineStats,
 } from "@lore/core/schemas";
 import { DeployAnalytics } from "@lore/ship/api";
 import { monitorIncidents, monitors } from "@lore/ship/schemas";
@@ -34,7 +33,6 @@ class ShipRepositories {
   monitors = $repository(monitors);
   machines = $repository(machines);
   machineLoans = $repository(machineProjects);
-  machineStats = $repository(machineStats);
   machineInventories = $repository(machineInventories);
   machineEvents = $repository(machineEvents);
 }
@@ -102,6 +100,19 @@ describe("dashboard hosts and uptime cards", () => {
       slug: `box-${crypto.randomUUID().slice(0, 6)}`,
       ...over,
     });
+
+  /** A `stats` frame, as the machine socket records it (#Q5310). */
+  const stats = async (
+    machineId: string,
+    gauges: Record<string, number>,
+    at = dateTime.nowISOString(),
+  ) =>
+    await alepha
+      .inject(MachineService)
+      .recordStats(
+        await repos.machines.getOne({ where: { id: { eq: machineId } } }),
+        { type: "stats", at, gauges },
+      );
 
   it("both are offered in the Add card panel: hosts in core's group, uptime in apps", ({
     expect,
@@ -313,16 +324,26 @@ describe("dashboard hosts and uptime cards", () => {
       const now = dateTime.nowMillis();
       const at = (hoursAgo: number) =>
         new Date(now - hoursAgo * 3600_000).toISOString();
-      await repos.machineStats.create({
-        machineId: box.id,
-        at: at(2),
-        gauges: { "cpu.percent": 20, "disk.percent": 40, "load.1": 0.2 },
+      const disk = (percent: number) => ({
+        "disk.percent": percent,
+        "disk.used": percent,
+        "disk.total": 100,
       });
-      await repos.machineStats.create({
-        machineId: box.id,
-        at: at(1),
-        gauges: { "cpu.percent": 40, "disk.percent": 42.5, "load.1": 0.4 },
+      const load = (one: number) => ({
+        "load.1": one,
+        "load.5": one,
+        "load.15": one,
       });
+      await stats(
+        box.id,
+        { "cpu.percent": 20, ...disk(40), ...load(0.2) },
+        at(2),
+      );
+      await stats(
+        box.id,
+        { "cpu.percent": 40, ...disk(42.5), ...load(0.4) },
+        at(1),
+      );
 
       const cpu = await resolve(project, "hostStats", undefined, {
         host: "alpha",
@@ -342,17 +363,20 @@ describe("dashboard hosts and uptime cards", () => {
           params: { projectSlug: project.slug, machineSlug: "alpha" },
         },
       });
+      // The current reading is the machine's row; the chart the daily
+      // means of its `machine_gauges` series (#Q5310).
       expect(cpu.series?.at(-1)?.value).toBeGreaterThan(0);
-      const disk = await resolve(project, "hostStats", undefined, {
+      const diskCard = await resolve(project, "hostStats", undefined, {
         host: "alpha",
         measure: "disk",
       });
-      expect(disk.value).toBe(42.5);
-      const load = await resolve(project, "hostStats", undefined, {
+      expect(diskCard.value).toBe(42.5);
+      expect(diskCard.series?.at(-1)?.value).toBeGreaterThanOrEqual(40);
+      const loadCard = await resolve(project, "hostStats", undefined, {
         measure: "load",
       });
-      expect(load.value).toBe(0.4);
-      expect(load.unit).toBeUndefined();
+      expect(loadCard.value).toBe(0.4);
+      expect(loadCard.unit).toBeUndefined();
     });
 
     it("hostUnits lists the units a machine watches, in their last reported state", async ({
@@ -599,11 +623,7 @@ describe("dashboard hosts and uptime cards", () => {
         machineId: box.id,
         projectId: project.id,
       });
-      await repos.machineStats.create({
-        machineId: box.id,
-        at: now,
-        gauges: { "cpu.percent": 40 },
-      });
+      await stats(box.id, { "cpu.percent": 40 }, now);
       await repos.machineEvents.create({
         machineId: box.id,
         eventId: "e1",
@@ -656,11 +676,7 @@ describe("dashboard hosts and uptime cards", () => {
       // An own machine comes first when no slug is named; a slug still
       // reaches the lent one.
       const own = await machine(project, { slug: "own-box" });
-      await repos.machineStats.create({
-        machineId: own.id,
-        at: now,
-        gauges: { "cpu.percent": 10 },
-      });
+      await stats(own.id, { "cpu.percent": 10 }, now);
       expect((await resolve(project, "hostStats")).value).toBe(10);
       expect(
         (await resolve(project, "hostStats", undefined, { host: "lent-box" }))

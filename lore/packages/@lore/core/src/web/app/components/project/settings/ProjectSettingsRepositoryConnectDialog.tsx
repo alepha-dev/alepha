@@ -19,6 +19,7 @@ import type { AccountController } from "../../../../../api/controllers/AccountCo
 import type { CodeRepositoryController } from "../../../../../api/controllers/CodeRepositoryController.ts";
 import type { CodeConnectResult } from "../../../../../api/schemas/codeConnectResultSchema.ts";
 import type { I18n } from "../../../services/I18n.ts";
+import ProjectSettingsAccountAddDialog from "./ProjectSettingsAccountAddDialog.tsx";
 
 export interface ProjectSettingsRepositoryConnectDialogProps {
   open: boolean;
@@ -36,6 +37,9 @@ export interface ProjectSettingsRepositoryConnectDialogProps {
  * can push to. On GitLab Lore writes its webhook; when the account's token
  * may not, the dialog stays open on the webhook's address and secret, shown
  * this once since Lore keeps only the secret's hash.
+ *
+ * A project that holds no code account is offered to add one here, GitHub
+ * first (#Q5298): this dialog is the only way a repository is connected.
  */
 const ProjectSettingsRepositoryConnectDialog = (
   props: ProjectSettingsRepositoryConnectDialogProps,
@@ -45,6 +49,7 @@ const ProjectSettingsRepositoryConnectDialog = (
   const accountsApi = useClient<AccountController>();
   const code = useClient<CodeRepositoryController>();
   const [manual, setManual] = useState<CodeConnectResult["webhook"]>();
+  const [adding, setAdding] = useState(false);
 
   const accounts = useQuery(
     {
@@ -185,12 +190,22 @@ const ProjectSettingsRepositoryConnectDialog = (
         ) : (
           <form {...form.props} className="flex flex-col gap-4">
             {accounts.data && usable.length === 0 ? (
-              <p
-                className="text-muted-foreground text-sm"
+              <div
+                className="flex flex-col items-start gap-3 text-sm"
                 data-testid="repository-connect-no-account"
               >
-                {tr("project.repository.connectDialog.noAccount")}
-              </p>
+                <p className="text-muted-foreground">
+                  {tr("project.repository.connectDialog.noAccount")}
+                </p>
+                <Button
+                  type="button"
+                  variant="outlined"
+                  onClick={() => setAdding(true)}
+                  data-testid="repository-connect-add-account"
+                >
+                  {tr("project.repository.connectDialog.addAccount")}
+                </Button>
+              </div>
             ) : (
               <Control
                 select
@@ -236,6 +251,17 @@ const ProjectSettingsRepositoryConnectDialog = (
           </form>
         )}
       </DialogContent>
+      {adding && (
+        <ProjectSettingsAccountAddDialog
+          open
+          onOpenChange={setAdding}
+          projectId={props.projectId}
+          provider="github"
+          onAdded={() => {
+            void accounts.refetch();
+          }}
+        />
+      )}
     </Dialog>
   );
 };

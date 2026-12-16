@@ -347,6 +347,50 @@ describe("an agent job over the machine link", () => {
     expect(other.killedBy).toBeUndefined();
   });
 
+  it("offers a job the old Bay refused busy during its handoff again as soon as the new Bay says hello, not after the sweep's wait (#Q5313)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const job = await ctx.start();
+    const run = await jobRunOf(ctx, job.id);
+    // Dispatched just before the upgrade: the frozen Ledger refuses it.
+    ctx.send({
+      type: "ack",
+      id: run.id,
+      status: "failed",
+      step: "busy",
+      reason: "this bay is upgrading: it takes no new job until it is back",
+    });
+    const busy = await until("the busy refusal", async () => {
+      const row = await ctx.jobRow(job.id);
+      return row.busyAt ? row : undefined;
+    });
+    expect(busy.status).toBe("queued");
+    expect(busy.commandId ?? undefined).toBeUndefined();
+
+    // The new Bay says hello: the job is sent again at once, with no sweep
+    // and no other job of the machine ending.
+    ctx.send({
+      type: "hello",
+      version: "0.38.0",
+      platform: "linux",
+      arch: "x64",
+      modules: ["runners"],
+      configRevision: 0,
+    });
+    const again = await ctx.received(
+      "a second job-run frame",
+      (f) =>
+        f.type === "command" &&
+        f.kind === "job-run" &&
+        f.payload.jobId === job.id &&
+        f.id !== run.id,
+    );
+    const row = await ctx.jobRow(job.id);
+    expect(row.commandId).toBe(again.id);
+    expect(row.busyAt ?? undefined).toBeUndefined();
+  });
+
   it("serves the job's spec to the machine that was sent its job-run", async ({
     expect,
   }) => {

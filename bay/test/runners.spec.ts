@@ -596,6 +596,39 @@ describe.skipIf(asRoot)("runners", () => {
     }
   });
 
+  it("refuses a job busy while a restart or an upgrade closed it, and runs one again once reopened (#Q5290)", async () => {
+    const ctx = await setup({
+      [JOB]: agent(),
+      [JOB2]: agent({ workspace: "w2", prompt: "sleep-forever" }),
+    });
+    try {
+      ctx.start();
+      await ctx.until(() => ctx.received.some((f) => f.type === "hello"));
+      ctx.runners.close("this bay is restarting");
+      ctx.send(JOB, "job-run");
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual({
+        type: "ack",
+        id: JOB,
+        status: "failed",
+        step: "busy",
+        reason: "this bay is restarting",
+      });
+      expect(ctx.results[JOB]).toBeUndefined();
+
+      // A second closer: reopening the first leaves it closed.
+      ctx.runners.close("this bay is upgrading");
+      ctx.runners.reopen("this bay is restarting");
+      expect(ctx.runners.closedFor).toBe("this bay is upgrading");
+      ctx.runners.reopen("this bay is upgrading");
+      ctx.send(JOB2, "job-run");
+      await ctx.until(() => ctx.runners.activeIds().includes(JOB2));
+      await ctx.until(() => ctx.runners.runningIds().includes(JOB2));
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
   it("refuses a job while runners is off", async () => {
     const ctx = await setup({ [JOB]: agent() });
     try {
