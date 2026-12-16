@@ -119,8 +119,9 @@ Prefer a **project access token**, made in the GitLab project under
 | **Scopes** | `api`: Lore lists projects, reads members and writes its webhook       |
 | **Expiry** | Your choice: Lore reads it, and stops using the account once it passes |
 
-A token with only `read_repository` and `write_repository` is refused: Git over
-https alone cannot list projects or read merge requests. Writing the webhook
+A token with only `read_repository` and `write_repository` is saved as
+**Invalid** and serves nothing until it is rotated: Git over https alone
+cannot list projects or read merge requests. Writing the webhook
 takes the **Maintainer** role; with **Developer**, Lore hands you the webhook's
 address and secret once, to add under the project's **Settings ▸ Webhooks**
 yourself.
@@ -233,8 +234,9 @@ on. A **GitLab** account lends whatever its token reaches: one project for a
 project access token, every project of the group or person otherwise.
 
 The home ends a loan with **Stop lending**; the borrower with **Stop
-borrowing**. A loan the borrower still deploys through is refused until its
-copies point elsewhere.
+borrowing**. Ending a loan is refused while the borrower still uses the
+account: a copy of an app deploying through it, or a repository connected
+through it. Point them elsewhere first.
 
 ## Rotating, moving, revoking, deleting
 
@@ -246,8 +248,9 @@ copies point elsewhere.
 - **Revoke** stops the account for good: it stays listed as a record, and
   everything that uses it fails from then on. Revoke the token at its
   provider too.
-- **Delete** erases the secret and the account. It is refused while a copy of
-  an app deploys through it.
+- **Delete** erases the secret and the account. It is refused while something
+  uses it: a copy of an app deploying through it, or a repository connected
+  through it.
 
 ⚠️ Neither Revoke nor Delete revokes the token at the provider. Go back to
 where you created it and delete it there.
