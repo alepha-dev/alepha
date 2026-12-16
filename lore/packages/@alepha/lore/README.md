@@ -11,16 +11,17 @@ npm install @alepha/lore
 Everything an Alepha app needs to talk to [Lore](https://alepha.dev/lore), in
 subpaths that no host installs for the same reason.
 
-|                                    |                                                                                           |
-| ---------------------------------- | ----------------------------------------------------------------------------------------- |
-| `@alepha/lore/sigil`               | the reporting half. A running app pushes page views, Web Vitals and errors to a sink.     |
-| `@alepha/lore/cli`                 | the command half. A build or a CI job pushes a record of what it produced into a project. |
-| `@alepha/lore/client`              | a typed client of a Lore instance, for provisioning from code.                            |
-| `@alepha/lore/csv`                 | CSV in and out of a table folio (`FolioCsv`), the format Lore and the CLI share.          |
-| `@alepha/lore/personas`            | persona sign-in: the route Lore's sign-in links open, and the account each persona gets.  |
-| `@alepha/lore/personas/cards`      | the persona picker a local build shows on its login page (needs `@alepha/ui`).            |
-| `@alepha/lore/playwright`          | the reporter that records tagged end-to-end tests as use case runs.                       |
-| `@alepha/lore/playwright/fixtures` | `loginAs`, which signs a test in as a persona.                                            |
+|                                    |                                                                                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@alepha/lore/sigil`               | the reporting half. A running app pushes page views, Web Vitals and errors to a sink.                                                           |
+| `@alepha/lore/cli`                 | the command half. A build or a CI job pushes a record of what it produced into a project.                                                       |
+| `@alepha/lore/client`              | a typed client of a Lore instance, for provisioning from code.                                                                                  |
+| `@alepha/lore/csv`                 | CSV in and out of a table folio (`FolioCsv`), the format Lore and the CLI share.                                                                |
+| `@alepha/lore/personas`            | persona sign-in: the route Lore's sign-in links open, and the account each persona gets.                                                        |
+| `@alepha/lore/personas/cards`      | the persona picker a local build shows on its login page (needs `@alepha/ui`).                                                                  |
+| `@alepha/lore/playwright`          | the reporter that records tagged end-to-end tests as use case runs.                                                                             |
+| `@alepha/lore/playwright/fixtures` | `loginAs`, which signs a test in as a persona.                                                                                                  |
+| `@alepha/lore/usage`               | `SessionUsageReader`: what each model call cost, read from the text of an agent's local session log (shared by `lore quest usage add` and Bay). |
 
 The package is not part of the framework, and that is deliberate: Lore is a
 superset of Alepha, so no Lore code belongs inside `alepha` itself. Both halves
