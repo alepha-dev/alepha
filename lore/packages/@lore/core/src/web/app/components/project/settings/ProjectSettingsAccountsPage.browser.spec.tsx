@@ -335,6 +335,25 @@ describe("ProjectSettingsAccountsPage", () => {
     ).toContain("Limited until");
   });
 
+  it("draws a Copilot account's monthly window as month (#Q5257)", async ({
+    expect,
+  }) => {
+    world.quota = [
+      {
+        window: "monthly",
+        status: "allowed",
+        utilization: 0.76,
+        resetsAt: "2099-01-01T00:00:00.000Z",
+        seenAt: "2026-12-16T10:00:00.000Z",
+      },
+    ];
+    await show();
+    const cell = within(rowOf("team-max")).getByTestId("account-quota");
+    expect(cell.textContent).toContain("month");
+    expect(cell.textContent).toContain("76%");
+    expect(cell.textContent).not.toContain("monthly");
+  });
+
   it("gives every row a Status badge and puts the quota bars in a Quota column of their own (#Q5158)", async ({
     expect,
   }) => {

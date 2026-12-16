@@ -205,6 +205,74 @@ describe("account quota from job logs", () => {
     ).toMatchObject({ status: "allowed", utilization: 0.94 });
   });
 
+  it("keeps a Copilot job's monthly window from Bay's quota line (#Q5257)", async ({
+    expect,
+  }) => {
+    const job = await jobOf();
+    const row = await w.repos.jobs.findById(job.id);
+    await w.repos.jobs.updateById(job.id, {
+      input: { ...row!.input, agent: "copilot" },
+    });
+    const quota = w.alepha.inject(AccountQuotaService);
+    const now = Math.floor(
+      w.alepha.inject(DateTimeProvider).nowMillis() / 1000,
+    );
+    // The first of next month can be 31 days ahead: believed.
+    const resetsAt = now + 31 * 86_400;
+    const line = (monthly: Record<string, unknown>) =>
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "_bay/quota",
+        params: { agent: "copilot", windows: { monthly } },
+      });
+
+    await log(
+      job.id,
+      '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}',
+      line({
+        status: "allowed",
+        utilization: 0.76,
+        resetsAt,
+        isUsingOverage: false,
+      }),
+    );
+    expect(
+      (await listed())?.quota?.find((it) => it.window === "monthly"),
+    ).toMatchObject({
+      status: "allowed",
+      utilization: 0.76,
+      resetsAt: new Date(resetsAt * 1000).toISOString(),
+    });
+    expect(
+      await quota.limitedRefusal({ id: w.account.id, name: "team-max" }),
+    ).toBeUndefined();
+
+    // Spent, with no overage permitted: refused until the reset.
+    await log(job.id, line({ status: "rejected", utilization: 1, resetsAt }));
+    expect(
+      await quota.limitedRefusal({ id: w.account.id, name: "team-max" }),
+    ).toContain("rate limited until");
+  });
+
+  it("believes Bay's quota line only from a Claude or Copilot job", async ({
+    expect,
+  }) => {
+    const job = await jobOf();
+    const row = await w.repos.jobs.findById(job.id);
+    await w.repos.jobs.updateById(job.id, {
+      input: { ...row!.input, agent: "antigravity" },
+    });
+    await log(
+      job.id,
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "_bay/quota",
+        params: { windows: { monthly: { status: "allowed", utilization: 1 } } },
+      }),
+    );
+    expect((await listed())?.quota).toBeUndefined();
+  });
+
   it("ignores a job with no account and a chunk with no rate-limit event", async ({
     expect,
   }) => {

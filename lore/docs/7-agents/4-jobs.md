@@ -258,9 +258,9 @@ to jobs:
   project's default, its jobs take its next account, and its prompts that
   name the account fail until they name another.
 - **Revoking** fails every job that uses the account from then on.
-- **A Claude subscription's quota** shows on the Accounts page, as of its
-  last job. While a window is spent, a job that would take the account is
-  refused, naming the account and when it resets.
+- **A Claude subscription's or a Copilot account's quota** shows on the
+  Accounts page, as of its last job. While a window is spent, a job that
+  would take the account is refused, naming the account and when it resets.
 
 **No account, no job, unless a host sign-in is available.** A run with no
 account and no signed-in host agent fails at start. A project with zero accounts
