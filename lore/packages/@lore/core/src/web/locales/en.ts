@@ -3521,6 +3521,8 @@ export default {
   "jobs.field.queued": "Queued",
   "jobs.field.ended": "Ended",
   "jobs.field.lastOutput": "Last output",
+  "jobs.field.machines": "Machines",
+  "jobs.machines.couldRun": "Those that could run it",
   "jobs.field.exit": "Exit code",
   "jobs.field.source": "Source",
   "jobs.github.app": "The GitHub App's token",
