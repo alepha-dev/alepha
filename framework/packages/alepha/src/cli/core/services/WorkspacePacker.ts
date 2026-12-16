@@ -70,7 +70,7 @@ export interface WorkspacePackResult {
  *   server/<runtime>/     one chunk directory per server slice
  *   index.<runtime>.js    one entry wrapper per slice
  *   manifest.json         what the build declared
- *   migrations/           SQL files (if present)
+ *   migrations/           SQL files (if present), without `snapshot.json`
  *
  * ## ⚠️ The archive root is the CONTENTS, not a `dist/` wrapper
  *
@@ -215,11 +215,21 @@ export class WorkspacePacker {
     const includes = await this.resolveIncludes(root);
 
     const write = async () => {
-      await this.writeArchive(
-        root,
-        outputPath,
-        this.tarArguments(root, includes),
-      );
+      // Under `.alepha/`, which every pack excludes, so an output directory
+      // inside `dist/` never puts the staged copy in the archive twice.
+      const staging = this.fs.join(outputDir, ".alepha", `${filename}.staging`);
+      try {
+        if (includes.includes("migrations")) {
+          await this.stageMigrations(root, staging);
+        }
+        await this.writeArchive(
+          root,
+          outputPath,
+          this.tarArguments(root, includes, staging),
+        );
+      } finally {
+        await this.fs.rm(staging, { recursive: true, force: true });
+      }
     };
 
     if (options.run) {
@@ -244,7 +254,11 @@ export class WorkspacePacker {
    * The alternative, `tar -C dist .` then a second archive appended, needs
    * `-r`, which no compressed stream supports.
    */
-  protected tarArguments(root: string, includes: string[]): string {
+  protected tarArguments(
+    root: string,
+    includes: string[],
+    staging: string,
+  ): string {
     const parts: string[] = [];
     for (const include of includes) {
       if (include === "dist") {
@@ -253,12 +267,70 @@ export class WorkspacePacker {
           `-C ${this.quote(this.fs.join(root, this.build.output?.dist ?? "dist"))} .`,
         );
       } else {
-        // Named, because a deployer looks for `migrations/<dialect>`.
-        parts.push(`-C ${this.quote(root)} ${this.quote(include)}`);
+        // Named, because a deployer looks for `migrations/<dialect>`, and
+        // taken from the staged copy, which holds no `snapshot.json`.
+        parts.push(`-C ${this.quote(staging)} ${this.quote(include)}`);
       }
     }
     return parts.join(" ");
   }
+
+  /**
+   * Copy `<root>/migrations` to `<staging>/migrations`, every file but the
+   * `snapshot.json` drizzle-kit writes beside each `migration.sql` (#Q5318).
+   *
+   * ⚠️ **Nothing deployed reads a snapshot.** A deploy applies
+   * `<tag>/migration.sql` only, and the one snapshot Lore's rollback check
+   * reads is sent beside the archive by its CLI, from the checkout. Yet they
+   * are the bulk of an artifact: about 400 KB each, one per migration,
+   * measured at 83% of what a deploy held in memory for an app with 218 of
+   * them, which is what ran Lore's deploy Worker out of memory.
+   *
+   * ⚠️ **A copy, not a `tar --exclude`.** tar matches an exclude pattern
+   * unanchored, against any suffix of a member's path, in GNU and BSD tar
+   * alike, so a pattern naming `migrations/<dialect>/<tag>/snapshot.json`
+   * would also drop a `public/migrations/<x>/snapshot.json` the site serves,
+   * and there is no portable way to anchor it. The SQL is small (about 1 MB
+   * for those 218 migrations), so copying it aside is cheap, and the rule
+   * stays where it is read: only under `migrations/`, at any depth there,
+   * and nowhere else. An empty directory is not copied: nothing reads one.
+   */
+  protected async stageMigrations(
+    root: string,
+    staging: string,
+  ): Promise<void> {
+    const source = this.fs.join(root, "migrations");
+    const target = this.fs.join(staging, "migrations");
+    await this.fs.rm(staging, { recursive: true, force: true });
+    await this.fs.mkdir(target, { recursive: true });
+    // `hidden`, so a dot entry under `migrations/` is packed as before: tar
+    // kept them, and only `snapshot.json` is meant to go.
+    for (const entry of await this.fs.ls(source, {
+      recursive: true,
+      hidden: true,
+    })) {
+      const relative = entry.replace(/\\/g, "/");
+      if (relative.split("/").pop() === WorkspacePacker.SNAPSHOT) {
+        continue;
+      }
+      const from = this.fs.join(source, entry);
+      // A recursive listing names directories too on the node provider.
+      if (!(await this.fs.stat(from)).isFile) {
+        continue;
+      }
+      const segments = relative.split("/");
+      await this.fs.mkdir(this.fs.join(target, ...segments.slice(0, -1)), {
+        recursive: true,
+      });
+      await this.fs.cp(from, this.fs.join(target, ...segments));
+    }
+  }
+
+  /**
+   * The file `alepha pack` leaves out of `migrations/`: see
+   * {@link stageMigrations}.
+   */
+  protected static readonly SNAPSHOT = "snapshot.json";
 
   /**
    * One word of the `sh -c` script, single-quoted. A quote inside the value
