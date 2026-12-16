@@ -99,6 +99,9 @@ export class HostJobController {
         // #Q4925): used by the project header Jobs button while Settings > Prompts >
         // Jobs and the host console still list them.
         excludeChat: z.boolean().optional(),
+        // Only the jobs of one machine (#Q5277): the Machines side panel
+        // on a machine this project borrows.
+        machineId: z.uuid().optional(),
       }),
       response: z.object({
         items: z.array(hostJobResourceSchema),
@@ -114,7 +117,10 @@ export class HostJobController {
         query.limit ?? 100,
         query.kind,
         query.endedSince,
-        query.excludeChat ? { excludeChat: true } : undefined,
+        {
+          ...(query.excludeChat ? { excludeChat: true } : {}),
+          ...(query.machineId ? { machineId: query.machineId } : {}),
+        },
       );
       const visible: HostJob[] = [];
       for (const row of rows) {
@@ -540,6 +546,7 @@ export class HostJobController {
         ...(row.turns != null ? { turns: row.turns } : {}),
         ...(row.inputTokens != null ? { inputTokens: row.inputTokens } : {}),
         ...(row.outputTokens != null ? { outputTokens: row.outputTokens } : {}),
+        ...(row.killedBy ? { killedBy: row.killedBy } : {}),
         project: {
           id: row.projectId,
           title: project?.title ?? "",
@@ -676,6 +683,7 @@ export class HostJobController {
       endedAt: row.endedAt ?? undefined,
       lastEventAt: row.lastEventAt ?? undefined,
       reason: row.reason ?? undefined,
+      killedBy: row.killedBy ?? undefined,
       exitCode: row.exitCode ?? undefined,
       commit: row.commit ?? undefined,
       warning: row.warning ?? undefined,
