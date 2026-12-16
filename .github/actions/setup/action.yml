@@ -55,6 +55,29 @@ runs:
         corepack enable
       shell: bash
 
+    # Yarn itself, fetched here and nowhere else (#Q5279). Corepack downloads
+    # the version `packageManager` names lazily, on the first `yarn` call, with
+    # no time bound and no retry: a stalled download once hung `yarn clean`
+    # until the job's 10-minute timeout, and no test ran. Fetched up front,
+    # each try is bounded to a minute and retried twice, so a stall costs a
+    # minute, and every later `yarn` finds it in Corepack's cache.
+    #
+    # Run from the repository root, whose package.json is the one naming
+    # `packageManager`: the job's own working directory is a product folder.
+    - name: Download Yarn
+      working-directory: ${{ github.workspace }}
+      run: |
+        for attempt in 1 2 3; do
+          if timeout 60 corepack install; then
+            yarn --version
+            exit 0
+          fi
+          echo "::warning title=Yarn download::corepack install failed or took over 60s (attempt $attempt of 3)"
+          [ "$attempt" -lt 3 ] && sleep $((5 * attempt))
+        done
+        exit 1
+      shell: bash
+
     - name: Setup Bun
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
@@ -68,9 +91,7 @@ runs:
     # ⚠️ Before the cache restore, on purpose: this run writes
     # `.yarn/install-state.gz` with no link data in it, and the restore (or
     # the install, on a miss) has to be what leaves that file behind.
-    #
-    # When it runs, this is the first `yarn` invocation, so it is where
-    # corepack downloads the version `packageManager` names.
+
     - name: Lockfile is up to date
       if: inputs.check-lockfile == 'true'
       env:
