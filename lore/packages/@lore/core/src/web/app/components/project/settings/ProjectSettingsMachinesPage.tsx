@@ -83,9 +83,10 @@ const INSTALL_URL = "https://alepha.dev/bay/install.sh";
  *
  * Enrolling one shows the one command to run on it, with its one-time token,
  * once. A row says whether it is connected, which Bay it runs and which this
- * Lore installs, its modules and its ingress; Upgrade and Upgrade all queue
- * the `upgrade` command, refused by the server for an offline machine or a
- * downgrade. A borrowed machine is managed from its home project.
+ * Lore installs, its modules and its ingress; Upgrade, on one row or on the
+ * checked rows it fits (#Q5276, which replaced the toolbar's Upgrade all,
+ * #Q5291), queues the `upgrade` command, refused by the server for an offline
+ * machine or a downgrade. A borrowed machine is managed from its home project.
  *
  * The Default badge marks the machine a run that names none takes, and Make
  * default sets it (#Q5266), on any machine of the project that runs jobs,
