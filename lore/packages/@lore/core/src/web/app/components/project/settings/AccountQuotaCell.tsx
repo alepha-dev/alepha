@@ -69,12 +69,14 @@ const AccountQuotaCell = (props: AccountQuotaCellProps) => {
 
 /**
  * `five_hour` reads 5h and `seven_day` 7d, as the host bars say; a
- * per-model window keeps its model (`seven_day_opus`, 7d opus).
+ * per-model window keeps its model (`seven_day_opus`, 7d opus). A Copilot
+ * account's `monthly` reads month (#Q5257).
  */
 const windowLabel = (window: string): string =>
   window
     .replace(/^five_hour/, "5h")
     .replace(/^seven_day/, "7d")
+    .replace(/^monthly$/, "month")
     .replace(/_/g, " ")
     .trim();
 

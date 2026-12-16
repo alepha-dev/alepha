@@ -188,14 +188,16 @@ each time it is still empty, up to 12 hours: one waiting run starts and
 tells. The account works again as soon as a job of it succeeds, or when you
 top it up and choose **Verify again**, which starts everything that waited.
 
-### A Claude subscription's quota
+### An agent account's quota
 
 A Claude subscription shows how much of it is spent: its five-hour and weekly
-windows, with the same bars as a host sign-in. Lore reads them from the
-account's own jobs, so they are **as of** the last job that ran with it, not
-live. A window the provider refused shows **Limited until** its reset, and
-jobs that would take the account are refused until then, with a message
-naming the account.
+windows, with the same bars as a host sign-in. A Copilot account shows its
+**month**: the share of the month's included allowance used, and when it
+resets. Spending past the allowance, and any budget set on GitHub, is not
+shown. Lore reads them from the account's own jobs, so they are **as of** the
+last job that ran with it, not live. A window the provider refused shows
+**Limited until** its reset, and jobs that would take the account are refused
+until then, with a message naming the account.
 
 ## Defaults
 

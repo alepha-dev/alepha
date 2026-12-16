@@ -16,6 +16,7 @@ import {
   fetchClaudeUsage,
   parseRateLimitEvent,
 } from "./claudeQuota.ts";
+import { type CopilotQuota, fetchCopilotQuota } from "./copilotQuota.ts";
 import {
   parseAgyModels,
   parseAgyUsage,
@@ -47,6 +48,17 @@ export class ToolProbes {
   public noteClaudeLine(user: JobsUser, line: string): void {
     const quota = parseRateLimitEvent(line);
     if (quota) this.rateLimits.set(user.name, quota);
+  }
+
+  /**
+   * A Copilot agent account's monthly quota (#Q5257), asked with the
+   * job's own account token, held for this one request.
+   */
+  public copilotAccountQuota(
+    token: string,
+    host?: string | null,
+  ): Promise<CopilotQuota | undefined> {
+    return fetchCopilotQuota(token, host, this.fetcher);
   }
 
   /**
