@@ -229,6 +229,7 @@ describe("the Lore CLI command surface", () => {
         "list",
         "get",
         "cancel",
+        "move",
         "poke",
         "land",
         "land-now",

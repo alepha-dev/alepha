@@ -439,7 +439,8 @@ for from any page of the project: the count of jobs in flight, and in its list
 the jobs queued, running or ended in the last 15 minutes, a running one with
 its time and the last line of its transcript. A row opens the job in a panel
 on the right, over the page: its transcript live, its final reply first once it
-has ended, **Open job** for its page and **Cancel** while it runs. The panel
+has ended, **Open job** for its page, **Move to…** while it waits in the queue,
+and **Cancel** while it runs. The panel
 stays open as you move between the project's pages, and closes with its button
 or Escape; opening the assistant closes it, and the reverse.
 
@@ -527,6 +528,22 @@ came from marked.
 stderr included, **Copy prompt** copies the words the agent received (until the prompt is
 cleared, 14 days after the job ends), and
 **Cancel** stops a running job. The page follows a running job as it goes.
+
+### Move a queued job
+
+A job waits in the queue while its machine is busy or offline. **Move to…**,
+in the toolbar of a queued job and at the foot of its panel, sends it to
+another machine of the project, its own or one lent to it, that runs jobs.
+Each machine says whether it could take the job now: **Free**, **Busy** in the
+job's lane, or **Offline**, with how many jobs already wait there. A free one
+starts it at once.
+
+Only a queued job moves: once it runs, it stays where it started. A machine
+that cannot run the job is refused with the reason, for instance when the
+job's agent is not installed or not signed in there. A chat's turn, a job
+resuming a conversation and a job continuing the worktree its machine kept
+stay on their machine. Moving a job moves that job only: a prompt pinned to a
+machine keeps its pin. It takes the same rank as Cancel.
 
 ### Poke a running job
 
@@ -647,7 +664,8 @@ lore job logs <id> --follow
 
 `lore job get <id>` shows what a job ran (prompt, args, agent, model,
 workspace, source, branch and commit), how it ended and its reply; `lore job
-cancel <id>` stops it. `lore job poke <id> "<message>"` pokes a running job,
+cancel <id>` stops it, and `lore job move <id> --machine <slug>` moves a
+queued one to another machine. `lore job poke <id> "<message>"` pokes a running job,
 and with no message sends Wake up. `lore job land <number>` lands a pull
 request a job left open, and `lore job land-now` lands every ready one
 without the five-minute wait. `lore job stalled` lists the pull requests
@@ -726,7 +744,8 @@ twin of `lore agent run`, and answers the job's id and page; the
 `account_*` tools list, verify, set as default, lend, move, revoke and delete
 accounts by name. No tool adds one: a secret given to a tool would land in the
 agent's transcript, so adding stays with Settings and `lore account create`; `job_list`, `job_get` and
-`job_cancel` read and stop jobs, `job_poke` pokes a running one,
+`job_cancel` read and stop jobs, `job_move` moves a queued one to another
+machine, `job_poke` pokes a running one,
 `job_pull_request_land` lands a pull request a job left open,
 `job_landing_now` lands every ready one without the wait, `job_stalled`
 lists the pull requests nothing moves, and

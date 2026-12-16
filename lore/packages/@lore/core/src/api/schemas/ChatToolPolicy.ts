@@ -90,6 +90,7 @@ export class ChatToolPolicy {
     inbox_read: ChatToolPolicy.CROSS,
     job_cancel: ChatToolPolicy.HOST,
     job_freeze: ChatToolPolicy.AGENTS,
+    job_move: ChatToolPolicy.HOST,
     job_poke: ChatToolPolicy.HOST,
     job_unfreeze: ChatToolPolicy.AGENTS,
     machine_apps_scale: ChatToolPolicy.MACHINE,

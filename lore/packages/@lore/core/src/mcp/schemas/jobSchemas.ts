@@ -66,6 +66,19 @@ export const jobPokeParamsSchema = jobIdParamsSchema.extend({
 });
 
 // -----------------------------------------------------------------------------
+// job_move
+// -----------------------------------------------------------------------------
+
+export const jobMoveParamsSchema = jobIdParamsSchema.extend({
+  machine: z
+    .string()
+    .min(1)
+    .describe(
+      "The machine to move it to, by slug or id: one of the job's project, its own or lent to it, that runs jobs.",
+    ),
+});
+
+// -----------------------------------------------------------------------------
 // job_pull_request_land
 // -----------------------------------------------------------------------------
 

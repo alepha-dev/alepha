@@ -52,6 +52,10 @@ const world: {
   pokes: Array<string | undefined>;
   /** Holds every log read until it settles, so two reads overlap. */
   logGate?: Promise<void>;
+  /** The project's machines, for Move to… (#Q5293). */
+  machines?: unknown[];
+  /** What each moveJob call sent. */
+  moves?: Array<{ jobId: string; machineId: string }>;
 } = { jobs: [], logs: {}, calls: [], pokes: [] };
 
 class FakeLinks extends LinkProvider {
@@ -59,6 +63,19 @@ class FakeLinks extends LinkProvider {
     const answers: Record<string, (input: any) => unknown> = {
       listProjectJobs: () => ({ items: world.jobs }),
       getJob: (input) => world.jobs.find((it) => it.id === input.params.jobId),
+      listMachines: () => ({ items: world.machines ?? [] }),
+      moveJob: (input) => {
+        (world.moves ??= []).push({
+          jobId: input.params.jobId,
+          machineId: input.body.machineId,
+        });
+        const moved = world.jobs.find((it) => it.id === input.params.jobId);
+        if (moved) {
+          moved.machineId = input.body.machineId;
+          moved.machineSlug = "ovh-2";
+        }
+        return moved;
+      },
       pokeJob: (input) => {
         world.pokes.push(input.body.message);
         return world.jobs[0];
@@ -635,6 +652,121 @@ describe("ProjectJob", () => {
     await screen.findByRole("alertdialog");
     fireEvent.click(screen.getByRole("button", { name: "Cancel the job" }));
     await waitFor(() => expect(world.calls).toContain("cancelJob"));
+  });
+
+  it("moves a queued job to another machine of the project, each saying whether it could take it now (#Q5293)", async ({
+    expect,
+  }) => {
+    const machine = (over: Record<string, unknown>) => ({
+      slug: "x",
+      online: true,
+      modules: ["metrics", "runners"],
+      summary: {
+        jobs: {
+          width: { write: 1, read: 1, chat: 1 },
+          running: { write: 0, read: 0, chat: 0 },
+          queued: 0,
+        },
+      },
+      ...over,
+    });
+    world.machines = [
+      // Its own machine is not a target.
+      machine({ id: "00000000-0000-4000-8000-0000000000aa", slug: "desktop" }),
+      machine({
+        id: "00000000-0000-4000-8000-0000000000bb",
+        slug: "ovh-2",
+        label: "Build box",
+      }),
+      machine({
+        id: "00000000-0000-4000-8000-0000000000cc",
+        slug: "busy-one",
+        summary: {
+          jobs: {
+            width: { write: 1, read: 1, chat: 1 },
+            running: { write: 0, read: 1, chat: 0 },
+            queued: 3,
+          },
+        },
+      }),
+      machine({
+        id: "00000000-0000-4000-8000-0000000000dd",
+        slug: "laptop",
+        online: false,
+      }),
+      // Runs no job: not offered.
+      machine({
+        id: "00000000-0000-4000-8000-0000000000ee",
+        slug: "metrics-only",
+        modules: ["metrics"],
+      }),
+      // Its runners report an error, so no lanes: not offered either.
+      machine({
+        id: "00000000-0000-4000-8000-0000000000ff",
+        slug: "broken-runners",
+        summary: { jobs: null },
+      }),
+    ];
+    world.moves = [];
+    world.jobs = [job({ status: "queued" })];
+    world.logs = { [RUNNING]: { stdout: "", stderr: "", live: true } };
+    await show(RUNNING);
+
+    fireEvent.click(await screen.findByTestId("job-move"));
+    await waitFor(() =>
+      expect(screen.getAllByTestId("job-move-target")).toHaveLength(3),
+    );
+    const targets = screen.getAllByTestId("job-move-target");
+    expect(targets.map((it) => it.dataset.machine)).toEqual([
+      "ovh-2",
+      "busy-one",
+      "laptop",
+    ]);
+    expect(targets[0]!.textContent).toContain("Build box");
+    expect(
+      targets.map(
+        (it) => it.querySelector('[data-testid="job-move-state"]')?.textContent,
+      ),
+    ).toEqual(["Free", "Busy · 3 queued", "Offline"]);
+
+    fireEvent.click(targets[0]!);
+    await waitFor(() =>
+      expect(world.moves).toEqual([
+        {
+          jobId: RUNNING,
+          machineId: "00000000-0000-4000-8000-0000000000bb",
+        },
+      ]),
+    );
+    world.machines = undefined;
+  });
+
+  it("offers no Move to… once the job runs, nor on a job tied to its machine (#Q5293)", async ({
+    expect,
+  }) => {
+    world.jobs = [job({})];
+    world.logs = { [RUNNING]: { stdout: "", stderr: "", live: true } };
+    await show(RUNNING);
+    await screen.findByTestId("job-more");
+    expect(screen.queryByTestId("job-move")).toBeNull();
+    cleanup();
+    await alepha?.stop();
+
+    world.jobs = [
+      job({
+        status: "queued",
+        input: {
+          profile: "read",
+          session: {
+            id: "00000000-0000-4000-8000-0000000000ab",
+            resume: true,
+          },
+        } as never,
+      }),
+    ];
+    await show(RUNNING);
+    await screen.findByTestId("job-more");
+    expect(screen.queryByTestId("job-move")).toBeNull();
   });
 
   it("says a running job's log is full and the job still runs, and only that its log was cut once it ended (#Q4455)", async ({

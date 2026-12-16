@@ -257,6 +257,33 @@ export class HostJobController {
   });
 
   /**
+   * Moves a queued job to another machine of the project, its own or one
+   * lent to it (#Q5293), under Cancel's rank: like a cancel, it only steers
+   * a job somebody already started. Refused once the job runs, or when the
+   * target cannot run it, with the reason.
+   */
+  moveJob = $action({
+    use: [this.ownsJob("machine:read")],
+    method: "POST",
+    path: "/jobs/:jobId/move",
+    description: "Move a queued job to another machine",
+    schema: {
+      params: z.object({ jobId: z.uuid() }),
+      body: z.object({ machineId: z.uuid() }),
+      response: hostJobResourceSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      const row = this.owned.get<HostJob>();
+      if (!(await this.jobsPort.canReadJob(row, user?.id))) {
+        throw new NotFoundError("No such job");
+      }
+      const job = await this.service.move(params.jobId, body.machineId);
+      const [resource] = await this.present([job]);
+      return resource;
+    },
+  });
+
+  /**
    * Sends a member's message to a running agent job (#Q4456): Poke, under
    * Cancel's rank, since it too only steers a job somebody already started.
    * A job's own key never reaches this route (a job key is MCP only), and
