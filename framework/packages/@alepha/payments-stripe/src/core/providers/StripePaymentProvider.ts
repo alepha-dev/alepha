@@ -581,6 +581,46 @@ export class StripePaymentProvider implements PaymentProvider {
      */
     supportEmail?: string;
     /**
+     * Public support phone prefill (`configuration.merchant.support.phone`),
+     * in E.164 (`+33612345678`).
+     */
+    supportPhone?: string;
+    /**
+     * The business's public website (`defaults.profile.business_url`), which
+     * Stripe requires before `card_payments` turns on.
+     */
+    businessUrl?: string;
+    /**
+     * What the business sells, in a sentence
+     * (`defaults.profile.product_description`).
+     */
+    productDescription?: string;
+    /**
+     * The legal entity the platform already knows, for a `company` or a
+     * `non_profit`: it rides the account token's
+     * `identity.business_details`, and onboarding only asks the owner to
+     * confirm it. Ignored for an `individual`, whose identity is a person's.
+     */
+    business?: {
+      /** Legal name (raison sociale). */
+      registeredName?: string;
+      address?: {
+        line1: string;
+        line2?: string;
+        postalCode: string;
+        city: string;
+        /** ISO 3166-1 alpha-2; defaults to the account's `country`. */
+        country?: string;
+      };
+      /** Business phone, in E.164 (`+33612345678`). */
+      phone?: string;
+      /**
+       * Registration numbers, by Stripe's id type (`fr_siren`, `fr_rna`,
+       * `fr_vat`, ...).
+       */
+      idNumbers?: Array<{ type: string; value: string }>;
+    };
+    /**
      * Your own tags on the account, returned by {@link getConnectAccount}.
      * A platform that receives every connected account's events on one
      * webhook uses them to route each event to its owner (e.g. which tenant
@@ -600,28 +640,47 @@ export class StripePaymentProvider implements PaymentProvider {
     //  - `identity.country` is NOT tokenizable (per the account-tokens doc)
     //    and goes DIRECTLY on the create, and it is required for the
     //    entity_type/merchant configuration to apply.
+    //  - the legal entity the platform knows (`business`) is identity too,
+    //    so it rides the same token.
+    const country = (opts.country ?? "FR").toLowerCase();
+    const entityType = opts.entityType ?? "company";
+    const businessDetails =
+      entityType === "individual"
+        ? undefined
+        : this.connectBusinessDetails(opts.business, country);
     const token = await this.stripe.v2.core.accountTokens.create({
       contact_email: opts.email,
       display_name: opts.displayName,
-      identity: { entity_type: opts.entityType ?? "company" },
+      identity: {
+        entity_type: entityType,
+        ...(businessDetails ? { business_details: businessDetails } : {}),
+      },
     });
 
     // Merchant config carries non-identity prefill (mcc + public support
     // info): these live on `configuration.merchant`, NOT `identity`, so
-    // they go directly on the create (no account token needed).
-    const support: { email?: string; url?: string } = {};
+    // they go directly on the create (no account token needed). The public
+    // profile (website, what is sold) is not identity either.
+    const support: { email?: string; url?: string; phone?: string } = {};
     if (opts.supportEmail) support.email = opts.supportEmail;
     if (opts.supportUrl) support.url = opts.supportUrl;
+    if (opts.supportPhone) support.phone = opts.supportPhone;
+    const profile: { business_url?: string; product_description?: string } = {};
+    if (opts.businessUrl) profile.business_url = opts.businessUrl;
+    if (opts.productDescription) {
+      profile.product_description = opts.productDescription;
+    }
 
     const account = await this.stripe.v2.core.accounts.create({
       account_token: token.id,
-      identity: { country: (opts.country ?? "FR").toLowerCase() },
+      identity: { country },
       dashboard: "full",
       defaults: {
         responsibilities: {
           fees_collector: "stripe",
           losses_collector: "stripe",
         },
+        ...(Object.keys(profile).length > 0 ? { profile } : {}),
       },
       configuration: {
         merchant: {
@@ -635,6 +694,45 @@ export class StripePaymentProvider implements PaymentProvider {
     });
 
     return { id: account.id };
+  }
+
+  /**
+   * The account token's `identity.business_details` for what the caller
+   * knows of a company or a non-profit; `undefined` when it knows nothing,
+   * so the token carries no empty object.
+   */
+  protected connectBusinessDetails(
+    business: Parameters<
+      StripePaymentProvider["createConnectAccount"]
+    >[0]["business"],
+    country: string,
+  ):
+    | Stripe.V2.Core.AccountTokenCreateParams.Identity.BusinessDetails
+    | undefined {
+    if (!business) return undefined;
+    const details: Stripe.V2.Core.AccountTokenCreateParams.Identity.BusinessDetails =
+      {};
+    if (business.registeredName) {
+      details.registered_name = business.registeredName;
+    }
+    if (business.phone) details.phone = business.phone;
+    if (business.address) {
+      details.address = {
+        line1: business.address.line1,
+        ...(business.address.line2 ? { line2: business.address.line2 } : {}),
+        postal_code: business.address.postalCode,
+        city: business.address.city,
+        country: (business.address.country ?? country).toLowerCase(),
+      };
+    }
+    const idNumbers = (business.idNumbers ?? []).filter((n) => n.value);
+    if (idNumbers.length > 0) {
+      details.id_numbers = idNumbers.map((n) => ({
+        type: n.type,
+        value: n.value,
+      }));
+    }
+    return Object.keys(details).length > 0 ? details : undefined;
   }
 
   /**
