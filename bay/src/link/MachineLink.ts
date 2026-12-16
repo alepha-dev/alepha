@@ -99,12 +99,20 @@ export class MachineLink {
   protected reported?: JsonObject;
   /** Lore's configs being written, each of which says hello itself after. */
   protected applying = 0;
+  /**
+   * The welcome and config frames being handled, and the write a dropped
+   * link makes: each writes the state file, so the link's stop waits for
+   * them, and nothing writes under a data directory after the daemon said it
+   * stopped. Commands and the welcome
+   * listeners are not in it: each module stops its own.
+   */
+  protected handling = new Set<Promise<void>>();
 
   constructor() {
     this.daemon.register({
       name: "link",
       start: ({ paths }) => this.start(paths),
-      stop: () => this.stop(),
+      stop: () => this.stopAndDrain(),
     });
     this.config.onChange((next, previous) => {
       if (this.stopped) return;
@@ -311,19 +319,29 @@ export class MachineLink {
       }
     });
     socket.addEventListener("message", (event) => {
-      void this.receive(String(event.data));
+      this.track(this.receive(String(event.data)));
     });
     socket.addEventListener("close", () => {
       if (this.socket !== socket) return;
       this.socket = undefined;
-      void this.state.update((state) => {
-        state.lore.connected = false;
-      });
+      this.track(
+        this.state.update((state) => {
+          state.lore.connected = false;
+        }),
+      );
       this.reconnect();
     });
     socket.addEventListener("error", () => {
       // `close` follows and schedules the retry.
     });
+  }
+
+  /**
+   * Keep a state write the stop must wait for, until it settles.
+   */
+  protected track(work: Promise<void>): void {
+    this.handling.add(work);
+    void work.finally(() => this.handling.delete(work));
   }
 
   protected reconnect(): void {
@@ -338,6 +356,11 @@ export class MachineLink {
     this.retry = setTimeout(() => this.connect(), wait);
   }
 
+  /**
+   * Handle one frame. A command and the welcome listeners are started
+   * without being awaited, so the promise this returns settles once the
+   * frame's own writes are done, never at the end of a long command.
+   */
   protected async receive(raw: string): Promise<void> {
     let parsed: unknown;
     try {
@@ -354,6 +377,12 @@ export class MachineLink {
       return;
     }
     const message = frame.data;
+    if (this.stopped && message.type !== "command") {
+      // A welcome or a config read after the stop belongs to a link that is
+      // closed: its state write would land after the stop. Lore says both
+      // again on the next hello.
+      return;
+    }
     if (message.type === "welcome") {
       const another =
         this.state.current.machineId !== undefined &&
@@ -374,20 +403,29 @@ export class MachineLink {
       await this.settleUpgrade();
       this.welcomes += 1;
       this.welcomedSocket = this.socket;
-      for (const listener of this.welcomeListeners) {
-        try {
-          await listener();
-        } catch (error) {
-          this.log.warn("A welcome listener failed", { error });
-        }
-      }
+      // Not awaited: a listener may wait on the link for long (Runners drains
+      // each lost job's log for up to 10 s), and the stop never waits on it.
+      void this.welcomed();
       return;
     }
     if (message.type === "config") {
       await this.applyConfig(message);
       return;
     }
-    await this.run(message);
+    void this.run(message);
+  }
+
+  /**
+   * Run the welcome listeners, one after the other, in registration order.
+   */
+  protected async welcomed(): Promise<void> {
+    for (const listener of this.welcomeListeners) {
+      try {
+        await listener();
+      } catch (error) {
+        this.log.warn("A welcome listener failed", { error });
+      }
+    }
   }
 
   protected async run(command: MachineCommandFrame): Promise<void> {
@@ -616,6 +654,17 @@ export class MachineLink {
     this.stop();
     if (this.paths) {
       await this.start(this.paths);
+    }
+  }
+
+  /**
+   * Close the link, then wait for the welcome and config frames still being
+   * handled, whose state writes would otherwise land after the stop.
+   */
+  protected async stopAndDrain(): Promise<void> {
+    this.stop();
+    while (this.handling.size > 0) {
+      await Promise.allSettled(this.handling);
     }
   }
 

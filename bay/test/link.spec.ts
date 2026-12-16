@@ -30,6 +30,8 @@ async function setup(
     push?: Record<string, unknown>;
     /** What `state.json` holds when the daemon starts. */
     state?: Record<string, unknown>;
+    /** Called with the state store before the daemon starts. */
+    prepare?: (state: StateStore) => void;
   } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "bay-link-"));
@@ -105,6 +107,7 @@ async function setup(
   config.platform = "linux";
   await config.load(paths.config);
   await state.load(paths.state);
+  options.prepare?.(state);
   let runs = 0;
   link.handle("noop", async () => {
     runs += 1;
@@ -304,5 +307,52 @@ describe("the Lore link", () => {
     } finally {
       await ctx.cleanup();
     }
+  });
+
+  it("stops only once the welcome's state write is done, so nothing writes into a removed data dir (#Q5223)", async () => {
+    // Other modules may write the state too: only the welcome's write, the
+    // one that sets `lastConnectedAt`, is the link's to wait for.
+    let welcomeWriting = false;
+    let welcomeWritten = false;
+    const ctx = await setup({
+      quiet: true,
+      prepare: (state) => {
+        const store = state as unknown as {
+          current: { lore: { lastConnectedAt?: string } };
+          persist: () => Promise<void>;
+          update: (change: (state: any) => void) => Promise<void>;
+        };
+        const persist = store.persist.bind(store);
+        store.persist = async () => {
+          await Bun.sleep(300);
+          await persist();
+        };
+        const update = store.update.bind(store);
+        store.update = (change) => {
+          const probe = structuredClone(store.current);
+          change(probe);
+          const welcome =
+            probe.lore.lastConnectedAt !== store.current.lore.lastConnectedAt;
+          const written = update(change);
+          if (welcome) {
+            welcomeWriting = true;
+            void written.then(
+              () => {
+                welcomeWritten = true;
+              },
+              () => {},
+            );
+          }
+          return written;
+        };
+      },
+    });
+    try {
+      await ctx.until(() => welcomeWriting);
+    } finally {
+      // What the spec's cleanup does: stop, then remove the data dir.
+      await ctx.cleanup();
+    }
+    expect(welcomeWritten).toBe(true);
   });
 });
