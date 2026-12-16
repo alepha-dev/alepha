@@ -64,6 +64,9 @@ class TestStripeProvider extends StripePaymentProvider {
    * Swap the v2 accounts API for a stub: `retrieve` answers `account`, and
    * every `create` call's params are recorded in the returned array.
    */
+  /** The account tokens `stubAccounts` saw created, in order. */
+  public readonly tokens: Array<Record<string, unknown>> = [];
+
   public stubAccounts(account: {
     id: string;
     display_name?: string;
@@ -73,7 +76,12 @@ class TestStripeProvider extends StripePaymentProvider {
     (this as unknown as { stripe: unknown }).stripe = {
       v2: {
         core: {
-          accountTokens: { create: async () => ({ id: "acct_token_1" }) },
+          accountTokens: {
+            create: async (params: Record<string, unknown>) => {
+              this.tokens.push(params);
+              return { id: "acct_token_1" };
+            },
+          },
           accounts: {
             create: async (params: Record<string, unknown>) => {
               created.push(params);
@@ -775,6 +783,88 @@ describe("StripePaymentProvider", () => {
       await provider.createConnectAccount({ displayName: "Riverside Tennis" });
 
       expect(created[0]).not.toHaveProperty("metadata");
+    });
+
+    it("prefills the business identity in the token, the profile and support on the create", async () => {
+      const provider = make();
+      const created = provider.stubAccounts({ id: "acct_1", metadata: {} });
+
+      await provider.createConnectAccount({
+        displayName: "Riverside Tennis",
+        email: "owner@riverside.test",
+        entityType: "non_profit",
+        businessUrl: "https://riverside.test",
+        productDescription: "Court bookings and lessons",
+        supportEmail: "hello@riverside.test",
+        supportPhone: "+33612345678",
+        business: {
+          registeredName: "Riverside Tennis Club",
+          address: {
+            line1: "1 rue du Court",
+            postalCode: "75001",
+            city: "Paris",
+          },
+          phone: "+33612345678",
+          idNumbers: [
+            { type: "fr_siren", value: "123456789" },
+            { type: "fr_rna", value: "" },
+          ],
+        },
+      });
+
+      expect(provider.tokens[0]).toEqual({
+        contact_email: "owner@riverside.test",
+        display_name: "Riverside Tennis",
+        identity: {
+          entity_type: "non_profit",
+          business_details: {
+            registered_name: "Riverside Tennis Club",
+            phone: "+33612345678",
+            address: {
+              line1: "1 rue du Court",
+              postal_code: "75001",
+              city: "Paris",
+              country: "fr",
+            },
+            id_numbers: [{ type: "fr_siren", value: "123456789" }],
+          },
+        },
+      });
+      expect(created[0]?.defaults).toEqual({
+        responsibilities: {
+          fees_collector: "stripe",
+          losses_collector: "stripe",
+        },
+        profile: {
+          business_url: "https://riverside.test",
+          product_description: "Court bookings and lessons",
+        },
+      });
+      expect(created[0]?.configuration).toMatchObject({
+        merchant: {
+          support: {
+            email: "hello@riverside.test",
+            phone: "+33612345678",
+          },
+        },
+      });
+    });
+
+    it("sends no business details for an individual, nor empty ones", async () => {
+      const provider = make();
+      const created = provider.stubAccounts({ id: "acct_1", metadata: {} });
+
+      await provider.createConnectAccount({
+        entityType: "individual",
+        business: { registeredName: "Ignored" },
+      });
+      await provider.createConnectAccount({ business: {} });
+
+      expect(provider.tokens[0]?.identity).toEqual({
+        entity_type: "individual",
+      });
+      expect(provider.tokens[1]?.identity).toEqual({ entity_type: "company" });
+      expect(created[1]?.defaults).not.toHaveProperty("profile");
     });
 
     it("reads the account's metadata back", async () => {
