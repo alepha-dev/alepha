@@ -41,9 +41,9 @@ The quickest way:
 
 1. Open Cloudflare's token form with the permissions already added:
    [Open the Custom token form with the permissions added](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22notification%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=lore-deploy).
-   The link above asks for all nine. Lore's own link, under the token field
-   as **Mint a token for these capabilities**, asks only for those of the
-   capabilities you ticked.
+   The link above asks for all nine. Lore's own link, under the account id
+   field as **Mint a token for these capabilities**, asks only for those of
+   the capabilities you ticked.
 2. Under **Account Resources**, choose **Include** and pick the one account
    the Lore account names.
 3. **Continue to summary**, then **Create Token**.
@@ -141,21 +141,21 @@ Lore checks the token with Cloudflare as it saves the account.
   **Inconclusive**, and the next check tries again. It is not marked
   invalid: an outage says nothing about your token.
 
-| What Lore says                                                                                                                                 | What to do                                                                   |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Cloudflare did not accept this token                                                                                                           | Cloudflare does not recognise it. Paste it again: a cut-off paste does this. |
-| This Cloudflare token has expired                                                                                                              | Its TTL has passed. Create a new one.                                        |
-| This Cloudflare token is disabled; enable it at Cloudflare or mint a new one                                                                   | It was revoked or switched off at Cloudflare.                                |
-| This Cloudflare token is not valid before _date_                                                                                               | Its start date is still in the future.                                       |
-| Lore could not read Cloudflare account _id_ with this token. Either the account id is wrong, or the token is missing "Account Settings: Read". | Check the account id first, then the permission.                             |
-| This token cannot reach Workers on this account. Add "Workers Scripts: Edit" to it and try again.                                              | Add **Workers Scripts**, Edit.                                               |
-| This token cannot reach D1 on this account. Add "D1: Edit" to it and try again.                                                                | Add **D1**, Edit.                                                            |
-| This token cannot reach Workers KV on this account. Add "Workers KV Storage: Edit" to it and try again.                                        | Add **Workers KV Storage**, Edit.                                            |
-| This token cannot reach Workers R2 on this account. Add "Workers R2 Storage: Edit" to it and try again.                                        | Add **Workers R2 Storage**, Edit.                                            |
-| This token cannot reach Queues on this account. Add "Queues: Edit" to it and try again.                                                        | Add **Queues**, Edit.                                                        |
-| This token cannot reach Cloudflare Tunnel on this account. Add "Cloudflare Tunnel: Edit" to it and try again.                                  | Add **Cloudflare Tunnel**, Edit.                                             |
-| This token cannot reach Notifications on this account. Add "Notifications: Edit" to it and try again.                                          | Add **Notifications**, Edit.                                                 |
-| Cloudflare could not be reached, try again                                                                                                     | Try again. Nothing was recorded either way.                                  |
+| What Lore says                                                                                                                                 | What to do                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Cloudflare did not accept this token                                                                                                           | Cloudflare does not recognise it. Paste it again: a cut-off paste does this.            |
+| This Cloudflare token has expired                                                                                                              | Its TTL has passed. Create a new one.                                                   |
+| This Cloudflare token is disabled; enable it at Cloudflare or mint a new one                                                                   | It was revoked or switched off at Cloudflare.                                           |
+| This Cloudflare token is not valid before _date_                                                                                               | Its start date is still in the future.                                                  |
+| Lore could not read Cloudflare account _id_ with this token. Either the account id is wrong, or the token is missing "Account Settings: Read". | Check the account id first, then the permission.                                        |
+| This token cannot reach Workers on this account. Add "Workers Scripts: Edit" to it and try again.                                              | Add **Workers Scripts**, Edit.                                                          |
+| This token cannot reach D1 on this account. Add "D1: Edit" to it and try again.                                                                | Add **D1**, Edit.                                                                       |
+| This token cannot reach Workers KV on this account. Add "Workers KV Storage: Edit" to it and try again.                                        | Add **Workers KV Storage**, Edit.                                                       |
+| This token cannot reach Workers R2 on this account. Add "Workers R2 Storage: Edit" to it and try again.                                        | Add **Workers R2 Storage**, Edit.                                                       |
+| This token cannot reach Queues on this account. Add "Queues: Edit" to it and try again.                                                        | Add **Queues**, Edit.                                                                   |
+| This token cannot reach Cloudflare Tunnel on this account. Add "Cloudflare Tunnel: Edit" to it and try again.                                  | Add **Cloudflare Tunnel**, Edit.                                                        |
+| This token cannot reach Notifications on this account. Add "Notifications: Edit" to it and try again.                                          | Add **Notifications**, Edit.                                                            |
+| Cloudflare could not be reached, try again                                                                                                     | The account is saved as **Inconclusive**. Use **Verify again** once Cloudflare answers. |
 
 ### What the check cannot see
 
@@ -172,9 +172,9 @@ to a custom domain only.
 
 ## What Lore stores
 
-The token is **encrypted at rest**. What Lore shows of it is its prefix plus
-eight characters (`cfut_a1B2c3D4`), or the first eight for an older token with
-no prefix: enough to tell two tokens apart, and far too few to rebuild one.
+The token is **encrypted at rest**. What Lore shows of it is its last four
+characters (`...c3D4`): enough to tell two tokens apart, and far too few to
+rebuild one.
 
 ⚠️ **Lore never shows the token back, not even right after you save it.** Here you
 brought the token and already have it. The only way to change it is **Rotate
@@ -188,6 +188,10 @@ token has stopped passing, the account shows as **Invalid** with the reason,
 and deploys through it are refused until the token is replaced. A token
 revoked or narrowed at Cloudflare shows within a day on the Accounts page,
 not at the first deploy that fails.
+
+When Cloudflare cannot be reached that night, the account shows as
+**Inconclusive** with the reason, and keeps working: an outage says nothing
+about your token. The next check, or **Verify again**, settles it.
 
 **Verify again**, in the account's menu, does the same thing on demand, which
 is what you want right after widening a token at Cloudflare.

@@ -6119,6 +6119,15 @@ export default {
     "Un jeton GitHub à granularité fine avec la permission Copilot. Jamais réaffiché.",
   "accounts.addDialog.hint.cloudflare":
     "Un jeton avec les permissions des capacités cochées plus haut. Jamais réaffiché.",
+  "accounts.cloudflare.accountId": "Identifiant de compte Cloudflare",
+  "accounts.cloudflare.accountId.placeholder":
+    "0123456789abcdef0123456789abcdef",
+  "accounts.cloudflare.accountId.hint":
+    "32 caractères, affichés à droite de la page d'aperçu de votre tableau de bord Cloudflare.",
+  "accounts.cloudflare.guide": "Quel jeton, et quelles permissions",
+  "accounts.addDialog.mint": "Créer un jeton pour ces capacités",
+  "accounts.addDialog.mintScope":
+    "Le formulaire s'ouvre avec les permissions de ces capacités déjà renseignées. Restreignez Account Resources à un seul compte avant de le créer.",
   "accounts.addDialog.secret.gitlab": "Jeton d'accès GitLab",
   "accounts.addDialog.hint.gitlab":
     "Rôle Developer ou plus, avec la portée api. Jamais réaffiché.",
