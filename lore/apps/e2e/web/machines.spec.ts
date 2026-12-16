@@ -35,7 +35,12 @@ const reportedMachine = async (
   email: string,
 ): Promise<string> => {
   await registerAndVerify(page, email, "GoodPassw0rd");
-  const project = await createProjectViaWizard(page, "Machine report");
+  // Unique per call: two tests call this, and on one worker's Lore a project
+  // title is taken once (#Q5294).
+  const project = await createProjectViaWizard(
+    page,
+    `Mr${Date.now()}${Math.floor(Math.random() * 1000)}`.slice(0, 20),
+  );
   const { token } = await createMachineInProject(
     page,
     baseURL,
