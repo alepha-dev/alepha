@@ -745,7 +745,7 @@ export class MachineConsoleService {
       );
     }
     const current = machine.version;
-    if (!BayUpgrade.isVersion(current)) {
+    if (!BayUpgrade.isRunning(current)) {
       throw new BadRequestError(
         current
           ? `Machine "${machine.slug}" runs a Bay with no release version (${current}), so Lore cannot tell an upgrade from a downgrade`
@@ -758,7 +758,10 @@ export class MachineConsoleService {
         "This Lore was not built from a release, so it has no Bay version to install. Name one with a version",
       );
     }
-    const order = BayUpgrade.compare(wanted, current);
+    // A machine may run a pre-release (#Q5296); it is never sent one.
+    const order = BayUpgrade.isVersion(wanted)
+      ? BayUpgrade.compare(wanted, current)
+      : undefined;
     if (order === undefined) {
       throw new BadRequestError(
         `"${wanted}" is not a version: an upgrade names a release as x.y.z`,
@@ -1287,7 +1290,7 @@ export class MachineConsoleService {
       const ingress = this.ingress(machine);
       const online = this.service.isOnline(machine);
       const order =
-        target && BayUpgrade.isVersion(machine.version)
+        target && BayUpgrade.isRunning(machine.version)
           ? BayUpgrade.compare(target, machine.version)
           : undefined;
       return {

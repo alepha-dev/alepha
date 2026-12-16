@@ -112,7 +112,8 @@ export class MachineSummaryFormat {
           (summary?.jobs?.queued ?? 0) > 0
         );
       case "upgrade":
-        return summary?.version === "behind";
+        // A pre-release reads `custom`, and is upgradable all the same (#Q5296).
+        return summary?.version === "behind" || machine.upgradable;
       case "warnings":
         return (
           summary?.health.state === "warn" || summary?.health.state === "fail"

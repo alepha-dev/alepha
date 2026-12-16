@@ -467,7 +467,7 @@ describe("the machine link", () => {
     ws.close();
   });
 
-  it("keeps an upgrade to an exact release, which a prerelease is neither behind nor ahead of (#Q5265)", ({
+  it("keeps an upgrade to an exact release, which a prerelease sorts below (#Q5265, #Q5296)", ({
     expect,
   }) => {
     expect(
@@ -476,7 +476,17 @@ describe("the machine link", () => {
     expect(
       machineUpgradePayloadSchema.safeParse({ version: "1.2.4" }).success,
     ).toBe(true);
-    expect(BayUpgrade.compare("1.3.0", "1.2.3-q5218")).toBeUndefined();
+    expect(BayUpgrade.compare("1.3.0", "1.2.3-q5218")).toBeGreaterThan(0);
+    expect(BayUpgrade.compare("1.2.3", "1.2.3-q5218")).toBeGreaterThan(0);
+    expect(BayUpgrade.compare("1.2.2", "1.2.3-q5218")).toBeLessThan(0);
+    expect(BayUpgrade.compare("1.2.3-q5218", "1.2.3-q5218")).toBe(0);
+    expect(BayUpgrade.compare("1.2.3-rc.1", "1.2.3-q5218")).toBeUndefined();
+    expect(BayUpgrade.compare("1.3.0", "1.2.3-12-g4ad66a8")).toBeUndefined();
+    expect(
+      BayUpgrade.compare("1.3.0", "1.2.3-12-g4AD66a8-dirty"),
+    ).toBeUndefined();
+    expect(BayUpgrade.compare("1.3.0", "1.2.3+build")).toBeUndefined();
+    expect(BayUpgrade.isVersion("1.2.3-q5218")).toBe(false);
     expect(
       machineHelloFrameSchema.shape.version.safeParse("latest").success,
     ).toBe(false);
