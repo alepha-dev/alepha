@@ -196,6 +196,59 @@ describe("ProjectMachineController", () => {
     ).rejects.toThrow(ForbiddenError);
   });
 
+  it("offers a machine on a pre-release Bay the release of its x.y.z and above, never a pre-release (#Q5296)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const project = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const params = { projectId: project.id };
+    for (const slug of ["older", "same", "newer", "built"]) {
+      await ctx.api.createMachine({ params, body: { slug } }, { user: ada });
+    }
+    const id = async (slug: string) =>
+      (await ctx.repos.machines.getOne({ where: { slug: { eq: slug } } })).id;
+    // This Lore installs 1.4.0.
+    await online(ctx, await id("older"), "1.3.0-q5218");
+    await online(ctx, await id("same"), "1.4.0-rc.1");
+    await online(ctx, await id("newer"), "1.5.0-q1");
+    await online(ctx, await id("built"), "1.3.0-12-g4ad66a8");
+
+    const { items } = await ctx.api.listMachines({ params }, { user: ada });
+    const upgradable = Object.fromEntries(
+      items.map((it) => [it.slug, it.upgradable]),
+    );
+    expect(upgradable).toEqual({
+      older: true,
+      same: true,
+      newer: false,
+      built: false,
+    });
+    expect(items.find((it) => it.slug === "older")!.summary?.version).toBe(
+      "custom",
+    );
+
+    const all = await ctx.api.upgradeAllMachines({ params }, { user: ada });
+    expect(all.queued).toEqual([
+      { slug: "older", version: "1.4.0" },
+      { slug: "same", version: "1.4.0" },
+    ]);
+    expect(
+      Object.fromEntries(all.skipped.map((it) => [it.slug, it.reason])),
+    ).toEqual({
+      built: expect.stringMatching(/no release version/),
+      newer: expect.stringMatching(/does not take a machine back/),
+    });
+    await expect(
+      ctx.api.upgradeMachine(
+        {
+          params: { ...params, machine: "older" },
+          body: { version: "1.4.1-rc.1" },
+        },
+        { user: ada },
+      ),
+    ).rejects.toThrow(/not a version/);
+  });
+
   it("refuses an upgrade while a job changing code runs, not while one only reads (#Q5301)", async ({
     expect,
   }) => {

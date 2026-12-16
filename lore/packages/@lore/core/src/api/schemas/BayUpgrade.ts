@@ -41,9 +41,11 @@ export interface BayUpgradeStatus {
  * Bay versions, as Lore compares them (#E152).
  *
  * A version is a strict `x.y.z`, the form of the repository's release tags
- * and the only one Bay's `upgrade` accepts. Anything else (`dev`, a
- * pre-release, a `git describe` string) is not a version here: it cannot be
- * compared, so it is neither behind nor ahead.
+ * and the only one Bay's `upgrade` accepts. A machine may RUN a pre-release
+ * too (`1.2.3-q5218`, a hand-built Bay): it is compared as semver does,
+ * below its own `x.y.z`, so every release from that `x.y.z` on is an upgrade
+ * to it (#Q5296). Anything else (`dev`, a build suffix, a `git describe`
+ * string) cannot be compared, so it is neither behind nor ahead.
  *
  * Browser-loadable, so the host page and the API read a version the same
  * way.
@@ -57,29 +59,58 @@ export class BayUpgrade {
   static readonly VERSION =
     /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/;
 
+  /**
+   * A version a machine may run: a release, or a pre-release of one
+   * (`1.2.3-q5218`, `1.3.0-rc.1`), never an upgrade's target.
+   */
+  static readonly RUNNING =
+    /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+
   static isVersion(value: string | undefined): value is string {
     return value !== undefined && BayUpgrade.VERSION.test(value);
   }
 
   /**
+   * A release or a pre-release: what {@link compare} reads. A `git describe`
+   * string (`1.2.3-12-g4ad66a8`) is not one: it names a build AFTER 1.2.3,
+   * which semver would sort below it.
+   */
+  static isRunning(value: string | undefined | null): value is string {
+    return (
+      value !== undefined &&
+      value !== null &&
+      value.length <= 64 &&
+      BayUpgrade.RUNNING.test(value) &&
+      !/-\d+-g[0-9a-f]+(?:-dirty)?$/i.test(value)
+    );
+  }
+
+  /**
    * Negative when `a` is older than `b`, zero when they are the same,
-   * `undefined` when either is not a version.
+   * `undefined` when either is not a version or a pre-release, or when two
+   * different pre-releases of one `x.y.z` meet (their order is a build's,
+   * not a release's). A pre-release sorts below its own `x.y.z`.
    */
   static compare(
     a: string | undefined,
     b: string | undefined,
   ): number | undefined {
-    if (!BayUpgrade.isVersion(a) || !BayUpgrade.isVersion(b)) {
-      return undefined;
+    const left = BayUpgrade.isRunning(a)
+      ? BayUpgrade.RUNNING.exec(a)
+      : undefined;
+    const right = BayUpgrade.isRunning(b)
+      ? BayUpgrade.RUNNING.exec(b)
+      : undefined;
+    if (!left || !right) return undefined;
+    for (let index = 1; index <= 3; index += 1) {
+      const diff = Number(left[index]) - Number(right[index]);
+      if (diff !== 0) return diff;
     }
-    const left = a.split(".").map(Number);
-    const right = b.split(".").map(Number);
-    for (let index = 0; index < 3; index += 1) {
-      if (left[index] !== right[index]) {
-        return left[index]! - right[index]!;
-      }
-    }
-    return 0;
+    const [l, r] = [left[4], right[4]];
+    if (l === r) return 0;
+    if (l === undefined) return 1;
+    if (r === undefined) return -1;
+    return undefined;
   }
 
   /**
