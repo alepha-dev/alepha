@@ -3537,6 +3537,8 @@ export default {
   "jobs.field.queued": "En file",
   "jobs.field.ended": "Terminée",
   "jobs.field.lastOutput": "Dernière sortie",
+  "jobs.field.machines": "Machines",
+  "jobs.machines.couldRun": "Celles qui pourraient le lancer",
   "jobs.field.exit": "Code de sortie",
   "jobs.field.source": "Source",
   "jobs.github.app": "Le jeton de l'App GitHub",
