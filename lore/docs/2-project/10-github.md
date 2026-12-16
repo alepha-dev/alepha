@@ -99,8 +99,8 @@ events, to subscribe a member, Discord or a webhook to:
 
 The same events can start a [prompt](/lore/docs/agents-prompts). For example,
 a prompt with a `pullRequest` argument and the trigger **Pull request opened
-on GitHub** reviews every new pull request on its own; another on **Checks
-failing** can read the failing checks and propose a fix.
+on GitHub** reviews every new pull request on its own; another on **Pull
+request checks failed** can read the failing checks and propose a fix.
 
 ## Workflows
 
@@ -135,7 +135,7 @@ or **The host's gh login**, which means the jobs user's own credentials.
 ### How a job's pull request lands
 
 No job merges its own pull request: Lore lands them. **Settings > General >
-GitHub > Job pull requests** says what Lore does once one is green:
+Repository > Job pull requests** says what Lore does once one is green:
 
 - **Lore merges when green**, the default. Lore merges through the App, at
   the commit the checks ran on. This needs no paid GitHub feature, and no
@@ -198,13 +198,15 @@ run that finds the default branch still red holds it again.
 Lore only ever lands a pull request on the repository's own branch, into its
 default branch, by an author on the team or one a member trusted: one a job
 of the project opened, or one a member opened. A pull request from a fork or
-from outside the team is never merged, nor one whose job failed, timed out or
-was cancelled. To keep a member's pull request out of the next batch, mark it
-a draft. **Needs you** on the dashboard lists only the job pull requests a person must
-act on: one **Left out of a landing** (skipped, with the landing job's
-reason), one of a **Landing abandoned**, every one under **Leave for review**,
-and a landing pull request still open after its run ended. The others are
-Lore's to land. Once it merges, the
+from outside the team is never merged. Nor is one whose job failed, timed out
+or was cancelled, unless a member turns its draft ready after the job ended,
+or lands it with **Land the PR**. To keep a member's pull request out of the next batch,
+mark it a draft. **Needs you** on the dashboard lists the pull requests a
+person must act on: one **Left out of a landing** (skipped, with the landing
+job's reason), one of a **Landing abandoned**, every one under **Leave for
+review**, a landing pull request still open after its run ended, and the
+stalled ones: a **Draft left by its job**, a **PR of a failed job**, and one
+**Ready, not landing**, a member's own included. The others are Lore's to land. Once it merges, the
 commits the default branch received are recorded on their quests, as for any
 push.
 
@@ -234,7 +236,8 @@ its pull requests for review, has no Agent host, or Prompts is off.
 
 ## What Lore does not do
 
-- It does not merge a pull request a person opened, nor one from a fork.
+- It does not merge a pull request from a fork, or one by an author outside
+  the team that no member trusted.
 - It does not change workflow files.
 - It does not complete a quest whose work is not done: completing stays your
   call, or the agent's. A quest completed while its pull request is open reads
