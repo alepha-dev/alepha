@@ -27,8 +27,8 @@ export class MetricsDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "metrics.lore",
-      run: async ({ user }) => {
-        const paths = this.paths.resolve(user);
+      run: async (context) => {
+        const paths = this.paths.forDoctor(context);
         const config = this.config.parse(
           await this.config.readRaw(paths.config),
         );
@@ -58,12 +58,12 @@ export class MetricsDoctorChecks {
 
     this.doctor.register({
       name: "metrics.units",
-      run: async ({ user }): Promise<DoctorResult> => {
+      run: async (context): Promise<DoctorResult> => {
         if (this.services.supervisor() !== "systemd") {
           return { status: "skip", detail: "no systemd here" };
         }
-        const paths = this.paths.resolve(user);
-        await this.config.load(paths.config);
+        const paths = this.paths.forDoctor(context);
+        await this.config.ensure(paths.config);
         const units = this.reporter.units();
         if (units.length === 0) {
           return { status: "skip", detail: "no unit is watched" };
@@ -83,8 +83,8 @@ export class MetricsDoctorChecks {
 
     this.doctor.register({
       name: "metrics.linger",
-      run: async ({ user }): Promise<DoctorResult> => {
-        const mode = this.paths.mode(user);
+      run: async (context): Promise<DoctorResult> => {
+        const mode = this.paths.forDoctor(context).mode;
         if (mode !== "user" || this.services.supervisor() !== "systemd") {
           return {
             status: "skip",

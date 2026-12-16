@@ -65,6 +65,16 @@ export class ConfigStore {
   }
 
   /**
+   * The config at `path`: the loaded one when it was loaded from there (the
+   * daemon, whose running config a doctor check must not reset), else
+   * `path` loaded now.
+   */
+  public async ensure(path: string): Promise<BayConfig> {
+    if (this.config && this.path === path) return this.config;
+    return await this.load(path);
+  }
+
+  /**
    * Read the file again and tell every listener, when it changed. A file
    * that no longer validates is refused and the running config kept.
    */

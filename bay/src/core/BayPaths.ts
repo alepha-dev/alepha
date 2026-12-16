@@ -57,6 +57,17 @@ export class BayPaths {
     return existsSync(SYSTEM_SOCKET) ? SYSTEM_SOCKET : own.socket;
   }
 
+  /**
+   * The paths a doctor check reads: the daemon's own when it runs them for
+   * the inventory (#Q5280), else the mode's.
+   */
+  public forDoctor(context: {
+    user?: boolean;
+    paths?: BayPathSet;
+  }): BayPathSet {
+    return context.paths ?? this.resolve(context.user);
+  }
+
   public resolve(user?: boolean): BayPathSet {
     const mode = this.mode(user);
     if (mode === "system") {

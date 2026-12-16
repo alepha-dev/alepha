@@ -37,8 +37,10 @@ export class AppsDoctorChecks {
 
     this.doctor.register({
       name: "apps.docker",
-      run: async ({ user }) => {
-        const config = await this.config.load(this.paths.resolve(user).config);
+      run: async (context) => {
+        const config = await this.config.ensure(
+          this.paths.forDoctor(context).config,
+        );
         if (!config.apps.enabled)
           return { status: "skip", detail: "apps is off" };
         let socket: string;

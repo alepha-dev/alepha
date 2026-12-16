@@ -63,9 +63,10 @@ export class BackupsDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "apps.backup",
-      run: async ({ user }) => {
-        const paths = this.paths.resolve(user);
-        const config = await this.config.load(paths.config);
+      network: true,
+      run: async (context) => {
+        const paths = this.paths.forDoctor(context);
+        const config = await this.config.ensure(paths.config);
         if (!config.apps.enabled)
           return { status: "skip", detail: "apps is off" };
         const store = this.backups.target();

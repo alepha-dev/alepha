@@ -26,6 +26,7 @@ import { BayInfo } from "./core/BayInfo.ts";
 import { BayOutput } from "./core/BayOutput.ts";
 import { BayPaths } from "./core/BayPaths.ts";
 import { CoreDoctorChecks } from "./core/CoreDoctorChecks.ts";
+import { DoctorInventory } from "./core/DoctorInventory.ts";
 import { ServiceManager } from "./core/ServiceManager.ts";
 import { BayDaemon } from "./daemon/BayDaemon.ts";
 import { CoreParts } from "./daemon/CoreParts.ts";
@@ -120,6 +121,7 @@ export const AlephaBay = $module({
     AppsDoctorChecks,
     BackupsDoctorChecks,
     IngressDoctorChecks,
+    DoctorInventory,
     VersionCommand,
     DoctorCommand,
     LifecycleCommand,

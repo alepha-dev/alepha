@@ -80,8 +80,10 @@ export class RunnersDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "runners.user",
-      run: async ({ user }) => {
-        const config = await this.config.load(this.paths.resolve(user).config);
+      run: async (context) => {
+        const config = await this.config.ensure(
+          this.paths.forDoctor(context).config,
+        );
         if (!config.runners.enabled)
           return { status: "skip", detail: "runners is off" };
         try {
@@ -100,8 +102,10 @@ export class RunnersDoctorChecks {
 
     this.doctor.register({
       name: "runners.tools",
-      run: async ({ user }) => {
-        const config = await this.config.load(this.paths.resolve(user).config);
+      run: async (context) => {
+        const config = await this.config.ensure(
+          this.paths.forDoctor(context).config,
+        );
         if (!config.runners.enabled)
           return { status: "skip", detail: "runners is off" };
         let jobs: Awaited<ReturnType<ProcessRunner["jobsUser"]>>;

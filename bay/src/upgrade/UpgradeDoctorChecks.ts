@@ -23,8 +23,11 @@ export class UpgradeDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "upgrade.registry",
-      run: async ({ user }) => {
-        const raw = await this.config.readRaw(this.paths.resolve(user).config);
+      network: true,
+      run: async (context) => {
+        const raw = await this.config.readRaw(
+          this.paths.forDoctor(context).config,
+        );
         const registry = (
           this.config.parse(raw).lore.registry ??
           process.env.BAY_REGISTRY ??
@@ -50,6 +53,7 @@ export class UpgradeDoctorChecks {
 
     this.doctor.register({
       name: "upgrade.bun",
+      network: true,
       run: () =>
         reach(
           `${this.buns.releases()}/bun-v${this.info.pinnedBun}/SHASUMS256.txt`,
