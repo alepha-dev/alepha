@@ -6069,6 +6069,12 @@ export default {
   "machine.settings.label": "Nom affiché",
   "machine.settings.save": "Enregistrer",
   "machine.settings.renamed": "Machine renommée",
+  "machine.settings.alerts": "Alertes de ressources",
+  "machine.settings.alerts.description":
+    "Lève une alerte quand l'usage du disque ou de la mémoire atteint ce pourcentage, et une autre quand il redescend de plus de 5 points sous ce seuil. Vide : désactivée.",
+  "machine.settings.alerts.disk": "Disque (%)",
+  "machine.settings.alerts.memory": "Mémoire (%)",
+  "machine.settings.alerts.saved": "Alertes de ressources enregistrées",
   "machine.settings.config": "Configuration",
   "machine.settings.config.save": "Envoyer la configuration",
   "machine.settings.config.saved": "Révision $1 de la configuration envoyée",

@@ -675,11 +675,25 @@ export class MachineConsoleService {
     };
   }
 
-  async rename(
+  /**
+   * Renames a machine, changes its label, or sets its disk and memory
+   * thresholds (#Q5289): `null` clears a label or turns a threshold off.
+   */
+  async update(
     machine: Machine,
-    input: { slug?: string; label?: string | null },
+    input: {
+      slug?: string;
+      label?: string | null;
+      alertDiskPercent?: number | null;
+      alertMemoryPercent?: number | null;
+    },
   ): Promise<Machine> {
-    const patch: { slug?: string; label?: string | null } = {};
+    const patch: {
+      slug?: string;
+      label?: string | null;
+      alertDiskPercent?: number | null;
+      alertMemoryPercent?: number | null;
+    } = {};
     if (input.slug !== undefined) {
       const slug = this.normalizeSlug(input.slug);
       if (slug !== machine.slug) {
@@ -695,7 +709,28 @@ export class MachineConsoleService {
       }
     }
     if (input.label !== undefined) patch.label = input.label?.trim() || null;
+    const alerts = { ...machine.resourceAlerts };
+    if (
+      input.alertDiskPercent !== undefined &&
+      input.alertDiskPercent !== (machine.alertDiskPercent ?? null)
+    ) {
+      patch.alertDiskPercent = input.alertDiskPercent;
+      delete alerts.disk;
+    }
+    if (
+      input.alertMemoryPercent !== undefined &&
+      input.alertMemoryPercent !== (machine.alertMemoryPercent ?? null)
+    ) {
+      patch.alertMemoryPercent = input.alertMemoryPercent;
+      delete alerts.memory;
+    }
     if (!Object.keys(patch).length) return machine;
+    // A moved or cleared threshold starts over: an alert raised against the
+    // old line would hold back the next `machine.resource_high`.
+    const raised = machine.resourceAlerts ?? {};
+    if (Object.keys(alerts).length !== Object.keys(raised).length) {
+      (patch as Record<string, unknown>).resourceAlerts = alerts;
+    }
     const updated = await this.machines.updateById(machine.id, patch as never);
     if (patch.slug) {
       // What names the machine by slug (a prompt's pin, a monitor's grace
@@ -1310,6 +1345,12 @@ export class MachineConsoleService {
           ? { configAckRevision: machine.configAckRevision }
           : {}),
         ...(machine.configError ? { configError: machine.configError } : {}),
+        ...(machine.alertDiskPercent != null
+          ? { alertDiskPercent: machine.alertDiskPercent }
+          : {}),
+        ...(machine.alertMemoryPercent != null
+          ? { alertMemoryPercent: machine.alertMemoryPercent }
+          : {}),
         can: perms.get(machine.projectId) ?? {
           update: false,
           delete: false,

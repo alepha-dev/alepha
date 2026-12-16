@@ -149,6 +149,14 @@ export const machineResourceSchema = z.object({
   configRevision: z.integer().optional(),
   configAckRevision: z.integer().optional(),
   configError: z.string().optional(),
+  /**
+   * Disk use, in percent, at which `machine.resource_high` is raised.
+   */
+  alertDiskPercent: z.integer().optional(),
+  /**
+   * Memory use, in percent, at which `machine.resource_high` is raised.
+   */
+  alertMemoryPercent: z.integer().optional(),
   /** What the caller may do with it, so a page offers only that. */
   can: z.object({
     update: z.boolean(),

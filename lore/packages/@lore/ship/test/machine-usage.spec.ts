@@ -139,7 +139,7 @@ describe("what Ship keeps on a machine", () => {
     const borrowing = await watch(borrower);
     const elsewhere = await watch(other);
 
-    await machines.rename(machine, { slug: "vps-renamed" });
+    await machines.update(machine, { slug: "vps-renamed" });
 
     const graceOf = async (id: string) =>
       (await home.rows.monitors.getById(id)).graceHost;

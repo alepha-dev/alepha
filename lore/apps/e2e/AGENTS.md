@@ -80,7 +80,7 @@ Reaching the same end state from a session reused per worker took 2665ms against
 - `errors.spec.ts` - regression guard for the inbox render loop (the ingest path lives in `apps.spec.ts`)
 - `machines.spec.ts` - a machine in its home project: enrolled in Settings ▸ Machines with the install command shown once, its console under `/:projectSlug/machines/:machineSlug` (ingress, rename, delete), what it last reported (played over the real link with `playMachine`), the home project's delete refusal, and the admin `/admin/machines` list, which shows no credential
 - `machines-ship-off.spec.ts` - machines with Ship off: a played machine reports its gauges, goes offline, runs a prompt's job and is told to cancel it from the job page
-- `project-machines.spec.ts` - machines by rank: a Member reads, the Admin rank mints a new enrolment token, and a machine outlives its creator, is lent and keeps its home project from being deleted
+- `project-machines.spec.ts` - machines by rank: a Member reads, the Admin rank mints a new enrolment token, and a machine outlives its creator, is lent and keeps its home project from being deleted, and its resource alerts are set and cleared on its Settings tab
 - `quest.spec.ts` — quest lifecycle (open → accept → complete) + reminder UI
 - `attachment-html-preview.spec.ts` - an attached HTML file opens rendered in a sandboxed frame: its own script reports that cookies, storage and the API are out of reach, the Code tab scrolls on both axes inside the dialog, and maximized the dialog fills the viewport with the frame and the code view grown to it
 - `quest-comments.spec.ts` — the Discussion: post / list / edit / delete and the membership gate
