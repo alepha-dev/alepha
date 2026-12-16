@@ -30,6 +30,7 @@ import { untar } from "../apps/untar.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
+import { InFlight } from "../daemon/InFlight.ts";
 import { caddyCertFor, caddyDirs } from "../ingress/caddy.ts";
 import {
   compose,
@@ -155,6 +156,7 @@ export class Stacks {
   protected readonly supervisor = $inject(AppSupervisor);
   public readonly tcp = new TcpForwarder();
   protected readonly locks = new Map<string, Promise<unknown>>();
+  protected readonly inFlight = new InFlight();
   protected root?: string;
 
   /** Point at the apps root: the daemon's start, or a spec. */
@@ -287,6 +289,32 @@ export class Stacks {
         );
   }
 
+  /**
+   * Wait for every stack operation in flight (#Q5258), at most `millis`:
+   * the stacks part's stop, so their state writes are queued before the
+   * store closes. Answers whether they all settled.
+   */
+  public drain(millis?: number): Promise<boolean> {
+    return this.inFlight.drain(millis);
+  }
+
+  /**
+   * The stacks part is stopping, or started again: while closed, a new
+   * command or call is refused ({@link refuseIfStopping}). An operation
+   * already in flight, or one an app operation in flight runs, goes on.
+   */
+  public close(): void {
+    this.inFlight.close();
+  }
+
+  public open(): void {
+    this.inFlight.open();
+  }
+
+  public refuseIfStopping(): void {
+    this.inFlight.refuseIfClosed();
+  }
+
   /** One deploy of a stack environment at a time. */
   protected async serial<T>(
     stack: string,
@@ -295,7 +323,7 @@ export class Stacks {
   ): Promise<T> {
     const key = stackKey(stack, env);
     const before = this.locks.get(key) ?? Promise.resolve();
-    const next = before.catch(() => {}).then(run);
+    const next = this.inFlight.track(before.catch(() => {}).then(run));
     this.locks.set(key, next);
     try {
       return await next;
