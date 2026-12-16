@@ -39,9 +39,10 @@ export class IngressDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "apps.ingress",
-      run: async ({ user }) => {
-        const paths = this.paths.resolve(user);
-        const config = await this.config.load(paths.config);
+      module: "ingress",
+      run: async (context) => {
+        const paths = this.paths.forDoctor(context);
+        const config = await this.config.ensure(paths.config);
         if (!config.apps.enabled)
           return { status: "skip", detail: "apps is off" };
         if (this.config.platform !== "linux")

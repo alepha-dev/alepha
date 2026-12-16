@@ -1,0 +1,61 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "889adf9f-f763-4fa4-a947-a33203be77eb",
+  "prevIds": ["e79dad0b-0dd5-4d08-a9de-649bcafc8f43"],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "host_jobs_killed_by_enum"],
+      "writes": [
+        "s|enum|public.host_jobs_killed_by_enum",
+        "n|enum|public.host_jobs_killed_by_enum",
+        "e|enum|public.host_jobs_killed_by_enum",
+        "n|type|public.host_jobs_killed_by_enum"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "host_jobs", "killed_by"],
+      "writes": [
+        "s|col|public.host_jobs.killed_by",
+        "n|col|public.host_jobs.killed_by",
+        "e|col|public.host_jobs.killed_by"
+      ],
+      "reads": [
+        "n|tbl|public.host_jobs",
+        "n|sch|public",
+        "n|enum|public.host_jobs_killed_by_enum"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "host_jobs_killed_by_enum",
+        "values": ["memory"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_jobs",
+        "name": "killed_by",
+        "type": "host_jobs_killed_by_enum",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

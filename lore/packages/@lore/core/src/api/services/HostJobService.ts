@@ -1599,7 +1599,7 @@ export class HostJobService {
    */
   protected readonly onCommandProgressed = $hook({
     on: "machine:command:progressed",
-    handler: async ({ command }) => {
+    handler: async ({ command, killedBy }) => {
       if (command.kind !== "job-run") return;
       const job = await this.jobOf(command);
       if (!job) {
@@ -1614,7 +1614,7 @@ export class HostJobService {
         });
         return;
       }
-      await this.follow(job, command);
+      await this.follow(job, command, killedBy);
     },
   });
 
@@ -1623,7 +1623,11 @@ export class HostJobService {
    * back to the queue on a busy refusal, ended on `done` or `failed`. What
    * an ack does, and what the sweep does for a job whose ack was lost.
    */
-  protected async follow(job: HostJob, command: MachineCommand): Promise<void> {
+  protected async follow(
+    job: HostJob,
+    command: MachineCommand,
+    killedBy?: "memory",
+  ): Promise<void> {
     if (HOST_JOB_TERMINAL.includes(job.status)) return;
     if (command.status === "failed" && command.step === "busy") {
       // Not started yet, not failed (#Q4249): back to the queue, until a
@@ -1702,6 +1706,7 @@ export class HostJobService {
     await this.end(job.id, {
       status,
       reason: command.reason ?? outcome?.reason,
+      killedBy: killedBy ?? outcome?.killedBy,
       exitCode: outcome?.exitCode,
       commit: outcome?.commit,
       warning: outcome?.warning,
@@ -2021,6 +2026,7 @@ export class HostJobService {
     outcome: {
       status: "succeeded" | "failed" | "cancelled" | "timed_out";
       reason?: string;
+      killedBy?: "memory";
       exitCode?: number;
       commit?: string;
       warning?: string;
@@ -2076,6 +2082,7 @@ export class HostJobService {
         ...(startedAt ? { startedAt } : {}),
         ...(steps ? { steps } : {}),
         ...(outcome.reason ? { reason: outcome.reason.slice(0, 2000) } : {}),
+        ...(outcome.killedBy ? { killedBy: outcome.killedBy } : {}),
         ...(outcome.exitCode === undefined
           ? {}
           : { exitCode: outcome.exitCode }),

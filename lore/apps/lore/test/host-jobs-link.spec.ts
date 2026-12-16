@@ -296,6 +296,57 @@ describe("an agent job over the machine link", () => {
     expect((await ctx.jobs.readLog(job.id)).stdout).toBe("one\n");
   });
 
+  it("keeps killedBy memory from the terminal ack, and from outcome.json when the ack has none (#Q5280)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const reason =
+      "the job went over its memory cap of 2 GB (runners:memoryMax) and the kernel killed it";
+
+    // The ack carries it.
+    const first = await ctx.start();
+    const firstRun = await jobRunOf(ctx, first.id);
+    ctx.send({
+      type: "ack",
+      id: firstRun.id,
+      status: "failed",
+      reason,
+      killedBy: "memory",
+    });
+    const killed = await until("the first end", async () => {
+      const row = await ctx.jobRow(first.id);
+      return row.status === "failed" ? row : undefined;
+    });
+    expect(killed.killedBy).toBe("memory");
+    expect(killed.reason).toBe(reason);
+
+    // Only the outcome carries it: the sweep's path, or an older ack.
+    const second = await ctx.start();
+    const secondRun = await jobRunOf(ctx, second.id);
+    await ctx.api.machineResult({
+      params: { id: secondRun.id },
+      body: {
+        file: outcomeFile({ status: "failed", reason, killedBy: "memory" }),
+      },
+    });
+    ctx.send({ type: "ack", id: secondRun.id, status: "failed", reason });
+    const fromOutcome = await until("the second end", async () => {
+      const row = await ctx.jobRow(second.id);
+      return row.status === "failed" ? row : undefined;
+    });
+    expect(fromOutcome.killedBy).toBe("memory");
+
+    // Any other failure has none, whatever its reason says.
+    const third = await ctx.start();
+    const thirdRun = await jobRunOf(ctx, third.id);
+    ctx.send({ type: "ack", id: thirdRun.id, status: "failed", reason });
+    const other = await until("the third end", async () => {
+      const row = await ctx.jobRow(third.id);
+      return row.status === "failed" ? row : undefined;
+    });
+    expect(other.killedBy).toBeUndefined();
+  });
+
   it("serves the job's spec to the machine that was sent its job-run", async ({
     expect,
   }) => {

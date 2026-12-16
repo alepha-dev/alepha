@@ -491,7 +491,12 @@ describe.skipIf(asRoot)("runners", () => {
           reason: expect.stringContaining(
             "went over its memory cap of 2 GB (runners:memoryMax)",
           ),
+          // Structured beside the reason (#Q5280): Lore never parses it.
+          killedBy: "memory",
         }),
+      );
+      expect(ctx.results[JOB]).toEqual(
+        expect.objectContaining({ status: "failed", killedBy: "memory" }),
       );
       expect(removed).toBe(true);
       expect(await Bun.file(join(dir, "cgroup.procs")).text()).toBe("0\n");
