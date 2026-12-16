@@ -7,8 +7,8 @@ searchable with `grep`. Easy to hand to another tool or keep as an archive.
 
 An export is built in the background, so a large project never times out. It
 belongs to the member who asked for it: nobody else can download it, and it
-expires after a day. You run one export at a time in a project: a second waits
-until the first is done.
+expires after a day. You run one export at a time in a project: starting a
+second while yours is still building is refused until it finishes.
 
 ## From Settings
 
