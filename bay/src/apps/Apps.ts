@@ -28,6 +28,7 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { InFlight } from "../daemon/InFlight.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { Stacks } from "../stacks/Stacks.ts";
@@ -291,6 +292,8 @@ export class Apps {
   public readonly supervisor = $inject(AppSupervisor);
   protected readonly backups = $inject(Backups);
   protected readonly stacks = $inject(Stacks);
+  /** Every command and control call running: the stop waits for them. */
+  protected readonly inFlight = new InFlight();
   protected root?: string;
 
   constructor() {
@@ -298,12 +301,25 @@ export class Apps {
       name: "apps",
       restartOn: appsRestartOn,
       start: async ({ paths }) => {
+        this.inFlight.open();
         if (!this.config.current.apps.enabled) return;
         this.root = this.config.current.apps.dataDir ?? paths.dataDir;
         this.supervisor.use(this.root);
         await this.reconcile();
       },
-      stop: () => {},
+      // A deploy outlives no stop (#Q5258): its record is written while the
+      // state store still takes writes, which it closes after every module.
+      // One that arrives once the stop began is refused: the link still
+      // takes commands while the parts after this one stop.
+      stop: async () => {
+        this.inFlight.close();
+        if (!(await this.inFlight.drain())) {
+          this.log.warn(
+            "An app operation was still running when Bay stopped: what it changes is not recorded",
+            { running: this.inFlight.size },
+          );
+        }
+      },
     });
     this.inventory.register("apps", () => this.inventoryPart());
     this.registerCommands();
@@ -1110,8 +1126,12 @@ export class Apps {
         context: CommandContext,
       ) => Promise<void>,
     ) => {
-      this.link.handle(kind, async (command, context) => {
+      const runCommand = async (
+        command: { id: string; payload: unknown },
+        context: CommandContext,
+      ): Promise<void> => {
         try {
+          this.inFlight.refuseIfClosed();
           if (!this.config.current.apps.enabled)
             throw new Error(
               "this machine does not run apps (apps:enabled is off)",
@@ -1125,7 +1145,10 @@ export class Apps {
             ...detail,
           });
         }
-      });
+      };
+      this.link.handle(kind, (command, context) =>
+        this.inFlight.run(() => runCommand(command, context)),
+      );
     };
     const keyOf = (payload: unknown) => {
       const cmd = machineAppPayloadSchema.parse(payload);
@@ -1170,14 +1193,16 @@ export class Apps {
         throw new ControlRefusal("an app is named <name>/<env>");
       return key;
     };
-    const refusing = async <T>(run: () => Promise<T>): Promise<T> => {
-      try {
-        return await run();
-      } catch (error) {
-        if (error instanceof ControlRefusal) throw error;
-        throw new ControlRefusal((error as Error).message);
-      }
-    };
+    const refusing = <T>(run: () => Promise<T>): Promise<T> =>
+      this.inFlight.run(async () => {
+        try {
+          this.inFlight.refuseIfClosed();
+          return await run();
+        } catch (error) {
+          if (error instanceof ControlRefusal) throw error;
+          throw new ControlRefusal((error as Error).message);
+        }
+      });
     this.control.route("GET", "/v1/apps", () =>
       refusing(async () => ({ apps: await this.status() })),
     );
