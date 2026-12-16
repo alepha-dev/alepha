@@ -117,6 +117,22 @@ const ProjectJobAside = (props: ProjectJobAsideProps) => {
         <TooltipContent>{times}</TooltipContent>
       </Tooltip>,
     ),
+    // While it waits, the machines that could take it (#Q5275): the Machines
+    // list seeded with the job's agent on the Agent hosts.
+    ...row(
+      tr("jobs.field.machines"),
+      job.status === "queued" ? (
+        <Link
+          href={`/${props.projectSlug}/settings/machines?module=runners${
+            job.input.agent ? `&agent=${job.input.agent}` : ""
+          }`}
+          className={textLinkUnderlineClassName}
+          data-testid="job-machines"
+        >
+          {tr("jobs.machines.couldRun")}
+        </Link>
+      ) : undefined,
+    ),
     // When its log last moved (#Q4718), while it runs: a job silent for
     // long is stuck, whatever its steps say.
     ...row(
