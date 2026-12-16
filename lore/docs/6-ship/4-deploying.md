@@ -67,7 +67,7 @@ reached in the same tab's **Ingress** card (see
 
 To deploy as Cloudflare Workers, add a Cloudflare **account** instead, on the
 **Accounts** tab of the same page, serving `deploy`: an account id and an API
-token, checked with Cloudflare before anything is saved. See
+token, checked with Cloudflare as the account is saved. See
 [Accounts](/lore/docs/project-accounts), and
 [The Cloudflare token](/lore/docs/ship-cloudflare-token) for the permissions.
 
