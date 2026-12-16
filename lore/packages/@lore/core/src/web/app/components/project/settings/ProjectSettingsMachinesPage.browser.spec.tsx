@@ -68,7 +68,71 @@ class FakeLinkProvider extends LinkProvider {
     return virtualClientFake({
       listMachines: async () => ({
         items: [
-          machine({}),
+          machine({
+            summary: {
+              hardware: {
+                cpus: 12,
+                cpuModel: "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
+                memoryTotal: 33285996544,
+              },
+              load: {
+                at: "2026-12-13T10:00:00.000Z",
+                cpu: 62,
+                cpuFrom: "percent",
+                memory: 48,
+                disk: 86,
+              },
+              jobs: {
+                width: { write: 1, read: 3, chat: 1 },
+                running: { write: 1, read: 0, chat: 0 },
+                queued: 2,
+                memoryMax: "85%",
+              },
+              health: { state: "healthy", checks: [] },
+              lends: [
+                {
+                  id: 7,
+                  slug: "acme",
+                  title: "Acme",
+                  home: true,
+                  defaultAgentHost: true,
+                },
+              ],
+              version: "behind",
+            },
+          }),
+          machine({
+            id: "00000000-0000-4000-8000-0000000000d1",
+            slug: "studio",
+            version: "1.4.0-q5218",
+            upgradable: false,
+            platform: "darwin",
+            arch: "arm64",
+            modules: ["metrics", "runners"],
+            ingress: "none",
+            summary: {
+              hardware: {
+                cpus: 10,
+                cpuModel: "Apple M1 Pro",
+                memoryTotal: 17179869184,
+              },
+              load: {
+                at: "2026-12-13T10:00:00.000Z",
+                cpu: 31,
+                cpuFrom: "load",
+                memory: 71,
+                disk: 40,
+              },
+              jobs: {
+                width: { write: 1, read: 2, chat: 1 },
+                running: { write: 0, read: 0, chat: 1 },
+                queued: 0,
+              },
+              health: { state: "healthy", checks: [] },
+              lends: [],
+              version: "custom",
+            },
+          }),
           machine({
             id: "00000000-0000-4000-8000-0000000000b1",
             slug: "box",
@@ -81,7 +145,12 @@ class FakeLinkProvider extends LinkProvider {
             modules: ["runners"],
             can: { update: false, delete: false, lend: false },
             summary: {
-              load: null,
+              load: {
+                at: "2026-12-13T09:00:00.000Z",
+                cpu: 12,
+                cpuFrom: "percent",
+                memory: 30,
+              },
               jobs: null,
               lends: [],
               health: {
@@ -159,8 +228,8 @@ describe("ProjectSettingsMachinesPage", () => {
       </AlephaContext.Provider>,
     );
     await waitFor(() => {
-      if (screen.queryAllByTestId("machine-slug").length !== 2) {
-        throw new Error("the two machines are not drawn yet");
+      if (screen.queryAllByTestId("machine-slug").length !== 3) {
+        throw new Error("the three machines are not drawn yet");
       }
     });
   };
@@ -210,6 +279,43 @@ describe("ProjectSettingsMachinesPage", () => {
     await waitFor(() => {
       expect(document.body.textContent).toContain("claude is not signed in");
     });
+  });
+
+  it("sums each machine up: capacity, load, jobs, lends and version (#Q5273)", async ({
+    expect,
+  }) => {
+    await show();
+    const busy = within(rowOf("ovh-2"));
+    expect(busy.getByTestId("machine-capacity").textContent).toBe(
+      "12 × i7-8850H · 31 GB",
+    );
+    // CPU and memory, and the disk past 80 %.
+    expect(busy.getByTestId("machine-load").textContent).toContain("86%");
+    expect(busy.getByTestId("machine-jobs").textContent).toContain(
+      "1/1 · 0/3 · 0/1",
+    );
+    expect(busy.getByTestId("machine-jobs").textContent).toContain("Busy");
+    expect(busy.getByTestId("machine-queued").textContent).toBe("2 queued");
+    expect(busy.getByTestId("machine-lend").dataset.default).toBe("true");
+    expect(busy.getByTestId("machine-version").dataset.state).toBe("behind");
+
+    const mac = within(rowOf("studio"));
+    expect(mac.getByTestId("machine-capacity").textContent).toBe(
+      "10 × Apple M1 Pro · 16 GB",
+    );
+    // macOS reports no CPU percent: the load per core, labelled so.
+    expect(mac.getByTestId("machine-load").textContent).toContain("Load");
+    expect(mac.getByTestId("machine-load").textContent).not.toContain("Disk");
+    expect(mac.getByTestId("machine-jobs").textContent).not.toContain("Busy");
+    expect(mac.getByTestId("machine-version").dataset.state).toBe("custom");
+
+    // Offline: its last reading, greyed, with its age.
+    expect(
+      within(rowOf("box")).getByTestId("machine-load").dataset.offline,
+    ).toBe("true");
+    // Platform and Memory cap start hidden.
+    expect(screen.queryByTestId("machine-memory-max")).toBeNull();
+    expect(screen.queryByText("macOS")).toBeNull();
   });
 
   it("enrols a machine and shows its install command once", async ({

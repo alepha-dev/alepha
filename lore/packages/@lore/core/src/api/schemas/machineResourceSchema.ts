@@ -63,6 +63,11 @@ export const machineSummarySchema = z.object({
       running: laneCounts,
       queued: z.integer(),
       lastMemoryKillAt: z.string().optional(),
+      /**
+       * `runners:memoryMax` as the machine's configuration gives it (`85%`,
+       * `9.7 GB`), when set.
+       */
+      memoryMax: z.string().optional(),
     })
     .nullable(),
   /** The doctor part; `unknown` from a Bay that sends none. */
@@ -79,6 +84,8 @@ export const machineSummarySchema = z.object({
       id: z.integer(),
       slug: z.string(),
       title: z.string(),
+      /** The project's icon file, for its avatar. */
+      icon: z.string().optional(),
       home: z.boolean(),
       defaultAgentHost: z.boolean(),
     }),
