@@ -46,7 +46,10 @@ sudo bay runners setup --user bay-agent
 
 It creates the user when the server has none, records it and the PATH jobs see,
 lists the tools that user has with their versions and sign-ins, and prints the
-command that signs in each one that is signed out. It installs nothing, and
+command that signs in each one only the machine can sign in (Antigravity, the
+`cf` CLI). Claude Code, Copilot CLI and `gh` need no sign-in there: each job
+gets its credentials from the project, an agent account for the first two and
+a GitHub token of its own for `gh`. It installs nothing, and
 fails while no agent CLI (Claude Code, Copilot CLI or Antigravity) is installed
 for that user: install one and run it again. A Bay installed without `sudo`
 takes no `--user`: run `bay runners setup`.
@@ -159,7 +162,11 @@ behind a job that works a quest, and a chat session stays warm for 3 minutes of
 idle time between turns.
 
 **Check the machine.** `sudo bay doctor` checks the jobs user, that an agent CLI
-is installed, that the tools a job needs are signed in, and that `lore` is not.
+is installed, that the tools only the machine signs in are signed in, and that
+`lore` is not. A Claude Code, Copilot CLI or `gh` with no sign-in on the machine
+is noted, not warned about: jobs sign them in with the project's credentials.
+`lore agent hosts` (and `agent_hosts`) says for each tool where a job gets its
+sign-in, and only a tool marked `needed` asks for one on the machine.
 The machine's **Runners** tab in Lore shows what its runners module reports,
 and `lore agent hosts` lists the project's Agent hosts.
 

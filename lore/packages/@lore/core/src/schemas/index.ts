@@ -393,6 +393,11 @@ export {
   agentHostStatusOf,
 } from "../api/schemas/agentHostStatus.ts";
 export {
+  type AgentHostToolSignIn,
+  agentHostToolSignIn,
+  agentHostToolSignInSchema,
+} from "../api/schemas/agentHostToolSignIn.ts";
+export {
   type PromptResource,
   promptResourceSchema,
 } from "../api/schemas/promptResourceSchema.ts";

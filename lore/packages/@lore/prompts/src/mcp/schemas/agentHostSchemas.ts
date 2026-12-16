@@ -3,7 +3,10 @@ import {
   agentRunSourceSchema,
   projectParamsSchema,
 } from "@lore/core/schemas";
-import { hostJobToolSchema } from "@lore/core/schemas";
+import {
+  agentHostToolSignInSchema,
+  hostJobToolSchema,
+} from "@lore/core/schemas";
 import { z } from "alepha";
 
 // -----------------------------------------------------------------------------
@@ -21,7 +24,16 @@ export const agentHostsResultSchema = z.object({
       error: z.string().optional(),
       default: z.boolean(),
       agents: z.array(z.string()),
-      tools: z.array(hostJobToolSchema),
+      tools: z.array(
+        hostJobToolSchema.extend({
+          signIn: agentHostToolSignInSchema
+            .optional()
+            .describe(
+              "Where a job gets this tool's sign-in: host (signed in on the host), account (a project agent account, named by projectAccount), token (gh: each job gets its own) or needed (signed out on the host and nothing else signs it in: the only one to sign in there).",
+            ),
+          projectAccount: z.string().optional(),
+        }),
+      ),
     }),
   ),
 });
