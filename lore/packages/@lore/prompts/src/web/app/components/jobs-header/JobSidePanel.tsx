@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import { jobPanelAtom } from "../../atoms/jobPanelAtom.ts";
+import JobMoveMenu from "../host-jobs/JobMoveMenu.tsx";
 import { JOB_STATUS_ICON } from "../host-jobs/jobStatusIcon.ts";
 import JobUsualBar from "../host-jobs/JobUsualBar.tsx";
 import ProjectJobTranscript from "../host-jobs/ProjectJobTranscript.tsx";
@@ -35,7 +36,8 @@ import { JOB_HEADER_STATUS, jobArgsText, jobClock } from "./jobsHeaderText.ts";
  * - Under its header, its steps as the job page draws them (#Q4545): quest
  *   k of N, live while it runs, the final count once it ended; for a
  *   running job with no steps, its prompt's usual time when it has one.
- * - At its foot, Open job and, for a job in flight, Cancel, confirmed.
+ * - At its foot, Open job, Move to… while it is queued (#Q5293), and, for a
+ *   job in flight, Cancel, confirmed.
  *
  * It reads the job through `useJobReader`, the job page's own reader, and
  * stops when the job ends or the panel closes. One panel at a time: opening
@@ -215,12 +217,21 @@ const JobSidePanel = () => {
           <ArrowUpRight className="size-4" />
           {tr("jobs.panel.open")}
         </Button>
+        {/* A queued job moves to another machine (#Q5293). */}
+        {row && (
+          <JobMoveMenu
+            job={row}
+            size="sm"
+            className="ms-auto"
+            onMoved={() => job.refetch()}
+          />
+        )}
         {row && inFlight && (
           <Button
             size="sm"
             variant="outlined"
             intent="danger"
-            className="ms-auto"
+            className={row.status === "queued" ? undefined : "ms-auto"}
             loading={cancel.loading}
             onClick={() => jobId && void cancel.run(jobId)}
             data-testid="job-panel-cancel"

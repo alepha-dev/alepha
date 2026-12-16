@@ -31,6 +31,7 @@ import { useState } from "react";
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
 import { usePromptActions } from "../run/usePromptActions.ts";
+import JobMoveMenu from "./JobMoveMenu.tsx";
 import ProjectJobAside from "./ProjectJobAside.tsx";
 import ProjectJobHeader from "./ProjectJobHeader.tsx";
 import ProjectJobPokeDialog from "./ProjectJobPokeDialog.tsx";
@@ -219,6 +220,9 @@ const ProjectJob = (props: ProjectJobProps) => {
           </Button>
         </>
       )}
+      {/* A queued job, held back by a busy or offline machine, moves to
+        another (#Q5293). */}
+      <JobMoveMenu job={row} onMoved={() => job.refetch()} />
       <DropdownMenu>
         <DropdownMenuTrigger
           render={

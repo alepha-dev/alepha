@@ -4,6 +4,7 @@ import { $repository } from "alepha/orm";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import { HostJobController } from "../../api/controllers/HostJobController.ts";
+import { ProjectMachineController } from "../../api/controllers/ProjectMachineController.ts";
 import { hostJobs } from "../../api/entities/hostJobs.ts";
 import { pullRequests } from "../../api/entities/pullRequests.ts";
 import { stalledPullRequestsResponseSchema } from "../../api/schemas/stalledPullRequestsResponseSchema.ts";
@@ -17,6 +18,7 @@ import {
   jobListParamsSchema,
   jobListResultSchema,
   jobFreezeResultSchema,
+  jobMoveParamsSchema,
   jobPokeParamsSchema,
   jobProjectParamsSchema,
   jobLandingNowParamsSchema,
@@ -32,13 +34,15 @@ import { ProjectTools } from "./ProjectTools.ts";
 
 /**
  * A project's host jobs, for agents (#Q3984): the twins of `lore job list`,
- * `lore job get`, `lore job cancel` and `lore job poke` (#Q4456), and of
+ * `lore job get`, `lore job cancel`, `lore job move` (#Q5293) and
+ * `lore job poke` (#Q4456), and of
  * `lore job freeze` and `unfreeze` (#Q4917), and of `lore job land`
  * (#Q5087). Each goes through the job page's own action, gated on
  * `machine:read` in the job's project, the freeze on `prompt:manage`.
  */
 export class JobTools {
   protected readonly jobs = $inject(HostJobController);
+  protected readonly machines = $inject(ProjectMachineController);
   protected readonly projects = $inject(ProjectTools);
   protected readonly keys = $inject(JobKeyService);
   protected readonly batches = $inject(LandingBatchService);
@@ -97,6 +101,28 @@ export class JobTools {
     schema: { params: jobIdParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {
       return this.jobs.cancelJob({ params: { jobId: params.id } });
+    },
+  });
+
+  job_move = $tool({
+    title: "Move a queued host job to another machine",
+    description:
+      "Moves a host job that is still queued to another machine of its project, its own or one lent to it, that runs jobs: one a busy or offline machine holds back. Refused once the job runs, and when the target cannot run it (jobs off, not lent, the job's agent missing or signed out there), with the reason. A chat's turn, a resumed conversation or a continued worktree stays on its machine. Only this job moves: a prompt's machine pin is unchanged. Needs host:read. Refused under a job's own key: a job never drives a job.",
+    schema: { params: jobMoveParamsSchema, result: jobGetResultSchema },
+    handler: async ({ params }) => {
+      if (await this.keys.current()) {
+        throw new ForbiddenError(
+          "An agent job cannot move a job: a job never drives a job",
+        );
+      }
+      const job = await this.jobs.getJob({ params: { jobId: params.id } });
+      const machine = await this.machines.getMachine({
+        params: { projectId: job.projectId, machine: params.machine },
+      });
+      return this.jobs.moveJob({
+        params: { jobId: params.id },
+        body: { machineId: machine.id },
+      });
     },
   });
 
