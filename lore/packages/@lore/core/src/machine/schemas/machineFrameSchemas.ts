@@ -1,13 +1,16 @@
 import { type Infer, z } from "alepha";
 
-import { machineVersionSchema } from "./machineVersionSchema.ts";
+import {
+  machineRunningVersionSchema,
+  machineVersionSchema,
+} from "./machineVersionSchema.ts";
 
 /**
  * What a machine says when its link opens, and again after every reconnect.
  */
 export const machineHelloFrameSchema = z.object({
   type: z.literal("hello"),
-  version: machineVersionSchema,
+  version: machineRunningVersionSchema,
   platform: z.string().max(32),
   arch: z.string().max(32),
   modules: z.array(z.string().max(32)).max(16),

@@ -1,7 +1,7 @@
 import { z } from "alepha";
 import type { ActionPrimitive } from "alepha/server";
 
-import { machineVersionSchema } from "./machineVersionSchema.ts";
+import { machineRunningVersionSchema } from "./machineVersionSchema.ts";
 
 /**
  * The machine API: what every `/api/machines/*` action takes and answers.
@@ -18,7 +18,7 @@ const command = z.object({ id: z.uuid() });
 export const machineEnrolSchema = {
   headers: authorization,
   body: z.object({
-    version: machineVersionSchema,
+    version: machineRunningVersionSchema,
     platform: z.string().max(32),
     arch: z.string().max(32),
     hostname: z.string().max(253).optional(),

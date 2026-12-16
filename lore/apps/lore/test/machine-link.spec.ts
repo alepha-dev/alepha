@@ -5,8 +5,13 @@ import {
   MachineConsoleService,
   MachineService,
 } from "@lore/core/api";
-import { MACHINE_WS_PATH, type MachineApi } from "@lore/core/machine";
-import { machineCommands, machines } from "@lore/core/schemas";
+import {
+  MACHINE_WS_PATH,
+  type MachineApi,
+  machineHelloFrameSchema,
+  machineUpgradePayloadSchema,
+} from "@lore/core/machine";
+import { BayUpgrade, machineCommands, machines } from "@lore/core/schemas";
 import { ArtifactService, LoreShipApi, StackMachines } from "@lore/ship/api";
 import { artifacts } from "@lore/ship/schemas";
 import {
@@ -387,6 +392,79 @@ describe("the machine link", () => {
       expect.objectContaining({ type: "command", kind: "restart" }),
     );
     ws.close();
+  });
+
+  it("links a Bay whose version carries a prerelease tag (#Q5265)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { token } = await ctx
+      .client(ctx.created.enrolmentToken)
+      .machineEnrol({
+        body: { version: "1.2.3-q5218", platform: "linux", arch: "x64" },
+      });
+    const machineId = ctx.created.machine.id;
+
+    const frames: Array<Record<string, any>> = [];
+    const ws = new WebSocket(
+      ctx.hostname.replace("http://", "ws://") + MACHINE_WS_PATH,
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+    ws.on("message", (data: Buffer) => {
+      frames.push(JSON.parse(data.toString("utf8")));
+    });
+    await new Promise((resolve, reject) => {
+      ws.on("open", resolve);
+      ws.on("error", reject);
+    });
+    ws.send(
+      JSON.stringify({
+        type: "hello",
+        version: "1.2.3-q5218",
+        platform: "darwin",
+        arch: "arm64",
+        modules: ["metrics", "apps"],
+        configRevision: 0,
+      }),
+    );
+
+    const deadline = Date.now() + 2_000;
+    for (;;) {
+      const row = await ctx.repos.machines.getOne({
+        where: { id: { eq: machineId } },
+      });
+      if (row.platform === "darwin") {
+        expect(row.version).toBe("1.2.3-q5218");
+        expect(row.arch).toBe("arm64");
+        expect(row.modules).toEqual(["metrics", "apps"]);
+        break;
+      }
+      if (Date.now() > deadline) throw new Error("hello not recorded");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    // Lore writes the hello, then sends the welcome: wait for the frame.
+    const welcomed = Date.now() + 2_000;
+    while (!frames.some((f) => f.type === "welcome")) {
+      if (Date.now() > welcomed) throw new Error("no welcome");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(frames.some((f) => "error" in f)).toBe(false);
+    ws.close();
+  });
+
+  it("keeps an upgrade to an exact release, which a prerelease is neither behind nor ahead of (#Q5265)", ({
+    expect,
+  }) => {
+    expect(
+      machineUpgradePayloadSchema.safeParse({ version: "1.2.4-rc.1" }).success,
+    ).toBe(false);
+    expect(
+      machineUpgradePayloadSchema.safeParse({ version: "1.2.4" }).success,
+    ).toBe(true);
+    expect(BayUpgrade.compare("1.3.0", "1.2.3-q5218")).toBeUndefined();
+    expect(
+      machineHelloFrameSchema.shape.version.safeParse("latest").success,
+    ).toBe(false);
   });
 
   it("keeps what the machine set locally when Lore pushes, and deploys on its reported modules (#Q5123)", async ({
