@@ -5799,6 +5799,9 @@ export default {
   "machines.table.version": "Bay",
   "machines.table.modules": "Modules",
   "machines.table.lastSeen": "Last seen",
+  "machines.module.ingress": "ingress $1",
+  "machines.module.healthy": "No warning",
+  "machines.module.unchecked": "This Bay sends no health report",
   "machines.blocker.delete":
     "This project is the home of the machines $1. Delete them first.",
   "machines.state.online": "Online",

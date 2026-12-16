@@ -5860,6 +5860,9 @@ export default {
   "machines.table.state": "État",
   "machines.table.version": "Bay",
   "machines.table.modules": "Modules",
+  "machines.module.ingress": "ingress $1",
+  "machines.module.healthy": "Aucun avertissement",
+  "machines.module.unchecked": "Ce Bay n'envoie aucun bilan de santé",
   "machines.table.lastSeen": "Vue",
   "machines.blocker.delete":
     "Ce projet héberge les machines $1. Supprimez-les d’abord.",
