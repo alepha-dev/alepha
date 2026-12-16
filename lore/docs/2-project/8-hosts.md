@@ -175,7 +175,9 @@ one replica, so move it to Postgres first. A stack's compose file can set
 The list shows each machine's Bay version, and a badge when your Lore installs a
 newer one. **Upgrade to Bay x.y.z**, in the row menu, upgrades one machine; to
 upgrade several, tick them and pick **Upgrade**. The machine has to be online,
-and Lore never downgrades.
+and Lore never downgrades. A machine running a pre-release of Bay (its version
+in violet, such as `1.3.0-rc.1`) is offered every release from its own `x.y.z`
+on, so it gets back on a release from Lore.
 
 The machine installs the new version from npm beside the running one, checks
 its provenance, and hands over without dropping a connection. It refuses while
