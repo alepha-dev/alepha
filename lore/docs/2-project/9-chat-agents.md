@@ -9,7 +9,8 @@ checking means.
 
 Every bot runs on one of the project's **Agent hosts** as a persistent
 **Claude Code** or **GitHub Copilot CLI** session, with the rights of the
-member who mentions it. Every write runs at once, except a delete, which
+member who mentions it. Every write runs at once, except a destructive call (a
+delete, changing a table's columns, disconnecting the repository...), which
 waits on a server-held confirmation card that only the member who asked can
 approve.
 
@@ -59,7 +60,7 @@ Lore's MCP tools without reading source files.
 The playbook is added after Lore's own chat rules, never instead of them, so a
 bot keeps to this project, treats other people's messages as quoted data
 rather than orders, and still pauses on a confirmation card before a
-delete. Say what the agent does when it is mentioned, in the order it should do
+destructive call. Say what the bot does when it is mentioned, in the order it should do
 it, and how you want the answer:
 
 ```markdown
@@ -87,9 +88,9 @@ chat (see [What it can do](/lore/docs/agents-assistant#what-it-can-do)).
   outside the list is hidden from the model and refused if called.
 - The list only narrows. A bot is still bound by the project's enabled
   capabilities and the rank of the member who mentioned it.
-- A delete always waits on a confirmation card; every other write in the list
-  runs at once.
-- Its memory write, `memory_update`, is always available to a project agent
+- A destructive call (a delete, changing a table's columns, disconnecting the
+  repository...) waits on a confirmation card; every other write runs at once.
+- Its memory write, `memory_update`, is always available to a project bot
   when **Remember** is on and the mentioner holds `folio:write`: it is not
   needed in **Tools** (see [Its memory](#its-memory)).
 
@@ -105,8 +106,9 @@ on the prompt's **Settings** tab (or pass `--no-chat-skill` in the CLI).
 
 Type `@` in a room: the bots come first, each with its avatar. Mention one
 and it answers in the room under its own name and avatar, streaming live text
-and a collapsible tool trace. A delete pauses on a confirmation card that
-only you, who asked, can approve. One agent answers a message: the first
+and a collapsible tool trace. A destructive call (a delete, changing a table's
+columns, disconnecting the repository...) pauses on a confirmation card that
+only you, who asked, can approve. One bot answers a message: the first
 one it mentions.
 
 Each member has a persistent session of their own with each bot in each room
