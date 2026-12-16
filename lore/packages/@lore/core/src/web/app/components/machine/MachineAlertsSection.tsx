@@ -1,5 +1,6 @@
-import { Button, Card, CardContent, useToast } from "@alepha/ui";
+import { Button, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
+import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { useAction } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -10,16 +11,17 @@ import type { I18n } from "../../services/I18n.ts";
 import { machineAlertsFormSchema } from "./machineAlertsFormSchema.ts";
 import { useMachine } from "./useMachine.ts";
 
-export interface MachineAlertsCardProps {
+export interface MachineAlertsSectionProps {
   machine: MachineDetail;
 }
 
 /**
  * A machine's resource alerts (#Q5289): the disk and memory use, in
  * percent, at which `machine.resource_high` is raised, once, until the
- * reading falls back under. An empty field turns its threshold off.
+ * reading falls back under. An empty field turns its threshold off. A
+ * section of the Settings tab since #Q5299.
  */
-const MachineAlertsCard = (props: MachineAlertsCardProps) => {
+const MachineAlertsSection = (props: MachineAlertsSectionProps) => {
   const { tr } = useI18n<I18n, "en">();
   const toaster = useToast();
   const { api, project, refetch } = useMachine();
@@ -28,6 +30,7 @@ const MachineAlertsCard = (props: MachineAlertsCardProps) => {
     memory: props.machine.alertMemoryPercent,
   }));
   const form = useForm({
+    id: `machine-alerts-${props.machine.id}`,
     schema: machineAlertsFormSchema,
     initialValues,
     handler: () => undefined,
@@ -61,46 +64,54 @@ const MachineAlertsCard = (props: MachineAlertsCardProps) => {
   );
   const disabled = !props.machine.can.update || save.loading;
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h3 className="text-sm font-semibold">
-            {tr("machine.settings.alerts")}
-          </h3>
-          <p className="text-muted-foreground text-xs">
-            {tr("machine.settings.alerts.description")}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
+    <SettingsSection
+      id="alerts"
+      title={tr("machine.settings.alerts")}
+      description={tr("machine.settings.alerts.description")}
+    >
+      <SettingsRow
+        label={tr("machine.settings.alerts.disk")}
+        htmlFor={form.input.disk.props.id}
+      >
+        <div className="w-24">
           <Control
             number
             input={form.input.disk}
-            label={tr("machine.settings.alerts.disk")}
+            label=""
             disabled={disabled}
+            inputProps={{ "data-testid": "machine-alerts-disk" }}
           />
+        </div>
+      </SettingsRow>
+      <SettingsRow
+        label={tr("machine.settings.alerts.memory")}
+        htmlFor={form.input.memory.props.id}
+      >
+        <div className="w-24">
           <Control
             number
             input={form.input.memory}
-            label={tr("machine.settings.alerts.memory")}
+            label=""
             disabled={disabled}
+            inputProps={{ "data-testid": "machine-alerts-memory" }}
           />
         </div>
-        {props.machine.can.update && (
-          <div>
-            <Button
-              type="button"
-              loading={save.loading}
-              disabled={unchanged || !valid}
-              onClick={() => void save.run()}
-              data-testid="machine-alerts-save"
-            >
-              {tr("machine.settings.save")}
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      </SettingsRow>
+      {props.machine.can.update && (
+        <SettingsRow label="">
+          <Button
+            type="button"
+            loading={save.loading}
+            disabled={unchanged || !valid}
+            onClick={() => void save.run()}
+            data-testid="machine-alerts-save"
+          >
+            {tr("machine.settings.save")}
+          </Button>
+        </SettingsRow>
+      )}
+    </SettingsSection>
   );
 };
 
-export default MachineAlertsCard;
+export default MachineAlertsSection;
