@@ -59,9 +59,12 @@ pending. It shows one status at a time, **Pending**, **Accepted** or
 Reading the inbox needs the permission **Read the feedback inbox**
 (`feedback:read`), which a **Member** has by default.
 
-Opening a report shows its text, its attachments, the quests linked to it once
-it is accepted, and its **Context**: who sent it and, for a report sent from an
-app, the page, the browser, the language, the viewport and the timezone.
+Opening a report shows its text, the names of its attachments, the quests
+linked to it once it is accepted, and its **Context**: who sent it and, for a
+report sent from an app, the page, the browser, the language, the viewport and
+the timezone. Opening an attachment itself needs **Accept, reject and remove
+feedback** (`feedback:triage`), which a Member does not have by default: an
+attachment is the reporter's own data, often a screenshot of their screen.
 
 ⚠️ Everything a report carries was written by whoever filed it, the context
 included. Lore shows the context as plain text and never renders it as a link.
@@ -146,6 +149,7 @@ out of the browser's history.
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `tags`                                                  | A tag for the report. Repeat it for several. A report holds at most 20, `type` included. |
 | `type`                                                  | `bug` or `feature`: added as the report's first tag, never twice.                        |
+| `text`                                                  | Pre-fills the message, trimmed and cut at 2,000 characters.                              |
 | `url`                                                   | The page the report is about. Without it, the parameters below are ignored.              |
 | `path`, `title`, `ref`, `ua`, `lang`, `vp`, `scr`, `tz` | That page's path and title, the referrer, and the reporter's browser settings.           |
 
@@ -220,24 +224,33 @@ Notifications**: see [Notifications](/lore/docs/project-notifications).
 lore feedback list --project acme
 lore feedback get 12
 lore feedback accept 12
+lore feedback targets
+lore feedback submit --project acme --title "Export drops the last row" --description "..." --type bug --as claude-code
 lore quest create --title "Fix the checkout button" --area web --priority medium --feedback 12
 ```
 
 `list` shows the pending inbox unless `--status` says otherwise. Accepting
 creates no quest: `lore quest create --feedback` files one, and
 `lore quest update <quest> --feedback 12` links an existing quest, a completed
-one included. See [The lore CLI](/lore/docs/reference-cli).
+one included. `targets` lists the projects you may file feedback into (the
+ones you belong to that have Feedback on), and `submit` files a report into one of them, pending in its
+inbox; `--as` tags it `agent:<name>`. See [The lore CLI](/lore/docs/reference-cli).
 
 ## From an agent
 
 An agent triages with `feedback_list`, `feedback_get`, `feedback_comment_add`,
-`feedback_accept` and `feedback_reject`. The full list is in
+`feedback_accept` and `feedback_reject`, and files a report with
+`feedback_targets` and `feedback_submit`. The full list is in
 [MCP tools](/lore/docs/reference-mcp-tools). What is worth knowing first:
 
 - `feedback_list` answers pending reports by default, at most 50 a page.
   `feedback_get` returns one report with its tags, `context`, attachments,
   linked quests and its last 50 comments.
-- `feedback_attachment_get` reads one attachment, on the report or a comment.
+- `feedback_attachment_get` reads one attachment, on the report or a comment,
+  and needs `feedback:triage`, like opening one in the inbox.
+- `feedback_targets` lists the projects you may file into (the ones you belong
+  to that have Feedback on), and `feedback_submit` files a report into one of them, pending in its
+  inbox and tagged `agent:<name>`.
 - `feedback_accept` and `feedback_reject` need `feedback:triage` and the
   Feedback option on, and are refused on a report already triaged.
 - Accepting creates no quest. File one with `quest_create` and
