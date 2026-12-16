@@ -23,6 +23,7 @@ An app instance is written `<name>/<env>`, a stack environment
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `bay version [--json]`                                  | Bay's version, the Bun it runs on, and the platform                                                          |
 | `bay doctor [--json] [--user]`                          | check the machine: Bun, platform, service, config, daemon and every module; exits 1 when a check fails      |
+| `bay docs [<page>[#<section>]] [--grep <text>]`         | print these guides for the installed version, offline: the index, a page, one section, or every line containing the text (200 at most); an unknown page prints the closest and exits 1 |
 | `bay start [--foreground] [--user]`                     | start the service; `--foreground` runs the daemon in this process until stopped (what the service runs)     |
 | `bay stop [--user]`                                     | stop the service, or a Bay started with `--foreground`                                                       |
 | `bay restart [--user]`                                  | restart the service                                                                                          |
@@ -31,6 +32,13 @@ An app instance is written `<name>/<env>`, a stack environment
 
 See [Installation](/bay/docs/guides-installation), and
 [Upgrading Bay](/bay/docs/guides-installation#upgrading-bay).
+
+`bay docs` reads the pages the package installed, the ones you are reading, so
+they always match the Bay that runs, with no network. A page is named by its
+file, `bay docs lore-connector`, or by its address on alepha.dev,
+`guides-lore-connector`; a section by its heading,
+`bay docs lore-connector#agents`. The output is plain markdown, for a person or
+an agent on the machine.
 
 ## Configuration
 

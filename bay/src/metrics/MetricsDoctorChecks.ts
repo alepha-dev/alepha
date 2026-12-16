@@ -27,6 +27,7 @@ export class MetricsDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "metrics.lore",
+      docs: "lore-connector#enrolling",
       run: async ({ user }) => {
         const paths = this.paths.resolve(user);
         const config = this.config.parse(
@@ -58,6 +59,7 @@ export class MetricsDoctorChecks {
 
     this.doctor.register({
       name: "metrics.units",
+      docs: "operating#checking-the-host",
       run: async ({ user }): Promise<DoctorResult> => {
         if (this.services.supervisor() !== "systemd") {
           return { status: "skip", detail: "no systemd here" };
@@ -83,6 +85,7 @@ export class MetricsDoctorChecks {
 
     this.doctor.register({
       name: "metrics.linger",
+      docs: "installation#bay-as-a-user",
       run: async ({ user }): Promise<DoctorResult> => {
         const mode = this.paths.mode(user);
         if (mode !== "user" || this.services.supervisor() !== "systemd") {
@@ -94,7 +97,10 @@ export class MetricsDoctorChecks {
         const name = userInfo().username;
         const proc = Bun.spawn(
           ["loginctl", "show-user", name, "-p", "Linger"],
-          { stdout: "pipe", stderr: "ignore" },
+          {
+            stdout: "pipe",
+            stderr: "ignore",
+          },
         );
         const out = await new Response(proc.stdout).text();
         await proc.exited;

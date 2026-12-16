@@ -218,6 +218,9 @@ export class InstallCommand {
     if (!skipService) {
       await this.service(paths, install);
     }
+    this.out.line(
+      "Check the machine with bay doctor; Bay's guides for this version: bay docs",
+    );
   }
 
   protected async latest(): Promise<string> {

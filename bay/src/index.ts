@@ -11,6 +11,7 @@ import { BackupsDoctorChecks } from "./backups/BackupsDoctorChecks.ts";
 import { StorageMigrator } from "./backups/StorageMigrator.ts";
 import { AppsCommand } from "./commands/AppsCommand.ts";
 import { ConfigCommand } from "./commands/ConfigCommand.ts";
+import { DocsCommand } from "./commands/DocsCommand.ts";
 import { DoctorCommand } from "./commands/DoctorCommand.ts";
 import { InstallCommand } from "./commands/InstallCommand.ts";
 import { LifecycleCommand } from "./commands/LifecycleCommand.ts";
@@ -21,6 +22,7 @@ import { ConfigStore } from "./config/ConfigStore.ts";
 import { StateStore } from "./config/StateStore.ts";
 import { ControlClient } from "./control/ControlClient.ts";
 import { ControlServer } from "./control/ControlServer.ts";
+import { BayDocs } from "./core/BayDocs.ts";
 import { BayDoctor } from "./core/BayDoctor.ts";
 import { BayInfo } from "./core/BayInfo.ts";
 import { BayOutput } from "./core/BayOutput.ts";
@@ -74,6 +76,7 @@ export const AlephaBay = $module({
     BayPaths,
     BayOutput,
     BayDoctor,
+    BayDocs,
     ServiceManager,
     BayDaemon,
     ConfigStore,
@@ -122,6 +125,7 @@ export const AlephaBay = $module({
     IngressDoctorChecks,
     VersionCommand,
     DoctorCommand,
+    DocsCommand,
     LifecycleCommand,
     ConfigCommand,
     InstallCommand,

@@ -39,6 +39,7 @@ export class IngressDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "apps.ingress",
+      docs: "installation#ingress",
       run: async ({ user }) => {
         const paths = this.paths.resolve(user);
         const config = await this.config.load(paths.config);

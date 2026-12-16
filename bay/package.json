@@ -20,7 +20,8 @@
   },
   "bin": "dist/bay.js",
   "files": [
-    "dist/bay.js"
+    "dist/bay.js",
+    "docs/**/*.md"
   ],
   "type": "module",
   "scripts": {

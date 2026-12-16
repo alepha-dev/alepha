@@ -29,6 +29,7 @@ export class RunnersDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "runners.user",
+      docs: "lore-connector#who-a-job-runs-as",
       run: async ({ user }) => {
         const config = await this.config.load(this.paths.resolve(user).config);
         if (!config.runners.enabled)
@@ -49,6 +50,7 @@ export class RunnersDoctorChecks {
 
     this.doctor.register({
       name: "runners.tools",
+      docs: "lore-connector#agents",
       run: async ({ user }) => {
         const config = await this.config.load(this.paths.resolve(user).config);
         if (!config.runners.enabled)

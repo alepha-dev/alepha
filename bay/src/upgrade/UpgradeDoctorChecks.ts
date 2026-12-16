@@ -23,6 +23,7 @@ export class UpgradeDoctorChecks {
   constructor() {
     this.doctor.register({
       name: "upgrade.registry",
+      docs: "installation#proxies-and-mirrors",
       run: async ({ user }) => {
         const raw = await this.config.readRaw(this.paths.resolve(user).config);
         const registry = (
@@ -50,6 +51,7 @@ export class UpgradeDoctorChecks {
 
     this.doctor.register({
       name: "upgrade.bun",
+      docs: "installation#upgrading-bay",
       run: () =>
         reach(
           `${this.buns.releases()}/bun-v${this.info.pinnedBun}/SHASUMS256.txt`,

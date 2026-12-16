@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { $inject } from "alepha";
 
+import { seeDocs } from "../core/BayDocs.ts";
 import {
   AGENT_ADAPTERS,
   adapterFor,
@@ -257,7 +258,7 @@ export class ToolProbes {
       }
       if ((await this.probe(user, name)).signedIn === false) {
         throw new Error(
-          `the jobs user's ${name} CLI is signed out: ${signInCommand(name, user.name, !user.asSelf)}`,
+          `the jobs user's ${name} CLI is signed out: ${signInCommand(name, user.name, !user.asSelf)}; ${seeDocs(name === "gh" ? "lore-connector#repositories-and-git-credentials" : "lore-connector#agents")}`,
         );
       }
     }
