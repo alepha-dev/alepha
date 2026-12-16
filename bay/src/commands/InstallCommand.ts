@@ -109,14 +109,7 @@ export class InstallCommand {
    */
   protected async applyIngress(paths: BayPathSet): Promise<void> {
     const mode = process.env.BAY_INGRESS;
-    if (!mode) {
-      if (!process.env.LORE_URL && !this.config.current.lore.url) {
-        this.out.line(
-          "No Lore link: for public HTTPS on :80/:443, run the installer again with BAY_INGRESS=caddy BAY_ACME_EMAIL=<you@example.com>, or: bay set apps:ingress:mode caddy",
-        );
-      }
-      return;
-    }
+    if (!mode) return;
     if (mode === "cloudflare") {
       throw new AlephaError(
         "BAY_INGRESS=cloudflare: a tunnel is created by Lore through a Cloudflare Account. Link the machine (LORE_URL, LORE_TOKEN), then set its ingress in Lore; or use BAY_INGRESS=caddy",
@@ -218,8 +211,24 @@ export class InstallCommand {
     if (!skipService) {
       await this.service(paths, install);
     }
+    this.ingressHint();
     this.out.line(
       "Check the machine with bay doctor; Bay's guides for this version: bay docs",
+    );
+  }
+
+  /**
+   * How a Bay with no Lore link and no `BAY_INGRESS` gets public HTTPS.
+   * Printed once the install succeeded, never before a refusal, and only
+   * where the ingress can run: apps and their ingress are Linux only, so a
+   * Mac is never told to set up Caddy (#Q5260).
+   */
+  protected ingressHint(): void {
+    if (process.env.BAY_INGRESS) return;
+    if (process.env.LORE_URL || this.config.current.lore.url) return;
+    if (this.config.platform !== "linux") return;
+    this.out.line(
+      "No Lore link: for public HTTPS on :80/:443, run the installer again with BAY_INGRESS=caddy BAY_ACME_EMAIL=<you@example.com>, or: bay set apps:ingress:mode caddy",
     );
   }
 
