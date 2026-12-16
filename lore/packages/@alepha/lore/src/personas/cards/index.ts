@@ -12,7 +12,7 @@ export { PersonaAvatar, PersonaCardColors } from "./PersonaCards.tsx";
 export * from "./PersonaCardsPublisher.ts";
 
 /**
- * The persona picker on the login page of a public demo copy (#Q4600): one
+ * The persona picker on the login page of a local build (#Q4600, #Q5259): one
  * select of the personas of `LORE_PERSONAS`, under the sign-in form of
  * `@alepha/ui/auth`.
  * Imports `@alepha/ui`, which is why it is a subpath of its own: an app that

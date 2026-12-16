@@ -20,7 +20,8 @@ import { AppSecretService } from "./AppSecretService.ts";
  *
  * - `off` deletes both rows; turning a mode on again mints a fresh key, so a
  *   key that was ever exposed dies with the mode.
- * - `agents` ⇄ `public` keeps the key and rewrites the mode row.
+ * - There is no `public` mode any more (#Q5259): a stored one was migrated
+ *   to `agents`, keeping its key.
  * - On an env named `production` any mode but `off` needs an explicit
  *   confirmation, which is stored and cleared with the mode.
  */
@@ -32,7 +33,6 @@ export class AppPersonaModeService {
 
   public static readonly KEY = "LORE_PERSONA_KEY";
   public static readonly MODE = "LORE_PERSONA_MODE";
-  public static readonly SNAPSHOT = "LORE_PERSONAS";
 
   /**
    * Characters of base64url: 48 random bytes, like `APP_SECRET`.
@@ -75,18 +75,13 @@ export class AppPersonaModeService {
 
     if (mode !== "off" && confirm && !options.confirmProduction) {
       throw new BadRequestError(
-        `${instance.app}/${instance.env} is a production copy: persona sign-in there lets anyone with a ticket${mode === "public" ? ", or anyone reaching its login page," : ""} sign in as its personas. Confirm it explicitly to turn it on (confirmProduction).`,
+        `${instance.app}/${instance.env} is a production copy: persona sign-in there lets anyone with a ticket sign in as its personas. Confirm it explicitly to turn it on (confirmProduction).`,
       );
     }
 
     if (mode === "off") {
       await this.secrets.removeManaged(instance.id, AppPersonaModeService.KEY);
       await this.secrets.removeManaged(instance.id, AppPersonaModeService.MODE);
-      // The snapshot (#Q4605) only exists in `public` mode; it goes too.
-      await this.secrets.removeManaged(
-        instance.id,
-        AppPersonaModeService.SNAPSHOT,
-      );
     } else {
       if (
         current === "off" ||
@@ -106,12 +101,6 @@ export class AppPersonaModeService {
         readable: true,
         updatedBy: options.updatedBy,
       });
-      if (mode !== "public") {
-        await this.secrets.removeManaged(
-          instance.id,
-          AppPersonaModeService.SNAPSHOT,
-        );
-      }
     }
 
     const updated = await this.instances.updateById(instance.id, {

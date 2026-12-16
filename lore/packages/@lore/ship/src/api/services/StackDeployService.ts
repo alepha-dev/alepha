@@ -1,7 +1,7 @@
 import { machineAppOutcomeSchema } from "@lore/core/machine";
 import { projects } from "@lore/core/schemas";
 import type { HostCommand } from "@lore/core/schemas";
-import { $hook, $inject, Alepha } from "alepha";
+import { $hook, $inject } from "alepha";
 import { FileService } from "alepha/api/files";
 import { BAY_OWNED_SECRET_KEYS } from "alepha/cli/infra-lib";
 import { DateTimeProvider } from "alepha/datetime";
@@ -65,7 +65,6 @@ import { StackVariableService } from "./StackVariableService.ts";
  * deploy pinned are on its revision row for the record.
  */
 export class StackDeployService {
-  protected readonly alepha = $inject(Alepha);
   protected readonly rows = $repository(stackDeployments);
   protected readonly appDeployments = $repository(deployments);
   protected readonly instances = $repository(appInstances);
@@ -121,19 +120,12 @@ export class StackDeployService {
     this.onMachines.assertIngress(model, machine);
     await this.variables.assertComplete(model, environment, stack.name);
 
-    // What a paired copy's set must carry (the persona snapshot), written
-    // before anything is queued, so a refusal refuses the deploy.
+    // The copies paired with the stack, each with a deploy row below.
     const paired = await this.pairedCopies(
       stack.projectId,
       environment.env,
       model,
     );
-    for (const instance of paired) {
-      await this.alepha.events.emit("ship:deploy:queue:before", {
-        instance,
-        redeploy: input.reason !== undefined,
-      });
-    }
 
     const routes = await this.stacks.routesOf([environment.id]);
     const project = await this.projects.findById(stack.projectId);

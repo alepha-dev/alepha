@@ -33,8 +33,9 @@ class Rows {
 }
 
 /**
- * A copy is redeployed when its environment changes (#Q4603): its personas
- * (public demo), its persona mode, its protection. Debounced, an ordinary
+ * A copy is redeployed when its environment changes (#Q4603): its persona
+ * mode, its protection; never its personas, which no deployed copy carries
+ * (#Q5259). Debounced, an ordinary
  * deploy of the build it runs, never behind a pending one, blocked with the
  * reason.
  */
@@ -71,7 +72,7 @@ describe("redeploy on edit", () => {
    * once with a stored build.
    */
   const deployedCopy = async (
-    mode: "agents" | "public" | "off" = "public",
+    mode: "agents" | "off" = "agents",
     on: "bay" | "cloudflare" = "bay",
   ) => {
     const copy = (
@@ -171,38 +172,7 @@ describe("redeploy on edit", () => {
     await ctx.alepha.inject(AppRedeployService).runDue();
   };
 
-  it("redeploys a public demo copy a minute after its personas change, once for a burst", async ({
-    expect,
-  }) => {
-    const copy = await deployedCopy("public");
-    // The mode change itself is owed: run it first.
-    await later(61);
-    await rows().deployments.updateMany(
-      { instanceId: { eq: copy.id } },
-      { status: "succeeded" },
-    );
-
-    await persona({ name: "Léa" });
-    await later(30);
-    await persona({ name: "Paul" });
-    await later(30);
-    // Still within a minute of the last edit.
-    expect(await queued(copy.id)).toEqual([]);
-
-    await later(31);
-    expect(await queued(copy.id)).toEqual(["personas updated"]);
-    const snapshot = JSON.parse(
-      (await ctx.alepha.inject(AppSecretService).open(copy.id)).LORE_PERSONAS!,
-    );
-    expect(snapshot.personas.map((it: { name: string }) => it.name)).toEqual([
-      "Léa",
-      "Paul",
-    ]);
-  });
-
-  it("leaves an agents-only copy alone on a persona edit", async ({
-    expect,
-  }) => {
+  it("redeploys no copy on a persona edit", async ({ expect }) => {
     const copy = await deployedCopy("agents");
     await later(61);
     await rows().deployments.updateMany(
@@ -241,52 +211,27 @@ describe("redeploy on edit", () => {
   it("waits behind a pending deploy, then redeploys, since a deploy carries what it was queued with", async ({
     expect,
   }) => {
-    const copy = await deployedCopy("public");
+    const copy = await deployedCopy("agents");
     await later(61);
-    // The mode change's redeploy is still queued when a persona is edited.
-    await persona({ name: "Léa" });
+    // The mode change's redeploy is still queued when the copy is protected.
+    await ctx.alepha.inject(AppController).protectApp.fetch(
+      {
+        params: { projectId: ctx.projectId, app: "shop", env: "staging" },
+        body: {},
+      },
+      ctx.as(ctx.owner),
+    );
     await later(61);
     expect(await queued(copy.id)).toEqual(["persona mode changed"]);
     expect((await rows().copies.findById(copy.id))?.redeployDueAt).toBeTruthy();
 
-    // Once it ran, the persona change goes out on its own deploy.
+    // Once it ran, the protection change goes out on its own deploy.
     await rows().deployments.updateMany(
       { instanceId: { eq: copy.id } },
       { status: "succeeded" },
     );
     await later(61);
-    expect(await queued(copy.id)).toEqual(["personas updated"]);
-  });
-
-  it("blocks the redeploy over the snapshot's cap, and shows why on the persona", async ({
-    expect,
-  }) => {
-    const copy = await deployedCopy("public");
-    await later(61);
-    await rows().deployments.updateMany(
-      { instanceId: { eq: copy.id } },
-      { status: "succeeded" },
-    );
-    const attributes = Object.fromEntries(
-      Array.from({ length: 10 }, (_, i) => [`key${i}`, "v".repeat(200)]),
-    );
-    for (let i = 0; i < 4; i++) {
-      await persona({ name: `Persona ${i}`, attributes });
-    }
-    await later(61);
-    expect(await queued(copy.id)).toEqual([]);
-    const read = (
-      await ctx.alepha
-        .inject(PersonaController)
-        .getPersonaByNumber.fetch(
-          { params: { projectId: ctx.projectId, number: 1 } },
-          ctx.as(ctx.owner),
-        )
-    ).data;
-    expect(read.redeployBlocked).toMatch(/4 personas are bound/);
-    expect((await rows().copies.findById(copy.id))?.redeployError).toMatch(
-      /4 personas are bound/,
-    );
+    expect(await queued(copy.id)).toEqual(["protection changed"]);
   });
 
   it("redeploys a Cloudflare copy the same way, through the deploy queue", async ({

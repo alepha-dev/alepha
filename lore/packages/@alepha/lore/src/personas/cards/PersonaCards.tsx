@@ -14,7 +14,7 @@ import { lorePersonaCardsAtom } from "./lorePersonaCardsAtom.ts";
 export interface PersonaCardsProps extends AuthLoginSlotProps {}
 
 /**
- * The persona picker of a public demo copy's login page (#Q4600, #Q4694):
+ * The persona picker of a local build's login page (#Q4600, #Q4694):
  * under the sign-in form, an "or" (or in the group of the external
  * providers, when the card drew one for them) and one button drawn like
  * theirs, "Sign in as a persona", which opens the list of the personas of
@@ -23,7 +23,7 @@ export interface PersonaCardsProps extends AuthLoginSlotProps {}
  * visitor was going to; a POST, so another site cannot sign a visitor in
  * with a link.
  *
- * Renders nothing outside `public` mode, where the snapshot is empty.
+ * Renders nothing outside `local` mode, where the snapshot is empty.
  */
 const PersonaCards = (props: PersonaCardsProps) => {
   const { tr } = useI18n<any, any>();

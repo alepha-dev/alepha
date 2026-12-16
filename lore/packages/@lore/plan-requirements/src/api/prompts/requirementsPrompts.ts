@@ -27,7 +27,7 @@ On a build of your own, never production and never a deployed copy:
 ${env}
 \`\`\`
 
-   \`SERVER_PORT\` is drawn at random: if it is taken, export another free port. Keep \`SERVER_HOST\` on 127.0.0.1, never 0.0.0.0: the persona picker would sign anyone on the network in. The secrets are throwaway, drawn for this run: use no other, and none from the app's \`.env\`. Leave the site gate empty, whatever the \`.env\` says.
+   \`SERVER_PORT\` is drawn at random: if it is taken, export another free port. Keep \`SERVER_HOST\` on 127.0.0.1, never 0.0.0.0: the persona picker would sign anyone on the network in, and the app refuses to start in local mode on any address but a loopback one. The secrets are throwaway, drawn for this run: use no other, and none from the app's \`.env\`. Leave the site gate empty, whatever the \`.env\` says.
 4. Play it in a real browser, as the persona would: with \`playwright-cli\` when it is on the host (\`command -v playwright-cli\`), opening only the server you started. Without a browser, say what you could not play and why: reading the code is not a run.
 5. Stop the server when you are done.`;
 

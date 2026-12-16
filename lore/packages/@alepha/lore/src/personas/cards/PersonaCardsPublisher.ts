@@ -5,8 +5,8 @@ import { PersonaSignInService } from "../server/PersonaSignInService.ts";
 import { lorePersonaCardsAtom } from "./lorePersonaCardsAtom.ts";
 
 /**
- * Puts a public demo copy's personas on its login page (#Q4600): at each
- * server render, the snapshot (`LORE_PERSONAS`, `public` mode only) goes
+ * Puts a local build's personas on its login page (#Q4600): at each
+ * server render, the snapshot (`LORE_PERSONAS`, `local` mode only) goes
  * into {@link lorePersonaCardsAtom}, which the page reads in the browser.
  *
  * The avatars are loaded by the visitor's browser from Lore, so Lore's

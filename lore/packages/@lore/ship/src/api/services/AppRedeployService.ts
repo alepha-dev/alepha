@@ -8,22 +8,20 @@ import { deployments } from "../entities/deployments.ts";
 import { DeployService } from "./DeployService.ts";
 
 /**
- * Redeploys a copy whose environment changed (#Q4603): its personas (a
- * public demo's snapshot), its persona mode, its protection. Those changes
- * otherwise wait for the next deploy.
+ * Redeploys a copy whose environment changed (#Q4603): its persona mode, its
+ * protection. Those changes otherwise wait for the next deploy.
  *
  * - **Debounced**: a change owes a redeploy a minute from now, and a second
  *   change within that minute pushes it back, so a burst of edits gives one.
  * - **An ordinary deploy** of the artifact the copy runs
  *   (`DeployService.redeploy`), through the gate and the queue, on
  *   Cloudflare and on a Bay alike: not the version rollback, which keeps the
- *   old bindings. Its log says why ("personas updated", "persona mode
- *   changed", "protection changed").
+ *   old bindings. Its log says why ("persona mode changed", "protection
+ *   changed").
  * - **Never behind a pending one**: a copy with a deploy queued or running
  *   waits for it, then is redeployed, since what a deploy carries is taken
  *   when it is queued.
- * - **Blocked, with the reason**: a refusal (a snapshot over its cap, a
- *   persona whose role the copy does not run) is kept on the copy and shown
+ * - **Blocked, with the reason**: a refusal is kept on the copy and shown
  *   on its personas and its Settings (Protect the app), until the next change
  *   or a redeploy from there ({@link redeployNow}, #Q4796).
  */
@@ -96,9 +94,8 @@ export class AppRedeployService {
       columns: ["id", "status"],
     });
     if (pending.length > 0) {
-      // ⚠️ Not covered by it: what a module writes for a deploy (the persona
-      // snapshot) and the mode a deployment records are taken when it is
-      // QUEUED. Wait for it, and redeploy after.
+      // ⚠️ Not covered by it: the mode a deployment records is taken when
+      // it is QUEUED. Wait for it, and redeploy after.
       await this.instances.updateById(instance.id, {
         redeployDueAt: instance.redeployDueAt,
       });

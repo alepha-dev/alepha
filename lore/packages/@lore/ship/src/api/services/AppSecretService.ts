@@ -258,8 +258,20 @@ export class AppSecretService {
   }
 
   /**
-   * Set one of the names Lore manages (#Q4596): the persona mode, its key and
-   * snapshot, the site gate's credential.
+   * A row's value as a deploy carries it. A `LORE_PERSONA_MODE` sealed as
+   * `public` before that mode was removed (#Q5259) goes out as `agents`:
+   * the migration could rewrite the copy's mode and the row's readable copy,
+   * not its sealed value, and an app refuses to boot on `public`.
+   */
+  public static delivered(key: string, value: string): string {
+    return key === "LORE_PERSONA_MODE" && value.trim() === "public"
+      ? "agents"
+      : value;
+  }
+
+  /**
+   * Set one of the names Lore manages (#Q4596): the persona mode and its key,
+   * the site gate's credential.
    *
    * ⚠️ **The protected path, reachable from no controller.** It skips the one
    * refusal {@link set} makes for these names and nothing else: the value cap,
@@ -332,7 +344,10 @@ export class AppSecretService {
     const row = await this.find(instanceId, key.trim().toUpperCase());
     if (!row) return undefined;
     try {
-      return await this.seal.open(row.valueSealed, AppSecretService.PURPOSE);
+      return AppSecretService.delivered(
+        row.key,
+        await this.seal.open(row.valueSealed, AppSecretService.PURPOSE),
+      );
     } catch {
       throw new BadRequestError(
         `The stored value for ${row.key} could not be opened; set it again to re-seal it.`,
@@ -594,9 +609,9 @@ export class AppSecretService {
         continue;
       }
       try {
-        set[row.key] = await this.seal.open(
-          row.valueSealed,
-          AppSecretService.PURPOSE,
+        set[row.key] = AppSecretService.delivered(
+          row.key,
+          await this.seal.open(row.valueSealed, AppSecretService.PURPOSE),
         );
       } catch {
         throw new BadRequestError(

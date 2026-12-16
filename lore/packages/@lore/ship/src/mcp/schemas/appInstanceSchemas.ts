@@ -146,10 +146,10 @@ export const appInstanceUpdateParamsSchema = projectParamsSchema.extend({
       "Deploy this copy to a machine: one lent to this project (see `machine_list`). Exclusive with `accountId`, setting one clears the other; a copy that runs as a Cloudflare Worker is refused. `null` clears it, omit to leave it alone.",
     ),
   personaMode: z
-    .enum(["off", "agents", "public"])
+    .enum(["off", "agents"])
     .optional()
     .describe(
-      "Who may sign in as this copy's personas: `off` (nobody, the default), `agents` (Lore's tickets: Open as, agents, the Playwright fixture) or `public` (tickets, and a card per persona on the copy's login page). Lore redeploys a copy that has deployed on its own about a minute later; a copy never deployed carries it on its first deploy. `off` deletes the copy's persona key; turning it on again mints a new one.",
+      "Who may sign in as this copy's personas: `off` (nobody, the default), or `agents` (Lore's tickets: Open as, agents, the Playwright fixture). A deployed copy's login page never offers its personas. Lore redeploys a copy that has deployed on its own about a minute later; a copy never deployed carries it on its first deploy. `off` deletes the copy's persona key; turning it on again mints a new one.",
     ),
   confirmProduction: z
     .boolean()

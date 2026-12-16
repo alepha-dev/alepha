@@ -272,9 +272,9 @@ export class AppInstanceCommand {
         })
         .optional(),
       "persona-mode": z
-        .enum(["off", "agents", "public"])
+        .enum(["off", "agents"])
         .describe(
-          "Who may sign in as this copy's personas: off, agents (Lore's tickets only) or public (cards on the login page too). Lore redeploys the copy on its own about a minute later.",
+          "Who may sign in as this copy's personas: off, or agents (Lore's tickets: Open as, agents, the Playwright fixture). Lore redeploys the copy on its own about a minute later.",
         )
         .optional(),
       "site-gate": z

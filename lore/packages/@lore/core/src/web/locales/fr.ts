@@ -2978,22 +2978,18 @@ export default {
     "Domaines enregistrés : déployez pour les appliquer",
   "app.settings.personas.title": "Connexion par persona",
   "app.settings.personas.description":
-    "Qui peut se connecter sous les personas de cette copie, sans mot de passe : les agents de Lore, « Ouvrir en tant que » et la fixture Playwright par un ticket à courte durée, ou tout le monde depuis une carte de la page de connexion.",
+    "Qui peut se connecter sous les personas de cette copie, sans mot de passe : les agents de Lore, « Ouvrir en tant que » et la fixture Playwright, par un ticket à courte durée que Lore émet. Sa page de connexion ne les propose jamais.",
   "app.settings.personas.label": "Accès",
   "app.settings.personas.redeploys":
     "Lore redéploie la copie d'elle-même une minute environ après un changement : la clé et le mode voyagent avec l'environnement de la copie. Une copie jamais déployée les reçoit à son premier déploiement.",
   "app.settings.personas.mode.off": "Désactivé",
   "app.settings.personas.mode.agents": "Agents seulement",
-  "app.settings.personas.mode.public": "Démo publique",
-  "app.settings.personas.unprotected":
-    "Cette copie n'est pas protégée : quiconque atteint sa page de connexion peut se connecter sous n'importe laquelle de ses personas.",
   "app.settings.personas.requirementsOff":
     "Les exigences sont désactivées dans ce projet, qui ne déclare donc aucune persona. Réglez l'accès sur Désactivé : la section quitte alors cette page.",
-  "app.settings.personas.protect": "Protéger l'app",
   "app.settings.personas.confirm.title":
     "Activer la connexion par persona en production ?",
   "app.settings.personas.confirm.description":
-    "$1 est une copie de production. Quiconque détient un ticket, ou atteint sa page de connexion en mode démo publique, se connecte sous ses personas sans mot de passe.",
+    "$1 est une copie de production. Quiconque détient un ticket émis par Lore se connecte sous ses personas sans mot de passe.",
   "app.settings.personas.confirm.action": "L'activer",
   "app.settings.protect.title": "Protéger l'app",
   "app.settings.protect.description":

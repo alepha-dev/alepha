@@ -12,9 +12,9 @@ import { PersonaSnapshotService } from "./PersonaSnapshotService.ts";
 /**
  * The environment a test or explore run starts its local build with
  * (#Q4751): the built server, on `127.0.0.1`, with persona sign-in in
- * `public` mode and the personas the run plays, so the agent signs in by
- * the login page's picker or by a same-origin POST, with no ticket and no
- * deployed copy.
+ * `local` mode (#Q5259, which refuses any but a loopback address) and the
+ * personas the run plays, so the agent signs in by the login page's picker
+ * or by a same-origin POST, with no ticket and no deployed copy.
  *
  * ⚠️ `APP_SECRET` and `LORE_PERSONA_KEY` are throwaway on purpose, drawn at
  * each render: the key only verifies tickets, which a local run never
@@ -32,8 +32,7 @@ export class LocalRunEnv {
 
   /**
    * What the app reads `LORE_PERSONAS` into: a `rich` text, 65,535
-   * characters (`PersonaSignInService`), not the 5,000 of a deployed copy's
-   * secret set.
+   * characters (`PersonaSignInService`).
    */
   public static readonly MAX_SNAPSHOT_LENGTH = 65_535;
 
@@ -53,9 +52,8 @@ export class LocalRunEnv {
 
   /**
    * The `LORE_PERSONAS` snapshot of a project's personas, in the order
-   * given: card and sign-in fields, no avatar (the avatar route serves only
-   * personas bound to a public copy). Refused over the app's limit, never
-   * truncated: a shorter list plays other personas.
+   * given: card and sign-in fields, no picture. Refused over the app's
+   * limit, never truncated: a shorter list plays other personas.
    */
   public async snapshot(
     projectId: number,
@@ -64,11 +62,7 @@ export class LocalRunEnv {
     const project = await this.projects.findById(projectId);
     const slug = project?.slug || `project-${projectId}`;
     const entries: LorePersona[] = personas.map((row) => {
-      const { avatar: _avatar, ...persona } = this.snapshots.toLorePersona(
-        row,
-        slug,
-      );
-      return persona;
+      return this.snapshots.toLorePersona(row, slug);
     });
     const value = JSON.stringify({ v: 1, personas: entries });
     if (value.length > LocalRunEnv.MAX_SNAPSHOT_LENGTH) {
@@ -89,7 +83,7 @@ export class LocalRunEnv {
       ["APP_SECRET", this.crypto.randomText(48)],
       ["SERVER_HOST", "127.0.0.1"],
       ["SERVER_PORT", String(port)],
-      ["LORE_PERSONA_MODE", "public"],
+      ["LORE_PERSONA_MODE", "local"],
       ["LORE_PERSONA_KEY", this.crypto.randomText(48)],
       ["LORE_PERSONAS", await this.snapshot(projectId, personas)],
       // Empty rather than unset: a `.env` loader fills only what is unset,

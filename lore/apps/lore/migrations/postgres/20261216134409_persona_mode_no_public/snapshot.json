@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e79dad0b-0dd5-4d08-a9de-649bcafc8f43",
+  "prevIds": ["3f97529c-cc5d-44d2-a9a1-81ca2f267ac8"],
+  "footprints": [
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": ["enum", "public", "app_instances_persona_mode_enum"],
+      "writes": [
+        "s|enum|public.app_instances_persona_mode_enum",
+        "n|enum|public.app_instances_persona_mode_enum",
+        "e|enum|public.app_instances_persona_mode_enum",
+        "n|type|public.app_instances_persona_mode_enum",
+        "s|colprop|public.app_instances.persona_mode.type",
+        "s|colprop|public.app_instances.persona_mode.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.app_instances",
+        "n|sch|public",
+        "n|col|public.app_instances.persona_mode"
+      ],
+      "sqlHash": "3c53703ee55b8360"
+    },
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": ["enum", "public", "deployments_persona_mode_enum"],
+      "writes": [
+        "s|enum|public.deployments_persona_mode_enum",
+        "n|enum|public.deployments_persona_mode_enum",
+        "e|enum|public.deployments_persona_mode_enum",
+        "n|type|public.deployments_persona_mode_enum",
+        "s|colprop|public.deployments.persona_mode.type",
+        "s|colprop|public.deployments.persona_mode.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.deployments",
+        "n|sch|public",
+        "n|col|public.deployments.persona_mode"
+      ],
+      "sqlHash": "a336f52672d78031"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"app_instances_persona_mode_enum\"]",
+      "set": {
+        "values": ["off", "agents"]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"deployments_persona_mode_enum\"]",
+      "set": {
+        "values": ["off", "agents"]
+      }
+    }
+  ]
+}

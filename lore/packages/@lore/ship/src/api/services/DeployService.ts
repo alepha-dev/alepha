@@ -1,5 +1,5 @@
 import { acceptedRuntimes } from "@lore/core/schemas";
-import { $inject, Alepha, AlephaError } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
@@ -27,27 +27,8 @@ import { StackMachines } from "./StackMachines.ts";
  * check, write a row, hand the id back. {@link run} is what the job does, and
  * it can take tens of seconds.
  */
-declare module "alepha" {
-  interface Hooks {
-    /**
-     * A deploy of `instance` is about to be queued (#Q4605): the moment a
-     * module writes what the copy's secret set must carry for it. Throwing
-     * refuses the deploy.
-     */
-    "ship:deploy:queue:before": {
-      instance: AppInstance;
-      /**
-       * Lore queued it itself, to carry a change to the copy's environment
-       * (#Q4603), rather than a person or CI deploying a build.
-       */
-      redeploy?: boolean;
-    };
-  }
-}
-
 export class DeployService {
   protected readonly log = $logger();
-  protected readonly alepha = $inject(Alepha);
   protected readonly rows = $repository(deployments);
   protected readonly instances = $repository(appInstances);
   protected readonly artifacts = $repository(artifacts);
@@ -114,14 +95,6 @@ export class DeployService {
     if (!instance) {
       throw new NotFoundError("No such deployed copy in this project.");
     }
-    // What another module writes into the copy's secret set before it ships
-    // (#Q4605: the personas snapshot of a public demo copy). Before anything
-    // is queued or uploaded, so a refusal refuses the deploy while the caller
-    // still holds the request.
-    await this.alepha.events.emit("ship:deploy:queue:before", {
-      instance,
-      redeploy: input.reason !== undefined,
-    });
     // A member of a stack deploys through it: its host is the stack
     // environment's, and only its own service is redeployed (#Q2695).
     if (instance.stackEnvironmentId) {
