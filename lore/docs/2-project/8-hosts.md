@@ -13,16 +13,17 @@ to hold machines and lend them.
 
 Each row of the list reads:
 
-| Column         | What it shows                                                                                                     |
-| -------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Capacity**   | Cores, CPU and memory, as `12 × i7-8850H · 31 GB`; a Mac shows its chip                                           |
-| **Load**       | CPU and memory as two bars, and the disk once past 80 %; hover it for the last hour. A Mac reports load per core  |
-| **Jobs**       | Jobs running over each lane's width, write · read · chat, and how many wait; **Busy** when the write lane is full |
-| **Lent to**    | The projects using it that you can see, ringed where it is their default Agent host                               |
-| **Modules**    | One coloured chip per module and for the ingress, dimmed while the machine's health check warns about it          |
-| **Bay**        | Its version: amber when an upgrade is available, violet for a custom build                                        |
-| **Platform**   | Linux or macOS and the architecture (hidden at first)                                                             |
-| **Memory cap** | `runners:memoryMax`, red when a job was killed for memory in the last 24 hours (hidden at first)                  |
+| Column         | What it shows                                                                                                                                                                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Capacity**   | Cores, CPU and memory, as `12 × i7-8850H · 31 GB`; a Mac shows its chip                                                                                                                                                                                                        |
+| **Load**       | CPU and memory as two bars, and the disk once past 80 %; hover it for the last hour. A Mac reports load per core                                                                                                                                                               |
+| **Jobs**       | Jobs running over each lane's width, write · read · chat, and how many wait; **Busy** when the write lane is full                                                                                                                                                              |
+| **Lent to**    | The projects using it that you can see, ringed where it is their default Agent host                                                                                                                                                                                            |
+| **Modules**    | One coloured chip per module and for the ingress, dimmed while the machine's health check warns about it                                                                                                                                                                       |
+| **Agents**     | One mark per agent (Claude, Copilot, Antigravity), hollow when its CLI is missing; hover one for where a job gets its sign-in: on the host, from the project's account, or none yet. A warning sits beside a host-only agent (Antigravity) that needs a sign-in on the machine |
+| **Bay**        | Its version: amber when an upgrade is available, violet for a custom build                                                                                                                                                                                                     |
+| **Platform**   | Linux or macOS and the architecture (hidden at first)                                                                                                                                                                                                                          |
+| **Memory cap** | `runners:memoryMax`, red when a job was killed for memory in the last 24 hours (hidden at first)                                                                                                                                                                               |
 
 The rail on the left narrows the list to the machines **Online**, **Offline**,
 **Busy** (a full write lane or jobs waiting), whose Bay can **Upgrade**, or with health **Alerts**; the filters add module, agent, platform and project, and the
