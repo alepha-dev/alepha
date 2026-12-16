@@ -378,6 +378,7 @@ export class Runners {
   ): MachineJobOutcome {
     const result: MachineJobOutcome = { status: "failed" };
     if (outcome.exitCode !== undefined) result.exitCode = outcome.exitCode;
+    if (outcome.killedBy) result.killedBy = outcome.killedBy;
     if (outcome.commit) result.commit = outcome.commit;
     if (outcome.warning)
       result.warning = cut(redactString(outcome.warning, secret), 2000);
@@ -425,6 +426,7 @@ export class Runners {
         outcome.step ??
         (outcome.status === "failed" ? undefined : outcome.status);
       if (outcome.reason) frame.reason = outcome.reason;
+      if (outcome.killedBy) frame.killedBy = outcome.killedBy;
     }
     if (!frame.step) delete frame.step;
     this.link.settle(frame, "job-run");

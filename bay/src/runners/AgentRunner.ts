@@ -62,6 +62,8 @@ export interface RunOutcome {
   totals?: JobTotals;
   /** What stopped the run before an exit: a refusal, an idle kill. */
   error?: Error;
+  /** `memory` when the kernel killed the job's cgroup (#Q5280). */
+  killedBy?: "memory";
 }
 
 /** Once its input closed on its last turn, a CLI has this long to exit. */
@@ -383,6 +385,7 @@ export class AgentRunner {
       });
     if (cgroup) {
       if (cgroup.oomKilled()) {
+        out.killedBy = "memory";
         out.error = new Error(
           `the job went over its memory cap of ${formatBytes(cgroup.limit)} (runners:memoryMax) and the kernel killed it; Bay and its other jobs kept running`,
         );

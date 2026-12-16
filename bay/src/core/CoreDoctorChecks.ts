@@ -53,8 +53,8 @@ export class CoreDoctorChecks {
 
     this.doctor.register({
       name: "service",
-      run: ({ user }) => {
-        const mode = this.paths.mode(user);
+      run: (context) => {
+        const mode = this.paths.forDoctor(context).mode;
         const supervisor = this.services.supervisor();
         if (supervisor === "none") {
           return {
@@ -78,8 +78,8 @@ export class CoreDoctorChecks {
 
     this.doctor.register({
       name: "config",
-      run: async ({ user }) => {
-        const { config } = this.paths.resolve(user);
+      run: async (context) => {
+        const { config } = this.paths.forDoctor(context);
         this.config.parse(await this.config.readRaw(config));
         return { status: "ok", detail: `${config} is valid` };
       },
@@ -87,8 +87,8 @@ export class CoreDoctorChecks {
 
     this.doctor.register({
       name: "daemon",
-      run: async ({ user }) => {
-        const { socket } = this.paths.resolve(user);
+      run: async (context) => {
+        const { socket } = this.paths.forDoctor(context);
         if (!(await this.control.alive(socket))) {
           return { status: "warn", detail: `no Bay answers on ${socket}` };
         }

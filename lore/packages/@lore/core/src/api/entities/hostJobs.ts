@@ -83,6 +83,12 @@ export const hostJobs = $entity({
      */
     lastEventAt: z.string().optional(),
     reason: z.string().max(2000).optional(),
+    /**
+     * What ended it, beside its reason (#Q5280): `memory` when its machine's
+     * kernel killed it over `runners:memoryMax`. From Bay's terminal ack,
+     * never read from the reason's text.
+     */
+    killedBy: z.enum(["memory"]).optional(),
     exitCode: z.integer().optional(),
     /**
      * The commit the job's source resolved (#E173), from Bay's terminal ack:

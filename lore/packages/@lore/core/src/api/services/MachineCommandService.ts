@@ -23,7 +23,11 @@ declare module "alepha" {
      * riding on it (a stack deploy, a stack member's deploy) follows. The
      * machine twin of `host:command:progressed`.
      */
-    "machine:command:progressed": { command: MachineCommand };
+    "machine:command:progressed": {
+      command: MachineCommand;
+      /** What ended a job, as the terminal ack said (#Q5280). */
+      killedBy?: "memory";
+    };
   }
 }
 
@@ -250,6 +254,7 @@ export class MachineCommandService {
     });
     await this.alepha.events.emit("machine:command:progressed", {
       command: updated,
+      ...(frame.killedBy ? { killedBy: frame.killedBy } : {}),
     });
   }
 

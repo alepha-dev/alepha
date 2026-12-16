@@ -35,6 +35,12 @@ export const machineAckFrameSchema = z.object({
   status: z.enum(["running", "done", "failed"]),
   step: z.string().max(32).optional(),
   reason: z.string().max(2000).optional(),
+  /**
+   * What ended a `job-run`, beside its reason (#Q5280): `memory` when the
+   * kernel killed the job's cgroup over `runners:memoryMax`. Absent from a
+   * Bay older than it, and from any other end.
+   */
+  killedBy: z.enum(["memory"]).optional(),
 });
 
 /**
@@ -186,6 +192,8 @@ export const machineJobOutcomeSchema = z.object({
   status: z.enum(["done", "failed", "timed_out", "cancelled"]),
   step: z.string().max(32).optional(),
   reason: z.string().max(2000).optional(),
+  /** `memory` when the kernel killed the job over its cap (#Q5280). */
+  killedBy: z.enum(["memory"]).optional(),
   exitCode: z.integer().optional(),
   commit: z
     .string()

@@ -1,3 +1,5 @@
+import type { BayPathSet } from "./BayPaths.ts";
+
 /**
  * `bay doctor`'s checks.
  *
@@ -17,12 +19,42 @@ export interface DoctorResult {
 export interface DoctorCheck {
   /** Short, stable name: `bun`, `config`, `docker`, `lore.link`. */
   name: string;
+  /**
+   * The module the check is about, as Lore shows it (#Q5280): `core`,
+   * `metrics`, `runners`, `apps`, `ingress`, `upgrade`. Defaults to the
+   * name's prefix before its dot, else `core`.
+   */
+  module?: string;
+  /**
+   * The check reaches past this machine (a registry, a backup target):
+   * the inventory keeps its last result longer rather than probe again.
+   */
+  network?: boolean;
   run: (context: DoctorContext) => Promise<DoctorResult> | DoctorResult;
 }
 
 export interface DoctorContext {
   user?: boolean;
+  /** The daemon's own paths, when it runs the checks itself (#Q5280). */
+  paths?: BayPathSet;
 }
+
+/** The marks `bay doctor` prints its lines with. */
+export const DOCTOR_MARK = {
+  ok: "ok  ",
+  warn: "warn",
+  fail: "FAIL",
+  skip: "skip",
+} as const;
+
+/** One check's line, word for word as `bay doctor` prints it. */
+export const doctorLine = (check: { name: string } & DoctorResult): string =>
+  `${DOCTOR_MARK[check.status]}  ${check.name}: ${check.detail}`;
+
+/** The module a check is about: its own, else its name's prefix, else core. */
+export const doctorModule = (check: DoctorCheck): string =>
+  check.module ??
+  (check.name.includes(".") ? check.name.split(".")[0] : "core");
 
 export interface DoctorReport {
   ok: boolean;
@@ -39,18 +71,33 @@ export class BayDoctor {
     this.checks.push(check);
   }
 
+  /** The checks, in registration order. */
+  public list(): readonly DoctorCheck[] {
+    return this.checks;
+  }
+
+  /** One check, a throw read as its failure. */
+  public async runOne(
+    check: DoctorCheck,
+    context: DoctorContext = {},
+  ): Promise<DoctorResult> {
+    try {
+      return await check.run(context);
+    } catch (error) {
+      return {
+        status: "fail",
+        detail: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
   public async run(context: DoctorContext = {}): Promise<DoctorReport> {
     const results: DoctorReport["checks"] = [];
     for (const check of this.checks) {
-      try {
-        results.push({ name: check.name, ...(await check.run(context)) });
-      } catch (error) {
-        results.push({
-          name: check.name,
-          status: "fail",
-          detail: error instanceof Error ? error.message : String(error),
-        });
-      }
+      results.push({
+        name: check.name,
+        ...(await this.runOne(check, context)),
+      });
     }
     return {
       ok: results.every((it) => it.status !== "fail"),
