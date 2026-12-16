@@ -1319,8 +1319,6 @@ export default {
   "jobs.landingBatch.outcome.skipped": "Écarté",
   "project.github.guide": "Le guide GitHub",
   "project.github.notConnected": "Non connecté",
-  "project.github.connect": "Connecter GitHub",
-  "project.github.reconnect": "Connecter à nouveau",
   "project.github.installed": "App déjà installée sur GitHub",
   "project.github.disconnect": "Déconnecter",
   "project.github.mergePolicy": "Pull requests des jobs",
@@ -1355,19 +1353,18 @@ export default {
   "project.repository.connectDialog.account": "Compte de code",
   "project.repository.connectDialog.repository": "Dépôt",
   "project.repository.connectDialog.noAccount":
-    "Ce projet n'a encore aucun compte GitHub ou GitLab : ajoutez-en un dans Paramètres, Comptes, ou demandez à un autre projet de vous en prêter un.",
+    "Ce projet n'a encore aucun compte GitHub ou GitLab : ajoutez-en un, ou demandez à un autre projet de vous en prêter un.",
+  "project.repository.connectDialog.addAccount": "Ajouter un compte",
   "project.repository.connectDialog.submit": "Connecter",
   "project.repository.webhook.manual":
     "Le jeton du compte ne peut pas écrire de webhook. Ajoutez celui-ci dans Paramètres, Webhooks du projet GitLab, avec les événements push et merge request. Le secret n'est affiché qu'une fois.",
   "project.repository.webhook.url": "URL du webhook",
   "project.repository.webhook.secret": "Jeton secret",
   "project.repository.webhook.done": "Terminé",
-  "github.connect.title": "Connecter GitHub",
+  "github.connect.title": "Ajouter un compte GitHub",
   "github.connect.working": "Connexion…",
   "github.connect.requested":
     "Un propriétaire de l'organisation doit approuver l'installation. Connectez à nouveau une fois que c'est fait.",
-  "github.connect.repository": "Dépôt",
-  "github.connect.submit": "Connecter",
   "github.connect.back": "Retour aux paramètres du projet",
   "project.update.repositoryUrl.label": "Dépôt",
   "project.update.repositoryUrl.helper":

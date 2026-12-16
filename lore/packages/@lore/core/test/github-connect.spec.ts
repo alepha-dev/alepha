@@ -170,12 +170,16 @@ const setup = async () => {
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
 
+/**
+ * The App's install page for an account install (#Q4970): since #Q5298 the
+ * only way the App is installed from Lore.
+ */
 const install = async (
   ctx: Ctx,
   projectId = ctx.project.id,
   user = ctx.owner,
 ) => {
-  const link = await ctx.api.getProjectGitHubInstallLink.fetch(
+  const link = await ctx.api.getProjectGitHubAccountInstallLink.fetch(
     { params: { projectId } },
     { user },
   );
@@ -197,7 +201,7 @@ const authorize = async (
   projectId = ctx.project.id,
   user = ctx.owner,
 ) => {
-  const link = await ctx.api.getProjectGitHubInstallLink.fetch(
+  const link = await ctx.api.getProjectGitHubAccountInstallLink.fetch(
     { params: { projectId } },
     { user },
   );
@@ -230,33 +234,66 @@ const authorize = async (
 const back = (ctx: Ctx, body: Record<string, unknown>, user = ctx.owner) =>
   ctx.api.completeGitHubInstall.fetch({ body: body as any }, { user });
 
+/**
+ * Installs the App as the project's account for one installation, and
+ * answers the account's name.
+ */
+const addAccount = async (
+  ctx: Ctx,
+  installationId: number,
+  projectId = ctx.project.id,
+  user = ctx.owner,
+) => {
+  const result = (
+    await back(
+      ctx,
+      {
+        state: await install(ctx, projectId, user),
+        code: "good",
+        installationId,
+      },
+      user,
+    )
+  ).data;
+  return result.accounts![0].name;
+};
+
+/**
+ * Connects a repository through a code account, as the Repository card and
+ * `lore repo connect` do.
+ */
+const connect = async (
+  ctx: Ctx,
+  account: string,
+  repositoryId: number,
+  projectId = ctx.project.id,
+  user = ctx.owner,
+) =>
+  (
+    await ctx.alepha
+      .inject(CodeRepositoryController)
+      .connectCodeRepository.fetch(
+        { params: { projectId }, body: { account, repositoryId } },
+        { user },
+      )
+  ).data.connection;
+
 describe("connecting a project to its GitHub repository", () => {
-  it("connects at once when the installation holds one repository the member reaches", async ({
+  it("connects through the installation's account, and the project's URL becomes the repository's", async ({
     expect,
   }) => {
     const ctx = await setup();
-    const state = await install(ctx);
-    const result = (
-      await back(ctx, {
-        state,
-        code: "good",
-        installationId: 8,
-        setupAction: "install",
-      })
-    ).data;
-    expect(result).toMatchObject({
-      outcome: "connected",
-      projectId: ctx.project.id,
-      connection: {
-        repositoryId: 201,
-        installationId: 8,
-        fullName: "acme/solo",
-        defaultBranch: "main",
-        connected: true,
-      },
+    const account = await addAccount(ctx, 8);
+    // Adding the account connects nothing (#Q5298).
+    expect(await ctx.rows.repositories.count()).toBe(0);
+    const connection = await connect(ctx, account, 201);
+    expect(connection).toMatchObject({
+      repositoryId: 201,
+      installationId: 8,
+      fullName: "acme/solo",
+      defaultBranch: "main",
+      connected: true,
     });
-    const [row] = await ctx.rows.repositories.findMany({});
-    expect(row.connectedByGithubId).toBe(9001);
     // One source of truth: the project's URL is the repository's.
     const project = await ctx.rows.projects.findById(ctx.project.id);
     expect(project!.repositoryUrl).toBe("https://github.com/acme/solo");
@@ -272,46 +309,7 @@ describe("connecting a project to its GitHub repository", () => {
     ).rejects.toThrow(/connected to a repository/);
   });
 
-  it("offers the repositories the member reaches, and connects the one picked, never another", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    const state = await install(ctx);
-    const result = (await back(ctx, { state, code: "good", installationId: 7 }))
-      .data;
-    expect(result.outcome).toBe("choose");
-    expect(result.repositories?.map((it) => it.fullName)).toEqual([
-      "acme/web",
-      "acme/api",
-    ]);
-
-    await expect(
-      ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.project.id },
-          body: { pick: result.pick!, repositoryId: 201 },
-        },
-        { user: ctx.owner },
-      ),
-    ).rejects.toThrow(/not among the ones your GitHub account reaches/);
-
-    const state2 = await install(ctx);
-    const again = (
-      await back(ctx, { state: state2, code: "good", installationId: 7 })
-    ).data;
-    const connection = (
-      await ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.project.id },
-          body: { pick: again.pick!, repositoryId: 102 },
-        },
-        { user: ctx.owner },
-      )
-    ).data;
-    expect(connection.fullName).toBe("acme/api");
-  });
-
-  it("connects only a repository the member can push to on GitHub", async ({
+  it("adds an account only where the member can push on GitHub", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -326,7 +324,8 @@ describe("connecting a project to its GitHub repository", () => {
         setupAction: "install",
       }),
     ).rejects.toThrow("can push to no repository");
-    expect(await ctx.rows.repositories.findMany({})).toHaveLength(0);
+    expect(await ctx.rows.accounts.count()).toBe(0);
+    expect(await ctx.rows.repositories.count()).toBe(0);
   });
 
   it("uses the user token once and stores it nowhere", async ({ expect }) => {
@@ -334,7 +333,7 @@ describe("connecting a project to its GitHub repository", () => {
     const state = await install(ctx);
     await back(ctx, { state, code: "good", installationId: 7 });
     const stored = JSON.stringify([
-      await ctx.rows.repositories.findMany({}),
+      await ctx.rows.accounts.findMany({}),
       await ctx.rows.states.findMany({}),
     ]);
     expect(stored).not.toContain(USER_TOKEN);
@@ -365,43 +364,27 @@ describe("connecting a project to its GitHub repository", () => {
     ).rejects.toThrow(/expired or was already used/);
   });
 
-  it("refuses a member whose rank cannot edit the project", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    await createPresetRanks(ctx.alepha, ctx.project.id);
-    const viewer = await CoreTestEntities.of(ctx.alepha).users.create({});
-    await createTestMember(ctx.alepha, ctx.project, viewer.id, {
-      rank: "viewer",
-    });
-    await expect(
-      ctx.api.getProjectGitHubInstallLink.fetch(
-        { params: { projectId: ctx.project.id } },
-        { user: { id: viewer.id, roles: ["user"] } },
-      ),
-    ).rejects.toThrow();
-  });
-
-  it("refuses a repository the installation does not hold, or that the user token cannot see", async ({
+  it("refuses a repository the installation does not hold, or an installation the project holds no account for", async ({
     expect,
   }) => {
     const ctx = await setup();
     // The member reaches nothing in installation 9.
-    const state = await install(ctx);
     await expect(
-      back(ctx, { state, code: "good", installationId: 9 }),
+      back(ctx, { state: await install(ctx), code: "good", installationId: 9 }),
     ).rejects.toThrow(/can push to no repository/);
 
-    // The CLI's path cannot name an installation no member connected through.
+    // No account for installation 7: nothing connects through it.
     await expect(
-      ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.project.id },
-          body: { installationId: 7, repositoryId: 101 },
-        },
-        { user: ctx.owner },
-      ),
+      ctx.service.connect(ctx.project.id, ctx.owner, {
+        installationId: 7,
+        repositoryId: 101,
+      }),
     ).rejects.toThrow(/holds no GitHub account for that installation/);
+
+    // An account of installation 8 does not reach 7's repositories.
+    const account = await addAccount(ctx, 8);
+    await expect(connect(ctx, account, 101)).rejects.toThrow();
+    expect(await ctx.rows.repositories.count()).toBe(0);
   });
 
   it("keeps nothing for a request an organization owner must approve", async ({
@@ -411,6 +394,7 @@ describe("connecting a project to its GitHub repository", () => {
     const state = await install(ctx);
     const result = (await back(ctx, { state, setupAction: "request" })).data;
     expect(result.outcome).toBe("requested");
+    expect(await ctx.rows.accounts.count()).toBe(0);
     expect(await ctx.rows.repositories.count()).toBe(0);
   });
 
@@ -418,14 +402,10 @@ describe("connecting a project to its GitHub repository", () => {
     expect,
   }) => {
     const ctx = await setup();
-    await back(ctx, {
-      state: await install(ctx),
-      code: "good",
-      installationId: 8,
-    });
-    const state = await install(ctx, ctx.other.id, ctx.otherOwner);
+    await connect(ctx, await addAccount(ctx, 8), 201);
+    const theirs = await addAccount(ctx, 8, ctx.other.id, ctx.otherOwner);
     await expect(
-      back(ctx, { state, code: "good", installationId: 8 }, ctx.otherOwner),
+      connect(ctx, theirs, 201, ctx.other.id, ctx.otherOwner),
     ).rejects.toThrow(
       /acme\/solo is already connected to another Lore project/,
     );
@@ -435,81 +415,13 @@ describe("connecting a project to its GitHub repository", () => {
       { params: { projectId: ctx.project.id } },
       { user: ctx.owner },
     );
-    const moved = (
-      await back(
-        ctx,
-        {
-          state: await install(ctx, ctx.other.id, ctx.otherOwner),
-          code: "good",
-          installationId: 8,
-        },
-        ctx.otherOwner,
-      )
-    ).data;
-    expect(moved.outcome).toBe("connected");
+    const moved = await connect(ctx, theirs, 201, ctx.other.id, ctx.otherOwner);
+    expect(moved.connected).toBe(true);
     expect(await ctx.rows.repositories.count()).toBe(1);
-  });
-
-  it("lets the CLI connect through an installation whose account the project holds", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    const state = await install(ctx);
-    const result = (await back(ctx, { state, code: "good", installationId: 7 }))
-      .data;
-    await ctx.api.connectProjectGitHub.fetch(
-      {
-        params: { projectId: ctx.project.id },
-        body: { pick: result.pick!, repositoryId: 101 },
-      },
-      { user: ctx.owner },
-    );
-    const switched = (
-      await ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.project.id },
-          body: { installationId: 7, repositoryId: 102 },
-        },
-        { user: ctx.owner },
-      )
-    ).data;
-    expect(switched.fullName).toBe("acme/api");
   });
 });
 
-describe("connecting where the App is already installed", () => {
-  it("offers even a single repository as a choice, since the member picked nothing on GitHub", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    ctx.reaches.installations = [8];
-    const state = await authorize(ctx);
-    // GitHub's authorization return: a code and the state, no installation.
-    const result = (await back(ctx, { state, code: "good" })).data;
-    expect(result.outcome).toBe("choose");
-    expect(result.repositories).toEqual([
-      { id: 201, fullName: "acme/solo", private: true, installationId: 8 },
-    ]);
-    expect(await ctx.rows.repositories.count()).toBe(0);
-
-    const connection = (
-      await ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.project.id },
-          body: { pick: result.pick!, repositoryId: 201 },
-        },
-        { user: ctx.owner },
-      )
-    ).data;
-    expect(connection).toMatchObject({
-      repositoryId: 201,
-      installationId: 8,
-      connected: true,
-    });
-    const [row] = await ctx.rows.repositories.findMany({});
-    expect(row.connectedByGithubId).toBe(9001);
-  });
-
+describe("adding the account where the App is already installed", () => {
   it("says a cancelled authorization was cancelled, and keeps nothing", async ({
     expect,
   }) => {
@@ -517,98 +429,19 @@ describe("connecting where the App is already installed", () => {
     const state = await authorize(ctx);
     // GitHub's return after Cancel: the state and an error, no code.
     await expect(back(ctx, { state })).rejects.toThrow(
-      /authorization was cancelled/,
+      /sent no authorization code/,
     );
-    expect(await ctx.rows.repositories.count()).toBe(0);
+    expect(await ctx.rows.accounts.count()).toBe(0);
     await expect(back(ctx, { state, code: "good" })).rejects.toThrow(
       /expired or was already used/,
     );
-  });
-
-  it("offers the repositories of every installation the member reaches, and connects the one picked through its own installation", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    const state = await authorize(ctx);
-    const result = (await back(ctx, { state, code: "good" })).data;
-    expect(result.outcome).toBe("choose");
-    expect(
-      result.repositories?.map((it) => [it.fullName, it.installationId]),
-    ).toEqual([
-      ["acme/web", 7],
-      ["acme/api", 7],
-      ["acme/solo", 8],
-    ]);
-
-    // The pick spans two installations: the choice names its own, and an
-    // installation that does not hold the repository is refused.
-    await expect(
-      ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.project.id },
-          body: { pick: result.pick!, repositoryId: 201, installationId: 7 },
-        },
-        { user: ctx.owner },
-      ),
-    ).rejects.toThrow();
-    expect(await ctx.rows.repositories.count()).toBe(0);
-
-    const again = (
-      await back(ctx, { state: await authorize(ctx), code: "good" })
-    ).data;
-    // Without an installation, a pick spanning several names none.
-    await expect(
-      ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.project.id },
-          body: { pick: again.pick!, repositoryId: 201 },
-        },
-        { user: ctx.owner },
-      ),
-    ).rejects.toThrow(/not among the ones your GitHub account reaches/);
-
-    const third = (
-      await back(ctx, { state: await authorize(ctx), code: "good" })
-    ).data;
-    const connection = (
-      await ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.project.id },
-          body: { pick: third.pick!, repositoryId: 201, installationId: 8 },
-        },
-        { user: ctx.owner },
-      )
-    ).data;
-    expect(connection).toMatchObject({
-      fullName: "acme/solo",
-      installationId: 8,
-    });
-  });
-
-  it("offers only repositories the member can push to, and says so when there is none", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    ctx.holds["7"] = [repo(101, "acme", "web", false)];
-    ctx.holds["8"] = [repo(201, "acme", "solo", false)];
-    await expect(
-      back(ctx, { state: await authorize(ctx), code: "good" }),
-    ).rejects.toThrow(
-      /can push to no repository the GitHub App is installed on/,
-    );
-
-    ctx.reaches.installations = [];
-    await expect(
-      back(ctx, { state: await authorize(ctx), code: "good" }),
-    ).rejects.toThrow(/installed on no account your GitHub account reaches/);
-    expect(await ctx.rows.repositories.count()).toBe(0);
   });
 
   it("uses the user token once and stores it nowhere", async ({ expect }) => {
     const ctx = await setup();
     await back(ctx, { state: await authorize(ctx), code: "good" });
     const stored = JSON.stringify([
-      await ctx.rows.repositories.findMany({}),
+      await ctx.rows.accounts.findMany({}),
       await ctx.rows.states.findMany({}),
     ]);
     expect(stored).not.toContain(USER_TOKEN);
@@ -646,11 +479,7 @@ describe("connecting where the App is already installed", () => {
 describe("a connection GitHub ends or renames", () => {
   const connected = async () => {
     const ctx = await setup();
-    await back(ctx, {
-      state: await install(ctx),
-      code: "good",
-      installationId: 8,
-    });
+    await connect(ctx, await addAccount(ctx, 8), 201);
     return ctx;
   };
 
@@ -737,18 +566,7 @@ describe("github code accounts", () => {
     expect,
   }) => {
     const ctx = await setup();
-    const state = await install(ctx);
-    const result = (await back(ctx, { state, code: "good", installationId: 7 }))
-      .data;
-    const connection = (
-      await ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.project.id },
-          body: { pick: result.pick!, repositoryId: 101 },
-        },
-        { user: ctx.owner },
-      )
-    ).data;
+    const connection = await connect(ctx, await addAccount(ctx, 7), 101);
     const [account] = await githubAccounts(ctx);
     expect(account).toMatchObject({
       projectId: ctx.project.id,
@@ -765,20 +583,8 @@ describe("github code accounts", () => {
       fullPath: "acme/web",
     });
     // Connected again, through the same installation: one account still.
-    const again = (
-      await back(ctx, {
-        state: await install(ctx),
-        code: "good",
-        installationId: 7,
-      })
-    ).data;
-    await ctx.api.connectProjectGitHub.fetch(
-      {
-        params: { projectId: ctx.project.id },
-        body: { pick: again.pick!, repositoryId: 102 },
-      },
-      { user: ctx.owner },
-    );
+    expect(await addAccount(ctx, 7)).toBe(account.name);
+    await connect(ctx, account.name, 102);
     expect(await githubAccounts(ctx)).toHaveLength(1);
     const [row] = await ctx.rows.repositories.findMany({
       where: { projectId: { eq: ctx.project.id } },
@@ -790,16 +596,7 @@ describe("github code accounts", () => {
     expect,
   }) => {
     const ctx = await setup();
-    const state = await install(ctx);
-    const result = (await back(ctx, { state, code: "good", installationId: 7 }))
-      .data;
-    await ctx.api.connectProjectGitHub.fetch(
-      {
-        params: { projectId: ctx.project.id },
-        body: { pick: result.pick!, repositoryId: 101 },
-      },
-      { user: ctx.owner },
-    );
+    await connect(ctx, await addAccount(ctx, 7), 101);
     const [account] = await githubAccounts(ctx);
     const code = ctx.alepha.inject(CodeRepositoryController);
     const params = { projectId: ctx.project.id };
@@ -870,8 +667,7 @@ describe("github code accounts", () => {
     ).rejects.toThrow(/created by installing the GitHub App from Lore/);
     expect(await githubAccounts(ctx)).toHaveLength(0);
 
-    const state = await install(ctx);
-    await back(ctx, { state, code: "good", installationId: 8 });
+    await addAccount(ctx, 8);
     const [account] = await githubAccounts(ctx);
     await expect(
       accountsApi.update(
@@ -890,34 +686,18 @@ describe("github code accounts", () => {
     );
   });
 
-  it("lets the CLI connect only through a github account the project holds, its own or lent", async ({
+  it("connects only through a github account the project holds, its own or lent", async ({
     expect,
   }) => {
     const ctx = await setup();
-    const picked = (
-      await back(ctx, {
-        state: await install(ctx),
-        code: "good",
-        installationId: 7,
-      })
-    ).data;
-    await ctx.api.connectProjectGitHub.fetch(
-      {
-        params: { projectId: ctx.project.id },
-        body: { pick: picked.pick!, repositoryId: 101 },
-      },
-      { user: ctx.owner },
-    );
+    await connect(ctx, await addAccount(ctx, 7), 101);
     const [account] = await githubAccounts(ctx);
-    const cli = () =>
-      ctx.api.connectProjectGitHub.fetch(
-        {
-          params: { projectId: ctx.other.id },
-          body: { installationId: 7, repositoryId: 102 },
-        },
-        { user: ctx.otherOwner },
-      );
-    await expect(cli()).rejects.toThrow(/holds no GitHub account/);
+    const borrow = () =>
+      ctx.service.connect(ctx.other.id, ctx.otherOwner, {
+        installationId: 7,
+        repositoryId: 102,
+      });
+    await expect(borrow()).rejects.toThrow(/holds no GitHub account/);
 
     // Lent by a member of both projects: the borrower connects with it.
     await createTestMember(ctx.alepha, ctx.other, ctx.owner.id, {
@@ -926,7 +706,7 @@ describe("github code accounts", () => {
     await ctx.alepha
       .inject(AccountService)
       .lend(ctx.project.id, account.id, ctx.other.id, ctx.owner);
-    const connection = (await cli()).data;
+    const connection = await borrow();
     expect(connection).toMatchObject({
       codeAccountId: account.id,
       fullPath: "acme/api",
@@ -954,7 +734,6 @@ describe("github code accounts", () => {
     expect(one.accounts).toEqual([
       expect.objectContaining({ installationId: 8 }),
     ]);
-    expect(one.connection).toBeUndefined();
     expect(await ctx.rows.repositories.findMany({})).toHaveLength(0);
 
     // The authorization page's return names no installation: every one the
@@ -1088,11 +867,7 @@ describe("github code accounts", () => {
     expect,
   }) => {
     const ctx = await setup();
-    await back(ctx, {
-      state: await install(ctx),
-      code: "good",
-      installationId: 8,
-    });
+    await connect(ctx, await addAccount(ctx, 8), 201);
     const row = await ctx.service.connectionOf(ctx.project.id);
     const forge = ctx.alepha.inject(CodeForgeRegistry).require("github");
     const token = await forge.mintGitToken({ row: row!, write: true });

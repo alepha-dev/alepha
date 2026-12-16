@@ -20,10 +20,8 @@ import {
 } from "../entities/projectRepositories.ts";
 import { projects } from "../entities/projects.ts";
 import { GITHUB_BASE_URL } from "../schemas/codeProviderSchema.ts";
-import type { GitHubConnectBody } from "../schemas/githubConnectBodySchema.ts";
 import type { GitHubConnectCallbackBody } from "../schemas/githubConnectCallbackBodySchema.ts";
 import type { GitHubConnectCallbackResult } from "../schemas/githubConnectCallbackResultSchema.ts";
-import type { GitHubInstallLink } from "../schemas/githubInstallLinkSchema.ts";
 import type { ProjectGitHubConnection } from "../schemas/projectGitHubConnectionSchema.ts";
 import type { ProjectGitHubStatus } from "../schemas/projectGitHubStatusSchema.ts";
 import { BestEffort } from "./BestEffort.ts";
@@ -240,40 +238,16 @@ export class ProjectRepositoryService {
   }
 
   /**
-   * How many installations the authorization path reads, at most: a member
-   * reaching more picks among the first ones GitHub lists.
-   */
-  public static readonly MAX_INSTALLATIONS = 20;
-
-  /**
-   * The App's install page and its user authorization page, sharing one
-   * state bound to this member and project: whichever is opened uses it.
-   */
-  async installLink(
-    projectId: number,
-    userId: string,
-  ): Promise<GitHubInstallLink> {
-    const app = await this.apps.require();
-    const state = await this.states.issue({
-      purpose: "install",
-      userId,
-      projectId,
-    });
-    return {
-      url: `${this.apps.installUrl(app.slug)}?state=${encodeURIComponent(state)}`,
-      authorizeUrl: this.apps.authorizeUrl(app.clientId, state),
-    };
-  }
-
-  /**
-   * GitHub's return to `/github/connect` after an install.
+   * GitHub's return to `/github/connect` after an install (#Q4970): the
+   * GitHub code accounts it proves. Since #Q5298 the App is installed only
+   * as an account, and a repository is connected through one.
    */
   async callback(
     user: UserAccountToken,
     body: GitHubConnectCallbackBody,
   ): Promise<GitHubConnectCallbackResult> {
     const state = await this.states.claim(body.state, {
-      purpose: ["install", "account-install"],
+      purpose: "account-install",
       userId: user.id,
     });
     const projectId = state.projectId;
@@ -282,215 +256,35 @@ export class ProjectRepositoryService {
         "This GitHub link has expired or was already used. Start again from Lore.",
       );
     }
-    if (state.purpose === "account-install") {
-      // An account install (#Q4970): accounts, no connection.
-      const project = await this.requireEditor(
-        projectId,
-        user.id,
-        GitHubCodeAccounts.PERMISSION,
-      );
-      return await this.codeAccounts.completeInstall(user, {
-        projectId,
-        projectSlug: project.slug ?? String(projectId),
-        ...(body.code ? { code: body.code } : {}),
-        ...(body.installationId ? { installationId: body.installationId } : {}),
-        ...(body.setupAction ? { setupAction: body.setupAction } : {}),
-      });
-    }
-    const project = await this.requireEditor(projectId, user.id);
-    const base = { projectId, projectSlug: project.slug ?? String(projectId) };
-
-    // An organization member who is not its owner only requests the
-    // install: GitHub comes back with no installation, and nothing is kept.
-    if (body.setupAction === "request") {
-      return { outcome: "requested", ...base };
-    }
-    if (!body.installationId && !body.code) {
-      // A cancelled or refused authorization (#Q4651) comes back with an
-      // `error` and nothing else: the state is spent, nothing is kept.
-      throw new BadRequestError(
-        "GitHub sent nothing back: the authorization was cancelled. Start again from Lore.",
-      );
-    }
-    if (!body.installationId) {
-      // The authorization page's return: the App is installed already.
-      return await this.authorized(user, body.code!, base);
-    }
-    if (!body.code) {
-      throw new BadRequestError(
-        "GitHub sent no authorization code: install again from Lore",
-      );
-    }
-    // The user token: this request only.
-    const user_ = await this.client.exchangeUserCode(body.code);
-    // Reach is write: a member who only reads the repository on GitHub
-    // would get, through Lore, agent jobs that push and workflows to start.
-    const reachable = (
-      await this.client.listUserInstallationRepositories(
-        user_.token,
-        body.installationId,
-      )
-    ).filter((repo) => repo.push === true);
-    if (reachable.length === 0) {
-      throw new ForbiddenError(
-        "Your GitHub account can push to no repository of this installation",
-      );
-    }
-    if (reachable.length === 1) {
-      const connection = await this.attach({
-        projectId,
-        installationId: body.installationId,
-        repositoryId: reachable[0].id,
-        user,
-        githubUserId: user_.userId,
-        proven: true,
-      });
-      return { outcome: "connected", connection, ...base };
-    }
-    const pick = await this.states.issue({
-      purpose: "pick",
-      userId: user.id,
+    const project = await this.requireEditor(
       projectId,
-      installationId: body.installationId,
-      repositoryIds: reachable.slice(0, 200).map((repo) => repo.id),
-      ...(user_.userId ? { githubUserId: user_.userId } : {}),
-    });
-    return {
-      outcome: "choose",
-      pick,
-      repositories: reachable.slice(0, 200).map((repo) => ({
-        id: repo.id,
-        fullName: repo.fullName,
-        private: repo.private,
-      })),
-      ...base,
-    };
-  }
-
-  /**
-   * How many repositories the authorization path offers, at most, across
-   * every installation it reads.
-   */
-  public static readonly MAX_OFFERED = 200;
-
-  /**
-   * The authorization return (#Q4651): every installation of the App the
-   * member's GitHub account reaches, and in each the repositories it can
-   * push to. Always offered as a choice, even a single one, each with its
-   * installation, since one pick may span several: on this path the member
-   * picked nothing on GitHub, and connecting the only repository their
-   * account reaches would connect one they never meant (or replace the
-   * project's connection with it).
-   */
-  protected async authorized(
-    user: UserAccountToken,
-    code: string,
-    base: { projectId: number; projectSlug: string },
-  ): Promise<GitHubConnectCallbackResult> {
-    const { projectId } = base;
-    // The user token: this request only.
-    const user_ = await this.client.exchangeUserCode(code);
-    const installations = await this.client.listUserInstallations(
-      user_.token,
-      ProjectRepositoryService.MAX_INSTALLATIONS,
+      user.id,
+      GitHubCodeAccounts.PERMISSION,
     );
-    const reachable: Array<GitHubRepository & { installationId: number }> = [];
-    for (const installationId of installations) {
-      if (reachable.length >= ProjectRepositoryService.MAX_OFFERED) break;
-      const repos = await this.client.listUserInstallationRepositories(
-        user_.token,
-        installationId,
-        ProjectRepositoryService.MAX_OFFERED,
-      );
-      for (const repo of repos) {
-        if (repo.push === true) reachable.push({ ...repo, installationId });
-      }
-    }
-    if (reachable.length === 0) {
-      throw new ForbiddenError(
-        installations.length === 0
-          ? "The GitHub App is installed on no account your GitHub account reaches: install it from Lore"
-          : "Your GitHub account can push to no repository the GitHub App is installed on",
-      );
-    }
-    const offered = reachable.slice(0, ProjectRepositoryService.MAX_OFFERED);
-    const single = new Set(offered.map((repo) => repo.installationId));
-    const pick = await this.states.issue({
-      purpose: "pick",
-      userId: user.id,
+    return await this.codeAccounts.completeInstall(user, {
       projectId,
-      // One installation is remembered with the pick; across several, the
-      // choice names its own, which attach() checks holds the repository.
-      ...(single.size === 1
-        ? { installationId: offered[0].installationId }
-        : {}),
-      repositoryIds: offered.map((repo) => repo.id),
-      ...(user_.userId ? { githubUserId: user_.userId } : {}),
+      projectSlug: project.slug ?? String(projectId),
+      ...(body.code ? { code: body.code } : {}),
+      ...(body.installationId ? { installationId: body.installationId } : {}),
+      ...(body.setupAction ? { setupAction: body.setupAction } : {}),
     });
-    return {
-      outcome: "choose",
-      pick,
-      repositories: offered.map((repo) => ({
-        id: repo.id,
-        fullName: repo.fullName,
-        private: repo.private,
-        installationId: repo.installationId,
-      })),
-      ...base,
-    };
   }
 
   /**
-   * Connects one repository: from the callback's choice (`pick`), or by the
-   * installation of a GitHub account the project holds (the CLI's way: it
-   * has no user code to prove reach with).
+   * Connects one repository by the installation of a GitHub code account
+   * the project holds, its own or lent (#Q4970): the proof of reach is the
+   * account, checked again by `attach`.
    */
   async connect(
     projectId: number,
     user: UserAccountToken,
-    body: GitHubConnectBody,
+    body: { installationId: number; repositoryId: number },
   ): Promise<ProjectGitHubConnection> {
-    if (body.pick) {
-      const pick = await this.states.claim(body.pick, {
-        purpose: "pick",
-        userId: user.id,
-        projectId,
-      });
-      // A pick spanning several installations (#Q4651) leaves the choice
-      // to name its own: reach to the repository was proven by the user
-      // token, and attach() checks with the App's token that the named
-      // installation holds it.
-      const installationId = pick.installationId ?? body.installationId;
-      if (
-        !installationId ||
-        !(pick.repositoryIds ?? []).includes(body.repositoryId)
-      ) {
-        throw new ForbiddenError(
-          "That repository was not among the ones your GitHub account reaches",
-        );
-      }
-      return await this.attach({
-        projectId,
-        installationId,
-        repositoryId: body.repositoryId,
-        user,
-        githubUserId: pick.githubUserId,
-        proven: true,
-      });
-    }
-    if (!body.installationId) {
-      throw new BadRequestError(
-        "Give the installation of a GitHub account this project holds, or connect from the browser",
-      );
-    }
-    // No user code here (the CLI's way): the proof is a GitHub account of
-    // that installation this project holds, its own or lent (#Q4970).
     return await this.attach({
       projectId,
       installationId: body.installationId,
       repositoryId: body.repositoryId,
       user,
-      proven: false,
     });
   }
 
@@ -660,20 +454,17 @@ export class ProjectRepositoryService {
   /**
    * Writes the connection, after the App's own check that the installation
    * holds the repository, through the project's GitHub account for the
-   * installation (#Q4970): the one it holds, or, when the member proved
-   * reach with a user code (`proven`), one created here.
+   * installation (#Q4970), its own or lent: refused when it holds none.
    */
   protected async attach(input: {
     projectId: number;
     installationId: number;
     repositoryId: number;
     user: UserAccountToken;
-    githubUserId?: number;
-    proven: boolean;
   }): Promise<ProjectGitHubConnection> {
     await this.requireEditor(input.projectId, input.user.id);
-    // Refused before any call to GitHub when nothing proves reach.
-    if (!input.proven) await this.codeAccounts.accountFor(input);
+    // Refused before any call to GitHub when the project holds no account.
+    await this.codeAccounts.accountFor({ ...input, proven: false });
     const token = await this.tokens.installationToken({
       installationId: input.installationId,
       repositoryId: input.repositoryId,
@@ -707,7 +498,7 @@ export class ProjectRepositoryService {
       projectId: input.projectId,
       installationId: input.installationId,
       user: input.user,
-      proven: input.proven,
+      proven: false,
       accountLogin: repository.owner,
     });
     // A disconnected row of another project, and this project's own row
@@ -728,9 +519,6 @@ export class ProjectRepositoryService {
         fullPath: repository.fullName,
         defaultBranch: repository.defaultBranch,
         connectedBy: input.user.id,
-        ...(input.githubUserId
-          ? { connectedByGithubId: input.githubUserId }
-          : {}),
         connectedAt: this.dateTime.nowISOString(),
       });
     } catch {
