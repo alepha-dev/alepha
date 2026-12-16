@@ -21,6 +21,7 @@ import {
 } from "@lore/core/machine";
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
+import { RE2JS } from "re2js";
 
 import { Backups } from "../backups/Backups.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -97,17 +98,115 @@ export const splitTimestamp = (text: string): { at: string; text: string } => {
 };
 
 /**
+ * What a `logs` command keeps of the tail (#Q5227): the lines matching
+ * `grep`, and those of the last `sinceSeconds`. A line Docker gave no time
+ * is kept by `sinceSeconds`.
+ */
+export interface LogFilter {
+  /**
+   * RE2 (`re2js`), as the Go Bay ran it: linear in the line, so a pattern
+   * any project member sends cannot stall this process, its proxy included,
+   * the way a backtracking `RegExp` can.
+   */
+  grep?: { test(text: string): boolean };
+  sinceSeconds?: number;
+}
+
+/** A `logs` command's pattern, compiled as RE2, or why it does not compile. */
+export const compileLogGrep = (
+  pattern: string,
+): { test(text: string): boolean } => {
+  try {
+    return RE2JS.compile(pattern);
+  } catch (error) {
+    throw new Error(
+      `the grep pattern does not compile: ${(error as Error).message}`,
+    );
+  }
+};
+
+/** The filter as a predicate over a line's time and text. */
+export const logPredicate = (
+  filter: LogFilter,
+  nowMs: number,
+): ((at: string, text: string) => boolean) => {
+  // 0, like absent, keeps every line.
+  const since = filter.sinceSeconds
+    ? nowMs - filter.sinceSeconds * 1000
+    : undefined;
+  return (at, text) => {
+    if (filter.grep && !filter.grep.test(text)) return false;
+    if (since !== undefined && at) {
+      // Docker's nanoseconds, cut to what Date reads.
+      const ms = Date.parse(at.replace(/(\.\d{3})\d+/, "$1"));
+      if (!Number.isNaN(ms) && ms < since) return false;
+    }
+    return true;
+  };
+};
+
+/** The longest line a `logs` answer carries, cut with `…`. */
+export const MAX_LOG_LINE = 2000;
+
+/** The largest `logs` answer: what Lore's result route reads (1 MiB). */
+export const MAX_LOGS_ANSWER_BYTES = 1024 * 1024;
+
+/**
+ * A `logs` answer that fits (#Q5227): each line cut at {@link MAX_LOG_LINE}
+ * characters, ending in `…`, and the OLDEST lines dropped until the answer
+ * is at most `maxBytes` as JSON, counted in `truncated`: the newest are the
+ * ones somebody is looking for.
+ */
+export const fitLogsAnswer = (
+  lines: LogLine[],
+  maxBytes = MAX_LOGS_ANSWER_BYTES,
+): {
+  status: "done";
+  logs: Array<{ stream: LogLine["stream"]; text: string }>;
+  truncated?: number;
+} => {
+  const logs = lines.map((l) => ({
+    stream: l.stream,
+    text:
+      l.text.length > MAX_LOG_LINE
+        ? `${l.text.slice(0, MAX_LOG_LINE - 1)}…`
+        : l.text,
+  }));
+  const size = (it: unknown) =>
+    new TextEncoder().encode(JSON.stringify(it)).length;
+  // Room for the envelope and a `truncated` count.
+  let budget = maxBytes - size({ status: "done", logs: [], truncated: 0 }) - 16;
+  // From the newest back: `first` is the oldest line that still fits.
+  let first = logs.length;
+  while (first > 0) {
+    const cost = size(logs[first - 1]) + 1;
+    if (cost > budget) break;
+    budget -= cost;
+    first--;
+  }
+  const dropped = first;
+  return {
+    status: "done",
+    logs: logs.slice(dropped),
+    ...(dropped > 0 ? { truncated: dropped } : {}),
+  };
+};
+
+/**
  * Each replica's lines merged in time order, prefixed `[#idx]` when more
- * than one replica speaks, the last `lines` of them.
+ * than one replica speaks, the last `lines` of them, and of those only what
+ * `keep` keeps.
  */
 export const mergeReplicaLogs = (
   perReplica: Array<{ index: number; lines: LogLine[] }>,
   lines: number,
+  keep: (at: string, text: string) => boolean = () => true,
 ): ReplicaLogLine[] => {
   const prefixed = perReplica.length > 1;
   const all = perReplica.flatMap(({ index, lines: list }) =>
-    list.map((line, order) => {
+    list.flatMap((line, order) => {
       const { at, text } = splitTimestamp(line.text);
+      if (!keep(at, text)) return [];
       return {
         at,
         order,
@@ -584,6 +683,7 @@ export class Apps {
     key: string,
     lines = 200,
     replica: number | "all" = "all",
+    filter: LogFilter = {},
   ): Promise<ReplicaLogLine[]> {
     const app = this.app(key);
     if (app.static) return [];
@@ -601,7 +701,11 @@ export class Apps {
         lines: await this.supervisor.docker.logs(r.container, lines, true),
       })),
     );
-    const merged = mergeReplicaLogs(per, lines);
+    const merged = mergeReplicaLogs(
+      per,
+      lines,
+      logPredicate(filter, Date.now()),
+    );
     // One replica named on a pool of several still says which it is.
     if (replica !== "all" && (app.replicas?.length ?? 0) > 1)
       for (const line of merged) line.text = `[#${replica}] ${line.text}`;
@@ -1046,18 +1150,14 @@ export class Apps {
     });
     handle("logs", async (id, payload, context) => {
       const cmd = machineAppLogsPayloadSchema.parse(payload);
+      const grep = cmd.logs?.grep ? compileLogGrep(cmd.logs.grep) : undefined;
       const lines = await this.logs(
         appKey(instanceName(cmd), cmd.environment),
         cmd.lines ?? cmd.logs?.lines ?? 200,
         cmd.logs?.replica ?? "all",
+        { grep, sinceSeconds: cmd.logs?.sinceSeconds },
       );
-      await this.finish(id, context, {
-        status: "done",
-        logs: lines.map((l) => ({
-          stream: l.stream,
-          text: l.text.slice(0, 8192),
-        })),
-      });
+      await this.finish(id, context, fitLogsAnswer(lines));
     });
   }
 
