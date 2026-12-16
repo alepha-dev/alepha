@@ -1,0 +1,1003 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9c2ffad8-d009-4b27-a724-d2573cd15f49",
+  "prevIds": ["889adf9f-f763-4fa4-a947-a33203be77eb"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "analytics_machine_gauges_raw"],
+      "writes": [
+        "s|tbl|public.analytics_machine_gauges_raw",
+        "n|tbl|public.analytics_machine_gauges_raw",
+        "e|tbl|public.analytics_machine_gauges_raw",
+        "n|rel|public.analytics_machine_gauges_raw",
+        "n|type|public.analytics_machine_gauges_raw"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "analytics_machine_gauges_rolled"],
+      "writes": [
+        "s|tbl|public.analytics_machine_gauges_rolled",
+        "n|tbl|public.analytics_machine_gauges_rolled",
+        "e|tbl|public.analytics_machine_gauges_rolled",
+        "n|rel|public.analytics_machine_gauges_rolled",
+        "n|type|public.analytics_machine_gauges_rolled"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "machine_stats"],
+      "writes": [
+        "s|tbl|public.machine_stats",
+        "n|tbl|public.machine_stats",
+        "e|tbl|public.machine_stats",
+        "n|rel|public.machine_stats",
+        "n|type|public.machine_stats"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "machine_stat_hours"],
+      "writes": [
+        "s|tbl|public.machine_stat_hours",
+        "n|tbl|public.machine_stat_hours",
+        "e|tbl|public.machine_stat_hours",
+        "n|rel|public.machine_stat_hours",
+        "n|type|public.machine_stat_hours"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machines", "gauges"],
+      "writes": [
+        "s|col|public.machines.gauges",
+        "n|col|public.machines.gauges",
+        "e|col|public.machines.gauges"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machines", "gauges_at"],
+      "writes": [
+        "s|col|public.machines.gauges_at",
+        "n|col|public.machines.gauges_at",
+        "e|col|public.machines.gauges_at"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "hosts", "collect_series"],
+      "writes": [
+        "s|col|public.hosts.collect_series",
+        "n|col|public.hosts.collect_series",
+        "e|col|public.hosts.collect_series"
+      ],
+      "reads": ["n|tbl|public.hosts", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "analytics_machine_gauges_raw",
+        "analytics_machine_gauges_raw_time_bucket_machine_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.analytics_machine_gauges_raw_time_bucket_machine_id_idx",
+        "n|idx|public.analytics_machine_gauges_raw_time_bucket_machine_id_idx",
+        "e|idx|public.analytics_machine_gauges_raw_time_bucket_machine_id_idx",
+        "n|rel|public.analytics_machine_gauges_raw_time_bucket_machine_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.analytics_machine_gauges_raw",
+        "n|sch|public",
+        "n|col|public.analytics_machine_gauges_raw.time_bucket",
+        "n|col|public.analytics_machine_gauges_raw.machine_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "analytics_machine_gauges_rolled_time_bucket_machine_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.analytics_machine_gauges_rolled_time_bucket_machine_id_idx",
+        "n|idx|public.analytics_machine_gauges_rolled_time_bucket_machine_id_idx",
+        "e|idx|public.analytics_machine_gauges_rolled_time_bucket_machine_id_idx",
+        "n|rel|public.analytics_machine_gauges_rolled_time_bucket_machine_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.analytics_machine_gauges_rolled",
+        "n|sch|public",
+        "n|col|public.analytics_machine_gauges_rolled.time_bucket",
+        "n|col|public.analytics_machine_gauges_rolled.machine_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "analytics_machine_gauges_raw"],
+      "writes": [
+        "s|fk|public.analytics_machine_gauges_raw.analytics_machine_gauges_raw_machine_id_machines_id_fkey",
+        "n|fk|public.analytics_machine_gauges_raw.analytics_machine_gauges_raw_machine_id_machines_id_fkey",
+        "e|fk|public.analytics_machine_gauges_raw.analytics_machine_gauges_raw_machine_id_machines_id_fkey",
+        "n|con|public.analytics_machine_gauges_raw.analytics_machine_gauges_raw_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.analytics_machine_gauges_raw",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.analytics_machine_gauges_raw.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "analytics_machine_gauges_rolled"],
+      "writes": [
+        "s|fk|public.analytics_machine_gauges_rolled.analytics_machine_gauges_rolled_machine_id_machines_id_fkey",
+        "n|fk|public.analytics_machine_gauges_rolled.analytics_machine_gauges_rolled_machine_id_machines_id_fkey",
+        "e|fk|public.analytics_machine_gauges_rolled.analytics_machine_gauges_rolled_machine_id_machines_id_fkey",
+        "n|con|public.analytics_machine_gauges_rolled.analytics_machine_gauges_rolled_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.analytics_machine_gauges_rolled",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.analytics_machine_gauges_rolled.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "analytics_machine_gauges_raw",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "analytics_machine_gauges_rolled",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "time_bucket",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "cpu",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "cpu_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_used",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_total",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_used",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_total",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load1",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load5",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load15",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "swap_used",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "swap_total",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "swap_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "time_bucket",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "cpu",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "cpu_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_used",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_total",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_used",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_total",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load1",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load5",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load15",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "swap_used",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "swap_total",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "swap_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "gauges",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "gauges_at",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "analytics_machine_gauges_raw_time_bucket_machine_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "time_bucket",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "analytics_machine_gauges_rolled_time_bucket_machine_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "time_bucket",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "analytics_machine_gauges_raw_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "analytics_machine_gauges_rolled_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"machine_stats\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"machine_stat_hours\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"hosts\",\"collect_series\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stats\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stats\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stats\",\"machine_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stats\",\"at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stats\",\"gauges\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stat_hours\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stat_hours\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stat_hours\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stat_hours\",\"machine_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stat_hours\",\"hour\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stat_hours\",\"count\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"machine_stat_hours\",\"gauges\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"machine_stats_machine_id_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"machine_stat_hours_machine_id_hour_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"machine_stats\",\"machine_stats_machine_id_machines_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"machine_stat_hours\",\"machine_stat_hours_machine_id_machines_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"machine_stats\",\"machine_stats_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"machine_stat_hours\",\"machine_stat_hours_pkey\"]"
+    }
+  ]
+}

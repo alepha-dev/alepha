@@ -38,7 +38,10 @@ describe("Lore admin analytics surface", () => {
     // events exist nowhere else in the app at all - a tool READ leaves no
     // row in any entity table. `sigil_pageviews` joined on 2026-11-28
     // (#E179): the page view log, the first event log here.
+    // `machine_gauges` joined on 2026-12-16 (#Q5310): a machine's gauges
+    // over time, what `host_stats` was for the Go Bay's hosts.
     expect(names).toEqual([
+      "machine_gauges",
       "mcp_calls",
       "project_activity",
       "sigil_errors",

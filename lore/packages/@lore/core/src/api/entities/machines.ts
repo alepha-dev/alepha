@@ -75,6 +75,14 @@ export const machines = $entity({
     alertMemoryPercent: z.integer().min(1).max(100).optional(),
     /** The resources over their threshold now, with since when. */
     resourceAlerts: z.record(z.string(), z.string()).optional(),
+    /**
+     * The machine's current reading (#Q5310): the gauges of its last `stats`
+     * frame, upserted on every frame. A point value, never read back from
+     * the `machine_gauges` series, whose measures are sums.
+     */
+    gauges: z.record(z.string(), z.number()).optional(),
+    /** When the machine took that reading, on its own clock. */
+    gaugesAt: z.string().max(40).optional(),
   }),
   indexes: [
     { columns: ["projectId", "slug"], unique: true },

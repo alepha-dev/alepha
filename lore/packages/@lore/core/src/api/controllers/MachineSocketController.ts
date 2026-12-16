@@ -117,8 +117,8 @@ export class MachineSocketController {
           }
           return;
         case "stats":
+          // Marks the machine seen in the same write (#Q5310).
           await this.service.recordStats(machine, message);
-          await this.service.seen(machine.id);
           await this.alerts.stats(machine, message);
           return;
         case "inventory":
