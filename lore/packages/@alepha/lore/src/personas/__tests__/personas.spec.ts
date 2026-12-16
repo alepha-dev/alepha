@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   AlephaLorePersonas,
   type LorePersona,
+  PersonaSignInService,
   PersonaTicketCodec,
   type PersonaTicket,
 } from "../index.ts";
@@ -344,6 +345,39 @@ describe("@alepha/lore/personas", () => {
         (await post(gated.host, "41", { origin: gated.host, cookie })).status,
       ).toBe(303);
       await gated.alepha.stop();
+    });
+
+    it("are refused to a request a proxy forwarded, or not addressed to a loopback name (#Q5278)", async () => {
+      const { alepha, host } = await boot({
+        LORE_PERSONA_MODE: "local",
+        SERVER_HOST: "127.0.0.1",
+        LORE_PERSONAS: snapshot,
+      });
+      // What Bay's proxy sends a copy it serves on a public domain.
+      const proxies: Array<Record<string, string>> = [
+        { "x-forwarded-for": "203.0.113.7" },
+        { "x-forwarded-host": "app.example.com" },
+        { forwarded: "for=203.0.113.7;host=app.example.com" },
+        { "x-real-ip": "203.0.113.7" },
+        { via: "1.1 caddy" },
+      ];
+      for (const proxy of proxies) {
+        expect(
+          (await post(host, "41", { origin: host, ...proxy })).status,
+        ).toBe(404);
+      }
+      const personas = alepha.inject(PersonaSignInService);
+      expect(personas.direct({ host: "app.example.com" })).toBe(false);
+      expect(personas.direct({ host: "127.0.0.1:3000" })).toBe(true);
+      expect(personas.direct({ host: "localhost" })).toBe(true);
+      expect(personas.direct({ host: "[::1]:3000" })).toBe(true);
+      expect(personas.direct({})).toBe(false);
+      expect(
+        personas.direct({ host: "127.0.0.1", "x-forwarded-proto": "https" }),
+      ).toBe(false);
+      // Straight to the loopback address, it still signs in.
+      expect((await post(host, "41")).status).toBe(303);
+      await alepha.stop();
     });
 
     it("are refused outside local mode", async () => {
