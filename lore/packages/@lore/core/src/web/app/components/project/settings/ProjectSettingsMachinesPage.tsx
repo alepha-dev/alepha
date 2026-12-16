@@ -13,12 +13,14 @@ import { Link, useRouter } from "alepha/react/router";
 import { ArrowUpCircle, Cpu, KeyRound, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import type { AgentHostController } from "../../../../../api/controllers/AgentHostController.ts";
 import type { ProjectMachineController } from "../../../../../api/controllers/ProjectMachineController.ts";
 import type { MachineResource } from "../../../../../api/schemas/machineResourceSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { type I18n } from "../../../services/I18n.ts";
 import TokenReveal from "../../shared/TokenReveal.tsx";
 import { useRank } from "../../shared/useRank.ts";
+import MachineAgentsCell from "./MachineAgentsCell.tsx";
 
 const INSTALL_URL = "https://alepha.dev/bay/install.sh";
 
@@ -51,6 +53,20 @@ const ProjectSettingsMachinesPage = () => {
         api.listMachines({ params: { projectId: project?.id as number } }),
     },
     [api, project?.id],
+  );
+
+  // Each machine's agents, and where a job gets their sign-in (#Q5288).
+  const hostsApi = useClient<AgentHostController>();
+  const agentHosts = useQuery(
+    {
+      enabled: project !== undefined,
+      key: ["project-agent-hosts", project?.id],
+      handler: () =>
+        hostsApi.listProjectAgentHosts({
+          params: { projectId: project?.id as number },
+        }),
+    },
+    [hostsApi, project?.id],
   );
 
   const line = (token: string) =>
@@ -334,6 +350,16 @@ const ProjectSettingsMachinesPage = () => {
                   </Badge>
                 )}
               </span>
+            ),
+          },
+          agents: {
+            label: tr("machines.table.agents"),
+            cell: (row) => (
+              <MachineAgentsCell
+                tools={
+                  agentHosts.data?.items.find((it) => it.id === row.id)?.tools
+                }
+              />
             ),
           },
           lastSeenAt: {

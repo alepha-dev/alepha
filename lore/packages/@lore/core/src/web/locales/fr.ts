@@ -5860,6 +5860,18 @@ export default {
   "machines.table.state": "État",
   "machines.table.version": "Bay",
   "machines.table.modules": "Modules",
+  "machines.table.agents": "Agents",
+  "machines.agents.missing": "$1 : non installé",
+  "machines.agents.installed": "$1 : installé",
+  "machines.agents.host": "$1 : connecté sur l'hôte",
+  "machines.agents.account": "$1 : chaque job se connecte avec le compte $2",
+  "machines.agents.token": "$1 : chaque job reçoit son propre jeton",
+  "machines.agents.needed":
+    "$1 : une connexion est requise sur l'hôte : lancez $2",
+  "machines.agents.anAccount":
+    "$1 : chaque job se connecte avec un compte du projet",
+  "machines.agents.noAccount":
+    "$1 : non connecté sur l'hôte, et aucun compte du projet ne connecte ses jobs",
   "machines.table.lastSeen": "Vue",
   "machines.blocker.delete":
     "Ce projet héberge les machines $1. Supprimez-les d’abord.",

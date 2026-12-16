@@ -11,6 +11,17 @@ and the ones other projects lend it. Every project has the page, whatever its
 [capabilities](/lore/docs/project-capabilities), and a project may exist only
 to hold machines and lend them.
 
+Each row of the list reads:
+
+| Column        | What it shows                                                                                                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Machine**   | Its name, which opens its page, and who lends it when another project does                                                                                                                                                                                                     |
+| **State**     | **Online**, **Offline**, or **Waiting for enrolment**                                                                                                                                                                                                                          |
+| **Bay**       | Its version, and the one your Lore installs when it is newer                                                                                                                                                                                                                   |
+| **Modules**   | Its modules and its ingress                                                                                                                                                                                                                                                    |
+| **Agents**    | One mark per agent (Claude, Copilot, Antigravity), hollow when its CLI is missing; hover one for where a job gets its sign-in: on the host, from the project's account, or none yet. A warning sits beside a host-only agent (Antigravity) that needs a sign-in on the machine |
+| **Last seen** | When the machine last spoke to Lore                                                                                                                                                                                                                                            |
+
 A Cloudflare account is not a machine: it is an
 [account](/lore/docs/project-accounts), on the **Accounts** tab of the same
 page.

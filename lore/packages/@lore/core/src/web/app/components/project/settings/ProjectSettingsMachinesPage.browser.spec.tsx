@@ -83,6 +83,52 @@ class FakeLinkProvider extends LinkProvider {
           }),
         ],
       }),
+      // Where each machine's jobs get each agent's sign-in (#Q5288).
+      listProjectAgentHosts: async () => ({
+        items: [
+          {
+            id: "00000000-0000-4000-8000-0000000000a1",
+            slug: "ovh-2",
+            default: true,
+            agents: ["claude", "copilot", "antigravity"],
+            tools: [
+              { name: "claude", kind: "agent", found: true, signIn: "host" },
+              {
+                name: "copilot",
+                kind: "agent",
+                found: true,
+                signedIn: false,
+                signIn: "account",
+                projectAccount: "team-copilot",
+              },
+              {
+                name: "antigravity",
+                kind: "agent",
+                found: true,
+                signedIn: false,
+                signIn: "needed",
+              },
+              { name: "gh", kind: "tool", found: true, signIn: "token" },
+            ],
+          },
+          {
+            id: "00000000-0000-4000-8000-0000000000b1",
+            slug: "box",
+            default: false,
+            agents: ["claude"],
+            tools: [
+              {
+                name: "claude",
+                kind: "agent",
+                found: true,
+                signedIn: false,
+                signIn: "needed",
+              },
+              { name: "antigravity", kind: "agent", found: false },
+            ],
+          },
+        ],
+      }),
       createMachine: record("createMachine", {
         machine: machine({ slug: "new-one", enrolled: false }),
         enrolmentToken: "mch_enr_secret",
@@ -172,6 +218,50 @@ describe("ProjectSettingsMachinesPage", () => {
     expect(
       within(rowOf("ovh-2")).getByRole("link", { name: "ovh-2" }),
     ).toHaveProperty("pathname", "/acme/machines/ovh-2");
+  });
+
+  it("marks each agent from where a job gets its sign-in (#Q5288)", async ({
+    expect,
+  }) => {
+    await show();
+    const agentsOf = (name: string) =>
+      Object.fromEntries(
+        within(rowOf(name))
+          .getAllByTestId("machine-agent")
+          .map((it) => [it.dataset.agent, it.dataset.state]),
+      );
+    await waitFor(() => {
+      expect(agentsOf("ovh-2")).toEqual({
+        claude: "host",
+        copilot: "account",
+        antigravity: "needed",
+      });
+    });
+    // Signed out on the host, yet fed by the project's account.
+    expect(
+      within(rowOf("ovh-2")).getByRole("img", {
+        name: "Copilot: each job signs in with the account team-copilot",
+      }),
+    ).toBeTruthy();
+    // Only a host-only agent that needs a sign-in warns.
+    expect(
+      within(rowOf("ovh-2")).getAllByTestId("machine-agent-warning"),
+    ).toHaveLength(1);
+    expect(
+      within(rowOf("ovh-2"))
+        .getByTestId("machine-agent-warning")
+        .closest("[data-agent]")
+        ?.getAttribute("data-agent"),
+    ).toBe("antigravity");
+    // Missing CLIs are hollow, and Claude's needed sign-in does not warn.
+    expect(agentsOf("box")).toEqual({
+      claude: "needed",
+      copilot: "missing",
+      antigravity: "missing",
+    });
+    expect(
+      within(rowOf("box")).queryAllByTestId("machine-agent-warning"),
+    ).toHaveLength(0);
   });
 
   it("enrols a machine and shows its install command once", async ({
