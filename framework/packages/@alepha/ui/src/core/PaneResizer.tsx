@@ -81,7 +81,9 @@ export const PaneResizer = (props: PaneResizerProps): ReactElement => {
       data-slot="pane-resizer"
       data-dragging={dragWidth !== undefined || undefined}
       // Focusable, and the arrow keys resize, so the handle is not
-      // pointer-only.
+      // pointer-only. A focusable separator is a widget in WAI-ARIA, which
+      // the rule does not know.
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
       onKeyDown={(event) => {
         const step =
