@@ -1,4 +1,4 @@
-import { DashboardMetricRegistry } from "@lore/core/api";
+import { DashboardMetricRegistry, MachineService } from "@lore/core/api";
 import {
   type DashboardCardValue,
   DashboardMetricCatalog,
@@ -313,13 +313,14 @@ describe("dashboard hosts and uptime cards", () => {
       const now = dateTime.nowMillis();
       const at = (hoursAgo: number) =>
         new Date(now - hoursAgo * 3600_000).toISOString();
-      await repos.machineStats.create({
-        machineId: box.id,
+      const service = alepha.inject(MachineService);
+      await service.recordStats(box, {
+        type: "stats",
         at: at(2),
         gauges: { "cpu.percent": 20, "disk.percent": 40, "load.1": 0.2 },
       });
-      await repos.machineStats.create({
-        machineId: box.id,
+      await service.recordStats(box, {
+        type: "stats",
         at: at(1),
         gauges: { "cpu.percent": 40, "disk.percent": 42.5, "load.1": 0.4 },
       });
@@ -353,6 +354,47 @@ describe("dashboard hosts and uptime cards", () => {
       });
       expect(load.value).toBe(0.4);
       expect(load.unit).toBeUndefined();
+    });
+
+    it("hostStats draws a daily mean for every day the hourly roll-up holds, past the raw frames Lore keeps (#Q5303)", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(alepha);
+      const box = await machine(project, { slug: "alpha" });
+      const service = alepha.inject(MachineService);
+      const now = dateTime.nowMillis();
+      // Three days at one frame every two minutes: 2160 frames, more than
+      // the 1440 raw ones kept. Each frame's CPU is its UTC day of month, so
+      // a day's mean is that day.
+      const frames = (3 * 24 * 60) / 2;
+      expect(frames).toBeGreaterThan(MachineService.KEEP_STATS);
+      for (let i = frames; i >= 1; i--) {
+        const at = new Date(now - i * 120_000).toISOString();
+        await service.recordStats(box, {
+          type: "stats",
+          at,
+          gauges: { "cpu.percent": Number(at.slice(8, 10)) },
+        });
+      }
+      expect(await repos.machineStats.count({})).toBe(
+        MachineService.KEEP_STATS,
+      );
+
+      const cpu = await resolve(project, "hostStats", undefined, {
+        host: "alpha",
+      });
+
+      const days = [
+        ...new Set(
+          Array.from({ length: frames }, (_, k) =>
+            new Date(now - (frames - k) * 120_000).toISOString().slice(0, 10),
+          ),
+        ),
+      ];
+      expect(days.length).toBeGreaterThanOrEqual(3);
+      expect(cpu.series).toEqual(
+        days.map((day) => ({ at: day, value: Number(day.slice(8, 10)) })),
+      );
     });
 
     it("hostUnits lists the units a machine watches, in their last reported state", async ({

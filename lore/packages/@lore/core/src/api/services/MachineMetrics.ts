@@ -5,8 +5,10 @@ import { machineEvents } from "../entities/machineEvents.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
 import { machineProjects } from "../entities/machineProjects.ts";
 import { type Machine, machines } from "../entities/machines.ts";
+import { machineStatHours } from "../entities/machineStatHours.ts";
 import { machineStats } from "../entities/machineStats.ts";
 import { MachineService } from "./MachineService.ts";
+import { MachineStatsHistory } from "./MachineStatsHistory.ts";
 
 type Tree = Record<string, any>;
 
@@ -20,6 +22,7 @@ export class MachineMetrics {
   protected readonly machines = $repository(machines);
   protected readonly loans = $repository(machineProjects);
   protected readonly stats = $repository(machineStats);
+  protected readonly hours = $repository(machineStatHours);
   protected readonly inventories = $repository(machineInventories);
   protected readonly events = $repository(machineEvents);
   protected readonly service = $inject(MachineService);
@@ -89,27 +92,35 @@ export class MachineMetrics {
   }
 
   /**
-   * One gauge's daily means since `since`, oldest first, from the frames
-   * the machine keeps (`MachineService.KEEP_STATS`).
+   * One gauge's daily means since `since`, oldest first, from the hourly
+   * roll-up (`machine_stat_hours`, kept `MachineStatsHistory.KEEP_DAYS`),
+   * never the raw frames: those are the last `MachineService.KEEP_STATS`,
+   * a day at Bay's default interval, so a 30-day board drew one day
+   * (#Q5303). A day's mean is its hours' sums over their counts, never an
+   * average of hourly averages.
    */
   async dailyMeans(
     machineId: string,
     gauge: string,
     since: string,
   ): Promise<Array<{ at: string; value: number }>> {
-    const rows = await this.stats.findMany({
-      where: { machineId: { eq: machineId }, at: { gte: since } },
-      orderBy: [{ column: "at", direction: "asc" }],
-      limit: 5_000,
+    const rows = await this.hours.findMany({
+      where: {
+        machineId: { eq: machineId },
+        hour: { gte: MachineStatsHistory.hourOf(since) ?? since },
+      },
+      orderBy: [{ column: "hour", direction: "asc" }],
+      // 31 days of hours is 744 rows.
+      limit: 2_000,
     });
     const days = new Map<string, { sum: number; count: number }>();
     for (const row of rows) {
-      const value = row.gauges[gauge];
-      if (typeof value !== "number" || !Number.isFinite(value)) continue;
-      const day = row.at.slice(0, 10);
+      const it = row.gauges[gauge];
+      if (!it || it.count <= 0 || !Number.isFinite(it.sum)) continue;
+      const day = row.hour.slice(0, 10);
       const bucket = days.get(day) ?? { sum: 0, count: 0 };
-      bucket.sum += value;
-      bucket.count += 1;
+      bucket.sum += it.sum;
+      bucket.count += it.count;
       days.set(day, bucket);
     }
     return [...days.entries()].map(([day, it]) => ({

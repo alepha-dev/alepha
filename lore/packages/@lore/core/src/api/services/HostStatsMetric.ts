@@ -49,7 +49,7 @@ export class HostStatsMetric implements DashboardMetricResolver {
 
   /**
    * The card on a machine (#Q5091): the current reading from its last
-   * stats frame, and the daily means of the frames it keeps. A machine
+   * stats frame, and the daily means of its hourly roll-up (#Q5303). A machine
    * always collects, so a series only stops where its frames do.
    */
   protected async resolveMachine(
