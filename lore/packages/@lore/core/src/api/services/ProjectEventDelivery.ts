@@ -272,7 +272,7 @@ export class ProjectEventDelivery {
    */
   protected async post(
     channelId: string,
-    project: { id: number; title: string },
+    project: { id: number; slug?: string | null; title: string },
     event: ProjectEvent,
   ): Promise<boolean> {
     const channel = await this.channels.findOne({
@@ -346,25 +346,34 @@ export class ProjectEventDelivery {
   }
 
   protected variables(
-    project: { id: number; title: string },
+    project: { id: number; slug?: string | null; title: string },
     event: ProjectEvent,
   ) {
     const message = this.render(event, this.notifications.lang);
+    const badge = this.catalog.find(event.name)?.badge;
     const href = typeof event.fields.url === "string" ? event.fields.url : "";
+    const baseUrl = String(this.alepha.env.PUBLIC_URL ?? "")
+      .trim()
+      .replace(/\/+$/, "");
+    const slug = project.slug || `project-${project.id}`;
     return {
       projectTitle: project.title,
       title: message.title,
       text: message.text,
       href,
-      url: `${String(this.alepha.env.PUBLIC_URL ?? "")}${href}`,
+      url: `${baseUrl}${href}`,
       scope: `project:${project.id}`,
+      ...(badge ? { badge } : {}),
+      ...(baseUrl
+        ? { manageUrl: `${baseUrl}/${slug}/settings/notifications?mine=1` }
+        : {}),
     };
   }
 
   protected async send(
     channel: SubscriptionChannel,
     contact: string,
-    project: { id: number; title: string },
+    project: { id: number; slug?: string | null; title: string },
     event: ProjectEvent,
   ): Promise<boolean> {
     const lang = this.notifications.lang;
