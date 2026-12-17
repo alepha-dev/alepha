@@ -1,4 +1,4 @@
-import { $hook, $inject } from "alepha";
+import { $hook, $inject, RuntimeRulesProvider } from "alepha";
 import {
   type AiChatRequest,
   AiConfigError,
@@ -35,6 +35,7 @@ export class WorkersAiProvider extends AiProvider {
   public readonly name = "workers-ai";
 
   protected readonly log = $logger();
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly format = $inject(ChatCompletionFormat);
   protected readonly errors = $inject(AiHttpErrors);
   protected readonly declaration = $inject(WorkersAiBindingDeclaration);
@@ -100,6 +101,7 @@ export class WorkersAiProvider extends AiProvider {
 
     let stream: ReadableStream<Uint8Array>;
     try {
+      this.runtimeRules.recordSubrequest("ai");
       stream = await ai.run(model, this.toInputs(request), options);
     } catch (error) {
       signal.throwIfAborted();
@@ -150,6 +152,9 @@ export class WorkersAiProvider extends AiProvider {
     }
     let answer = true;
     try {
+      if (ai.models) {
+        this.runtimeRules.recordSubrequest("ai");
+      }
       const found = (await ai.models?.({ search: model })) ?? [];
       const entry = found.find((m) => m.name === model);
       if (entry) {

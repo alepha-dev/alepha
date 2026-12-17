@@ -1,4 +1,12 @@
-import { $env, $hook, $inject, Alepha, AlephaError, z } from "alepha";
+import {
+  $env,
+  $hook,
+  $inject,
+  Alepha,
+  AlephaError,
+  RuntimeRulesProvider,
+  z,
+} from "alepha";
 import {
   EmailError,
   type EmailProvider,
@@ -150,6 +158,7 @@ export class CloudflareEmailProvider implements EmailProvider {
   public static readonly id: string = "alepha.email.CloudflareEmailProvider";
 
   protected readonly alepha = $inject(Alepha);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly env = $env(envSchema);
   protected readonly log = $logger();
 
@@ -228,6 +237,7 @@ export class CloudflareEmailProvider implements EmailProvider {
       // token to rotate). REST exists so the same provider still works on
       // Node — `yarn start`, a container, a cron box.
       if (this.binding) {
+        this.runtimeRules.recordSubrequest("email");
         const result = await this.binding.send(message);
         const messageId = result?.messageId;
         this.log.info("Email sent successfully via Cloudflare", {

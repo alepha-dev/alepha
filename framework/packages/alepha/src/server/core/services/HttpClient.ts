@@ -7,6 +7,7 @@ import {
   type FileLike,
   type Infer,
   isFileLike,
+  RuntimeRulesProvider,
   TimeoutError,
   type ZObject,
   type ZType,
@@ -69,11 +70,14 @@ declare module "alepha" {
 }
 
 export class HttpClient {
+  protected static readonly ROUTE_TEMPLATE_KEY = "alepha.http.routeTemplate";
+
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly redaction = $inject(LogRedaction);
   protected readonly tracer = $inject(Tracer);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly settings = $store(httpClientOptions);
 
   public readonly cache = $cache<HttpClientCache>({
@@ -120,15 +124,20 @@ export class HttpClient {
     const startedAt = this.dateTime.nowMillis();
     let status: number | undefined;
     try {
-      const response = await this.fetch(url, {
-        ...request,
-        schema: route.schema,
-        ...options,
-        // The default outbound timeout is for third parties. An action of the
-        // app is bounded server-side by its own deadline, and a client-side cut
-        // would abandon a long action the server is still running.
-        timeout: options.timeout ?? false,
-      });
+      const response = await this.alepha.context.overlay(
+        HttpClient.ROUTE_TEMPLATE_KEY,
+        route.path,
+        () =>
+          this.fetch(url, {
+            ...request,
+            schema: route.schema,
+            ...options,
+            // The default outbound timeout is for third parties. An action of the
+            // app is bounded server-side by its own deadline, and a client-side cut
+            // would abandon a long action the server is still running.
+            timeout: options.timeout ?? false,
+          }),
+      );
       status = response.status;
       return response;
     } catch (error) {
@@ -188,12 +197,19 @@ export class HttpClient {
       ...headers,
     };
 
-    const response = await this.transport(url, this.withTraceparent(request));
+    const response = await this.alepha.context.overlay(
+      HttpClient.ROUTE_TEMPLATE_KEY,
+      route.path,
+      () => this.invokeTransport(url, this.withTraceparent(request)),
+    );
     if (!response.ok) {
       throw await this.responseError(
         response,
         response.headers.get("content-type") ?? "",
-        { method: request.method, url },
+        {
+          method: request.method,
+          url,
+        },
       );
     }
     return response;
@@ -969,7 +985,7 @@ export class HttpClient {
       const signal = request.signal ?? undefined;
       let response: Response;
       try {
-        response = await this.transport(url, request);
+        response = await this.invokeTransport(url, request);
       } catch (error) {
         if (
           attempt > networkRetries ||
@@ -1093,6 +1109,50 @@ export class HttpClient {
   protected retryDelay(attempt: number): number {
     const base = Math.min(500 * 2 ** (attempt - 1), 5_000);
     return Math.round(base * (0.75 + Math.random() * 0.5));
+  }
+
+  /**
+   * Wrapper around {@link transport} that records server-side outbound HTTP
+   * subrequests and dispatches `client:transport:after` for runtime rules
+   * (`http.repeated-call`, `http.slow-upstream`, `cf.subrequest-budget`)
+   * without monkey-patching `globalThis.fetch` and while keeping
+   * `MemoryHttpClient`'s `transport()` override observed.
+   */
+  protected async invokeTransport(
+    url: string,
+    request: RequestInit,
+  ): Promise<Response> {
+    if (this.alepha.isBrowser()) {
+      return this.transport(url, request);
+    }
+
+    this.runtimeRules.recordSubrequest("http");
+    const startedAt = this.runtimeRules.now();
+    const method = (request.method ?? "GET").toUpperCase();
+    const routeTemplate = this.alepha.context.get<string>(
+      HttpClient.ROUTE_TEMPLATE_KEY,
+    );
+    const stack = new Error().stack;
+
+    try {
+      return await this.transport(url, request);
+    } finally {
+      const durationMs = this.runtimeRules.now() - startedAt;
+      const done = this.alepha.events.dispatch(
+        "client:transport:after",
+        {
+          method,
+          url,
+          routeTemplate,
+          durationMs,
+          stack,
+        },
+        true,
+      );
+      if (done) {
+        done.catch(() => undefined);
+      }
+    }
   }
 
   /**

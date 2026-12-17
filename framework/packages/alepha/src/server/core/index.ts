@@ -160,6 +160,15 @@ declare module "alepha" {
       request: RequestInit;
       response: Response;
     };
+    // One outbound `HttpClient.transport()` attempt settled (server-only,
+    // covers `fetch`, `fetchAction`, `fetchStream`, and retries).
+    "client:transport:after": {
+      method: string;
+      url: string;
+      routeTemplate?: string;
+      durationMs: number;
+      stack?: string;
+    };
     "client:request:error": {
       route?: HttpAction;
       error: HttpError;

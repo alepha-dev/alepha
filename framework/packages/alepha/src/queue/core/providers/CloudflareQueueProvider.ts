@@ -1,4 +1,10 @@
-import { $hook, $inject, Alepha, AlephaError } from "alepha";
+import {
+  $hook,
+  $inject,
+  Alepha,
+  AlephaError,
+  RuntimeRulesProvider,
+} from "alepha";
 import { $logger } from "alepha/logger";
 
 import { QueueProvider, type QueuePushOptions } from "./QueueProvider.ts";
@@ -63,6 +69,7 @@ export const QUEUE_MAX_DELAY_SECONDS = 43_200;
  */
 export class CloudflareQueueProvider extends QueueProvider {
   protected readonly alepha = $inject(Alepha);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly log = $logger();
 
   protected queue?: CloudflareQueue;
@@ -98,6 +105,7 @@ export class CloudflareQueueProvider extends QueueProvider {
     message: string,
     options?: QueuePushOptions,
   ): Promise<void> {
+    this.runtimeRules.recordSubrequest("queue");
     await this.getQueue().send({ queue, message }, this.sendOptions(options));
   }
 
@@ -116,6 +124,7 @@ export class CloudflareQueueProvider extends QueueProvider {
     const sendOptions = this.sendOptions(options);
     for (let i = 0; i < messages.length; i += QUEUE_MAX_BATCH_SIZE) {
       const chunk = messages.slice(i, i + QUEUE_MAX_BATCH_SIZE);
+      this.runtimeRules.recordSubrequest("queue");
       await binding.sendBatch(
         chunk.map((message) => ({ body: { queue, message } })),
         sendOptions,
