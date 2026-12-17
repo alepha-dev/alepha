@@ -85,7 +85,6 @@ describe("The uptime tick and state machine", () => {
     const alepha = Alepha.create({
       env: {
         DATABASE_URL: ":memory:",
-        DATABASE_TRANSACTIONS: false,
         LOG_LEVEL: "error",
       },
     }).with({ provide: UptimeProber, use: MemoryProber });

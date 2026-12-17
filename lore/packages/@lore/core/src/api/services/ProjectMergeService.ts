@@ -7,7 +7,6 @@ import {
 } from "alepha/orm";
 
 import { projects } from "../entities/projects.ts";
-import { LoreDatabase } from "./LoreDatabase.ts";
 import {
   ProjectMergeReferences,
   type ProjectMergeRewriter,
@@ -40,7 +39,6 @@ export class ProjectMergeService {
   protected readonly database = $inject(DatabaseProvider);
   protected readonly projects = $repository(projects);
   protected readonly sequences = $inject(SequenceProvider);
-  protected readonly loreDatabase = $inject(LoreDatabase);
   protected readonly references = $inject(ProjectMergeReferences);
   protected readonly steps: ProjectMergeStep[] = [];
 
@@ -66,57 +64,53 @@ export class ProjectMergeService {
     if (sourceProjectId === targetProjectId) {
       throw new AlephaError("A project cannot be merged into itself");
     }
-    // Plan and write on the primary: a read replica that has not seen the
-    // last rows would plan a merge that leaves them behind.
-    return this.loreDatabase.primary(async () => {
-      await this.assertProject(sourceProjectId);
-      await this.assertProject(targetProjectId);
-      const context: ProjectMergeContext = { sourceProjectId, targetProjectId };
-      const steps = [...this.steps].sort((a, b) => a.order - b.order);
-      const plans: ProjectMergeStepPlan[] = [];
-      for (const step of steps) {
-        plans.push({ name: step.name, ...(await step.plan(context)) });
-      }
-      // References second: a folio's text may name a quest Work renumbered,
-      // so the rewriter needs every step's numbers before any step rewrites.
-      const rewriter = this.references.rewriter({
-        renumbered: plans.flatMap((plan) => plan.renumbered),
-        sourceSlug: await this.slugOf(sourceProjectId),
-        targetSlug: await this.slugOf(targetProjectId),
-      });
-      for (const [index, step] of steps.entries()) {
-        if (!step.rewrite || rewriter.empty) {
-          continue;
-        }
-        const plan = plans[index];
-        const result = await step.rewrite(context, rewriter, plan);
-        plan.rewritten = result.rewritten;
-        plan.statements.push(...result.statements);
-      }
-      const dryRun = options.dryRun === true;
-      const conflicts = plans.flatMap((plan) => plan.conflicts ?? []);
-      if (!dryRun && conflicts.length) {
-        throw new AlephaError(
-          `The merge would put two rows under one key, decide each first: ${conflicts
-            .map((conflict) => `${conflict.kind} "${conflict.key}"`)
-            .join(", ")}`,
-        );
-      }
-      if (!dryRun) {
-        // Before the batch, never lowered: a batch that fails then leaves a
-        // gap in the numbers, never one handed out twice.
-        for (const raise of plans.flatMap((plan) => plan.sequences ?? [])) {
-          await this.sequences.raise(raise.name, raise.scope, raise.atLeast);
-        }
-        await this.apply(plans.flatMap((plan) => plan.statements));
-      }
-      return {
-        sourceProjectId,
-        targetProjectId,
-        dryRun,
-        steps: plans.map(({ statements: _, sequences: __, ...plan }) => plan),
-      };
+    await this.assertProject(sourceProjectId);
+    await this.assertProject(targetProjectId);
+    const context: ProjectMergeContext = { sourceProjectId, targetProjectId };
+    const steps = [...this.steps].sort((a, b) => a.order - b.order);
+    const plans: ProjectMergeStepPlan[] = [];
+    for (const step of steps) {
+      plans.push({ name: step.name, ...(await step.plan(context)) });
+    }
+    // References second: a folio's text may name a quest Work renumbered,
+    // so the rewriter needs every step's numbers before any step rewrites.
+    const rewriter = this.references.rewriter({
+      renumbered: plans.flatMap((plan) => plan.renumbered),
+      sourceSlug: await this.slugOf(sourceProjectId),
+      targetSlug: await this.slugOf(targetProjectId),
     });
+    for (const [index, step] of steps.entries()) {
+      if (!step.rewrite || rewriter.empty) {
+        continue;
+      }
+      const plan = plans[index];
+      const result = await step.rewrite(context, rewriter, plan);
+      plan.rewritten = result.rewritten;
+      plan.statements.push(...result.statements);
+    }
+    const dryRun = options.dryRun === true;
+    const conflicts = plans.flatMap((plan) => plan.conflicts ?? []);
+    if (!dryRun && conflicts.length) {
+      throw new AlephaError(
+        `The merge would put two rows under one key, decide each first: ${conflicts
+          .map((conflict) => `${conflict.kind} "${conflict.key}"`)
+          .join(", ")}`,
+      );
+    }
+    if (!dryRun) {
+      // Before the batch, never lowered: a batch that fails then leaves a
+      // gap in the numbers, never one handed out twice.
+      for (const raise of plans.flatMap((plan) => plan.sequences ?? [])) {
+        await this.sequences.raise(raise.name, raise.scope, raise.atLeast);
+      }
+      await this.apply(plans.flatMap((plan) => plan.statements));
+    }
+    return {
+      sourceProjectId,
+      targetProjectId,
+      dryRun,
+      steps: plans.map(({ statements: _, sequences: __, ...plan }) => plan),
+    };
   }
 
   /**

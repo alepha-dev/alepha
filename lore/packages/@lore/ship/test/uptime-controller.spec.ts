@@ -42,7 +42,6 @@ describe("Monitor API", () => {
       env: {
         DATABASE_URL: ":memory:",
         LOG_LEVEL: "error",
-        DATABASE_TRANSACTIONS: false,
       },
     });
     alepha.with(LoreShipApi);

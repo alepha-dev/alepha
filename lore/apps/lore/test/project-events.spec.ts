@@ -17,13 +17,7 @@ import { appInstances, deployments, monitors } from "@lore/ship/schemas";
 import { Alepha } from "alepha";
 import { JobQueueProvider } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
-import {
-  $repository,
-  DatabaseProvider,
-  NodeSqliteProvider,
-  sql,
-  type SQLLike,
-} from "alepha/orm";
+import { $repository, sql, type SQLLike } from "alepha/orm";
 import { CronProvider } from "alepha/scheduler";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -36,8 +30,6 @@ import {
   TestEntityRepositories,
 } from "./fixtures/entities.ts";
 import { ManualCronProvider } from "./fixtures/ManualCronProvider.ts";
-
-const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
 
 class EventRows extends TestEntityRepositories {
   events = $repository(projectEvents);
@@ -67,8 +59,7 @@ class FailingDatabase extends LoreDatabase {
  * Project events (#Q3889): one table, written with the change that caused it
  * by every source the automations had, plus three quest state changes.
  */
-// SQLite only on purpose: it substitutes NodeSqliteProvider, the D1 emulation.
-describe.skipIf(onPostgres)("Project events", () => {
+describe("Project events", () => {
   let alepha: Alepha;
   let rows: EventRows;
   let database: FailingDatabase;
@@ -83,12 +74,10 @@ describe.skipIf(onPostgres)("Project events", () => {
     alepha = Alepha.create({
       env: {
         DATABASE_URL: ":memory:",
-        DATABASE_TRANSACTIONS: false,
         SERVER_PORT: 0,
         LOG_LEVEL: "silent",
       },
     });
-    alepha.with({ provide: DatabaseProvider, use: NodeSqliteProvider });
     alepha.with({ provide: LoreDatabase, use: FailingDatabase });
     alepha.with({ provide: JobQueueProvider, use: SilentQueue });
     alepha.with({ provide: CronProvider, use: ManualCronProvider });

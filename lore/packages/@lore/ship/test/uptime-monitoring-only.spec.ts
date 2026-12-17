@@ -55,7 +55,6 @@ describe("A monitoring-only project", () => {
     const alepha = Alepha.create({
       env: {
         DATABASE_URL: ":memory:",
-        DATABASE_TRANSACTIONS: false,
         LOG_LEVEL: "error",
         PUBLIC_URL: "https://lore.example.test",
       },

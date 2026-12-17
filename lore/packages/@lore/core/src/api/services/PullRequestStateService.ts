@@ -23,7 +23,6 @@ import {
   type GitHubWebhookContext,
   GitHubWebhookHandlers,
 } from "./GitHubWebhookHandlers.ts";
-import { LoreDatabase } from "./LoreDatabase.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 import { type SourceEvent, SourceRepository } from "./SourceRepository.ts";
 
@@ -132,7 +131,6 @@ export class PullRequestStateService {
   protected readonly client = $inject(GitHubClient);
   protected readonly tokens = $inject(GitHubTokenService);
   protected readonly bound = $inject(BoundParameters);
-  protected readonly database = $inject(LoreDatabase);
   protected readonly log = $logger();
   protected readonly permissions = new Map<
     string,
@@ -732,10 +730,10 @@ export class PullRequestStateService {
       row = await this.writeIfUnchanged(connection, before, patch, meta);
       if (row) break;
       const id: string = before.id;
-      const found: PullRequestRow[] = await this.database.primary(
-        (): Promise<PullRequestRow[]> =>
-          this.rows.findMany({ where: { id: { eq: id } }, limit: 1 }),
-      );
+      const found: PullRequestRow[] = await this.rows.findMany({
+        where: { id: { eq: id } },
+        limit: 1,
+      });
       before = found[0];
     }
     if (!row) return undefined;
@@ -882,10 +880,10 @@ export class PullRequestStateService {
       );
       if (updated) return updated;
       const id: string = row.id;
-      const again: PullRequestRow[] = await this.database.primary(
-        (): Promise<PullRequestRow[]> =>
-          this.rows.findMany({ where: { id: { eq: id } }, limit: 1 }),
-      );
+      const again: PullRequestRow[] = await this.rows.findMany({
+        where: { id: { eq: id } },
+        limit: 1,
+      });
       row = again[0];
     }
     return undefined;
@@ -1398,12 +1396,11 @@ export class PullRequestStateService {
           });
           break;
         }
-        // On the primary: a D1 replica may still hold the row it lost to.
         const id: string = row.id;
-        const found: PullRequestRow[] = await this.database.primary(
-          (): Promise<PullRequestRow[]> =>
-            this.rows.findMany({ where: { id: { eq: id } }, limit: 1 }),
-        );
+        const found: PullRequestRow[] = await this.rows.findMany({
+          where: { id: { eq: id } },
+          limit: 1,
+        });
         row = found[0];
       }
     }
@@ -1439,8 +1436,7 @@ export class PullRequestStateService {
    * way would do, the new head starting from no checks. Only a check newer
    * than the row's own last word from GitHub (`githubUpdatedAt`) moves it:
    * a check of an older head, delivered late, finds the row's later update
-   * and leaves it on its head. Answers the rows now at `sha`, read on the
-   * primary.
+   * and leaves it on its head. Answers the rows now at `sha`.
    */
   protected async adoptHead(
     connection: ProjectRepository,
@@ -1481,7 +1477,7 @@ export class PullRequestStateService {
         await this.statusesOf(connection, moved);
       }
     }
-    return await this.database.primary(() => this.heads(connection, sha));
+    return await this.heads(connection, sha);
   }
 
   /**

@@ -13,7 +13,6 @@ import {
   OrganizationPolicyProvider,
 } from "alepha/api/organizations";
 import { AlephaApiWebhooks } from "alepha/api/webhooks";
-import { DatabaseProvider, DatabaseUrlParser } from "alepha/orm";
 import { AlephaRateLimit } from "alepha/rate-limit";
 import { AlephaWebSocket } from "alepha/websocket";
 
@@ -86,7 +85,6 @@ import { LoreFileAccessProvider } from "./providers/LoreFileAccessProvider.ts";
 import { LoreInboxRecipientProvider } from "./providers/LoreInboxRecipientProvider.ts";
 import { LoreNotificationPreferences } from "./providers/LoreNotificationPreferences.ts";
 import { LoreOrganizationPolicyProvider } from "./providers/LoreOrganizationPolicyProvider.ts";
-import { LorePrimaryD1Provider } from "./providers/LorePrimaryD1Provider.ts";
 import { CapabilityRegistry } from "./schemas/CapabilityRegistry.ts";
 import { CoreDashboardMetrics } from "./schemas/CoreDashboardMetrics.ts";
 import { MemberFeedChannels } from "./schemas/MemberFeedChannels.ts";
@@ -640,16 +638,6 @@ export const LoreCoreApi = $module({
       provide: DiscordTransport,
       use: HttpDiscordTransport,
     });
-    if (
-      new DatabaseUrlParser().kind(
-        alepha.env.DATABASE_URL as string | undefined,
-      ) === "d1"
-    )
-      alepha.with({
-        optional: true,
-        provide: DatabaseProvider,
-        use: LorePrimaryD1Provider,
-      });
     // Registered before any module, so these substitutions land before the
     // first `$audit` user or organization policy reader is constructed.
     alepha.with({
@@ -1068,7 +1056,6 @@ export {
 } from "./services/ProjectReportRegistry.ts";
 
 export { LoreDatabase } from "./services/LoreDatabase.ts";
-export { LorePrimaryD1Provider } from "./providers/LorePrimaryD1Provider.ts";
 
 export { GuardedBatch } from "./services/GuardedBatch.ts";
 
