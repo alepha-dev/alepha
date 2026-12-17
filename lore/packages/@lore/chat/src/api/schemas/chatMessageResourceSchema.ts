@@ -21,6 +21,11 @@ export const chatMessageResourceSchema = z.object({
   agentName: z.text().optional(),
   agentAvatarId: z.uuid().optional(),
   body: z.text({ size: "rich" }),
+  /**
+   * The key its author's composer sent it with (#Q5199), so the tab that
+   * sent it can tell its pending copy from the stored message (#Q5320).
+   */
+  idempotencyKey: z.text({ maxLength: 64 }).optional(),
   editedAt: z.datetime().optional(),
   deletedAt: z.datetime().optional(),
   /**

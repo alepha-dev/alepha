@@ -701,6 +701,9 @@ export class ChatMessageService {
       ...(extras.agentName ? { agentName: extras.agentName } : {}),
       ...(extras.agentAvatarId ? { agentAvatarId: extras.agentAvatarId } : {}),
       body: message.body,
+      ...(message.idempotencyKey
+        ? { idempotencyKey: message.idempotencyKey }
+        : {}),
       references: message.references ?? [],
       ...(message.editedAt ? { editedAt: message.editedAt } : {}),
       ...(message.deletedAt ? { deletedAt: message.deletedAt } : {}),
