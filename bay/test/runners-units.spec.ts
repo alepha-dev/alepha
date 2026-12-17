@@ -317,6 +317,87 @@ describe("result readers", () => {
       cacheReadTokens: 5,
     });
   });
+
+  it("marks an Antigravity ACP turn ending on a CLI error banner or error result as failed even with stopReason end_turn and usage (#Q5439)", () => {
+    const chunk = (reader: AcpResult, text: string) =>
+      reader.line(
+        JSON.stringify({
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text },
+            },
+          },
+        }),
+      );
+
+    // Exact 404 end_turn case after earlier reading tool calls & accumulated usage.
+    const notFound = new AcpResult();
+    chunk(notFound, "Reading the repository...");
+    notFound.line(
+      JSON.stringify({
+        method: "session/update",
+        params: { update: { sessionUpdate: "tool_call" } },
+      }),
+    );
+    chunk(notFound, "⚠ NOT_FOUND (code 404): Requested entity was not found.");
+    notFound.line(
+      JSON.stringify({
+        id: 5,
+        result: {
+          stopReason: "end_turn",
+          usage: { inputTokens: 12000, outputTokens: 350 },
+        },
+      }),
+    );
+    expect(notFound.final()).toEqual({
+      reply: "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+      isError: true,
+    });
+
+    // Banner printed on a trailing line after partial prose, with quota code.
+    const quota = new AcpResult();
+    chunk(
+      quota,
+      "Working on step 2...\n⚠ RESOURCE_EXHAUSTED (code 429): Quota exceeded.",
+    );
+    quota.line(JSON.stringify({ id: 6, result: { stopReason: "end_turn" } }));
+    expect(quota.final()).toEqual({
+      reply: "quota_exceeded: ⚠ RESOURCE_EXHAUSTED (code 429): Quota exceeded.",
+      isError: true,
+    });
+
+    // Structured error result on the session/prompt response.
+    const structured = new AcpResult();
+    structured.line(
+      JSON.stringify({
+        id: 7,
+        result: {
+          stopReason: "end_turn",
+          isError: true,
+          error: { message: "Model backend unavailable" },
+        },
+      }),
+    );
+    expect(structured.final()).toEqual({
+      reply: "Model backend unavailable",
+      isError: true,
+    });
+
+    // Normal prose mentioning an error code inline must not be flagged.
+    const normal = new AcpResult();
+    chunk(
+      normal,
+      "Fixed the bug where `⚠ NOT_FOUND (code 404)` exited 0 and read succeeded.",
+    );
+    normal.line(JSON.stringify({ id: 8, result: { stopReason: "end_turn" } }));
+    expect(normal.final()).toEqual({
+      reply:
+        "Fixed the bug where `⚠ NOT_FOUND (code 404)` exited 0 and read succeeded.",
+      isError: false,
+    });
+  });
 });
 
 describe("ACP notices", () => {

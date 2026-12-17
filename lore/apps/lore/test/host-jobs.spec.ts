@@ -2067,7 +2067,9 @@ describe("HostJobService", () => {
       2,
       "agent",
       undefined,
-      { excludeChat: true },
+      {
+        excludeChat: true,
+      },
     );
     // Limit 2 still returns both non-chat jobs: chat_session is filtered in SQL.
     expect(filtered.map((it) => it.id).sort()).toEqual(
@@ -2241,6 +2243,52 @@ describe("HostJobService", () => {
     expect(pokes.map((it) => it.message)).toEqual([
       HostJobService.OVERRUN_POKE,
     ]);
+  });
+
+  it("marks an agent job ending with a CLI error banner (e.g. NOT_FOUND 404) as failed even on exit 0 (#Q5439)", async ({
+    expect,
+  }) => {
+    await setTestRunners(w.alepha, w.machineId, {
+      tools: [
+        { name: "antigravity", kind: "agent", found: true, signedIn: true },
+      ],
+    });
+    const job = await w.service.start({
+      projectId: w.projectId,
+      machineId: w.machineId,
+      kind: "agent",
+      input: { ...input, agent: "antigravity" },
+      startedBy: w.ownerId,
+    });
+    const command = await commandOf(w, job.id);
+    await ack(w, { id: command.id, status: "running" });
+    const banner = "⚠ NOT_FOUND (code 404): Requested entity was not found.";
+    await finish(w, command.id, {
+      status: "done",
+      exitCode: 0,
+      result: banner,
+    });
+    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(ended.status).toBe("failed");
+    expect(ended.reason).toBe(banner);
+    expect(ended.result).toBe(banner);
+
+    // Non-ACP agents (e.g. Claude) quoting the banner in a reply still succeed.
+    await setTestRunners(w.alepha, w.machineId, {
+      tools: [{ name: "claude", kind: "agent", found: true, signedIn: true }],
+    });
+    const claudeJob = await start(w);
+    const claudeCmd = await commandOf(w, claudeJob.id);
+    await ack(w, { id: claudeCmd.id, status: "running" });
+    await finish(w, claudeCmd.id, {
+      status: "done",
+      exitCode: 0,
+      result: banner,
+    });
+    const claudeEnded = await w.repos.jobs.getOne({
+      where: { id: { eq: claudeJob.id } },
+    });
+    expect(claudeEnded.status).toBe("succeeded");
   });
 });
 

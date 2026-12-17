@@ -520,6 +520,31 @@ export class AgentTranscript {
   }
 
   /**
+   * Error banner an ACP agent CLI prints when a model call fails
+   * (`⚠ NOT_FOUND (code 404): Requested entity was not found.`; #Q5439).
+   * Mirrors `ACP_ERROR_BANNER` in `bay/src/runners/results.ts`.
+   */
+  public static readonly ACP_ERROR_BANNER =
+    /^⚠\uFE0F?\s+[A-Z][A-Z0-9_]*\s+\(code\s+\d+\)(?::\s*.*)?$/;
+
+  /**
+   * Extract an ACP CLI error banner from a turn's text, or undefined when
+   * the text is a normal reply (#Q5439).
+   */
+  public static acpErrorBanner(text: string): string | undefined {
+    const trimmed = text.trim();
+    if (!trimmed) return undefined;
+    if (AgentTranscript.ACP_ERROR_BANNER.test(trimmed)) return trimmed;
+    const lines = trimmed
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const last = lines.at(-1);
+    if (last && AgentTranscript.ACP_ERROR_BANNER.test(last)) return last;
+    return undefined;
+  }
+
+  /**
    * ACP `session/update` kinds left out of the transcript: the session's
    * bookkeeping, its reasoning (no readable text) and a resumed session's
    * replay of what it already drew.
@@ -741,7 +766,18 @@ export class AgentTranscript {
         continue;
       }
       const result = message.result;
-      if (result && typeof result.stopReason === "string") {
+      const resultError =
+        result && typeof result.error === "string"
+          ? result.error
+          : result && typeof result.error?.message === "string"
+            ? result.error.message
+            : undefined;
+      if (
+        result &&
+        (typeof result.stopReason === "string" ||
+          result.isError === true ||
+          resultError)
+      ) {
         // A turn's end ends its tool calls: one still running was
         // interrupted (a poke cancels the running turn).
         for (const tool of byId.values()) {
@@ -753,18 +789,25 @@ export class AgentTranscript {
         const last = entries.at(-1);
         const said = last?.kind === "text" ? last.text.trim() : "";
         const usage = result.usage;
+        const banner = AgentTranscript.acpErrorBanner(said);
+        const turnError = banner
+          ? banner
+          : said.startsWith("Error: ") &&
+              (!usage ||
+                /^Error: (Execution failed:|.*(quota|\b402\b|resource_exhausted))/i.test(
+                  said,
+                ))
+            ? said.slice("Error: ".length)
+            : result.isError === true ||
+                resultError ||
+                result.stopReason === "error"
+              ? resultError || said || "The agent turn failed"
+              : result.stopReason === "refusal"
+                ? "The model refused the prompt"
+                : undefined;
         totals = {
           ...AgentTranscript.acpUsage(usage),
-          ...(said.startsWith("Error: ") &&
-          (!usage ||
-            /^Error: (Execution failed:|.*(quota|\b402\b|resource_exhausted))/i.test(
-              said,
-            ))
-            ? { error: said.slice("Error: ".length) }
-            : {}),
-          ...(result.stopReason === "refusal"
-            ? { error: "The model refused the prompt" }
-            : {}),
+          ...(turnError ? { error: turnError } : {}),
         };
         writing = undefined;
         continue;
