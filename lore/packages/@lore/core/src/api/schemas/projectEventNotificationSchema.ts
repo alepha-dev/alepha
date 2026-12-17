@@ -15,6 +15,21 @@ export const projectEventNotificationSchema = z.object({
    * The notification channel posted to (#Q3891), for the Discord template.
    */
   channelId: z.string().max(64).optional(),
+  /**
+   * Semantic status pill resolved from the event catalog at delivery (#Q5407,
+   * #Q5405). Optional so jobs queued before the deploy still render.
+   */
+  badge: z
+    .object({
+      tone: z.enum(["error", "warning", "success"]),
+      label: z.string(),
+    })
+    .optional(),
+  /**
+   * Link to the project's Notifications settings filtered to the reader
+   * (`?mine=1`, #Q5404, #Q5405). Optional for queued-job compatibility.
+   */
+  manageUrl: z.string().optional(),
 });
 
 export type ProjectEventNotification = Infer<

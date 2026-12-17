@@ -2,8 +2,9 @@ import { $inject } from "alepha";
 import { $notification } from "alepha/api/notifications";
 
 import { projectEventNotificationSchema } from "../schemas/projectEventNotificationSchema.ts";
+import { LoreEmail } from "./email/LoreEmail.ts";
+import { ProjectEventEmail } from "./email/ProjectEventEmail.tsx";
 import { LoreInboxNotifications } from "./LoreInboxNotifications.ts";
-import { NotificationHtmlEscaper } from "./NotificationHtmlEscaper.ts";
 
 /**
  * What a subscribed member receives when a project event happens (#Q3890):
@@ -14,7 +15,7 @@ import { NotificationHtmlEscaper } from "./NotificationHtmlEscaper.ts";
  */
 export class ProjectEventNotifications {
   public readonly lang = $inject(LoreInboxNotifications).lang;
-  protected readonly escaper = $inject(NotificationHtmlEscaper);
+  protected readonly emails = $inject(LoreEmail);
 
   public readonly inbox = $notification({
     name: "lore:project-event:inbox",
@@ -37,20 +38,7 @@ export class ProjectEventNotifications {
     schema: projectEventNotificationSchema,
     email: {
       subject: (it) => `${it.projectTitle}: ${it.title}`,
-      body: (it) => {
-        const project = this.escaper.escape(it.projectTitle);
-        return `
-        <p style="margin: 0 0 4px; color: #6b7280; font-size: 13px;">${project}</p>
-        <h1 style="margin: 0 0 16px; font-size: 20px;">${this.escaper.escape(it.title)}</h1>
-        <p style="margin: 0;">${this.escaper.escape(it.text)}</p>
-        <p style="margin: 24px 0;">
-          <a href="${this.escaper.escape(encodeURI(it.url))}" style="display: inline-block; padding: 10px 20px; background-color: #4f46e5; color: white; text-decoration: none; border-radius: 6px;">
-            Open in Lore
-          </a>
-        </p>
-        <p style="margin: 24px 0 0; padding-top: 12px; border-top: 1px solid #e5e7eb; color: #9ca3af; font-size: 12px;">You are notified of this in ${project}'s notification settings.</p>
-      `;
-      },
+      body: this.emails.render(ProjectEventEmail),
       text: (it) =>
         [
           it.text,
@@ -58,6 +46,8 @@ export class ProjectEventNotifications {
           `Open in Lore: ${it.url}`,
           "",
           `You are notified of this in ${it.projectTitle}'s notification settings.`,
+          ...(it.manageUrl ? [`Manage notifications: ${it.manageUrl}`] : []),
+          ...(it.unsubscribeUrl ? [`Unsubscribe: ${it.unsubscribeUrl}`] : []),
         ].join("\n"),
     },
   });

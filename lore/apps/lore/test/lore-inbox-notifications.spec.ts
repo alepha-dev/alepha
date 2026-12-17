@@ -10,7 +10,7 @@ import {
   NotificationInboxRecipientProvider,
 } from "alepha/api/notifications";
 import { AlephaApiUsers } from "alepha/api/users";
-import { AlephaEmail } from "alepha/email";
+import { AlephaEmail, MemoryEmailProvider } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
@@ -177,6 +177,63 @@ describe("Lore's inbox notifications", () => {
     expect(escaper.escape(`<img src=x onerror="alert('1')">&`)).toBe(
       "&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt;&amp;",
     );
+
+    await alepha.stop();
+  });
+
+  it("renders a project-event email with badge, manage link and unsubscribe link when PUBLIC_URL is set", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({
+      env: {
+        LOG_LEVEL: "error",
+        SERVER_PORT: 0,
+        DATABASE_URL: ":memory:",
+        PUBLIC_URL: "https://lore.example",
+        APP_SECRET: "a-spec-secret-for-unsubscribe-links",
+      },
+    });
+    alepha.with(AlephaOrm);
+    alepha.with(AlephaServer);
+    alepha.with(AlephaSecurity);
+    alepha.with(AlephaEmail);
+    alepha.with(AlephaApiUsers);
+    alepha.with({
+      provide: NotificationInboxRecipientProvider,
+      use: LoreInboxRecipientProvider,
+    });
+    bootLore(alepha);
+    await alepha.start();
+
+    const templates = alepha.inject(ProjectEventNotifications);
+    await templates.email.push({
+      contact: "ops@example.com",
+      lang: "en",
+      variables: {
+        projectTitle: "Acme",
+        title: "Web probe is down",
+        text: "https://acme.example: timeout.",
+        href: "/acme/monitors/1",
+        url: "https://lore.example/acme/monitors/1",
+        scope: "project:1",
+        badge: { tone: "error", label: "Monitor down" },
+        manageUrl: "https://lore.example/acme/settings/notifications?mine=1",
+      },
+      inline: true,
+    });
+
+    const sent = alepha.inject(MemoryEmailProvider).last;
+    expect(sent?.subject).toBe("Acme: Web probe is down");
+    expect(sent?.body).toContain("Monitor down");
+    expect(sent?.body).toContain("https://lore.example/logo-512x512-light.png");
+    expect(sent?.body).toContain(
+      "https://lore.example/acme/settings/notifications?mine=1",
+    );
+    expect(sent?.body).toContain("Unsubscribe");
+    expect(sent?.text).toContain(
+      "Manage notifications: https://lore.example/acme/settings/notifications?mine=1",
+    );
+    expect(sent?.text).toContain("Unsubscribe: https://lore.example/");
 
     await alepha.stop();
   });
