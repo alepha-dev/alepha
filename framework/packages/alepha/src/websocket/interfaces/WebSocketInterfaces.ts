@@ -1,4 +1,4 @@
-import type { Infer, Middleware } from "alepha";
+import type { Infer, Middleware, RuntimeRuleOverrides } from "alepha";
 
 import type { ChannelPrimitive, TWSObject } from "../primitives/$channel.ts";
 
@@ -180,6 +180,13 @@ export interface WebSocketPrimitiveOptions<
    * Handler for incoming messages from clients
    */
   handler: WebSocketHandler<TClient, TServer>;
+
+  /**
+   * This endpoint's exceptions to the runtime rules, by rule: a wider limit,
+   * or the rule turned off, each with the reason it is needed. Each message
+   * is a unit of its own, judged with these.
+   */
+  rules?: RuntimeRuleOverrides;
 
   /**
    * Optional connection handler (called when a client connects)

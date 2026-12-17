@@ -365,6 +365,8 @@ export class JobProvider {
       );
     }
 
+    this.runtimeRules.assertOverrides(`job ${name}`, options.rules);
+
     const kind: "cron" | "queue" = options.cron ? "cron" : "queue";
     const retention = this.retention.resolve(name, options);
 
@@ -790,7 +792,14 @@ export class JobProvider {
     // A run is a unit of work the runtime rules judge on its own: a query
     // in a loop inside a job is an N+1 like one inside a request.
     const fn = () =>
-      this.runtimeRules.runUnit({ kind: "job", route: name }, handler);
+      this.runtimeRules.runUnit(
+        {
+          kind: "job",
+          route: name,
+          overrides: this.jobs.get(name)?.options.rules,
+        },
+        handler,
+      );
     if (!this.tracer.recording) {
       return fn();
     }
