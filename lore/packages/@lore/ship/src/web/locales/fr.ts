@@ -1391,4 +1391,6 @@ export default {
   "statusBar.apps.summarySilent": "$1 actives · $2 silencieuses",
   "statusBar.apps.summaryCopies": "$1 copies",
   "statusBar.apps.viewAll": "Toutes les applications",
+  "quest.rail.errors": "Erreurs",
+  "quest.errors.summary": "$1 erreurs liées",
 };

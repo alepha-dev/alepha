@@ -8,6 +8,10 @@ import { $repository } from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import { quests } from "../entities/quests.ts";
+import {
+  linkedProjectErrorIds,
+  type QuestSource,
+} from "../schemas/questSourceSchema.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { QuestResourceMapper } from "../services/QuestResourceMapper.ts";
 import {
@@ -117,7 +121,35 @@ export class QuestResourceKind {
         if (!quest) {
           throw new NotFoundError(`No quest #Q${shortId} in this project`);
         }
-        if (quest.source && Object.keys(quest.source).length > 0) {
+        const existingSource = quest.source as Record<string, unknown> | null;
+        const incomingErrorIds = linkedProjectErrorIds(source);
+        const hasNonErrorKey = (obj: Record<string, unknown> | null) =>
+          obj
+            ? Object.entries(obj).some(
+                ([k, v]) =>
+                  k !== "projectErrorId" &&
+                  k !== "projectErrorIds" &&
+                  v !== undefined,
+              )
+            : false;
+
+        if (incomingErrorIds.length > 0 && !hasNonErrorKey(source)) {
+          if (hasNonErrorKey(existingSource)) {
+            throw new BadRequestError(
+              `Quest #Q${shortId} already has a source, which linking would overwrite`,
+            );
+          }
+          const existingIds = linkedProjectErrorIds(existingSource);
+          const merged = [...new Set([...existingIds, ...incomingErrorIds])];
+          const nextSource: QuestSource = {
+            projectErrorId: merged[0],
+            ...(merged.length > 1 ? { projectErrorIds: merged } : {}),
+          };
+          await this.quests.updateById(quest.id, { source: nextSource });
+          return { id: quest.id, shortId: quest.shortId };
+        }
+
+        if (existingSource && Object.keys(existingSource).length > 0) {
           throw new BadRequestError(
             `Quest #Q${shortId} already has a source, which linking would overwrite`,
           );
@@ -125,8 +157,27 @@ export class QuestResourceKind {
         await this.quests.updateById(quest.id, { source });
         return { id: quest.id, shortId: quest.shortId };
       },
-      disown: async (id) => {
-        await this.quests.updateById(id, { source: null });
+      disown: async (id, projectErrorId) => {
+        if (projectErrorId === undefined) {
+          await this.quests.updateById(id, { source: null });
+          return;
+        }
+        const quest = await this.quests.findById(id);
+        if (!quest?.source) {
+          return;
+        }
+        const remaining = linkedProjectErrorIds(quest.source).filter(
+          (eid) => eid !== projectErrorId,
+        );
+        if (remaining.length === 0) {
+          await this.quests.updateById(id, { source: null });
+          return;
+        }
+        const nextSource: QuestSource = {
+          projectErrorId: remaining[0],
+          ...(remaining.length > 1 ? { projectErrorIds: remaining } : {}),
+        };
+        await this.quests.updateById(id, { source: nextSource });
       },
     });
   }

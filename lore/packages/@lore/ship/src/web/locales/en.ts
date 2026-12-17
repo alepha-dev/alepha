@@ -1363,4 +1363,6 @@ export default {
   "statusBar.apps.summarySilent": "$1 reporting · $2 silent",
   "statusBar.apps.summaryCopies": "$1 copies",
   "statusBar.apps.viewAll": "All apps",
+  "quest.rail.errors": "Errors",
+  "quest.errors.summary": "$1 linked errors",
 } as const;

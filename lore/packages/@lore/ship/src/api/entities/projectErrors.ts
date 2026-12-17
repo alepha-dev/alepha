@@ -136,6 +136,7 @@ export const projectErrors = $entity({
   indexes: [
     { columns: ["projectId", "fingerprint"], unique: true },
     { columns: ["projectId", "lastSeenAt"] },
+    { columns: ["projectId", "status"] },
   ],
 });
 
