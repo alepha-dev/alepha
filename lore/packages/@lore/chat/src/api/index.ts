@@ -12,6 +12,7 @@ import { ChatAgentMemoryService } from "./services/ChatAgentMemoryService.ts";
 import { ChatAgentRunner } from "./services/ChatAgentRunner.ts";
 import { ChatAgentService } from "./services/ChatAgentService.ts";
 import { ChatAudience } from "./services/ChatAudience.ts";
+import { ChatAudits } from "./services/ChatAudits.ts";
 import { ChatBuckets } from "./services/ChatBuckets.ts";
 import { ChatChannelRooms } from "./services/ChatChannelRooms.ts";
 import { ChatFileAccess } from "./services/ChatFileAccess.ts";
@@ -48,6 +49,7 @@ export const LoreChatApi = $module({
   imports: [LoreCoreApi],
   services: [
     ChatRoomService,
+    ChatAudits,
     ChatRoomHooks,
     ChatRoomMerge,
     ChatLifecycle,
@@ -80,6 +82,7 @@ export const LoreChatApi = $module({
 });
 
 export { ChatAgentController } from "./controllers/ChatAgentController.ts";
+export { ChatAudits } from "./services/ChatAudits.ts";
 export { ChatAssistantController } from "./controllers/ChatAssistantController.ts";
 export { ChatMessageController } from "./controllers/ChatMessageController.ts";
 export { ChatRoomController } from "./controllers/ChatRoomController.ts";

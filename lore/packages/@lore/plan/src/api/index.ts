@@ -48,6 +48,7 @@ import { FeedbackTrustedReporters } from "./services/FeedbackTrustedReporters.ts
 import { HeldQuestsMetric } from "./services/HeldQuestsMetric.ts";
 import { ModelPriceService } from "./services/ModelPriceService.ts";
 import { OpenQuestScope } from "./services/OpenQuestScope.ts";
+import { PlanAudits } from "./services/PlanAudits.ts";
 import { PlanCommentSubjects } from "./services/PlanCommentSubjects.ts";
 import { PlanCommitReferences } from "./services/PlanCommitReferences.ts";
 import { PlanExportSources } from "./services/PlanExportSources.ts";
@@ -154,6 +155,7 @@ export const LorePlanApi = $module({
     // Every bucket of the package, at boot: an upload looks its bucket up
     // by name, and the controllers that use one stay pure (#Q3404).
     WorkBuckets,
+    PlanAudits,
     // Plan's project events, in the core catalog (#Q3889); listed because
     // nothing injects them.
     WorkProjectEvents,
@@ -324,6 +326,7 @@ export { QuestReminders } from "./services/QuestReminders.ts";
 export { QuestHoldLifts } from "./services/QuestHoldLifts.ts";
 export { ReleaseController } from "./controllers/ReleaseController.ts";
 export { AreaService } from "./services/AreaService.ts";
+export { PlanAudits } from "./services/PlanAudits.ts";
 export { BoardRank } from "./services/BoardRank.ts";
 export { EpicDependencyService } from "./services/EpicDependencyService.ts";
 export { EpicProgressService } from "./services/EpicProgressService.ts";

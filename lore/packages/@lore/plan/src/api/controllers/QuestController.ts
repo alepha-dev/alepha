@@ -2,11 +2,11 @@ import {
   BestEffort,
   CommentService,
   HostJobs,
-  LoreAudits,
   MentionNotifier,
   $ownsProject,
   ProjectSecurityService,
   ResourceLinkService,
+  auditResource,
 } from "@lore/core/api";
 import { type Project, prioritySchema } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
@@ -81,6 +81,7 @@ import { AreaService } from "../services/AreaService.ts";
 import { DefaultReleaseService } from "../services/DefaultReleaseService.ts";
 import { EpicWorkflowService } from "../services/EpicWorkflowService.ts";
 import { OpenQuestScope } from "../services/OpenQuestScope.ts";
+import { PlanAudits } from "../services/PlanAudits.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { PlanLiveQuests } from "../services/PlanLiveQuests.ts";
 import { QuestCommitTrail } from "../services/QuestCommitTrail.ts";
@@ -240,7 +241,7 @@ export class QuestController {
   protected readonly commitTrail = $inject(QuestCommitTrail);
   mentions = $inject(MentionNotifier);
   dt = $inject(DateTimeProvider);
-  audits = $inject(LoreAudits);
+  audits = $inject(PlanAudits);
   owned = $inject(OwnedResourceProvider);
   /**
    * Kept for {@link isMemberById} alone - the assignee check in
@@ -378,7 +379,7 @@ export class QuestController {
   ): Promise<void> {
     await this.audits.quest.logSuccess(
       action,
-      this.audits.resource("quest", quest, user, metadata),
+      auditResource("quest", quest, user, metadata),
     );
   }
 

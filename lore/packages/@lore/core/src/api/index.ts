@@ -898,6 +898,7 @@ export {
   type ExportFrontmatterValue,
 } from "./services/ExportFrontmatter.ts";
 export { LoreAuditService } from "./services/LoreAuditService.ts";
+export { auditActor, auditResource, auditScope } from "./auditHelpers.ts";
 export { LoreAudits } from "./services/LoreAudits.ts";
 export { ProjectCountRegistry } from "./services/ProjectCountRegistry.ts";
 export {

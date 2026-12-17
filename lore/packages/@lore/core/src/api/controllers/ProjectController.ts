@@ -1017,8 +1017,8 @@ export class ProjectController {
       // The same predicates the rows are narrowed with in
       // `enabledActivityKinds`, options and the reader's rank included, so
       // the dropdown never offers a kind the table hides.
-      const pairs = this.audits
-        .projectLayerActions()
+      const pairs = this.auditService
+        .getDistinctActions({ scope: "project" })
         .filter(
           (pair) =>
             this.capabilityRegistry.isActivityKindEnabled(pair.type, enabled) &&
@@ -1081,7 +1081,11 @@ export class ProjectController {
     reader: readonly string[],
   ): Promise<string | undefined> {
     const declared = [
-      ...new Set(this.audits.projectLayerActions().map((pair) => pair.type)),
+      ...new Set(
+        this.auditService
+          .getDistinctActions({ scope: "project" })
+          .map((pair) => pair.type),
+      ),
     ];
     // Narrowed twice: to the capabilities that are on, then to the kinds the
     // reader's rank reads (#Q3794). An owner holds every kind, so their

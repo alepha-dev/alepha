@@ -3,13 +3,14 @@ import {
   type CommitReferenceInput,
   CommitReferenceRegistry,
   type CommitReferenceResult,
-  LoreAudits,
+  auditResource,
 } from "@lore/core/api";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 
 import { type Quest, quests } from "../entities/quests.ts";
+import { PlanAudits } from "./PlanAudits.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 
 /**
@@ -28,7 +29,7 @@ export class PlanCommitReferences {
   public static readonly REFERENCE = /(?<![\w#])#Q(\d{1,9})\b/g;
 
   protected readonly registry = $inject(CommitReferenceRegistry);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanAudits);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly quests = $repository(quests);
   protected readonly mapper = $inject(QuestResourceMapper);
@@ -131,7 +132,7 @@ export class PlanCommitReferences {
       await this.quests.updateById(quest.id, { commits: [...trail, ...fresh] });
       await this.audits.quest.logSuccess(
         "commit",
-        this.audits.resource("quest", quest, { id: input.userId } as never, {
+        auditResource("quest", quest, { id: input.userId } as never, {
           shas: fresh.map((commit) => commit.sha),
           pushed: true,
         }),

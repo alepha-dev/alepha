@@ -19,6 +19,7 @@ import { PersonaInsightService } from "./services/PersonaInsightService.ts";
 import { PersonaRoleService } from "./services/PersonaRoleService.ts";
 import { PersonaSnapshotService } from "./services/PersonaSnapshotService.ts";
 import { PersonaTicketService } from "./services/PersonaTicketService.ts";
+import { PlanRequirementsAudits } from "./services/PlanRequirementsAudits.ts";
 import { RequirementCoverageService } from "./services/RequirementCoverageService.ts";
 import { RequirementMetricService } from "./services/RequirementMetricService.ts";
 import { RequirementsAttentionSources } from "./services/RequirementsAttentionSources.ts";
@@ -60,6 +61,7 @@ export const LorePlanRequirementsApi = $module({
   services: [
     // Every bucket of the package, at boot, and who reads each.
     RequirementsBuckets,
+    PlanRequirementsAudits,
     PersonaRoleService,
     // A persona as a ticket and a local run hand it to the app.
     PersonaSnapshotService,
@@ -108,6 +110,7 @@ export const LorePlanRequirementsApi = $module({
 // What code outside `src/` imports from this barrel.
 
 export { PersonaController } from "./controllers/PersonaController.ts";
+export { PlanRequirementsAudits } from "./services/PlanRequirementsAudits.ts";
 export { UseCaseController } from "./controllers/UseCaseController.ts";
 export { RequirementController } from "./controllers/RequirementController.ts";
 export { RunController } from "./controllers/RunController.ts";

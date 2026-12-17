@@ -2,8 +2,9 @@ import {
   ResourceRegistry,
   $ownsProject,
   BestEffort,
-  LoreAudits,
   ResourceLinkService,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import { type Project } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
@@ -44,6 +45,7 @@ import {
 } from "../services/EpicProgressService.ts";
 import { EpicReviewService } from "../services/EpicReviewService.ts";
 import { EpicWorkflowService } from "../services/EpicWorkflowService.ts";
+import { PlanAudits } from "../services/PlanAudits.ts";
 import { QuestDeletionService } from "../services/QuestDeletionService.ts";
 import { QuestDraftService } from "../services/QuestDraftService.ts";
 import { QuestLandingService } from "../services/QuestLandingService.ts";
@@ -102,7 +104,7 @@ export class EpicController {
    */
   workflow = $inject(EpicWorkflowService);
   protected readonly landing = $inject(QuestLandingService);
-  audits = $inject(LoreAudits);
+  audits = $inject(PlanAudits);
   owned = $inject(OwnedResourceProvider);
   questDeletion = $inject(QuestDeletionService);
   shelving = $inject(QuestShelvingService);
@@ -126,8 +128,8 @@ export class EpicController {
     metadata?: Record<string, unknown>,
   ): Promise<void> {
     await this.audits.epic.logSuccess(action, {
-      ...this.audits.actor(user),
-      ...this.audits.scope(epic.projectId),
+      ...auditActor(user),
+      ...auditScope(epic.projectId),
       resourceType: "epic",
       resourceId: String(epic.number),
       description: epic.title,

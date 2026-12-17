@@ -10,6 +10,7 @@ import { quests } from "@lore/plan/schemas";
 import { AppController, CommitQuestSetService } from "@lore/ship/api";
 import { deployments } from "@lore/ship/schemas";
 import { Alepha } from "alepha";
+import { AuditService } from "alepha/api/audits";
 import { ApiKeyController } from "alepha/api/keys";
 import { OrganizationRankController } from "alepha/api/organizations";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
@@ -499,19 +500,59 @@ describe("a member whose rank reads the project's memory only", () => {
       }
     });
 
-    it("places every project-layer audit type under a permission", ({
+    it("places every project-layer audit type under a permission (including machine)", async ({
       expect,
     }) => {
       const types = new Set(
         ctx.alepha
-          .inject(LoreAudits)
-          .projectLayerActions()
+          .inject(AuditService)
+          .getDistinctActions({ scope: "project" })
           .map((pair) => pair.type),
       );
 
+      expect(types.has("machine")).toBe(true);
       for (const type of types) {
         expect(LoreActivityPermissions.OF[type], type).toBeTypeOf("string");
       }
+
+      // `machine` appears in Activity filters and rows for the owner (and
+      // remains hidden from a rank without `machine:read`).
+      const loreAudits = ctx.alepha.inject(LoreAudits);
+      await loreAudits.machine.logSuccess("enrol", {
+        ...loreAudits.scope(ctx.projectId),
+        resourceType: "machine",
+        resourceId: "vps-test",
+        description: "Enrolled vps-test",
+      });
+
+      const ownerFilters = await ctx.http(
+        ctx.ownerToken,
+        "GET",
+        `/projects/${ctx.projectId}/activity/filters`,
+      );
+      expect(
+        (JSON.parse(ownerFilters.text) as { types: string[] }).types,
+      ).toContain("machine");
+
+      const ownerRows = await ctx.http(
+        ctx.ownerToken,
+        "GET",
+        `/projects/${ctx.projectId}/activity?type=machine`,
+      );
+      expect(
+        (JSON.parse(ownerRows.text).content as Array<{ type: string }>).some(
+          (row) => row.type === "machine",
+        ),
+      ).toBe(true);
+
+      const strangerFilters = await ctx.http(
+        ctx.strangerToken,
+        "GET",
+        `/projects/${ctx.projectId}/activity/filters`,
+      );
+      expect(
+        (JSON.parse(strangerFilters.text) as { types: string[] }).types,
+      ).not.toContain("machine");
     });
   });
 

@@ -1,8 +1,9 @@
 import {
   $ownsProject,
   BestEffort,
-  LoreAudits,
   ResourceLinkService,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import { releases } from "@lore/plan/schemas";
 import { folioRevisions, folios } from "@lore/remember/schemas";
@@ -25,6 +26,7 @@ import { requirementInputSchema } from "../schemas/requirementInputSchema.ts";
 import { requirementPrioritySchema } from "../schemas/requirementPrioritySchema.ts";
 import { requirementResourceSchema } from "../schemas/requirementResourceSchema.ts";
 import { requirementTypeSchema } from "../schemas/requirementTypeSchema.ts";
+import { PlanRequirementsAudits } from "../services/PlanRequirementsAudits.ts";
 import { RequirementMetricService } from "../services/RequirementMetricService.ts";
 import { RequirementService } from "../services/RequirementService.ts";
 import { SourceSectionService } from "../services/SourceSectionService.ts";
@@ -40,7 +42,7 @@ export class RequirementController {
   protected readonly useCases = $repository(useCases);
   protected readonly service = $inject(RequirementService);
   protected readonly metrics = $inject(RequirementMetricService);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanRequirementsAudits);
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly links = $inject(ResourceLinkService);
   protected readonly bestEffort = $inject(BestEffort);
@@ -87,8 +89,8 @@ export class RequirementController {
     metadata?: Record<string, unknown>,
   ): Promise<void> {
     await this.audits.requirement.logSuccess(action, {
-      ...this.audits.actor(user),
-      ...this.audits.scope(row.projectId),
+      ...auditActor(user),
+      ...auditScope(row.projectId),
       resourceType: "requirement",
       resourceId: String(row.number),
       description: row.statement,

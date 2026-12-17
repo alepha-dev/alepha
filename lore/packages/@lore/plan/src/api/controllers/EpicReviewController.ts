@@ -1,4 +1,4 @@
-import { $ownsProject, LoreAudits } from "@lore/core/api";
+import { $ownsProject, auditActor, auditScope } from "@lore/core/api";
 import { $inject, z } from "alepha";
 import { $repository } from "alepha/orm";
 import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
@@ -12,6 +12,7 @@ import { epicReviewCreateSchema } from "../schemas/epicReviewCreateSchema.ts";
 import { epicReviewResourceSchema } from "../schemas/epicReviewResourceSchema.ts";
 import { epicReviewsResultSchema } from "../schemas/epicReviewsResultSchema.ts";
 import { EpicReviewService } from "../services/EpicReviewService.ts";
+import { PlanAudits } from "../services/PlanAudits.ts";
 
 /**
  * Epic reviews over HTTP (#E121, folio #F1460): read an epic's reviews, file
@@ -33,7 +34,7 @@ import { EpicReviewService } from "../services/EpicReviewService.ts";
 export class EpicReviewController {
   protected readonly epics = $repository(epics);
   protected readonly reviews = $inject(EpicReviewService);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanAudits);
   protected readonly owned = $inject(OwnedResourceProvider);
 
   /**
@@ -145,8 +146,8 @@ export class EpicReviewController {
     metadata: Record<string, unknown>,
   ): Promise<void> {
     await this.audits.epic.logSuccess(action, {
-      ...this.audits.actor(user),
-      ...this.audits.scope(epic.projectId),
+      ...auditActor(user),
+      ...auditScope(epic.projectId),
       resourceType: "epic",
       resourceId: String(epic.number),
       description: epic.title,
