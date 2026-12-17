@@ -663,3 +663,7 @@ export {
   type PromptJobCause,
   promptJobCauseSchema,
 } from "../api/schemas/promptJobCauseSchema.ts";
+export {
+  type ProjectStatusBar,
+  projectStatusBarSchema,
+} from "../api/schemas/projectStatusBarSchema.ts";

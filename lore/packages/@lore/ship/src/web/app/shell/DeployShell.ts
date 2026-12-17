@@ -5,6 +5,7 @@ import {
   ProjectBlockerRegistry,
   DashboardPickerRegistry,
   ProjectShellRegistry,
+  ProjectStatusBarRegistry,
   ReportsTabRegistry,
   ResourceRailRegistry,
   ResourceTabRegistry,
@@ -21,6 +22,7 @@ import { AppWindow, Box, Bug, Package, Rocket } from "lucide-react";
 import { currentErrorCountAtom } from "../atoms/currentErrorCountAtom.ts";
 import { currentInstanceAtom } from "../atoms/currentInstanceAtom.ts";
 import { currentInstancesAtom } from "../atoms/currentInstancesAtom.ts";
+import StatusBarApps from "../components/project/apps/StatusBarApps.tsx";
 import { useDashboardApps } from "../components/project/apps/useDashboardApps.ts";
 import { useReleaseArtifacts } from "../components/project/artifacts/useReleaseArtifacts.ts";
 import { useQuestLiveRow } from "../components/project/quests/useQuestLiveRow.tsx";
@@ -35,6 +37,7 @@ import { useQuestLiveRow } from "../components/project/quests/useQuestLiveRow.ts
  */
 export class DeployShell {
   protected readonly shell = $inject(ProjectShellRegistry);
+  protected readonly statusBar = $inject(ProjectStatusBarRegistry);
   protected readonly tabs = $inject(ResourceTabRegistry);
   protected readonly rails = $inject(ResourceRailRegistry);
   protected readonly pickers = $inject(DashboardPickerRegistry);
@@ -53,6 +56,13 @@ export class DeployShell {
         "assistant.suggest.apps.errors",
         "assistant.suggest.apps.silent",
       ],
+    });
+    // Apps health segment in the desktop project status bar (#Q5518).
+    this.statusBar.register({
+      key: "apps",
+      side: "right",
+      order: 20,
+      component: StatusBarApps,
     });
     this.shell.registerNav("ship", [
       {

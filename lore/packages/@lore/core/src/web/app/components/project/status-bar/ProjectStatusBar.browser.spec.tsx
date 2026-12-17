@@ -1,0 +1,338 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Alepha } from "alepha";
+import { AlephaDateTime } from "alepha/datetime";
+import { AlephaLogger } from "alepha/logger";
+import { AlephaContext, AlephaReact } from "alepha/react";
+import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { $page, AlephaReactRouter } from "alepha/react/router";
+import { LinkProvider } from "alepha/server/links";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, it } from "vitest";
+
+import type { ProjectStatusBar as ProjectStatusBarData } from "../../../../../api/schemas/projectStatusBarSchema.ts";
+import { projectFixture } from "../../../../../testing/projectFixture.ts";
+import { virtualClientFake } from "../../../../../testing/virtualClientFake.ts";
+import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
+import { ProjectStatusBarRegistry } from "../../../registries/ProjectStatusBarRegistry.ts";
+import { I18n } from "../../../services/I18n.ts";
+import { MemberFeedHub } from "../../../services/MemberFeedHub.ts";
+import ProjectStatusBar from "./ProjectStatusBar.tsx";
+import ProjectStatusBarButton from "./ProjectStatusBarButton.tsx";
+
+const apiState = {
+  payload: {} as ProjectStatusBarData,
+  landedNumbers: [] as number[],
+  landNowCalls: 0,
+};
+
+class FakeLinkProvider extends LinkProvider {
+  override client(): any {
+    return virtualClientFake({
+      getProjectStatusBar: async () => apiState.payload,
+      landProjectPullRequest: async (input: {
+        params: { projectId: number; number: number };
+      }) => {
+        apiState.landedNumbers.push(input.params.number);
+        return {
+          outcome: "started",
+          jobId: "00000000-0000-0000-0000-000000000001",
+        };
+      },
+      landNow: async () => {
+        apiState.landNowCalls++;
+        return {
+          outcome: "started",
+          jobId: "00000000-0000-0000-0000-000000000002",
+        };
+      },
+    });
+  }
+}
+
+class Routes {
+  project = $page({
+    name: "project",
+    path: "/:projectSlug",
+    component: () => null,
+  });
+}
+
+describe("ProjectStatusBar", () => {
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  let alepha: Alepha | undefined;
+
+  afterEach(async () => {
+    cleanup();
+    await alepha?.stop();
+    alepha = undefined;
+    apiState.payload = {};
+    apiState.landedNumbers = [];
+    apiState.landNowCalls = 0;
+  });
+
+  const mount = async (options?: {
+    mobile?: boolean;
+    registerRelease?: boolean;
+  }) => {
+    const mobile = options?.mobile ?? false;
+    window.matchMedia = (query: string) =>
+      ({
+        matches: mobile && query.includes("max-width: 767px"),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList;
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter)
+      .with(MemberFeedHub)
+      .with(ProjectStatusBarRegistry);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+
+    if (options?.registerRelease) {
+      alepha.inject(ProjectStatusBarRegistry).register({
+        key: "test-release",
+        side: "right",
+        order: 10,
+        component: () => (
+          <ProjectStatusBarButton data-testid="status-bar-custom-release">
+            v1.2.0 · 92%
+          </ProjectStatusBarButton>
+        ),
+      });
+    }
+
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ id: 7, slug: "acme" }),
+    );
+
+    return render(
+      <AlephaContext.Provider value={alepha}>
+        <ProjectStatusBar />
+      </AlephaContext.Provider>,
+    );
+  };
+
+  it("renders PRs (with Land actions), agent quota, machines, coverage, and registered segments", async ({
+    expect,
+  }) => {
+    apiState.payload = {
+      pullRequests: {
+        source: "github",
+        repository: "acme/app",
+        repositoryUrl: "https://github.com/acme/app",
+        openCount: 2,
+        draftCount: 0,
+        total: 2,
+        failingCount: 1,
+        readyCount: 1,
+        canLand: true,
+        landingBusy: false,
+        items: [
+          {
+            number: 42,
+            title: "Ship feature",
+            url: "https://github.com/acme/app/pull/42",
+            state: "open",
+            checks: "passing",
+            review: "approved",
+            headRef: "feat/ship",
+            baseRef: "main",
+            authorLogin: "alex",
+            canLand: true,
+          },
+          {
+            number: 41,
+            title: "Fix lint",
+            url: "https://github.com/acme/app/pull/41",
+            state: "open",
+            checks: "failing",
+            review: "none",
+            headRef: "fix/lint",
+            baseRef: "main",
+            authorLogin: "sam",
+            canLand: true,
+          },
+        ],
+      },
+      agentQuota: {
+        name: "claude-team",
+        provider: "claude",
+        source: "account",
+        windows: [{ label: "5h", status: "allowed", usedPercent: 42 }],
+      },
+      machines: {
+        online: 2,
+        offline: 1,
+        total: 3,
+        upgradable: 0,
+        items: [
+          {
+            id: "00000000-0000-0000-0000-000000000011",
+            slug: "vps-1",
+            online: true,
+            default: true,
+            upgradable: false,
+            cpu: 24,
+            memory: 58,
+            disk: 40,
+            runningJobs: 1,
+            maxJobs: 4,
+            queuedJobs: 0,
+          },
+          {
+            id: "00000000-0000-0000-0000-000000000012",
+            slug: "vps-2",
+            online: false,
+            upgradable: false,
+            runningJobs: 0,
+            maxJobs: 2,
+            queuedJobs: 0,
+          },
+        ],
+      },
+      coverage: {
+        lines: 84.5,
+        statements: 82,
+        functions: 79,
+        branches: 73,
+        deltaLines: 0.5,
+        testsTotal: 200,
+        testsPassed: 200,
+        testsFailed: 0,
+        testsSkipped: 0,
+        branch: "main",
+        commitSha: "abcdef1234567",
+        day: "2026-12-17",
+      },
+    };
+
+    await mount({ registerRelease: true });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs").textContent).toContain(
+        "2 PRs",
+      );
+    });
+    expect(screen.getByTestId("status-bar-prs").textContent).toContain(
+      "1 failing",
+    );
+    expect(screen.getByTestId("status-bar-quota").textContent).toContain("42%");
+    expect(screen.getByTestId("status-bar-machines").textContent).toContain(
+      "2/3",
+    );
+    expect(screen.getByTestId("status-bar-coverage").textContent).toContain(
+      "84.5%",
+    );
+    expect(
+      screen.getByTestId("status-bar-custom-release").textContent,
+    ).toContain("v1.2.0");
+
+    // Open PR popover and click Land on PR #42.
+    fireEvent.click(screen.getByTestId("status-bar-prs"));
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
+    });
+    expect(screen.getByTestId("status-bar-prs-land-now")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("status-bar-pr-land-42"));
+    await waitFor(() => {
+      expect(apiState.landedNumbers).toEqual([42]);
+    });
+
+    // Open Machines popover.
+    fireEvent.click(screen.getByTestId("status-bar-machines"));
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-machines-popover")).toBeTruthy();
+    });
+    expect(screen.getByTestId("status-bar-machine-vps-1")).toBeTruthy();
+    expect(screen.getByTestId("status-bar-machine-vps-2")).toBeTruthy();
+
+    // Open Coverage popover.
+    fireEvent.click(screen.getByTestId("status-bar-coverage"));
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-coverage-popover")).toBeTruthy();
+    });
+    expect(
+      screen.getByTestId("status-bar-coverage-popover").textContent,
+    ).toContain("200/200 tests passed");
+  });
+
+  it("hides Land controls when canLand is false", async ({ expect }) => {
+    apiState.payload = {
+      pullRequests: {
+        source: "github",
+        repository: "acme/app",
+        openCount: 1,
+        draftCount: 0,
+        total: 1,
+        failingCount: 0,
+        readyCount: 0,
+        canLand: false,
+        landingBusy: false,
+        items: [
+          {
+            number: 9,
+            title: "Docs update",
+            url: "https://github.com/acme/app/pull/9",
+            state: "open",
+            checks: "passing",
+            review: "none",
+            headRef: "docs",
+            baseRef: "main",
+            canLand: false,
+          },
+        ],
+      },
+    };
+
+    await mount();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("status-bar-prs"));
+    await waitFor(() => {
+      expect(screen.getByTestId("status-bar-prs-popover")).toBeTruthy();
+    });
+    expect(screen.queryByTestId("status-bar-prs-land-now")).toBeNull();
+    expect(screen.queryByTestId("status-bar-pr-land-9")).toBeNull();
+  });
+
+  it("does not render at all on mobile viewports", async ({ expect }) => {
+    apiState.payload = {
+      machines: {
+        online: 1,
+        offline: 0,
+        total: 1,
+        upgradable: 0,
+        items: [],
+      },
+    };
+
+    await mount({ mobile: true });
+
+    expect(screen.queryByTestId("project-status-bar")).toBeNull();
+  });
+});
