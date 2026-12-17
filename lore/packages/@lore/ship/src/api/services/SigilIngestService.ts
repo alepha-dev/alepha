@@ -112,6 +112,38 @@ export class SigilIngestService {
    */
   protected readonly maxCount = 1_000_000_000;
 
+  /**
+   * Minimum interval between redundant `sigils` liveness updates for one sigil
+   * when neither `lastSeenHostname` nor `reportedConfig` changed (#Q5415).
+   *
+   * `lastSeenAt` is only read at coarse granularity (the 24 h silent threshold
+   * and relative timestamps), whereas updating the single `sigils` row on every
+   * ingest batch serializes concurrent bursts on its Postgres row lock and
+   * starves the connection pool.
+   */
+  public static readonly LIVENESS_THROTTLE_MS = 60_000;
+
+  /**
+   * Upper bound on {@link lastStamped} entries retained per process.
+   */
+  protected static readonly MAX_STAMPED_ENTRIES = 10_000;
+
+  /**
+   * Per-sigil in-process liveness memo: suppresses redundant `UPDATE sigils`
+   * calls across concurrent bursts (which all read the same pre-update row in
+   * `SigilTokenService.verify`) and sequential batches within
+   * {@link LIVENESS_THROTTLE_MS}.
+   */
+  protected readonly lastStamped = new Map<
+    string,
+    {
+      atMs: number;
+      host?: string;
+      configJson?: string;
+      hasReportedConfigAt: boolean;
+    }
+  >();
+
   protected readonly projects = $repository(projects);
   protected readonly sigils = $repository(sigils);
   protected readonly errorGroups = $repository(sigilErrorGroups);
@@ -226,11 +258,131 @@ export class SigilIngestService {
     //
     // A batch every gate rejected still stamps, which is not the same case: it
     // reported, and there was simply nothing this sink would keep.
-    await this.sigils.updateById(sigil.id, {
-      lastSeenAt: now,
-      ...(host ? { lastSeenHostname: host } : {}),
-      ...(reportedConfig ? { reportedConfig, reportedConfigAt: now } : {}),
-    });
+    await this.stampLiveness(sigil, host, reportedConfig);
+  }
+
+  /**
+   * Stamps `lastSeenAt`, `lastSeenHostname` and `reportedConfig` on `sigils`,
+   * skipping redundant writes within {@link LIVENESS_THROTTLE_MS} when neither
+   * the host nor the reported config changed (#Q5415).
+   *
+   * Always writes immediately on first stamp (`lastSeenAt` unset), on a host
+   * or config change (or unset `reportedConfigAt`), and once the throttle
+   * window elapses. Reads the current clock here (after sections finish) and
+   * treats any already-newer stamp (out-of-order concurrent completion or
+   * multi-replica clock skew) as recent without regressing `lastSeenAt`
+   * backwards. Updates the in-process memo synchronously before awaiting the
+   * DB write so concurrent burst requests for the same sigil do not serialize
+   * on the single `sigils` row lock, and rolls the memo back if the write
+   * fails.
+   */
+  protected async stampLiveness(
+    sigil: Sigil,
+    host: string | undefined,
+    reportedConfig: ReturnType<typeof sigilNormalizeReportedConfig>,
+  ): Promise<void> {
+    const stampMs = this.dateTime.nowMillis();
+    const sigilAtMs = sigil.lastSeenAt ? Date.parse(sigil.lastSeenAt) : NaN;
+    const validSigilAtMs = Number.isFinite(sigilAtMs) ? sigilAtMs : undefined;
+    const previous = this.lastStamped.get(sigil.id);
+    const useMemo =
+      previous !== undefined &&
+      (validSigilAtMs === undefined || previous.atMs >= validSigilAtMs);
+
+    const lastSeenMs = useMemo ? previous.atMs : validSigilAtMs;
+    const knownHost = useMemo
+      ? (previous.host ?? sigil.lastSeenHostname)
+      : sigil.lastSeenHostname;
+    const knownConfigJson = useMemo
+      ? (previous.configJson ??
+        (sigil.reportedConfig
+          ? this.stableJson(sigil.reportedConfig)
+          : undefined))
+      : sigil.reportedConfig
+        ? this.stableJson(sigil.reportedConfig)
+        : undefined;
+    const knownReportedConfigAt = useMemo
+      ? previous.hasReportedConfigAt || Boolean(sigil.reportedConfigAt)
+      : Boolean(sigil.reportedConfigAt);
+
+    // Treat any stamp newer than `stampMs` (from an out-of-order concurrent
+    // batch or a peer replica with slight clock skew) as already recent.
+    const isRecent =
+      lastSeenMs !== undefined &&
+      stampMs - lastSeenMs < SigilIngestService.LIVENESS_THROTTLE_MS;
+    const hostChanged = host !== undefined && host !== knownHost;
+    const configJson = reportedConfig
+      ? this.stableJson(reportedConfig)
+      : undefined;
+    const configChanged =
+      reportedConfig !== undefined &&
+      (!knownReportedConfigAt || configJson !== knownConfigJson);
+
+    if (isRecent && !hostChanged && !configChanged) {
+      return;
+    }
+
+    const effectiveMs =
+      lastSeenMs !== undefined ? Math.max(stampMs, lastSeenMs) : stampMs;
+    const effectiveNow = new Date(effectiveMs).toISOString();
+
+    const next = {
+      atMs: effectiveMs,
+      host: host ?? knownHost,
+      configJson: configJson ?? knownConfigJson,
+      hasReportedConfigAt: Boolean(reportedConfig || knownReportedConfigAt),
+    };
+    if (
+      !this.lastStamped.has(sigil.id) &&
+      this.lastStamped.size >= SigilIngestService.MAX_STAMPED_ENTRIES
+    ) {
+      const oldest = this.lastStamped.keys().next().value;
+      if (oldest !== undefined) {
+        this.lastStamped.delete(oldest);
+      }
+    }
+    this.lastStamped.set(sigil.id, next);
+
+    try {
+      await this.sigils.updateById(sigil.id, {
+        lastSeenAt: effectiveNow,
+        ...(host ? { lastSeenHostname: host } : {}),
+        ...(reportedConfig
+          ? { reportedConfig, reportedConfigAt: effectiveNow }
+          : {}),
+      });
+    } catch (error) {
+      if (this.lastStamped.get(sigil.id) === next) {
+        if (previous) {
+          this.lastStamped.set(sigil.id, previous);
+        } else {
+          this.lastStamped.delete(sigil.id);
+        }
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Key-order-independent JSON serialization for comparing `reportedConfig`
+   * against Postgres `jsonb` rows whose object keys may be reordered on read.
+   */
+  protected stableJson(value: unknown): string {
+    if (Array.isArray(value)) {
+      return `[${value.map((item) => (item === undefined ? "null" : this.stableJson(item))).join(",")}]`;
+    }
+    if (value && typeof value === "object") {
+      const entries = Object.entries(value as Record<string, unknown>)
+        .filter(([, entryValue]) => entryValue !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      return `{${entries
+        .map(
+          ([key, entryValue]) =>
+            `${JSON.stringify(key)}:${this.stableJson(entryValue)}`,
+        )
+        .join(",")}}`;
+    }
+    return JSON.stringify(value);
   }
 
   /**

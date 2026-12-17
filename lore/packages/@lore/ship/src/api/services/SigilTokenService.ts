@@ -75,6 +75,13 @@ export class SigilTokenService {
    * what an operator reaches for, and the old token stops resolving the instant
    * the column changes, with the app's history left intact. Deleting
    * the sigil also revokes, but it cascades the aggregates away with it.
+   *
+   * Deliberately uncached (#Q5415): Lore runs multiple replicas, so an
+   * in-process cache would leave rotated or deleted tokens accepted on peer
+   * replicas until expiry, violating immediate revocation. The lookup hits the
+   * unique `sigils(token_hash)` index (<1 ms); the production slow-select
+   * incident was connection-pool starvation caused by concurrent `UPDATE sigils`
+   * row locks in `SigilIngestService.absorb`, which is throttled there instead.
    */
   async verify(token: string | undefined): Promise<Sigil | undefined> {
     if (!token) {
