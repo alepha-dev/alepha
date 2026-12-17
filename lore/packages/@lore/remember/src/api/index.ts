@@ -15,20 +15,20 @@ import { FolioCellCodec } from "./services/FolioCellCodec.ts";
 import { FolioDeletion } from "./services/FolioDeletion.ts";
 import { FolioDirectoryService } from "./services/FolioDirectoryService.ts";
 import { FolioHistoryService } from "./services/FolioHistoryService.ts";
+import { FolioLinkResolver } from "./services/FolioLinkResolver.ts";
 import { FolioNameService } from "./services/FolioNameService.ts";
+import { FolioReadService } from "./services/FolioReadService.ts";
 import { FolioRecentlyDeleted } from "./services/FolioRecentlyDeleted.ts";
-/**
- * The server half of `@lore/remember`, Lore as Obsidian: folios, their directories, attachments, revisions and names.
- *
- * It depends on `@lore/core` only: a feature that spans two modules goes through a core registry or a core link, never through an import of another feature module (`check:conventions`).
- *
- * Registered by `apps/lore/src/main.server.ts`, after every entry-level
- * substitution.
- *
- * @module
- */ import { FoliosByDirectoryMetric } from "./services/FoliosByDirectoryMetric.ts";
+import { FolioRevisionService } from "./services/FolioRevisionService.ts";
+import { FoliosByDirectoryMetric } from "./services/FoliosByDirectoryMetric.ts";
 import { FoliosThisMonthMetric } from "./services/FoliosThisMonthMetric.ts";
+import { FolioTableCellService } from "./services/FolioTableCellService.ts";
+import { FolioTableColumnService } from "./services/FolioTableColumnService.ts";
+import { FolioTableQueryService } from "./services/FolioTableQueryService.ts";
+import { FolioTableRowService } from "./services/FolioTableRowService.ts";
 import { FolioTableService } from "./services/FolioTableService.ts";
+import { FolioTableSnapshotService } from "./services/FolioTableSnapshotService.ts";
+import { FolioWriteService } from "./services/FolioWriteService.ts";
 import { KnowledgeBuckets } from "./services/KnowledgeBuckets.ts";
 import { KnowledgeDashboard } from "./services/KnowledgeDashboard.ts";
 import { KnowledgeDashboardMetrics } from "./services/KnowledgeDashboardMetrics.ts";
@@ -43,6 +43,16 @@ import { RememberAudits } from "./services/RememberAudits.ts";
 import { RememberExportSource } from "./services/RememberExportSource.ts";
 import { RememberPrompts } from "./services/RememberPrompts.ts";
 
+/**
+ * The server half of `@lore/remember`, Lore as Obsidian: folios, their directories, attachments, revisions and names.
+ *
+ * It depends on `@lore/core` only: a feature that spans two modules goes through a core registry or a core link, never through an import of another feature module (`check:conventions`).
+ *
+ * Registered by `apps/lore/src/main.server.ts`, after every entry-level
+ * substitution.
+ *
+ * @module
+ */
 export const LoreRememberApi = $module({
   name: "lore.remember.api",
   // Core first: booting this module alone boots what it depends on.
@@ -64,9 +74,19 @@ export const LoreRememberApi = $module({
     FolioRecentlyDeleted,
     FolioPurgeJobs,
     FolioHistoryService,
-    // Table folios (#E144): the cell codec and the service over their rows.
+    // Table folios (#E144): the cell codec, 2-layer DAG services, and the facade.
     FolioCellCodec,
+    FolioTableCellService,
+    FolioTableColumnService,
+    FolioTableRowService,
+    FolioTableSnapshotService,
+    FolioTableQueryService,
     FolioTableService,
+    // Folio domain services behind FolioController (#Q5469).
+    FolioLinkResolver,
+    FolioReadService,
+    FolioWriteService,
+    FolioRevisionService,
     // Folios in a project export (#E198).
     RememberExportSource,
     FolioResourceKind,
@@ -111,8 +131,17 @@ export {
   FolioHistoryService,
 } from "./services/FolioHistoryService.ts";
 export { FolioNameService } from "./services/FolioNameService.ts";
+export { FolioLinkResolver } from "./services/FolioLinkResolver.ts";
+export { FolioReadService } from "./services/FolioReadService.ts";
+export { FolioRevisionService } from "./services/FolioRevisionService.ts";
+export { FolioWriteService } from "./services/FolioWriteService.ts";
 export { FolioSearchTerms } from "./services/FolioSearchTerms.ts";
 export { FolioCellCodec } from "./services/FolioCellCodec.ts";
+export { FolioTableCellService } from "./services/FolioTableCellService.ts";
+export { FolioTableColumnService } from "./services/FolioTableColumnService.ts";
+export { FolioTableQueryService } from "./services/FolioTableQueryService.ts";
+export { FolioTableRowService } from "./services/FolioTableRowService.ts";
+export { FolioTableSnapshotService } from "./services/FolioTableSnapshotService.ts";
 export {
   type FolioRowInput,
   type FolioRowQuery,

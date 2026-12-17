@@ -29,8 +29,9 @@ class RecordingTables extends FolioTableService {
 
   constructor() {
     super();
-    const findMany = this.rows.findMany.bind(this.rows);
-    this.rows.findMany = ((query) => {
+    const rowRepo = this.rowService.rows;
+    const findMany = rowRepo.findMany.bind(rowRepo);
+    rowRepo.findMany = ((query) => {
       this.reads?.push(query as never);
       return findMany(query);
     }) as typeof findMany;

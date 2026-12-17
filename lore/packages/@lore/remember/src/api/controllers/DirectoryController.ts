@@ -33,25 +33,34 @@ export class DirectoryController {
    * Five of the eight sites are the direct one and could have been `$owns`
    * since July - nothing about them needed the hop.
    */
-  protected ownsProject = (requires: string | string[]) =>
-    $ownsProject({ requires, param: "projectId" });
+  protected ownsProject(requires: string | string[]) {
+    return $ownsProject({ requires, param: "projectId" });
+  }
 
-  protected ownsDirectory = (requires: string | string[]) =>
-    $ownsProject({ requires, repository: () => this.directories, param: "id" });
+  protected ownsDirectory(requires: string | string[]) {
+    return $ownsProject({
+      requires,
+      repository: () => this.directories,
+      param: "id",
+    });
+  }
 
-  /**
-   * The same two gates plus the Remember capability, for the writes.
-   */
-  protected ownsProjectForKnowledge = (requires: string | string[]) =>
-    $ownsProject({ requires, param: "projectId", capability: "remember" });
+  protected ownsProjectForKnowledge(requires: string | string[]) {
+    return $ownsProject({
+      requires,
+      param: "projectId",
+      capability: "remember",
+    });
+  }
 
-  protected ownsDirectoryForKnowledge = (requires: string | string[]) =>
-    $ownsProject({
+  protected ownsDirectoryForKnowledge(requires: string | string[]) {
+    return $ownsProject({
       requires,
       repository: () => this.directories,
       param: "id",
       capability: "remember",
     });
+  }
 
   /**
    * List the immediate children of `parentDirectoryId` (or the

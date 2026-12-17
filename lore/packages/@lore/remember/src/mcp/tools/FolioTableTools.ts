@@ -3,12 +3,12 @@ import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
-import { FolioController } from "../../api/controllers/FolioController.ts";
 import { FolioTableController } from "../../api/controllers/FolioTableController.ts";
 import { folioColumnOperationSchema } from "../../api/schemas/folioColumnOperationSchema.ts";
 import type { FolioColumnResource } from "../../api/schemas/folioColumnResourceSchema.ts";
 import { folioRowFilterSchema } from "../../api/schemas/folioRowFilterSchema.ts";
 import type { FolioRowResource } from "../../api/schemas/folioRowResourceSchema.ts";
+import { FolioReadService } from "../../api/services/FolioReadService.ts";
 import {
   folioCompactColumnSchema,
   folioCompactRowSchema,
@@ -29,7 +29,7 @@ import {
  */
 export class FolioTableTools {
   protected readonly tables = $inject(FolioTableController);
-  protected readonly folios = $inject(FolioController);
+  protected readonly folioRead = $inject(FolioReadService);
   protected readonly projectTools = $inject(ProjectTools);
 
   static readonly WHEN =
@@ -224,7 +224,7 @@ export class FolioTableTools {
       params.project,
       params.project_name,
     );
-    const id = await this.folios.idOfShortId(projectId, params.shortId);
+    const id = await this.folioRead.idOfShortId(projectId, params.shortId);
     if (!id) throw new NotFoundError(`Folio #F${params.shortId} not found`);
     return id;
   }

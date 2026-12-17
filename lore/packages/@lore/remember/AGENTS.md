@@ -110,10 +110,10 @@ Restating the state a folio is already in is not a crossing and stays allowed, s
 
 What this package holds, with the notes that are not obvious from the code. Moved from `apps/lore/AGENTS.md` with the code (#E75); `yarn w lore inventory` prints the route table and the atoms from the live code.
 
-**Controllers (3)** - `Directory`, `Folio`, `FolioAttachment`.
+**Controllers (5)** - `Directory`, `Folio`, `FolioAttachment`, `FolioTable`, `KnowledgeReports`.
 
-**Entities (7)** - `folioAttachments`, `folioColumns`, `folioDirectories`, `folioNames`, `folioRevisions`, `folioRows`, `folios`.
+**Entities (8)** - `folioAttachments`, `folioColumns`, `folioDirectories`, `folioNames`, `folioRevisions`, `folioRows`, `folios`, `folioViews`.
 
-**Services (7)** - `FolioAttachmentService`, `FolioCellCodec`, `FolioDirectoryService`, `FolioHistoryService`, `FolioNameService`, `FolioTableService`, `PinnedFolioFolder`.
+**Services (21)** - `FolioAttachmentService`, `FolioBundleWriter`, `FolioCellCodec`, `FolioDeletion`, `FolioDirectoryService`, `FolioHistoryService`, `FolioLinkResolver`, `FolioNameService`, `FolioReadService`, `FolioRecentlyDeleted`, `FolioRevisionService`, `FolioRevisionStatsService`, `FolioSearchTerms`, `FolioTableCellService`, `FolioTableColumnService`, `FolioTableQueryService`, `FolioTableRowService`, `FolioTableService`, `FolioTableSnapshotService`, `FolioWriteService`, `PinnedFolioFolder`.
 
-**MCP tools (1)** - `FolioTools` (absorbed the old `ArchiveTools`: `directory_*` / `folio_attachment_*` live here now).
+**MCP tools (2)** - `FolioTools` (absorbed the old `ArchiveTools`: `directory_*` / `folio_attachment_*` live here now), `FolioTableTools`.
