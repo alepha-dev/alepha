@@ -1,4 +1,4 @@
-import { $inject, Alepha, AlephaError } from "alepha";
+import { $inject, Alepha, AlephaError, TimeoutError } from "alepha";
 import { $logger } from "alepha/logger";
 import { AlephaContext } from "alepha/react";
 import { ServerHeadProvider, type SimpleHead } from "alepha/react/head";
@@ -561,11 +561,11 @@ export class ReactServerTemplateProvider {
       }
       return true;
     } catch (error) {
-      if (consumer?.cancelled) {
+      if (consumer?.cancelled || this.isRequestAborted(error)) {
         // A visitor leaving a page is not an error: no log above debug, and
         // no error page written into a stream nobody reads.
         this.log.debug("Client left mid-render, React stream stopped", {
-          reason: consumer.reason,
+          reason: consumer?.reason ?? this.alepha.context.signal?.reason,
         });
         return false;
       }
@@ -912,10 +912,17 @@ export class ReactServerTemplateProvider {
           controller.close();
         } catch (error) {
           sink?.done(false);
-          if (consumer.cancelled) {
+          if (consumer.cancelled || this.isRequestAborted(error)) {
             this.log.debug("Client left mid-render, HTML stream stopped", {
-              reason: consumer.reason,
+              reason: consumer.reason ?? this.alepha.context.signal?.reason,
             });
+            if (!consumer.cancelled) {
+              try {
+                controller.error(error);
+              } catch {
+                // Stream already closed or errored.
+              }
+            }
             return;
           }
           onError?.(error);
@@ -986,10 +993,17 @@ export class ReactServerTemplateProvider {
           controller.close();
         } catch (error) {
           sink?.done(false);
-          if (consumer.cancelled) {
+          if (consumer.cancelled || this.isRequestAborted(error)) {
             this.log.debug("Client left mid-render, HTML stream stopped", {
-              reason: consumer.reason,
+              reason: consumer.reason ?? this.alepha.context.signal?.reason,
             });
+            if (!consumer.cancelled) {
+              try {
+                controller.error(error);
+              } catch {
+                // Stream already closed or errored.
+              }
+            }
             return;
           }
           onError?.(error);
@@ -1093,6 +1107,19 @@ export class ReactServerTemplateProvider {
   }
 
   /**
+   * Whether `error` is an ambient client-disconnect abort rather than a render
+   * failure or a server render-deadline timeout (#Q5400).
+   */
+  protected isRequestAborted(error: unknown): boolean {
+    const signal = this.alepha.context.signal;
+    return (
+      signal?.aborted === true &&
+      !(signal.reason instanceof TimeoutError) &&
+      this.alepha.context.isAbortError(error, signal)
+    );
+  }
+
+  /**
    * Render error to HTML string.
    *
    * `element` short-circuits the `onError` lookup for callers that already
@@ -1105,10 +1132,12 @@ export class ReactServerTemplateProvider {
     routerState: ReactRouterState | undefined,
     element?: ReactNode,
   ): string {
-    // A refusal is the app working, not a crash: the rule `createLayers`
-    // logs a loader's failure with.
+    // A refusal or an ambient client-disconnect abort is not a crash (#Q5400):
+    // the rule `createLayers` logs a loader's failure with.
     const status = (error as { status?: unknown }).status;
-    const expected = typeof status === "number" && status < 500;
+    const expected =
+      (typeof status === "number" && status < 500) ||
+      this.isRequestAborted(error);
     this.log[expected ? "debug" : "error"]("SSR rendering error", error);
 
     let errorElement: ReactNode = element;
