@@ -7,16 +7,7 @@ import {
   type HostJobVisibilityRef,
   LorePermissions,
 } from "@lore/core/api";
-import {
-  AgentTranscript,
-  applyTracePreviewBudget,
-  modelBelongsTo,
-  normalizeTraceStep,
-  stripMcpLorePrefix,
-  summarizeChatToolCall,
-  type TraceStepKind,
-  traceContentText,
-} from "@lore/core/schemas";
+import { modelBelongsTo, stripMcpLorePrefix } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -36,6 +27,13 @@ import { ChatAudience } from "./ChatAudience.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
+import {
+  ChatStreamParser,
+  type TurnStreamState,
+  type TurnToolStep,
+} from "./ChatStreamParser.ts";
+
+export type { TurnStreamState, TurnToolStep };
 
 /**
  * Target agent addressed by a member in a chat room (#Q4893).
@@ -51,39 +49,6 @@ export interface ChatHostTarget {
 export type ChatHostStartResult =
   | { handled: true; sessionId?: string; jobId?: string; answer?: ChatMessage }
   | { handled: false; refusal: ChatAgentEngineRefusal };
-
-export interface TurnToolStep {
-  id: string;
-  name: string;
-  rawName?: string;
-  acpKind?: string;
-  title?: string;
-  state: "running" | "done" | "failed";
-  kind?: TraceStepKind;
-  target?: string;
-  startedAt?: string;
-  startedAtMs?: number;
-  durationMs?: number;
-  preview?: string;
-  previewTruncated?: boolean;
-  input?: Record<string, unknown>;
-  summary?: string;
-}
-
-export interface TurnStreamState {
-  text: string;
-  baseText: string;
-  assistantFallback: string;
-  sawStreamDelta: boolean;
-  needsParagraphBreak?: boolean;
-  tools: TurnToolStep[];
-  lastTextFlushedAt: number;
-  startedAt?: string;
-  finishedAt?: string;
-  model?: string;
-  contextTokens?: number;
-  contextWindow?: number;
-}
 
 /**
  * Runs chat conversations as persistent Claude Code / Copilot CLI sessions on
@@ -137,6 +102,7 @@ export class ChatHostSessions {
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly audience = $inject(ChatAudience);
   protected readonly preamble = $inject(ChatHostPreamble);
+  protected readonly streamParser = $inject(ChatStreamParser);
   protected readonly live = $inject(ChatLive);
   protected readonly security = $inject(SecurityProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -1152,9 +1118,13 @@ export class ChatHostSessions {
 
     const agentName = await this.agentNameOf(session);
     const state = this.turnStateOf(answer);
-    const parsed = this.parseTurnLines(session.agentCli, lineEntries, state);
+    const parsed = this.streamParser.parseTurnLines(
+      session.agentCli,
+      lineEntries,
+      state,
+    );
     const nextOffset = session.logOffset + parsed.consumedBytes;
-    const storedTools = this.toStoredTools(state.tools);
+    const storedTools = this.streamParser.toStoredTools(state.tools);
 
     if (parsed.finished) {
       this.turns.delete(answer.id);
@@ -1350,547 +1320,6 @@ export class ChatHostSessions {
       this.turns.set(answer.id, state);
     }
     return state;
-  }
-
-  protected toStoredTools(
-    tools: TurnToolStep[],
-  ): NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]> {
-    const mapped = tools.map((tool) => ({
-      ...(tool.id ? { id: tool.id.slice(0, 64) } : {}),
-      name: tool.name,
-      state: tool.state,
-      ...(tool.summary ? { summary: tool.summary.slice(0, 500) } : {}),
-      ...(tool.kind ? { kind: tool.kind } : {}),
-      ...(tool.target ? { target: tool.target.slice(0, 200) } : {}),
-      ...(tool.startedAt ? { startedAt: tool.startedAt } : {}),
-      ...(tool.durationMs !== undefined ? { durationMs: tool.durationMs } : {}),
-      ...(tool.preview !== undefined
-        ? { preview: tool.preview.slice(0, 1000) }
-        : {}),
-      ...(tool.previewTruncated ? { previewTruncated: true } : {}),
-    }));
-    return applyTracePreviewBudget(mapped);
-  }
-
-  /**
-   * Incrementally parses newly arrived stdout JSONL lines for Claude Code
-   * (`stream-json` with `--include-partial-messages`) or Copilot CLI (`acp`),
-   * updating `state` in place with text deltas and tool trace steps while
-   * ignoring replayed/meta/synthetic user lines (#Q4894).
-   */
-  protected parseTurnLines(
-    agentCli: string,
-    lines: Array<{ line: string; bytes: number }>,
-    state: TurnStreamState,
-  ): {
-    consumedBytes: number;
-    textChanged: boolean;
-    toolChanged: boolean;
-    finished: boolean;
-    failed?: boolean;
-    error?: string;
-    telemetry?: {
-      model?: string;
-      contextTokens?: number;
-      contextWindow?: number;
-    };
-  } {
-    let consumedBytes = 0;
-    let textChanged = false;
-    let toolChanged = false;
-    let finished = false;
-    let failed = false;
-    let error: string | undefined;
-
-    state.startedAt ??= this.dateTime.nowISOString();
-    const format: "claude" | "acp" = agentCli === "claude" ? "claude" : "acp";
-
-    const appendText = (chunk: string) => {
-      if (!chunk) return;
-      if (state.needsParagraphBreak) {
-        state.text = `${state.text.trimEnd()}\n\n${chunk}`;
-        state.needsParagraphBreak = false;
-      } else {
-        state.text += chunk;
-      }
-      textChanged = true;
-    };
-
-    const finishStepTiming = (step: TurnToolStep) => {
-      if (step.durationMs === undefined && step.startedAtMs !== undefined) {
-        step.durationMs = Math.max(
-          0,
-          this.dateTime.nowMillis() - step.startedAtMs,
-        );
-      }
-    };
-
-    const upsertTool = (
-      id: string,
-      rawName: string,
-      nextState: "running" | "done" | "failed",
-      input?: Record<string, unknown>,
-      resultContent?: unknown,
-      extra?: { acpKind?: string; title?: string },
-    ) => {
-      const cleanName = stripMcpLorePrefix(rawName);
-      const contentText =
-        resultContent !== undefined
-          ? traceContentText(resultContent)
-          : undefined;
-      const existing = id ? state.tools.find((it) => it.id === id) : undefined;
-      if (existing) {
-        if (cleanName) existing.name = cleanName;
-        if (rawName && !existing.rawName) existing.rawName = rawName;
-        if (extra?.acpKind) existing.acpKind = extra.acpKind;
-        if (extra?.title) existing.title = extra.title;
-        existing.state = nextState;
-        if (input) existing.input = input;
-        if (nextState !== "running") finishStepTiming(existing);
-        const normalized = normalizeTraceStep({
-          format,
-          name: existing.rawName ?? existing.name,
-          acpKind: existing.acpKind,
-          title: existing.title,
-          input: existing.input,
-          result: resultContent,
-        });
-        existing.kind = normalized.kind;
-        if (normalized.target) existing.target = normalized.target;
-        if (normalized.preview !== undefined) {
-          existing.preview = normalized.preview;
-          if (normalized.previewTruncated) {
-            existing.previewTruncated = true;
-          } else {
-            delete existing.previewTruncated;
-          }
-        }
-        const summary = summarizeChatToolCall({
-          name: existing.name,
-          input: existing.input,
-          content: contentText,
-        });
-        if (summary) existing.summary = summary;
-      } else {
-        if (state.text.trim().length > 0) {
-          state.needsParagraphBreak = true;
-        }
-        const startedAtMs = this.dateTime.nowMillis();
-        const startedAt = this.dateTime.nowISOString();
-        const normalized = normalizeTraceStep({
-          format,
-          name: rawName || cleanName,
-          acpKind: extra?.acpKind,
-          title: extra?.title,
-          input,
-          result: resultContent,
-        });
-        const summary = summarizeChatToolCall({
-          name: cleanName,
-          input,
-          content: contentText,
-        });
-        const step: TurnToolStep = {
-          id: id || `tool-${state.tools.length}`,
-          name: cleanName,
-          rawName: rawName || cleanName,
-          ...(extra?.acpKind ? { acpKind: extra.acpKind } : {}),
-          ...(extra?.title ? { title: extra.title } : {}),
-          state: nextState,
-          kind: normalized.kind,
-          ...(normalized.target ? { target: normalized.target } : {}),
-          startedAt,
-          startedAtMs,
-          ...(nextState !== "running" ? { durationMs: 0 } : {}),
-          ...(normalized.preview !== undefined
-            ? { preview: normalized.preview }
-            : {}),
-          ...(normalized.previewTruncated ? { previewTruncated: true } : {}),
-          ...(input ? { input } : {}),
-          ...(summary ? { summary } : {}),
-        };
-        state.tools.push(step);
-      }
-      toolChanged = true;
-    };
-
-    for (const entry of lines) {
-      consumedBytes += entry.bytes;
-      const raw = entry.line;
-      if (raw.trim().length === 0) continue;
-      let event: unknown;
-      try {
-        event = JSON.parse(raw);
-      } catch {
-        continue;
-      }
-      if (!event || typeof event !== "object" || Array.isArray(event)) continue;
-      const rec = event as Record<string, unknown>;
-
-      if (agentCli === "claude") {
-        // Never draw meta/synthetic bookkeeping events as agent output (#Q4894).
-        if (rec.isMeta === true || rec.isSynthetic === true) continue;
-
-        if (rec.type === "system" && rec.subtype === "init") {
-          if (typeof rec.model === "string" && rec.model) {
-            state.model = rec.model;
-          }
-          continue;
-        }
-
-        if (rec.type === "stream_event") {
-          const inner = rec.event as Record<string, unknown> | undefined;
-          if (inner?.type === "content_block_delta") {
-            const delta = inner.delta as Record<string, unknown> | undefined;
-            if (
-              delta?.type === "text_delta" &&
-              typeof delta.text === "string" &&
-              delta.text.length > 0
-            ) {
-              state.sawStreamDelta = true;
-              appendText(delta.text);
-            }
-          } else if (inner?.type === "content_block_start") {
-            const block = inner.content_block as
-              | Record<string, unknown>
-              | undefined;
-            if (
-              block?.type === "tool_use" &&
-              typeof block.name === "string" &&
-              block.name
-            ) {
-              upsertTool(
-                typeof block.id === "string" ? block.id : "",
-                block.name,
-                "running",
-              );
-            }
-          }
-          continue;
-        }
-
-        if (rec.type === "assistant") {
-          const message = rec.message as Record<string, unknown> | undefined;
-          const content = message?.content;
-          if (Array.isArray(content)) {
-            for (const item of content) {
-              if (!item || typeof item !== "object") continue;
-              const block = item as Record<string, unknown>;
-              if (block.type === "text" && typeof block.text === "string") {
-                state.assistantFallback += block.text;
-                if (!state.sawStreamDelta && block.text.length > 0) {
-                  appendText(block.text);
-                }
-              } else if (
-                block.type === "tool_use" &&
-                typeof block.name === "string" &&
-                block.name
-              ) {
-                const input =
-                  block.input &&
-                  typeof block.input === "object" &&
-                  !Array.isArray(block.input)
-                    ? (block.input as Record<string, unknown>)
-                    : undefined;
-                upsertTool(
-                  typeof block.id === "string" ? block.id : "",
-                  block.name,
-                  "running",
-                  input,
-                );
-              }
-            }
-          }
-          continue;
-        }
-
-        if (rec.type === "user") {
-          // Replayed user messages (`--replay-user-messages`) are plain text
-          // or text-only blocks and are never drawn as agent output (#Q4894).
-          // Only `tool_result` blocks advance tool trace steps.
-          const message = rec.message as Record<string, unknown> | undefined;
-          const content = message?.content;
-          if (Array.isArray(content)) {
-            for (const item of content) {
-              if (!item || typeof item !== "object") continue;
-              const block = item as Record<string, unknown>;
-              if (block.type !== "tool_result") continue;
-              const id =
-                typeof block.tool_use_id === "string" ? block.tool_use_id : "";
-              const target =
-                (id ? state.tools.find((it) => it.id === id) : undefined) ??
-                state.tools.toReversed().find((it) => it.state === "running");
-              if (!target) continue;
-              const isErr = block.is_error === true;
-              target.state = isErr ? "failed" : "done";
-              finishStepTiming(target);
-              const normalized = normalizeTraceStep({
-                format: "claude",
-                name: target.rawName ?? target.name,
-                input: target.input,
-                result: block.content,
-              });
-              target.kind = normalized.kind;
-              if (normalized.target) target.target = normalized.target;
-              if (normalized.preview !== undefined) {
-                target.preview = normalized.preview;
-                if (normalized.previewTruncated) {
-                  target.previewTruncated = true;
-                } else {
-                  delete target.previewTruncated;
-                }
-              }
-              if (!isErr) {
-                const contentText = traceContentText(block.content);
-                const summary = summarizeChatToolCall({
-                  name: target.name,
-                  input: target.input,
-                  content: contentText,
-                });
-                if (summary) target.summary = summary;
-              }
-              toolChanged = true;
-            }
-          }
-          continue;
-        }
-
-        if (rec.type === "result") {
-          finished = true;
-          state.finishedAt = this.dateTime.nowISOString();
-          const usage = rec.usage as Record<string, unknown> | undefined;
-          if (usage && typeof usage.input_tokens === "number") {
-            const cacheCreate =
-              typeof usage.cache_creation_input_tokens === "number"
-                ? usage.cache_creation_input_tokens
-                : 0;
-            const cacheRead =
-              typeof usage.cache_read_input_tokens === "number"
-                ? usage.cache_read_input_tokens
-                : 0;
-            state.contextTokens = usage.input_tokens + cacheCreate + cacheRead;
-          }
-          const modelUsage = rec.modelUsage as
-            | Record<string, Record<string, unknown>>
-            | undefined;
-          if (modelUsage && typeof modelUsage === "object") {
-            const entry =
-              (state.model ? modelUsage[state.model] : undefined) ??
-              Object.values(modelUsage).find(
-                (v) => v && typeof v.contextWindow === "number",
-              );
-            if (entry && typeof entry.contextWindow === "number") {
-              state.contextWindow = entry.contextWindow;
-            }
-          }
-          if (rec.is_error === true) {
-            failed = true;
-            error =
-              typeof rec.result === "string" && rec.result.trim()
-                ? rec.result.trim()
-                : Array.isArray(rec.errors) && rec.errors.length
-                  ? rec.errors.map(String).join("; ")
-                  : "the agent returned an error";
-          } else if (typeof rec.result === "string" && rec.result.length > 0) {
-            // Reconcile final stored text with Claude's turn result (#Q4894),
-            // keeping any pre-card text from before a confirmation decision.
-            state.text = state.baseText.trim()
-              ? `${state.baseText.trimEnd()}\n\n${rec.result}`
-              : rec.result;
-          } else {
-            state.text = state.text || state.assistantFallback;
-          }
-          for (const tool of state.tools) {
-            if (tool.state === "running") {
-              tool.state = failed ? "failed" : "done";
-              finishStepTiming(tool);
-            }
-          }
-          break;
-        }
-      } else {
-        // ACP (Copilot CLI, Antigravity CLI): ignore echoed `session/prompt` and user chunks.
-        if (rec.method === "session/prompt") continue;
-        if (rec.method === "session/set_model") {
-          const params = rec.params as Record<string, unknown> | undefined;
-          if (typeof params?.modelId === "string" && params.modelId) {
-            state.model = params.modelId;
-          }
-          continue;
-        }
-        if (rec.method === "session/update") {
-          const params = rec.params as Record<string, unknown> | undefined;
-          const update = params?.update as Record<string, unknown> | undefined;
-          const kind =
-            typeof update?.sessionUpdate === "string"
-              ? update.sessionUpdate
-              : "";
-          if (kind === "user_message_chunk") continue;
-          if (kind === "agent_message_chunk") {
-            const content = update?.content as
-              | Record<string, unknown>
-              | undefined;
-            if (
-              content?.type === "text" &&
-              typeof content.text === "string" &&
-              content.text.length > 0 &&
-              // A notice of the CLI's own (Copilot's Connectors warning) is
-              // not the agent's reply: the job log keeps it.
-              !AgentTranscript.acpNotice(update)
-            ) {
-              appendText(content.text);
-            }
-          } else if (kind === "tool_call" || kind === "tool_call_update") {
-            const id =
-              typeof update?.toolCallId === "string" ? update.toolCallId : "";
-            const existing = id
-              ? state.tools.find((it) => it.id === id)
-              : undefined;
-            const rawName =
-              typeof update?.toolName === "string" && update.toolName
-                ? update.toolName
-                : typeof update?.name === "string" && update.name
-                  ? update.name
-                  : typeof update?.title === "string" && update.title
-                    ? update.title
-                    : (existing?.rawName ?? existing?.name ?? "tool");
-            const acpKind =
-              typeof update?.kind === "string" ? update.kind : undefined;
-            const title =
-              typeof update?.title === "string" ? update.title : undefined;
-            const nextState: "running" | "done" | "failed" =
-              update?.status === "completed"
-                ? "done"
-                : update?.status === "failed"
-                  ? "failed"
-                  : "running";
-            const input =
-              update?.rawInput &&
-              typeof update.rawInput === "object" &&
-              !Array.isArray(update.rawInput)
-                ? (update.rawInput as Record<string, unknown>)
-                : undefined;
-            const output = this.extractAcpToolText(update);
-            upsertTool(id, rawName, nextState, input, output, {
-              acpKind,
-              title,
-            });
-          }
-          continue;
-        }
-        const result = rec.result as Record<string, unknown> | undefined;
-        const models = result?.models as Record<string, unknown> | undefined;
-        if (
-          typeof models?.currentModelId === "string" &&
-          models.currentModelId &&
-          !state.model
-        ) {
-          state.model = models.currentModelId;
-        }
-        if (result && typeof result.stopReason === "string") {
-          finished = true;
-          state.finishedAt = this.dateTime.nowISOString();
-          const usage = AgentTranscript.acpUsage(result.usage);
-          if (usage.inputTokens !== undefined) {
-            state.contextTokens = usage.inputTokens;
-          }
-          const rawUsage = result.usage as Record<string, unknown> | undefined;
-          if (typeof rawUsage?.contextWindow === "number") {
-            state.contextWindow = rawUsage.contextWindow;
-          }
-          if (result.stopReason === "refusal") {
-            failed = true;
-            error = "The model refused the prompt";
-          }
-          for (const tool of state.tools) {
-            if (tool.state === "running") {
-              tool.state = failed ? "failed" : "done";
-              finishStepTiming(tool);
-            }
-          }
-          break;
-        }
-        const rpcError = rec.error as Record<string, unknown> | undefined;
-        const rpcMessage =
-          typeof rpcError?.message === "string" ? rpcError.message : "";
-        if (rpcError && !rpcMessage.startsWith("bay answers no ")) {
-          finished = true;
-          state.finishedAt = this.dateTime.nowISOString();
-          failed = true;
-          error = rpcMessage || "error";
-          for (const tool of state.tools) {
-            if (tool.state === "running") {
-              tool.state = "failed";
-              finishStepTiming(tool);
-            }
-          }
-          break;
-        }
-      }
-    }
-
-    const telemetry =
-      state.model !== undefined ||
-      state.contextTokens !== undefined ||
-      state.contextWindow !== undefined
-        ? {
-            ...(state.model !== undefined ? { model: state.model } : {}),
-            ...(state.contextTokens !== undefined
-              ? { contextTokens: state.contextTokens }
-              : {}),
-            ...(state.contextWindow !== undefined
-              ? { contextWindow: state.contextWindow }
-              : {}),
-          }
-        : undefined;
-
-    return {
-      consumedBytes,
-      textChanged,
-      toolChanged,
-      finished,
-      ...(failed ? { failed: true } : {}),
-      ...(error ? { error } : {}),
-      ...(telemetry ? { telemetry } : {}),
-    };
-  }
-
-  protected extractBlockText(content: unknown): string {
-    if (typeof content === "string") return content;
-    if (Array.isArray(content)) {
-      return content
-        .map((item) => {
-          if (!item || typeof item !== "object") return "";
-          const rec = item as Record<string, unknown>;
-          return typeof rec.text === "string" ? rec.text : "";
-        })
-        .filter(Boolean)
-        .join("\n");
-    }
-    return "";
-  }
-
-  protected extractAcpToolText(
-    update: Record<string, unknown> | undefined,
-  ): string | undefined {
-    if (!update) return undefined;
-    if (typeof update.rawOutput === "string") return update.rawOutput;
-    if (update.rawOutput && typeof update.rawOutput === "object") {
-      return JSON.stringify(update.rawOutput);
-    }
-    if (Array.isArray(update.content)) {
-      const parts = update.content
-        .map((item) => {
-          if (!item || typeof item !== "object") return "";
-          const rec = item as Record<string, unknown>;
-          if (typeof rec.text === "string") return rec.text;
-          const inner = rec.content as Record<string, unknown> | undefined;
-          return typeof inner?.text === "string" ? inner.text : "";
-        })
-        .filter(Boolean);
-      if (parts.length > 0) return parts.join("\n");
-    }
-    return undefined;
   }
 
   protected async retryPendingUnlocked(
@@ -2327,7 +1756,7 @@ export class ChatHostSessions {
           return;
         }
         const tools = state
-          ? this.toStoredTools(state.tools)
+          ? this.streamParser.toStoredTools(state.tools)
           : answer.agentRun?.tools;
         const body = (state?.text ?? answer.body ?? "").trim();
         const stored = await this.messages.updateById(answer.id, {
@@ -2361,7 +1790,9 @@ export class ChatHostSessions {
     this.turns.delete(answer.id);
     const resolvedTools =
       tools ??
-      (state ? this.toStoredTools(state.tools) : answer.agentRun?.tools);
+      (state
+        ? this.streamParser.toStoredTools(state.tools)
+        : answer.agentRun?.tools);
     const line = `${agentName} could not finish: ${reason}`;
     const existing = state?.text ?? answer.body ?? "";
     const body = existing.trim()
