@@ -73,6 +73,7 @@ import { ManualCronProvider } from "./ManualCronProvider.ts";
  */
 class HeldQueue extends JobQueueProvider {
   public override async dispatch(_name: string, _id: string) {}
+  public override async dispatchMany() {}
 }
 
 export class AutomationRepos {
