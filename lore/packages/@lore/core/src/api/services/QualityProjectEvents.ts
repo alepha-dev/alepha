@@ -13,6 +13,7 @@ export class QualityProjectEvents {
     this.catalog.register({
       name: "coverage.dropped",
       label: "Coverage under its threshold",
+      badge: { tone: "warning", label: "Coverage dropped" },
       resource: "quality",
       subject: "commit",
       fields: {

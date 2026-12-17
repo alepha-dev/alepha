@@ -94,6 +94,20 @@ export type ProjectEventResource =
   | "prompts"
   | "jobs";
 
+/**
+ * Semantic tone for a project event's email badge (#Q5407).
+ */
+export type ProjectEventBadgeTone = "error" | "warning" | "success";
+
+/**
+ * Status pill declared by the package that owns an event, rendered in the
+ * project-event email header (#Q5407, #Q5405).
+ */
+export interface ProjectEventBadge {
+  tone: ProjectEventBadgeTone;
+  label: string;
+}
+
 export interface ProjectEventDefinition {
   /**
    * `host.offline`: resource, then what happened to it.
@@ -145,6 +159,12 @@ export interface ProjectEventDefinition {
    * names: the app of a deployment, not the deployment.
    */
   filter?: { field: string; resource: ProjectEventFilterResource };
+  /**
+   * Optional semantic status pill shown on the project-event email (#Q5407).
+   * English, short (2-3 words), like {@link message}. Absent on routine
+   * events (creations, assignments, comments), which render with no pill.
+   */
+  badge?: ProjectEventBadge;
   /**
    * The event's fixed message (#Q3890), rendered from its fields: a title
    * (the inbox line, the email subject) and one sentence of text. No user

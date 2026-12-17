@@ -1,6 +1,9 @@
 import { $inject } from "alepha";
 
-import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
+import {
+  type ProjectEventBadge,
+  ProjectEventCatalog,
+} from "./ProjectEventCatalog.ts";
 
 /**
  * The account project events (#Q5082): an account of any provider is added,
@@ -14,7 +17,7 @@ import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
 export class AccountProjectEvents {
   protected static readonly EVENTS: Record<
     string,
-    { label: string; verb: string; text: string }
+    { label: string; verb: string; text: string; badge?: ProjectEventBadge }
   > = {
     "account.created": {
       label: "Account added",
@@ -25,6 +28,7 @@ export class AccountProjectEvents {
       label: "Account revoked",
       verb: "was revoked",
       text: "What used it fails until it is pointed at another account.",
+      badge: { tone: "error", label: "Account revoked" },
     },
     "account.deleted": {
       label: "Account deleted",
@@ -35,18 +39,20 @@ export class AccountProjectEvents {
       label: "Account stopped working",
       verb: "stopped working",
       text: "Its provider refused it: replace its secret on Settings > Accounts.",
+      badge: { tone: "error", label: "Account invalid" },
     },
   };
 
   protected readonly catalog = $inject(ProjectEventCatalog);
 
   constructor() {
-    for (const [name, { label, verb, text }] of Object.entries(
+    for (const [name, { label, verb, text, badge }] of Object.entries(
       AccountProjectEvents.EVENTS,
     )) {
       this.catalog.register({
         name,
         label,
+        ...(badge ? { badge } : {}),
         resource: "accounts",
         subject: "account",
         fields: {
