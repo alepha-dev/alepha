@@ -26,6 +26,11 @@ export interface LoreEmailLayoutProps {
    */
   lang?: string;
   /**
+   * Optional text direction written onto `<html dir>` (e.g. `"rtl"` for
+   * Arabic or Hebrew emails).
+   */
+  dir?: "ltr" | "rtl";
+  /**
    * Public base URL of the Lore instance, with trailing slashes stripped.
    * When empty, the logo `<img>` tags are omitted and the `LORE` wordmark
    * stands alone.
@@ -74,7 +79,7 @@ export const LoreEmailLayout = (props: LoreEmailLayoutProps) => {
   const baseUrl = props.baseUrl.trim().replace(/\/+$/, "");
 
   return (
-    <Html lang={lang}>
+    <Html lang={lang} dir={props.dir}>
       <Head>
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="color-scheme" content="light dark" />

@@ -6,6 +6,7 @@ import { LoreChatMcp } from "@lore/chat/mcp";
 import { LoreChatWeb } from "@lore/chat/web";
 import {
   LoreCoreApi,
+  LoreEmailShellProvider,
   LoreFileAccessProvider,
   LoreInboxRecipientProvider,
   LoreNotificationPreferences,
@@ -32,6 +33,7 @@ import { Alepha, run } from "alepha";
 import { FileAccessProvider } from "alepha/api/files";
 import { jobConfig } from "alepha/api/jobs";
 import {
+  NotificationEmailShellProvider,
   NotificationInboxRecipientProvider,
   NotificationPreferenceProvider,
 } from "alepha/api/notifications";
@@ -162,6 +164,14 @@ alepha.with({
 alepha.with({
   provide: NotificationPreferenceProvider,
   use: LoreNotificationPreferences,
+});
+
+// Branded shell for fragment-based notification emails (UserNotifications,
+// ApiKeyNotifications). Full-document templates bypass wrap() automatically.
+// Declared BEFORE `LoreCoreApi` for the same DI ordering constraint above.
+alepha.with({
+  provide: NotificationEmailShellProvider,
+  use: LoreEmailShellProvider,
 });
 
 // The `@lore/*` modules, core first. Every entry-level substitution above
