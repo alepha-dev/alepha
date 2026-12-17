@@ -50,13 +50,22 @@ export class RequirementService {
   ): Promise<RequirementResource[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((it) => it.id);
-    // Every id list below goes in batches through `BoundParameters`.
-    const criteria = await this.bound.collect(ids, (batch) =>
-      this.criteria.findMany({
-        where: { requirementId: { inArray: batch } },
-        orderBy: [{ column: "key", direction: "asc" }],
-      }),
+    // Every id list below goes in batches through `BoundParameters`; 1-to-many
+    // child reads page by ascending `id` (`collectPaged`, #Q5441) so child
+    // amplification past 1,000 rows stays within `db.unbounded-read`.
+    const criteria = await this.bound.collectPaged(
+      ids,
+      (batch, limit, afterId) =>
+        this.criteria.findMany({
+          where: {
+            requirementId: { inArray: batch },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
+        }),
     );
+    criteria.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const useCaseIds = [...new Set(criteria.map((it) => it.useCaseId))];
     const [cases, actors, covers] = await Promise.all([
       this.bound.collect(useCaseIds, (batch) =>
@@ -65,8 +74,15 @@ export class RequirementService {
           columns: ["id", "number", "title"],
         }),
       ),
-      this.bound.collect(useCaseIds, (batch) =>
-        this.actors.findMany({ where: { useCaseId: { inArray: batch } } }),
+      this.bound.collectPaged(useCaseIds, (batch, limit, afterId) =>
+        this.actors.findMany({
+          where: {
+            useCaseId: { inArray: batch },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
+        }),
       ),
       this.links.relationsTo("covers", "usecase", useCaseIds.map(String)),
     ]);
@@ -74,16 +90,19 @@ export class RequirementService {
     const [latest, development, days] = await Promise.all([
       this.runService.latestOf(useCaseIds),
       this.runService.developmentOf(useCaseIds, covers),
-      this.bound.collect(metricIds, (batch) =>
+      this.bound.collectPaged(metricIds, (batch, limit, afterId) =>
         this.metricDays.findMany({
           where: {
             requirementId: { inArray: batch },
             day: { gte: this.dayOf(-13) },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
           },
-          orderBy: [{ column: "day", direction: "asc" }],
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
         }),
       ),
     ]);
+    days.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     const epicIds = [...new Set(covers.map((it) => Number(it.fromId)))];
     const personaIds = [...new Set(actors.map((it) => it.personaId))];
     const [epicRows, people] = await Promise.all([
