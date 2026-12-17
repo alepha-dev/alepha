@@ -11,6 +11,7 @@ import { ReactBrowserRendererProvider } from "./providers/ReactBrowserRendererPr
 import { ReactBrowserRouterProvider } from "./providers/ReactBrowserRouterProvider.ts";
 import { ReactPageProvider } from "./providers/ReactPageProvider.ts";
 import { ReactPrefetchProvider } from "./providers/ReactPrefetchProvider.ts";
+import { ReactRuntimeRules } from "./providers/ReactRuntimeRules.ts";
 import { RouterLocaleProvider } from "./providers/RouterLocaleProvider.ts";
 import { ReactBootHealth } from "./services/ReactBootHealth.ts";
 import { ReactDeferred } from "./services/ReactDeferred.ts";
@@ -45,6 +46,7 @@ export const AlephaReactRouter = $module({
     RouterLocaleProvider,
     ReactPageService,
     ReactBootHealth,
+    ReactRuntimeRules,
   ],
   register: (alepha) =>
     alepha
@@ -57,6 +59,7 @@ export const AlephaReactRouter = $module({
       .with(ReactBrowserProvider)
       .with(ReactBrowserRouterProvider)
       .with(ReactBrowserRendererProvider)
+      .with(ReactRuntimeRules)
       .with(RouterLocaleProvider)
       .with(ReactRouter),
 });

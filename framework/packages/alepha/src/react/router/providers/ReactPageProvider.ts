@@ -8,6 +8,7 @@ import {
   coerceObject,
   MIDDLEWARE_PROTECTED,
   PipelineHandler,
+  RuntimeRulesProvider,
   TimeoutError,
   type ZType,
   z,
@@ -112,6 +113,7 @@ export class ReactPageProvider {
   protected readonly deferred = $inject(ReactDeferred);
   protected readonly prefetched = $inject(ReactPrefetchCache);
   protected readonly tracer = $inject(Tracer);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly pages: PageRoute[] = [];
   protected nextIdCursor = 0;
 
@@ -1414,6 +1416,10 @@ export class ReactPageProvider {
     const page = entry as PageRoute;
 
     page.match = this.createMatch(page);
+
+    if (page.rules) {
+      this.runtimeRules.assertOverrides(`page '${page.match}'`, page.rules);
+    }
 
     /*
      * A page matching `/*` in full IS the not-found page, so it answers 404
