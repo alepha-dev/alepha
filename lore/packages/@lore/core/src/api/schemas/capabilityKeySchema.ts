@@ -52,6 +52,7 @@ import { type Infer, z } from "alepha";
 export const CAPABILITY_KEYS = [
   "plan",
   "remember",
+  "build",
   "ship",
   "chat",
   "prompts",

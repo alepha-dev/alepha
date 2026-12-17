@@ -4,6 +4,7 @@ import { HttpClient, isHttpError } from "alepha/server";
 
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreDeviceLogin } from "../services/LoreDeviceLogin.ts";
+import { LoreGitCredentials } from "../services/LoreGitCredentials.ts";
 
 /**
  * `lore login [url]`, `lore logout [url]` and `lore whoami`: the OAuth 2.0
@@ -44,6 +45,7 @@ import { LoreDeviceLogin } from "../services/LoreDeviceLogin.ts";
 export class LoginCommand {
   protected readonly device = $inject(LoreDeviceLogin);
   protected readonly client = $inject(LoreClientService);
+  protected readonly credentials = $inject(LoreGitCredentials);
   protected readonly http = $inject(HttpClient);
 
   public readonly login = $command({
@@ -59,6 +61,9 @@ export class LoginCommand {
       .optional(),
     handler: async ({ args }) => {
       await this.device.login({ url: args });
+      // So `git clone` and `git push` on this host need no token by hand
+      // (#Q3934, #Q5377): the helper answers with this login, refreshed.
+      await this.credentials.install(args ?? this.client.hostname());
     },
   });
 

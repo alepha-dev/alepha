@@ -1,3 +1,6 @@
+import { LoreBuildApi } from "@lore/build/api";
+import { LoreBuildMcp } from "@lore/build/mcp";
+import { LoreBuildWeb } from "@lore/build/web";
 import { LoreChatApi } from "@lore/chat/api";
 import { LoreChatMcp } from "@lore/chat/mcp";
 import { ChatRouter, LoreChatWeb } from "@lore/chat/web";
@@ -71,6 +74,7 @@ export const bootLore = (
       .with(LoreCoreApi)
       .with(LorePlanApi)
       .with(LoreRememberApi)
+      .with(LoreBuildApi)
       .with(LoreShipApi)
       .with(LorePlanRequirementsApi)
       .with(LoreChatApi)
@@ -81,6 +85,7 @@ export const bootLore = (
       .with(LoreCoreMcp)
       .with(LorePlanMcp)
       .with(LoreRememberMcp)
+      .with(LoreBuildMcp)
       .with(LoreShipMcp)
       .with(LorePlanRequirementsMcp)
       .with(LoreChatMcp)
@@ -91,6 +96,7 @@ export const bootLore = (
       .with(LoreCoreWeb)
       .with(LorePlanWeb)
       .with(LoreRememberWeb)
+      .with(LoreBuildWeb)
       .with(LoreShipWeb)
       .with(LorePlanRequirementsWeb)
       .with(LoreChatWeb)
