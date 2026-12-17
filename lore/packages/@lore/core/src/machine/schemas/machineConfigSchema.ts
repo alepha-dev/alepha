@@ -203,6 +203,12 @@ export const runnersConfigSchema = z
       .prefault({}),
     idleTimeout: duration.default("30m"),
     /**
+     * How long a kept `job-*` write worktree or idle `chat-*` read workspace
+     * stays on disk before Bay's periodic garbage collector removes it
+     * (#Q5425).
+     */
+    workspaceTtl: duration.default("7d"),
+    /**
      * The most memory one agent job may use (#Q5210), its processes
      * together: a share of the host's memory (`50%`), a size (`16G`, `512M`)
      * or `off`. A job past it is killed alone by the kernel and fails

@@ -10,6 +10,7 @@ import { basename, dirname, join } from "node:path";
 import { $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
+import { parseDuration } from "../config/duration.ts";
 import type { GitCredentials } from "./GitCredentials.ts";
 import type { JobLog } from "./JobLog.ts";
 import {
@@ -48,6 +49,18 @@ export interface JobWorkspace {
   name: string;
   kind: "workspace" | "mirror" | "tree" | "kept" | "worktree";
   modified: string;
+}
+
+export interface WorkspaceGcResult {
+  workspaces: string[];
+  trees: string[];
+}
+
+export interface WorkspaceGcOptions {
+  /** Override wall time (ms) for age checks in tests. */
+  now?: number;
+  /** Override `runners:workspaceTtl` (ms) for tests. */
+  ttlMs?: number;
 }
 
 /** What a git call runs with, beyond the jobs user's own. */
@@ -390,6 +403,9 @@ export class Workspaces {
             tree,
             link,
           );
+        await this.runner
+          .asJobsUser(ctx.user, "touch", "--", dir)
+          .catch(() => {});
       },
     );
     if (!releaseWorkspace) {
@@ -415,6 +431,24 @@ export class Workspaces {
       release: async () => {
         releaseWorkspace();
         releaseTree();
+        if (isOneShotWorkspace(workspace)) {
+          const exclusive = this.locks.tryExclusive(
+            workspaceKey(project, workspace),
+          );
+          if (exclusive) {
+            try {
+              await this.runner
+                .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
+                .catch(() => {});
+            } finally {
+              exclusive();
+            }
+          }
+        } else {
+          await this.runner
+            .asJobsUser(ctx.user, "touch", "--", dir)
+            .catch(() => {});
+        }
         await this.cleanTrees(ctx, project).catch(() => {});
         return undefined;
       },
@@ -480,20 +514,36 @@ export class Workspaces {
   }
 
   /**
-   * Remove the project's read trees no run holds and no workspace's `./src`
-   * points at.
+   * Remove the project's read trees no run holds and no active or persistent
+   * workspace's `./src` points at. Unheld one-shot `job-*` directories and
+   * idle `chat-*` directories past `runners:idleTimeout` do not pin trees.
    */
-  public async cleanTrees(ctx: GitContext, project: string): Promise<void> {
+  public async cleanTrees(
+    ctx: GitContext,
+    project: string,
+    options: { now?: number } = {},
+  ): Promise<string[]> {
+    const now = options.now ?? Date.now();
+    const chatTtl =
+      parseDuration(this.config.current.runners.idleTimeout) ?? 30 * 60_000;
     const trees = list(this.treesDir(ctx.user, project));
     const pointed = new Set<string>();
-    for (const entry of list(join(this.runner.base(ctx.user), project))) {
-      const target = readLink(
-        join(this.runner.base(ctx.user), project, entry, SRC_LINK),
-      );
-      if (target) pointed.add(basename(target));
+    const projectDir = join(this.runner.base(ctx.user), project);
+    for (const entry of list(projectDir)) {
+      const entryDir = join(projectDir, entry);
+      const target = readLink(join(entryDir, SRC_LINK));
+      if (!target) continue;
+      if (!this.locks.held(workspaceKey(project, entry))) {
+        if (isOneShotWorkspace(entry)) continue;
+        if (isChatWorkspace(entry) && now - mtimeMillis(entryDir) >= chatTtl) {
+          continue;
+        }
+      }
+      pointed.add(basename(target));
     }
+    const removed: string[] = [];
     const unlock = this.locks.tryMutex(mirrorKey(project));
-    if (!unlock) return;
+    if (!unlock) return removed;
     try {
       for (const sha of trees) {
         if (!COMMIT_PATTERN.test(sha) || pointed.has(sha)) continue;
@@ -505,6 +555,7 @@ export class Workspaces {
             project,
             join(this.treesDir(ctx.user, project), sha),
           );
+          removed.push(`${project}/${TREES}/${sha}`);
         } finally {
           release();
         }
@@ -512,6 +563,7 @@ export class Workspaces {
     } finally {
       unlock();
     }
+    return removed;
   }
 
   /**
@@ -555,6 +607,9 @@ export class Workspaces {
       if (source.resume) {
         const start = await this.keptWorktree(ctx, project, dir, branch);
         if (start) {
+          await this.runner
+            .asJobsUser(ctx.user, "touch", "--", dir)
+            .catch(() => {});
           log.step(
             `worktree ${project}/${workspace} on ${branch}, resumed as the last job kept it`,
           );
@@ -767,6 +822,14 @@ export class Workspaces {
       return warning;
     };
     const mirror = this.mirrorDir(ctx.user, project);
+    const currentBranch = await this.git(
+      ctx,
+      dir,
+      "symbolic-ref",
+      "--quiet",
+      "--short",
+      "HEAD",
+    ).catch(() => "");
     await this.git(
       ctx,
       mirror,
@@ -775,6 +838,16 @@ export class Workspaces {
       "origin",
       `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
     ).catch(() => "");
+    if (currentBranch && currentBranch !== branch) {
+      await this.git(
+        ctx,
+        mirror,
+        "fetch",
+        "--quiet",
+        "origin",
+        `+refs/heads/${currentBranch}:refs/remotes/origin/${currentBranch}`,
+      ).catch(() => "");
+    }
     let status: string;
     let unpushed: string;
     try {
@@ -799,15 +872,18 @@ export class Workspaces {
             "--count",
             `refs/remotes/origin/${branch}..HEAD`,
           )
-        : await this.git(
-            ctx,
-            dir,
-            "rev-list",
-            "--count",
-            "HEAD",
-            "--not",
-            "--remotes=origin",
-          );
+        : "";
+      if (!remote || unpushed !== "0") {
+        unpushed = await this.git(
+          ctx,
+          dir,
+          "rev-list",
+          "--count",
+          "HEAD",
+          "--not",
+          "--remotes=origin",
+        );
+      }
     } catch (error) {
       return keep(`its commits could not be read: ${(error as Error).message}`);
     }
@@ -826,6 +902,11 @@ export class Workspaces {
       return keep(`it could not be removed: ${(error as Error).message}`);
     }
     await this.git(ctx, mirror, "branch", "-D", "--", branch).catch(() => "");
+    if (currentBranch && currentBranch !== branch) {
+      await this.git(ctx, mirror, "branch", "-D", "--", currentBranch).catch(
+        () => "",
+      );
+    }
     await this.git(ctx, mirror, "worktree", "prune").catch(() => "");
     unlock();
     log.step(`worktree ${project}/${workspace} removed, its work pushed`);
@@ -1009,6 +1090,191 @@ export class Workspaces {
       for (const release of releases.toReversed()) release();
     }
   }
+
+  /**
+   * Garbage-collect stale workspaces across every project under the jobs base:
+   * finished one-shot `job-*` read dirs left on disk, idle `chat-*` read dirs
+   * past `runners:workspaceTtl`, kept `job-*` write worktrees merged into the
+   * default branch or past `runners:workspaceTtl`, and unreferenced `.trees/`.
+   * Active (locked) workspaces and persistent named worktrees are untouched.
+   */
+  public async gc(
+    user: JobsUser,
+    options: WorkspaceGcOptions = {},
+  ): Promise<WorkspaceGcResult> {
+    const base = this.runner.base(user);
+    const result: WorkspaceGcResult = { workspaces: [], trees: [] };
+    for (const project of list(base)) {
+      if (!NAME_PATTERN.test(project)) continue;
+      if (!isDir(join(base, project))) continue;
+      const part = await this.gcProject({ user }, project, options);
+      result.workspaces.push(...part.workspaces);
+      result.trees.push(...part.trees);
+    }
+    return result;
+  }
+
+  /** Garbage-collect stale workspaces and read trees for one project. */
+  public async gcProject(
+    ctx: GitContext,
+    project: string,
+    options: WorkspaceGcOptions = {},
+  ): Promise<WorkspaceGcResult> {
+    const now = options.now ?? Date.now();
+    const ttlMs =
+      options.ttlMs ??
+      parseDuration(this.config.current.runners.workspaceTtl) ??
+      7 * 86_400_000;
+    const projectDir = join(this.runner.base(ctx.user), project);
+    const mirror = this.mirrorDir(ctx.user, project);
+    const hasMirror = exists(join(mirror, "HEAD"));
+    const defaultCommit = hasMirror
+      ? (await this.git(
+          ctx,
+          mirror,
+          "rev-parse",
+          "--verify",
+          "--quiet",
+          "refs/remotes/origin/HEAD^{commit}",
+        ).catch(() => "")) ||
+        (await this.git(
+          ctx,
+          mirror,
+          "rev-parse",
+          "--verify",
+          "--quiet",
+          "refs/remotes/origin/main^{commit}",
+        ).catch(() => ""))
+      : "";
+
+    const removedWorkspaces: string[] = [];
+    for (const name of list(projectDir)) {
+      if (name === MIRROR || name === TREES || !NAME_PATTERN.test(name)) {
+        continue;
+      }
+      const dir = join(projectDir, name);
+      if (!isDir(dir)) continue;
+      if (this.locks.held(workspaceKey(project, name))) continue;
+
+      const isWorktree = isFile(join(dir, ".git"));
+      if (!isWorktree) {
+        const hasSrc = readLink(join(dir, SRC_LINK)) !== undefined;
+        if (!hasSrc) continue;
+        const staleRead =
+          isOneShotWorkspace(name) ||
+          (isChatWorkspace(name) &&
+            ttlMs > 0 &&
+            now - mtimeMillis(dir) >= ttlMs);
+        if (!staleRead) continue;
+        const release = this.locks.tryExclusive(workspaceKey(project, name));
+        if (!release) continue;
+        try {
+          await this.runner
+            .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
+            .catch(() => {});
+          if (!exists(dir)) {
+            removedWorkspaces.push(`${project}/${name}`);
+          }
+        } finally {
+          release();
+        }
+        continue;
+      }
+
+      if (!isOneShotWorkspace(name)) continue;
+      const release = this.locks.tryExclusive(workspaceKey(project, name));
+      if (!release) continue;
+      try {
+        const pastTtl = ttlMs > 0 && now - mtimeMillis(dir) >= ttlMs;
+        let prune = pastTtl;
+        if (!prune && defaultCommit) {
+          const head = await this.git(
+            ctx,
+            dir,
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "HEAD^{commit}",
+          ).catch(() => "");
+          if (COMMIT_PATTERN.test(head)) {
+            const merged = await this.git(
+              ctx,
+              mirror,
+              "merge-base",
+              "--is-ancestor",
+              head,
+              defaultCommit,
+            )
+              .then(() => true)
+              .catch(() => false);
+            if (merged) {
+              const status = await this.git(
+                ctx,
+                dir,
+                "status",
+                "--porcelain",
+              ).catch(() => undefined);
+              if (status !== undefined && !hasTrackedChanges(status)) {
+                prune = true;
+              }
+            }
+          }
+        }
+        if (!prune) continue;
+        const branch = await this.git(
+          ctx,
+          dir,
+          "symbolic-ref",
+          "--quiet",
+          "--short",
+          "HEAD",
+        ).catch(() => "");
+        const unlock = this.locks.tryMutex(mirrorKey(project));
+        if (!unlock) continue;
+        try {
+          await this.git(
+            ctx,
+            mirror,
+            "worktree",
+            "remove",
+            "--force",
+            dir,
+          ).catch(async () => {
+            await this.runner
+              .asJobsUser(ctx.user, "chmod", "-R", "--", "u+w", dir)
+              .catch(() => {});
+            await this.runner
+              .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
+              .catch(() => {});
+          });
+          if (branch) {
+            await this.git(ctx, mirror, "branch", "-D", "--", branch).catch(
+              () => "",
+            );
+          }
+          const jobBranch = `lore/${name}`;
+          if (jobBranch !== branch) {
+            await this.git(ctx, mirror, "branch", "-D", "--", jobBranch).catch(
+              () => "",
+            );
+          }
+          await this.git(ctx, mirror, "worktree", "prune").catch(() => "");
+          if (!exists(dir)) {
+            removedWorkspaces.push(`${project}/${name}`);
+          }
+        } finally {
+          unlock();
+        }
+      } finally {
+        release();
+      }
+    }
+
+    const removedTrees = await this.cleanTrees(ctx, project, { now }).catch(
+      () => [] as string[],
+    );
+    return { workspaces: removedWorkspaces, trees: removedTrees };
+  }
 }
 
 export const workspaceKey = (project: string, workspace: string) =>
@@ -1059,6 +1325,22 @@ const mtime = (path: string): string => {
     return "";
   }
 };
+
+const mtimeMillis = (path: string): number => {
+  try {
+    return lstatSync(path).mtimeMs;
+  } catch {
+    return Date.now();
+  }
+};
+
+const isOneShotWorkspace = (name: string): boolean => name.startsWith("job-");
+const isChatWorkspace = (name: string): boolean => name.startsWith("chat-");
+
+const hasTrackedChanges = (porcelain: string): boolean =>
+  porcelain
+    .split("\n")
+    .some((line) => line.length > 0 && !line.startsWith("?? "));
 
 const readLink = (path: string): string | undefined => {
   try {
