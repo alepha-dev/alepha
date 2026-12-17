@@ -6,6 +6,7 @@ import {
 } from "../sigilErrorContext.ts";
 import { sigilNetworkSchema } from "../sigilNetwork.ts";
 import { sigilReportedConfig } from "./sigilReportedConfig.ts";
+import { sigilViolation } from "./sigilViolation.ts";
 
 /**
  * When the event happened, epoch milliseconds, as claimed by the client.
@@ -169,6 +170,13 @@ export const sigilEnvelope = z.object({
             z.string().max(SIGIL_CONTEXT_MAX_VALUE),
           )
           .optional(),
+        /**
+         * The runtime rule this report is a violation of, when it is one
+         * rather than a crash (`runtime:rule:violated`): the rule, the
+         * measure against its limit, and whether it was a cold start. Server
+         * reports only: the proxy drops it from a browser's.
+         */
+        violation: sigilViolation.optional(),
       }),
     )
     .max(20)

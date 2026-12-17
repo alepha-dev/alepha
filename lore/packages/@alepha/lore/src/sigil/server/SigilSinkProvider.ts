@@ -15,6 +15,7 @@ import {
   sigilNormalizeReportedConfig,
 } from "../shared/schemas/sigilReportedConfig.ts";
 import type { SigilReportedRoles } from "../shared/schemas/sigilReportedRoles.ts";
+import type { SigilViolation } from "../shared/schemas/sigilViolation.ts";
 import {
   type SigilClientConfig,
   sigilClientAtom,
@@ -40,6 +41,7 @@ interface AggregatedError {
   route?: string;
   requestId?: string;
   context?: Record<string, string>;
+  violation?: SigilViolation;
 }
 
 /**
@@ -507,6 +509,8 @@ export class SigilSinkProvider {
       if (error.requestId) existing.requestId = error.requestId;
       // The newest context too (#Q4748): it names the run that failed last.
       if (error.context) existing.context = error.context;
+      // And the newest measure: the latest crossing of the rule.
+      if (error.violation) existing.violation = error.violation;
       return;
     }
     batch.errors.set(key, {
@@ -520,6 +524,7 @@ export class SigilSinkProvider {
       route: error.route,
       requestId: error.requestId,
       context: error.context,
+      violation: error.violation,
     });
   }
 
