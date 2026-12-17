@@ -877,15 +877,30 @@ export class SigilInsightsService {
     const cached = this.v2Starts.get(key);
     const now = this.dateTime.nowMillis();
     if (cached && cached.at > now - 60_000) return cached.value;
-    const value = await this.readV2Start(sigilIds);
-    // Only a known start is kept: an app with no session yet gets one any
-    // moment, and must not read views-only for a minute after it does.
-    if (value !== undefined) {
-      if (this.v2Starts.size > 500) this.v2Starts.clear();
-      this.v2Starts.set(key, { at: now, value });
-    }
-    return value;
+    // The page's readings ask at once (#Q5337): they share the read in
+    // flight rather than each missing the cache and reading it again.
+    const pending = this.v2StartReads.get(key);
+    if (pending) return pending;
+    const read = this.readV2Start(sigilIds)
+      .then((value) => {
+        // Only a known start is kept: an app with no session yet gets one
+        // any moment, and must not read views-only for a minute after it
+        // does.
+        if (value !== undefined) {
+          if (this.v2Starts.size > 500) this.v2Starts.clear();
+          this.v2Starts.set(key, { at: now, value });
+        }
+        return value;
+      })
+      .finally(() => this.v2StartReads.delete(key));
+    this.v2StartReads.set(key, read);
+    return read;
   }
+
+  protected readonly v2StartReads = new Map<
+    string,
+    Promise<number | undefined>
+  >();
 
   protected readonly v2Starts = new Map<
     string,
