@@ -304,6 +304,7 @@ const ProjectActivityPage = ({
           createdAt: {
             label: tr("activity.col.when"),
             sortable: true,
+            mobile: "meta",
             cell: (row) => (
               <span
                 className="text-muted-foreground text-xs whitespace-nowrap"
@@ -329,6 +330,7 @@ const ProjectActivityPage = ({
           },
           actor: {
             label: tr("activity.col.who"),
+            mobile: "meta",
             cell: (row) => (
               // The avatar and its card (#Q3829). No user behind the event
               // (an automation, a job, the server itself) is the system; a
@@ -347,6 +349,7 @@ const ProjectActivityPage = ({
           },
           action: {
             label: tr("activity.col.what"),
+            mobile: "badge",
             cell: (row) => (
               <Badge variant="secondary" className="font-mono text-xs">
                 {row.action}
@@ -370,6 +373,7 @@ const ProjectActivityPage = ({
             : {
                 resource: {
                   label: tr("activity.col.resource"),
+                  mobile: "title",
                   cell: (row) => {
                     const href = activityResourceHref(project.slug, row);
                     const label =

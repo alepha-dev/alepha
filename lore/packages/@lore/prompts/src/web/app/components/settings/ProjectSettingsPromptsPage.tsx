@@ -542,6 +542,7 @@ const ProjectSettingsPromptsPage = () => {
         columns={{
           name: {
             label: tr("prompts.table.prompt"),
+            mobile: "title",
             cell: (row) => (
               <span className="flex flex-col">
                 <span className="flex items-center gap-2 font-medium">
@@ -564,6 +565,7 @@ const ProjectSettingsPromptsPage = () => {
           },
           args: {
             label: tr("prompts.table.args"),
+            mobile: "badge",
             // Values as tags, an absence muted (#Q4357): the row reads at a
             // glance, where raw text read as one grey run.
             cell: (row) =>
@@ -586,6 +588,7 @@ const ProjectSettingsPromptsPage = () => {
           },
           source: {
             label: tr("prompts.source"),
+            mobile: "badge",
             cell: (row) =>
               row.source === "none" ? (
                 <span
@@ -606,6 +609,7 @@ const ProjectSettingsPromptsPage = () => {
           },
           on: {
             label: tr("prompts.table.trigger"),
+            mobile: "meta",
             cell: (row) => {
               const off = row.on !== "manual" && !row.enabled;
               const cell = (

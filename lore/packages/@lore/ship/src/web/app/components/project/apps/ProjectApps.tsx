@@ -511,6 +511,7 @@ const ProjectApps = () => {
           app: {
             label: tr("apps.table.name"),
             sortable: true,
+            mobile: "title",
             cell: (instance) => (
               <span className="flex min-w-0 items-center gap-2">
                 <AppStatusDot state={appLiveness(instance, now)} />
@@ -526,6 +527,7 @@ const ProjectApps = () => {
           env: {
             label: tr("apps.table.env"),
             sortable: true,
+            mobile: "badge",
             cell: (instance) => (
               <span className="truncate text-sm">{instance.env}</span>
             ),
@@ -533,6 +535,7 @@ const ProjectApps = () => {
           version: {
             label: tr("apps.table.version"),
             sortable: true,
+            mobile: "badge",
             cell: (instance) =>
               instance.version ? (
                 <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -582,6 +585,7 @@ const ProjectApps = () => {
           url: {
             label: tr("apps.table.address"),
             sortable: true,
+            mobile: "body",
             cell: (instance) => {
               // An instance with no sigil never posts to the ingest, so it has
               // no detected host at all, and neither does a Feedback-only app.

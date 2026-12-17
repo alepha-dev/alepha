@@ -209,6 +209,7 @@ const AppDeployRuns = (props: AppDeployRunsProps) => {
         columns={{
           status: {
             label: tr("app.deploy.table.status"),
+            mobile: "badge",
             // The tinted tag the quests table uses for priority: a tone and
             // an icon, so the live run reads green at a glance and a failure
             // red, without reading the word.
@@ -249,6 +250,7 @@ const AppDeployRuns = (props: AppDeployRunsProps) => {
           },
           tag: {
             label: tr("app.deploy.table.build"),
+            mobile: "title",
             cell: (run) => (
               <span className="flex min-w-0 items-baseline gap-2">
                 <Link

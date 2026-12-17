@@ -51,6 +51,7 @@ const AdminGitHubDeliveries = () => {
         columns={{
           event: {
             label: "Event",
+            mobile: "title",
             cell: (item) => (
               <span className="font-mono text-xs">
                 {item.event}
@@ -64,6 +65,7 @@ const AdminGitHubDeliveries = () => {
           },
           status: {
             label: "Outcome",
+            mobile: "badge",
             cell: (item) => (
               <span title={item.lastError ?? undefined}>
                 <Badge
@@ -91,6 +93,7 @@ const AdminGitHubDeliveries = () => {
           },
           receivedAt: {
             label: "Received",
+            mobile: "meta",
             cell: (item) => <TimeAgo value={item.receivedAt} />,
           },
         }}

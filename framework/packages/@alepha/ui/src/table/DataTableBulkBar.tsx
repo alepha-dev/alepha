@@ -74,8 +74,8 @@ export const DataTableBulkBar = <T,>(props: DataTableBulkBarProps<T>) => {
     // because the colors are hard-coded (theme-relative `bg-foreground`
     // inverts awkwardly against a white container in dark mode).
     <TooltipProvider>
-      <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center">
-        <div className="animate-in fade-in-0 slide-in-from-bottom-2 pointer-events-auto flex items-center gap-1 rounded-full bg-zinc-900 px-3 py-1.5 text-zinc-100 shadow-lg ring-1 ring-white/10 duration-150">
+      <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-3">
+        <div className="animate-in fade-in-0 slide-in-from-bottom-2 pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-zinc-900 px-3 py-1.5 text-zinc-100 shadow-lg ring-1 ring-white/10 duration-150">
           <span className="ps-2 pe-1 text-sm tabular-nums">
             {tr("dataTable.selected", {
               count: selection.size,

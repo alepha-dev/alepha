@@ -149,6 +149,7 @@ const MyFeedback = () => {
         columns={{
           shortId: {
             label: "#",
+            mobile: "meta",
             className: "pl-4",
             cell: (p: MyFeedbackResource) => (
               <span className="text-muted-foreground tabular-nums">
@@ -158,6 +159,7 @@ const MyFeedback = () => {
           },
           project: {
             label: tr("myFeedback.column.project"),
+            mobile: "detail",
             cell: (p: MyFeedbackResource) => (
               <span className="text-sm">{p.project.title}</span>
             ),
@@ -165,6 +167,7 @@ const MyFeedback = () => {
           title: {
             label: tr("myFeedback.column.title"),
             sortable: true,
+            mobile: "title",
             // See ProjectQuestsTable: `w-full max-w-0` lets the column take
             // the space the others leave, so the ellipsis appears only when
             // the title genuinely does not fit, and `min-w-48` stops the pair
@@ -181,6 +184,7 @@ const MyFeedback = () => {
           },
           status: {
             label: tr("myFeedback.column.status"),
+            mobile: "badge",
             cell: (p: MyFeedbackResource) => (
               <Badge variant={STATUS_VARIANT[p.status] ?? "secondary"}>
                 {tr(`feedback.status.${p.status}`)}
@@ -189,6 +193,7 @@ const MyFeedback = () => {
           },
           tags: {
             label: tr("myFeedback.column.tags"),
+            mobile: "badge",
             cell: (p: MyFeedbackResource) =>
               p.tags && p.tags.length > 0 ? (
                 <div className="flex flex-wrap gap-1">
@@ -205,6 +210,7 @@ const MyFeedback = () => {
           createdAt: {
             label: tr("myFeedback.column.created"),
             sortable: true,
+            mobile: "meta",
             cell: (p: MyFeedbackResource) => (
               <TimeAgo
                 value={p.createdAt}

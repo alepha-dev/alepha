@@ -100,6 +100,7 @@ const MachineApps = () => {
         columns={{
           name: {
             label: tr("machine.apps.col.app"),
+            mobile: "title",
             cell: (app) => (
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-sm font-medium">
@@ -111,6 +112,7 @@ const MachineApps = () => {
           },
           state: {
             label: tr("machine.apps.col.state"),
+            mobile: "badge",
             cell: (app) => (
               <span className="flex flex-col items-start gap-1">
                 <Badge

@@ -1,7 +1,7 @@
 import type { ZObject } from "alepha";
 import type { FormModel } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { RefreshCw } from "lucide-react";
+import { ListChecks, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "../core/Button.tsx";
@@ -62,6 +62,11 @@ export interface DataTableToolbarProps<T> {
    * The table's sort menu button, drawn before `toolbar`.
    */
   sortControl?: ReactNode;
+  /**
+   * Auto-synthesized mobile sort control when `mobileFeed` is active and no
+   * explicit `sortMenu` was given.
+   */
+  mobileSortControl?: ReactNode;
   actions?: TableAction[];
   /**
    * The table's `help`, behind the `?` that closes the icon group. The
@@ -69,6 +74,22 @@ export interface DataTableToolbarProps<T> {
    */
   help?: ReactNode;
   isMobile: boolean;
+  /**
+   * Whether the table is rendering in mobile Semantic Feed List mode.
+   */
+  mobileFeed?: boolean;
+  /**
+   * Whether bulk selection is enabled on this table.
+   */
+  hasCheckbox?: boolean;
+  /**
+   * Whether mobile selection mode is currently active.
+   */
+  selectMode?: boolean;
+  /**
+   * Toggles mobile selection mode.
+   */
+  onSelectModeChange?: (active: boolean) => void;
   showColumnPicker: boolean;
   showActionsMenu: boolean;
   activeFilterCount: number;
@@ -208,6 +229,9 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
           {props.leading}
         </div>
       )}
+      {isMobile && props.mobileFeed && props.mobileSortControl && (
+        <div className="self-center">{props.mobileSortControl}</div>
+      )}
       {props.filters && form && !isMobile ? (
         // `self-stretch`: the form spans the bar's full row, so the "+" (whose
         // own `self-center` targets this form) sits on the row's midline. It
@@ -312,7 +336,10 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
                   </Tooltip>
                 );
               })}
-              {(showColumnPicker || showActionsMenu || hasHelp) && (
+              {(showColumnPicker ||
+                showActionsMenu ||
+                hasHelp ||
+                (isMobile && props.mobileFeed && props.hasCheckbox)) && (
                 <span
                   aria-hidden
                   className="bg-border mx-1 h-5 w-px self-center"
@@ -320,6 +347,39 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
               )}
             </>
           ) : null}
+          {isMobile &&
+            props.mobileFeed &&
+            props.hasCheckbox &&
+            props.onSelectModeChange && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="minimal"
+                      className={cn(
+                        "h-9 w-9 p-0",
+                        props.selectMode && "bg-hover text-foreground",
+                      )}
+                      aria-label={tr("dataTable.selectMode", {
+                        default: "Select rows",
+                      })}
+                      aria-pressed={Boolean(props.selectMode)}
+                      data-slot="data-table-select-toggle"
+                      onClick={() =>
+                        props.onSelectModeChange?.(!props.selectMode)
+                      }
+                    />
+                  }
+                >
+                  <ListChecks className="size-4" />
+                </TooltipTrigger>
+                <TooltipContent>
+                  {tr("dataTable.selectMode", { default: "Select rows" })}
+                </TooltipContent>
+              </Tooltip>
+            )}
           {isMobile && props.filters && form && (
             <DataTableFilterDialog
               form={form}
@@ -331,7 +391,7 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
               {filterControls("dialog")}
             </DataTableFilterDialog>
           )}
-          {showColumnPicker && (
+          {showColumnPicker && !(isMobile && props.mobileFeed) && (
             <DataTableColumnPicker<T>
               columns={props.columns}
               order={orderedKeys}

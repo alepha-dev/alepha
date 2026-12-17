@@ -61,6 +61,10 @@ test.describe("DataTable on a phone", () => {
 
       await expect(filterBar).toHaveCount(0);
       await expect(filterTrigger).toBeVisible();
+      await expect(
+        page.locator('[data-slot="data-table-mobile-list"]'),
+      ).toBeVisible();
+      await expect(page.locator("table")).toHaveCount(0);
     });
 
     await test.step("the dialog holds the table's own filter form, once", async () => {
@@ -154,6 +158,10 @@ test.describe("DataTable on a phone", () => {
 
       await expect(filterBar).toHaveCount(1);
       await expect(filterTrigger).toHaveCount(0);
+      await expect(page.locator("table")).toBeVisible();
+      await expect(
+        page.locator('[data-slot="data-table-mobile-list"]'),
+      ).toHaveCount(0);
 
       // The filter chosen on the phone is still applied here - it is
       // persisted per table, and the dialog is only where the controls live,

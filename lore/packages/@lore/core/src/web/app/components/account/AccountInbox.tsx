@@ -328,6 +328,7 @@ const AccountInbox = () => {
             title: {
               label: tr("inbox.table.message"),
               sortable: true,
+              mobile: "title",
               // The same pair the Quests and Releases tables use, and it needs
               // both halves: the table is auto-layout, so `max-width: 0` is
               // what stops this column claiming its content width and
@@ -373,6 +374,7 @@ const AccountInbox = () => {
             scopeLabel: {
               label: tr("inbox.table.project"),
               sortable: true,
+              mobile: "badge",
               // The label the message carries. `scope` is opaque and is never
               // parsed here either.
               cell: (row) => (
@@ -384,6 +386,7 @@ const AccountInbox = () => {
             createdAt: {
               label: tr("inbox.table.when"),
               sortable: true,
+              mobile: "meta",
               cell: (row) => (
                 <TimeAgo
                   value={row.createdAt}

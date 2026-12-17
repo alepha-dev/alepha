@@ -949,6 +949,7 @@ const ProjectQuestsTable = () => {
   const columns: Record<string, ColumnDef<QuestResource>> = {
     status: {
       label: tr("board.table.status"),
+      mobile: "badge",
       // The mark sits under the middle of its header (#Q4613).
       align: "center",
       cell: (quest: QuestResource) => {
@@ -999,6 +1000,7 @@ const ProjectQuestsTable = () => {
     },
     assignedTo: {
       label: tr("board.table.assigned"),
+      mobile: "meta",
       cell: (quest: QuestResource) => {
         if (!quest.acceptedBy) {
           return <span className="text-muted-foreground">-</span>;
@@ -1029,6 +1031,7 @@ const ProjectQuestsTable = () => {
     title: {
       label: tr("board.table.title"),
       sortable: true,
+      mobile: "title",
       // `w-full max-w-0` is what makes truncation follow the available
       // width instead of a character count: the table is auto-layout,
       // so `max-width: 0` stops this column claiming its content width
@@ -1085,6 +1088,7 @@ const ProjectQuestsTable = () => {
     },
     tags: {
       label: tr("board.table.tags"),
+      mobile: "detail",
       // One line, always. As wrapping chips this column set the row
       // height: a quest with five tags stood three rows tall and threw
       // the whole table's rhythm out, and the tallest row won.
@@ -1109,6 +1113,7 @@ const ProjectQuestsTable = () => {
     },
     releaseId: {
       label: tr("board.table.release"),
+      mobile: "badge",
       // Niche enough to start hidden, like `linked`: most projects run
       // one release at a time and the filter above answers the common
       // question. The column is for reading a mixed list.
@@ -1128,6 +1133,7 @@ const ProjectQuestsTable = () => {
     },
     epicId: {
       label: tr("board.table.epic"),
+      mobile: "badge",
       // Hidden by default, like its two neighbours: most quests carry no
       // epic at all, and the ones that do are read from the epic's own
       // page more often than from here.
@@ -1178,6 +1184,7 @@ const ProjectQuestsTable = () => {
       ? {
           live: {
             label: tr("board.table.live"),
+            mobile: "badge",
             // The copies running the quest's commits (#E154). A dash says
             // "on no copy whose set is known", never "not live".
             cell: (quest: QuestResource) => {
@@ -1243,6 +1250,7 @@ const ProjectQuestsTable = () => {
     priority: {
       label: tr("board.table.priority"),
       sortable: true,
+      mobile: "badge",
       cell: (quest: QuestResource) => {
         const Icon = QUEST_PRIORITY_ICONS[quest.priority];
         return (
@@ -1272,6 +1280,7 @@ const ProjectQuestsTable = () => {
       label: tr("board.table.size"),
       sortable: true,
       defaultHidden: true,
+      mobile: "badge",
       className: "w-20",
       cell: (quest: QuestResource) => {
         const label = formatQuestSize(quest.size);
@@ -1285,6 +1294,7 @@ const ProjectQuestsTable = () => {
     area: {
       label: tr("board.table.area"),
       sortable: true,
+      mobile: "detail",
       cell: (quest: QuestResource) => (
         <span className="text-xs">{quest.area}</span>
       ),
@@ -1292,6 +1302,7 @@ const ProjectQuestsTable = () => {
     createdAt: {
       label: tr("board.table.created"),
       sortable: true,
+      mobile: "detail",
       cell: (quest: QuestResource) => (
         <TimeAgo
           value={quest.createdAt}
@@ -1302,6 +1313,7 @@ const ProjectQuestsTable = () => {
     updatedAt: {
       label: tr("board.table.updated"),
       sortable: true,
+      mobile: "meta",
       cell: (quest: QuestResource) => (
         <TimeAgo
           value={quest.updatedAt}

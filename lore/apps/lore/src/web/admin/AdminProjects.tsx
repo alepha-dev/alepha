@@ -260,12 +260,14 @@ export const AdminProjects = () => {
           title: {
             label: "Title",
             sortable: true,
+            mobile: "title",
             cell: (project) => (
               <span className="font-medium">{project.title}</span>
             ),
           },
           id: {
             label: "ID",
+            mobile: "meta",
             cell: (project) => (
               <code className="text-muted-foreground text-xs">
                 #{project.id}
@@ -274,6 +276,7 @@ export const AdminProjects = () => {
           },
           status: {
             label: "Status",
+            mobile: "badge",
             cell: (project) =>
               project.archivedAt ? (
                 <Badge

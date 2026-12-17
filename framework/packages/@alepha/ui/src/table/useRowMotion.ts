@@ -1,7 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 
 export interface UseRowMotionOptions {
-  body: RefObject<HTMLTableSectionElement | null>;
+  body: RefObject<HTMLElement | null>;
   rowKeys: string[];
   /**
    * Rows playing their exit, still in the DOM.
@@ -35,7 +35,7 @@ export const useRowMotion = (options: UseRowMotionOptions) => {
     if (!body) return;
     const rows = new Map<string, HTMLElement>();
     for (const el of body.querySelectorAll<HTMLElement>(
-      ":scope > tr[data-row-key]",
+      ":scope > [data-row-key]",
     )) {
       rows.set(el.dataset.rowKey!, el);
     }

@@ -182,6 +182,7 @@ const ProjectStacks = () => {
             name: {
               label: tr("stacks.col.name"),
               sortable: true,
+              mobile: "title",
               cell: (stack) => (
                 <span
                   className="flex items-center gap-2 font-medium"
@@ -211,6 +212,7 @@ const ProjectStacks = () => {
             },
             environments: {
               label: tr("stacks.col.environments"),
+              mobile: "body",
               cell: (stack) =>
                 stack.environments.length === 0 ? (
                   <span className="text-muted-foreground text-xs">

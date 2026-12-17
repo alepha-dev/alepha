@@ -117,6 +117,7 @@ const ProjectSettingsAreasPage = (props: ProjectSettingsAreasPageProps) => {
           name: {
             label: tr("project.settings.areas.column.name"),
             sortable: true,
+            mobile: "title",
             sortValue: (area) => area.name,
             cell: (area) => (
               <Link
@@ -137,6 +138,7 @@ const ProjectSettingsAreasPage = (props: ProjectSettingsAreasPageProps) => {
           },
           summary: {
             label: tr("project.settings.areas.column.summary"),
+            mobile: "body",
             cell: (area) => (
               <span className="text-muted-foreground block max-w-64 truncate text-xs">
                 {descriptionSnippet(area.description)}
@@ -164,6 +166,7 @@ const ProjectSettingsAreasPage = (props: ProjectSettingsAreasPageProps) => {
           lastActivity: {
             label: tr("project.settings.areas.column.lastActivity"),
             sortable: true,
+            mobile: "meta",
             sortValue: (area) => area.lastQuestAt ?? "",
             cell: (area) => (
               <span className="text-muted-foreground text-xs">
@@ -177,6 +180,7 @@ const ProjectSettingsAreasPage = (props: ProjectSettingsAreasPageProps) => {
           // that holds no quests: it is the row's one write.
           actions: {
             label: "",
+            mobile: "meta",
             cell: (area) =>
               area.questCount === 0 && canManage ? (
                 <Button
