@@ -46,6 +46,7 @@ import {
   type ChatAgentResource,
   chatAgentBodySchema,
 } from "../../../../api/schemas/chatAgentResourceSchema.ts";
+import BotAvatarUpload from "./BotAvatarUpload.tsx";
 
 export interface BotDialogProps {
   projectId: number;
@@ -327,22 +328,20 @@ const AgentForm = (props: {
         className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4"
         data-testid="chat-agent-form-body"
       >
-        <div className="grid gap-4 sm:grid-cols-[96px_1fr]">
-          <div data-testid="chat-agent-avatar-field">
-            <Control
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch">
+          <div
+            className="flex shrink-0 flex-col"
+            data-testid="chat-agent-avatar-field"
+          >
+            <BotAvatarUpload
               input={props.input.avatar}
               label={tr("chat.bots.form.avatar")}
-              upload={{
-                accept: "image/*",
-                maxSize: 2 * 1024 * 1024,
-                // `ChatBuckets.AGENT_AVATAR_BUCKET`, a server class the page
-                // does not import.
-                bucket: "chat-agent-avatars",
-                image: { maxWidth: 256 },
-              }}
             />
           </div>
-          <div className="flex flex-col gap-4">
+          <div
+            className="flex min-w-0 flex-1 flex-col gap-4"
+            data-testid="chat-agent-identity-fields"
+          >
             <div data-testid="chat-agent-handle">
               <Control
                 input={props.input.handle}
