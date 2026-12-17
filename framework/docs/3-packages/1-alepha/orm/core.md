@@ -36,5 +36,6 @@ Type-safe data layer over Drizzle ORM.
 ### Providers
 
 - [`DbCacheProvider`](/docs/reference-providers-dbcacheprovider) - Database query cache using a simple in-memory Map.
+- [`OrmRuntimeRules`](/docs/reference-providers-ormruntimerules) - The database's runtime rules (`alepha.orm.rules.options`):
 - [`SequenceProvider`](/docs/reference-providers-sequenceprovider) - Portable, scoped numeric sequence provider - works identically on Postgres,
 - [`SqlExpressionProvider`](/docs/reference-providers-sqlexpressionprovider) - Dialect-neutral SQL expression builder.

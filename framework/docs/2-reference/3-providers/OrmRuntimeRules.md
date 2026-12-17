@@ -1,0 +1,28 @@
+# OrmRuntimeRules
+
+## Import
+
+```typescript
+import { OrmRuntimeRules } from "alepha/orm";
+```
+
+## Overview
+
+The database's runtime rules (`alepha.orm.rules.options`):
+
+- `db.slow-query`: one statement over the limit, in a unit or not;
+- `db.too-many-queries`: one request's statements over the limit, judged
+  once the response is over (a streamed page's loaders count);
+- `db.repeated-query`: the same shape from the same call site more often
+  than the limit in one unit (a request, a job run, a websocket message):
+  a query in a loop.
+
+A statement is described by its shape, `<op> <table>`, never its SQL.
+
+The call site is captured as an `Error` when the repository is entered:
+capturing is cheap, formatting the stack is not, so a stack is only
+formatted for a statement a rule may report. Two statements share a call
+site when their first frame outside the ORM is the same line and column,
+which every pass of a loop shares. Measured on 100 statements per unit,
+capturing costs nothing visible (Node: 4.10 ms without, 4.01 ms with; Bun:
+1.98 ms and 2.06 ms), so every statement is captured, never a sample.

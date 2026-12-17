@@ -104,19 +104,6 @@ describe("request database metrics", () => {
     await alepha.stop();
   });
 
-  it("warns when a request runs more queries than the budget", async ({
-    expect,
-  }) => {
-    const { alepha, hostname, warnings } = await boot({
-      SERVER_DB_QUERY_WARN: 4,
-    });
-    await fetch(`${hostname}/api/three`, { method: "POST" });
-    expect(warnings()).not.toContain("Request ran many database queries");
-    await fetch(`${hostname}/api/loop`);
-    expect(warnings()).toContain("Request ran many database queries");
-    await alepha.stop();
-  });
-
   it("measures nothing outside a request", async ({ expect }) => {
     const { alepha } = await boot();
     await alepha.inject(Api).notes.findMany({});
