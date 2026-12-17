@@ -204,6 +204,7 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
                 status: {
                   label: tr("epic.quests.column.status"),
                   sortable: true,
+                  mobile: "badge",
                   className: "w-32",
                   // The status is derived, not a column of the row, so the
                   // sort needs telling what to compare.
@@ -232,6 +233,7 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
                 title: {
                   label: tr("epic.quests.column.title"),
                   sortable: true,
+                  mobile: "title",
                   className: "w-full max-w-0 min-w-48",
                   cell: (quest) => (
                     // A real anchor rather than a span inside the clickable
@@ -262,6 +264,7 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
                 priority: {
                   label: tr("epic.quests.column.priority"),
                   sortable: true,
+                  mobile: "badge",
                   className: "w-32",
                   // By weight, not by the word: see `QUEST_PRIORITY_RANK`.
                   sortValue: (quest) => QUEST_PRIORITY_RANK[quest.priority],
@@ -282,6 +285,7 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
                 updatedAt: {
                   label: tr("epic.quests.column.updated"),
                   sortable: true,
+                  mobile: "meta",
                   className: "w-32",
                   cell: (quest) => (
                     <TimeAgo

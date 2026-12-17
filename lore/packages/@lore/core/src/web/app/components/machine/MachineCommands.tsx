@@ -109,6 +109,7 @@ const MachineCommands = () => {
         columns={{
           createdAt: {
             label: tr("machine.commands.col.when"),
+            mobile: "meta",
             cell: (command) => (
               <span className="text-muted-foreground text-xs whitespace-nowrap">
                 {l(command.createdAt, { date: "lll" })}
@@ -117,12 +118,14 @@ const MachineCommands = () => {
           },
           kind: {
             label: tr("machine.commands.col.kind"),
+            mobile: "title",
             cell: (command) => (
               <span className="text-sm font-medium">{command.kind}</span>
             ),
           },
           status: {
             label: tr("machine.commands.col.status"),
+            mobile: "badge",
             cell: (command) => (
               <span className="flex items-center gap-1.5">
                 <Badge
@@ -146,6 +149,7 @@ const MachineCommands = () => {
           },
           error: {
             label: tr("machine.commands.col.reason"),
+            mobile: "body",
             cell: (command) =>
               command.error ? (
                 <span className="text-muted-foreground font-mono text-xs">

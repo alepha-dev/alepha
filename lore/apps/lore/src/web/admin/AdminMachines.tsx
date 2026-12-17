@@ -56,6 +56,7 @@ export const AdminMachines = () => {
           slug: {
             label: "Machine",
             sortable: true,
+            mobile: "title",
             cell: (machine) => (
               <span className="flex items-center gap-2">
                 <Link
@@ -89,6 +90,7 @@ export const AdminMachines = () => {
           },
           online: {
             label: "State",
+            mobile: "badge",
             cell: (machine) => (
               <Badge variant={machine.online ? "default" : "outline"}>
                 {machine.online
@@ -109,6 +111,7 @@ export const AdminMachines = () => {
           },
           modules: {
             label: "Modules",
+            mobile: "badge",
             cell: (machine) => (
               <span className="flex flex-wrap gap-1">
                 {machine.modules.map((module) => (

@@ -472,6 +472,7 @@ const ProjectReleases = () => {
           state: {
             label: tr("release.list.column.state"),
             sortable: true,
+            mobile: "badge",
             className: "w-32 pl-4",
             cell: (release) => {
               const state = releaseState(release);
@@ -492,6 +493,7 @@ const ProjectReleases = () => {
           tag: {
             label: tr("release.list.column.tag"),
             sortable: true,
+            mobile: "title",
             // `w-full max-w-0 min-w-48`, copied from the Epics table with its
             // reasoning: auto-layout means `max-width: 0` is what stops this
             // column claiming its content width, `width: 100%` is what makes
@@ -551,6 +553,7 @@ const ProjectReleases = () => {
           },
           progress: {
             label: tr("release.list.column.progress"),
+            mobile: "body",
             className: "w-56",
             cell: (release) => <ReleaseProgress release={release} />,
           },
@@ -561,6 +564,7 @@ const ProjectReleases = () => {
           targetDate: {
             label: tr("release.list.column.date"),
             sortable: true,
+            mobile: "meta",
             className: "w-40",
             cell: (release) =>
               release.releasedAt ? (

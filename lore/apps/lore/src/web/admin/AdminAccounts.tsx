@@ -70,6 +70,7 @@ export const AdminAccounts = () => {
           name: {
             label: "Name",
             sortable: true,
+            mobile: "title",
             cell: (account) => (
               <span className="font-medium" data-testid="admin-account-row">
                 {account.name}
@@ -82,6 +83,7 @@ export const AdminAccounts = () => {
           },
           capabilities: {
             label: "Capabilities",
+            mobile: "badge",
             cell: (account) => (
               <span className="flex flex-wrap gap-1">
                 {account.capabilities.map((capability) => (
@@ -103,6 +105,7 @@ export const AdminAccounts = () => {
           },
           status: {
             label: "Status",
+            mobile: "badge",
             cell: (account) => (
               <Badge
                 variant="tint"
@@ -142,6 +145,7 @@ export const AdminAccounts = () => {
           createdAt: {
             label: "Created",
             sortable: true,
+            mobile: "meta",
             cell: (account) => (
               <TimeAgo
                 value={account.createdAt}

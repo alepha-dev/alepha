@@ -423,6 +423,7 @@ const ProjectArtifacts = () => {
               app: {
                 label: tr("artifacts.table.app"),
                 sortable: true,
+                mobile: "title",
                 // ⚠️ Plain text, and it must stay plain text (#P2162).
                 //
                 // This was a `Link` to `projectAppRedirect`, defended on the
@@ -446,6 +447,7 @@ const ProjectArtifacts = () => {
               tag: {
                 label: tr("artifacts.table.tag"),
                 sortable: true,
+                mobile: "badge",
                 // The row and the tag open this build's page, with this row's
                 // variant selected. The tag stays a real anchor, for a new tab
                 // and a copied link. The release it may belong to is linked
@@ -466,6 +468,7 @@ const ProjectArtifacts = () => {
               runtime: {
                 label: tr("artifacts.table.runtime"),
                 sortable: true,
+                mobile: "badge",
                 cell: (row) => (
                   <ArtifactRuntimeBadges runtimes={row.runtimes} />
                 ),
@@ -473,6 +476,7 @@ const ProjectArtifacts = () => {
               format: {
                 label: tr("artifacts.table.format"),
                 sortable: true,
+                mobile: "badge",
                 cell: (row) => (
                   <Badge variant="tint" className="gap-1">
                     {row.format === "image" ? (
@@ -493,6 +497,7 @@ const ProjectArtifacts = () => {
               pushedAt: {
                 label: tr("artifacts.table.pushed"),
                 sortable: true,
+                mobile: "meta",
                 // A push is an event, so its age is the answer and the exact
                 // instant is the hover (feedback #P2202). The sort reads the
                 // row's ISO value, never this cell, so it stays on the instant.

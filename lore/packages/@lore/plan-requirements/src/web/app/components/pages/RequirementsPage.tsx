@@ -481,6 +481,7 @@ const RequirementsPage = () => {
                   requirement: {
                     label: tr("requirements.requirement.col.requirement"),
                     sortable: true,
+                    mobile: "title",
                     sortValue: (row) => row.number,
                     className: "whitespace-normal",
                     cell: (row) => (
@@ -507,6 +508,7 @@ const RequirementsPage = () => {
                   priority: {
                     label: tr("requirements.requirement.field.priority"),
                     sortable: true,
+                    mobile: "badge",
                     // Must first, Won't last: by rank, not alphabetically.
                     sortValue: (row) => PRIORITIES.indexOf(row.priority),
                     cell: (row) => (
@@ -560,6 +562,7 @@ const RequirementsPage = () => {
                   status: {
                     label: tr("requirements.requirement.col.status"),
                     sortable: true,
+                    mobile: "badge",
                     // Verified first, no data last.
                     sortValue: (row) => STATUSES.indexOf(row.status),
                     cell: (row) => <RequirementStatusChips requirement={row} />,

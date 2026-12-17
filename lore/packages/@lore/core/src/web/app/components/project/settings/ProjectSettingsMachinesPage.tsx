@@ -601,6 +601,7 @@ const ProjectSettingsMachinesPage = () => {
           slug: {
             label: tr("machines.table.machine"),
             sortable: true,
+            mobile: "title",
             cell: (row) => (
               <span className="flex items-center gap-2">
                 {/* The machine's console (#Q5091), under this project. */}
@@ -666,6 +667,7 @@ const ProjectSettingsMachinesPage = () => {
           load: {
             label: tr("machines.table.load"),
             sortable: true,
+            mobile: "body",
             sortValue: (row) => row.summary?.load?.cpu ?? -1,
             cell: (row) => (
               <MachineLoadCell machine={row} projectId={project.id} />

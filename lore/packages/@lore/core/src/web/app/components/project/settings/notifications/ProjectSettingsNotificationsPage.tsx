@@ -617,6 +617,7 @@ const ProjectSettingsNotificationsPage = () => {
           event: {
             label: tr("notifications.table.event"),
             sortable: true,
+            mobile: "title",
             sortValue: (row) => row.eventLabel,
             cell: (row) => (
               <span
@@ -662,6 +663,7 @@ const ProjectSettingsNotificationsPage = () => {
           },
           how: {
             label: tr("notifications.table.how"),
+            mobile: "badge",
             cell: (row) => (
               <span className="flex flex-wrap gap-1">
                 {row.how.map((it) => (
@@ -675,6 +677,7 @@ const ProjectSettingsNotificationsPage = () => {
           status: {
             label: tr("notifications.table.status"),
             sortable: true,
+            mobile: "badge",
             cell: (row) =>
               row.status === "paused" ? (
                 <Badge variant="outline">

@@ -42,6 +42,47 @@ export interface DataTableCellContext {
   search?: string;
 }
 
+export type DataTableMobileColumnRole =
+  | "title"
+  | "badge"
+  | "body"
+  | "meta"
+  | "detail"
+  | "hidden";
+
+export type DataTableMobileLayout = "auto" | "list" | "table";
+
+/**
+ * What a custom mobile row renderer ({@link DataTableBaseProps.renderMobileRow})
+ * receives beside its row.
+ */
+export interface DataTableMobileRowContext {
+  /**
+   * Whether this row is currently selected for bulk actions.
+   */
+  selected: boolean;
+  /**
+   * Toggles this row's selection state.
+   */
+  toggleSelect: () => void;
+  /**
+   * Whether the table is currently in mobile selection mode.
+   */
+  selecting: boolean;
+  /**
+   * Context passed to every column's `cell(item, context)` (e.g. active search).
+   */
+  cellContext: DataTableCellContext;
+  /**
+   * Pre-rendered row actions (menu or inline buttons), or `null` when none.
+   */
+  actions: ReactNode;
+  /**
+   * Renders a declared column's cell for this row, or `null` if unknown.
+   */
+  renderCell: (key: string) => ReactNode;
+}
+
 export interface ColumnDef<T> {
   label: string;
   /**
@@ -100,6 +141,22 @@ export interface ColumnDef<T> {
    * ```
    */
   priority?: number;
+  /**
+   * Where this column sits in the mobile Semantic Feed List (below `md`,
+   * when `mobileLayout` is `"auto"` or `"list"`).
+   *
+   * - `"title"`: Main heading at the top of the item, wrapping naturally.
+   * - `"badge"`: Inline pill or chip drawn without its column label.
+   * - `"body"`: Full-width block under the title (progress bar, preview).
+   * - `"meta"`: Compact inline metadata in the footer row (timestamps, counts).
+   * - `"detail"`: Labeled key-value entry in the item's details grid, skipped
+   *   when the cell renders empty.
+   * - `"hidden"`: Omitted on phones.
+   *
+   * When no column declares `mobile`, roles are inferred automatically from
+   * column widths and common keys so every existing table adapts cleanly.
+   */
+  mobile?: DataTableMobileColumnRole;
   className?: string;
   align?: "left" | "right" | "center";
 }

@@ -22,6 +22,9 @@ import { DataTableHeaderFilter } from "./DataTableHeaderFilter.tsx";
 import { DataTableHeaderPopup } from "./DataTableHeaderPopup.tsx";
 import { DataTableHeaderRow } from "./DataTableHeaderRow.tsx";
 import { DataTableKeyHints } from "./DataTableKeyHints.tsx";
+import { DataTableMobileList } from "./DataTableMobileList.tsx";
+import { DataTableMobileSelectBar } from "./DataTableMobileSelectBar.tsx";
+import { DataTableMobileSortButton } from "./DataTableMobileSortButton.tsx";
 import {
   persistedColumns,
   persistedOrder,
@@ -30,6 +33,7 @@ import {
 } from "./dataTablePersistence.ts";
 import { DataTablePresetRail } from "./DataTablePresetRail.tsx";
 import { isEmptyFilterValue } from "./dataTablePresets.ts";
+import { DataTablePresetStrip } from "./DataTablePresetStrip.tsx";
 import { fitColumnsToWidth } from "./dataTablePriority.ts";
 import { DataTableSortMenuButton } from "./DataTableSortMenuButton.tsx";
 import { DATA_TABLE_SQUARE_RIGHT } from "./dataTableSquareRight.ts";
@@ -132,6 +136,8 @@ export const DataTable = <
    * and `useIsMobile` reads the same `MediaQueryList` it subscribes to.
    */
   const isMobile = useIsMobile();
+  const isMobileFeed = isMobile && props.mobileLayout !== "table";
+  const [selectMode, setSelectMode] = useState(false);
 
   const { form, definition: filterDefinition } = useDataTableFilterForm({
     props: untyped,
@@ -474,6 +480,7 @@ export const DataTable = <
     // The selection is the scope's rows: a bulk action after the switch must
     // not receive rows of the project just left, off screen by now.
     clearSelection();
+    setSelectMode(false);
     setRefreshKey((k) => k + 1);
   }
 
@@ -483,18 +490,19 @@ export const DataTable = <
   const cols = orderedKeys.map((key) => [key, props.columns[key]!]) as Array<
     [string, ColumnDef<T>]
   >;
+  const readerVisibleCols = cols.filter(([key]) => visibleColumns.has(key));
   // The reader's columns, less those whose `priority` the table's width
-  // sheds: the picker's state is left as it is.
-  const hasPriorities = Object.values(props.columns).some(
-    (def) => def.priority !== undefined,
-  );
+  // sheds: the picker's state is left as it is. In mobile Semantic Feed List
+  // mode columns stack vertically, so width-based priority shedding is skipped.
+  const hasPriorities =
+    !isMobileFeed &&
+    Object.values(props.columns).some((def) => def.priority !== undefined);
   const tableWidth = useElementWidth(rootElement, hasPriorities);
-  const visibleCols = fitColumnsToWidth(
-    cols.filter(([key]) => visibleColumns.has(key)),
-    tableWidth,
-    props.priorityWidths,
-  );
+  const visibleCols = isMobileFeed
+    ? readerVisibleCols
+    : fitColumnsToWidth(readerVisibleCols, tableWidth, props.priorityWidths);
   const hasCheckbox = Boolean(props.bulkActions?.length);
+  const selecting = selectMode || selection.size > 0;
   const hasRowActions = Boolean(props.rowActions);
 
   const keyboard = useDataTableKeyboard<T>({
@@ -641,48 +649,51 @@ export const DataTable = <
   const showColumnPicker = !props.hideColumnPicker && allColumnKeys.length > 0;
   const showActionsMenu = !props.hideActionsMenu;
 
-  // The presets rail (`filters.presets`), from `md` up: on a phone the
-  // filter dialog is the table's whole filter surface.
+  // The presets rail (`filters.presets`) sits beside the table from `md` up;
+  // on a phone it becomes a horizontally scrollable pill strip above the
+  // toolbar so one-tap lifecycle presets remain reachable.
   const presets = untyped.filters?.presets;
+  const hasPresets = Boolean(
+    presets && presets.items.length > 0 && form && filterDefinition,
+  );
+  const applyPreset = (
+    preset: NonNullable<typeof presets>["items"][number],
+  ) => {
+    if (!form || !filterDefinition) return;
+    const values = preset.values as Record<string, unknown>;
+    const inputs = form.input as unknown as Record<
+      string,
+      { set?: (value: unknown) => void } | undefined
+    >;
+    const kept = filterDefinition.kept;
+    const current = (form.currentValues ?? {}) as Record<string, unknown>;
+    // Every key but the kept ones (`keepOnPreset`), so a preset is
+    // the whole filter: what it does not name is cleared, the way
+    // Reset filters clears it.
+    for (const key of filterDefinition.keys) {
+      if (kept.includes(key)) continue;
+      inputs[key]?.set?.(values[key]);
+    }
+    // The bar then shows the preset's filters, and a kept one still
+    // holding a value, and nothing else.
+    filterVisibility.setShown(
+      [
+        ...Object.keys(values).filter(
+          (key) => !kept.includes(key) && !isEmptyFilterValue(values[key]),
+        ),
+        ...kept.filter((key) => !isEmptyFilterValue(current[key])),
+      ].filter((key) => filterDefinition.modes[key] !== "locked"),
+      true,
+    );
+  };
   const rail =
-    presets &&
-    presets.items.length > 0 &&
-    form &&
-    filterDefinition &&
-    !isMobile ? (
+    hasPresets && !isMobile ? (
       <DataTablePresetRail
-        form={form}
-        keys={filterDefinition.keys}
-        kept={filterDefinition.kept}
-        presets={presets}
-        onApply={(preset) => {
-          const values = preset.values as Record<string, unknown>;
-          const inputs = form.input as unknown as Record<
-            string,
-            { set?: (value: unknown) => void } | undefined
-          >;
-          const kept = filterDefinition.kept;
-          const current = (form.currentValues ?? {}) as Record<string, unknown>;
-          // Every key but the kept ones (`keepOnPreset`), so a preset is
-          // the whole filter: what it does not name is cleared, the way
-          // Reset filters clears it.
-          for (const key of filterDefinition.keys) {
-            if (kept.includes(key)) continue;
-            inputs[key]?.set?.(values[key]);
-          }
-          // The bar then shows the preset's filters, and a kept one still
-          // holding a value, and nothing else.
-          filterVisibility.setShown(
-            [
-              ...Object.keys(values).filter(
-                (key) =>
-                  !kept.includes(key) && !isEmptyFilterValue(values[key]),
-              ),
-              ...kept.filter((key) => !isEmptyFilterValue(current[key])),
-            ].filter((key) => filterDefinition.modes[key] !== "locked"),
-            true,
-          );
-        }}
+        form={form!}
+        keys={filterDefinition!.keys}
+        kept={filterDefinition!.kept}
+        presets={presets!}
+        onApply={applyPreset}
         onAll={resetFilters}
         className={cn(
           // `flat`: no frame of its own either, only the line between the
@@ -693,6 +704,7 @@ export const DataTable = <
         )}
       />
     ) : undefined;
+  const showMobilePresets = hasPresets && isMobile;
 
   // A summary tile standing for filter values (`DataTableStatCard.filter`):
   // a click sets them and shows them on the bar, or clears them when they
@@ -763,6 +775,22 @@ export const DataTable = <
         />
       )}
 
+      {showMobilePresets && (
+        <DataTablePresetStrip
+          form={form!}
+          keys={filterDefinition!.keys}
+          kept={filterDefinition!.kept}
+          presets={presets!}
+          onApply={applyPreset}
+          onAll={resetFilters}
+          className={cn(
+            showSummary ? "-mt-2 rounded-t-none border-t-0" : squareRight?.top,
+            flatTop,
+            props.chromeClassName,
+          )}
+        />
+      )}
+
       {showToolbar && (
         <DataTableToolbar<T>
           columns={props.columns}
@@ -784,9 +812,25 @@ export const DataTable = <
               />
             ) : undefined
           }
+          mobileSortControl={
+            isMobileFeed && !props.sortMenu?.items.length ? (
+              <DataTableMobileSortButton<T>
+                columns={cols}
+                sort={sort}
+                onSetSort={setSortTo}
+              />
+            ) : undefined
+          }
           actions={props.actions}
           help={hasHelp ? props.help : undefined}
           isMobile={isMobile}
+          mobileFeed={isMobileFeed}
+          hasCheckbox={hasCheckbox}
+          selectMode={selecting}
+          onSelectModeChange={(next) => {
+            setSelectMode(next);
+            if (!next) clearSelection();
+          }}
           showColumnPicker={showColumnPicker}
           showActionsMenu={showActionsMenu}
           activeFilterCount={activeFilterCount}
@@ -800,7 +844,9 @@ export const DataTable = <
           isRefreshing={isRefreshing}
           handleRefreshClick={handleRefreshClick}
           className={cn(
-            showSummary ? "-mt-2 rounded-t-none border-t-0" : squareRight?.top,
+            showSummary || showMobilePresets
+              ? "-mt-2 rounded-t-none border-t-0"
+              : squareRight?.top,
             flatTop,
             props.chromeClassName,
           )}
@@ -813,7 +859,10 @@ export const DataTable = <
           selectedItems={selectedItems}
           visibleBulkActions={visibleBulkActions}
           bulkCtx={bulkCtx}
-          clearSelection={clearSelection}
+          clearSelection={() => {
+            clearSelection();
+            setSelectMode(false);
+          }}
         />
       )}
 
@@ -833,12 +882,16 @@ export const DataTable = <
           // keep their own surface on a muted page (a Plate's body) instead
           // of taking the chrome's colour through a transparent panel.
           "bg-card flex min-h-0 flex-1 flex-col overflow-auto rounded-md border",
-          (showToolbar || showSummary) && "-mt-2 rounded-t-none border-t-0",
+          (showToolbar || showSummary || showMobilePresets) &&
+            "-mt-2 rounded-t-none border-t-0",
           showFooter ? "rounded-b-none border-b-0" : squareRight?.bottom,
           flatRows,
           // With no toolbar and no summary the rows open the table, so
           // their top-right corner is the one `squareRight` squares.
-          !showToolbar && !showSummary && squareRight?.top,
+          !showToolbar &&
+            !showSummary &&
+            !showMobilePresets &&
+            squareRight?.top,
           // `<Table>` wraps the table in a container div whose classes it
           // hardcodes, and only this table needs that container to grow,
           // so the one class it needs is set from out here instead.
@@ -851,111 +904,159 @@ export const DataTable = <
           "[&>[data-slot=table-container]]:grow",
         )}
       >
-        {/* `h-full` ONLY while the empty state is what is in the body.
-              It is what lets that one row take the height the scroller grew
-              into, so `align-middle` can centre the state in it.
-
-              ⚠️ Never unconditionally. A CSS table given a height larger
-              than its content does not leave the surplus at the bottom, it
-              DISTRIBUTES IT ACROSS THE ROWS - so an unconditional `h-full`
-              silently turns a short table into a tall one: Lore's Apps page,
-              two rows in a full-height pane, rendered them 239px each. No
-              unit test sees it (jsdom computes no layout) and it is invisible
-              on a table long enough to fill its own container, which is why
-              it reached e2e rather than review. */}
-        <Table
-          className={cn(
-            isEmptyState && "h-full",
-            compact && "text-xs [&_th]:text-xs",
-            // `denseHeader`: a 40 px band of uppercase labels, and a line
-            // under every row. A sortable column's label is a button, which
-            // the base styles reset to no text transform: it takes the
-            // band's case and tracking too.
-            props.denseHeader &&
-              "[&_tbody_tr]:border-b [&_th]:h-10 [&_th]:text-[11.5px] [&_th]:font-semibold [&_th]:tracking-wide [&_th]:uppercase [&_th_button]:tracking-wide [&_th_button]:uppercase",
-          )}
-          data-dense-header={props.denseHeader || undefined}
-        >
-          {/* `bg-muted`, fully opaque, NOT the base header's `bg-muted/50`:
-                this header is sticky, so anything translucent lets the rows
-                scroll visibly through the column labels. Same tint, no
-                transparency.
-
-                Two inset lines, not one. The bottom is the divider against the
-                first row; the top is the `--bevel` highlight, which is what
-                gives the band its thickness. Inset shadows rather than borders
-                because a border on a sticky `<thead>` is dropped by the
-                collapsed table border model, and because the two lines have to
-                sit INSIDE the header's own height: it is pinned at `top-0`
-                against a scrolling body, so anything painted outside it is
-                painted over.
-
-                The lines sit on the cells, not on the `<thead>`: WebKit paints
-                no `box-shadow` on a table section, so on Safari the header had
-                no bottom line at all. Not `chrome` either, for the same reason,
-                and because `cn` does not know `chrome` is a background: it kept
-                `TableHeader`'s `bg-muted/50` beside it, which won. */}
-          <TableHeader
-            className={cn(
-              // ⚠️ `[&_tr]:border-b-0` or the bottom rule is drawn TWICE: `TableHeader`
-              // gives its rows a `border-b`, and the inset shadow draws the
-              // same line, so the band closed with 2px where it opens with
-              // 1px. The inset one wins because it is what survives the sticky
-              // header being painted over.
-              "bg-muted sticky top-0 z-10 [&_th]:shadow-[inset_0_1px_0_0_var(--bevel),inset_0_-1px_0_0_var(--border)] [&_tr]:border-b-0",
-              props.chromeClassName,
+        {isMobileFeed ? (
+          <>
+            {hasCheckbox && selecting && (
+              <DataTableMobileSelectBar
+                allSelected={allSelected}
+                someSelected={someSelected}
+                selectedCount={selection.size}
+                totalCount={data.length}
+                onToggleAll={toggleAll}
+                onDone={() => {
+                  clearSelection();
+                  setSelectMode(false);
+                }}
+              />
             )}
+            <DataTableMobileList<T>
+              data={data}
+              rowKeys={rowKeys}
+              leaving={overlay.leaving}
+              flash={overlay.flash}
+              firstLoad={firstLoad}
+              visibleCols={visibleCols}
+              allColumns={props.columns}
+              cellContext={cellContext}
+              hasCheckbox={hasCheckbox}
+              selecting={selecting}
+              hasRowActions={hasRowActions}
+              hasActiveFilters={hasActiveFilters}
+              filtersAtDefault={filtersAtDefault}
+              selection={selection}
+              toggleRow={toggleRow}
+              rowCtx={rowCtx}
+              rowActions={props.rowActions}
+              rowActionsDisplay={props.rowActionsDisplay}
+              striped={props.striped}
+              onRowClick={props.onRowClick}
+              isRowActive={props.isRowActive}
+              empty={props.empty}
+              emptyMessage={props.emptyMessage}
+              emptyState={props.emptyState}
+              noMatchState={props.noMatchState}
+              groupBy={props.groupBy}
+              groupCounts={groupCounts}
+              renderMobileRow={props.renderMobileRow}
+            />
+          </>
+        ) : (
+          /* `h-full` ONLY while the empty state is what is in the body.
+                It is what lets that one row take the height the scroller grew
+                into, so `align-middle` can centre the state in it.
+
+                ⚠️ Never unconditionally. A CSS table given a height larger
+                than its content does not leave the surplus at the bottom, it
+                DISTRIBUTES IT ACROSS THE ROWS - so an unconditional `h-full`
+                silently turns a short table into a tall one: Lore's Apps page,
+                two rows in a full-height pane, rendered them 239px each. No
+                unit test sees it (jsdom computes no layout) and it is invisible
+                on a table long enough to fill its own container, which is why
+                it reached e2e rather than review. */
+          <Table
+            className={cn(
+              isEmptyState && "h-full",
+              compact && "text-xs [&_th]:text-xs",
+              // `denseHeader`: a 40 px band of uppercase labels, and a line
+              // under every row. A sortable column's label is a button, which
+              // the base styles reset to no text transform: it takes the
+              // band's case and tracking too.
+              props.denseHeader &&
+                "[&_tbody_tr]:border-b [&_th]:h-10 [&_th]:text-[11.5px] [&_th]:font-semibold [&_th]:tracking-wide [&_th]:uppercase [&_th_button]:tracking-wide [&_th_button]:uppercase",
+            )}
+            data-dense-header={props.denseHeader || undefined}
           >
-            <DataTableHeaderRow<T>
-              headClassName={cellPadding.head}
+            {/* `bg-muted`, fully opaque, NOT the base header's `bg-muted/50`:
+                  this header is sticky, so anything translucent lets the rows
+                  scroll visibly through the column labels. Same tint, no
+                  transparency.
+
+                  Two inset lines, not one. The bottom is the divider against the
+                  first row; the top is the `--bevel` highlight, which is what
+                  gives the band its thickness. Inset shadows rather than borders
+                  because a border on a sticky `<thead>` is dropped by the
+                  collapsed table border model, and because the two lines have to
+                  sit INSIDE the header's own height: it is pinned at `top-0`
+                  against a scrolling body, so anything painted outside it is
+                  painted over.
+
+                  The lines sit on the cells, not on the `<thead>`: WebKit paints
+                  no `box-shadow` on a table section, so on Safari the header had
+                  no bottom line at all. Not `chrome` either, for the same reason,
+                  and because `cn` does not know `chrome` is a background: it kept
+                  `TableHeader`'s `bg-muted/50` beside it, which won. */}
+            <TableHeader
+              className={cn(
+                // ⚠️ `[&_tr]:border-b-0` or the bottom rule is drawn TWICE: `TableHeader`
+                // gives its rows a `border-b`, and the inset shadow draws the
+                // same line, so the band closed with 2px where it opens with
+                // 1px. The inset one wins because it is what survives the sticky
+                // header being painted over.
+                "bg-muted sticky top-0 z-10 [&_th]:shadow-[inset_0_1px_0_0_var(--bevel),inset_0_-1px_0_0_var(--border)] [&_tr]:border-b-0",
+                props.chromeClassName,
+              )}
+            >
+              <DataTableHeaderRow<T>
+                headClassName={cellPadding.head}
+                visibleCols={visibleCols}
+                hasCheckbox={hasCheckbox}
+                hasRowActions={hasRowActions}
+                allSelected={allSelected}
+                someSelected={someSelected}
+                toggleAll={toggleAll}
+                sort={sort}
+                toggleSort={toggleSort}
+                setSortTo={setSortTo}
+                moveColumn={moveColumn}
+                toggleColumn={toggleColumn}
+                headerFilter={headerFilter}
+                headerPopup={headerPopup}
+              />
+            </TableHeader>
+            <DataTableBody<T>
+              cellClassName={cellPadding.cell}
+              rowMinHeight={props.rowMinHeight ?? (compact ? 0 : undefined)}
+              data={data}
+              cellContext={cellContext}
+              rowKeys={rowKeys}
+              leaving={overlay.leaving}
+              flash={overlay.flash}
+              firstLoad={firstLoad}
               visibleCols={visibleCols}
               hasCheckbox={hasCheckbox}
               hasRowActions={hasRowActions}
-              allSelected={allSelected}
-              someSelected={someSelected}
-              toggleAll={toggleAll}
-              sort={sort}
-              toggleSort={toggleSort}
-              setSortTo={setSortTo}
-              moveColumn={moveColumn}
-              toggleColumn={toggleColumn}
-              headerFilter={headerFilter}
-              headerPopup={headerPopup}
+              hasActiveFilters={hasActiveFilters}
+              filtersAtDefault={filtersAtDefault}
+              selection={selection}
+              toggleRow={toggleRow}
+              rowCtx={rowCtx}
+              rowActions={props.rowActions}
+              rowActionsDisplay={props.rowActionsDisplay}
+              striped={props.striped}
+              onRowClick={props.onRowClick}
+              focusedKey={keyboard.focusedKey}
+              onRowFocus={keyboard.enabled ? keyboard.focusRow : undefined}
+              isRowActive={props.isRowActive}
+              onRowHover={props.onRowHover}
+              empty={props.empty}
+              emptyMessage={props.emptyMessage}
+              emptyState={props.emptyState}
+              noMatchState={props.noMatchState}
+              groupBy={props.groupBy}
+              groupCounts={groupCounts}
             />
-          </TableHeader>
-          <DataTableBody<T>
-            cellClassName={cellPadding.cell}
-            rowMinHeight={props.rowMinHeight ?? (compact ? 0 : undefined)}
-            data={data}
-            cellContext={cellContext}
-            rowKeys={rowKeys}
-            leaving={overlay.leaving}
-            flash={overlay.flash}
-            firstLoad={firstLoad}
-            visibleCols={visibleCols}
-            hasCheckbox={hasCheckbox}
-            hasRowActions={hasRowActions}
-            hasActiveFilters={hasActiveFilters}
-            filtersAtDefault={filtersAtDefault}
-            selection={selection}
-            toggleRow={toggleRow}
-            rowCtx={rowCtx}
-            rowActions={props.rowActions}
-            rowActionsDisplay={props.rowActionsDisplay}
-            striped={props.striped}
-            onRowClick={props.onRowClick}
-            focusedKey={keyboard.focusedKey}
-            onRowFocus={keyboard.enabled ? keyboard.focusRow : undefined}
-            isRowActive={props.isRowActive}
-            onRowHover={props.onRowHover}
-            empty={props.empty}
-            emptyMessage={props.emptyMessage}
-            emptyState={props.emptyState}
-            noMatchState={props.noMatchState}
-            groupBy={props.groupBy}
-            groupCounts={groupCounts}
-          />
-        </Table>
+          </Table>
+        )}
       </div>
 
       {/* A move is otherwise silent: nothing about a reordered table is

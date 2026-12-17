@@ -509,6 +509,7 @@ const ProjectErrors = () => {
         columns={{
           error: {
             label: tr("errors.col.error"),
+            mobile: "title",
             className: "max-w-[420px]",
             cell: (b) => (
               <div className="flex flex-col gap-1">
@@ -600,6 +601,7 @@ const ProjectErrors = () => {
           lastSeenAt: {
             label: tr("errors.col.lastSeen"),
             sortable: true,
+            mobile: "meta",
             // This column was the reference implementation - relative label,
             // exact date on hover - and `TimeAgo` is that pattern extracted.
             // Its own `title` went with the span: two titles means the outer

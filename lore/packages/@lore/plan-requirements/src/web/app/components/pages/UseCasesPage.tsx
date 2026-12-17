@@ -297,6 +297,7 @@ const UseCasesPage = () => {
           useCase: {
             label: tr("requirements.usecase.col.useCase"),
             sortable: true,
+            mobile: "title",
             sortValue: (row) => row.number,
             cell: (row) => (
               <Link
@@ -319,12 +320,14 @@ const UseCasesPage = () => {
           status: {
             label: tr("requirements.usecase.col.status"),
             sortable: true,
+            mobile: "badge",
             // Draft to deprecated, the order a use case moves through.
             sortValue: (row) => STATUSES.indexOf(row.status),
             cell: (row) => <UseCaseStatusBadge status={row.status} />,
           },
           development: {
             label: tr("requirements.usecase.col.development"),
+            mobile: "body",
             cell: (row) => {
               const dev = developmentOf(row);
               return dev ? (
@@ -353,6 +356,7 @@ const UseCasesPage = () => {
           lastResult: {
             label: tr("requirements.run.lastResult"),
             sortable: true,
+            mobile: "badge",
             sortValue: (row) => RUN_STATES.indexOf(row.state),
             cell: (row) => (
               <RunStateBadge state={row.state} stale={row.stale} />

@@ -652,6 +652,7 @@ const ProjectSettingsAccountsPage = () => {
           name: {
             label: tr("accounts.table.name"),
             sortable: true,
+            mobile: "title",
             sortValue: (row) => row.name,
             cell: (row) => {
               const provider =
@@ -710,6 +711,7 @@ const ProjectSettingsAccountsPage = () => {
           },
           capabilities: {
             label: tr("accounts.table.capabilities"),
+            mobile: "badge",
             cell: (row) => (
               <span
                 className={cn("flex flex-wrap gap-1", dim(row))}
