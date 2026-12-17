@@ -106,6 +106,9 @@ test.describe("Areas", () => {
 
     // Describe it, reload, and confirm it persisted.
     await page.getByRole("link", { name: "folio", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "folio", exact: true }),
+    ).toBeVisible();
     await page.getByRole("textbox").first().fill("The folio workspace.");
     // Armed BEFORE the click, like the folio-workspace autosave wait: a
     // lone `updateArea` call is a single entry in `BatchCollector`'s 10ms

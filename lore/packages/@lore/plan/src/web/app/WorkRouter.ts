@@ -433,23 +433,19 @@ export class WorkRouter {
     },
   });
 
+  /**
+   * The old Plan > Areas tab, consolidated into Plan > Quests (#Q5501): the
+   * route stays for links people hold and redirects to `/work#areas`.
+   */
   projectSettingsAreas = $pageProjectSettings({
     name: "projectSettingsAreas",
     path: "/areas",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Areas`,
-    }),
-    lazy: () =>
-      import("./components/project/settings/ProjectSettingsAreasPage.tsx"),
-    loader: async () => {
-      const project = this.alepha.store.get(currentProjectAtom);
-      if (!project) {
-        throw new NotFoundError("Project not found");
-      }
-      const areas = await this.areaApi.getAreas({
-        params: { projectId: project.id },
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect: url.pathname.replace(/\/areas\/?$/, "/work#areas"),
       });
-      return { areas };
     },
   });
 
@@ -530,17 +526,20 @@ export class WorkRouter {
   });
 
   /**
-   * Plan > Tags (#Q4061, "Tag colours" until #Q4182): a palette colour per quest tag, out of the
-   * Features tab.
+   * The old Plan > Tags tab (#Q4061), consolidated into Plan > Quests
+   * (#Q5501): the route stays for links people hold and redirects to
+   * `/work#tags`.
    */
   projectSettingsTagColors = $pageProjectSettings({
     name: "projectSettingsTagColors",
     path: "/work/tags",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Tags`,
-    }),
-    lazy: () =>
-      import("./components/project/settings/ProjectSettingsTagColorsPage.tsx"),
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect: url.pathname.replace(/\/work\/tags\/?$/, "/work#tags"),
+      });
+    },
   });
 
   /**
@@ -560,17 +559,19 @@ export class WorkRouter {
   });
 
   /**
-   * Quests > Board: the kanban columns. Its tab is listed while the `board`
-   * option is on; the route is not guarded, like every settings route.
+   * The old Plan > Board tab, consolidated into Plan > Quests (#Q5501): the
+   * route stays for links people hold and redirects to `/work#board`.
    */
   projectSettingsBoard = $pageProjectSettings({
     name: "projectSettingsBoard",
     path: "/work/board",
-    head: (_props, previous) => ({
-      title: `${previous?.title ?? ""} › Board`,
-    }),
-    lazy: () =>
-      import("./components/project/settings/ProjectSettingsBoardPage.tsx"),
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect: url.pathname.replace(/\/work\/board\/?$/, "/work#board"),
+      });
+    },
   });
 
   /**

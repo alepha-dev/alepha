@@ -184,21 +184,12 @@ export class WorkShell {
         {
           route: "projectSettingsWork",
           labelKey: "project.settings.tab.quests",
-        },
-        {
-          // Areas moved here from the top of the old rail: a quest carries an
-          // area and an error forwards into one, so the page serves Work.
-          route: "projectSettingsAreas",
-          labelKey: "project.settings.nav.areas",
-          alsoOn: ["projectSettingsArea"],
-        },
-        {
-          route: "projectSettingsBoard",
-          labelKey: "project.settings.tab.board",
-        },
-        {
-          route: "projectSettingsTagColors",
-          labelKey: "project.settings.tab.tagColors",
+          alsoOn: [
+            "projectSettingsArea",
+            "projectSettingsAreas",
+            "projectSettingsBoard",
+            "projectSettingsTagColors",
+          ],
         },
         {
           // What comes in from outside (#Q5174): the trusted reporters

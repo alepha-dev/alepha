@@ -46,9 +46,16 @@ describe("Settings > Plan > Requirements", () => {
     expect(planTabs(false)).toContain("projectSettingsWork");
   });
 
-  it("labels the first tab Quests", ({ expect }) => {
-    expect(shell.findSettingsTab("projectSettingsWork")?.tab.labelKey).toBe(
-      "project.settings.tab.quests",
+  it("labels the first tab Quests and consolidates Areas, Board, and Tags into it (#Q5501)", ({
+    expect,
+  }) => {
+    const work = shell.findSettingsTab("projectSettingsWork");
+    expect(work?.tab.labelKey).toBe("project.settings.tab.quests");
+    expect(planTabs(false)).not.toContain("projectSettingsAreas");
+    expect(planTabs(false)).not.toContain("projectSettingsBoard");
+    expect(planTabs(false)).not.toContain("projectSettingsTagColors");
+    expect(shell.findSettingsTab("projectSettingsArea")?.tab.route).toBe(
+      "projectSettingsWork",
     );
   });
 });

@@ -1,6 +1,6 @@
-import { Button, Card, CardContent, Input, cn } from "@alepha/ui";
+import { Button, CardContent, Input, cn } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { settingsCardEdge } from "@alepha/ui/settings";
+import { SettingsSection } from "@alepha/ui/settings";
 import {
   DndContext,
   useSortableItem,
@@ -174,17 +174,12 @@ const ProjectSettingsBoardPage = () => {
   const handleDelete = (name: string) => void columnOps.remove(name);
 
   return (
-    <Card className={cn(settingsCardEdge, "py-4")}>
-      <CardContent className="flex flex-col gap-3 px-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-sm font-medium">
-            {tr("project.settings.kanban.columns.title")}
-          </span>
-          <span className="text-muted-foreground text-xs">
-            {tr("project.settings.kanban.columns.description")}
-          </span>
-        </div>
-
+    <SettingsSection
+      id="board"
+      title={tr("project.settings.kanban.columns.title")}
+      description={tr("project.settings.kanban.columns.description")}
+    >
+      <CardContent className="flex flex-col gap-3 px-4 py-4">
         <div className="flex flex-col gap-2">
           <span id={hintId} className="sr-only">
             {tr("project.settings.kanban.columns.reorder.hint")}
@@ -230,7 +225,7 @@ const ProjectSettingsBoardPage = () => {
           </Button>
         </div>
       </CardContent>
-    </Card>
+    </SettingsSection>
   );
 };
 
