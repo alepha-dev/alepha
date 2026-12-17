@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 /**
  * The runner's locks, in this process: a workspace held by one write job
  * alone or shared by read jobs, a read tree held by its readers, and each
@@ -60,9 +61,9 @@ export class WorkspaceLocks {
         current,
         new Promise<void>((_, reject) => {
           if (signal?.aborted)
-            reject(new Error(`${key} stayed locked by another job`));
+            reject(new AlephaError(`${key} stayed locked by another job`));
           signal?.addEventListener("abort", () =>
-            reject(new Error(`${key} stayed locked by another job`)),
+            reject(new AlephaError(`${key} stayed locked by another job`)),
           );
         }),
       ]);

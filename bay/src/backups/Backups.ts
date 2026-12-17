@@ -7,7 +7,7 @@ import {
   machineAppRestorePayloadSchema,
   type MachineAppOutcome,
 } from "@lore/core/machine";
-import { $hook, $inject } from "alepha";
+import { AlephaError, $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -28,6 +28,7 @@ import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { Ledger } from "../daemon/Ledger.ts";
+import { LoreCommands } from "../link/LoreCommands.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import {
@@ -177,11 +178,9 @@ export interface InventoryBackupFields {
 }
 
 /** Refused before anything ran: a client mistake, never a failure to record. */
-export class BackupRefused extends ControlRefusal {
-  constructor(message: string) {
-    super(message, 412);
-  }
-}
+import { BackupRefused } from "../errors/BayErrors.ts";
+
+export { BackupRefused };
 
 /**
  * Bay's backups of app databases: every SQLite file of an instance's
@@ -199,6 +198,7 @@ export class Backups {
   protected readonly daemon = $inject(BayDaemon);
   protected readonly control = $inject(ControlServer);
   protected readonly link = $inject(MachineLink);
+  protected readonly lore = $inject(LoreCommands);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
@@ -368,7 +368,11 @@ export class Backups {
 
   protected app(key: string): AppRecord {
     const app = this.store.get(key);
-    if (!app) throw new ControlRefusal(`no app ${key} on this Bay`, 404);
+    if (!app)
+      throw new ControlRefusal(
+        { status: 404 },
+        { message: `no app ${key} on this Bay` },
+      );
     return app;
   }
 
@@ -417,7 +421,10 @@ export class Backups {
         `${key} started on an empty database its backups were not restored into (${app.backup.restorePending.reason}): run \`bay apps restore ${key}\`, or \`bay apps restore ${key} --dismiss\` to keep it`,
       );
     if (this.running.has(key))
-      throw new ControlRefusal(`a backup of ${key} is already running`, 409);
+      throw new ControlRefusal(
+        { status: 409 },
+        { message: `a backup of ${key} is already running` },
+      );
     this.running.add(key);
     const started = this.dateTime.nowMillis();
     try {
@@ -733,7 +740,7 @@ export class Backups {
             ).key;
           } catch (error) {
             if (error instanceof BackupRefused) throw error;
-            throw new Error(
+            throw new AlephaError(
               `the pre-restore backup of the live database failed, so nothing was restored: ${(error as Error).message}`,
             );
           }
@@ -1147,7 +1154,7 @@ export class Backups {
     const keyOf = (body: unknown) => {
       const key = (body as { key?: unknown })?.key;
       if (typeof key !== "string" || !key)
-        throw new ControlRefusal("name the app: name/env", 400);
+        throw new ControlRefusal("name the app: name/env");
       return key;
     };
     this.control.route("POST", "/v1/apps/backup", ({ body }) => {
@@ -1176,7 +1183,7 @@ export class Backups {
         );
       } catch (error) {
         if (error instanceof ControlRefusal) throw error;
-        throw new ControlRefusal((error as Error).message, 400);
+        throw new ControlRefusal((error as Error).message);
       }
     });
     this.control.route("POST", "/v1/apps/restore", ({ body }) => {
@@ -1200,30 +1207,12 @@ export class Backups {
 
   // ----------------------------------------------------------- the link
 
-  protected async finish(
+  protected finish(
     id: string,
     context: CommandContext,
     outcome: MachineAppOutcome,
   ) {
-    try {
-      await context.api.machineResult({
-        params: { id },
-        body: {
-          file: new File([JSON.stringify(outcome)], "outcome.json", {
-            type: "application/json",
-          }),
-        },
-      });
-    } catch (error) {
-      this.log.warn("Could not upload a backup command's outcome", {
-        command: id,
-        error,
-      });
-    }
-    context.ack(
-      outcome.status,
-      outcome.reason ? { reason: outcome.reason } : undefined,
-    );
+    return this.lore.finish(id, context, outcome, "a backup command's outcome");
   }
 
   /** Host-backup daily schedule callback, wired by `HostBackups` (#Q5434). */
@@ -1289,7 +1278,7 @@ export class Backups {
       this.link.handle(kind, async (command, context) => {
         try {
           if (!this.config.current.apps.enabled)
-            throw new Error(
+            throw new AlephaError(
               "this machine does not run apps (apps:enabled is off)",
             );
           const backup = await run(command.payload, context);
@@ -1344,13 +1333,13 @@ export class Backups {
     handle("restore", async (payload) => {
       const cmd = machineAppRestorePayloadSchema.parse(flatRestore(payload));
       if (!cmd.dryRun && !cmd.reason)
-        throw new Error(
+        throw new AlephaError(
           "a restore overwrites the live database: say why (reason), or ask for a dry run",
         );
       const member = this.composeMember(keyOf(cmd));
       if (member) {
         if (cmd.dryRun)
-          throw new Error(
+          throw new AlephaError(
             "a service dump has no dry run: restore it, or take a backup first",
           );
         return this.serviceDumps!.restore(

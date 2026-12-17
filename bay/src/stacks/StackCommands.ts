@@ -2,16 +2,16 @@ import {
   machineStackDeployPayloadSchema,
   machineStackRemovePayloadSchema,
 } from "@lore/core/machine";
-import { $hook, $inject } from "alepha";
+import { AlephaError, $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
-import { Apps } from "../apps/Apps.ts";
 import { appsRestartOn } from "../apps/appsRestartOn.ts";
 import { Backups } from "../backups/Backups.ts";
 import { policyLine } from "../backups/policy.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { LoreCommands } from "../link/LoreCommands.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { StackBackups } from "./StackBackups.ts";
@@ -54,10 +54,10 @@ export class StackCommands {
   protected readonly daemon = $inject(BayDaemon);
   protected readonly control = $inject(ControlServer);
   protected readonly link = $inject(MachineLink);
+  protected readonly lore = $inject(LoreCommands);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly stacks = $inject(Stacks);
   protected readonly stackBackups = $inject(StackBackups);
-  protected readonly apps = $inject(Apps);
   protected readonly backups = $inject(Backups);
   protected timer?: ReturnType<typeof setInterval>;
 
@@ -136,19 +136,29 @@ export class StackCommands {
           try {
             this.stacks.refuseIfStopping();
             if (!this.config.current.apps.enabled)
-              throw new Error(
+              throw new AlephaError(
                 "this machine does not run apps (apps:enabled is off)",
               );
             const extra = await run(command.id, command.payload, context);
-            await this.apps.finish(command.id, context, {
-              status: "done",
-              ...extra,
-            });
+            await this.lore.finish(
+              command.id,
+              context,
+              {
+                status: "done",
+                ...extra,
+              },
+              "a stack command's outcome",
+            );
           } catch (error) {
-            await this.apps.finish(command.id, context, {
-              status: "failed",
-              reason: (error as Error).message.slice(0, 2000),
-            });
+            await this.lore.finish(
+              command.id,
+              context,
+              {
+                status: "failed",
+                reason: (error as Error).message.slice(0, 2000),
+              },
+              "a stack command's outcome",
+            );
           }
         }),
       );
@@ -157,7 +167,8 @@ export class StackCommands {
       const cmd = machineStackDeployPayloadSchema.parse(payload);
       const { stack, environment: env } = cmd;
       Stacks.checkNames(stack, env);
-      const bundle = await this.apps.pullArtifact(
+      const bundle = await this.lore.pullArtifact(
+        this.stacks.rootDir,
         id,
         cmd.artifact.sha256,
         context,

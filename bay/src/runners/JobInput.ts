@@ -1,15 +1,15 @@
 import type { Writable } from "node:stream";
 
+import {
+  IdleError,
+  JobInputClosed,
+  JobInputNone,
+} from "../errors/BayErrors.ts";
 import type { AcpClient } from "./AcpClient.ts";
-import { JobInputClosed } from "./AcpClient.ts";
+
+export { IdleError, JobInputNone };
 
 export const MAX_JOB_MESSAGE = 32 * 1024;
-
-export class JobInputNone extends Error {
-  constructor() {
-    super("this job takes no messages: its agent CLI reads none while it runs");
-  }
-}
 
 const userLine = (text: string) =>
   `${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`;
@@ -110,8 +110,6 @@ export const MAX_IDLE_POKE_WINDOW_SECONDS = 10 * 60;
 
 export const span = (seconds: number): string =>
   seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
-
-export class IdleError extends Error {}
 
 /**
  * The idle guard: an agent job that writes nothing is poked, then killed.

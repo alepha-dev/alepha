@@ -10,7 +10,7 @@ import {
 import { totalmem } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { $env, $inject, z } from "alepha";
+import { AlephaError, $env, $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -128,10 +128,10 @@ export class JobCgroups {
 
   protected prepare(): string {
     if (this.platform !== "linux") {
-      throw new Error("job memory caps need Linux cgroups");
+      throw new AlephaError("job memory caps need Linux cgroups");
     }
     if (!this.underSystemd()) {
-      throw new Error(
+      throw new AlephaError(
         "Bay was not started by its systemd unit, which gives it its cgroup",
       );
     }
@@ -145,7 +145,7 @@ export class JobCgroups {
     } catch {
       // no /proc
     }
-    if (!own) throw new Error("this host has no cgroup v2 hierarchy");
+    if (!own) throw new AlephaError("this host has no cgroup v2 hierarchy");
     let root = join(this.mount, own);
     // A Bay that set this up already (or the one it replaced) sits in the
     // leaf; the delegated cgroup is its parent.
@@ -153,19 +153,19 @@ export class JobCgroups {
     // Only a service's own cgroup: Bay never moves processes it does not
     // own, as it would in a container's root or a login session.
     if (!basename(root).endsWith(".service")) {
-      throw new Error(
+      throw new AlephaError(
         `Bay does not run in a service's own cgroup (${root.slice(this.mount.length) || "/"}): start it with its service unit`,
       );
     }
     const unit = basename(root);
     if (!this.delegated(unit, own.includes("/user@"))) {
-      throw new Error(
+      throw new AlephaError(
         `${unit} does not delegate its cgroup to Bay yet: its unit needs Delegate=yes, which Bay adds at start and which holds from the service's next restart (systemctl restart bay)`,
       );
     }
     const controllers = this.read(join(root, "cgroup.controllers"));
     if (!controllers.split(/\s+/).includes("memory")) {
-      throw new Error(
+      throw new AlephaError(
         `the memory controller is not available in Bay's cgroup ${root}: its service unit needs Delegate=yes (bay install writes it)`,
       );
     }
@@ -180,7 +180,7 @@ export class JobCgroups {
       mkdirSync(jobs, { recursive: true });
       this.enable(jobs);
     } catch (error) {
-      throw new Error(
+      throw new AlephaError(
         `Bay's cgroup ${root} is not delegated to it (${(error as Error).message}): its service unit needs Delegate=yes`,
       );
     }
@@ -357,7 +357,8 @@ export const parseMemoryMax = (
     return Math.floor((total * Math.min(Number(share[1]), 100)) / 100);
   }
   const size = /^(\d+(?:\.\d+)?)\s*([KMGT]?)$/i.exec(text);
-  if (!size) throw new Error(`runners:memoryMax "${value}" is not a size`);
+  if (!size)
+    throw new AlephaError(`runners:memoryMax "${value}" is not a size`);
   const unit = size[2]!.toUpperCase();
   const power = unit ? "KMGT".indexOf(unit) + 1 : 0;
   return Math.floor(Number(size[1]) * 1024 ** power);

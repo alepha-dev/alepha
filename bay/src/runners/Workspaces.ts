@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-import { $inject } from "alepha";
+import { AlephaError, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -33,7 +33,9 @@ export const SRC_LINK = "src";
  * is full, the workspace is held. Its ack says `failed` with step `busy`,
  * and Lore queues it again when a job of this machine ends.
  */
-export class BusyError extends Error {}
+import { BusyError } from "../errors/BayErrors.ts";
+
+export { BusyError };
 export const STEP_BUSY = "busy";
 
 /** What was prepared for a job: the commit and ref resolved, and its release. */
@@ -126,7 +128,7 @@ export class Workspaces {
     });
     if (out.code !== 0) {
       const message = out.stderr.trim() || `exited with status ${out.code}`;
-      throw new Error(`git ${args[0]}: ${cut(message, 600)}`);
+      throw new AlephaError(`git ${args[0]}: ${cut(message, 600)}`);
     }
     return out.stdout.trim();
   }
@@ -141,7 +143,7 @@ export class Workspaces {
     await this.runner
       .asJobsUser(user, "mkdir", "-p", "-m", "700", "--", dir)
       .catch((error) => {
-        throw new Error(
+        throw new AlephaError(
           `could not create the workspace ${project}/${workspace}: ${error.message}`,
         );
       });
@@ -243,7 +245,9 @@ export class Workspaces {
       const started = this.dateTime.nowMillis();
       await this.git(ctx, dir, "fetch", "--prune", "--quiet", "origin").catch(
         (error) => {
-          throw new Error(`could not fetch ${repository}: ${error.message}`);
+          throw new AlephaError(
+            `could not fetch ${repository}: ${error.message}`,
+          );
         },
       );
       await this.git(ctx, dir, "remote", "set-head", "origin", "--auto").catch(
@@ -315,11 +319,11 @@ export class Workspaces {
       if (COMMIT_PATTERN.test(sha)) return sha;
     }
     if (!ref) {
-      throw new Error(
+      throw new AlephaError(
         "the repository's default branch is unknown: its mirror has no origin/HEAD",
       );
     }
-    throw new Error(
+    throw new AlephaError(
       `"${ref}" is no branch, tag, commit or pull request head of the repository`,
     );
   }
@@ -637,7 +641,7 @@ export class Workspaces {
       const mirror = this.mirrorDir(ctx.user, project);
       await this.git(ctx, mirror, "check-ref-format", "--branch", branch).catch(
         (error) => {
-          throw new Error(
+          throw new AlephaError(
             `"${branch}" is not a branch name git takes: ${error.message}`,
           );
         },
@@ -670,7 +674,7 @@ export class Workspaces {
         if (local) {
           await this.git(ctx, mirror, "branch", "-D", "--", branch).catch(
             (error) => {
-              throw new Error(
+              throw new AlephaError(
                 `the branch ${branch} is checked out elsewhere on this host: ${error.message}`,
               );
             },
@@ -697,7 +701,7 @@ export class Workspaces {
           dir,
           start,
         ).catch((error) => {
-          throw new Error(
+          throw new AlephaError(
             `could not make the worktree of ${branch}: ${error.message}`,
           );
         });
@@ -788,7 +792,7 @@ export class Workspaces {
     let entries: string[];
     try {
       if (!lstatSync(dir).isDirectory())
-        throw new Error(`${dir} is not a directory`);
+        throw new AlephaError(`${dir} is not a directory`);
       entries = readdirSync(dir);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
@@ -800,11 +804,11 @@ export class Workspaces {
     }
     const rm = `bay runners workspace rm ${project}/${workspace}`;
     if (isFile(join(dir, ".git"))) {
-      throw new Error(
+      throw new AlephaError(
         `the worktree ${project}/${workspace} was kept with work not pushed: push it from there, or remove it (${rm})`,
       );
     }
-    throw new Error(
+    throw new AlephaError(
       `the workspace ${project}/${workspace} holds files a write job would run over: remove it once nothing in it is needed (${rm})`,
     );
   }
@@ -932,7 +936,7 @@ export class Workspaces {
     if (!needBranch) return;
     const slug = GITHUB_SLUG.exec(source.repository ?? "");
     if (!slug) {
-      throw new Error(
+      throw new AlephaError(
         `${source.repository} is not a GitHub repository gh can ask about`,
       );
     }
@@ -950,7 +954,7 @@ export class Workspaces {
       "isCrossRepository,headRefName",
     ]);
     if (view.code !== 0) {
-      throw new Error(
+      throw new AlephaError(
         `could not read pull request #${number} of ${repo}: ${cut(view.stderr.trim(), 300)}`,
       );
     }
@@ -964,13 +968,13 @@ export class Workspaces {
       pr = {};
     }
     if (pr.isCrossRepository) {
-      throw new Error(
+      throw new AlephaError(
         `pull request #${number} comes from a fork: its branch is not in ${repo}, so a job cannot push to it`,
       );
     }
     const head = pr.headRefName ?? "";
     if (!validRefName(head) || head.startsWith("pull/")) {
-      throw new Error(
+      throw new AlephaError(
         `pull request #${number}'s branch "${head}" is not one this bay checks out`,
       );
     }
@@ -1030,7 +1034,7 @@ export class Workspaces {
       !NAME_PATTERN.test(project) ||
       (workspace !== undefined && !NAME_PATTERN.test(workspace))
     ) {
-      throw new Error(
+      throw new AlephaError(
         `"${[project, workspace].filter(Boolean).join("/")}" is not a workspace this bay names`,
       );
     }

@@ -44,7 +44,7 @@ describe("control socket", () => {
     server.route("GET", "/v1/version", () => ({ version: "1.2.3" }));
     server.route("POST", "/v1/echo", ({ body }) => ({ got: body }));
     server.route("POST", "/v1/refuse", () => {
-      throw new ControlRefusal("busy, try later", 409);
+      throw new ControlRefusal({ status: 409 }, { message: "busy, try later" });
     });
     await server.start(where);
     try {
@@ -106,7 +106,7 @@ describe("control client errors", () => {
       throw new Error("expected a refusal");
     } catch (error) {
       expect(error).toBeInstanceOf(ControlError);
-      expect((error as ControlError).status).toBe(503);
+      expect((error as ControlError).data.status).toBe(503);
       expect((error as Error).message).toBe(
         `no Bay answers at ${p.socket}: no such file or directory (is it running? BAY_SOCKET names another)`,
       );

@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { $inject } from "alepha";
+import { AlephaError, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -30,6 +30,7 @@ import { HostChangeNotifier } from "../backups/HostChangeNotifier.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
+import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
 import { InFlight } from "../daemon/InFlight.ts";
 import { Ledger } from "../daemon/Ledger.ts";
 import { caddyCertFor, caddyDirs } from "../ingress/caddy.ts";
@@ -153,6 +154,7 @@ export class Stacks {
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
   protected readonly state = $inject(StateStore);
+  protected readonly files = $inject(AtomicFileWriter);
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly ledger = $inject(Ledger);
@@ -169,11 +171,15 @@ export class Stacks {
     this.root = root;
   }
 
+  public get rootDir(): string {
+    return this.dataRoot;
+  }
+
   protected get dataRoot(): string {
     if (!this.root)
       throw new ControlRefusal(
-        "apps is off on this Bay (bay set apps true, on Linux)",
-        409,
+        { status: 409 },
+        { message: "apps is off on this Bay (bay set apps true, on Linux)" },
       );
     return this.root;
   }
@@ -245,8 +251,8 @@ export class Stacks {
     const record = this.get(stack, env);
     if (!record)
       throw new ControlRefusal(
-        `no stack ${stackKey(stack, env)} on this Bay`,
-        404,
+        { status: 404 },
+        { message: `no stack ${stackKey(stack, env)} on this Bay` },
       );
     return record;
   }
@@ -386,12 +392,9 @@ export class Stacks {
     env: string,
     credentials: Array<{ host: string; username: string; password: string }>,
   ): void {
-    mkdirSync(this.dir(stack, env), { recursive: true, mode: 0o700 });
-    writeFileSync(
-      this.registriesFile(stack, env),
-      JSON.stringify(credentials),
-      { mode: 0o600 },
-    );
+    this.files.writeJsonSync(this.registriesFile(stack, env), credentials, {
+      mode: 0o600,
+    });
     this.hostChanges.notify(`stack-registries:${stackKey(stack, env)}`);
   }
 
@@ -615,7 +618,9 @@ export class Stacks {
       try {
         await this.up(stack, env, loaded, lore, pinned, published);
       } catch (error) {
-        throw new Error(await this.restore(before, n, loaded, error as Error));
+        throw new AlephaError(
+          await this.restore(before, n, loaded, error as Error),
+        );
       }
 
       // Members, recorded once the services are healthy. Those the
@@ -705,7 +710,7 @@ export class Stacks {
             ...(opts.bundleSha256 ? { sha256: opts.bundleSha256 } : {}),
           });
       });
-      writeFileSync(join(dir, MODEL_FILE), JSON.stringify(snapshot), {
+      this.files.writeJsonSync(join(dir, MODEL_FILE), snapshot, {
         mode: 0o600,
       });
       await this.syncTcp();
@@ -840,7 +845,7 @@ export class Stacks {
         .json("GET", `/images/${image}/json`)
         .catch(() => undefined);
       if (!info)
-        throw new Error(
+        throw new AlephaError(
           `image ${image} is not on this host, and pull_policy is never`,
         );
       return image;
@@ -863,7 +868,9 @@ export class Stacks {
           await local(ref);
         else await docker.ensureImage(ref, this.registryAuth(stack, env, ref));
       } catch (error) {
-        throw new Error(`service ${service}: ${(error as Error).message}`);
+        throw new AlephaError(
+          `service ${service}: ${(error as Error).message}`,
+        );
       }
     }
     return pinned;
@@ -941,7 +948,7 @@ export class Stacks {
       const published = await loaded.rewritePorts(async (service, target) => {
         const port = before.hostPorts[`${service}:${target}`];
         if (!port)
-          throw new Error(
+          throw new AlephaError(
             `service ${service}: no host port was recorded for ${target}`,
           );
         return port;
@@ -978,7 +985,10 @@ export class Stacks {
       if (!x.app || (x.replicas ?? 1) <= 1) continue;
       const key = appKey(memberName(stack, service), env);
       if (this.store.get(key)?.databasePath)
-        throw new ControlRefusal(sqliteRefusal(key, x.replicas!), 409);
+        throw new ControlRefusal(
+          { status: 409 },
+          { message: sqliteRefusal(key, x.replicas!) },
+        );
     }
   }
 
@@ -990,13 +1000,15 @@ export class Stacks {
     const member = this.members(stack, env).find((m) => m.service === service);
     if (!member)
       throw new ControlRefusal(
-        `${stackKey(stack, env)} has no service ${service}`,
-        404,
+        { status: 404 },
+        { message: `${stackKey(stack, env)} has no service ${service}` },
       );
     if (member.serviceKind !== "app")
       throw new ControlRefusal(
-        `${service} is a service Compose runs: only an app service (x-lore.app) has replicas`,
-        409,
+        { status: 409 },
+        {
+          message: `${service} is a service Compose runs: only an app service (x-lore.app) has replicas`,
+        },
       );
     const key = appKey(member.name, member.env);
     const release = this.supervisor.claim(key, "scale");
@@ -1198,8 +1210,8 @@ export class Stacks {
     const member = this.members(stack, env).find((m) => m.service === service);
     if (!member)
       throw new ControlRefusal(
-        `${stackKey(stack, env)} has no service ${service}`,
-        404,
+        { status: 404 },
+        { message: `${stackKey(stack, env)} has no service ${service}` },
       );
     if (member.serviceKind === "app") {
       if (verb === "restart") await this.supervisor.restart(member);

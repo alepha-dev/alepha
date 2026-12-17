@@ -1,4 +1,4 @@
-import { $hook, $inject } from "alepha";
+import { AlephaError, $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -45,10 +45,10 @@ export class Restarter {
     handler: () => {
       this.link.handle("bay-restart", async (command, { ack }) => {
         const paths = this.daemon.pathSet;
-        if (!paths) throw new Error("Bay is not running");
+        if (!paths) throw new AlephaError("Bay is not running");
         const jobs = this.runners.activeIds();
         if (jobs.length > 0) {
-          throw new Error(
+          throw new AlephaError(
             `Bay does not restart while ${jobs.length} job(s) run (${jobs.join(", ")}): a restart would kill them. Try again once they end`,
           );
         }
@@ -56,7 +56,7 @@ export class Restarter {
           ? this.services.selfRestart(paths.mode)
           : undefined;
         if (!restart) {
-          throw new Error(
+          throw new AlephaError(
             "No supervisor runs this Bay (no systemd unit or LaunchAgent started it), so nothing would start it again: restart it on the machine",
           );
         }

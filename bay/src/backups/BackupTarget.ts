@@ -6,13 +6,16 @@ import {
   mkdir,
   readdir,
   readFile,
-  rename,
   rm,
   rmdir,
   stat,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+
+import { AlephaError } from "alepha";
+
+import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
 
 /** One object a target holds, as a listing reports it. */
 export interface TargetObject {
@@ -237,7 +240,7 @@ export class DirTarget implements BackupTarget {
     }
     const hex = readFileSync(file, "utf8").trim();
     if (!/^[0-9a-f]{64}$/.test(hex))
-      throw new Error(`${file} is not a backup key Bay wrote`);
+      throw new AlephaError(`${file} is not a backup key Bay wrote`);
     this.key = createHash("sha256")
       .update("bay-backup-manifest:v1\0")
       .update(hex)
@@ -252,21 +255,14 @@ export class DirTarget implements BackupTarget {
       key.startsWith("/") ||
       parts.some((p) => !p || p === "." || p === ".." || p.startsWith(".bay-"))
     )
-      throw new Error(`not a backup key: ${key}`);
+      throw new AlephaError(`not a backup key: ${key}`);
     return join(this.root, ...parts);
   }
 
   protected async place(key: string, write: (tmp: string) => Promise<void>) {
-    const dest = this.path(key);
-    await mkdir(dirname(dest), { recursive: true, mode: 0o700 });
-    const tmp = `${dest}.${randomBytes(4).toString("hex")}.part`;
-    try {
-      await write(tmp);
-      await rename(tmp, dest);
-    } catch (error) {
-      await rm(tmp, { force: true });
-      throw error;
-    }
+    await AtomicFileWriter.writeWith(this.path(key), write, {
+      suffix: ".part",
+    });
   }
 
   public async putFile(key: string, path: string): Promise<number> {
@@ -280,7 +276,10 @@ export class DirTarget implements BackupTarget {
   }
 
   public async put(key: string, body: string | Uint8Array): Promise<void> {
-    await this.place(key, (tmp) => writeFile(tmp, body, { mode: 0o600 }));
+    await AtomicFileWriter.write(this.path(key), body, {
+      mode: 0o600,
+      suffix: ".part",
+    });
   }
 
   public async get(key: string): Promise<Uint8Array | undefined> {

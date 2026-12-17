@@ -1,21 +1,11 @@
 import { existsSync } from "node:fs";
 
 import { $inject } from "alepha";
-import { CommandError } from "alepha/command";
 import { HttpClient } from "alepha/server";
 
-/**
- * Bay's refusal, carried as a `CommandError` so the CLI prints its sentence
- * on one line and exits 1, rather than a boot failure with a stack.
- */
-export class ControlError extends CommandError {
-  public readonly status: number;
+import { ControlError } from "../errors/BayErrors.ts";
 
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
-  }
-}
+export { ControlError };
 
 export class ControlClient {
   protected readonly http = $inject(HttpClient);
@@ -58,14 +48,18 @@ export class ControlClient {
       const code = (error as { code?: string }).code ?? String(error);
       if (/ENOENT|ECONNREFUSED/.test(code)) {
         throw new ControlError(
-          `no Bay answers at ${socket}: no such file or directory (is it running? BAY_SOCKET names another)`,
-          503,
+          { status: 503 },
+          {
+            message: `no Bay answers at ${socket}: no such file or directory (is it running? BAY_SOCKET names another)`,
+          },
         );
       }
       if (/EACCES|EPERM/.test(code)) {
         throw new ControlError(
-          `permission denied on ${socket}: this user is not in the bay-control group`,
-          403,
+          { status: 403 },
+          {
+            message: `permission denied on ${socket}: this user is not in the bay-control group`,
+          },
         );
       }
       throw error;
@@ -74,9 +68,12 @@ export class ControlClient {
     const json = text ? JSON.parse(text) : undefined;
     if (!response.ok) {
       throw new ControlError(
-        (json as { error?: string } | undefined)?.error ??
-          `${method} ${path} answered ${response.status}`,
-        response.status,
+        { status: response.status },
+        {
+          message:
+            (json as { error?: string } | undefined)?.error ??
+            `${method} ${path} answered ${response.status}`,
+        },
       );
     }
     return json as T;

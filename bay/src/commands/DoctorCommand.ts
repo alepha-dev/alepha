@@ -3,6 +3,7 @@ import { $command } from "alepha/command";
 
 import { BayDoctor, doctorLine } from "../core/BayDoctor.ts";
 import { BayOutput } from "../core/BayOutput.ts";
+import { userFlag } from "../helpers/flags.ts";
 
 export class DoctorCommand {
   protected readonly doctor = $inject(BayDoctor);
@@ -14,7 +15,7 @@ export class DoctorCommand {
       "Check this machine: Bun, platform, service, config and every module",
     flags: z.object({
       json: z.boolean().describe("Answer as JSON").optional(),
-      user: z.boolean().describe("Check the user-mode Bay").optional(),
+      user: userFlag("Check the user-mode Bay"),
     }),
     handler: async ({ flags }) => {
       const report = await this.doctor.run({ user: flags.user });

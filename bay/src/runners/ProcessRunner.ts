@@ -3,7 +3,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 
-import { $inject } from "alepha";
+import { AlephaError, $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { seeDocs } from "../core/BayDocs.ts";
@@ -81,7 +81,7 @@ export class ProcessRunner {
     if (!this.switchUser) {
       const me = userInfo();
       if (configured && configured !== me.username) {
-        throw new Error(
+        throw new AlephaError(
           `bay runs as ${me.username} and cannot run a job as ${configured}: a jobs user is for a Bay running as root (bay del runners:user); ${seeDocs(JOBS_USER_DOCS)}`,
         );
       }
@@ -94,7 +94,7 @@ export class ProcessRunner {
       };
     }
     if (!configured) {
-      throw new Error(
+      throw new AlephaError(
         `this Bay runs as root and has no jobs user: run \`sudo bay runners setup --user <name>\` with a dedicated Unix user first; ${seeDocs(JOBS_USER_DOCS)}`,
       );
     }
@@ -105,12 +105,12 @@ export class ProcessRunner {
 
   public async lookupUser(name: string): Promise<JobsUser> {
     if (!USER_PATTERN.test(name)) {
-      throw new Error(`"${name}" is not a Unix user name`);
+      throw new AlephaError(`"${name}" is not a Unix user name`);
     }
     const id = async (flag: string) => {
       const out = await this.capture("id", [flag, "--", name]);
       if (out.code !== 0) {
-        throw new Error(
+        throw new AlephaError(
           `the jobs user "${name}" does not exist on this host; ${seeDocs(JOBS_USER_DOCS)}`,
         );
       }
@@ -133,7 +133,7 @@ export class ProcessRunner {
       home = out.stdout.trim();
     }
     if (!home.startsWith("/")) {
-      throw new Error(
+      throw new AlephaError(
         `the jobs user "${name}" has no home directory; ${seeDocs(JOBS_USER_DOCS)}`,
       );
     }
@@ -177,7 +177,7 @@ export class ProcessRunner {
         // not here
       }
     }
-    throw new Error(
+    throw new AlephaError(
       `${name} is not on the jobs user's PATH (${this.pathDirs(home).join(":")})`,
     );
   }
@@ -251,7 +251,7 @@ export class ProcessRunner {
       "/usr/sbin/setpriv",
     ].find(isExecutable);
     if (!found) {
-      throw new Error(
+      throw new AlephaError(
         `a Bay running as root runs jobs as its jobs user through setpriv (util-linux), which this host lacks: install util-linux; ${seeDocs(JOBS_USER_DOCS)}`,
       );
     }
@@ -327,14 +327,14 @@ export class ProcessRunner {
     ...args: string[]
   ): Promise<void> {
     const bin = SYSTEM_PATH.map((dir) => join(dir, name)).find(isExecutable);
-    if (!bin) throw new Error(`${name} is not installed on this host`);
+    if (!bin) throw new AlephaError(`${name} is not installed on this host`);
     const out = await this.run(user, bin, args, {
       cwd: user.home,
       env: this.env(user),
       timeoutMs: 60_000,
     });
     if (out.code !== 0) {
-      throw new Error(
+      throw new AlephaError(
         `${name} exited with status ${out.code}: ${cut((out.stdout + out.stderr).trim(), 300)}`,
       );
     }
@@ -377,12 +377,12 @@ export class ProcessRunner {
  */
 export const checkJobsUser = (user: JobsUser, selfUid: number): void => {
   if (user.uid === 0) {
-    throw new Error(
+    throw new AlephaError(
       `jobs never run as root: name a dedicated user instead of ${user.name}`,
     );
   }
   if (user.uid === selfUid) {
-    throw new Error(
+    throw new AlephaError(
       `jobs never run as the user bay runs as (${user.name}): name a dedicated user`,
     );
   }

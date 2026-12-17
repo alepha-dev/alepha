@@ -108,7 +108,9 @@ const SPEC_KEYS = new Set([
 ]);
 const SOURCE_KEYS = new Set(["mode", "repository", "ref", "branch", "resume"]);
 
-export class JobSpecError extends Error {}
+import { JobSpecError } from "../errors/BayErrors.ts";
+
+export { JobSpecError };
 
 export const validRefName = (name: string): boolean =>
   REF_NAME.test(name) &&

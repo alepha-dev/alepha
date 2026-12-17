@@ -1,6 +1,8 @@
-import { randomBytes } from "node:crypto";
-import { chmod, mkdir, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+
+import { AlephaError } from "alepha";
+
+import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
 
 /**
  * A JSON file written the only safe way: to a temporary file beside it,
@@ -25,27 +27,13 @@ export class JsonFile {
     try {
       return JSON.parse(text);
     } catch (error) {
-      throw new Error(`${path} is not valid JSON: ${(error as Error).message}`);
+      throw new AlephaError(
+        `${path} is not valid JSON: ${(error as Error).message}`,
+      );
     }
   }
 
   public static async write(path: string, value: unknown): Promise<void> {
-    const folder = dirname(path);
-    await mkdir(folder, { recursive: true, mode: 0o700 });
-    const temp = join(folder, `.${randomBytes(6).toString("hex")}.tmp`);
-    const handle = await open(temp, "wx", 0o600);
-    try {
-      await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`);
-      await handle.sync();
-    } catch (error) {
-      await handle.close();
-      await rm(temp, { force: true });
-      throw error;
-    }
-    await handle.close();
-    // `open` honours the umask, which can only remove bits: set it anyway,
-    // in case a umask of 0 met a mode that was not 0600.
-    await chmod(temp, 0o600);
-    await rename(temp, path);
+    await AtomicFileWriter.writeJson(path, value, { pretty: true });
   }
 }

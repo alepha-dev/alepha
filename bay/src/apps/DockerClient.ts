@@ -25,14 +25,11 @@ const LOG_CONFIG = {
   Config: { "max-file": "3", "max-size": "10m" },
 };
 
-export class DockerError extends Error {
-  public readonly status: number;
+import { AlephaError } from "alepha";
 
-  constructor(status: number, message: string) {
-    super(`docker: ${status} ${message}`);
-    this.status = status;
-  }
-}
+import { DockerError } from "../errors/BayErrors.ts";
+
+export { DockerError };
 
 /**
  * The socket from DOCKER_HOST when it names a unix socket, the default
@@ -43,7 +40,7 @@ export class DockerError extends Error {
 export const dockerSocket = (host = process.env.DOCKER_HOST): string => {
   if (!host) return DEFAULT_DOCKER_SOCKET;
   if (host.startsWith("unix://")) return host.slice("unix://".length);
-  throw new Error(
+  throw new AlephaError(
     `DOCKER_HOST=${host}: Bay only talks to Docker over a unix socket`,
   );
 };
@@ -312,7 +309,7 @@ export class DockerClient {
       try {
         message = JSON.parse(text).message ?? message;
       } catch {}
-      throw new DockerError(response.status, message);
+      throw new DockerError({ status: response.status, detail: message });
     }
     return response;
   }
@@ -335,7 +332,7 @@ export class DockerClient {
   public async ensureNetwork(spec: NetworkSpec): Promise<void> {
     const found = await this.json("GET", `/networks/${spec.name}`).catch(
       (error) => {
-        if (error instanceof DockerError && error.status === 404)
+        if (error instanceof DockerError && error.data.status === 404)
           return undefined;
         throw error;
       },
@@ -344,10 +341,10 @@ export class DockerClient {
       const subnet = found.IPAM?.Config?.[0]?.Subnet;
       const bridge = found.Options?.["com.docker.network.bridge.name"];
       if (subnet !== spec.subnet || bridge !== spec.bridge) {
-        throw new DockerError(
-          409,
-          `network ${spec.name} exists with subnet ${subnet ?? "none"} and bridge ${bridge ?? "none"}, not ${spec.subnet} on ${spec.bridge}: remove it (docker network rm ${spec.name})`,
-        );
+        throw new DockerError({
+          status: 409,
+          detail: `network ${spec.name} exists with subnet ${subnet ?? "none"} and bridge ${bridge ?? "none"}, not ${spec.subnet} on ${spec.bridge}: remove it (docker network rm ${spec.name})`,
+        });
       }
       return;
     }
@@ -370,7 +367,7 @@ export class DockerClient {
   /** Remove a network; one that is gone is not an error. */
   public async removeNetwork(name: string): Promise<void> {
     await this.request("DELETE", `/networks/${name}`).catch((error) => {
-      if (error instanceof DockerError && error.status === 404) return;
+      if (error instanceof DockerError && error.data.status === 404) return;
       throw error;
     });
   }
@@ -395,7 +392,8 @@ export class DockerClient {
       await this.request("GET", `/images/${image}/json`);
       return;
     } catch (error) {
-      if (!(error instanceof DockerError) || error.status !== 404) throw error;
+      if (!(error instanceof DockerError) || error.data.status !== 404)
+        throw error;
     }
     await this.pull(image, auth);
   }
@@ -411,7 +409,7 @@ export class DockerClient {
       const [repo, digest] = repoDigest.split("@");
       if (digest && norm(repo!) === norm(from)) return `${tag}@${digest}`;
     }
-    throw new Error(`${tag} has no registry digest after a pull`);
+    throw new AlephaError(`${tag} has no registry digest after a pull`);
   }
 
   protected async pull(image: string, auth?: string): Promise<void> {
@@ -424,7 +422,7 @@ export class DockerClient {
     for (const line of (await response.text()).split("\n")) {
       try {
         const error = JSON.parse(line).error;
-        if (error) throw new Error(`pull ${image}: ${error}`);
+        if (error) throw new AlephaError(`pull ${image}: ${error}`);
       } catch (error) {
         if (error instanceof Error && error.message.startsWith("pull "))
           throw error;
@@ -434,7 +432,8 @@ export class DockerClient {
 
   public async removeImage(ref: string): Promise<void> {
     await this.request("DELETE", `/images/${ref}`).catch((error) => {
-      if (!(error instanceof DockerError) || error.status !== 404) throw error;
+      if (!(error instanceof DockerError) || error.data.status !== 404)
+        throw error;
     });
   }
 
@@ -442,7 +441,7 @@ export class DockerClient {
     try {
       return await this.json("GET", `/containers/${name}/json`);
     } catch (error) {
-      if (error instanceof DockerError && error.status === 404)
+      if (error instanceof DockerError && error.data.status === 404)
         return undefined;
       throw error;
     }
@@ -468,7 +467,8 @@ export class DockerClient {
     await this.request("DELETE", `/containers/${name}`, {
       query: { force: "true" },
     }).catch((error) => {
-      if (!(error instanceof DockerError) || error.status !== 404) throw error;
+      if (!(error instanceof DockerError) || error.data.status !== 404)
+        throw error;
     });
   }
 
@@ -495,7 +495,7 @@ export class DockerClient {
     }).catch((error) => {
       if (
         !(error instanceof DockerError) ||
-        (error.status !== 404 && error.status !== 304)
+        (error.data.status !== 404 && error.data.status !== 304)
       )
         throw error;
     });
@@ -506,7 +506,8 @@ export class DockerClient {
     await this.request("POST", `/containers/${name}/update`, {
       body: { RestartPolicy: { Name: "no" } },
     }).catch((error) => {
-      if (!(error instanceof DockerError) || error.status !== 404) throw error;
+      if (!(error instanceof DockerError) || error.data.status !== 404)
+        throw error;
     });
     await this.stop(name, graceSeconds);
   }

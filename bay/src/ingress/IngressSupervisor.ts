@@ -5,13 +5,12 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
-import { $hook, $inject } from "alepha";
+import { AlephaError, $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { HttpClient } from "alepha/server";
@@ -24,6 +23,7 @@ import { containerName, type DockerClient } from "../apps/DockerClient.ts";
 import type { BayConfig } from "../config/configSchema.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
+import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { InFlight } from "../daemon/InFlight.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
@@ -95,6 +95,7 @@ export class IngressSupervisor {
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
   protected readonly state = $inject(StateStore);
+  protected readonly files = $inject(AtomicFileWriter);
   protected readonly daemon = $inject(BayDaemon);
   protected readonly store = $inject(AppStore);
   protected readonly proxy = $inject(AppProxy);
@@ -227,14 +228,14 @@ export class IngressSupervisor {
     const cf = config.apps.ingress.cloudflare;
     const token = cf.tunnelToken?.trim();
     if (!token) {
-      throw new Error(
+      throw new AlephaError(
         "cloudflare ingress has no tunnel token: Lore sets it when the machine's ingress names a Cloudflare Account (lore machine ingress set <machine> --mode cloudflare --account <id>), or bay set apps:ingress:cloudflare:tunnelToken -",
       );
     }
     await this.docker.ensureNetwork(FRONT_DOOR);
     // The table first: no replica ever runs unconfined.
     const nft = await this.host.run(["nft", "-f", "-"], nftRuleset());
-    if (nft.code !== 0) throw new Error(`nft: ${nft.output}`);
+    if (nft.code !== 0) throw new AlephaError(`nft: ${nft.output}`);
     await this.openUfw();
     this.proxy.listen(FRONT_DOOR.gateway, FRONT_DOOR_PORT);
     this.writeToken(token);
@@ -278,11 +279,10 @@ export class IngressSupervisor {
       return;
     }
     chmodSync(this.tokenDir, 0o700);
-    const tmp = `${file}.next`;
-    rmSync(tmp, { force: true });
-    writeFileSync(tmp, token, { mode: 0o400 });
-    this.own(tmp);
-    renameSync(tmp, file);
+    this.files.writeSync(file, token, {
+      mode: 0o400,
+      chown: { uid: REPLICA_UID, gid: REPLICA_UID, ignoreError: true },
+    });
     chmodSync(this.tokenDir, 0o500);
     this.own(this.tokenDir);
   }
@@ -303,7 +303,7 @@ export class IngressSupervisor {
       "comment",
       "bay ingress",
     ]);
-    if (result.code !== 0) throw new Error(`ufw: ${result.output}`);
+    if (result.code !== 0) throw new AlephaError(`ufw: ${result.output}`);
   }
 
   protected async removeCloudflare(): Promise<void> {
@@ -440,7 +440,7 @@ export class IngressSupervisor {
       timeout: 30_000,
     });
     if (!response.ok)
-      throw new Error(`caddy reload: ${(await response.text()).trim()}`);
+      throw new AlephaError(`caddy reload: ${(await response.text()).trim()}`);
   }
 
   protected async removeCaddy(): Promise<void> {

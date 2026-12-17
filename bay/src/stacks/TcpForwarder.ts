@@ -5,6 +5,8 @@ import {
   type SecureContext,
 } from "node:tls";
 
+import { AlephaError } from "alepha";
+
 /** A certificate and its key, PEM. */
 export interface CertPair {
   cert: string;
@@ -108,7 +110,7 @@ export class TcpForwarder {
             const name = names.includes(servername) ? servername : names[0];
             const context = name ? contextFor(name) : undefined;
             if (context) done(null, context);
-            else done(new Error(`no certificate for ${servername}`));
+            else done(new AlephaError(`no certificate for ${servername}`));
           },
         },
         pipe,

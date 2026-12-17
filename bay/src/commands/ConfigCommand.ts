@@ -7,11 +7,7 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
-
-const userFlag = z
-  .boolean()
-  .describe("The user-mode Bay's config, even as root")
-  .optional();
+import { userFlag } from "../helpers/flags.ts";
 
 /**
  * `bay get`, `bay set` and `bay del`: `config.json` by colon path.
@@ -43,7 +39,7 @@ export class ConfigCommand {
     flags: z.object({
       reveal: z.boolean().describe("Show secrets in full").optional(),
       json: z.boolean().describe("Answer as JSON").optional(),
-      user: userFlag,
+      user: userFlag("The user-mode Bay's config, even as root"),
     }),
     handler: async ({ args, flags }) => {
       const { config: path } = this.paths.resolve(flags.user);
@@ -98,7 +94,7 @@ export class ConfigCommand {
           "Pin the derived S3 manifest signing key into apps:backup:signingKey",
         )
         .optional(),
-      user: userFlag,
+      user: userFlag("The user-mode Bay's config, even as root"),
     }),
     handler: async ({ args, flags }) => {
       const [key, text] = args;
@@ -144,7 +140,9 @@ export class ConfigCommand {
     name: "del",
     description: "Remove a key, back to its default, and reload Bay",
     args: z.text({ title: "key", description: "A colon path" }),
-    flags: z.object({ user: userFlag }),
+    flags: z.object({
+      user: userFlag("The user-mode Bay's config, even as root"),
+    }),
     handler: async ({ args, flags }) => {
       const paths = this.paths.resolve(flags.user);
       await this.store.del(paths.config, args);

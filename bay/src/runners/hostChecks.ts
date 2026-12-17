@@ -1,6 +1,8 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { AlephaError } from "alepha";
+
 import { MODEL_PATTERN } from "./jobSpec.ts";
 import { cut } from "./ProcessRunner.ts";
 
@@ -90,9 +92,9 @@ export const readCopilotJson = (path: string): unknown => {
   } catch {
     return undefined;
   }
-  if (!info.isFile()) throw new Error("not a regular file");
+  if (!info.isFile()) throw new AlephaError("not a regular file");
   if (info.size > COPILOT_CONFIG_MAX)
-    throw new Error(`larger than ${COPILOT_CONFIG_MAX} bytes`);
+    throw new AlephaError(`larger than ${COPILOT_CONFIG_MAX} bytes`);
   const body = readFileSync(path, "utf8")
     .split("\n")
     .filter((line) => !line.trim().startsWith("//"))

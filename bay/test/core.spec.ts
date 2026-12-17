@@ -1,15 +1,34 @@
 import { describe, expect, it } from "bun:test";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
+import { CommandError } from "alepha/command";
 import { MemoryShellProvider, ShellProvider } from "alepha/system";
 
 import { forbiddenInput } from "../scripts/build.ts";
 import { Apps } from "../src/apps/Apps.ts";
 import { Backups } from "../src/backups/Backups.ts";
+import { AtomicFileWriter } from "../src/core/AtomicFileWriter.ts";
 import { BayDoctor } from "../src/core/BayDoctor.ts";
 import { BayPaths } from "../src/core/BayPaths.ts";
 import { ServiceManager } from "../src/core/ServiceManager.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
+import {
+  BackupRefused,
+  ControlError,
+  ControlRefusal,
+  DeployFailure,
+  DockerError,
+  LedgerBusy,
+} from "../src/errors/BayErrors.ts";
 import { AlephaBayCli } from "../src/index.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
 import { Runners } from "../src/runners/Runners.ts";
@@ -221,5 +240,71 @@ describe("AlephaBayCli", () => {
     ]) {
       expect(alepha.has(daemonService)).toBe(false);
     }
+  });
+});
+
+describe("AtomicFileWriter (#Q5449)", () => {
+  it("writes sync/async files with explicit mode and cleans up failed writeWith temps", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bay-atomic-"));
+    try {
+      const writer = Alepha.create().inject(AtomicFileWriter);
+      const a = join(dir, "nested", "secret.txt");
+      await writer.write(a, "hello", { mode: 0o400 });
+      expect(readFileSync(a, "utf8")).toBe("hello");
+      expect(statSync(a).mode & 0o777).toBe(0o400);
+
+      const b = join(dir, "state.json");
+      writer.writeJsonSync(b, { ok: true }, { mode: 0o600 });
+      expect(JSON.parse(readFileSync(b, "utf8"))).toEqual({ ok: true });
+      expect(statSync(b).mode & 0o777).toBe(0o600);
+
+      const c = join(dir, "stream.tar.gz");
+      const err = await writer
+        .writeWith(
+          c,
+          async (tmp) => {
+            expect(tmp.endsWith(".part")).toBe(true);
+            throw new AlephaError("aborted stream");
+          },
+          { suffix: ".part" },
+        )
+        .catch((e: Error) => e);
+      expect(err).toBeInstanceOf(AlephaError);
+      expect((err as Error).message).toBe("aborted stream");
+      expect(readdirSync(dir).some((f) => f.endsWith(".part"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Bay $error hierarchy (#Q5449)", () => {
+  it("preserves inheritance and typed .data payloads", () => {
+    const backup = new BackupRefused("no target");
+    expect(backup).toBeInstanceOf(ControlRefusal);
+    expect(backup).toBeInstanceOf(AlephaError);
+    expect(backup.data.status).toBe(412);
+
+    const busy = new LedgerBusy("deploy running");
+    expect(busy).toBeInstanceOf(ControlRefusal);
+    expect(busy.data.status).toBe(503);
+
+    const ctrl = new ControlError({ status: 403 }, { message: "denied" });
+    expect(ctrl).toBeInstanceOf(CommandError);
+    expect(ctrl.data.status).toBe(403);
+
+    const docker = new DockerError({
+      status: 404,
+      detail: "no such container",
+    });
+    expect(docker.message).toBe("docker: 404 no such container");
+    expect(docker.data.status).toBe(404);
+
+    const fail = new DeployFailure(
+      { running: true, rolledBackTo: "r1" },
+      { message: "bad" },
+    );
+    expect(fail.data).toEqual({ running: true, rolledBackTo: "r1" });
+    expect(fail.message).toBe("bad");
   });
 });

@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 /**
  * Colon paths: `apps:proxy:port` names `config.apps.proxy.port`. The colon,
  * not a dot, because a key may hold a dot (a domain, a unit name).
@@ -7,7 +8,7 @@ export type JsonObject = Record<string, unknown>;
 export function splitPath(path: string): string[] {
   const parts = path.split(":");
   if (parts.some((it) => it === "")) {
-    throw new Error(`"${path}" is not a key: use a:b:c`);
+    throw new AlephaError(`"${path}" is not a key: use a:b:c`);
   }
   return parts;
 }
@@ -41,7 +42,7 @@ export function setPath(
     if (next === undefined) {
       node[part] = {};
     } else if (!isObject(next)) {
-      throw new Error(`"${path}": ${part} holds a value, not a section`);
+      throw new AlephaError(`"${path}": ${part} holds a value, not a section`);
     }
     node = node[part] as JsonObject;
   }

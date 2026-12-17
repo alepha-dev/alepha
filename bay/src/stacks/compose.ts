@@ -1,6 +1,8 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
+import { AlephaError } from "alepha";
+
 import { ComposeRunner } from "./ComposeRunner.ts";
 import { parseXLore, type XLore } from "./xlore.ts";
 
@@ -21,7 +23,9 @@ export const APP_SERVICE_PROFILE = "bay-app-service";
 const PREPARED_FILE = ".bay-compose.yml";
 const OVERRIDE_FILE = ".bay-override.yml";
 
-export class ComposeRefusal extends Error {}
+import { ComposeRefusal } from "../errors/BayErrors.ts";
+
+export { ComposeRefusal };
 
 type Tree = Record<string, any>;
 
@@ -438,7 +442,7 @@ export class LoadedStack {
         try {
           ref = await (svc.pull_policy === "never" ? local : resolve)(image);
         } catch (error) {
-          throw new Error(`service ${name}: ${(error as Error).message}`);
+          throw new AlephaError(`service ${name}: ${(error as Error).message}`);
         }
       }
       svc.image = ref;
@@ -452,7 +456,8 @@ export class LoadedStack {
     for (const name of this.services) {
       if (this.raw[name]?.app !== undefined) continue;
       const ref = pinned[name];
-      if (!ref) throw new Error(`no digest was recorded for service ${name}`);
+      if (!ref)
+        throw new AlephaError(`no digest was recorded for service ${name}`);
       this.serviceDefs[name]!.image = ref;
     }
   }

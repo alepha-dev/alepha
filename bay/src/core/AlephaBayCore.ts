@@ -20,6 +20,7 @@ import { Provenance } from "../upgrade/Provenance.ts";
 import { ServiceFiles } from "../upgrade/ServiceFiles.ts";
 import { UpgradeDoctorChecks } from "../upgrade/UpgradeDoctorChecks.ts";
 import { VersionInstaller } from "../upgrade/VersionInstaller.ts";
+import { AtomicFileWriter } from "./AtomicFileWriter.ts";
 import { BayDocs } from "./BayDocs.ts";
 import { BayDoctor } from "./BayDoctor.ts";
 import { BayInfo } from "./BayInfo.ts";
@@ -36,6 +37,7 @@ import { ServiceManager } from "./ServiceManager.ts";
 export const AlephaBayCore = $module({
   name: "alepha.bay.core",
   services: [
+    AtomicFileWriter,
     BayInfo,
     BayPaths,
     BayOutput,

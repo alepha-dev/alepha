@@ -1395,7 +1395,9 @@ describe("stack service dumps", () => {
     const noTargetErr = await backups
       .list("umami", "production", "db")
       .catch((e: unknown) => e);
-    expect((noTargetErr as { status?: number }).status).toBe(412);
+    expect((noTargetErr as { data?: { status?: number } }).data?.status).toBe(
+      412,
+    );
 
     // Orphan .dump.gz without matching .dump.gz.json is hidden from list().
     const target = new DirTarget(join(dir, "backups-orphan"));

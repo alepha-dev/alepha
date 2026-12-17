@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";
 
-import { $inject } from "alepha";
+import { AlephaError, $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { seeDocs } from "../core/BayDocs.ts";
@@ -141,7 +141,7 @@ export class AgentRunner {
     try {
       bin = this.runner.lookPath(user.home, adapter.binary);
     } catch (error) {
-      throw new Error(
+      throw new AlephaError(
         `the agent CLI ${adapter.binary} is not installed for ${user.name}: ${(error as Error).message}; ${seeDocs(AGENTS_DOCS)}`,
       );
     }
@@ -150,11 +150,11 @@ export class AgentRunner {
         this.settingsFiles(user.home),
         spec.agentAccount.env,
       );
-      if (why) throw new Error(`${why}; ${seeDocs(AGENTS_DOCS)}`);
+      if (why) throw new AlephaError(`${why}; ${seeDocs(AGENTS_DOCS)}`);
     }
     if (adapter.name === "copilot" && spec.kind === "agent") {
       const why = copilotProviderOverride(this.copilotHome(user.home));
-      if (why) throw new Error(`${why}; ${seeDocs(AGENTS_DOCS)}`);
+      if (why) throw new AlephaError(`${why}; ${seeDocs(AGENTS_DOCS)}`);
     }
 
     await this.probes.requireSignedIn(user, spec);
@@ -309,7 +309,7 @@ export class AgentRunner {
         guard?.pause();
         setTimeout(() => {
           lingered = true;
-          stop(new Error("finished"));
+          stop(new AlephaError("finished"));
         }, this.finishGraceMillis).unref?.();
       };
       closer = new InputCloser(
@@ -383,7 +383,7 @@ export class AgentRunner {
       ? setInterval(() => cgroup.sample(), JOB_MEMORY_SAMPLE_MILLIS)
       : undefined;
     const onAbort = () =>
-      stop(new Error(String(job.signal.reason ?? "aborted")));
+      stop(new AlephaError(String(job.signal.reason ?? "aborted")));
     if (job.signal.aborted) onAbort();
     job.signal.addEventListener("abort", onAbort);
 
@@ -426,7 +426,7 @@ export class AgentRunner {
     if (cgroup) {
       if (cgroup.oomKilled()) {
         out.killedBy = "memory";
-        out.error = new Error(
+        out.error = new AlephaError(
           `the job went over its memory cap of ${formatBytes(cgroup.limit)} (runners:memoryMax) and the kernel killed it${oomDetail(cgroup)}; Bay and its other jobs kept running`,
         );
         log.note(out.error.message);

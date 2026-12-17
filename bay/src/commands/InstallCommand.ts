@@ -13,6 +13,7 @@ import { BayInfo } from "../core/BayInfo.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { type BayPathSet, BayPaths } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
+import { userFlag } from "../helpers/flags.ts";
 import { BunInstaller } from "../upgrade/BunInstaller.ts";
 import { BAY_PACKAGE, InstallLayout } from "../upgrade/InstallLayout.ts";
 import { SERVICE_MARKER, ServiceFiles } from "../upgrade/ServiceFiles.ts";
@@ -20,11 +21,6 @@ import {
   EXACT_VERSION,
   VersionInstaller,
 } from "../upgrade/VersionInstaller.ts";
-
-const userFlag = z
-  .boolean()
-  .describe("Install the user-mode Bay, even as root")
-  .optional();
 
 /**
  * `bay install` and `bay upgrade`.
@@ -70,7 +66,7 @@ export class InstallCommand {
     description:
       "Install a Bay version from npm, with its Bun, its shim and its service",
     flags: z.object({
-      user: userFlag,
+      user: userFlag("Install the user-mode Bay, even as root"),
       version: z
         .text({ description: "The exact version, x.y.z (default: latest)" })
         .optional(),
@@ -88,7 +84,9 @@ export class InstallCommand {
   public readonly upgrade = $command({
     name: "upgrade",
     description: "Upgrade the running Bay to a version (x.y.z)",
-    flags: z.object({ user: userFlag }),
+    flags: z.object({
+      user: userFlag("Install the user-mode Bay, even as root"),
+    }),
     args: z.text({ title: "version", description: "The exact version, x.y.z" }),
     handler: async ({ args, flags }) => {
       const paths = this.paths.resolve(flags.user);

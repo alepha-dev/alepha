@@ -1,6 +1,7 @@
 import { bundleFromJSON } from "@sigstore/bundle";
 import { TrustedRoot } from "@sigstore/protobuf-specs";
 import { toSignedEntity, toTrustMaterial, Verifier } from "@sigstore/verify";
+import { AlephaError } from "alepha";
 
 import trustedRoot from "./sigstoreTrustedRoot.json" with { type: "json" };
 
@@ -49,7 +50,7 @@ export class Provenance {
       (it) => it.predicateType === SLSA_PROVENANCE_V1,
     );
     if (!attestation?.bundle) {
-      throw new Error(
+      throw new AlephaError(
         `${subject.name}@${subject.version} has no SLSA provenance on the registry: refusing it`,
       );
     }
@@ -58,7 +59,7 @@ export class Provenance {
     try {
       statement = this.verifyBundle(attestation.bundle);
     } catch (error) {
-      throw new Error(
+      throw new AlephaError(
         `${subject.name}@${subject.version}'s provenance does not verify: ${(error as Error).message}`,
       );
     }
@@ -79,7 +80,7 @@ export class Provenance {
       extensions: { issuer: BAY_PROVENANCE.issuer },
     });
     if (bundle.content.$case !== "dsseEnvelope") {
-      throw new Error("the provenance is not a DSSE envelope");
+      throw new AlephaError("the provenance is not a DSSE envelope");
     }
     return JSON.parse(
       Buffer.from(bundle.content.dsseEnvelope.payload).toString("utf8"),
@@ -91,7 +92,7 @@ export class Provenance {
     statement: InTotoStatement,
   ): void {
     const fail = (why: string) => {
-      throw new Error(
+      throw new AlephaError(
         `${subject.name}@${subject.version}'s provenance ${why}: refusing it`,
       );
     };

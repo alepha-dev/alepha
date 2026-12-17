@@ -480,7 +480,7 @@ describe("installing and upgrading from a registry", () => {
     try {
       const error = await upgrader.upgrade("99.0.0").catch((e: unknown) => e);
       expect(error).toBeInstanceOf(LedgerBusy);
-      expect((error as LedgerBusy).status).toBe(503);
+      expect((error as LedgerBusy).data.status).toBe(503);
       expect((error as Error).message).toContain(
         "while this is running: deploy web.production",
       );

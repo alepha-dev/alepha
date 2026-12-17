@@ -13,6 +13,7 @@ import { ControlServer } from "../control/ControlServer.ts";
 import { AlephaBayCore } from "../core/AlephaBayCore.ts";
 import { DoctorInventory } from "../core/DoctorInventory.ts";
 import { IngressSupervisor } from "../ingress/IngressSupervisor.ts";
+import { LoreCommands } from "../link/LoreCommands.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { MachineLink } from "../link/MachineLink.ts";
 import { HostGauges } from "../metrics/HostGauges.ts";
@@ -46,6 +47,7 @@ export const AlephaBayDaemon = $module({
     CoreParts,
     Ledger,
     MachineLink,
+    LoreCommands,
     MachineInventory,
     HostGauges,
     MetricsReporter,

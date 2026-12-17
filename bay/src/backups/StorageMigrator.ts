@@ -31,11 +31,18 @@ interface Blob {
  * framework's S3 provider reads (`<prefix>/<container>/<fileId>`, its name
  * in `x-amz-meta-name`), then the app switched over by its `.env`.
  *
+ * Uses `s3mini` rather than `S3Target` (`Bun.S3Client`) because `Bun.S3Client`
+ * silently drops custom `x-amz-meta-name` headers required by `alepha/bucket`'s
+ * `S3FileStorageProvider` (verified on Bun 1.4.x; see `test/backups-s3.spec.ts`).
+ *
  * Two passes: everything while the app serves, then, with the app
  * stopped, what changed meanwhile, so no upload is lost and the downtime
  * is the second pass only. The local copy stays until someone removes it.
  */
 export class StorageMigrator {
+  protected static readonly PART_RETRIES = 3;
+  protected static readonly PART_RETRY_BACKOFF_MS = 500;
+
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
   protected readonly store = $inject(AppStore);
@@ -49,7 +56,7 @@ export class StorageMigrator {
     handler: () => {
       this.control.route("POST", "/v1/apps/storage/migrate", ({ body }) => {
         const b = body as { key?: string; dryRun?: boolean };
-        if (!b?.key) throw new ControlRefusal("name the app: name/env", 400);
+        if (!b?.key) throw new ControlRefusal("name the app: name/env");
         return this.migrate(b.key, { dryRun: b.dryRun });
       });
     },
@@ -111,7 +118,9 @@ export class StorageMigrator {
         const chunk = new Uint8Array(
           await file.slice(at, Math.min(at + PART, blob.size)).arrayBuffer(),
         );
-        parts.push(await client.uploadPart(key, uploadId, chunk, n));
+        parts.push(
+          await this.uploadPartWithRetry(client, key, uploadId, chunk, n),
+        );
       }
       await client.completeMultipartUpload(key, uploadId, parts);
     } catch (error) {
@@ -120,32 +129,72 @@ export class StorageMigrator {
     }
   }
 
+  protected async uploadPartWithRetry(
+    client: S3mini,
+    key: string,
+    uploadId: string,
+    chunk: Uint8Array,
+    partNumber: number,
+  ): Promise<UploadPart> {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= StorageMigrator.PART_RETRIES; attempt++) {
+      try {
+        return await client.uploadPart(key, uploadId, chunk, partNumber);
+      } catch (error) {
+        lastError = error;
+        if (attempt < StorageMigrator.PART_RETRIES) {
+          this.log.warn("Multipart upload part failed; retrying", {
+            key,
+            partNumber,
+            attempt,
+            error,
+          });
+          await this.dateTime.wait(
+            StorageMigrator.PART_RETRY_BACKOFF_MS * attempt,
+          );
+        }
+      }
+    }
+    throw lastError;
+  }
+
   public async migrate(key: string, options: { dryRun?: boolean } = {}) {
     const app = this.store.get(key);
-    if (!app) throw new ControlRefusal(`no app ${key} on this Bay`, 404);
+    if (!app)
+      throw new ControlRefusal(
+        { status: 404 },
+        { message: `no app ${key} on this Bay` },
+      );
     if (app.static || app.runtime === "image")
       throw new ControlRefusal(
-        `${key} keeps no uploads Bay provisioned (static site or image app)`,
-        412,
+        { status: 412 },
+        {
+          message: `${key} keeps no uploads Bay provisioned (static site or image app)`,
+        },
       );
     if (app.storageBackend === "s3")
       throw new ControlRefusal(
-        `${key}'s uploads already live in the storage bucket`,
-        409,
+        { status: 409 },
+        { message: `${key}'s uploads already live in the storage bucket` },
       );
     const s = this.config.current.apps.storage;
     if (!s.endpoint || !s.bucket || !s.accessKeyId || !s.secretAccessKey)
       throw new ControlRefusal(
-        "no storage bucket: set apps:storage:endpoint, :bucket, :accessKeyId and :secretAccessKey (bay set), with a key that is not the backups'",
-        412,
+        { status: 412 },
+        {
+          message:
+            "no storage bucket: set apps:storage:endpoint, :bucket, :accessKeyId and :secretAccessKey (bay set), with a key that is not the backups'",
+        },
       );
     const instance = this.supervisor.instance(app);
     const envPath = join(instance, ".env");
     const env = loadEnvFile(envPath);
     if (env.S3_ENDPOINT && !env.STORAGE_PATH)
       throw new ControlRefusal(
-        `${key} already writes to a bucket of its own (S3_ENDPOINT in its .env)`,
-        409,
+        { status: 409 },
+        {
+          message: `${key} already writes to a bucket of its own (S3_ENDPOINT in its .env)`,
+        },
       );
     const storageDir = env.STORAGE_PATH || join(instance, "storage");
     const prefix = `${s.prefix.replace(/^\/+|\/+$/g, "")}/${instanceSegment(app.name, app.env)}`;

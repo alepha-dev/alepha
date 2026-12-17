@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 /**
  * Which backups to keep: the newest few, one per hour, day, week, month
  * and year back to a count each, the last pre-deploy ones, every tagged
@@ -13,7 +14,7 @@ const TAG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const checkTag = (tag?: string): void => {
   if (!tag) return;
   if (tag.length > MAX_TAG_LENGTH || !TAG_PATTERN.test(tag))
-    throw new Error(
+    throw new AlephaError(
       `tag "${tag}": use lowercase letters, digits and single hyphens, ${MAX_TAG_LENGTH} characters at most`,
     );
 };

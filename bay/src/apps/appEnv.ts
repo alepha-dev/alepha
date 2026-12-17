@@ -1,6 +1,9 @@
-import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { AlephaError } from "alepha";
+
+import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
 
 /**
  * An app instance's `.env`. Bay owns the keys below and rewrites them on
@@ -83,12 +86,7 @@ export const writeEnvFile = (
       .sort()
       .map((k) => `${k}=${quoteEnvValue(env[k]!)}`),
   ];
-  const tmp = join(
-    dirname(path),
-    `.env-${process.pid}-${randomBytes(6).toString("hex")}.tmp`,
-  );
-  writeFileSync(tmp, `${lines.join("\n")}\n`, { mode: 0o600 });
-  renameSync(tmp, path);
+  AtomicFileWriter.writeSync(path, `${lines.join("\n")}\n`, { mode: 0o600 });
 };
 
 /**
@@ -104,18 +102,19 @@ export const parseAssignments = (text: string): Record<string, string> => {
     if (!line || line.startsWith("#")) continue;
     const eq = line.indexOf("=");
     if (eq < 0)
-      throw new Error(
+      throw new AlephaError(
         `line ${n} is not an assignment: ${JSON.stringify(line)}, expected KEY=VALUE`,
       );
     const key = line.slice(0, eq).trim();
     if (!ENV_KEY.test(key))
-      throw new Error(
+      throw new AlephaError(
         `line ${n}: "${key}" is not a usable environment variable name`,
       );
-    if (key in values) throw new Error(`line ${n}: ${key} is assigned twice`);
+    if (key in values)
+      throw new AlephaError(`line ${n}: ${key} is assigned twice`);
     let value = line.slice(eq + 1).trim();
     if (value.length > MAX_ENV_VALUE)
-      throw new Error(`line ${n}: ${key} is over 1 MiB`);
+      throw new AlephaError(`line ${n}: ${key} is over 1 MiB`);
     if (
       value.length >= 2 &&
       ((value.startsWith('"') && value.endsWith('"')) ||
@@ -131,25 +130,27 @@ export const parseAssignments = (text: string): Record<string, string> => {
 export const refuseBayOwned = (values: Record<string, string>): void => {
   const owned = Object.keys(values).filter(isBayOwned).sort();
   if (owned.length) {
-    throw new Error(
+    throw new AlephaError(
       `${owned.join(", ")} ${owned.length === 1 ? "is" : "are"} managed by Bay and cannot be set: Bay rewrites ${owned.length === 1 ? "it" : "them"} on every deploy`,
     );
   }
   for (const key of Object.keys(values)) {
     if (!ENV_KEY.test(key))
-      throw new Error(`"${key}" is not a usable environment variable name`);
+      throw new AlephaError(
+        `"${key}" is not a usable environment variable name`,
+      );
   }
 };
 
 /** An APP_SECRET Bay accepts: not empty, bounded, no space or control character. */
 export const checkAppSecret = (value: string): void => {
-  if (!value) throw new Error("the key is empty");
+  if (!value) throw new AlephaError("the key is empty");
   if (Buffer.byteLength(value) > 4096)
-    throw new Error("the key is more than 4096 bytes");
+    throw new AlephaError("the key is more than 4096 bytes");
   for (const ch of value) {
     const code = ch.codePointAt(0)!;
     if (code < 0x21 || code === 0x7f)
-      throw new Error("the key holds a space or a control character");
+      throw new AlephaError("the key holds a space or a control character");
   }
 };
 

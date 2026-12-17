@@ -1,16 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import {
-  createWriteStream,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-} from "node:fs";
 import { join } from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 
 import {
   type MachineAppOutcome,
@@ -19,7 +8,7 @@ import {
   machineAppPayloadSchema,
   machineAppScalePayloadSchema,
 } from "@lore/core/machine";
-import { $hook, $inject } from "alepha";
+import { AlephaError, $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { RE2JS } from "re2js";
@@ -32,6 +21,7 @@ import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { InFlight } from "../daemon/InFlight.ts";
 import { Ledger } from "../daemon/Ledger.ts";
+import { LoreCommands } from "../link/LoreCommands.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { Stacks } from "../stacks/Stacks.ts";
@@ -123,7 +113,7 @@ export const compileLogGrep = (
   try {
     return RE2JS.compile(pattern);
   } catch (error) {
-    throw new Error(
+    throw new AlephaError(
       `the grep pattern does not compile: ${(error as Error).message}`,
     );
   }
@@ -247,19 +237,9 @@ export interface DeployOutcome {
   database?: Record<string, unknown>;
 }
 
-/** A deploy that did not land, and what it left serving. */
-export class DeployFailure extends Error {
-  public readonly detail: {
-    release?: string;
-    rolledBackTo?: string;
-    running?: boolean;
-  };
+import { DeployFailure } from "../errors/BayErrors.ts";
 
-  constructor(message: string, detail: DeployFailure["detail"] = {}) {
-    super(message);
-    this.detail = detail;
-  }
-}
+export { DeployFailure };
 
 /** `<project>-<app>`, or `<app>` with no project. */
 export const instanceName = (payload: {
@@ -289,6 +269,7 @@ export class Apps {
   protected readonly daemon = $inject(BayDaemon);
   protected readonly control = $inject(ControlServer);
   protected readonly link = $inject(MachineLink);
+  protected readonly lore = $inject(LoreCommands);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly store = $inject(AppStore);
   protected readonly deployer = $inject(AppDeployer);
@@ -339,8 +320,8 @@ export class Apps {
   protected get appsRoot(): string {
     if (!this.root || !this.config.current.apps.enabled) {
       throw new ControlRefusal(
-        "apps is off on this Bay (bay set apps true, on Linux)",
-        409,
+        { status: 409 },
+        { message: "apps is off on this Bay (bay set apps true, on Linux)" },
       );
     }
     return this.root;
@@ -407,7 +388,11 @@ export class Apps {
 
   public app(key: string): AppRecord {
     const app = this.store.get(key);
-    if (!app) throw new ControlRefusal(`no app ${key} on this Bay`, 404);
+    if (!app)
+      throw new ControlRefusal(
+        { status: 404 },
+        { message: `no app ${key} on this Bay` },
+      );
     return app;
   }
 
@@ -449,17 +434,17 @@ export class Apps {
       if (input.backupPolicy && existing)
         await this.backups.declare(key, input.backupPolicy).catch((error) => {
           throw new DeployFailure(
-            `backup policy: ${(error as Error).message}`,
-            {
-              running: blueGreen,
-            },
+            { running: blueGreen },
+            { message: `backup policy: ${(error as Error).message}` },
           );
         });
       const preDeployBackup = existing
         ? await this.backups.beforeDeploy(key).catch((error) => {
             throw new DeployFailure(
-              `the pre-deploy backup failed, so nothing was deployed: ${(error as Error).message}`,
               { running: blueGreen },
+              {
+                message: `the pre-deploy backup failed, so nothing was deployed: ${(error as Error).message}`,
+              },
             );
           })
         : undefined;
@@ -480,9 +465,10 @@ export class Apps {
         });
       } catch (error) {
         hold();
-        throw new DeployFailure((error as Error).message, {
-          running: blueGreen,
-        });
+        throw new DeployFailure(
+          { running: blueGreen },
+          { message: (error as Error).message },
+        );
       }
       let app = result.app;
       let database: Record<string, unknown> | undefined;
@@ -562,9 +548,10 @@ export class Apps {
           baseDomain: this.config.current.apps.baseDomain,
         });
       } catch (error) {
-        throw new DeployFailure((error as Error).message, {
-          running: wasRunning,
-        });
+        throw new DeployFailure(
+          { running: wasRunning },
+          { message: (error as Error).message },
+        );
       }
       try {
         await this.supervisor.prepareRuntime(result.app);
@@ -574,9 +561,9 @@ export class Apps {
         if (result.previous) await this.store.upsert(result.previous);
         else await this.supervisor.remove(result.app).catch(() => {});
         throw new DeployFailure(
-          `${key} did not become ready on ${input.image}: ${(error as Error).message}`,
+          { running: wasRunning },
           {
-            running: wasRunning,
+            message: `${key} did not become ready on ${input.image}: ${(error as Error).message}`,
           },
         );
       }
@@ -595,7 +582,7 @@ export class Apps {
     before?: AppRecord,
   ): Promise<DeployFailure> {
     const key = appKey(result.app.name, result.app.env);
-    const detail: DeployFailure["detail"] = {
+    const detail: DeployFailure["data"] = {
       release: result.release,
       running: true,
     };
@@ -621,10 +608,9 @@ export class Apps {
         );
       }
     }
-    return new DeployFailure(
-      `release ${result.release} did not become ready and was never switched to; ${key} kept serving: ${cause.message}`,
-      detail,
-    );
+    return new DeployFailure(detail, {
+      message: `release ${result.release} did not become ready and was never switched to; ${key} kept serving: ${cause.message}`,
+    });
   }
 
   /** A release that will not boot, on an app that was not serving: back to the previous one. */
@@ -633,30 +619,27 @@ export class Apps {
     cause: Error,
   ): Promise<DeployFailure> {
     const key = appKey(result.app.name, result.app.env);
-    const detail: DeployFailure["detail"] = {
+    const detail: DeployFailure["data"] = {
       release: result.release,
       running: false,
     };
     if (!result.previous || result.previous === result.release) {
-      return new DeployFailure(
-        `${key} is DOWN: release ${result.release} did not become ready and there is no earlier release to fall back to: ${cause.message}`,
-        detail,
-      );
+      return new DeployFailure(detail, {
+        message: `${key} is DOWN: release ${result.release} did not become ready and there is no earlier release to fall back to: ${cause.message}`,
+      });
     }
     try {
       await this.supervisor.rollbackTo(this.app(key), result.previous);
     } catch (error) {
-      return new DeployFailure(
-        `${key} is DOWN: release ${result.release} did not become ready AND the rollback to ${result.previous} failed: ${cause.message} (rollback: ${(error as Error).message})`,
-        detail,
-      );
+      return new DeployFailure(detail, {
+        message: `${key} is DOWN: release ${result.release} did not become ready AND the rollback to ${result.previous} failed: ${cause.message} (rollback: ${(error as Error).message})`,
+      });
     }
     detail.rolledBackTo = result.previous;
     detail.running = true;
-    return new DeployFailure(
-      `release ${result.release} did not become ready and was rolled back to ${result.previous}, which is serving again: ${cause.message}`,
-      detail,
-    );
+    return new DeployFailure(detail, {
+      message: `release ${result.release} did not become ready and was rolled back to ${result.previous}, which is serving again: ${cause.message}`,
+    });
   }
 
   public async start(key: string): Promise<void> {
@@ -687,7 +670,10 @@ export class Apps {
     try {
       const app = this.app(key);
       if (app.stopped)
-        throw new ControlRefusal(`${key} is stopped: start it instead`, 409);
+        throw new ControlRefusal(
+          { status: 409 },
+          { message: `${key} is stopped: start it instead` },
+        );
       await this.supervisor.restart(app);
     } finally {
       release();
@@ -699,8 +685,10 @@ export class Apps {
     const app = this.app(key);
     if (app.stack)
       throw new ControlRefusal(
-        `${key} is a service of ${app.stack}/${app.env}: remove it from the compose file, or destroy the stack (bay stacks destroy ${app.stack}/${app.env})`,
-        409,
+        { status: 409 },
+        {
+          message: `${key} is a service of ${app.stack}/${app.env}: remove it from the compose file, or destroy the stack (bay stacks destroy ${app.stack}/${app.env})`,
+        },
       );
     const release = this.claim(key, "remove");
     try {
@@ -738,8 +726,10 @@ export class Apps {
     );
     if (replica !== "all" && !replicas.length)
       throw new ControlRefusal(
-        `${key} has no replica #${replica} (it runs ${app.replicas?.length ?? 0})`,
-        404,
+        { status: 404 },
+        {
+          message: `${key} has no replica #${replica} (it runs ${app.replicas?.length ?? 0})`,
+        },
       );
     const per = await Promise.all(
       replicas.map(async (r) => ({
@@ -763,8 +753,10 @@ export class Apps {
     const app = this.app(key);
     if (isComposeMember(app))
       throw new ControlRefusal(
-        `${key} is a service Compose runs: only an app service (x-lore.app) has replicas`,
-        409,
+        { status: 409 },
+        {
+          message: `${key} is a service Compose runs: only an app service (x-lore.app) has replicas`,
+        },
       );
     const release = this.claim(key, "scale");
     try {
@@ -799,8 +791,8 @@ export class Apps {
     const app = this.app(key);
     if (app.static)
       throw new ControlRefusal(
-        `${key} is a static site: it has no environment`,
-        409,
+        { status: 409 },
+        { message: `${key} is a static site: it has no environment` },
       );
     const path = join(this.supervisor.instance(app), ".env");
     const env = loadEnvFile(path);
@@ -829,8 +821,8 @@ export class Apps {
     const app = this.app(key);
     if (app.static)
       throw new ControlRefusal(
-        `${key} is a static site: it has no APP_SECRET`,
-        409,
+        { status: 409 },
+        { message: `${key} is a static site: it has no APP_SECRET` },
       );
     const next = value ?? randomBytes(32).toString("hex");
     checkAppSecret(next);
@@ -997,93 +989,26 @@ export class Apps {
    * downloaded once, checked against the digest the command names and the
    * one Lore sends, and kept for the next deploy of the same build.
    */
-  public async pullArtifact(
+  public pullArtifact(
     id: string,
     sha256: string,
     context: CommandContext,
   ): Promise<string> {
-    const dir = join(this.appsRoot, "artifacts");
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const dest = join(dir, `${sha256}.tar`);
-    if (existsSync(dest)) return dest;
-    context.ack("running", { step: "downloading" });
-    const response = await context.api.machineArtifact.fetch({
-      params: { id },
-    });
-    const announced = response.headers.get("x-artifact-sha256")?.toLowerCase();
-    if (announced && announced !== sha256) {
-      throw new Error(
-        `Lore serves an artifact of digest ${announced}, not the ${sha256} the command names`,
-      );
-    }
-    const file = response.data as { stream: () => ReadableStream<Uint8Array> };
-    const tmp = `${dest}.${process.pid}.part`;
-    const hash = createHash("sha256");
-    let size = 0;
-    try {
-      await pipeline(
-        Readable.fromWeb(file.stream() as any),
-        async function* (source) {
-          for await (const chunk of source as AsyncIterable<Buffer>) {
-            size += chunk.length;
-            if (size > MAX_ARTIFACT_BYTES)
-              throw new Error("the artifact is over 2 GiB");
-            hash.update(chunk);
-            yield chunk;
-          }
-        },
-        createWriteStream(tmp, { mode: 0o600 }),
-      );
-      context.ack("running", { step: "verifying" });
-      const got = hash.digest("hex");
-      if (got !== sha256)
-        throw new Error(
-          `the artifact downloaded has digest ${got}, not ${sha256}`,
-        );
-      renameSync(tmp, dest);
-    } finally {
-      rmSync(tmp, { force: true });
-    }
-    return dest;
+    return this.lore.pullArtifact(this.appsRoot, id, sha256, context);
   }
 
   /** Keep the newest artifacts only. */
   protected pruneArtifacts(): void {
-    const dir = join(this.appsRoot, "artifacts");
-    if (!existsSync(dir)) return;
-    const files = readdirSync(dir)
-      .filter((f) => f.endsWith(".tar"))
-      .map((f) => ({ f, at: statSync(join(dir, f)).mtimeMs }))
-      .sort((a, b) => b.at - a.at);
-    for (const { f } of files.slice(KEEP_ARTIFACTS))
-      rmSync(join(dir, f), { force: true });
+    this.lore.pruneArtifacts(this.appsRoot);
   }
 
   /** Upload what an app command did, then ack it. */
-  public async finish(
+  public finish(
     id: string,
     context: CommandContext,
     outcome: MachineAppOutcome,
   ): Promise<void> {
-    try {
-      await context.api.machineResult({
-        params: { id },
-        body: {
-          file: new File([JSON.stringify(outcome)], "outcome.json", {
-            type: "application/json",
-          }),
-        },
-      });
-    } catch (error) {
-      this.log.warn("Could not upload an app command's outcome", {
-        command: id,
-        error,
-      });
-    }
-    context.ack(
-      outcome.status,
-      outcome.reason ? { reason: outcome.reason } : undefined,
-    );
+    return this.lore.finish(id, context, outcome, "an app command's outcome");
   }
 
   protected async deployCommand(
@@ -1164,12 +1089,12 @@ export class Apps {
         try {
           this.inFlight.refuseIfClosed();
           if (!this.config.current.apps.enabled)
-            throw new Error(
+            throw new AlephaError(
               "this machine does not run apps (apps:enabled is off)",
             );
           await run(command.id, command.payload, context);
         } catch (error) {
-          const detail = error instanceof DeployFailure ? error.detail : {};
+          const detail = error instanceof DeployFailure ? error.data : {};
           await this.finish(command.id, context, {
             status: "failed",
             reason: (error as Error).message.slice(0, 2000),
@@ -1275,7 +1200,10 @@ export class Apps {
             };
           } catch (error) {
             if (error instanceof DeployFailure)
-              throw new ControlRefusal(error.message, 502);
+              throw new ControlRefusal(
+                { status: 502 },
+                { message: error.message },
+              );
             throw error;
           }
         }
@@ -1312,8 +1240,10 @@ export class Apps {
         } catch (error) {
           if (error instanceof DeployFailure) {
             throw new ControlRefusal(
-              `${error.message}${error.detail.rolledBackTo ? ` (now on ${error.detail.rolledBackTo})` : ""}`,
-              502,
+              { status: 502 },
+              {
+                message: `${error.message}${error.data.rolledBackTo ? ` (now on ${error.data.rolledBackTo})` : ""}`,
+              },
             );
           }
           throw error;

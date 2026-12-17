@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 export interface ComposeRunOptions {
   vars?: Record<string, string>;
   stdin?: string;
@@ -72,7 +73,9 @@ export class ComposeRunner {
     clearTimeout(timer);
     if (code !== 0) {
       const tail = `${out}\n${err}`.trim().split("\n").slice(-20).join("\n");
-      throw new Error(`docker compose ${args.join(" ")} failed:\n${tail}`);
+      throw new AlephaError(
+        `docker compose ${args.join(" ")} failed:\n${tail}`,
+      );
     }
     return out;
   }
@@ -104,7 +107,7 @@ export class ComposeRunner {
     );
     const err = await new Response(proc.stderr).text();
     if ((await proc.exited) !== 0) {
-      throw new Error(
+      throw new AlephaError(
         `${argv.join(" ")} in ${container} failed: ${err.trim().split("\n").slice(-5).join("\n")}`,
       );
     }

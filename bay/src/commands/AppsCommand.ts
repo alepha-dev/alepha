@@ -15,11 +15,8 @@ import { $command, UsageError } from "alepha/command";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
+import { userFlag } from "../helpers/flags.ts";
 
-const userFlag = z
-  .boolean()
-  .describe("The user-mode Bay, even as root")
-  .optional();
 const keyArg = z.text({ title: "app", description: "<name>/<env>" });
 
 interface AppStatus {
@@ -83,7 +80,10 @@ export class AppsCommand {
   public readonly list = $command({
     name: "list",
     description: "The apps this machine runs",
-    flags: z.object({ user: userFlag, json: z.boolean().optional() }),
+    flags: z.object({
+      user: userFlag("The user-mode Bay, even as root"),
+      json: z.boolean().optional(),
+    }),
     handler: async ({ flags }) => {
       const { apps } = await this.call<{ apps: AppStatus[] }>(
         flags.user,
@@ -99,7 +99,10 @@ export class AppsCommand {
     name: "status",
     description: "One app: its state, release, image and limits",
     args: keyArg,
-    flags: z.object({ user: userFlag, json: z.boolean().optional() }),
+    flags: z.object({
+      user: userFlag("The user-mode Bay, even as root"),
+      json: z.boolean().optional(),
+    }),
     handler: async ({ args, flags }) => {
       const { apps } = await this.call<{ apps: AppStatus[] }>(
         flags.user,
@@ -151,7 +154,7 @@ export class AppsCommand {
       })
       .optional(),
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       name: z
         .text({
           description:
@@ -283,7 +286,7 @@ export class AppsCommand {
       name,
       description,
       args: keyArg,
-      flags: z.object({ user: userFlag }),
+      flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
       handler: async ({ args, flags }) => {
         await this.call(flags.user, "POST", `/v1/apps/${name}`, { key: args });
         this.out.line(
@@ -313,7 +316,7 @@ export class AppsCommand {
       "The tail of an app's output: every replica's, prefixed [#1], [#2] ...",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       lines: z.number().int().min(1).max(5000).default(200),
       replica: z
         .text({ description: "One replica's index, or all (the default)" })
@@ -344,7 +347,7 @@ export class AppsCommand {
       keyArg,
       z.number().int().min(1).max(32).meta({ title: "replicas" }),
     ]),
-    flags: z.object({ user: userFlag }),
+    flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
     handler: async ({ args, flags }) => {
       const result = await this.call<{
         key: string;
@@ -369,7 +372,7 @@ export class AppsCommand {
       "An app's own variables: list them, or --set KEY=VALUE / --unset KEY (restarts it)",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       set: z.array(z.text()).describe("KEY=VALUE (repeatable)").optional(),
       unset: z.array(z.text()).describe("KEY (repeatable)").optional(),
       json: z.boolean().optional(),
@@ -435,7 +438,7 @@ export class AppsCommand {
       "Give an app a new APP_SECRET: every session and signed link it issued stops working",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       valueFile: z
         .text({
           description: "Read the key from this file instead of minting one",
@@ -466,7 +469,7 @@ export class AppsCommand {
       "Set an app's memory and pids ceilings, and relax or enforce its hardening (restarts it)",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       memory: z.text({ description: "768m, 2g, or default" }).optional(),
       pids: z
         .text({ description: "A count from 64 to 32768, or default" })
@@ -498,7 +501,7 @@ export class AppsCommand {
       "An app's backups: their state and policy; --now takes one, --list and --plan show them, --policy sets the operator layer",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       json: z.boolean().optional(),
       now: z.boolean().describe("Take a backup now").optional(),
       tag: z
@@ -634,7 +637,7 @@ export class AppsCommand {
       "Put a backup back in place of an app's databases (the newest, or --at/--key); --dry-run checks it and changes nothing",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       json: z.boolean().optional(),
       dryRun: z.boolean().describe("Download and check it only").optional(),
       at: z
@@ -711,7 +714,7 @@ export class AppsCommand {
       "Move an app's uploads from its storage/ folder to the storage bucket (apps:storage), then switch it over",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       dryRun: z.boolean().describe("Count what would move").optional(),
     }),
     handler: async ({ args, flags }) => {
@@ -766,7 +769,10 @@ export class AppsCommand {
     name: "list",
     description:
       "The runtime images apps run on, and the digest each is pinned to",
-    flags: z.object({ user: userFlag, json: z.boolean().optional() }),
+    flags: z.object({
+      user: userFlag("The user-mode Bay, even as root"),
+      json: z.boolean().optional(),
+    }),
     handler: async ({ flags }) => {
       const { runtimes } = await this.call<{
         runtimes: Array<{
@@ -791,7 +797,7 @@ export class AppsCommand {
     name: "pull",
     description:
       "Resolve each runtime tag to its newest digest; apps take it at their next restart",
-    flags: z.object({ user: userFlag }),
+    flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
     handler: async ({ flags }) => {
       const { pulled } = await this.call<{
         pulled: Array<{ tag: string; ref: string }>;

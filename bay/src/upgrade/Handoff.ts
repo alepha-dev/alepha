@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 
-import { $env, $hook, $inject, z } from "alepha";
+import { AlephaError, $env, $hook, $inject, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -63,8 +63,8 @@ export class Handoff {
         const pid = (body as { pid?: unknown } | undefined)?.pid;
         if (!this.waiting || this.waiting.pid !== pid) {
           throw new ControlRefusal(
-            "no handoff to this process is under way",
-            409,
+            { status: 409 },
+            { message: "no handoff to this process is under way" },
           );
         }
         this.waiting.ready();
@@ -108,13 +108,13 @@ export class Handoff {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       if (pid === undefined) {
-        throw new Error("the new Bay did not start");
+        throw new AlephaError("the new Bay did not start");
       }
       await new Promise<void>((resolve, reject) => {
         this.waiting = { pid, ready: resolve };
         child.once("exit", (code, signal) =>
           reject(
-            new Error(
+            new AlephaError(
               `the new Bay exited (${signal ?? `code ${code}`}) before it was ready`,
             ),
           ),
@@ -123,7 +123,7 @@ export class Handoff {
         timer = setTimeout(
           () =>
             reject(
-              new Error(
+              new AlephaError(
                 `the new Bay was not ready within ${Math.round(this.timeout() / 1000)} s`,
               ),
             ),

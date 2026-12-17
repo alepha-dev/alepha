@@ -7,6 +7,7 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
+import { userFlag } from "../helpers/flags.ts";
 import {
   ACCOUNT_FED_TOOLS,
   noHostSignInReason,
@@ -15,11 +16,6 @@ import {
 import { checkJobsUser, ProcessRunner } from "../runners/ProcessRunner.ts";
 import { ToolProbes } from "../runners/ToolProbes.ts";
 import type { JobWorkspace } from "../runners/Workspaces.ts";
-
-const userFlag = z
-  .boolean()
-  .describe("The user-mode Bay's config, even as root")
-  .optional();
 
 interface Tool {
   name: string;
@@ -148,7 +144,10 @@ export class RunnersCommand {
   public readonly workspaces = $command({
     name: "workspaces",
     description: "List the jobs' workspaces, mirrors and read trees",
-    flags: z.object({ user: userFlag, json: z.boolean().optional() }),
+    flags: z.object({
+      user: userFlag("The user-mode Bay's config, even as root"),
+      json: z.boolean().optional(),
+    }),
     handler: async ({ flags }) => {
       const paths = this.paths.resolve(flags.user);
       const { workspaces } = await this.control.request<{
@@ -174,7 +173,9 @@ export class RunnersCommand {
     name: "rm",
     description: "Remove a workspace, or every workspace of a project",
     args: z.text({ title: "workspace", description: "<project>[/<name>]" }),
-    flags: z.object({ user: userFlag }),
+    flags: z.object({
+      user: userFlag("The user-mode Bay's config, even as root"),
+    }),
     handler: async ({ args, flags }) => {
       const paths = this.paths.resolve(flags.user);
       const [project, workspace] = args.split("/", 2);

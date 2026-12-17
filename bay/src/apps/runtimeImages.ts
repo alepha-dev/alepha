@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 /**
  * The runtime images an archive app runs on, pinned by digest. Debian slim,
  * never Alpine: musl breaks native modules. A static site runs no image:
@@ -76,7 +77,7 @@ export const selectRuntime = (
   if (!wanted) {
     wanted = DEFAULT_MAJOR[runtime];
     if (!wanted)
-      throw new Error(
+      throw new AlephaError(
         `no runtime image for "${runtime}": Bay runs node and bun`,
       );
     warning = `the manifest names no ${runtime} major, so it runs on ${runtime} ${wanted}; rebuild with a current alepha to record the one it was built for`;
@@ -87,10 +88,10 @@ export const selectRuntime = (
   if (!image) {
     const supported = supportedMajors(runtime);
     if (!supported.length)
-      throw new Error(
+      throw new AlephaError(
         `no runtime image for "${runtime}": Bay runs node and bun`,
       );
-    throw new Error(
+    throw new AlephaError(
       `${runtime} ${wanted} is not supported by this Bay; supported majors: ${supported.join(", ")}. Build for one of them (engines.${runtime} in package.json), or upgrade Bay`,
     );
   }
