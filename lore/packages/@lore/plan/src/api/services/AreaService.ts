@@ -85,8 +85,8 @@ export class AreaService {
     // concurrent first uses of a name both miss the read, and the second
     // `create` used to hit the UNIQUE (projectId, name) index after its
     // quest number was spent. `ON CONFLICT DO UPDATE ... RETURNING` hands
-    // back the winner's row instead, in the same statement, so no second
-    // read can land on a D1 replica that has not seen it. Areas are
+    // back the winner's row instead, in the same statement, without a second
+    // read. Areas are
     // hard-deleted, so `upsert`'s refusal of a soft-deleted conflict never
     // fires. The cost: the rare conflict bumps that area's `updatedAt`.
     return await this.areas.upsert(
@@ -270,11 +270,10 @@ export class AreaService {
    * Move every quest off `sourceIds` onto `targetId`, then drop the
    * source rows.
    *
-   * ⚠️ Order is load-bearing. D1 gives no transaction across these two
-   * statements, so quests move FIRST: a failure in between leaves an
-   * empty source area, which is visible, harmless, and deletable. The
-   * reverse order would strand quests on a name with no row and break
-   * the `ensureArea` invariant.
+   * ⚠️ Order is load-bearing. Quests move FIRST so a failure between the two
+   * statements leaves an empty source area, which is visible, harmless, and
+   * deletable. The reverse order would strand quests on a name with no row
+   * and break the `ensureArea` invariant.
    */
   async merge(
     projectId: number,
@@ -320,8 +319,7 @@ export class AreaService {
     // for that name finds nothing via `findOne` (which does filter
     // `deletedAt`) and tries to `create`, hitting the unique constraint.
     //
-    // One statement, not a per-source loop: D1 gives no transaction here
-    // (see the order note above), so N statements would mean N
+    // One statement, not a per-source loop: N statements would mean N
     // partial-failure windows for no benefit — a single `deleteMany`
     // either drops every source row or none of them.
     await this.areas.deleteMany(

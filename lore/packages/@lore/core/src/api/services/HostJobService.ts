@@ -1559,7 +1559,7 @@ export class HostJobService {
   /**
    * How long a finished job keeps its rendered prompt in `input.prompt`.
    */
-  public static readonly PROMPT_KEEP_DAYS = 14;
+  public static readonly PROMPT_KEEP_DAYS = 90;
 
   /**
    * Jobs one prune statement clears.

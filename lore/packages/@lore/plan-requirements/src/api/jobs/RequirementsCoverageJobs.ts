@@ -6,11 +6,8 @@ import { RequirementsCoverageSnapshot } from "../services/RequirementsCoverageSn
 
 /**
  * The daily coverage snapshot (#E153, #Q3775) the Coverage over time card
- * reads. History starts the day Plan's `requirements` option is on.
- *
- * ⚠️ At midnight on `0 0 * * *`, the expression Lore's nightly jobs already
- * share, so it adds no Cloudflare cron trigger (#F1325): it records the day
- * that just ended.
+ * reads. History starts the day Plan's `requirements` option is on. Runs at
+ * midnight UTC to record the day that just ended.
  */
 export class RequirementsCoverageJobs {
   protected readonly snapshots = $inject(RequirementsCoverageSnapshot);

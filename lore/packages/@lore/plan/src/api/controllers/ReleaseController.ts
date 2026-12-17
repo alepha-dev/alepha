@@ -84,8 +84,8 @@ export class ReleaseController {
    * to the release next in line (`DefaultReleaseService.successor`), and say
    * so in the successor's activity.
    *
-   * ⚠️ **Best effort, and that is the design.** D1 has no transaction, so this
-   * is a second write after the publish patch rather than part of it. The
+   * ⚠️ **Best effort, and that is the design.** This runs as a second write
+   * after the publish patch rather than inside its transaction. The
    * publish patch has already cleared `defaultSince`, so a failure here leaves
    * the project with no default, which is exactly what publishing did before
    * this existed, and never a publish that reports failure after it happened.
@@ -453,9 +453,9 @@ export class ReleaseController {
           // completion tries to attach to a published release,
           // `ReleaseAttachmentService.assertOpen` refuses, and the quest cannot
           // close. In the patch this action already builds rather than a second
-          // write, because there is no transaction on D1 to make two atomic.
-          // Handing it on to the next release is `handDefaultOn`, below, and
-          // is the part allowed to fail.
+          // write, so `releasedAt` and `defaultSince: null` always land
+          // together in one statement. Handing it on to the next release is
+          // `handDefaultOn`, below, and is the part allowed to fail.
           defaultSince: null,
           changelog: markdown,
           // Frozen TOGETHER with the markdown. See `releaseChangelogGroupSchema`
@@ -525,8 +525,7 @@ export class ReleaseController {
    */
   setDefaultRelease = $action({
     // `release:manage`, because pointing a project's intake somewhere is
-    // configuration rather than work. No transaction (D1 has none): the swap
-    // guards its own target (#Q2550).
+    // configuration rather than work. The swap guards its own target (#Q2550).
     use: [this.ownsProjectForWork("release:manage")],
     method: "PUT",
     path: "/projects/:projectId/releases/default",

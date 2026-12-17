@@ -17,8 +17,7 @@ import { $repository } from "alepha/orm";
  * Cloudflare, with its own retry and timeout, so one slow account never
  * holds the others and each leaves its own execution row.
  *
- * On `0 3 * * *`, with the other daily purges: a Worker's cron triggers are
- * counted per account, so it shares an expression rather than adding one.
+ * On `0 3 * * *`, beside the other nightly maintenance jobs.
  *
  * ⚠️ `dateTime.travel()` releases every `$job` cron in the container, so
  * this runs in any spec in this module that travels: assert end state,

@@ -2044,7 +2044,7 @@ describe("HostJobService.prunePrompts (#Q4930)", () => {
         timeoutSeconds: 900,
         source: { mode: "read" as const },
       },
-      queuedAt: new Date(now - 30 * DAY).toISOString(),
+      queuedAt: new Date(now - 100 * DAY).toISOString(),
       prompt: "work-quest",
       promptHash: "abc",
       result: "Shipped.",
@@ -2057,7 +2057,7 @@ describe("HostJobService.prunePrompts (#Q4930)", () => {
   const inputOf = async (id: string) =>
     (await w.repos.jobs.getOne({ where: { id: { eq: id } } })).input;
 
-  it("clears input.prompt from jobs ended past 14 days, keeping every other key and column, and leaves live and recent jobs alone", async ({
+  it("clears input.prompt from jobs ended past 90 days, keeping every other key and column, and leaves live and recent jobs alone", async ({
     expect,
   }) => {
     const ids = {
@@ -2068,9 +2068,9 @@ describe("HostJobService.prunePrompts (#Q4930)", () => {
       queued: crypto.randomUUID(),
     };
     await w.repos.jobs.createMany([
-      row(ids.old, "succeeded", 20),
-      row(ids.oldFailed, "timed_out", 15),
-      row(ids.recent, "succeeded", 10),
+      row(ids.old, "succeeded", 95),
+      row(ids.oldFailed, "timed_out", 91),
+      row(ids.recent, "succeeded", 30),
       row(ids.running, "running", undefined),
       row(ids.queued, "queued", undefined),
     ]);
@@ -2102,7 +2102,7 @@ describe("HostJobService.prunePrompts (#Q4930)", () => {
   }) => {
     await w.repos.jobs.createMany(
       Array.from({ length: 520 }, () =>
-        row(crypto.randomUUID(), "succeeded", 20),
+        row(crypto.randomUUID(), "succeeded", 95),
       ),
     );
 
