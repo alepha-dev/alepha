@@ -1,6 +1,12 @@
 import { ProjectController, ProjectSecurityService } from "@lore/core/api";
 import { createPresetRanks } from "@lore/core/testing";
-import { Alepha, type FileLike, z } from "alepha";
+import {
+  Alepha,
+  type FileLike,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+  z,
+} from "alepha";
 import { FileService } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -91,6 +97,7 @@ const setup = async (): Promise<TestContext> => {
   alepha.with(AlephaFake);
   alepha.with(LoreShipApi);
   alepha.with(TestRows);
+  alepha.inject(RuntimeViolationRecorder);
 
   await alepha.start();
 
@@ -1816,6 +1823,138 @@ describe("artifacts", () => {
       expect(rows.map((it) => it.format).sort()).toEqual(["archive", "image"]);
       // One of them holds bytes, and it is not the image.
       expect(rows.filter((it) => it.fileId)).toHaveLength(1);
+    });
+  });
+
+  describe("push performance and runtime rules (#Q5397)", () => {
+    it("declares reasoned request.slow-action overrides on pushArtifact, pushImage, and downloadArtifact", ({
+      expect,
+    }) => {
+      const pushRule =
+        ctx.artifactController.pushArtifact.options.rules?.[
+          "request.slow-action"
+        ];
+      expect(pushRule?.limit).toBe(10_000);
+      expect(pushRule?.reason).toBeTruthy();
+
+      const imageRule =
+        ctx.artifactController.pushImage.options.rules?.["request.slow-action"];
+      expect(imageRule?.limit).toBe(10_000);
+      expect(imageRule?.reason).toBeTruthy();
+
+      const downloadRule =
+        ctx.artifactController.downloadArtifact.options.rules?.[
+          "request.slow-action"
+        ];
+      expect(downloadRule?.limit).toBe(5_000);
+      expect(downloadRule?.reason).toBeTruthy();
+    });
+
+    it("replaces `latest` with assets and schema in parallel under RuntimeViolationRecorder.expectNone()", async ({
+      expect,
+    }) => {
+      const { owner, projectId } = await aProject();
+      const rules = ctx.alepha.inject(RuntimeRulesProvider);
+      rules.options.coldStart = false;
+      const violations = ctx.alepha.inject(RuntimeViolationRecorder);
+
+      const assetsOf = (sha: string) =>
+        new File(
+          [
+            JSON.stringify({
+              version: 1,
+              assets: [
+                {
+                  path: "/index.html",
+                  sha256: sha,
+                  size: 5,
+                  contentType: "text/html",
+                },
+              ],
+              config: {},
+            }),
+          ],
+          "assets.json",
+          { type: "application/json" },
+        );
+      const schemaOf = (table: string) =>
+        new File(
+          [
+            JSON.stringify({
+              version: 1,
+              dialects: {
+                sqlite: {
+                  version: "7",
+                  ddl: [
+                    { name: table, entityType: "tables" },
+                    {
+                      table,
+                      name: "id",
+                      type: "integer",
+                      notNull: true,
+                      default: null,
+                      entityType: "columns",
+                    },
+                  ],
+                },
+              },
+            }),
+          ],
+          "schema.json",
+          { type: "application/json" },
+        );
+
+      const first = await push(projectId, owner, {
+        tag: "latest",
+        file: await packedArtifact({ filler: "build-one" }),
+        assets: assetsOf("1".repeat(64)),
+        schema: schemaOf("users_v1"),
+      });
+
+      violations.clear();
+      const second = await push(projectId, owner, {
+        tag: "latest",
+        file: await packedArtifact({ filler: "build-two" }),
+        assets: assetsOf("2".repeat(64)),
+        schema: schemaOf("users_v2"),
+      });
+      violations.expectNone();
+
+      expect(second.data.stored).toBe(true);
+      expect(second.data.artifact.sha256).not.toBe(first.data.artifact.sha256);
+
+      const cache = ctx.alepha.inject(DeployAssetCache);
+      const schemas = ctx.alepha.inject(ArtifactSchemaStore);
+      const storage = ctx.alepha.inject(MemoryFileStorageProvider);
+
+      // Previous build's cached asset list and undeployed schema were cleaned up.
+      expect(
+        await storage.exists(
+          ArtifactService.BUCKET,
+          cache.pushedKey(projectId, first.data.artifact.sha256),
+        ),
+      ).toBe(false);
+      expect(
+        await schemas.read(
+          ArtifactService.BUCKET,
+          projectId,
+          first.data.artifact.sha256,
+        ),
+      ).toBeUndefined();
+
+      // New build's asset list and schema are stored.
+      expect(
+        await storage.exists(
+          ArtifactService.BUCKET,
+          cache.pushedKey(projectId, second.data.artifact.sha256),
+        ),
+      ).toBe(true);
+      const storedSchema = await schemas.read(
+        ArtifactService.BUCKET,
+        projectId,
+        second.data.artifact.sha256,
+      );
+      expect(storedSchema?.dialects.sqlite?.tables).toHaveProperty("users_v2");
     });
   });
 });
