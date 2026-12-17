@@ -27,9 +27,23 @@ const documents = $entity({
   }),
 });
 
+const counters = $entity({
+  name: "bun_decode_row_counters",
+  schema: z.object({
+    id: db.primaryKey(z.integer()),
+    createdAt: db.createdAt(),
+    updatedAt: db.updatedAt(),
+    count: db.default(z.int64().min(1), 1),
+    big: db.default(z.bigint(), "0"),
+    meta: z.object({ kind: z.text() }),
+    day: z.date().optional(),
+  }),
+});
+
 class TestApp {
   userRepo = $repository(users);
   documentRepo = $repository(documents);
+  counterRepo = $repository(counters);
 }
 
 // -------------------------------------------------------------------------------------------------------------------
@@ -174,5 +188,46 @@ describe("BunPostgresProvider", () => {
       { type: "array", count: 2 },
       { type: "array", count: 1 },
     ]);
+  });
+
+  /**
+   * Raw RETURNING rows from `atomicBatch` arrive with `int8: "string"` and
+   * `temporal: "string"` on `drizzle-orm/postgres`, whose `dialect.codecs`
+   * omits `normalize` (mapped queries use `shapeGenerator` instead).
+   * `Repository.decodeRow` must decode `z.int64()`, `z.bigint()`, `jsonb` and
+   * temporal columns identically to `NodePostgresProvider` (#Q5427).
+   */
+  it("decodes raw atomicBatch RETURNING rows with z.int64(), z.bigint(), jsonb and temporal columns (#Q5427)", async () => {
+    const app = setup();
+    await alepha.start();
+
+    const created = await app.counterRepo.create({
+      count: Number.MAX_SAFE_INTEGER - 1,
+      big: "9007199254740993",
+      meta: { kind: "error" },
+      day: "2026-12-17",
+    });
+
+    const database = alepha.inject(DatabaseProvider);
+    const [rows] = await database.atomicBatch([
+      app.counterRepo.updateStatement(
+        { id: created.id },
+        {
+          count: 42,
+          big: "9007199254740999",
+          meta: { kind: "trusted" },
+        },
+      ),
+    ]);
+
+    const decoded = app.counterRepo.decodeRow(rows[0]);
+    expect(decoded.id).toBe(created.id);
+    expect(decoded.count).toBe(42);
+    expect(typeof decoded.count).toBe("number");
+    expect(decoded.big).toBe("9007199254740999");
+    expect(decoded.meta).toEqual({ kind: "trusted" });
+    expect(decoded.day).toBe("2026-12-17");
+    expect(decoded.createdAt).toBe(created.createdAt);
+    expect(typeof decoded.updatedAt).toBe("string");
   });
 });
