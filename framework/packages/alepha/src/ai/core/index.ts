@@ -3,6 +3,7 @@ import { $module } from "alepha";
 import { $ai } from "./primitives/$ai.ts";
 import { AiProvider } from "./providers/AiProvider.ts";
 import { MemoryAiProvider } from "./providers/MemoryAiProvider.ts";
+import { AiAgentRunner } from "./services/AiAgentRunner.ts";
 import { AiContextBlock } from "./services/AiContextBlock.ts";
 import { AiHttpErrors } from "./services/AiHttpErrors.ts";
 import { AiToolResultText } from "./services/AiToolResultText.ts";
@@ -21,6 +22,7 @@ export * from "./errors/AiToolsUnsupportedError.ts";
 export * from "./primitives/$ai.ts";
 export * from "./providers/AiProvider.ts";
 export * from "./providers/MemoryAiProvider.ts";
+export * from "./services/AiAgentRunner.ts";
 export * from "./services/AiContextBlock.ts";
 export * from "./services/AiHttpErrors.ts";
 export * from "./services/AiToolResultText.ts";
@@ -59,6 +61,7 @@ export const AlephaAi = $module({
   primitives: [$ai],
   services: [
     AiProvider,
+    AiAgentRunner,
     AiContextBlock,
     AiHttpErrors,
     AiToolResultText,

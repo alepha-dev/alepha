@@ -1,59 +1,37 @@
 import type { PrimitiveSide } from "alepha";
-import {
-  $inject,
-  ActionToolSchema,
-  AlephaError,
-  createPrimitive,
-  Primitive,
-  type ZType,
-} from "alepha";
-import { DateTimeProvider, type DurationLike } from "alepha/datetime";
+import { $inject, createPrimitive, Primitive, type ZType } from "alepha";
+import type { DurationLike } from "alepha/datetime";
 import { KIND } from "alepha/internal";
-import type { McpContext, ToolPrimitive } from "alepha/mcp";
+import type { ToolPrimitive } from "alepha/mcp";
 import type { UserAccountToken } from "alepha/security";
 import type { ActionPrimitive } from "alepha/server";
 
-import { AiConfigError } from "../errors/AiConfigError.ts";
-import {
-  type AiAssistantMessage,
-  type AiEndReason,
-  type AiMessage,
-  AiProvider,
-  AI_CALL_TRUNCATED,
-  type AiToolCall,
-  type AiToolDefinition,
-  type AiToolMessage,
-  type AiUsage,
-  type AiUserMessage,
-  type AiVendorData,
+import type {
+  AiEndReason,
+  AiMessage,
+  AiToolDefinition,
+  AiUsage,
 } from "../providers/AiProvider.ts";
-import {
-  AiContextBlock,
-  type AiPageContext,
-} from "../services/AiContextBlock.ts";
-import { AiToolResultText } from "../services/AiToolResultText.ts";
-import { AiToolSchema } from "../services/AiToolSchema.ts";
-import { AiUsageWeight } from "../services/AiUsageWeight.ts";
+import { AiAgentRunner } from "../services/AiAgentRunner.ts";
+import type { AiPageContext } from "../services/AiContextBlock.ts";
 
 /**
  * What a call the user denied returns to the model, as a tool error. The
  * chat UI reads it back to tell a denial from a failure in a stored
  * conversation (`@alepha/ui`'s `useAiChat`), so it stays this exact text.
  */
-export const AI_CALL_DENIED = "Denied by the user.";
+export const AI_CALL_DENIED = AiAgentRunner.CALL_DENIED;
 
 /**
  * Appended to the last tool result before a turn's final model call, when
  * the turn's token bound is near or `maxSteps` leaves it one call.
  */
-export const AI_TURN_WRAP_UP =
-  "[This turn is at its limit of tokens or model calls: answer the user now from what you already read. A further tool call will not run.]";
+export const AI_TURN_WRAP_UP = AiAgentRunner.TURN_WRAP_UP;
 
 /**
  * The answer to a call the model asked for on a turn's final model call.
  */
-export const AI_TURN_SPENT =
-  "Not run: this turn is at its limit of tokens or model calls. Answer from what you already read.";
+export const AI_TURN_SPENT = AiAgentRunner.TURN_SPENT;
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -448,12 +426,7 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
    */
   public static override readonly side: PrimitiveSide = "boot";
 
-  protected readonly provider = $inject(AiProvider);
-  protected readonly toolSchema = $inject(AiToolSchema);
-  protected readonly resultText = $inject(AiToolResultText);
-  protected readonly actionToolSchema = $inject(ActionToolSchema);
-  protected readonly contextBlock = $inject(AiContextBlock);
-  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly runner = $inject(AiAgentRunner);
 
   /**
    * The tools by name, with their vendor definitions. Built and checked at
@@ -463,7 +436,7 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
   protected built?: Map<string, AiTool>;
 
   protected get tools(): Map<string, AiTool> {
-    this.built ??= this.buildTools();
+    this.built ??= this.runner.buildTools(this.name, this.options);
     return this.built;
   }
 
@@ -476,237 +449,28 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
    * so the vendor caches them).
    */
   public get definitions(): AiToolDefinition[] {
-    return [...this.tools.values()].map((tool) => tool.definition);
+    return this.runner.definitionsOf(this.tools);
   }
 
   protected onInit(): void {
     if (typeof this.options.tools !== "function") {
-      this.built = this.buildTools();
+      this.built = this.runner.buildTools(this.name, this.options);
     }
-  }
-
-  protected buildTools(): Map<string, AiTool> {
-    const tools = new Map<string, AiTool>();
-    const list =
-      typeof this.options.tools === "function"
-        ? this.options.tools()
-        : (this.options.tools ?? []);
-    for (const tool of list) {
-      const entry = this.toTool(tool);
-      if (tools.has(entry.definition.name)) {
-        throw new AiConfigError(
-          {},
-          {
-            message: `$ai '${this.name}': two tools are named '${entry.definition.name}'.`,
-          },
-        );
-      }
-      tools.set(entry.definition.name, entry);
-    }
-    return tools;
   }
 
   /**
    * Run one step of a turn: until the model stops, a call needs the user, or
    * a bound is hit.
    */
-  public async *stream(input: AiTurnInput): AsyncIterable<AiTurnEvent> {
-    const signal = this.signalOf(input);
-    const messages = [...input.messages];
-    const offered = await this.offeredTo(input);
-    const ledger: AiCallLedger = { results: new Map(), counts: new Map() };
-    const base =
-      typeof this.options.system === "function"
-        ? this.options.system({ user: input.user })
-        : this.options.system;
-    const system = input.instructions?.trim()
-      ? `${base}\n\n${input.instructions.trim()}`
-      : base;
-    const model = input.model?.trim() || this.options.model;
-
-    if (input.resume) {
-      const outcome = yield* this.resumeCalls(messages, input, offered, ledger);
-      if (outcome === "paused") {
-        yield { type: "end", reason: "paused" };
-        return;
-      }
-    } else if (input.context) {
-      const last = messages[messages.length - 1];
-      if (last?.role === "user") {
-        const withContext: AiUserMessage = {
-          role: "user",
-          content: this.contextBlock.append(last.content, input.context),
-        };
-        messages[messages.length - 1] = withContext;
-        yield { type: "message", message: withContext };
-      }
-    }
-
-    const maxSteps = this.options.maxSteps ?? 10;
-    const limit = this.turnLimit(input);
-    let spent = 0;
-    let final = false;
-    for (let step = 0; step < maxSteps; step++) {
-      signal.throwIfAborted();
-      const assistant: AiAssistantMessage = { role: "assistant", content: "" };
-      const calls: AiToolCall[] = [];
-      let usage: AiUsage | undefined;
-      let vendor: AiVendorData | undefined;
-      let reason: AiEndReason = "stop";
-
-      for await (const event of this.provider.chat({
-        model,
-        system,
-        // A copy: the loop appends to its own list, and a provider (or a
-        // spec recording requests) must see the conversation as it was sent.
-        messages: [...messages],
-        tools: offered.length ? offered : undefined,
-        maxTokens: this.options.maxTokens,
-        signal,
-      })) {
-        if (event.type === "text") {
-          assistant.content += event.text;
-          yield { type: "text", text: event.text };
-        } else if (event.type === "tool_call") {
-          calls.push({
-            id: event.id,
-            name: event.name,
-            input: event.input,
-            ...(event.truncated ? { truncated: true } : {}),
-          });
-        } else if (event.type === "usage") {
-          usage = {
-            inputTokens: event.inputTokens,
-            outputTokens: event.outputTokens,
-            ...(event.cachedInputTokens
-              ? { cachedInputTokens: event.cachedInputTokens }
-              : {}),
-            ...(event.cacheWriteInputTokens
-              ? { cacheWriteInputTokens: event.cacheWriteInputTokens }
-              : {}),
-          };
-        } else if (event.type === "vendor") {
-          vendor = { provider: event.provider, data: event.data };
-        } else if (event.type === "end") {
-          reason = event.reason;
-        }
-      }
-
-      if (calls.length) {
-        assistant.toolCalls = calls;
-      }
-      if (vendor) {
-        assistant.vendor = vendor;
-      }
-      messages.push(assistant);
-      yield {
-        type: "message",
-        message: assistant,
-        usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-        model: this.modelName(model),
-      };
-
-      if (!calls.length) {
-        yield { type: "end", reason: reason === "tool" ? "stop" : reason };
-        return;
-      }
-
-      // A call the output limit cut never runs: its answer tells the model
-      // to make the change in smaller calls, and the turn goes on. Ending
-      // the turn instead left an empty answer, and asking again wrote the
-      // same call into the same limit (#Q4886). A new list:
-      // `assistant.toolCalls` keeps the cut calls, whose answers find them.
-      const runnable = calls.filter((call) => !call.truncated);
-      for (const call of calls) {
-        if (call.truncated) {
-          const refused = this.toolError(call, AI_CALL_TRUNCATED);
-          messages.push(refused);
-          yield { type: "message", message: refused };
-        }
-      }
-
-      if (final) {
-        // The model was told to answer and called a tool anyway: every call
-        // gets an answer (an open call would read as a pause), none runs.
-        for (const call of runnable) {
-          const refused = this.toolError(call, AI_TURN_SPENT);
-          messages.push(refused);
-          yield { type: "message", message: refused };
-        }
-        yield { type: "end", reason: "length" };
-        return;
-      }
-
-      // The next call resends at least what this one read: when it and the
-      // one after it would cross the bound, it is the last one, and the
-      // results say so. A last call that crosses the bound overshoots it by
-      // one call at most, which buys the answer.
-      // Weighed as a budget weighs them (`AiUsageWeight`): a cache read
-      // counts a tenth, and so does, on the next call, what this one wrote
-      // to the cache. At full price a cached tool list ended a turn after
-      // two or three calls, whatever they read.
-      // `maxSteps` leaving one call makes it the last one the same way:
-      // without the notice a turn that used every call ended on tool
-      // results, with no answer.
-      spent += AiUsageWeight.of(usage ?? {});
-      final =
-        step === maxSteps - 2 ||
-        (limit !== undefined &&
-          spent + AiUsageWeight.next(usage ?? {}) * 2 > limit);
-      if (!runnable.length) {
-        continue;
-      }
-
-      const outcome = yield* this.runCalls(
-        messages,
-        runnable,
-        input.user,
-        offered,
-        signal,
-        ledger,
-        final ? AI_TURN_WRAP_UP : undefined,
-      );
-      if (outcome === "paused") {
-        yield { type: "end", reason: "paused" };
-        return;
-      }
-    }
-
-    yield { type: "end", reason: "length" };
+  public stream(input: AiTurnInput): AsyncIterable<AiTurnEvent> {
+    return this.runner.stream(this.name, this.options, this.tools, input);
   }
 
   /**
    * Run one step of a turn and collect it.
    */
-  public async run(input: AiTurnInput): Promise<AiTurnResult> {
-    const result: AiTurnResult = {
-      messages: [],
-      text: "",
-      usage: { inputTokens: 0, outputTokens: 0 },
-      reason: "stop",
-    };
-    for await (const event of this.stream(input)) {
-      if (event.type === "message") {
-        result.messages.push(event.message);
-        if (event.message.role === "assistant") {
-          result.text = event.message.content;
-        }
-        if (event.usage) {
-          result.usage.inputTokens += event.usage.inputTokens;
-          result.usage.outputTokens += event.usage.outputTokens;
-        }
-      } else if (event.type === "confirm" || event.type === "client_tool") {
-        result.pending = {
-          callId: event.callId,
-          name: event.name,
-          input: event.input,
-          kind: event.type,
-        };
-      } else if (event.type === "end") {
-        result.reason = event.reason;
-      }
-    }
-    return result;
+  public run(input: AiTurnInput): Promise<AiTurnResult> {
+    return this.runner.run(this.name, this.options, this.tools, input);
   }
 
   /**
@@ -714,525 +478,7 @@ export class AiPrimitive extends Primitive<AiPrimitiveOptions> {
    * first tool call of the last assistant message with no result yet.
    */
   public pendingOf(messages: AiMessage[]): AiPendingCall | undefined {
-    const open = this.unanswered(messages)[0];
-    if (!open) {
-      return undefined;
-    }
-    const tool = this.tools.get(open.name);
-    return {
-      callId: open.id,
-      name: open.name,
-      input: open.input,
-      kind: tool?.kind === "client" ? "client_tool" : "confirm",
-    };
-  }
-
-  // -------------------------------------------------------------------------------------------------------------------
-
-  /**
-   * Apply a resume, then run the calls still open after it.
-   */
-  protected async *resumeCalls(
-    messages: AiMessage[],
-    input: AiTurnInput,
-    offered: AiToolDefinition[],
-    ledger?: AiCallLedger,
-  ): AsyncGenerator<AiTurnEvent, "paused" | "done"> {
-    const resume = input.resume!;
-    const signal = this.signalOf(input);
-    const open = this.unanswered(messages);
-    const call = open[0];
-    if (!call || call.id !== resume.callId) {
-      throw new AiConfigError(
-        {},
-        {
-          message: `$ai '${this.name}': nothing waits on call '${resume.callId}'.`,
-        },
-      );
-    }
-    const tool = this.tools.get(call.name);
-    const available = this.isOffered(call.name, offered);
-
-    let result: AiToolMessage;
-    if (!available) {
-      result = this.unavailable(call);
-    } else if ("decision" in resume) {
-      if (tool?.kind !== "action" && tool?.kind !== "tool") {
-        throw new AiConfigError(
-          {},
-          {
-            message: `$ai '${this.name}': call '${call.id}' is a client tool, it takes a result, not a decision.`,
-          },
-        );
-      }
-      result =
-        resume.decision === "approve"
-          ? await this.runAction(tool, call, input.user, signal)
-          : this.toolError(call, AI_CALL_DENIED);
-    } else {
-      if (tool?.kind !== "client") {
-        throw new AiConfigError(
-          {},
-          {
-            message: `$ai '${this.name}': call '${call.id}' runs on the server, it takes a decision, not a result.`,
-          },
-        );
-      }
-      result = {
-        role: "tool",
-        callId: call.id,
-        name: call.name,
-        content: this.serializeResult(resume.result),
-      };
-    }
-
-    messages.push(result);
-    yield { type: "message", message: result, ...this.summaryOf(call, result) };
-    return yield* this.runCalls(
-      messages,
-      open.slice(1),
-      input.user,
-      offered,
-      signal,
-      ledger,
-    );
-  }
-
-  /**
-   * Run `calls` in order, pausing on the first that needs the user.
-   */
-  protected async *runCalls(
-    messages: AiMessage[],
-    calls: AiToolCall[],
-    user: UserAccountToken | undefined,
-    offered: AiToolDefinition[] = this.definitions,
-    signal: AbortSignal = this.alepha.context.signal,
-    ledger: AiCallLedger = { results: new Map(), counts: new Map() },
-    note?: string,
-  ): AsyncGenerator<AiTurnEvent, "paused" | "done"> {
-    for (const [index, call] of calls.entries()) {
-      if (this.tools.has(call.name) && !this.isOffered(call.name, offered)) {
-        const refused = this.unavailable(call);
-        messages.push(refused);
-        yield { type: "message", message: refused };
-        continue;
-      }
-      const tool = this.tools.get(call.name);
-      if (tool?.kind === "client") {
-        yield {
-          type: "client_tool",
-          callId: call.id,
-          name: call.name,
-          input: call.input,
-        };
-        return "paused";
-      }
-      if (tool && this.needsConfirmation(tool)) {
-        yield {
-          type: "confirm",
-          callId: call.id,
-          name: call.name,
-          input: call.input,
-        };
-        return "paused";
-      }
-
-      yield {
-        type: "tool_call",
-        callId: call.id,
-        name: call.name,
-        input: call.input,
-      };
-      const repeat = this.repeated(call, ledger);
-      const result =
-        repeat ??
-        (tool
-          ? await this.runAction(tool, call, user, signal)
-          : this.toolError(call, `Unknown tool '${call.name}'.`));
-      // A repeat ran nothing, so it says nothing was done.
-      const summary = repeat ? {} : this.summaryOf(call, result);
-      if (note && index === calls.length - 1) {
-        result.content = `${result.content}\n\n${note}`;
-      }
-      messages.push(result);
-      yield { type: "message", message: result, ...summary };
-    }
-    return "done";
-  }
-
-  /**
-   * The answer to a call the turn already made with the same input, or past
-   * `maxCallsPerTool`: never run again. `undefined` for a call to run, which
-   * is then counted.
-   */
-  protected repeated(
-    call: AiToolCall,
-    ledger: AiCallLedger,
-  ): AiToolMessage | undefined {
-    const key = `${call.name}:${this.stableJson(call.input)}`;
-    const earlier = ledger.results.get(key);
-    if (earlier) {
-      return {
-        role: "tool",
-        callId: call.id,
-        name: call.name,
-        content: `Same call, same input as call '${earlier}' earlier in this turn: not run again. Read its result above.`,
-      };
-    }
-    const count = ledger.counts.get(call.name) ?? 0;
-    const cap = this.options.maxCallsPerTool;
-    if (cap !== undefined && count >= cap) {
-      return this.toolError(
-        call,
-        `Not run: '${call.name}' was already called ${count} times this turn. Answer from what those calls returned.`,
-      );
-    }
-    ledger.results.set(key, call.id);
-    ledger.counts.set(call.name, count + 1);
-    return undefined;
-  }
-
-  /**
-   * JSON with object keys sorted, so two inputs differing only in key order
-   * are one call.
-   */
-  protected stableJson(value: unknown): string {
-    return JSON.stringify(value ?? null, (_key, it) =>
-      it && typeof it === "object" && !Array.isArray(it)
-        ? Object.fromEntries(
-            Object.keys(it)
-              .sort()
-              .map((key) => [key, it[key]]),
-          )
-        : it,
-    );
-  }
-
-  /**
-   * The tokens a turn may spend: the lower of the `turnTokens` option and
-   * the turn's `tokenBudget`, or `undefined` for neither.
-   */
-  protected turnLimit(input: AiTurnInput): number | undefined {
-    const bounds = [this.options.turnTokens, input.tokenBudget].filter(
-      (it): it is number => typeof it === "number",
-    );
-    return bounds.length ? Math.min(...bounds) : undefined;
-  }
-
-  /**
-   * Run an action or a `$tool` as `user`, its own middlewares deciding. Every
-   * failure becomes a tool error the model reads.
-   */
-  protected async runAction(
-    tool: AiTool,
-    call: AiToolCall,
-    user: UserAccountToken | undefined,
-    signal: AbortSignal = this.alepha.context.signal,
-  ): Promise<AiToolMessage> {
-    if (tool.kind === "tool") {
-      return this.runMcpTool(tool, call, user, signal);
-    }
-    if (tool.kind !== "action") {
-      return this.toolError(call, `Tool '${call.name}' is not an action.`);
-    }
-    try {
-      // Inside the `try`: a model may send an input that is not an object
-      // (`arguments: "null"`), and reading a part off it is a tool error the
-      // model reads, not a crash of the whole turn.
-      if (!call.input || typeof call.input !== "object") {
-        throw new TypeError(
-          `Tool input must be an object, got ${call.input === null ? "null" : typeof call.input}.`,
-        );
-      }
-      const input: Record<string, unknown> = {};
-      for (const part of ["params", "query", "body"] as const) {
-        if (tool.parts.includes(part) && call.input[part] !== undefined) {
-          input[part] = call.input[part];
-        }
-      }
-      const result = await this.asUser(user, () =>
-        tool.action.run(
-          input as any,
-          // `user` is how `run()` carries an identity (`alepha/security`);
-          // without it the action runs anonymous, never as "system".
-          { user },
-        ),
-      );
-      return {
-        role: "tool",
-        callId: call.id,
-        name: call.name,
-        content: this.serializeResult(result),
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const name = error instanceof Error ? error.name : "Error";
-      return this.toolError(call, `${name}: ${message}`);
-    }
-  }
-
-  /**
-   * Run `fn` in a fork whose only identity is `user`.
-   *
-   * With a user, the fork sets the current user, the same thing
-   * `run({ user })` does for an action, so `$secure` and
-   * `ToolPrimitive.currentUser()` see that user. Without one it hides BOTH
-   * slots they read: the current-user atom and the HTTP request (whose user
-   * or credentials they fall back to). Clearing nothing ran a turn called
-   * without `user` from inside a signed-in request as that request's user.
-   */
-  protected asUser<R>(user: UserAccountToken | undefined, fn: () => R): R {
-    // `currentUserAtom.key` (`alepha/security`), spelled out: alepha/ai
-    // imports that module as types only.
-    return this.alepha.fork(
-      fn,
-      user
-        ? { "alepha.security.user": user }
-        : {
-            "alepha.security.user": undefined,
-            "alepha.http.request": undefined,
-          },
-    );
-  }
-
-  /**
-   * Run a `$tool` as `user` (see {@link asUser}): without one a `$secure`
-   * tool refuses. The turn's signal is the tool's `context.signal` and its
-   * ambient signal.
-   */
-  protected async runMcpTool(
-    tool: Extract<AiTool, { kind: "tool" }>,
-    call: AiToolCall,
-    user: UserAccountToken | undefined,
-    signal: AbortSignal,
-  ): Promise<AiToolMessage> {
-    try {
-      const context: McpContext = { signal };
-      const result = await this.alepha.context.withSignal(signal, () =>
-        this.asUser(user, () => tool.tool.execute(call.input, context)),
-      );
-      return {
-        role: "tool",
-        callId: call.id,
-        name: call.name,
-        content: this.serializeResult(result),
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const name = error instanceof Error ? error.name : "Error";
-      return this.toolError(call, `${name}: ${message}`);
-    }
-  }
-
-  /**
-   * The definitions offered on a turn: every tool, narrowed by the turn's
-   * `tools` or else by the `allow` option. Declaration order is kept, so the
-   * vendor still caches a stable list.
-   */
-  protected async offeredTo(input: AiTurnInput): Promise<AiToolDefinition[]> {
-    const names =
-      input.tools ??
-      (this.options.allow
-        ? await this.options.allow({
-            user: input.user,
-            context: input.context,
-          })
-        : undefined);
-    if (!names) {
-      return this.definitions;
-    }
-    const allowed = new Set(names);
-    return this.definitions.filter((tool) => allowed.has(tool.name));
-  }
-
-  protected isOffered(name: string, offered: AiToolDefinition[]): boolean {
-    return offered.some((tool) => tool.name === name);
-  }
-
-  /**
-   * The answer to a call of a tool this turn did not offer: it is never run.
-   */
-  protected unavailable(call: AiToolCall): AiToolMessage {
-    return this.toolError(
-      call,
-      `Tool '${call.name}' is not available to this user.`,
-    );
-  }
-
-  protected toolError(call: AiToolCall, message: string): AiToolMessage {
-    return {
-      role: "tool",
-      callId: call.id,
-      name: call.name,
-      content: message,
-      isError: true,
-    };
-  }
-
-  /**
-   * A tool result as text for the model, capped at `maxResultLength` (or
-   * the provider's `toolResultLength`) so one large list cannot fill the
-   * context window. A JSON result stays valid JSON: `AiToolResultText`
-   * drops a list's last items rather than cutting mid-string.
-   */
-  protected serializeResult(result: unknown): string {
-    return this.resultText.fit(
-      result,
-      this.options.maxResultLength ?? this.provider.toolResultLength,
-    );
-  }
-
-  /**
-   * `summarize`'s line for a call that succeeded, as a spread for its
-   * `message` event: nothing for a failed call, or when the hook throws.
-   */
-  protected summaryOf(
-    call: AiToolCall,
-    result: AiToolMessage,
-  ): { summary?: string } {
-    if (!this.options.summarize || result.isError) {
-      return {};
-    }
-    try {
-      const summary = this.options.summarize({
-        name: call.name,
-        input:
-          call.input && typeof call.input === "object"
-            ? (call.input as Record<string, unknown>)
-            : {},
-        content: result.content,
-      });
-      return summary ? { summary } : {};
-    } catch {
-      return {};
-    }
-  }
-
-  protected needsConfirmation(tool: AiTool): boolean {
-    if (tool.kind === "client") {
-      return false;
-    }
-    if (tool.kind === "tool") {
-      const info = { name: tool.definition.name, method: "TOOL" };
-      return this.options.confirm
-        ? this.options.confirm(info)
-        : tool.tool.options.annotations?.readOnlyHint !== true;
-    }
-    const info = { name: tool.definition.name, method: tool.action.method };
-    return this.options.confirm
-      ? this.options.confirm(info)
-      : info.method !== "GET";
-  }
-
-  /**
-   * The tool calls of the last assistant message that have no result yet.
-   */
-  protected unanswered(messages: AiMessage[]): AiToolCall[] {
-    let index = messages.length - 1;
-    const answered = new Set<string>();
-    while (index >= 0 && messages[index].role === "tool") {
-      answered.add((messages[index] as AiToolMessage).callId);
-      index--;
-    }
-    const last = messages[index];
-    if (last?.role !== "assistant") {
-      return [];
-    }
-    return (last.toolCalls ?? []).filter((call) => !answered.has(call.id));
-  }
-
-  protected signalOf(input: AiTurnInput): AbortSignal {
-    const signals = [this.alepha.context.signal];
-    if (input.signal) {
-      signals.push(input.signal);
-    }
-    if (this.options.timeout !== undefined) {
-      signals.push(
-        AbortSignal.timeout(
-          this.dateTime.duration(this.options.timeout).asMilliseconds(),
-        ),
-      );
-    }
-    return signals.length === 1 ? signals[0] : AbortSignal.any(signals);
-  }
-
-  protected modelName(model = this.options.model): string {
-    try {
-      return this.provider.resolveModel({ model });
-    } catch {
-      return this.provider.name;
-    }
-  }
-
-  /**
-   * Whether `tool` is a `$tool`, told apart by shape: alepha/ai imports
-   * alepha/mcp as types only, so an app with `$ai` and no MCP never loads
-   * `McpServerProvider`.
-   */
-  protected isMcpTool(tool: unknown): tool is ToolPrimitive<any> {
-    const it = tool as Partial<ToolPrimitive<any>> | undefined;
-    return (
-      typeof it?.execute === "function" &&
-      typeof it?.toDescriptor === "function"
-    );
-  }
-
-  protected toTool(
-    tool: ActionPrimitive<any> | ToolPrimitive<any> | AiClientTool,
-  ): AiTool {
-    if (this.isMcpTool(tool)) {
-      this.toolSchema.assertName(tool.name);
-      const params = tool.options.schema?.params;
-      return {
-        kind: "tool",
-        tool,
-        definition: {
-          name: tool.name,
-          description: tool.description,
-          inputSchema: params
-            ? this.actionToolSchema.toJsonSchema(params)
-            : { type: "object", properties: {} },
-        },
-      };
-    }
-
-    if ((tool as AiClientTool).kind === "client") {
-      const client = tool as AiClientTool;
-      this.toolSchema.assertName(client.name);
-      return {
-        kind: "client",
-        definition: {
-          name: client.name,
-          description: client.description,
-          inputSchema: this.actionToolSchema.toJsonSchema(client.schema),
-        },
-      };
-    }
-
-    const action = tool as ActionPrimitive<any>;
-    this.toolSchema.assertName(action.name);
-    let built: ReturnType<ActionToolSchema["fromAction"]>;
-    try {
-      built = this.actionToolSchema.fromAction(action);
-    } catch (error) {
-      if (error instanceof AlephaError) {
-        throw new AiConfigError(
-          {},
-          { message: `$ai '${this.name}': ${error.message}`, cause: error },
-        );
-      }
-      throw error;
-    }
-    return {
-      kind: "action",
-      action,
-      parts: built.parts,
-      definition: {
-        name: built.name,
-        description: built.description,
-        inputSchema: built.inputSchema,
-      },
-    };
+    return this.runner.pendingOf(this.tools, messages);
   }
 }
 
@@ -1240,7 +486,7 @@ $ai[KIND] = AiPrimitive;
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-type AiTool =
+export type AiTool =
   | {
       kind: "action";
       action: ActionPrimitive<any>;
