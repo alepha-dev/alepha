@@ -45,6 +45,8 @@ property never moves the URL.
 | `schema`      | `TConfig`                   | No       | The config schema for the SSE endpoint.                                                                                                                                |
 | `description` | `string`                    | No       | A short description of the endpoint                                                                                                                                    |
 | `disabled`    | `boolean`                   | No       | Disable the SSE endpoint.                                                                                                                                              |
+| `silent`      | `boolean`                   | No       | Exclude this SSE endpoint from request logging and runtime rules.                                                                                                      |
+| `rules`       | `RuntimeRuleOverrides`      | No       | Per-endpoint overrides for runtime rules (`sse.queries-per-event`, `sse.repeated-query`, `db.slow-query`, etc.)                                                        |
 | `use`         | `TUse`                      | No       | Middlewares wrapping the handler, as on `$action`: `use: [$secure()]` refuses an anonymous caller before the stream opens and hands the handler a non-optional `user`. |
 | `handler`     | `SseHandler<TConfig, TUse>` | Yes      | Main SSE handler                                                                                                                                                       |
 

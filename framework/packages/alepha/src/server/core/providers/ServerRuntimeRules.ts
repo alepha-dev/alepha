@@ -7,8 +7,8 @@ import { serverRulesOptions } from "../atoms/serverRulesOptions.ts";
  * response is over (`server:response:end`):
  *
  * - `request.slow-action`: the handler's duration, from the moment it was
- *   called (after the body was parsed), for every route but a page. Its
- *   context says what the database took of it.
+ *   called (after the body was parsed), for every route but a page or an
+ *   `$sse` stream. Its context says what the database took of it.
  * - `request.slow-page`: a page's time until its loaders resolved and the
  *   React shell was ready, which the page renderer records on the unit
  *   (`state.pageReadyMs`). Not the first byte: the early head leaves before
@@ -38,7 +38,7 @@ export class ServerRuntimeRules {
             context: this.dbContext(metrics.db),
           });
         }
-      } else {
+      } else if (unit.state.sse !== true) {
         const handlerMs = unit.state.handlerMs;
         if (typeof handlerMs === "number") {
           this.runtimeRules.judge({

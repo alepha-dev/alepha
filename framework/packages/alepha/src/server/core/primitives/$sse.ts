@@ -1,4 +1,4 @@
-import type { PrimitiveSide } from "alepha";
+import type { PrimitiveSide, RuntimeRuleOverrides, RuntimeUnit } from "alepha";
 import {
   $inject,
   $store,
@@ -11,6 +11,7 @@ import {
   PipelineHandler,
   PipelinePrimitive,
   type PipelinePrimitiveOptions,
+  RuntimeRulesProvider,
   type ZObject,
   type ZType,
 } from "alepha";
@@ -190,6 +191,18 @@ export interface SsePrimitiveOptions<
   disabled?: boolean;
 
   /**
+   * Exclude this SSE endpoint from request logging and runtime rules.
+   */
+  silent?: boolean;
+
+  /**
+   * Per-endpoint overrides for runtime rules (`sse.queries-per-event`,
+   * `sse.repeated-query`, `db.slow-query`, etc.). Each override carries a
+   * `reason`.
+   */
+  rules?: RuntimeRuleOverrides;
+
+  /**
    * Middlewares wrapping the handler, as on `$action`: `use: [$secure()]`
    * refuses an anonymous caller before the stream opens and hands the
    * handler a non-optional `user`.
@@ -318,6 +331,7 @@ export class SsePrimitive<
   protected readonly settings = $store(serverApiOptions);
   protected readonly serverProvider = $inject(ServerProvider);
   protected readonly serverRouterProvider = $inject(ServerRouterProvider);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
 
   protected onInit() {
     // Typed as required; this guards an untyped caller, whose endpoint would
@@ -327,6 +341,10 @@ export class SsePrimitive<
         `SSE endpoint '${this.name}' must declare a 'path'.`,
       );
     }
+    this.runtimeRules.assertOverrides(
+      `${this.method} ${this.prefix}${this.path}`,
+      this.options.rules,
+    );
     if (this.options.disabled) {
       this.log.debug(
         `SSE endpoint '${this.name}' is disabled. It won't be available in the API.`,
@@ -337,6 +355,8 @@ export class SsePrimitive<
       method: this.method,
       path: `${this.prefix}${this.path}`,
       schema: this.requestConfigSchema,
+      rules: this.options.rules,
+      silent: this.options.silent,
       handler: (request: ServerRequest) => this.httpHandler(request),
     });
   }
@@ -534,13 +554,17 @@ export class SsePrimitive<
    * route's error (a 401 or a 403), not an error inside a 200 stream.
    */
   protected async httpHandler(request: ServerRequest): Promise<ReadableStream> {
+    const unit = this.runtimeRules.currentUnit();
+    if (unit) {
+      unit.state.sse = true;
+    }
     let entered!: () => void;
     let refused!: (error: unknown) => void;
     const gate = new Promise<void>((resolve, reject) => {
       entered = resolve;
       refused = reject;
     });
-    const stream = this.httpStream(request, entered, refused);
+    const stream = this.httpStream(request, entered, refused, unit);
     await gate;
     return stream;
   }
@@ -553,6 +577,7 @@ export class SsePrimitive<
     request: ServerRequest,
     entered: () => void,
     refused: (error: unknown) => void,
+    unit?: RuntimeUnit,
   ): ReadableStream {
     let started = false;
     const reply = request.reply;
@@ -595,6 +620,9 @@ export class SsePrimitive<
                 controller.enqueue(
                   encoder.encode(`data: ${JSON.stringify(data)}\n\n`),
                 );
+                if (unit) {
+                  this.runtimeRules.emitUnit(unit);
+                }
                 return true;
               } catch {
                 // stream may already be closed

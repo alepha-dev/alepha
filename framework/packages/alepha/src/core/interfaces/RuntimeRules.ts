@@ -10,8 +10,9 @@
  * }
  * ```
  *
- * The keys type the per-primitive override (`rules` on `$action` and
- * `$page`) and the `rule` of a {@link RuntimeViolation}.
+ * The keys type the per-primitive override (`rules` on `$action`, `$page`,
+ * `$sse`, `$job` and `$websocket`) and the `rule` of a
+ * {@link RuntimeViolation}.
  */
 export interface RuntimeRules {}
 
@@ -154,4 +155,11 @@ export interface RuntimeUnit {
    * Called once, when the unit's owner ends it.
    */
   ended: Array<(unit: RuntimeUnit) => void>;
+
+  /**
+   * Called whenever a streaming unit (`$sse`) emits an event, so rules that
+   * judge per emitted event can evaluate the interval since the previous emit
+   * and reset their per-event carrier.
+   */
+  emitted?: Array<(unit: RuntimeUnit) => void>;
 }
