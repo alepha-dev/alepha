@@ -509,8 +509,11 @@ export class SigilSinkProvider {
       if (error.requestId) existing.requestId = error.requestId;
       // The newest context too (#Q4748): it names the run that failed last.
       if (error.context) existing.context = error.context;
-      // And the newest measure: the latest crossing of the rule.
-      if (error.violation) existing.violation = error.violation;
+      // And the newest measure + message: the latest crossing of the rule (#Q5492).
+      if (error.violation) {
+        existing.violation = error.violation;
+        existing.message = error.message;
+      }
       return;
     }
     batch.errors.set(key, {
