@@ -1,6 +1,5 @@
 import { defineConfig } from "alepha/cli/config";
 import { i18n } from "alepha/cli/i18n";
-import { bay, infra } from "alepha/cli/infra";
 
 export default defineConfig({
   // ⚠️ Top-level `image:`, not `build.docker`. Config follows the command that
@@ -11,6 +10,9 @@ export default defineConfig({
     // `.github/workflows/release.yml`, and `bay/install.sh` so the self-hosted
     // container runs the same Bun release as lore.alepha.app and CI (#Q5323).
     from: "oven/bun:1.4.5-alpine",
+    // LocalGitBackend creates bare repositories with `git init --bare` and
+    // serves clone/push via `git upload-pack` / `git receive-pack --stateless-rpc` (#Q5376).
+    run: ["apk add --no-cache git"],
     tag: "ghcr.io/alepha-dev/lore",
     oci: true,
     // The evidence a buyer's security review asks for (#E134): an SBOM
@@ -94,27 +96,6 @@ export default defineConfig({
     sbom: true,
   },
   plugins: [
-    infra({
-      // ⚠️ Pinned, and never a `project`: with the environment below it names
-      // the Bay stack `lore/next`, whose Postgres is production's data. Any
-      // other name deploys a new, empty stack. The package name says the same
-      // today; this keeps a rename of the package from moving production.
-      name: "lore",
-      environments: {
-        // lore.alepha.app and lore.alepha.dev, since 2026-12-17: the `web`
-        // service of the Bay stack `lore/next` on nfo-ovh-vps-3, on Bun,
-        // beside its Postgres 17 and Redis 7, behind the machine's Cloudflare
-        // tunnel. `next` is the name it had as the Bay rewrite's sandbox
-        // (#Q4983), kept because a new name is a new stack. Its secrets live
-        // in the stack environment, so the deploy job sends only
-        // SIGIL_CONFIG.
-        next: bay({
-          host: "ubuntu@51.255.160.17",
-          stack: "lore",
-          runtime: "bun",
-        }),
-      },
-    }),
     i18n({
       // `@alepha/ui` lives at ../../../framework/packages/@alepha/ui. The i18n
       // scanner needs to see both app source and the shared UI block strings
