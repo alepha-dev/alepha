@@ -1,11 +1,9 @@
-import {
-  LoreInboxNotifications,
-  NotificationHtmlEscaper,
-} from "@lore/core/api";
+import { LoreEmail, LoreInboxNotifications } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $notification } from "alepha/api/notifications";
 
 import { questReminderNotificationSchema } from "../schemas/questReminderNotificationSchema.ts";
+import { QuestReminderEmail } from "./email/QuestReminderEmail.tsx";
 
 /**
  * A quest reminder, told to the quest's assignee directly (#Q3893), like
@@ -14,7 +12,7 @@ import { questReminderNotificationSchema } from "../schemas/questReminderNotific
  */
 export class QuestReminderNotifications {
   public readonly lang = $inject(LoreInboxNotifications).lang;
-  protected readonly escaper = $inject(NotificationHtmlEscaper);
+  protected readonly emails = $inject(LoreEmail);
 
   public readonly inbox = $notification({
     name: "lore:quest:reminder-inbox",
@@ -37,10 +35,21 @@ export class QuestReminderNotifications {
     schema: questReminderNotificationSchema,
     email: {
       subject: (it) => `Reminder: ${it.reference} ${it.title}`,
-      body: (it) =>
-        `<p>${this.escaper.escape(it.reference)} ${this.escaper.escape(it.title)} is still yours and still open, in ${this.escaper.escape(it.projectTitle)}.</p><p><a href="${this.escaper.escape(encodeURI(it.url))}">Open it in Lore</a></p>`,
-      text: (it) =>
-        `${it.reference} ${it.title} is still yours and still open, in ${it.projectTitle}.\n\nOpen it in Lore: ${it.url}`,
+      body: this.emails.render(QuestReminderEmail),
+      text: (it) => {
+        const baseUrl = this.emails.baseUrl();
+        return [
+          `${it.reference} ${it.title} is still yours and still open, in ${it.projectTitle}.`,
+          "",
+          `Open quest in Lore: ${it.url}`,
+          "",
+          "You receive this reminder because you set one on this quest.",
+          ...(baseUrl
+            ? [`Manage notifications: ${baseUrl}/?account=notifications`]
+            : []),
+          ...(it.unsubscribeUrl ? [`Unsubscribe: ${it.unsubscribeUrl}`] : []),
+        ].join("\n");
+      },
     },
   });
 }

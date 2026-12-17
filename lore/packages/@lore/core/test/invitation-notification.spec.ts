@@ -161,6 +161,18 @@ describe("a project invitation's notifications", () => {
     expect(mails[0].body).toContain(
       "https://lore.test/auth/register?invitation=",
     );
+    expect(mails[0].body).toContain("Invitation");
+    expect(mails[0].body).not.toContain("Manage notifications");
+    expect(mails[0].text).toContain(
+      "https://lore.test/auth/register?invitation=",
+    );
+    // The inbox preview must never leak the one-time acceptUrl token.
+    const previewMatch = /data-skip-in-text="true">([\s\S]*?)<\/div>/.exec(
+      mails[0].body,
+    );
+    expect(previewMatch?.[1]).toContain("invited you to join Invited on Lore.");
+    expect(previewMatch?.[1]).not.toContain("invitation=");
+    expect(previewMatch?.[1]).not.toContain("/auth/register");
   });
 
   it("only mails an address with no account", async ({ expect }) => {

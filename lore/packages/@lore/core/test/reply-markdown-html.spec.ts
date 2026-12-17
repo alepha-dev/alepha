@@ -34,4 +34,20 @@ describe("ReplyMarkdownHtml - ordered lists", () => {
   it("should leave a bullet list without start", ({ expect }) => {
     expect(render("- a\n- b")).not.toContain("start=");
   });
+
+  it("styles code blocks, inline code and links in zinc with dark-mode classes", ({
+    expect,
+  }) => {
+    const html = render(
+      "Check [the docs](https://lore.example) and run `yarn test`:\n\n```\nyarn v\n```",
+    );
+
+    expect(html).toContain('class="lore-md-a"');
+    expect(html).toContain('class="lore-md-code"');
+    expect(html).toContain('class="lore-md-pre"');
+    expect(html).toContain("#f4f4f5");
+    expect(html).toContain("#18181b");
+    expect(html).not.toContain("#4f46e5");
+    expect(html).not.toContain("#f3f4f6");
+  });
 });

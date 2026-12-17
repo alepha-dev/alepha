@@ -14,6 +14,7 @@ import {
   jobExecutionEntity,
 } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
+import { MemoryEmailProvider } from "alepha/email";
 import { $repository, DatabaseProvider } from "alepha/orm";
 import { CronProvider } from "alepha/scheduler";
 import type { UserAccountToken } from "alepha/security";
@@ -90,6 +91,7 @@ describe("Quest reminders", () => {
         DATABASE_URL: ":memory:",
         SERVER_PORT: 0,
         LOG_LEVEL: "silent",
+        PUBLIC_URL: "https://lore.example",
         APP_SECRET: "a-spec-secret-that-is-not-the-default-one",
       },
     })
@@ -149,6 +151,34 @@ describe("Quest reminders", () => {
         action: "reminder_sent",
         by: user.id,
       });
+
+      const jobs = alepha.inject(JobProvider);
+      for (const job of await rows.jobs.findMany({
+        where: { jobName: "system.notifications.send", status: "pending" },
+      })) {
+        await jobs.processExecution(job.jobName, job.id);
+      }
+      const mail = alepha.inject(MemoryEmailProvider).last;
+      expect(mail?.to).toBe("owner@example.test");
+      expect(mail?.subject).toBe(`Reminder: #Q${quest.shortId} ${quest.title}`);
+      expect(mail?.body).toContain(`#Q${quest.shortId}`);
+      expect(mail?.body).toContain("lore-badge-warning");
+      expect(mail?.body).toContain("Reminder");
+      expect(mail?.body).toContain(
+        `https://lore.example/${project.slug}/quests/${quest.shortId}`,
+      );
+      expect(mail?.body).toContain(
+        "https://lore.example/?account=notifications",
+      );
+      expect(mail?.body).toContain("Unsubscribe");
+      expect(mail?.text).toContain(`#Q${quest.shortId}`);
+      expect(mail?.text).toContain(
+        `https://lore.example/${project.slug}/quests/${quest.shortId}`,
+      );
+      expect(mail?.text).toContain(
+        "Manage notifications: https://lore.example/?account=notifications",
+      );
+      expect(mail?.text).toContain("Unsubscribe: https://lore.example/");
     });
 
     it("fires a thirty-day stale reminder once, and advances it from the tick", async ({

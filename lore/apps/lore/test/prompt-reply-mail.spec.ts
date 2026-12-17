@@ -1,6 +1,6 @@
 import { createTestMember } from "@lore/core/testing";
 import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
-import { PromptRunService } from "@lore/prompts/api";
+import { PromptReplyMail, PromptRunService } from "@lore/prompts/api";
 import { MemoryEmailProvider } from "alepha/email";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -68,9 +68,42 @@ describe("a run's reply by email", () => {
     const sent = mail().records.filter((it) => it.to === "owner@acme.test");
     expect(sent).toHaveLength(1);
     expect(sent[0]?.subject).toContain("Weekly status, reply");
+    expect(sent[0]?.body).toContain("Prompt reply");
+    expect(sent[0]?.body).toContain("lore-badge-success");
+    expect(sent[0]?.body).toContain("The week Shipped two quests.");
     expect(sent[0]?.body).toContain("<strong>two</strong>");
     expect(sent[0]?.body).toContain(`/jobs/${jobId}`);
     expect(sent[0]?.body).toContain("The reply was cut");
+  });
+
+  it("renders French chrome and lang attribute when pushed in French", async ({
+    expect,
+  }) => {
+    const promptReply = w.alepha.inject(PromptReplyMail);
+    await promptReply.email.push({
+      contact: "owner@acme.test",
+      lang: "fr",
+      variables: {
+        projectTitle: "Acme",
+        promptTitle: "Rapport hebdomadaire",
+        html: "<p>Tout est vert.</p>",
+        text: "## Bilan\n\nTout est **vert**.",
+        url: "https://lore.example/acme/jobs/j1",
+        lang: "fr",
+        cut: false,
+        missing: false,
+      },
+      inline: true,
+    });
+
+    const sent = mail().last;
+    expect(sent?.subject).toBe("Acme: Rapport hebdomadaire, réponse");
+    expect(sent?.body).toMatch(/<html\b[^>]*lang="fr"/);
+    expect(sent?.body).toContain("Réponse du prompt");
+    expect(sent?.body).toContain("Bilan Tout est vert.");
+    expect(sent?.body).toContain("Ouvrir la tâche dans Lore");
+    expect(sent?.body).toContain("Vous recevez ce message");
+    expect(sent?.text).toContain("Ouvrir la tâche dans Lore:");
   });
 
   it("sends nothing for a failed run, and says on the job why a member who left gets nothing", async ({
