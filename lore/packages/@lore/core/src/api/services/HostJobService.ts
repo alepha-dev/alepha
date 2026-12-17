@@ -1309,15 +1309,12 @@ export class HostJobService {
         },
       };
     }
-    const rows = await this.logs.findMany({
-      where: { jobId: { eq: jobId } },
-      orderBy: [{ column: "offset", direction: "asc" }],
+    const gaps = this.saysGaps(job);
+    const out = await this.readStream(jobId, "stdout", after.stdout ?? 0, {
+      gaps,
     });
-    const out = this.assemble(rows, "stdout", after.stdout ?? 0, {
-      gaps: this.saysGaps(job),
-    });
-    const err = this.assemble(rows, "stderr", after.stderr ?? 0, {
-      gaps: this.saysGaps(job),
+    const err = await this.readStream(jobId, "stderr", after.stderr ?? 0, {
+      gaps,
     });
     return {
       stdout: out.text,
@@ -1325,6 +1322,20 @@ export class HostJobService {
       next: { stdout: out.next, stderr: err.next },
     };
   }
+
+  /**
+   * Rows per page when reading a job's `host_job_logs` (#Q5371): bounded to
+   * the `db.unbounded-read` limit of 1,000 rows per query.
+   */
+  public static readonly LOG_PAGE_SIZE = 1000;
+
+  /**
+   * Upper bound on one log frame's UTF-8 byte length (#Q5371): `hostJobLogs`
+   * caps `data` at 65,536 UTF-16 code units, each encoding to at most 3 UTF-8
+   * bytes. A frame starting earlier than `from - MAX_FRAME_OVERLAP_BYTES`
+   * cannot overlap `from`.
+   */
+  protected static readonly MAX_FRAME_OVERLAP_BYTES = 65_536 * 3;
 
   /**
    * How many of a running job's last log frames a tail read loads (#Q4514).
@@ -1422,6 +1433,46 @@ export class HostJobService {
   }
 
   /**
+   * Reads one stream of a job's unarchived `host_job_logs` past `from` bytes
+   * in bounded pages ordered by `offset` (#Q5371). Pushes `from` (less the
+   * maximum possible frame overlap) into the SQL filter on the first page so
+   * incremental reads skip frames already delivered without missing an
+   * overlapping replay at an earlier offset.
+   */
+  protected async readStream(
+    jobId: string,
+    stream: "stdout" | "stderr",
+    from: number,
+    options: { gaps?: boolean } = {},
+  ): Promise<{ text: string; next: number }> {
+    const state = { text: "", next: from };
+    const minOffset = Math.max(
+      0,
+      from - HostJobService.MAX_FRAME_OVERLAP_BYTES,
+    );
+    let cursor: number | undefined;
+    while (true) {
+      const page = await this.logs.findMany({
+        where: {
+          jobId: { eq: jobId },
+          stream: { eq: stream },
+          offset: cursor === undefined ? { gte: minOffset } : { gt: cursor },
+        },
+        orderBy: [{ column: "offset", direction: "asc" }],
+        limit: HostJobService.LOG_PAGE_SIZE,
+      });
+      for (const row of page) {
+        this.appendLogRow(state, row, options);
+      }
+      if (page.length < HostJobService.LOG_PAGE_SIZE) {
+        break;
+      }
+      cursor = page[page.length - 1]!.offset;
+    }
+    return state;
+  }
+
+  /**
    * One stream of the log rows, past `from` bytes, in offset order: each
    * byte once, whatever the rows overlap (a replay, a longer frame at the
    * same offset), and the bytes past what the stream holds as `next`.
@@ -1433,24 +1484,31 @@ export class HostJobService {
     from: number,
     options: { gaps?: boolean } = {},
   ): { text: string; next: number } {
-    let text = "";
-    let next = from;
+    const state = { text: "", next: from };
     for (const row of [...rows].sort((a, b) => a.offset - b.offset)) {
       if (row.stream !== stream) continue;
-      const end = row.offset + this.bytes(row.data);
-      if (end <= next) continue;
-      if (options.gaps && row.offset > next && next > 0) {
-        // The middle of a run past Bay's cap (#Q4910): its start and its
-        // latest part are kept, what lay between is said, not hidden.
-        text += `${text.endsWith("\n") || !text ? "" : "\n"}${HostJobService.gapLine(row.offset - next)}\n`;
-      }
-      const encoded = new TextEncoder().encode(row.data);
-      text += new TextDecoder().decode(
-        encoded.subarray(Math.max(next - row.offset, 0)),
-      );
-      next = end;
+      this.appendLogRow(state, row, options);
     }
-    return { text, next };
+    return state;
+  }
+
+  protected appendLogRow(
+    state: { text: string; next: number },
+    row: { offset: number; data: string },
+    options: { gaps?: boolean } = {},
+  ): void {
+    const end = row.offset + this.bytes(row.data);
+    if (end <= state.next) return;
+    if (options.gaps && row.offset > state.next && state.next > 0) {
+      // The middle of a run past Bay's cap (#Q4910): its start and its
+      // latest part are kept, what lay between is said, not hidden.
+      state.text += `${state.text.endsWith("\n") || !state.text ? "" : "\n"}${HostJobService.gapLine(row.offset - state.next)}\n`;
+    }
+    const encoded = new TextEncoder().encode(row.data);
+    state.text += new TextDecoder().decode(
+      encoded.subarray(Math.max(state.next - row.offset, 0)),
+    );
+    state.next = end;
   }
 
   /**
@@ -2514,15 +2572,10 @@ export class HostJobService {
    */
   protected async archive(job: HostJob): Promise<void> {
     const jobId = job.id;
-    const rows = await this.logs.findMany({
-      where: { jobId: { eq: jobId } },
-      orderBy: [{ column: "offset", direction: "asc" }],
-    });
+    const gaps = this.saysGaps(job);
     const whole = {
-      stdout: this.assemble(rows, "stdout", 0, { gaps: this.saysGaps(job) })
-        .text,
-      stderr: this.assemble(rows, "stderr", 0, { gaps: this.saysGaps(job) })
-        .text,
+      stdout: (await this.readStream(jobId, "stdout", 0, { gaps })).text,
+      stderr: (await this.readStream(jobId, "stderr", 0, { gaps })).text,
     };
     this.reportTranscript(job, whole.stdout);
     try {
