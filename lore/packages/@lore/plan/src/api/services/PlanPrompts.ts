@@ -99,6 +99,11 @@ export class PlanPrompts {
       // take ten.
       timeoutSeconds: AGENT_JOB_LONG_TIMEOUT_SECONDS,
       pins: ["epic"],
+      // On a landing epic's Prompts menu, `land-pull-requests` is offered
+      // instead of `work-epic` (#Q5401); `work-epic` still accepts `landing`
+      // on its arg so a landing epic waiting on a fix (#Q5102) stays
+      // runnable from Prompts, Spotlight, MCP or a trigger.
+      pinStatuses: { epic: ["ready", "in_progress"] },
       needs: epicsOption,
       text: workEpicPromptText,
       copyNote: usageCopyNote,
@@ -247,6 +252,9 @@ export class PlanPrompts {
       permission: "quest:update",
       // One batch at a time: the lander starts it once the batch is stored.
       concurrency: "queue",
+      // Offered on a landing epic's Prompts menu instead of `work-epic` (#Q5401).
+      pins: ["epic"],
+      pinStatuses: { epic: ["landing"] },
       text: landPullRequestsPromptText,
       prepare: (context) => this.prepareLandPullRequests(context),
       oneShot: true,

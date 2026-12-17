@@ -830,6 +830,7 @@ export class PromptService {
       // A row that never set its pins takes the built-in's (#Q4339); a
       // stored `[]` is a project's unpin, kept.
       pins: row?.pins ?? builtin?.pins ?? [],
+      ...(builtin?.pinStatuses ? { pinStatuses: builtin.pinStatuses } : {}),
       ...(row?.chatAgent ? { chatAgent: row.chatAgent } : {}),
       chatSkill: row?.chatSkill ?? true,
     };
