@@ -19,7 +19,7 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
-import { epics } from "../entities/epics.ts";
+import { type Epic, epics } from "../entities/epics.ts";
 import { feedback } from "../entities/feedback.ts";
 import { quests } from "../entities/quests.ts";
 import { dependencyUpdatePromptText } from "../prompts/dependencyUpdatePrompt.ts";
@@ -264,18 +264,27 @@ export class PlanPrompts {
       type: "epic",
       permission: "epic:read",
       resolve: (context) => this.epicOf(context),
-      // A landing epic is a fix's only while it waits on one (#Q5102).
-      triggerRefusal: async (projectId, value) => {
+      // A landing epic is a fix's only while it waits on one (#Q5102), and
+      // work-epic skips a ready epic blocked by an uncompleted predecessor
+      // (#Q5411) while keeping review-epic allowed.
+      triggerRefusal: async (projectId, value, promptName) => {
         const epic = await this.epics.findOne({
           where: {
             projectId: { eq: projectId },
             number: { eq: this.numberOf(value) ?? 0 },
           },
         });
-        if (epic?.status !== "landing") return undefined;
-        return (await this.epicWaitsOnFix(epic.id))
-          ? undefined
-          : `${formatReference("epic", epic.number)} is landing and waits on no fix: Lore lands it`;
+        if (!epic) return undefined;
+        if (
+          epic.status === "landing" &&
+          !(await this.epicWaitsOnFix(epic.id))
+        ) {
+          return `${formatReference("epic", epic.number)} is landing and waits on no fix: Lore lands it`;
+        }
+        if (promptName === "work-epic") {
+          return await this.epicDependencyBlocker(epic);
+        }
+        return undefined;
       },
     });
     this.registry.registerArg({
@@ -532,7 +541,9 @@ export class PlanPrompts {
 
   /**
    * An epic ready or in progress that holds a quest to do, assigned to
-   * nobody: the run leaves a person's quests to them (#E196).
+   * nobody: the run leaves a person's quests to them (#E196). Ready epics
+   * blocked by an incomplete `dependsOn` predecessor (including `landing`)
+   * are excluded (#Q5411).
    */
   public async workableEpics(projectId: number): Promise<boolean> {
     const open = await this.epics.findMany({
@@ -543,10 +554,32 @@ export class PlanPrompts {
       limit: 100,
     });
     if (!open.length) return false;
+    const predecessorIds = [
+      ...new Set(
+        open
+          .map((epic) => epic.dependsOn)
+          .filter((id): id is number => id != null),
+      ),
+    ];
+    const predecessors = predecessorIds.length
+      ? new Map(
+          (
+            await this.epics.findMany({
+              where: { id: { inArray: predecessorIds } },
+            })
+          ).map((epic) => [epic.id, epic]),
+        )
+      : new Map<number, Epic>();
+    const unblocked = open.filter((epic) => {
+      if (epic.dependsOn == null) return true;
+      const predecessor = predecessors.get(epic.dependsOn);
+      return !predecessor || predecessor.status === "completed";
+    });
+    if (!unblocked.length) return false;
     const todo = await this.quests.findOne({
       where: {
         projectId: { eq: projectId },
-        epicId: { inArray: open.map((epic) => epic.id) },
+        epicId: { inArray: unblocked.map((epic) => epic.id) },
         acceptedAt: { isNull: true },
         acceptedBy: { isNull: true },
         completedAt: { isNull: true },
@@ -623,8 +656,31 @@ export class PlanPrompts {
   }
 
   /**
+   * Why an epic cannot be worked yet because its `dependsOn` predecessor is
+   * not completed (including `landing`, since the successor's branch is cut
+   * from a `main` that must hold the predecessor's merged code), or
+   * `undefined` when it is unblocked. Mirrors
+   * `EpicWorkflowService.assertCanStart` (#Q5411).
+   */
+  protected async epicDependencyBlocker(
+    epic: Pick<Epic, "number" | "dependsOn">,
+  ): Promise<string | undefined> {
+    if (epic.dependsOn == null) return undefined;
+    const predecessor = await this.epics.findOne({
+      where: { id: { eq: epic.dependsOn } },
+    });
+    if (!predecessor || predecessor.status === "completed") return undefined;
+    const epicRef = formatReference("epic", epic.number);
+    const predRef = formatReference("epic", predecessor.number);
+    return predecessor.status === "landing"
+      ? `Cannot work on Epic ${epicRef}: it depends on Epic ${predRef}, which is landing and its pull request has not merged yet.`
+      : `Cannot work on Epic ${epicRef}: it depends on Epic ${predRef}, which is not completed.`;
+  }
+
+  /**
    * `work-epic`: the key pinned to the epic; refused while it holds a quest
-   * born of outside text nobody confirmed.
+   * born of outside text nobody confirmed, or while its `dependsOn`
+   * predecessor is not completed (#Q5411).
    */
   protected async prepareWorkEpic(
     context: PromptRunContext,
@@ -634,6 +690,10 @@ export class PlanPrompts {
     const epic = await this.epics.findOne({
       where: { projectId: { eq: context.projectId }, number: { eq: number } },
     });
+    if (epic) {
+      const blocked = await this.epicDependencyBlocker(epic);
+      if (blocked) throw new BadRequestError(blocked);
+    }
     if (epic?.status !== "landing") return { epicNumber: number };
     // A landing epic: its fix goes on the branch the landing job skipped,
     // where the next batch looks (#Q5102).

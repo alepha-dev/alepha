@@ -48,6 +48,7 @@ import { currentEpicAtom } from "../../../atoms/currentEpicAtom.ts";
 import { currentEpicCountAtom } from "../../../atoms/currentEpicCountAtom.ts";
 import { isRefresh, liveRefresh } from "../../shared/liveRefresh.ts";
 import { useQuestMutations } from "../../shared/useQuestMutations.ts";
+import { epicPromptItem } from "../prompts/epicPromptItem.ts";
 import EpicBlockedIcon from "./EpicBlockedIcon.tsx";
 import EpicCreateSheet from "./EpicCreateSheet.tsx";
 import EpicMoreMenu from "./EpicMoreMenu.tsx";
@@ -523,15 +524,9 @@ const ProjectEpic = (props: ProjectEpicProps) => {
       actions={
         <>
           {/* The prompts pinned on the Epic view (#Q4284), the epic filled
-              in, each shown when its arg accepts the epic's status. */}
-          <PinnedPromptsButton
-            page="epic"
-            item={{
-              type: "epic",
-              value: String(epic.number),
-              status: epic.status,
-            }}
-          />
+              in, each shown when its arg accepts the epic's status, with
+              work-epic blocked while a predecessor is incomplete (#Q5411). */}
+          <PinnedPromptsButton page="epic" item={epicPromptItem(epic, tr)} />
           {/* Only while the plan is still open (#Q2353): a started or
               completed epic's plan is frozen, and the page stops offering to
               edit it. The server still accepts a title or description

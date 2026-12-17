@@ -11,6 +11,12 @@ export const pinnedPromptItemSchema = z.object({
   type: z.enum(PROMPT_ARG_TYPES),
   value: z.string(),
   status: z.string().optional(),
+  /**
+   * Prompt names that cannot run on this item right now, mapped to the
+   * reason shown beside their disabled Run action (e.g. `work-epic` on a
+   * dependency-blocked epic, #Q5411).
+   */
+  blockedPrompts: z.record(z.string(), z.string()).optional(),
 });
 
 export type PinnedPromptItem = Infer<typeof pinnedPromptItemSchema>;

@@ -5,6 +5,7 @@ import {
   currentProjectAtom,
   ResourceTabRegistry,
   I18n,
+  type PinnedPromptItem,
   PinnedPromptsSlot,
 } from "@lore/core/web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -386,5 +387,79 @@ describe("ProjectEpic, marking it ready", () => {
     await waitFor(() => expect(fake.counts).toBe(1));
     await waitFor(() => expect(fake.questReads).toBe(2));
     expect(alepha.store.get(currentQuestCountAtom)?.count).toBe(7);
+  });
+
+  it("passes blockedPrompts for work-epic to PinnedPromptsButton only when the epic has an uncompleted predecessor (#Q5411)", async ({
+    expect,
+  }) => {
+    const captured: Array<PinnedPromptItem | undefined> = [];
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: ReadyLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactRouter)
+      .with(AlephaReactI18n)
+      .with(EpicRoutes);
+    alepha.inject(I18n);
+    alepha.inject(ResourceTabRegistry);
+    alepha.inject(WorkShell);
+    alepha.inject(PinnedPromptsSlot).fill({
+      Button: (props) => {
+        captured.push(props.item);
+        return <span data-testid="captured-pins" />;
+      },
+      usePins: () => ({ rowGroup: () => [], dialog: null }),
+    });
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(currentProjectAtom, {
+      ...projectFixture(),
+      capabilities: [
+        { key: "plan", options: {}, enabledAt: "2026-09-01T10:00:00.000Z" },
+        { key: "prompts", options: {}, enabledAt: "2026-09-01T10:00:00.000Z" },
+      ],
+    } as never);
+
+    const blockedEpic: EpicResource = {
+      ...epicOf(218),
+      status: "ready",
+      dependsOn: 217,
+      dependsOnNumber: 217,
+      dependsOnStatus: "in_progress",
+    };
+    const { rerender } = render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectEpic epic={blockedEpic} />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    await screen.findByTestId("captured-pins");
+    expect(captured.at(-1)).toEqual({
+      type: "epic",
+      value: "218",
+      status: "ready",
+      blockedPrompts: { "work-epic": "Blocked by Epic 217" },
+    });
+
+    const unblockedEpic: EpicResource = {
+      ...blockedEpic,
+      dependsOnStatus: "completed",
+    };
+    rerender(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectEpic epic={unblockedEpic} />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() =>
+      expect(captured.at(-1)).toEqual({
+        type: "epic",
+        value: "218",
+        status: "ready",
+      }),
+    );
   });
 });

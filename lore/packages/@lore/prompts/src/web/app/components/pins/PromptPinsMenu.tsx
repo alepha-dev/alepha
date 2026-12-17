@@ -43,8 +43,14 @@ const PromptPinsMenu = (props: PinnedPromptsButtonProps) => {
   const [, setPage] = useStore(promptPageAtom);
   const pins = usePromptPins();
   const entries = pins.pinned(props.page, props.item);
+  const blockedKey = props.item?.blockedPrompts
+    ? Object.entries(props.item.blockedPrompts)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => `${k}=${v}`)
+        .join(",")
+    : "";
   const itemKey = props.item
-    ? `${props.item.type}:${props.item.value}:${props.item.status ?? ""}`
+    ? `${props.item.type}:${props.item.value}:${props.item.status ?? ""}:${blockedKey}`
     : "";
 
   const publish = props.publish ?? true;
@@ -117,14 +123,14 @@ const PromptPinsMenu = (props: PinnedPromptsButtonProps) => {
                 </DropdownMenuItem>
                 {pins.mayRun(prompt) && (
                   <DropdownMenuItem
-                    disabled={!pins.canRun(prompt)}
+                    disabled={!pins.canRun(prompt, props.item)}
                     onClick={() => pins.start(prompt, "run", props.item)}
                   >
                     <Play />
                     {tr("prompts.pinned.run")}
-                    {pins.runBlocked() && (
+                    {pins.runBlocked(prompt, props.item) && (
                       <span className="text-muted-foreground ms-auto ps-3 text-xs">
-                        {pins.runBlocked()}
+                        {pins.runBlocked(prompt, props.item)}
                       </span>
                     )}
                   </DropdownMenuItem>

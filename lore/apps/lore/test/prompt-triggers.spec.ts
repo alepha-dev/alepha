@@ -1,6 +1,6 @@
 import { AgentJobs, HostJobController } from "@lore/core/api";
 import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
-import { EpicController, QuestController } from "@lore/plan/api";
+import { EpicController, PlanPrompts, QuestController } from "@lore/plan/api";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { PromptTriggers } from "@lore/prompts/api";
 import type { RuntimeViolation } from "alepha";
@@ -649,5 +649,56 @@ describe("prompt triggers", () => {
     expect((await row("work-epic")).lastSkippedReason).toContain(
       "accepts a epic ready or in_progress",
     );
+  });
+
+  it("excludes dependency-blocked ready epics from workableEpics and skips triggered work-epic while allowing review-epic (#Q5411)", async ({
+    expect,
+  }) => {
+    const planPrompts = w.alepha.inject(PlanPrompts);
+    const epics = w.alepha.inject(EpicController);
+    const p = await project();
+    const predecessor = await createTestEpic(w.alepha, p, {
+      status: "in_progress",
+    });
+    const blocked = await epics.createEpic.run(
+      {
+        params: { projectId: w.projectId },
+        body: { title: "Follow-up", dependsOn: predecessor.id },
+      },
+      { user: w.owner },
+    );
+    await createTestQuest(w.alepha, p, { epicId: blocked.id });
+
+    // Trigger both work-epic and review-epic on epic.ready.
+    await set("work-epic", { on: "event:epic.ready" });
+    await set("review-epic", { on: "event:epic.ready" });
+
+    await epics.setEpicStatus.run(
+      { params: { id: blocked.id }, body: { status: "ready" } },
+      { user: w.owner },
+    );
+    await w.drain();
+
+    // workableEpics ignores the blocked ready epic (predecessor is in_progress).
+    expect(await planPrompts.workableEpics(w.projectId)).toBe(false);
+
+    // Triggered work-epic skipped cleanly without incrementing failures;
+    // review-epic still ran for the blocked epic.
+    const jobs = await agentJobs();
+    expect(jobs.map((it) => it.prompt)).toEqual(["review-epic"]);
+    const workRow = await row("work-epic");
+    expect(workRow.lastSkippedReason).toContain(
+      `depends on Epic #E${predecessor.number}`,
+    );
+    expect(workRow.consecutiveFailures).toBe(0);
+    expect(workRow.enabled).toBe(true);
+
+    // Landing predecessor still excludes it from workableEpics.
+    await w.entities.epics.updateById(predecessor.id, { status: "landing" });
+    expect(await planPrompts.workableEpics(w.projectId)).toBe(false);
+
+    // Completed predecessor unblocks workableEpics.
+    await w.entities.epics.updateById(predecessor.id, { status: "completed" });
+    expect(await planPrompts.workableEpics(w.projectId)).toBe(true);
   });
 });
