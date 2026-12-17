@@ -125,14 +125,13 @@ export class AgentJobService {
    * Starts an agent job on the project's Agent host.
    */
   public async start(request: AgentJobRequest): Promise<HostJobSummary> {
-    const { host, agent, account, hostLogin } = await this.resolve(
-      request.projectId,
-      {
+    const { host, agent, account, hostLogin } =
+      request.resolved ??
+      (await this.resolve(request.projectId, {
         ...(request.host ? { host: request.host } : {}),
         ...(request.agentAccount ? { agentAccount: request.agentAccount } : {}),
         ...(request.agent ? { agent: request.agent } : {}),
-      },
-    );
+      }));
     // Chat lane jobs require a chat-capable agent (Claude or Copilot),
     // never a write source (#Q4891, #Q4892).
     if (request.lane === "chat" && !agentSupportsChat(agent)) {
@@ -158,7 +157,10 @@ export class AgentJobService {
         "An agent job's output cannot start another agent job of its chain",
       );
     }
-    const repository = await this.repositoryOf(request.projectId);
+    const repository =
+      request.repository === undefined
+        ? await this.repositoryOf(request.projectId)
+        : (request.repository ?? undefined);
     const source = this.sourceOf(request, repository !== undefined);
     if (source.mode !== "none") {
       if (!repository) {
@@ -425,6 +427,7 @@ export class AgentJobService {
       host = await this.port.defaultAgentHost(
         projectId,
         project?.defaultMachineId,
+        hosts,
       );
     }
     if (!host) throw new BadRequestError("No Agent host");

@@ -209,9 +209,14 @@ export class HostJobService {
   }
 
   /**
-   * Refuses a host that cannot run a job for this project.
+   * Refuses a host that cannot run a job for this project, returning its
+   * reported runners inventory so {@link start} can pass it to {@link pump}
+   * without a second read (#Q5391).
    */
-  public async assertRuns(machine: Machine, projectId: number): Promise<void> {
+  public async assertRuns(
+    machine: Machine,
+    projectId: number,
+  ): Promise<MachineRunners> {
     const runners = await this.runnersOf(machine.id);
     if (!runners || runners.error) {
       throw new ForbiddenError(
@@ -230,6 +235,7 @@ export class HostJobService {
         );
       }
     }
+    return runners;
   }
 
   /**
@@ -258,7 +264,7 @@ export class HostJobService {
     if (!machine) {
       throw new NotFoundError("No such machine");
     }
-    await this.assertRuns(machine, request.projectId);
+    const runners = await this.assertRuns(machine, request.projectId);
     await this.assertNotFrozen(request);
     const created = await this.jobs.create({
       ...(request.id ? { id: request.id } : {}),
@@ -279,7 +285,7 @@ export class HostJobService {
     // The one status write outside {@link transition}: the row is born
     // `queued`, and told as such.
     this.announce(created, created.status);
-    await this.pump(machine.id);
+    await this.pump(machine.id, { machine, runners });
     return this.summary(await this.getRow(created.id));
   }
 
@@ -311,17 +317,22 @@ export class HostJobService {
    * running write job holds waits for that job. A machine whose Bay is
    * restarting or upgrading gets nothing ({@link stopping}).
    */
-  public async pump(machineId: string): Promise<void> {
-    const machine = await this.machines.findOne({
-      where: { id: { eq: machineId } },
-    });
+  public async pump(
+    machineId: string,
+    loaded?: { machine?: Machine; runners?: MachineRunners },
+  ): Promise<void> {
+    const machine =
+      loaded?.machine ??
+      (await this.machines.findOne({
+        where: { id: { eq: machineId } },
+      }));
     if (!machine) {
       return;
     }
     if (await this.stopping(machineId)) {
       return;
     }
-    const runners = await this.runnersOf(machineId);
+    const runners = loaded?.runners ?? (await this.runnersOf(machineId));
     const running = await this.jobs.findMany({
       where: { machineId: { eq: machineId }, status: { eq: "running" } },
     });

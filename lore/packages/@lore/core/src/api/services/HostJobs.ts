@@ -400,11 +400,12 @@ export class HostJobs {
   public async defaultAgentHost(
     projectId: number,
     defaultMachineId?: string | null,
+    hosts?: AgentHostRef[],
   ): Promise<AgentHostRef | undefined> {
-    const hosts = await this.agentHosts(projectId);
+    const list = hosts ?? (await this.agentHosts(projectId));
     return (
-      hosts.find((host) => host.id === defaultMachineId) ??
-      [...hosts].sort(
+      list.find((host) => host.id === defaultMachineId) ??
+      [...list].sort(
         (a, b) => Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""),
       )[0]
     );
