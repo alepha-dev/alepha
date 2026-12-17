@@ -11,6 +11,27 @@ export interface WebVital {
 }
 
 /**
+ * Live INP or CLS reading emitted as soon as an interaction or layout shift is
+ * observed, without waiting for `visibilitychange` -> `hidden`.
+ */
+export interface WebVitalLiveSample {
+  metric: "inp" | "cls";
+  value: number;
+  path: string;
+  /**
+   * Non-PII target identifier: strictly tag name plus optional `data-testid`
+   * or ARIA `role` (never text content, input values, `aria-label`, or `id`).
+   */
+  target?: string;
+  /**
+   * Event type for INP entries (e.g. `"click"`, `"keydown"`, `"pointerdown"`).
+   */
+  eventType?: string;
+}
+
+type LiveSink = (sample: WebVitalLiveSample) => void;
+
+/**
  * The `layout-shift` entry, which TypeScript's `lib.dom` still does not
  * declare. Kept local rather than declared globally: an ambient global in a
  * published package leaks into every consumer that compiles this source, and
@@ -75,6 +96,9 @@ export class WebVitalsCollector {
   protected readonly sink: Sink;
   protected readonly onLcp?: () => void;
   protected readonly currentPath: PathResolver;
+  protected readonly onLive?: LiveSink;
+  protected readonly observers: PerformanceObserver[] = [];
+  protected finalizeListener?: () => void;
 
   /**
    * @param sink receives each finalized metric.
@@ -87,16 +111,21 @@ export class WebVitalsCollector {
    *   is the one that knows about client-side navigation - and because
    *   reading `location` inside a `buffered: true` observer callback can land
    *   after a navigation the entry predates.
+   * @param onLive optional callback invoked immediately when a `layout-shift`
+   *   or `event` (INP) entry is observed, preserving {@link sink}'s finalized
+   *   reporting on `visibilitychange`.
    */
   constructor(
     sink: Sink,
     onLcp?: () => void,
     currentPath: PathResolver = () =>
       typeof location === "undefined" ? "/" : location.pathname,
+    onLive?: LiveSink,
   ) {
     this.sink = sink;
     this.onLcp = onLcp;
     this.currentPath = currentPath;
+    this.onLive = onLive;
   }
 
   /**
@@ -190,21 +219,33 @@ export class WebVitalsCollector {
       for (const e of entries) {
         if (e.hadRecentInput) continue;
         const path = this.currentPath();
-        cls.set(path, (cls.get(path) ?? 0) + (e.value || 0));
+        const total = (cls.get(path) ?? 0) + (e.value || 0);
+        cls.set(path, total);
+        this.onLive?.({ metric: "cls", value: total, path });
       }
     });
 
     // INP: max event "interactionId" duration (approx - max event duration),
     // per path. An interaction belongs to the page it was made on.
     const inp = new Map<string, number>();
-    this.safeObserve<PerformanceEventTiming>("event", (entries) => {
-      for (const e of entries) {
-        const dur = e.duration || 0;
-        if (!e.interactionId) continue;
-        const path = this.currentPath();
-        if (dur > (inp.get(path) ?? 0)) inp.set(path, dur);
-      }
-    });
+    this.safeObserve<PerformanceEventTiming & { target?: EventTarget | null }>(
+      "event",
+      (entries) => {
+        for (const e of entries) {
+          const dur = e.duration || 0;
+          if (!e.interactionId) continue;
+          const path = this.currentPath();
+          if (dur > (inp.get(path) ?? 0)) inp.set(path, dur);
+          this.onLive?.({
+            metric: "inp",
+            value: dur,
+            path,
+            target: this.safeInteractionTarget(e.target),
+            ...(e.name ? { eventType: e.name } : {}),
+          });
+        }
+      },
+    );
 
     // TTFB: navigation entry responseStart. Delivered twice (once from the
     // buffer, once on dispatch), so `report` deduplicates it.
@@ -229,7 +270,57 @@ export class WebVitalsCollector {
         if (value) this.report("inp", value, path);
       }
     };
+    this.finalizeListener = finalize;
     document.addEventListener("visibilitychange", finalize);
+  }
+
+  /**
+   * Disconnect all registered `PerformanceObserver`s and remove the
+   * `visibilitychange` listener.
+   */
+  public disconnect(): void {
+    for (const observer of this.observers) {
+      try {
+        observer.disconnect();
+      } catch {
+        // Ignore disconnect errors in synthetic environments.
+      }
+    }
+    this.observers.length = 0;
+    if (this.finalizeListener && typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.finalizeListener);
+      this.finalizeListener = undefined;
+    }
+  }
+
+  /**
+   * Extract a strictly non-PII identifier for an interaction target: lowercase
+   * tag name plus optional `data-testid` or ARIA `role` only. Never reads
+   * `textContent`, `value`, `aria-label`, or dynamic `id`.
+   */
+  protected safeInteractionTarget(
+    target: EventTarget | null | undefined,
+  ): string | undefined {
+    if (!target || typeof target !== "object") {
+      return undefined;
+    }
+    const el = target as {
+      tagName?: unknown;
+      getAttribute?: (name: string) => string | null;
+    };
+    if (typeof el.tagName !== "string" || !el.tagName) {
+      return undefined;
+    }
+    const tag = el.tagName.toLowerCase();
+    const testId = el.getAttribute?.("data-testid")?.trim();
+    if (testId) {
+      return `${tag}[data-testid="${testId.slice(0, 64)}"]`;
+    }
+    const role = el.getAttribute?.("role")?.trim();
+    if (role) {
+      return `${tag}[role="${role.slice(0, 32)}"]`;
+    }
+    return tag;
   }
 
   /**
@@ -248,6 +339,7 @@ export class WebVitalsCollector {
       const po = new PerformanceObserver((list) =>
         cb(list.getEntries() as T[]),
       );
+      this.observers.push(po);
       // buffered:true catches entries dispatched before observe() ran.
       // The Event Timing API only delivers interactions slower than
       // `durationThreshold`, 104 ms by default: every fast interaction

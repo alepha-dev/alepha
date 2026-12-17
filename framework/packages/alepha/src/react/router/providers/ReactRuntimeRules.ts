@@ -8,18 +8,26 @@ import {
   type RuntimeUnit,
 } from "alepha";
 import type { ClientRequestOptions } from "alepha/server";
+import { WebVitalsCollector, type WebVitalLiveSample } from "alepha/vitals";
 
 import { reactRulesOptions } from "../atoms/reactRulesOptions.ts";
+import { isHydrationMismatchError } from "../helpers/isHydrationMismatch.ts";
 import type { ReactRouterState } from "./ReactPageProvider.ts";
 
 /**
- * Browser-side React runtime rules (`alepha.react.rules.options`).
+ * Browser-side React runtime rules (`alepha.react.rules.options`):
  *
- * Hooks `client:request:before` in the browser (before `BatchCollector.dedupe()`
- * collapses identical calls) to catch `$action` fetch N+1s and `useEffect`
- * refetch storms, grouped strictly by active React route pattern
- * (`layer.route?.match`) and action route template (`METHOD /api/path`) — never
- * concrete URLs, params, or query strings.
+ * - `ui.repeated-action`: hooks `client:request:before` (before
+ *   `BatchCollector.dedupe()`) to catch `$action` fetch N+1s and refetch storms.
+ * - `ui.slow-interaction`: live INP via `WebVitalsCollector`, with safe
+ *   non-PII target metadata (`tag` + `data-testid` or ARIA `role` only).
+ * - `ui.layout-shift`: live CLS via `WebVitalsCollector`.
+ * - `ui.hydration-mismatch`: React SSR hydration mismatches from
+ *   `react:render:recovered` using live router state.
+ *
+ * All violations are attributed strictly to the active React route pattern
+ * (`layer.route?.match`, fallback `"unknown"`) - never concrete URLs, query
+ * strings, or user input text - and deduplicated in memory per page load.
  */
 export class ReactRuntimeRules {
   protected readonly alepha = $inject(Alepha);
@@ -31,6 +39,33 @@ export class ReactRuntimeRules {
    * Cleared on route navigation.
    */
   protected readonly actionCalls = new Map<string, number[]>();
+
+  /**
+   * Cookieless per-page-load dedup set for `(rule, routePattern)` pairs.
+   */
+  protected readonly reportedPageRules = new Set<string>();
+
+  protected vitalsCollector?: WebVitalsCollector;
+
+  protected readonly onReady = $hook({
+    on: "ready",
+    handler: () => {
+      if (!this.alepha.isBrowser()) {
+        return;
+      }
+      this.startVitalsObserver();
+    },
+  });
+
+  protected readonly onStop = $hook({
+    on: "stop",
+    handler: () => {
+      this.vitalsCollector?.disconnect();
+      this.vitalsCollector = undefined;
+      this.actionCalls.clear();
+      this.reportedPageRules.clear();
+    },
+  });
 
   protected readonly onClientRequestBefore = $hook({
     on: "client:request:before",
@@ -115,6 +150,139 @@ export class ReactRuntimeRules {
       this.actionCalls.clear();
     },
   });
+
+  protected readonly onRenderRecovered = $hook({
+    on: "react:render:recovered",
+    handler: ({ error, state }) => {
+      if (!this.alepha.isBrowser()) {
+        return;
+      }
+      if (!isHydrationMismatchError(error)) {
+        return;
+      }
+      const rule = this.rules["ui.hydration-mismatch"];
+      if (!rule.enabled) {
+        return;
+      }
+
+      const active = this.activeRoute(state);
+      const dedupKey = `ui.hydration-mismatch:${active.routePattern}`;
+      if (this.reportedPageRules.has(dedupKey)) {
+        return;
+      }
+
+      const unit: RuntimeUnit = {
+        kind: "page",
+        route: active.routePattern,
+        overrides: active.overrides,
+        coldStart: false,
+        startedAt: this.runtimeRules.now(),
+        state: {},
+        ended: [],
+      };
+
+      const fired = this.runtimeRules.judge({
+        rule: "ui.hydration-mismatch",
+        options: rule,
+        measured: 1,
+        unit: "count",
+        runtimeUnit: unit,
+        ignoreColdStart: true,
+        context: {
+          target: active.routePattern,
+          action: `ui.hydration-mismatch ${active.routePattern}`,
+        },
+      });
+
+      if (fired) {
+        this.reportedPageRules.add(dedupKey);
+      }
+    },
+  });
+
+  protected startVitalsObserver(): void {
+    this.vitalsCollector?.disconnect();
+    const slowRule = this.rules["ui.slow-interaction"];
+    const clsRule = this.rules["ui.layout-shift"];
+    if (!slowRule.enabled && !clsRule.enabled) {
+      return;
+    }
+    this.vitalsCollector = new WebVitalsCollector(
+      () => {},
+      undefined,
+      () => this.activeRoute().routePattern,
+      (sample) => this.handleLiveVital(sample),
+    );
+    this.vitalsCollector.observe();
+  }
+
+  protected handleLiveVital(sample: WebVitalLiveSample): void {
+    const active = this.activeRoute();
+    const routePattern = sample.path || active.routePattern;
+    const unit: RuntimeUnit = {
+      kind: "page",
+      route: routePattern,
+      overrides: active.overrides,
+      coldStart: false,
+      startedAt: this.runtimeRules.now(),
+      state: {},
+      ended: [],
+    };
+
+    if (sample.metric === "inp") {
+      const rule = this.rules["ui.slow-interaction"];
+      if (!rule.enabled) {
+        return;
+      }
+      const dedupKey = `ui.slow-interaction:${routePattern}`;
+      if (this.reportedPageRules.has(dedupKey)) {
+        return;
+      }
+      const fired = this.runtimeRules.judge({
+        rule: "ui.slow-interaction",
+        options: rule,
+        measured: Math.round(sample.value),
+        unit: "ms",
+        runtimeUnit: unit,
+        ignoreColdStart: true,
+        context: {
+          target: sample.target ?? routePattern,
+          ...(sample.eventType ? { eventType: sample.eventType } : {}),
+          action: `ui.slow-interaction ${routePattern}`,
+        },
+      });
+      if (fired) {
+        this.reportedPageRules.add(dedupKey);
+      }
+      return;
+    }
+
+    if (sample.metric === "cls") {
+      const rule = this.rules["ui.layout-shift"];
+      if (!rule.enabled) {
+        return;
+      }
+      const dedupKey = `ui.layout-shift:${routePattern}`;
+      if (this.reportedPageRules.has(dedupKey)) {
+        return;
+      }
+      const fired = this.runtimeRules.judge({
+        rule: "ui.layout-shift",
+        options: rule,
+        measured: Math.round(sample.value * 1000) / 1000,
+        unit: "score",
+        runtimeUnit: unit,
+        ignoreColdStart: true,
+        context: {
+          target: routePattern,
+          action: `ui.layout-shift ${routePattern}`,
+        },
+      });
+      if (fired) {
+        this.reportedPageRules.add(dedupKey);
+      }
+    }
+  }
 
   /**
    * Resolves the active React route pattern (`layer.route?.match`, fallback
