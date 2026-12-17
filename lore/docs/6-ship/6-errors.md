@@ -25,6 +25,16 @@ where it stands. A green check means agents may read it, an
 orange warning that it still waits for a member's trust (see
 [Trust](#trust)).
 
+An app built on Alepha also reports its **runtime rule violations** here: a
+statement slower than its limit, the same query run in a loop, a request or a
+page that takes too long, a response that is too large. Nothing failed, but
+something breaks a rule the app set itself. Such a row carries a **Violation**
+badge, and the **Type** filter shows the crashes, the violations, or both.
+Each rule on each route is one row (the same query in a loop on two routes is
+two rows), and its page names the rule, the newest measure against its limit,
+and whether it was a **cold start**: the first request of a route on a fresh
+instance, judged against a wider limit.
+
 When a call from the browser to the app's server fails, the browser error
 names the action that failed (`listPrompts: Internal Server Error`), and each
 action is its own row. When the server reported the same request too, the
@@ -240,6 +250,7 @@ project, while occurrences are counted per app and per day.
 
 ```bash
 lore error list                      # the open inbox
+lore error list --type violation     # only the runtime rule violations
 lore error get 42                    # one error whole, thread included
 lore error comment add 42 --body "Started with this morning's deploy."
 lore prompt run investigate-error --error 42
@@ -250,12 +261,12 @@ list is in [The lore CLI](/lore/docs/reference-cli).
 
 ## From an agent
 
-| Tool                             | What it does                                                                     |
-| -------------------------------- | -------------------------------------------------------------------------------- |
-| `error_list`                     | The open errors an agent may read; `include_resolved` for the rest.              |
-| `error_get`                      | One error whole: its apps, its quest, its agent job, its 30 days and its thread. |
-| `error_comment_add`              | A comment on its thread, marked as an agent's.                                   |
-| `error_resolve`, `error_forward` | Close an error, or turn it into a quest, new or already filed.                   |
+| Tool                             | What it does                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `error_list`                     | The open errors an agent may read; `include_resolved` for the rest, `type` for crashes or violations only. |
+| `error_get`                      | One error whole: its apps, its quest, its agent job, its 30 days and its thread.                           |
+| `error_comment_add`              | A comment on its thread, marked as an agent's.                                                             |
+| `error_resolve`, `error_forward` | Close an error, or turn it into a quest, new or already filed.                                             |
 
 Trusting, deleting and managing ignore rules have no tool. See
 [MCP tools](/lore/docs/reference-mcp-tools).

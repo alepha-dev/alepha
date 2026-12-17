@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e11437d7-2741-42c0-834c-97cf8dc90d41",
+  "prevIds": ["9c2ffad8-d009-4b27-a724-d2573cd15f49"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "project_errors", "violation"],
+      "writes": [
+        "s|col|public.project_errors.violation",
+        "n|col|public.project_errors.violation",
+        "e|col|public.project_errors.violation"
+      ],
+      "reads": ["n|tbl|public.project_errors", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_errors",
+        "name": "violation",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

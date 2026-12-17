@@ -42,6 +42,10 @@ import {
   type ProjectErrorTrend,
   projectErrorTrendSchema,
 } from "../schemas/projectErrorTrendSchema.ts";
+import {
+  type ProjectErrorType,
+  projectErrorTypeSchema,
+} from "../schemas/projectErrorTypeSchema.ts";
 import { ErrorSeriesWindow } from "../services/ErrorSeriesWindow.ts";
 import { ErrorTrustEvents } from "../services/ErrorTrustEvents.ts";
 import { ProjectErrorAccess } from "../services/ProjectErrorAccess.ts";
@@ -118,6 +122,11 @@ export class ProjectErrorController {
       params: z.object({ projectId: z.integer() }),
       query: z.object({
         includeResolved: z.boolean().optional(),
+        /**
+         * `crash` keeps the failures, `violation` the runtime rule
+         * violations (a row carrying `violation`); absent keeps both.
+         */
+        type: projectErrorTypeSchema.optional(),
       }),
       response: z.object({
         items: z.array(projectErrorResourceSchema),
@@ -164,9 +173,9 @@ export class ProjectErrorController {
       }));
 
       const openCount = all.filter((b) => b.status === "open").length;
-      const items = query.includeResolved
-        ? all
-        : all.filter((b) => b.status === "open");
+      const items = (
+        query.includeResolved ? all : all.filter((b) => b.status === "open")
+      ).filter((b) => this.matchesType(b, query.type));
       const awaitingTrust = every.filter(
         (b) => b.status === "open" && !b.trustedAt,
       ).length;
@@ -1225,6 +1234,18 @@ export class ProjectErrorController {
   }
 
   /**
+   * Whether a row is of the asked type: a runtime rule violation carries
+   * `violation`, a crash does not. No type keeps both.
+   */
+  protected matchesType(
+    row: Pick<ProjectError, "violation">,
+    type: ProjectErrorType | undefined,
+  ): boolean {
+    if (!type) return true;
+    return (type === "violation") === (row.violation != null);
+  }
+
+  /**
    * Whether a model is reading: `ProjectErrorAccess.isAgent`.
    */
   protected isAgent(user: UserAccountToken | undefined): Promise<boolean> {
@@ -1344,6 +1365,7 @@ export class ProjectErrorController {
         : {}),
       ...(b.useCaseRunId != null ? { useCaseRunId: b.useCaseRunId } : {}),
       ...(b.criterionKey ? { criterionKey: b.criterionKey } : {}),
+      ...(b.violation ? { violation: b.violation } : {}),
     };
   }
 
