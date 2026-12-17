@@ -307,6 +307,13 @@ export class ServerAuthProvider {
   public readonly refresh = $route({
     path: alephaServerAuthRoutes.refresh,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Auth refresh endpoint authenticates via refresh token in handler",
+      },
+    },
     schema: {
       query: z.object({
         provider: z.text(),
@@ -374,6 +381,13 @@ export class ServerAuthProvider {
   public readonly token = $route({
     path: alephaServerAuthRoutes.token,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Auth login endpoint verifies credentials before issuing a session",
+      },
+    },
     schema: {
       query: z.object({
         provider: z.text(),
@@ -488,6 +502,13 @@ export class ServerAuthProvider {
   public readonly mfa = $route({
     path: alephaServerAuthRoutes.mfa,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "MFA completion authenticates via signed challenge token and code",
+      },
+    },
     schema: {
       body: z.object({
         challenge: z.text({ size: "rich" }),
@@ -564,6 +585,12 @@ export class ServerAuthProvider {
   public readonly mfaResend = $route({
     path: alephaServerAuthRoutes.mfaResend,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "MFA resend authenticates via signed challenge token",
+      },
+    },
     schema: {
       body: z.object({
         challenge: z.text({ size: "rich" }),
@@ -625,6 +652,12 @@ export class ServerAuthProvider {
   public readonly passkeyOptions = $route({
     path: alephaServerAuthRoutes.passkeyOptions,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "WebAuthn authentication challenge initiates before sign-in",
+      },
+    },
     schema: {
       query: z.object({
         realm: z
@@ -688,6 +721,13 @@ export class ServerAuthProvider {
   public readonly passkeyVerify = $route({
     path: alephaServerAuthRoutes.passkeyVerify,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "WebAuthn assertion endpoint authenticates via passkey signature",
+      },
+    },
     schema: {
       query: z.object({
         realm: z
@@ -875,6 +915,12 @@ export class ServerAuthProvider {
   public readonly start = $route({
     path: alephaServerAuthRoutes.start,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "Identifier-first auth discovery initiates before sign-in",
+      },
+    },
     schema: {
       query: z.object({
         realm: z
@@ -952,6 +998,12 @@ export class ServerAuthProvider {
   public readonly codeSend = $route({
     path: alephaServerAuthRoutes.code,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "Passwordless code request initiates before sign-in",
+      },
+    },
     schema: {
       query: z.object({
         realm: z
@@ -1005,6 +1057,13 @@ export class ServerAuthProvider {
   public readonly codeResend = $route({
     path: alephaServerAuthRoutes.codeResend,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Passwordless code resend authenticates via signed challenge token",
+      },
+    },
     schema: {
       query: z.object({
         realm: z
@@ -1042,6 +1101,13 @@ export class ServerAuthProvider {
   public readonly codeVerify = $route({
     path: alephaServerAuthRoutes.codeVerify,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Passwordless code verification authenticates via challenge and code",
+      },
+    },
     schema: {
       query: z.object({
         realm: z
@@ -1069,7 +1135,10 @@ export class ServerAuthProvider {
       const verified = await issuer.verifyCodeSignIn!(
         attempt.email,
         body.code,
-        { url, client: attempt.client },
+        {
+          url,
+          client: attempt.client,
+        },
       );
       if ("pending" in verified) {
         // The address is proven and the realm asks for more: the proof
@@ -1127,6 +1196,13 @@ export class ServerAuthProvider {
   public readonly codeComplete = $route({
     path: alephaServerAuthRoutes.codeComplete,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Passwordless signup completion authenticates via verified challenge",
+      },
+    },
     schema: {
       query: z.object({
         realm: z
@@ -1820,6 +1896,13 @@ export class ServerAuthProvider {
   public readonly callbackPost = $route({
     path: alephaServerAuthRoutes.callback,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "OAuth/OIDC form_post callback authenticates via state and provider token",
+      },
+    },
     handler: async ({ url, reply, cookies, raw }) => {
       await this.handleCallback(url, reply, cookies, raw);
     },
@@ -1831,6 +1914,12 @@ export class ServerAuthProvider {
   public readonly logout = $route({
     path: alephaServerAuthRoutes.logout,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "Session logout clears/revokes the caller's own session cookie",
+      },
+    },
     schema: {
       query: z.object({
         post_logout_redirect_uri: z.text().optional(),
@@ -1946,6 +2035,13 @@ export class ServerAuthProvider {
   public readonly backchannelLogout = $route({
     path: alephaServerAuthRoutes.backchannelLogout,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "OIDC backchannel logout authenticates via provider-signed logout_token JWT",
+      },
+    },
     schema: {
       query: z.object({ provider: z.text() }),
       body: z.object({ logout_token: z.text({ size: "rich" }) }),

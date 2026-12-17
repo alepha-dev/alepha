@@ -395,6 +395,12 @@ export class OAuthController {
   register = $route({
     method: "POST",
     path: "/oauth/register",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "RFC 7591 OAuth dynamic client registration is public by spec",
+      },
+    },
     schema: { body: registerClientBodySchema },
     handler: async ({ body, reply }) => {
       // Read off the request atom, the same way the registration limiter
@@ -663,6 +669,13 @@ export class OAuthController {
   authorizeDecision = $route({
     method: "POST",
     path: "/oauth/authorize",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "OAuth consent POST verifies signed session and CSRF state in handler",
+      },
+    },
     schema: { body: authorizeDecisionBodySchema },
     use: [],
     handler: async ({ body, user: requestUser, url, headers, reply }) => {
@@ -733,6 +746,13 @@ export class OAuthController {
   deviceAuthorization = $route({
     method: "POST",
     path: "/oauth/device_authorization",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "RFC 8628 OAuth device authorization request initiates before user sign-in",
+      },
+    },
     schema: { body: deviceAuthorizationBodySchema },
     use: [],
     handler: async ({ body, url, reply }) => {
@@ -887,6 +907,13 @@ export class OAuthController {
   deviceDecision = $route({
     method: "POST",
     path: "/oauth/device",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "OAuth device consent POST verifies signed session and CSRF state in handler",
+      },
+    },
     schema: { body: deviceDecisionBodySchema },
     use: [],
     handler: async ({ body, user: requestUser, url, headers, reply }) => {
@@ -943,6 +970,13 @@ export class OAuthController {
   token = $route({
     method: "POST",
     path: "/oauth/token",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "OAuth token endpoint authenticates via grant credentials/PKCE in handler",
+      },
+    },
     schema: { body: tokenRequestBodySchema },
     use: [],
     handler: async ({ body, url, reply }) => {
@@ -997,7 +1031,11 @@ export class OAuthController {
           }
           const tokens = await this.clients.issueAccessToken(
             this.options.realm,
-            { ...grant, resource, clientId: body.client_id ?? "" },
+            {
+              ...grant,
+              resource,
+              clientId: body.client_id ?? "",
+            },
           );
           // ⚠️ Here rather than in the service, so the device-code grant
           // below gets it too - and every successful grant, which is what

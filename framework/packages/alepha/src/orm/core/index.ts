@@ -88,6 +88,15 @@ declare module "alepha" {
   }
   interface Hooks {
     /**
+     * Fires synchronously when a repository write statement is about to run
+     * (including repository statements in `atomicBatch` / D1), regardless of
+     * whether ORM performance rules are enabled. Used by `security.open-write`.
+     */
+    "orm:write:begin": {
+      op: string;
+      table: string;
+    };
+    /**
      * Fires before creating an entity in the repository.
      */
     "repository:create:before": {

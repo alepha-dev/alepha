@@ -255,6 +255,13 @@ export class MockCheckoutController {
   public readonly mockCheckoutConfirm = $route({
     method: "POST",
     path: `${this.url}/:id/confirm`,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Dev/test mock checkout confirmation gated on MemoryPaymentProvider",
+      },
+    },
     schema: {
       params: z.object({ id: z.uuid() }),
       body: z.object({ returnUrl: z.text({ size: "rich" }).optional() }),
@@ -300,6 +307,13 @@ export class MockCheckoutController {
   public readonly mockCheckoutCancel = $route({
     method: "POST",
     path: `${this.url}/:id/cancel`,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Dev/test mock checkout cancellation gated on MemoryPaymentProvider",
+      },
+    },
     schema: {
       params: z.object({ id: z.uuid() }),
       body: z.object({ returnUrl: z.text({ size: "rich" }).optional() }),

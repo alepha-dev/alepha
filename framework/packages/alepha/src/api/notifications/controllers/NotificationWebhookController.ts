@@ -35,6 +35,12 @@ export class NotificationWebhookController {
   public readonly brevoWebhook = $route({
     method: "POST",
     path: `${this.url}/brevo`,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "Brevo delivery webhook verified in handler by shared secret",
+      },
+    },
     schema: {
       query: z.object({ secret: z.text().optional() }),
       body: z.record(z.text(), z.any()),
