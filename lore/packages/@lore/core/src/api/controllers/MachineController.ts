@@ -67,6 +67,13 @@ export class MachineController {
     use: [$machineAuth()],
     method: "GET",
     path: "/machines/commands/:id/job",
+    rules: {
+      "request.slow-action": {
+        limit: 5_000,
+        reason:
+          "mints a fresh git forge token via outbound HTTPS calls to GitHub or GitLab when building the job spec",
+      },
+    },
     schema: machineJobSchema,
     handler: async ({ params, reply, url }) => {
       const job = await this.jobOf(await this.command(params.id));
@@ -88,6 +95,13 @@ export class MachineController {
     use: [$machineAuth()],
     method: "GET",
     path: "/machines/commands/:id/git-token",
+    rules: {
+      "request.slow-action": {
+        limit: 5_000,
+        reason:
+          "renews a running job's git forge token via outbound HTTPS calls to GitHub or GitLab",
+      },
+    },
     schema: machineGitTokenSchema,
     handler: async ({ params, reply }) => {
       const job = await this.jobOf(await this.command(params.id));

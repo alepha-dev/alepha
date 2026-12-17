@@ -496,30 +496,30 @@ export class HostJobService {
     // The agent account (#Q4636), opened now into the spec and nowhere else:
     // never in the job's record, its log or an event. Only to a Bay that
     // announces agent accounts; an older one refuses the field.
-    const agentAccount = await this.agentAccountFor(job);
-    const key = input.key
-      ? await this.port.mintKey(this.summary(job), input.key)
-      : undefined;
-    const source = await this.sourceSpec(job);
+    // Read the project row once here (#Q5431) so sourceSpec, GitHub detection,
+    // and projectDirName share it instead of hitting `projects` three times.
+    const [agentAccount, project] = await Promise.all([
+      this.agentAccountFor(job),
+      this.projects.findOne({ where: { id: { eq: job.projectId } } }),
+    ]);
+    const source = this.sourceSpecOf(job, project);
     // The job's GitHub token (#Q4365), minted now like the key, never
     // stored: only for a job with code, of a connected project, on a host
     // whose Bay runs job tokens (an older one refuses the field).
     // Only on GitHub (#Q4644), or a repository connected through another
     // forge (GitLab, #Q4971): any other remote is cloned with the host's
     // own credentials.
-    const github =
-      source &&
-      ((await this.onGitHub(job.projectId)) ||
-        (await this.github.onOtherForge(job.projectId)))
-        ? await this.githubFor(job)
-        : undefined;
+    const [key, github] = await Promise.all([
+      input.key ? this.port.mintKey(this.summary(job), input.key) : undefined,
+      source ? this.forgeCredentialFor(job, project) : undefined,
+    ]);
     return {
       kind: job.kind,
       ...agent,
       ...(agentAccount ? { agentAccount } : {}),
       // The workspace directory (#Q4218): `<jobs base>/<project>/<workspace>`
       // on the host, kept between runs; its code is the source's (#E173).
-      project: await this.projectDirName(job.projectId),
+      project: this.projectDirNameOf(job.projectId, project),
       workspace: input.workspace ?? HostJobService.DEFAULT_WORKSPACE,
       ...(source ? { source } : {}),
       ...(input.output ? { output: input.output } : {}),
@@ -696,14 +696,12 @@ export class HostJobService {
    * the project's repository as it is when the host pulls the spec. None is
    * left out, so a `none` job reaches a Bay older than sources unchanged.
    */
-  protected async sourceSpec(
+  protected sourceSpecOf(
     job: HostJob,
-  ): Promise<Record<string, unknown> | undefined> {
+    project: { repositoryUrl?: string | null } | undefined,
+  ): Record<string, unknown> | undefined {
     const source = job.input.source;
     if (!source || source.mode === "none") return undefined;
-    const project = await this.projects.findOne({
-      where: { id: { eq: job.projectId } },
-    });
     // Any git remote since #Q4644, as the project names it: GitHub's in
     // its canonical form, anything else as typed.
     const remote = jobRepositoryOf(project?.repositoryUrl);
@@ -724,12 +722,28 @@ export class HostJobService {
    * Whether the project's repository is on GitHub, where a job token and pull
    * request refs exist (#Q4644).
    */
-  protected async onGitHub(projectId: number): Promise<boolean> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
+  protected isGitHubProject(
+    project: { repositoryUrl?: string | null } | undefined,
+  ): boolean {
     const remote = jobRepositoryOf(project?.repositoryUrl);
     return remote !== undefined && isGitHubRepository(remote);
+  }
+
+  /**
+   * Resolves the forge credential for a job with code: GitHub when the
+   * project's remote is on GitHub, or another connected forge (e.g. GitLab).
+   */
+  protected async forgeCredentialFor(
+    job: HostJob,
+    project: { repositoryUrl?: string | null } | undefined,
+  ): Promise<AgentJobGitHubCredential | undefined> {
+    if (
+      !this.isGitHubProject(project) &&
+      !(await this.github.onOtherForge(job.projectId))
+    ) {
+      return undefined;
+    }
+    return await this.githubFor(job);
   }
 
   /**
@@ -761,6 +775,13 @@ export class HostJobService {
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },
     });
+    return this.projectDirNameOf(projectId, project);
+  }
+
+  protected projectDirNameOf(
+    projectId: number,
+    project: { slug?: string | null } | undefined,
+  ): string {
     const slug = project?.slug ?? "";
     return /^[a-z0-9][a-z0-9_-]{0,62}$/.test(slug) ? slug : String(projectId);
   }

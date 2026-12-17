@@ -10,7 +10,9 @@ import {
   machineCommands,
   machineInventories,
   machines,
+  projects,
 } from "@lore/core/schemas";
+import { ReadCounter } from "@lore/core/testing";
 import { LoreShipApi } from "@lore/ship/api";
 import { createTestProject, DeployTestEntities } from "@lore/ship/testing";
 import { Alepha } from "alepha";
@@ -41,6 +43,7 @@ class Repos {
   logs = $repository(hostJobLogs);
   commands = $repository(machineCommands);
   inventories = $repository(machineInventories);
+  projects = $repository(projects);
 }
 
 type Frame = Record<string, any>;
@@ -87,8 +90,10 @@ const setup = async () => {
   lore.with(AlephaEmail);
   lore.with(AlephaApiUsers);
   lore.with(LoreShipApi);
+  lore.with(ReadCounter);
   lore.inject(DeployTestEntities);
   const repos = lore.inject(Repos);
+  const reads = lore.inject(ReadCounter);
   await lore.start();
   started.push(lore);
 
@@ -185,6 +190,7 @@ const setup = async () => {
   return {
     lore,
     repos,
+    reads,
     jobs,
     project,
     machineId,
@@ -708,6 +714,42 @@ describe("an agent job over the machine link", () => {
       const after = await commands.markSent(pending);
       expect(after.status).toBe("running");
       expect((await ctx.commandRow(run.id)).status).toBe("running");
+    });
+  });
+
+  describe("job spec performance (#Q5431)", () => {
+    it("reads the projects row once when building a job spec with source", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      await ctx.repos.projects.updateById(ctx.project.id, {
+        slug: "acme-web",
+        repositoryUrl: "https://github.com/acme/web",
+      });
+      const job = await ctx.jobs.start({
+        projectId: ctx.project.id,
+        machineId: ctx.machineId,
+        kind: "agent",
+        input: {
+          workspace: "triage",
+          prompt: "Inspect repo.",
+          timeoutSeconds: 900,
+          hostLogin: true,
+          source: { mode: "write", branch: "feat/q5431" },
+        },
+      });
+      const run = await jobRunOf(ctx, job.id);
+
+      ctx.reads.reset();
+      const spec = await ctx.api.machineJob({ params: { id: run.id } });
+
+      expect(ctx.reads.of("projects")).toBe(1);
+      expect(spec.project).toBe("acme-web");
+      expect(spec.source).toMatchObject({
+        mode: "write",
+        repository: "https://github.com/acme/web",
+        branch: "feat/q5431",
+      });
     });
   });
 });
