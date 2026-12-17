@@ -293,7 +293,7 @@ export class QuestLandingService {
     const projectId = row.projectId;
     if (row.headRef === QuestLandingService.LANDING_BRANCH) {
       const batch = await this.batches.openOf(projectId);
-      if (batch && this.isLandingOf(batch, row)) {
+      if (batch && (await this.isLandingOf(batch, row))) {
         await this.landBatch(batch.id, row);
         return;
       }
@@ -306,14 +306,27 @@ export class QuestLandingService {
 
   /**
    * Whether `row` is the open batch's landing pull request: the one the
-   * batch recorded, or any `lore/land` row while it has recorded none yet. A
-   * stale `lore/land` pull request of an earlier batch must not end this one.
+   * batch recorded, or a `lore/land` row created at or after `batch.createdAt`
+   * and owned by no other batch while it has recorded none yet. A stale
+   * `lore/land` pull request of an earlier batch must not bind to or end a
+   * newly opened one.
    */
-  protected isLandingOf(
-    batch: { landingPullRequestId?: string | null },
+  protected async isLandingOf(
+    batch: {
+      id: string;
+      createdAt?: string | null;
+      landingPullRequestId?: string | null;
+    },
     row: PullRequestRow,
-  ): boolean {
-    return !batch.landingPullRequestId || batch.landingPullRequestId === row.id;
+  ): Promise<boolean> {
+    if (batch.landingPullRequestId) {
+      return batch.landingPullRequestId === row.id;
+    }
+    if (batch.createdAt && row.createdAt && row.createdAt < batch.createdAt) {
+      return false;
+    }
+    const owner = await this.batches.ofLandingPullRequest(row.id);
+    return !owner || owner.id === batch.id;
   }
 
   /**
@@ -328,6 +341,9 @@ export class QuestLandingService {
   ): Promise<void> {
     const found = await this.batches.get(batchId);
     if (!found) return;
+    if (!found.batch.landingPullRequestId) {
+      await this.batches.setLandingPullRequest(batchId, landingRow.id);
+    }
     const projectId = landingRow.projectId;
     const landed = found.sources.filter((it) => it.outcome !== "skipped");
     const rows = landed.length
@@ -367,7 +383,10 @@ export class QuestLandingService {
       // A landing pull request closed unmerged: its sources are still open,
       // nothing reopens.
       const batch = await this.batches.openOf(projectId);
-      if (batch && this.isLandingOf(batch, row)) {
+      if (batch && (await this.isLandingOf(batch, row))) {
+        if (!batch.landingPullRequestId) {
+          await this.batches.setLandingPullRequest(batch.id, row.id);
+        }
         await this.batches.end(
           batch.id,
           "closed",
