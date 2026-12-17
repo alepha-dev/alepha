@@ -1,3 +1,6 @@
+import { formatReference } from "@lore/core/schemas";
+import { BadRequestError } from "alepha/server";
+
 import type { Quest } from "../entities/quests.ts";
 import type {
   QuestResource,
@@ -98,5 +101,36 @@ export class QuestResourceMapper {
         totalTimeSpent,
       },
     };
+  }
+
+  /**
+   * Assert that `quest` is in one of the `allowed` lifecycle statuses before
+   * performing `action`, throwing a descriptive `BadRequestError` otherwise.
+   */
+  public assertTransition(
+    quest: Quest,
+    action: string,
+    allowed: QuestStatus[],
+  ): void {
+    const status = this.questStatus(quest);
+    if (!allowed.includes(status)) {
+      if (status === "on_hold") {
+        throw new BadRequestError(
+          `Cannot ${action} quest ${formatReference("quest", quest.shortId)}: it is on hold. Lift the hold first, then ${action} it.`,
+        );
+      }
+      if (status === "draft") {
+        const ref = formatReference("quest", quest.shortId);
+        throw new BadRequestError(
+          quest.epicId != null
+            ? `Cannot ${action} quest ${ref}: it is a draft, because its epic is not marked ready yet. Its quests become ready together when the epic is marked ready (epic_set_status, or lore epic set status).`
+            : `Cannot ${action} quest ${ref}: it is a draft, not ready to be taken. Mark it ready first, then ${action} it.`,
+        );
+      }
+      const expected = allowed.map((s) => `"${s}"`).join(" or ");
+      throw new BadRequestError(
+        `Cannot ${action} quest ${formatReference("quest", quest.shortId)}: it is "${status}", expected ${expected}.`,
+      );
+    }
   }
 }

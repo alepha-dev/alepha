@@ -4,8 +4,9 @@ import { appInstances } from "@lore/ship/schemas";
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
+import { NotFoundError } from "alepha/server";
 
-import type { Persona } from "../entities/personas.ts";
+import { type Persona, personas } from "../entities/personas.ts";
 import { useCaseActors } from "../entities/useCaseActors.ts";
 import { type UseCaseRun, useCaseRuns } from "../entities/useCaseRuns.ts";
 import { type UseCase, useCases } from "../entities/useCases.ts";
@@ -35,6 +36,7 @@ import { UseCaseService } from "./UseCaseService.ts";
  */
 export class PersonaInsightService {
   protected readonly alepha = $inject(Alepha);
+  protected readonly personas = $repository(personas);
   protected readonly actors = $repository(useCaseActors);
   protected readonly useCases = $repository(useCases);
   protected readonly runs = $repository(useCaseRuns);
@@ -50,6 +52,23 @@ export class PersonaInsightService {
 
   protected isRecording(mimeType: string): boolean {
     return mimeType.startsWith("video/");
+  }
+
+  /**
+   * A live persona of the project by its number, or a 404.
+   */
+  public async personaByNumber(
+    projectId: number,
+    number: number,
+  ): Promise<Persona> {
+    const [persona] = await this.personas.findMany({
+      where: { projectId: { eq: projectId }, number: { eq: number } },
+      limit: 1,
+    });
+    if (!persona) {
+      throw new NotFoundError(`Persona #A${number} not found`);
+    }
+    return persona;
   }
 
   /**

@@ -1,0 +1,712 @@
+import {
+  BestEffort,
+  CommentService,
+  HostJobs,
+  MentionNotifier,
+  ProjectSecurityService,
+} from "@lore/core/api";
+import { formatReference, type Project } from "@lore/core/schemas";
+import { $inject } from "alepha";
+import { users } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
+import { $repository, DatabaseProvider } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
+import { BadRequestError, ForbiddenError } from "alepha/server";
+
+import { type Epic, epics } from "../entities/epics.ts";
+import { type Quest, quests } from "../entities/quests.ts";
+import type { Release } from "../entities/releases.ts";
+import type { QuestResource } from "../schemas/questResourceSchema.ts";
+import type { QuestUsageInput } from "../schemas/questUsageInputSchema.ts";
+import type { ReleaseCascade } from "../schemas/releaseCascadeSchema.ts";
+import { DefaultReleaseService } from "./DefaultReleaseService.ts";
+import { EpicWorkflowService } from "./EpicWorkflowService.ts";
+import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
+import { QuestAttachmentService } from "./QuestAttachmentService.ts";
+import { QuestDraftService } from "./QuestDraftService.ts";
+import { QuestEventSources } from "./QuestEventSources.ts";
+import { QuestJobStamp } from "./QuestJobStamp.ts";
+import { QuestLandingService } from "./QuestLandingService.ts";
+import { QuestResourceMapper } from "./QuestResourceMapper.ts";
+import { QuestService } from "./QuestService.ts";
+import { QuestShelvingService } from "./QuestShelvingService.ts";
+import { QuestUpdateService } from "./QuestUpdateService.ts";
+import { QuestUsageService } from "./QuestUsageService.ts";
+import { WorkEventSources } from "./WorkEventSources.ts";
+
+/**
+ * Quest lifecycle state transitions (accept, assign, unassign, hold, unhold,
+ * shelve, unshelve, draft, ready, complete, markLanded) extracted from
+ * `QuestController` (#E230, #Q5468).
+ *
+ * Every mutating method takes the gate-loaded `quest` (`this.owned.get()`) so
+ * `save()` preserves `db.version()` optimistic-locking 409 checks.
+ */
+export class QuestLifecycleService {
+  protected readonly eventSources = $inject(WorkEventSources);
+  protected readonly quests = $repository(quests);
+  protected readonly epics = $repository(epics);
+  protected readonly users = $repository(users);
+  protected readonly defaults = $inject(DefaultReleaseService);
+  protected readonly comments = $inject(CommentService);
+  protected readonly landing = $inject(QuestLandingService);
+  protected readonly jobStamp = $inject(QuestJobStamp);
+  protected readonly mentions = $inject(MentionNotifier);
+  protected readonly dt = $inject(DateTimeProvider);
+  protected readonly security = $inject(ProjectSecurityService);
+  protected readonly epicWorkflow = $inject(EpicWorkflowService);
+  protected readonly database = $inject(DatabaseProvider);
+  protected readonly questEvents = $inject(QuestEventSources);
+  protected readonly questMapper = $inject(QuestResourceMapper);
+  protected readonly questService = $inject(QuestService);
+  protected readonly shelving = $inject(QuestShelvingService);
+  protected readonly drafts = $inject(QuestDraftService);
+  protected readonly bestEffort = $inject(BestEffort);
+  protected readonly hostJobs = $inject(HostJobs);
+  protected readonly usage = $inject(QuestUsageService);
+  protected readonly attachments = $inject(QuestAttachmentService);
+  protected readonly updates = $inject(QuestUpdateService);
+
+  /**
+   * Hand a gate-loaded quest back to the backlog as "todo" (or stop while
+   * keeping the assignee).
+   */
+  public async unassignQuest(
+    quest: Quest,
+    keepAssignee: boolean | undefined,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "unassign", [
+      "in_progress",
+      "on_hold",
+      "todo",
+      "draft",
+    ]);
+    const ref = formatReference("quest", quest.shortId);
+
+    if (!quest.acceptedBy && !quest.acceptedAt) {
+      throw new BadRequestError(
+        `Cannot unassign quest ${ref}: nobody is assigned to it.`,
+      );
+    }
+
+    const at = this.dt.nowISOString();
+    if (keepAssignee) {
+      if (!quest.acceptedAt) {
+        throw new BadRequestError(
+          `Cannot stop quest ${ref}: it is not started. Unassign it without keepAssignee to free it.`,
+        );
+      }
+      quest.acceptedAt = undefined;
+      quest.agentJobId = undefined;
+      quest.agentName = undefined;
+      quest.kanbanColumn = undefined;
+      const running = quest.timerSessions?.[quest.timerSessions.length - 1];
+      if (running && !running.stoppedAt) running.stoppedAt = at;
+      quest.history.push({ at, by: user.id, action: "stopped" });
+
+      await this.quests.save(quest);
+      await this.updates.logQuest("unassign", quest, user, {
+        keepAssignee: true,
+      });
+      return this.questMapper.mapQuestToResource(quest);
+    }
+
+    quest.acceptedAt = undefined;
+    quest.acceptedBy = undefined;
+    quest.agentJobId = undefined;
+    quest.agentName = undefined;
+    quest.kanbanColumn = undefined;
+    quest.reminderInterval = undefined;
+    quest.reminderNextAt = undefined;
+    quest.history.push({ at, by: user.id, action: "unassigned" });
+
+    await this.quests.save(quest);
+    await this.updates.logQuest("unassign", quest, user);
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Set a gate-loaded quest aside as out of scope.
+   */
+  public async shelveQuest(
+    quest: Quest,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "shelve", [
+      "draft",
+      "todo",
+      "in_progress",
+      "on_hold",
+      "shelved",
+    ]);
+
+    if (quest.shelvedAt) {
+      await this.epicWorkflow.completeIfResolved(quest, user);
+      return this.questMapper.mapQuestToResource(quest);
+    }
+
+    this.shelving.release(quest, user);
+    await this.shelving.shelve(quest, user);
+    await this.epicWorkflow.completeIfResolved(quest, user);
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Bring a gate-loaded shelved quest back into the backlog as "todo".
+   */
+  public async unshelveQuest(
+    quest: Quest,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "unshelve", ["shelved"]);
+    await this.epicWorkflow.assertQuestWorkable(quest, "unshelve");
+
+    await this.shelving.unshelve(quest, user);
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Place a gate-loaded quest on hold with a reason posted into Discussion.
+   */
+  public async holdQuest(
+    quest: Quest,
+    project: Project,
+    body: { reason: string; agent?: boolean; until?: string },
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "hold", [
+      "todo",
+      "in_progress",
+      "on_hold",
+      "draft",
+    ]);
+    if (quest.draftAt) {
+      this.drafts.assertNotDraft(
+        quest,
+        await this.epicWorkflow.epicOf(quest),
+        "hold",
+      );
+    }
+
+    if (quest.heldAt) {
+      throw new BadRequestError(
+        `Quest ${formatReference("quest", quest.shortId)} is already on hold. Lift the hold first, or add a comment to the discussion.`,
+      );
+    }
+
+    const at = this.dt.nowISOString();
+    if (
+      body.until &&
+      new Date(body.until).getTime() <= new Date(at).getTime()
+    ) {
+      throw new BadRequestError(
+        `A hold's end date must be in the future: ${body.until} has already passed.`,
+      );
+    }
+    quest.heldAt = at;
+    quest.heldBy = user.id;
+    quest.heldUntil = body.until;
+    quest.history.push({
+      at,
+      by: user.id,
+      action: "held",
+    });
+
+    await this.database.transactional(async () => {
+      await this.questEvents.held(quest, project, user.id);
+      await this.comments.add({
+        type: PlanCommentSubjects.QUEST,
+        projectId: quest.projectId,
+        subjectId: quest.id,
+        authorId: user.id,
+        body: body.reason,
+      });
+    });
+
+    await this.mentions.notify({
+      subject: this.questMentionSubject(quest, project),
+      authorId: user.id,
+      body: body.reason,
+      agent: body.agent ? {} : undefined,
+    });
+
+    await this.updates.logQuest("hold", quest, user);
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Lift a hold on a gate-loaded quest.
+   */
+  public async unholdQuest(
+    quest: Quest,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "unhold", ["on_hold"]);
+    await this.epicWorkflow.assertQuestWorkable(quest, "unhold");
+
+    quest.heldAt = undefined;
+    quest.heldBy = undefined;
+    quest.heldUntil = undefined;
+    quest.history.push({
+      at: this.dt.nowISOString(),
+      by: user.id,
+      action: "unheld",
+    });
+
+    await this.quests.save(quest);
+    await this.updates.logQuest("unhold", quest, user);
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Clear `landing` on a gate-loaded quest.
+   */
+  public async markQuestLanded(
+    quest: Quest,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    await this.landing.markLanded({ quest }, user);
+    await this.updates.logQuest("landed", quest, user);
+    return this.questMapper.mapQuestToResource(
+      await this.quests.getById(quest.id),
+    );
+  }
+
+  /**
+   * Mark a loose gate-loaded `todo` quest draft.
+   */
+  public async draftQuest(
+    quest: Quest,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.drafts.assertLoose(
+      quest,
+      await this.epicWorkflow.epicOf(quest),
+      "draft",
+    );
+    const status = this.questMapper.questStatus(quest);
+    if (status === "draft") return this.questMapper.mapQuestToResource(quest);
+    if (status !== "todo") {
+      throw new BadRequestError(
+        `Cannot mark quest ${formatReference("quest", quest.shortId)} draft: it is "${status}". Only a to-do quest nobody has taken can go back to draft.`,
+      );
+    }
+
+    await this.drafts.draft(quest, user);
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Mark a loose gate-loaded draft ready.
+   */
+  public async readyQuest(
+    quest: Quest,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.drafts.assertLoose(
+      quest,
+      await this.epicWorkflow.epicOf(quest),
+      "ready",
+    );
+    const status = this.questMapper.questStatus(quest);
+    if (status !== "draft") {
+      if (status === "todo" && !quest.draftAt) {
+        return this.questMapper.mapQuestToResource(quest);
+      }
+      throw new BadRequestError(
+        quest.draftAt
+          ? `Cannot mark quest ${formatReference("quest", quest.shortId)} ready: it is "${status}". Unshelve it first, then mark it ready.`
+          : `Cannot mark quest ${formatReference("quest", quest.shortId)} ready: it is "${status}", not a draft.`,
+      );
+    }
+
+    await this.drafts.ready(quest, user);
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Accept (start) a gate-loaded quest.
+   */
+  public async acceptQuest(
+    quest: Quest,
+    project: Project,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "accept", [
+      "todo",
+      "shelved",
+      "draft",
+    ]);
+
+    if (quest.acceptedBy && quest.acceptedBy !== user.id) {
+      throw new BadRequestError(
+        await this.assignedElsewhereSentence(quest, quest.acceptedBy),
+      );
+    }
+
+    const [epic, predecessor] = await Promise.all([
+      this.epicWorkflow.epicOf(quest),
+      quest.dependsOn != null
+        ? this.quests.findOne({ where: { id: { eq: quest.dependsOn } } })
+        : undefined,
+    ]);
+    await this.epicWorkflow.assertQuestWorkable(quest, "accept", epic ?? null);
+    this.drafts.assertNotDraft(quest, epic, "accept");
+
+    if (quest.dependsOn != null) {
+      if (predecessor && !predecessor.completedAt) {
+        const predecessorEpic =
+          predecessor.draftAt && predecessor.epicId != null
+            ? await this.epics.findOne({
+                where: { id: { eq: predecessor.epicId } },
+              })
+            : undefined;
+        throw new BadRequestError(
+          this.drafts.blockedBySentence(predecessor, predecessorEpic),
+        );
+      }
+    }
+
+    quest.acceptedAt = this.dt.nowISOString();
+    quest.acceptedBy = user.id;
+    const stamp = await this.jobStamp.callerAgent();
+    quest.agentJobId = stamp.jobId;
+    quest.agentName = stamp.agent;
+    if (stamp.jobId) quest.workedByJobId = stamp.jobId;
+    if (quest.shelvedAt) {
+      quest.shelvedAt = undefined;
+      quest.shelvedBy = undefined;
+      quest.history.push({
+        at: this.dt.nowISOString(),
+        by: user.id,
+        action: "unshelved",
+      });
+    }
+    quest.kanbanColumn = project.kanbanColumns?.[0];
+    quest.history.push({
+      at: this.dt.nowISOString(),
+      by: user.id,
+      action: "assigned",
+    });
+
+    await this.questEvents.assigned(quest, project, user.id);
+    const [, cascade] = await Promise.all([
+      this.updates.logQuest("accept", quest, user),
+      this.epicWorkflow.startIfReady(quest, user, epic ?? null),
+    ]);
+    return this.questMapper.mapQuestToResource(
+      await this.afterCascade(quest, cascade),
+    );
+  }
+
+  /**
+   * Assign a gate-loaded quest to a project member.
+   */
+  public async assignQuest(
+    quest: Quest,
+    project: Project,
+    targetUserId: string,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "assign", [
+      "todo",
+      "shelved",
+      "in_progress",
+      "draft",
+    ]);
+
+    await this.epicWorkflow.assertQuestWorkable(quest, "assign");
+
+    if (
+      !(await this.security.holds(
+        quest.projectId,
+        targetUserId,
+        "quest:update",
+      ))
+    ) {
+      throw new BadRequestError(
+        "Cannot assign quest: that user is not a member of this project whose rank can work on quests (quest:update).",
+      );
+    }
+
+    const previous = quest.acceptedBy;
+    if (previous && previous !== user.id) {
+      const caller = await this.jobStamp.callerAgent();
+      if (caller.jobId) {
+        throw new ForbiddenError(
+          `Cannot assign quest ${formatReference("quest", quest.shortId)}: it is assigned to ${await this.assigneeLabel(previous)}, and an agent run never takes or moves a person's quest. Leave it to them.`,
+        );
+      }
+    }
+    if (previous === targetUserId && !quest.shelvedAt) {
+      return this.questMapper.mapQuestToResource(quest);
+    }
+
+    const at = this.dt.nowISOString();
+    const started = !!quest.acceptedAt;
+
+    const running = quest.timerSessions?.[quest.timerSessions.length - 1];
+    if (running && !running.stoppedAt) {
+      running.stoppedAt = at;
+    }
+
+    quest.reminderInterval = undefined;
+    quest.reminderNextAt = undefined;
+
+    quest.acceptedBy = targetUserId;
+    if (started) {
+      const stamp = await this.jobStamp.callerAgent();
+      quest.agentJobId = stamp.jobId;
+      quest.agentName = stamp.agent;
+      if (stamp.jobId) quest.workedByJobId = stamp.jobId;
+    } else {
+      quest.agentJobId = undefined;
+      quest.agentName = undefined;
+    }
+    if (quest.shelvedAt) {
+      quest.shelvedAt = undefined;
+      quest.shelvedBy = undefined;
+      quest.shelvedWithEpic = undefined;
+      quest.history.push({ at, by: user.id, action: "unshelved" });
+    }
+
+    quest.history.push({
+      at,
+      by: user.id,
+      action: "assigned",
+      targetUserId,
+      ...(started ? {} : { started: false }),
+    });
+
+    await this.questEvents.assigned(quest, project, user.id);
+    await this.updates.logQuest("assign", quest, user, {
+      assigneeId: targetUserId,
+    });
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  /**
+   * Complete a gate-loaded in-progress quest.
+   */
+  public async completeQuest(
+    quest: Quest,
+    project: Project,
+    body:
+      | {
+          message?: string;
+          waive?: Array<{ objectiveId: number; reason: string }>;
+          commits?: Array<{ sha: string; message?: string; repo?: string }>;
+          usage?: QuestUsageInput[];
+        }
+      | undefined,
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    this.questMapper.assertTransition(quest, "complete", ["in_progress"]);
+    if (body?.usage?.length) {
+      await this.usage.refuseJobKey(user);
+      for (const entry of body.usage) this.usage.valuesOf(entry);
+    }
+
+    const [epic, openDefault] = await Promise.all([
+      this.epicWorkflow.epicOf(quest),
+      quest.releaseId == null
+        ? this.defaults.openDefault(quest.projectId)
+        : undefined,
+    ]);
+    await this.epicWorkflow.assertQuestWorkable(
+      quest,
+      "complete",
+      epic ?? null,
+    );
+
+    const now = this.dt.nowISOString();
+
+    const objectives = quest.objectives;
+    const waivedEvents: Quest["history"] = [];
+
+    for (const waiver of body?.waive ?? []) {
+      const target = objectives.find((o) => o.id === waiver.objectiveId);
+      if (!target) {
+        throw new BadRequestError(
+          `Cannot waive objective ${waiver.objectiveId}: quest ${formatReference("quest", quest.shortId)} has no such objective.`,
+        );
+      }
+      if (target.completed) {
+        throw new BadRequestError(
+          `Cannot waive objective ${waiver.objectiveId} ("${target.title}"): it is already completed. A waiver records work that was NOT done.`,
+        );
+      }
+      const reason = waiver.reason.trim();
+      if (!reason) {
+        throw new BadRequestError(
+          `Cannot waive objective ${waiver.objectiveId} ("${target.title}") without a reason.`,
+        );
+      }
+      target.waivedReason = reason;
+      target.waivedBy = user.id;
+      target.waivedAt = now;
+      waivedEvents.push({
+        at: now,
+        by: user.id,
+        action: "objective_waived",
+        objectiveId: target.id,
+      });
+    }
+
+    const blocking = objectives.filter(
+      (obj) => !obj.completed && !obj.waivedReason,
+    );
+    if (blocking.length > 0) {
+      const named = blocking
+        .map((obj) => `${obj.id} ("${obj.title}")`)
+        .join(", ");
+      throw new BadRequestError(
+        `Cannot complete quest: ${blocking.length} objective(s) are neither completed nor waived: ${named}. Tick what was done, and pass the rest in \`waive\` with a reason.`,
+      );
+    }
+
+    quest.objectives = objectives;
+    if (waivedEvents.length > 0) {
+      quest.history = [...quest.history, ...waivedEvents];
+    }
+    if (body?.commits?.length) {
+      quest.commits = this.updates.appendCommits(
+        quest.commits,
+        body.commits,
+        user.id,
+        now,
+      );
+    }
+
+    await this.attachToDefaultRelease(
+      quest,
+      user.id,
+      now,
+      epic,
+      Promise.resolve(openDefault),
+    );
+
+    if (await this.landing.landsOnComplete(quest, epic)) {
+      quest.landingAt = now;
+    }
+    quest.completedAt = now;
+    quest.completedBy = user.id;
+    quest.agentJobId = undefined;
+    quest.agentName = undefined;
+    quest.kanbanColumn = undefined;
+    quest.reminderInterval = undefined;
+    quest.reminderNextAt = undefined;
+    const message = body?.message?.trim();
+    const textChanged = !!message && message !== quest.completionMessage;
+    if (message) {
+      quest.completionMessage = message;
+      quest.completionMessageUpdatedAt = now;
+      quest.attachments = await this.attachments.withOwnEmbedded(
+        quest.attachments,
+        this.questService.mergeEmbeddedAttachments(
+          [message],
+          quest.attachments,
+        ),
+        user,
+      );
+    }
+
+    await this.eventSources.completeQuest(quest, project);
+    for (const entry of body?.usage ?? []) {
+      await this.usage.add(quest, entry, user);
+    }
+
+    await Promise.all([
+      textChanged
+        ? this.bestEffort.run("completeQuest: link sync failed", () =>
+            this.updates.syncQuestLinks(quest),
+          )
+        : undefined,
+      this.updates.logQuest("complete", quest, user),
+      this.bestEffort.run("completeQuest: workspace removal failed", () =>
+        this.hostJobs.removeWorkspaces(quest.projectId, `q${quest.shortId}`),
+      ),
+      (async () => {
+        await this.epicWorkflow.startIfReady(quest, user, epic ?? null);
+        await this.epicWorkflow.completeIfResolved(
+          quest,
+          user,
+          epic?.status === "ready" ? undefined : (epic ?? null),
+          project,
+        );
+      })(),
+    ]);
+
+    return this.questMapper.mapQuestToResource(quest);
+  }
+
+  protected questMentionSubject(quest: Quest, project: Project) {
+    const slug = project.slug || `project-${project.id}`;
+    return {
+      projectId: quest.projectId,
+      projectTitle: project.title,
+      reference: formatReference("quest", quest.shortId),
+      title: quest.title,
+      href: `/${slug}/quests/${quest.shortId}`,
+    };
+  }
+
+  protected async afterCascade(
+    quest: Quest,
+    cascade: ReleaseCascade | undefined,
+  ): Promise<Quest> {
+    if (!cascade || cascade.moved === 0) return quest;
+    return await this.quests.getById(quest.id);
+  }
+
+  protected async assignedElsewhereSentence(
+    quest: Pick<Quest, "shortId">,
+    assigneeId: string,
+  ): Promise<string> {
+    return `Cannot accept quest ${formatReference("quest", quest.shortId)}: it is assigned to ${await this.assigneeLabel(assigneeId)}, and only its assignee starts it. To take it over, assign it to yourself first (quest_assign, or lore quest assign), then accept it.`;
+  }
+
+  protected async assigneeLabel(assigneeId: string): Promise<string> {
+    const assignee = await this.users.findOne({
+      where: { id: { eq: assigneeId } },
+    });
+    const name = assignee
+      ? [assignee.firstName, assignee.lastName].filter(Boolean).join(" ") ||
+        assignee.username ||
+        assigneeId
+      : assigneeId;
+    const handle = assignee?.username ? ` (@${assignee.username})` : "";
+    return `${name}${handle}`;
+  }
+
+  protected async attachToDefaultRelease(
+    quest: Quest,
+    userId: string,
+    now: string,
+    epic: Pick<Epic, "releaseId"> | undefined,
+    openDefault: Promise<Release | undefined>,
+  ): Promise<void> {
+    if (quest.releaseId != null) return;
+    if (epic?.releaseId != null) return;
+
+    const fallback = await openDefault;
+    if (!fallback) return;
+
+    quest.releaseId = fallback.id;
+    quest.history = [
+      ...quest.history,
+      {
+        at: now,
+        by: userId,
+        action: "updated",
+        changes: [
+          {
+            field: "release",
+            to: fallback.tag ?? String(fallback.number),
+          },
+        ],
+      },
+    ];
+  }
+}

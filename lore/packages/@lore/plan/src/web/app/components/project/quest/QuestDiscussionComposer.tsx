@@ -11,8 +11,8 @@ import { useI18n } from "alepha/react/i18n";
 import { MessageSquareReply, Paperclip } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import type { QuestAttachmentController } from "../../../../../api/controllers/QuestAttachmentController.ts";
 import type { QuestCommentController } from "../../../../../api/controllers/QuestCommentController.ts";
-import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
 import type { QuestCommentResource } from "../../../../../api/schemas/questCommentResourceSchema.ts";
 import { QUEST_NEEDS_ANSWER_TAG } from "../../../../../api/schemas/questPresets.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
@@ -86,7 +86,7 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
   const { tr } = useI18n();
   const commentApi = useClient<QuestCommentController>();
   const [project] = useStore(currentProjectAtom);
-  const questApi = useClient<QuestController>();
+  const questApi = useClient<QuestAttachmentController>();
   const dateTime = useInject(DateTimeProvider);
   const [body, setBody] = useState("");
   const [pending, setPending] = useState<DiscussionAttachment[]>([]);

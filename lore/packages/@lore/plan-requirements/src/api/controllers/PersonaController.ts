@@ -11,12 +11,7 @@ import { appInstances } from "@lore/ship/schemas";
 import { $inject, z } from "alepha";
 import { $repository, $sequence } from "alepha/orm";
 import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
-import {
-  $action,
-  BadRequestError,
-  NotFoundError,
-  okSchema,
-} from "alepha/server";
+import { $action, BadRequestError, okSchema } from "alepha/server";
 
 import { type Persona, personas } from "../entities/personas.ts";
 import { PersonaEmail } from "../schemas/PersonaEmail.ts";
@@ -31,6 +26,7 @@ import {
 } from "../schemas/personaResourceSchema.ts";
 import { personaRoleChoicesSchema } from "../schemas/personaRoleChoicesSchema.ts";
 import { requirementsCommentResourceSchema } from "../schemas/requirementsCommentResourceSchema.ts";
+import { PersonaInsightService } from "../services/PersonaInsightService.ts";
 import { PersonaRoleService } from "../services/PersonaRoleService.ts";
 import { PersonaTicketService } from "../services/PersonaTicketService.ts";
 import { PlanRequirementsAudits } from "../services/PlanRequirementsAudits.ts";
@@ -50,6 +46,7 @@ export class PersonaController {
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly comments = $inject(RequirementsCommentService);
   protected readonly bestEffort = $inject(BestEffort);
+  protected readonly insights = $inject(PersonaInsightService);
   protected readonly roles = $inject(PersonaRoleService);
   protected readonly tickets = $inject(PersonaTicketService);
   protected readonly buckets = $inject(RequirementsBuckets);
@@ -67,11 +64,12 @@ export class PersonaController {
    */
   protected personaNumber = $sequence();
 
-  protected ownsProject = (requires: string) =>
-    $ownsProject({ requires, param: "projectId" });
+  protected ownsProject(requires: string) {
+    return $ownsProject({ requires, param: "projectId" });
+  }
 
-  protected ownsProjectForWrite = (requires: string) =>
-    $ownsProject({
+  protected ownsProjectForWrite(requires: string) {
+    return $ownsProject({
       requires,
       param: "projectId",
       capability: {
@@ -80,9 +78,10 @@ export class PersonaController {
         action: "write a persona",
       },
     });
+  }
 
-  protected ownsPersonaForWrite = (requires: string) =>
-    $ownsProject({
+  protected ownsPersonaForWrite(requires: string) {
+    return $ownsProject({
       requires,
       repository: () => this.personas,
       param: "id",
@@ -92,6 +91,7 @@ export class PersonaController {
         action: "write a persona",
       },
     });
+  }
 
   /**
    * One audit row, addressed by the persona's number, as its page is.
@@ -514,13 +514,6 @@ export class PersonaController {
    * A live persona of the project by its number, or a 404.
    */
   public async byNumber(projectId: number, number: number): Promise<Persona> {
-    const [persona] = await this.personas.findMany({
-      where: { projectId: { eq: projectId }, number: { eq: number } },
-      limit: 1,
-    });
-    if (!persona) {
-      throw new NotFoundError(`Persona #A${number} not found`);
-    }
-    return persona;
+    return this.insights.personaByNumber(projectId, number);
   }
 }

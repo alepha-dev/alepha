@@ -13,8 +13,11 @@ import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { QuestController } from "../src/api/index.ts";
-import { LorePlanApi } from "../src/api/index.ts";
+import {
+  LorePlanApi,
+  QuestAttachmentController,
+  QuestController,
+} from "../src/api/index.ts";
 
 /**
  * The membership and owner gates compare `user.ownership` with `false`, and
@@ -71,6 +74,7 @@ const setup = async () => {
     newUser,
     projects: alepha.inject(ProjectController),
     quests: alepha.inject(QuestController),
+    questAttachments: alepha.inject(QuestAttachmentController),
     exports: alepha.inject(ProjectExportController),
     invites: alepha.inject(InvitationController),
     files: alepha.inject(FileService),
@@ -105,7 +109,7 @@ const newQuest = async (
 };
 
 const uploadAs = async (ctx: Ctx, user: User, name: string) => {
-  const res = await ctx.quests.uploadAttachment.fetch(
+  const res = await ctx.questAttachments.uploadAttachment.fetch(
     {
       body: {
         file: new File([new Uint8Array(PNG_BYTES)], name, {
@@ -188,7 +192,7 @@ describe("project security gates", () => {
 
     // The handler used to delete ANY file in the instance by id.
     await expect(
-      ctx.quests.removeAttachment.fetch(
+      ctx.questAttachments.removeAttachment.fetch(
         { params: { id: quest.id, fileId: victimFile } },
         { user: attacker },
       ),
@@ -240,7 +244,7 @@ describe("project security gates", () => {
     expect(quest.attachments).toEqual([ownFile]);
 
     await expect(
-      ctx.quests.addAttachment.fetch(
+      ctx.questAttachments.addAttachment.fetch(
         { params: { id: quest.id }, body: { fileId: victimFile } },
         { user: attacker },
       ),

@@ -185,6 +185,7 @@ import { MentionNotifier } from "./services/MentionNotifier.ts";
 import { MomentumMetric } from "./services/MomentumMetric.ts";
 import { NeedsYouMetric } from "./services/NeedsYouMetric.ts";
 import { NoteMetric } from "./services/NoteMetric.ts";
+import { ProjectActivityService } from "./services/ProjectActivityService.ts";
 import { ProjectArchiveGuard } from "./services/ProjectArchiveGuard.ts";
 import { ProjectAudience } from "./services/ProjectAudience.ts";
 import { ProjectChannelService } from "./services/ProjectChannelService.ts";
@@ -198,7 +199,9 @@ import { ProjectEventFilters } from "./services/ProjectEventFilters.ts";
 import { ProjectEventReader } from "./services/ProjectEventReader.ts";
 import { ProjectEvents } from "./services/ProjectEvents.ts";
 import { ProjectLimits } from "./services/ProjectLimits.ts";
+import { ProjectMembershipService } from "./services/ProjectMembershipService.ts";
 import { ProjectMomentumService } from "./services/ProjectMomentumService.ts";
+import { ProjectOverviewService } from "./services/ProjectOverviewService.ts";
 import { ProjectQualityReportService } from "./services/ProjectQualityReportService.ts";
 import { ProjectRecipients } from "./services/ProjectRecipients.ts";
 import { ProjectReportRegistry } from "./services/ProjectReportRegistry.ts";
@@ -608,6 +611,9 @@ export const LoreCoreApi = $module({
     MomentumMetric,
     NoteMetric,
     CoreDashboard,
+    ProjectMembershipService,
+    ProjectActivityService,
+    ProjectOverviewService,
     ProjectController,
     // The landing page's own reads: the momentum bars and the activity panel.
     // Off `ProjectController` because neither is about one project, and off
@@ -795,6 +801,9 @@ export { LegalController } from "./controllers/LegalController.ts";
 export { InvitationController } from "./controllers/InvitationController.ts";
 export { NotificationPreferenceController } from "./controllers/NotificationPreferenceController.ts";
 export { ProjectCapabilityController } from "./controllers/ProjectCapabilityController.ts";
+export { ProjectActivityService } from "./services/ProjectActivityService.ts";
+export { ProjectMembershipService } from "./services/ProjectMembershipService.ts";
+export { ProjectOverviewService } from "./services/ProjectOverviewService.ts";
 export { ProjectController } from "./controllers/ProjectController.ts";
 export { ProjectDashboardController } from "./controllers/ProjectDashboardController.ts";
 export { ProjectRankController } from "./controllers/ProjectRankController.ts";

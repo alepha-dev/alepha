@@ -1,7 +1,7 @@
 import { useClient } from "alepha/react";
 import { useCallback } from "react";
 
-import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
+import type { QuestAttachmentController } from "../../../../../api/controllers/QuestAttachmentController.ts";
 
 /**
  * Image upload handler for quest-side markdown surfaces (description,
@@ -19,7 +19,7 @@ import type { QuestController } from "../../../../../api/controllers/QuestContro
 export const useQuestImageUpload = ():
   | ((file: File) => Promise<string>)
   | undefined => {
-  const questApi = useClient<QuestController>();
+  const questApi = useClient<QuestAttachmentController>();
 
   const handler = useCallback(
     async (file: File) => {

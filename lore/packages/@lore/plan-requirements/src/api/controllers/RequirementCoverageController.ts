@@ -10,7 +10,7 @@ import {
   requirementImpactSchema,
 } from "../schemas/requirementCoverageSchema.ts";
 import { RequirementCoverageService } from "../services/RequirementCoverageService.ts";
-import { RequirementController } from "./RequirementController.ts";
+import { RequirementService } from "../services/RequirementService.ts";
 
 /**
  * Traceability (#E153, #Q3774): coverage and readiness, a requirement's
@@ -18,15 +18,16 @@ import { RequirementController } from "./RequirementController.ts";
  */
 export class RequirementCoverageController {
   protected readonly coverage = $inject(RequirementCoverageService);
-  protected readonly requirements = $inject(RequirementController);
+  protected readonly requirements = $inject(RequirementService);
   protected readonly epics = $repository(epics);
   protected readonly fs = $inject(FileSystemProvider);
 
-  protected ownsProject = (requires: string) =>
-    $ownsProject({ requires, param: "projectId" });
+  protected ownsProject(requires: string) {
+    return $ownsProject({ requires, param: "projectId" });
+  }
 
-  protected ownsProjectForWrite = (requires: string) =>
-    $ownsProject({
+  protected ownsProjectForWrite(requires: string) {
+    return $ownsProject({
       requires,
       param: "projectId",
       capability: {
@@ -35,6 +36,7 @@ export class RequirementCoverageController {
         action: "mark an epic technical",
       },
     });
+  }
 
   getRequirementCoverage = $action({
     method: "GET",

@@ -1,4 +1,4 @@
-import { ProjectController } from "@lore/core/api";
+import { ProjectController, ProjectOverviewService } from "@lore/core/api";
 import { projects as projectsEntity } from "@lore/core/schemas";
 import { Alepha, AlephaError } from "alepha";
 import { MemberService as OrganizationMemberService } from "alepha/api/organizations";
@@ -36,7 +36,7 @@ class FailingMemberService extends OrganizationMemberService {
   }
 }
 
-class FailingProjectSaveController extends ProjectController {
+class FailingProjectSaveOverview extends ProjectOverviewService {
   protected readonly realProjects = $repository(projectsEntity);
   public failures = 0;
 
@@ -61,7 +61,7 @@ class FailingProjectSaveController extends ProjectController {
         return typeof real === "function" ? real.bind(this.realProjects) : real;
       },
     },
-  ) as unknown as ProjectController["projects"];
+  ) as unknown as ProjectOverviewService["projects"];
 }
 
 interface TestContext {
@@ -93,8 +93,8 @@ const setup = async (
     });
   } else if (options.failProjectSave) {
     alepha.with({
-      provide: ProjectController,
-      use: FailingProjectSaveController,
+      provide: ProjectOverviewService,
+      use: FailingProjectSaveOverview,
     });
   }
 

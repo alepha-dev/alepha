@@ -10,6 +10,7 @@ import { FeedbackController } from "./controllers/FeedbackController.ts";
 import { KanbanController } from "./controllers/KanbanController.ts";
 import { ProjectReportsController } from "./controllers/ProjectReportsController.ts";
 import { QuestAgentController } from "./controllers/QuestAgentController.ts";
+import { QuestAttachmentController } from "./controllers/QuestAttachmentController.ts";
 import { QuestAuthorshipController } from "./controllers/QuestAuthorshipController.ts";
 import { QuestCommentController } from "./controllers/QuestCommentController.ts";
 import { QuestController } from "./controllers/QuestController.ts";
@@ -44,6 +45,7 @@ import { EpicsInFlightMetric } from "./services/EpicsInFlightMetric.ts";
 import { EpicWorkflowService } from "./services/EpicWorkflowService.ts";
 import { FeedbackAgentService } from "./services/FeedbackAgentService.ts";
 import { FeedbackRateLimiter } from "./services/FeedbackRateLimiter.ts";
+import { FeedbackTriageService } from "./services/FeedbackTriageService.ts";
 import { FeedbackTrustedReporters } from "./services/FeedbackTrustedReporters.ts";
 import { HeldQuestsMetric } from "./services/HeldQuestsMetric.ts";
 import { ModelPriceService } from "./services/ModelPriceService.ts";
@@ -65,7 +67,9 @@ import { ProjectSupportReportService } from "./services/ProjectSupportReportServ
 import { ProjectTeamReportService } from "./services/ProjectTeamReportService.ts";
 import { PullRequestProjectEvents } from "./services/PullRequestProjectEvents.ts";
 import { QuestAgentService } from "./services/QuestAgentService.ts";
+import { QuestAttachmentService } from "./services/QuestAttachmentService.ts";
 import { QuestBreakdownMetric } from "./services/QuestBreakdownMetric.ts";
+import { QuestCommentService } from "./services/QuestCommentService.ts";
 import { QuestCsvFormatter } from "./services/QuestCsvFormatter.ts";
 import { QuestEditAccess } from "./services/QuestEditAccess.ts";
 import { QuestEventSources } from "./services/QuestEventSources.ts";
@@ -76,10 +80,13 @@ import { QuestHoldTime } from "./services/QuestHoldTime.ts";
 import { QuestJobSteps } from "./services/QuestJobSteps.ts";
 import { QuestJobUsage } from "./services/QuestJobUsage.ts";
 import { QuestLandingService } from "./services/QuestLandingService.ts";
+import { QuestLifecycleService } from "./services/QuestLifecycleService.ts";
 import { QuestProjectDeletion } from "./services/QuestProjectDeletion.ts";
+import { QuestQueryService } from "./services/QuestQueryService.ts";
 import { QuestReminders } from "./services/QuestReminders.ts";
 import { QuestService } from "./services/QuestService.ts";
 import { QuestTagTallyService } from "./services/QuestTagTallyService.ts";
+import { QuestUpdateService } from "./services/QuestUpdateService.ts";
 import { QuestUsageService } from "./services/QuestUsageService.ts";
 import { RecentlyShippedMetric } from "./services/RecentlyShippedMetric.ts";
 import { ReleaseAttachmentService } from "./services/ReleaseAttachmentService.ts";
@@ -264,7 +271,14 @@ export const LorePlanApi = $module({
     // Work's "needs you" sources (#Q2656).
     WorkAttentionSources,
     // Controllers
+    QuestAttachmentService,
+    QuestQueryService,
+    QuestUpdateService,
+    QuestLifecycleService,
+    QuestCommentService,
+    FeedbackTriageService,
     QuestController,
+    QuestAttachmentController,
     QuestCommentController,
     // What a quest cost (#E212).
     QuestUsageController,
@@ -315,9 +329,16 @@ export { FeedbackCommentController } from "./controllers/FeedbackCommentControll
 export { FeedbackController } from "./controllers/FeedbackController.ts";
 export { KanbanController } from "./controllers/KanbanController.ts";
 export { ProjectReportsController } from "./controllers/ProjectReportsController.ts";
+export { QuestAttachmentController } from "./controllers/QuestAttachmentController.ts";
 export { QuestAuthorshipController } from "./controllers/QuestAuthorshipController.ts";
 export { QuestCommentController } from "./controllers/QuestCommentController.ts";
 export { QuestController } from "./controllers/QuestController.ts";
+export { QuestAttachmentService } from "./services/QuestAttachmentService.ts";
+export { QuestCommentService } from "./services/QuestCommentService.ts";
+export { QuestLifecycleService } from "./services/QuestLifecycleService.ts";
+export { QuestQueryService } from "./services/QuestQueryService.ts";
+export { QuestUpdateService } from "./services/QuestUpdateService.ts";
+export { FeedbackTriageService } from "./services/FeedbackTriageService.ts";
 export { QuestUsageController } from "./controllers/QuestUsageController.ts";
 export { QuestUsageService } from "./services/QuestUsageService.ts";
 export { AdminModelPriceController } from "./controllers/AdminModelPriceController.ts";

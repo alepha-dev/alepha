@@ -8,7 +8,7 @@ import { AlephaServer, HttpError } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
-import { LoreCoreApi } from "../src/api/index.ts";
+import { LoreCoreApi, ProjectOverviewService } from "../src/api/index.ts";
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 
@@ -290,10 +290,10 @@ describe("project slug lifecycle", () => {
     const user = await createTestUser(ctx);
     const project = await create(user, "Hello World");
 
-    const repo = (ctx.projectController as any).projects;
+    const repo = ctx.alepha.inject(ProjectOverviewService).projects;
     const row = await repo.findOne({ where: { id: { eq: project.id } } });
-    row.title = "Hello, World!";
-    await repo.save(row);
+    row!.title = "Hello, World!";
+    await repo.save(row!);
 
     const found = await ctx.projectController.getProjectBySlug.fetch(
       { params: { slug: "hello-world" } },
