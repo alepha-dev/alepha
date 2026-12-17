@@ -104,67 +104,76 @@ export class RqbExecutor {
       tx !== null &&
       (tx !== undefined || this.alepha.get("alepha.orm.tx") !== undefined);
 
-    return provider.statement("read", { inTransaction }, async () => {
-      for (const table of this.tablesRead(relations, entityKey, query)) {
-        await this.alepha.events.emit("repository:read:before", {
-          tableName: table,
+    return provider.statement(
+      "read",
+      { inTransaction, shape: { op: "select", table: entityKey } },
+      async () => {
+        for (const table of this.tablesRead(relations, entityKey, query)) {
+          await this.alepha.events.emit("repository:read:before", {
+            tableName: table,
+            query,
+          });
+        }
+
+        // Translated outside the try: an unknown relation is a mistake in the
+        // query, and its own message says so far better than a driver-error
+        // classification would.
+        const translated = this.toRqbQuery(
+          relations,
+          entityKey,
+          provider,
           query,
-        });
-      }
-
-      // Translated outside the try: an unknown relation is a mistake in the
-      // query, and its own message says so far better than a driver-error
-      // classification would.
-      const translated = this.toRqbQuery(relations, entityKey, provider, query);
-
-      let rows: Array<Record<string, any>>;
-      try {
-        // One statement for the whole tree: one span, named like a select on
-        // the root table (#E86).
-        rows = this.tracer.recording
-          ? await this.tracer.startSpan(
-              `select ${repository.tableName}`,
-              {
-                requireParent: true,
-                attributes: {
-                  "db.system.name": provider.systemName,
-                  "db.collection.name": repository.tableName,
-                  "db.operation.name": "select",
-                },
-              },
-              () => builder.findMany(translated),
-            )
-          : await builder.findMany(translated);
-      } catch (error) {
-        // Classified by the repository, so an `include` does not change which
-        // error a caller has to catch.
-        //
-        // The entity and the relations it pulled are named in the message
-        // because this is often the only line a caller ever sees: a boundary
-        // that logs `error.message` and drops `cause` (an MCP tool result, an
-        // HTTP error body) turns a bare "Relational query select has failed"
-        // into something nobody can act on: not which table, not which
-        // relation, not what the driver actually said. Both names are the
-        // caller's own query, so nothing here widens what a message reveals.
-        const included = Object.keys(query.include ?? {});
-        throw repository.wrapError(
-          error,
-          `Relational query select has failed on '${entityKey}'${
-            included.length ? ` (include: ${included.join(", ")})` : ""
-          }`,
         );
-      }
 
-      const decoded = this.decode(rows, relations, entityKey, query);
+        let rows: Array<Record<string, any>>;
+        try {
+          // One statement for the whole tree: one span, named like a select on
+          // the root table (#E86).
+          rows = this.tracer.recording
+            ? await this.tracer.startSpan(
+                `select ${repository.tableName}`,
+                {
+                  requireParent: true,
+                  attributes: {
+                    "db.system.name": provider.systemName,
+                    "db.collection.name": repository.tableName,
+                    "db.operation.name": "select",
+                  },
+                },
+                () => builder.findMany(translated),
+              )
+            : await builder.findMany(translated);
+        } catch (error) {
+          // Classified by the repository, so an `include` does not change which
+          // error a caller has to catch.
+          //
+          // The entity and the relations it pulled are named in the message
+          // because this is often the only line a caller ever sees: a boundary
+          // that logs `error.message` and drops `cause` (an MCP tool result, an
+          // HTTP error body) turns a bare "Relational query select has failed"
+          // into something nobody can act on: not which table, not which
+          // relation, not what the driver actually said. Both names are the
+          // caller's own query, so nothing here widens what a message reveals.
+          const included = Object.keys(query.include ?? {});
+          throw repository.wrapError(
+            error,
+            `Relational query select has failed on '${entityKey}'${
+              included.length ? ` (include: ${included.join(", ")})` : ""
+            }`,
+          );
+        }
 
-      await this.alepha.events.emit("repository:read:after", {
-        tableName: repository.tableName,
-        query,
-        entities: decoded,
-      });
+        const decoded = this.decode(rows, relations, entityKey, query);
 
-      return decoded;
-    });
+        await this.alepha.events.emit("repository:read:after", {
+          tableName: repository.tableName,
+          query,
+          entities: decoded,
+        });
+
+        return decoded;
+      },
+    );
   }
 
   /**

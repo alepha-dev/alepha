@@ -6,6 +6,7 @@ import {
   Alepha,
   AlephaError,
   type Infer,
+  RuntimeRulesProvider,
   type ZType,
 } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
@@ -219,6 +220,7 @@ export class JobProvider {
   protected readonly alepha = $inject(Alepha);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly tracer = $inject(Tracer);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly cronProvider = $inject(CronProvider);
   protected readonly lockProvider = $inject(LockProvider);
   protected readonly crypto = $inject(CryptoProvider);
@@ -783,8 +785,12 @@ export class JobProvider {
     name: string,
     executionId: string,
     attempt: number,
-    fn: () => Promise<R>,
+    handler: () => Promise<R>,
   ): Promise<R> {
+    // A run is a unit of work the runtime rules judge on its own: a query
+    // in a loop inside a job is an N+1 like one inside a request.
+    const fn = () =>
+      this.runtimeRules.runUnit({ kind: "job", route: name }, handler);
     if (!this.tracer.recording) {
       return fn();
     }
