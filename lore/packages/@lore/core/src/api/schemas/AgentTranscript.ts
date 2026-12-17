@@ -109,6 +109,28 @@ export class AgentTranscript {
   ]);
 
   /**
+   * Claude Code event types handled by {@link claude}, apart from
+   * {@link HIDDEN}.
+   */
+  protected static readonly CLAUDE_KNOWN = new Set([
+    "rate_limit_event",
+    "system",
+    "assistant",
+    "user",
+    "result",
+  ]);
+
+  /**
+   * ACP `session/update` kinds handled by {@link acp}, apart from
+   * {@link ACP_HIDDEN}.
+   */
+  protected static readonly ACP_KNOWN_UPDATES = new Set([
+    "agent_message_chunk",
+    "tool_call",
+    "tool_call_update",
+  ]);
+
+  /**
    * One parser per transcript format declared in `AGENT_SPECS`.
    */
   protected static readonly PARSERS: Record<
@@ -132,6 +154,117 @@ export class AgentTranscript {
       };
     }
     return AgentTranscript.PARSERS[spec.transcript](log);
+  }
+
+  /**
+   * Scans an agent log for lines the transcript parser does not recognize
+   * (#Q5373), returning the same `unknown` entries as {@link parse} without
+   * building `entries` or tool-call payloads, and yielding between chunks so
+   * multi-megabyte logs do not block the event loop.
+   */
+  public static async unknownIn(
+    log: string,
+    agent?: string,
+    options: {
+      yieldEveryBytes?: number;
+      yield?: () => Promise<void>;
+    } = {},
+  ): Promise<Array<{ kind: string; count: number; sample: string }>> {
+    const spec = agentSpecOf(agent || DEFAULT_AGENT);
+    if (!spec) return [];
+    const yieldBudget = options.yieldEveryBytes ?? 256 * 1024;
+    const yieldLoop =
+      options.yield ??
+      (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    const unknown = new Map<
+      string,
+      { kind: string; count: number; sample: string }
+    >();
+    const miss = (kind: string, line: string) => {
+      const seen = unknown.get(kind);
+      if (seen) {
+        seen.count++;
+        return;
+      }
+      unknown.set(kind, { kind, count: 1, sample: line.slice(0, 200) });
+    };
+    const arriving = !log.endsWith("\n");
+    // Locate the last non-whitespace char once so checking whether an
+    // unparsable line is the trailing arriving fragment stays O(1) (#Q5373).
+    let lastNonBlank = -1;
+    if (arriving) {
+      for (let i = log.length - 1; i >= 0; i -= 1) {
+        if (!/\s/.test(log[i]!)) {
+          lastNonBlank = i;
+          break;
+        }
+      }
+    }
+    const isClaude = spec.transcript === "claude";
+    let replaying: unknown;
+    let pos = 0;
+    let sinceYield = 0;
+    const len = log.length;
+    while (pos < len) {
+      const nl = log.indexOf("\n", pos);
+      const end = nl === -1 ? len : nl;
+      const raw = log.slice(pos, end);
+      pos = nl === -1 ? len : nl + 1;
+      sinceYield += raw.length + 1;
+      if (raw.trim() !== "") {
+        let parsed = true;
+        let event: unknown;
+        try {
+          event = JSON.parse(raw);
+        } catch {
+          parsed = false;
+          if (!(arriving && pos > lastNonBlank)) {
+            miss("unparsable", raw);
+          }
+        }
+        if (parsed) {
+          if (!event || typeof event !== "object" || Array.isArray(event)) {
+            miss("not-an-object", raw);
+          } else if (isClaude) {
+            const record = event as Record<string, any>;
+            const type = String(record.type ?? "");
+            if (
+              !AgentTranscript.CLAUDE_KNOWN.has(type) &&
+              !AgentTranscript.HIDDEN.has(type)
+            ) {
+              miss(type || "untyped", raw);
+            }
+          } else {
+            const message = event as Record<string, any>;
+            const method =
+              typeof message.method === "string" ? message.method : undefined;
+            if (replaying !== undefined) {
+              if (method === undefined && message.id === replaying) {
+                replaying = undefined;
+              } else if (method === "session/load") {
+                replaying = message.id;
+              }
+            } else if (method === "session/load") {
+              replaying = message.id;
+            } else if (method === "session/update") {
+              const update = message.params?.update ?? {};
+              const kind = String(update.sessionUpdate ?? "");
+              if (
+                !AgentTranscript.ACP_KNOWN_UPDATES.has(kind) &&
+                !AgentTranscript.ACP_HIDDEN.has(kind)
+              ) {
+                miss(kind || "untyped-update", raw);
+              }
+            }
+          }
+        }
+      }
+      if (sinceYield >= yieldBudget && pos < len) {
+        sinceYield = 0;
+        await yieldLoop();
+      }
+    }
+    return [...unknown.values()];
   }
 
   /**

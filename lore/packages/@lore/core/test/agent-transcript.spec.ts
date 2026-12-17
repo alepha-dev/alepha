@@ -697,4 +697,77 @@ describe("AgentTranscript", () => {
     );
     expect(AgentTranscript.sessionModel(log, "copilot")).toBe(undefined);
   });
+
+  it("scans unknown lines asynchronously with the same result as parse for claude and acp (#Q5373)", async ({
+    expect,
+  }) => {
+    const claudeLog = [
+      JSON.stringify({ type: "system", subtype: "init", model: "opus" }),
+      JSON.stringify({ type: "tool_progress", elapsed: 30 }),
+      JSON.stringify({ type: "mystery_event", n: 1 }),
+      JSON.stringify({ type: "mystery_event", n: 2 }),
+      JSON.stringify({}),
+      "42",
+      "not json at all",
+      '{"type":"assistant","truncated',
+    ].join("\n");
+
+    let yields = 0;
+    const claudeUnknown = await AgentTranscript.unknownIn(claudeLog, "claude", {
+      yieldEveryBytes: 64,
+      yield: async () => {
+        yields += 1;
+      },
+    });
+    expect(yields).toBeGreaterThan(1);
+    expect(claudeUnknown).toEqual(
+      AgentTranscript.parse(claudeLog, "claude").unknown ?? [],
+    );
+
+    const acpLog = `${[
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "session/load" }),
+      // Unknown update during replay is hidden, never reported.
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: { update: { sessionUpdate: "future_replay_kind" } },
+      }),
+      JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: { update: { sessionUpdate: "agent_thought_chunk" } },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: { update: { sessionUpdate: "future_live_kind" } },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: { update: {} },
+      }),
+      "[1,2,3]",
+      "bad line",
+    ].join("\n")}\n`;
+
+    const acpUnknown = await AgentTranscript.unknownIn(acpLog, "copilot", {
+      yieldEveryBytes: 128,
+    });
+    expect(acpUnknown).toEqual(
+      AgentTranscript.parse(acpLog, "copilot").unknown ?? [],
+    );
+
+    expect(await AgentTranscript.unknownIn(claudeLog, "unknown-cli")).toEqual(
+      [],
+    );
+
+    // An arriving log (no trailing newline) with thousands of unparsable lines
+    // and trailing whitespace stays O(N) and matches parse().unknown.
+    const rawDump = `${"plain error line\n".repeat(2000)}partial-line\n   `;
+    expect(await AgentTranscript.unknownIn(rawDump, "claude")).toEqual(
+      AgentTranscript.parse(rawDump, "claude").unknown ?? [],
+    );
+  });
 });

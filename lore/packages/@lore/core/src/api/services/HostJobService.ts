@@ -1338,6 +1338,16 @@ export class HostJobService {
   protected static readonly MAX_FRAME_OVERLAP_BYTES = 65_536 * 3;
 
   /**
+   * Approximate byte budget per synchronous turn while archiving a large log
+   * (#Q5373): yielding every 256 KB keeps each turn well under the 200 ms
+   * `loop.blocked` threshold even on a 10+ MB log.
+   */
+  protected static readonly YIELD_BUDGET_BYTES = 256 * 1024;
+
+  protected static readonly ENCODER = new TextEncoder();
+  protected static readonly DECODER = new TextDecoder();
+
+  /**
    * How many of a running job's last log frames a tail read loads (#Q4514).
    */
   public static readonly TAIL_FRAMES = 64;
@@ -1443,14 +1453,15 @@ export class HostJobService {
     jobId: string,
     stream: "stdout" | "stderr",
     from: number,
-    options: { gaps?: boolean } = {},
-  ): Promise<{ text: string; next: number }> {
-    const state = { text: "", next: from };
+    options: { gaps?: boolean; yield?: boolean } = {},
+  ): Promise<{ text: string; next: number; bytes: number }> {
+    const state = this.createStreamState(from);
     const minOffset = Math.max(
       0,
       from - HostJobService.MAX_FRAME_OVERLAP_BYTES,
     );
     let cursor: number | undefined;
+    let sinceYield = 0;
     while (true) {
       const page = await this.logs.findMany({
         where: {
@@ -1462,14 +1473,22 @@ export class HostJobService {
         limit: HostJobService.LOG_PAGE_SIZE,
       });
       for (const row of page) {
-        this.appendLogRow(state, row, options);
+        sinceYield += this.appendLogRow(state, row, options);
+        if (options.yield && sinceYield >= HostJobService.YIELD_BUDGET_BYTES) {
+          sinceYield = 0;
+          await this.yieldLoop();
+        }
       }
       if (page.length < HostJobService.LOG_PAGE_SIZE) {
         break;
       }
       cursor = page[page.length - 1]!.offset;
     }
-    return state;
+    return {
+      text: state.chunks.join(""),
+      next: state.next,
+      bytes: state.bytes,
+    };
   }
 
   /**
@@ -1483,32 +1502,76 @@ export class HostJobService {
     stream: "stdout" | "stderr",
     from: number,
     options: { gaps?: boolean } = {},
-  ): { text: string; next: number } {
-    const state = { text: "", next: from };
-    for (const row of [...rows].sort((a, b) => a.offset - b.offset)) {
-      if (row.stream !== stream) continue;
+  ): { text: string; next: number; bytes: number } {
+    const filtered = rows.filter((row) => row.stream === stream);
+    if (!this.isOffsetOrdered(filtered)) {
+      filtered.sort((a, b) => a.offset - b.offset);
+    }
+    const state = this.createStreamState(from);
+    for (const row of filtered) {
       this.appendLogRow(state, row, options);
     }
-    return state;
+    return {
+      text: state.chunks.join(""),
+      next: state.next,
+      bytes: state.bytes,
+    };
+  }
+
+  protected isOffsetOrdered(rows: Array<{ offset: number }>): boolean {
+    for (let i = 1; i < rows.length; i += 1) {
+      if (rows[i]!.offset < rows[i - 1]!.offset) return false;
+    }
+    return true;
+  }
+
+  protected createStreamState(from: number): {
+    chunks: string[];
+    next: number;
+    bytes: number;
+    endsWithNewline: boolean;
+  } {
+    return { chunks: [], next: from, bytes: 0, endsWithNewline: true };
   }
 
   protected appendLogRow(
-    state: { text: string; next: number },
+    state: {
+      chunks: string[];
+      next: number;
+      bytes: number;
+      endsWithNewline: boolean;
+    },
     row: { offset: number; data: string },
     options: { gaps?: boolean } = {},
-  ): void {
-    const end = row.offset + this.bytes(row.data);
-    if (end <= state.next) return;
+  ): number {
+    const encoded = HostJobService.ENCODER.encode(row.data);
+    const end = row.offset + encoded.byteLength;
+    if (end <= state.next) return encoded.byteLength;
     if (options.gaps && row.offset > state.next && state.next > 0) {
       // The middle of a run past Bay's cap (#Q4910): its start and its
       // latest part are kept, what lay between is said, not hidden.
-      state.text += `${state.text.endsWith("\n") || !state.text ? "" : "\n"}${HostJobService.gapLine(row.offset - state.next)}\n`;
+      const gap = `${state.endsWithNewline ? "" : "\n"}${HostJobService.gapLine(row.offset - state.next)}\n`;
+      state.chunks.push(gap);
+      state.bytes += this.bytes(gap);
+      state.endsWithNewline = true;
     }
-    const encoded = new TextEncoder().encode(row.data);
-    state.text += new TextDecoder().decode(
-      encoded.subarray(Math.max(state.next - row.offset, 0)),
-    );
+    const skip = Math.max(state.next - row.offset, 0);
+    if (skip === 0) {
+      state.chunks.push(row.data);
+      state.bytes += encoded.byteLength;
+      if (row.data.length > 0) {
+        state.endsWithNewline = row.data.endsWith("\n");
+      }
+    } else {
+      const piece = HostJobService.DECODER.decode(encoded.subarray(skip));
+      state.chunks.push(piece);
+      state.bytes += this.bytes(piece);
+      if (piece.length > 0) {
+        state.endsWithNewline = piece.endsWith("\n");
+      }
+    }
     state.next = end;
+    return encoded.byteLength;
   }
 
   /**
@@ -2573,13 +2636,20 @@ export class HostJobService {
   protected async archive(job: HostJob): Promise<void> {
     const jobId = job.id;
     const gaps = this.saysGaps(job);
-    const whole = {
-      stdout: (await this.readStream(jobId, "stdout", 0, { gaps })).text,
-      stderr: (await this.readStream(jobId, "stderr", 0, { gaps })).text,
-    };
-    this.reportTranscript(job, whole.stdout);
+    const out = await this.readStream(jobId, "stdout", 0, {
+      gaps,
+      yield: true,
+    });
+    const err = await this.readStream(jobId, "stderr", 0, {
+      gaps,
+      yield: true,
+    });
+    await this.reportTranscript(job, out.text);
     try {
-      const bytes = await this.gzip(JSON.stringify(whole));
+      const bytes = await this.gzipArchive({
+        stdout: out.text,
+        stderr: err.text,
+      });
       const stored = await this.files.uploadFile(
         new File([bytes], `job-${jobId}.json.gz`, { type: "application/gzip" }),
         {
@@ -2592,7 +2662,7 @@ export class HostJobService {
       );
       await this.jobs.updateById(jobId, {
         logFileId: stored.id,
-        logBytes: this.bytes(whole.stdout) + this.bytes(whole.stderr),
+        logBytes: out.bytes + err.bytes,
       });
       await this.logs.deleteMany({ jobId: { eq: jobId } });
     } catch (error) {
@@ -2612,11 +2682,17 @@ export class HostJobService {
    * render or poll; the message names the kind only, so one kind is one
    * error, and the data carries the job and a short sample, never the line.
    */
-  protected reportTranscript(job: HostJob, stdout: string): void {
+  protected async reportTranscript(
+    job: HostJob,
+    stdout: string,
+  ): Promise<void> {
     if (job.kind !== "agent") return;
     const agent = (job.input as { agent?: string } | undefined)?.agent;
-    const transcript = AgentTranscript.parse(stdout, agent);
-    for (const miss of transcript.unknown ?? []) {
+    const unknown = await AgentTranscript.unknownIn(stdout, agent, {
+      yieldEveryBytes: HostJobService.YIELD_BUDGET_BYTES,
+      yield: () => this.yieldLoop(),
+    });
+    for (const miss of unknown) {
       this.log.error(`Agent transcript row not supported: ${miss.kind}`, {
         jobId: job.id,
         agent: agent ?? HostJobService.DEFAULT_AGENT,
@@ -2645,11 +2721,55 @@ export class HostJobService {
   }
 
   /**
+   * Serializes `{ stdout, stderr }` in chunks so escaping a multi-MB log does
+   * not block the event loop (#Q5373), then gzips the chunks directly.
+   */
+  protected async gzipArchive(whole: {
+    stdout: string;
+    stderr: string;
+  }): Promise<ArrayBuffer> {
+    const parts: string[] = ['{"stdout":"'];
+    await this.appendJsonString(parts, whole.stdout);
+    parts.push('","stderr":"');
+    await this.appendJsonString(parts, whole.stderr);
+    parts.push('"}');
+    return await this.gzip(parts);
+  }
+
+  protected async appendJsonString(
+    parts: string[],
+    text: string,
+  ): Promise<void> {
+    const chunkSize = HostJobService.YIELD_BUDGET_BYTES;
+    let pos = 0;
+    while (pos < text.length) {
+      let end = Math.min(pos + chunkSize, text.length);
+      while (end < text.length) {
+        const last = text.charCodeAt(end - 1);
+        if (last >= 0xd800 && last <= 0xdbff) {
+          end += 1;
+        } else {
+          break;
+        }
+      }
+      parts.push(JSON.stringify(text.slice(pos, end)).slice(1, -1));
+      pos = end;
+      if (pos < text.length) {
+        await this.yieldLoop();
+      }
+    }
+  }
+
+  protected yieldLoop(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  /**
    * Gzips a log for the bucket, through the web `CompressionStream` so it
    * runs the same on Node and on Workers.
    */
-  protected async gzip(text: string): Promise<ArrayBuffer> {
-    const stream = new Blob([text])
+  protected async gzip(text: string | string[]): Promise<ArrayBuffer> {
+    const stream = new Blob(Array.isArray(text) ? text : [text])
       .stream()
       .pipeThrough(new CompressionStream("gzip"));
     return await new Response(stream).arrayBuffer();
@@ -2663,7 +2783,7 @@ export class HostJobService {
   protected async unzip(bytes: ArrayBuffer): Promise<string> {
     const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
     if (head[0] !== 0x1f || head[1] !== 0x8b) {
-      return new TextDecoder().decode(bytes);
+      return HostJobService.DECODER.decode(bytes);
     }
     const stream = new Blob([bytes as BlobPart])
       .stream()
@@ -2672,12 +2792,12 @@ export class HostJobService {
   }
 
   protected tail(text: string, after: number): string {
-    const encoded = new TextEncoder().encode(text);
-    return new TextDecoder().decode(encoded.subarray(after));
+    const encoded = HostJobService.ENCODER.encode(text);
+    return HostJobService.DECODER.decode(encoded.subarray(after));
   }
 
   protected bytes(text: string): number {
-    return new TextEncoder().encode(text).byteLength;
+    return HostJobService.ENCODER.encode(text).byteLength;
   }
 
   public summary(job: HostJob): HostJobSummary {
