@@ -13,6 +13,7 @@ import {
   type HostJobSummary,
   HostJobs,
   JobKeyService,
+  ProjectSecurityService,
 } from "@lore/core/api";
 import {
   AGENT_IDS,
@@ -364,16 +365,26 @@ export class AgentJobService {
   public async mergePolicyOf(
     projectId: number,
   ): Promise<JobMergePolicy | undefined> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
+    const project = await this.projectOf(projectId);
     return project?.jobMergePolicy;
   }
 
+  /**
+   * The project's row for what a run is resolved from (its default host,
+   * account and agent, its repository, its merge policy): read through the
+   * project cache, as `ProjectSecurityService` reads it, so the four or five
+   * reads one run resolves cost one statement (#Q5352). A write through the
+   * repository clears the cache at once.
+   */
+  protected projectOf(projectId: number) {
+    return this.projects.findOne(
+      { where: { id: { eq: projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
+  }
+
   public async repositoryOf(projectId: number): Promise<string | undefined> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
+    const project = await this.projectOf(projectId);
     return jobRepositoryOf(project?.repositoryUrl);
   }
 
@@ -410,9 +421,7 @@ export class AgentJobService {
         );
       }
     } else {
-      const project = await this.projects.findOne({
-        where: { id: { eq: projectId } },
-      });
+      const project = await this.projectOf(projectId);
       host = await this.port.defaultAgentHost(
         projectId,
         project?.defaultMachineId,
@@ -497,9 +506,7 @@ export class AgentJobService {
   protected async hasZeroAccounts(projectId: number): Promise<boolean> {
     const existing = await this.accounts.list(projectId);
     if (existing.length > 0) return false;
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
+    const project = await this.projectOf(projectId);
     return !project?.defaultAgentAccountId;
   }
 
