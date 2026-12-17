@@ -110,6 +110,13 @@ export class ArtifactController {
     method: "POST",
     path: "/projects/:projectId/artifacts",
     description: "Push a packed build into the project's artifact registry.",
+    rules: {
+      "request.slow-action": {
+        limit: 10_000,
+        reason:
+          "hashes and verifies up to a 96 MB zstd archive and writes the archive, asset list and schema to object storage",
+      },
+    },
     schema: {
       params: z.object({ projectId: z.integer() }),
       body: z.object({
@@ -324,6 +331,13 @@ export class ArtifactController {
     path: "/projects/:projectId/artifacts/image",
     description:
       "Record a container image in the project's artifact registry, by reference.",
+    rules: {
+      "request.slow-action": {
+        limit: 10_000,
+        reason:
+          "inspects the image manifest and config over up to four HTTPS round-trips to an external OCI registry",
+      },
+    },
     schema: {
       params: z.object({ projectId: z.integer() }),
       body: z.object({
@@ -519,6 +533,13 @@ export class ArtifactController {
     path: "/projects/:projectId/artifacts/:artifactId/download",
     description:
       "Download a packed build from the project's artifact registry.",
+    rules: {
+      "request.slow-action": {
+        limit: 5_000,
+        reason:
+          "opens and streams a packed build archive (up to 96 MB) from object storage",
+      },
+    },
     schema: {
       params: z.object({ projectId: z.integer(), artifactId: z.uuid() }),
       response: z.file(),
