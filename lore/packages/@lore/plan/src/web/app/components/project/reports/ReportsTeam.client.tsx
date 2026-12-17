@@ -1,7 +1,6 @@
 import { Button, UserAvatar } from "@alepha/ui";
 import type { ReportsTeam as ReportsTeamData } from "@lore/core/schemas";
 import {
-  type I18n,
   ReportsHeatmap,
   ReportsHistogram,
   ReportsKpiRow,
@@ -35,7 +34,7 @@ const avatarUser = (member: ReportsTeamData["members"][number]) => {
  * and no sort by anything a member produced, on purpose.
  */
 const ReportsTeam = (props: ReportsTeamProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { team } = props;
   const [sort, setSort] = useState<"name" | "wip">("name");
 

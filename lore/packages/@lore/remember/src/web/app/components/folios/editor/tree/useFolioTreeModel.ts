@@ -7,7 +7,6 @@ import {
   type TreeStateCommands,
   useTreeState,
 } from "@alepha/ui/tree";
-import type { I18n } from "@lore/core/web";
 import { CryptoProvider } from "alepha/crypto";
 import {
   useAction,
@@ -234,7 +233,7 @@ export interface FolioTreeState {
 export const useFolioTreeModel = (
   input: UseFolioTreeModelInput,
 ): FolioTreeState => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const dialog = useDialog();
   const toast = useToast();

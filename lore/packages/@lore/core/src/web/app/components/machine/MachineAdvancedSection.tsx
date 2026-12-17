@@ -14,7 +14,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { machineConfigFormSchema } from "./machineConfigFormSchema.ts";
 import { useMachine } from "./useMachine.ts";
 
@@ -30,7 +29,7 @@ export interface MachineAdvancedSectionProps {
  * Lore holds are listed by key only, and kept when left out.
  */
 const MachineAdvancedSection = (props: MachineAdvancedSectionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const { api, project, refetch } = useMachine();
   const [error, setError] = useState<string | undefined>();

@@ -1,6 +1,5 @@
 import { Button, useDialog } from "@alepha/ui";
 import {
-  type I18n,
   currentProjectAtom,
   useProjectUsers,
   mentionHandle,
@@ -79,7 +78,7 @@ export interface FeedbackThreadProps {
  * `FeedbackThreadBody` for why the line sits there.
  */
 const FeedbackThread = (props: FeedbackThreadProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<FeedbackCommentController>();
   const dialog = useDialog();
   const dateTime = useInject(DateTimeProvider);

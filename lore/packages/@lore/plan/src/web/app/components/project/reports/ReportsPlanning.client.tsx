@@ -7,7 +7,7 @@ import {
   ChartTooltipContent,
 } from "@alepha/ui/chart";
 import type { ReportsPlanning as ReportsPlanningData } from "@lore/core/schemas";
-import { type I18n, ReportsKpiRow, ReportsSection } from "@lore/core/web";
+import { ReportsKpiRow, ReportsSection } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
@@ -22,7 +22,7 @@ export interface ReportsPlanningProps {
  * Reports "Planning" tab (#Q3003): the project's epics.
  */
 const ReportsPlanning = (props: ReportsPlanningProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { planning } = props;
 
   const config = {

@@ -1,5 +1,4 @@
 import { cn } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Bot } from "lucide-react";
 
@@ -13,7 +12,7 @@ export interface ChatAgentMarkProps {
  * used to be. Named "Agent" for a screen reader and on hover.
  */
 const ChatAgentMark = (props: ChatAgentMarkProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const label = tr("chat.bot.tag");
   return (
     <span

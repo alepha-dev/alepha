@@ -12,7 +12,7 @@ import {
   CommandItem,
   CommandList,
 } from "@alepha/ui/command";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -53,7 +53,7 @@ export interface EpicQuestPickerProps {
  * longer mistaken for work to do.
  */
 const EpicQuestPicker = (props: EpicQuestPickerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [open, setOpen] = useState(false);
 
   // Read when the popover opens, and quiet on failure (#E59, #Q2326). Two

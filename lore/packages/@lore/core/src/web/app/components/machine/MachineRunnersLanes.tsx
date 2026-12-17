@@ -6,7 +6,6 @@ import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 
 import type { MachineRunnersInventory } from "../../../../machine/schemas/machineRunnersInventorySchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import type { MachineLane, MachineRunningJob } from "./machineRunningJobs.ts";
 
 export interface MachineRunnersLanesProps {
@@ -27,7 +26,7 @@ const LANES: MachineLane[] = ["write", "read", "chat"];
  * them here.
  */
 const MachineRunnersLanes = (props: MachineRunnersLanesProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // A job's page is `@lore/prompts`' route: core names it as a string.
   const router = useRouter<any>();
   const dateTime = useInject(DateTimeProvider);

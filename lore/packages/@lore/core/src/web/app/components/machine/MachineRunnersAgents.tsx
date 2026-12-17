@@ -4,7 +4,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
 import type { MachineTool } from "../../../../machine/schemas/machineRunnersInventorySchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { AgentQuotaBar } from "../shared/AgentQuotaBar.tsx";
 
 export interface MachineRunnersAgentsProps {
@@ -18,7 +17,7 @@ export interface MachineRunnersAgentsProps {
  * count that unfolds.
  */
 const MachineRunnersAgents = (props: MachineRunnersAgentsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [open, setOpen] = useState<string | undefined>();
   const groups = (agent: MachineTool) => {
     const quota = agent.quota ?? [];

@@ -3,7 +3,6 @@ import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface MachineStatusSectionProps {
   machine: MachineDetail;
@@ -15,7 +14,7 @@ export interface MachineStatusSectionProps {
  * machine's own refusal when it sent one, else waiting for the machine.
  */
 const MachineStatusSection = (props: MachineStatusSectionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const revision = props.machine.configRevision;
   const acked = props.machine.configAckRevision ?? 0;
   const state = props.machine.configError

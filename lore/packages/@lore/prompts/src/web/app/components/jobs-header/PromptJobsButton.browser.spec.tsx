@@ -19,6 +19,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { PromptsI18n } from "../../services/PromptsI18n.ts";
 import {
   jobsAnnouncementAtom,
   jobsStartedHereAtom,
@@ -159,6 +160,7 @@ describe("PromptJobsButton", () => {
       .with(MemberFeedHub)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     alepha.inject(Routes);
     await alepha.start();
     clock.now = alepha.inject(DateTimeProvider).pause().valueOf();

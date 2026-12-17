@@ -2,7 +2,6 @@ import { Badge, Button, useDialog } from "@alepha/ui";
 import {
   currentProjectAtom,
   displayName,
-  type I18n,
   CollapsibleBlock,
   formatReference,
   preloadMarkdownEditor,
@@ -106,7 +105,7 @@ const QuestView = (props: QuestViewProps) => {
   const questApi = useClient<QuestController>();
   const questMutations = useQuestMutations();
   const router = useRouter();
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const dialog = useDialog();
   const dt = useInject(DateTimeProvider);
   const [showDialog, setShowDialog] = useState(false);

@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { ArtifactManifestNamed } from "./artifactManifestParts.ts";
@@ -17,7 +16,7 @@ export interface ArtifactManifestNamedTableProps {
  * Names only. A manifest holds no value of a secret, and neither does this.
  */
 const ArtifactManifestNamedTable = (props: ArtifactManifestNamedTableProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <table className="w-full table-auto border-collapse text-sm">

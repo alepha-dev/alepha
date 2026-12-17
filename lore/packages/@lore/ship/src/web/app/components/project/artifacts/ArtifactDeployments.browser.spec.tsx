@@ -11,6 +11,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { ArtifactDetail } from "../../../../../api/schemas/artifactDetailSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ArtifactDeployments from "./ArtifactDeployments.tsx";
 
 /**
@@ -92,6 +93,7 @@ describe("ArtifactDeployments", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     alepha.store.set(
       currentProjectAtom,

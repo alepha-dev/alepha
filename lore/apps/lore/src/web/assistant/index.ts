@@ -1,5 +1,6 @@
 import { $module, type Alepha } from "alepha";
 
+import { AppI18n } from "../AppI18n.ts";
 import {
   assistantActivityAtom,
   assistantOpenAtom,
@@ -17,6 +18,7 @@ export const LoreAssistantWeb = $module({
   name: "lore.assistant.web",
   atoms: [assistantOpenAtom, assistantActivityAtom],
   register: (alepha: Alepha) => {
+    alepha.inject(AppI18n);
     alepha.inject(LoreAssistantShell);
   },
 });

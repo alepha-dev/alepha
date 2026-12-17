@@ -13,7 +13,6 @@ import {
 } from "@alepha/ui/table";
 import {
   currentProjectAtom,
-  type I18n,
   formatReference,
   LoreEmptyState,
   PinnedPromptsButton,
@@ -61,7 +60,7 @@ import { sigilNameParts } from "./sigilNameParts.ts";
  * dangerouslySetInnerHTML. See folio #12.
  */
 const ProjectErrors = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: a forwarded error opens `projectQuest`, a Work page,
   // and Deploy's own program registers only Deploy's and core's routers.
   const router = useRouter<any>();

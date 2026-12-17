@@ -1,5 +1,4 @@
 import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 
@@ -32,7 +31,7 @@ export interface FeedbackTrustMarkerProps {
  * Draws nothing for an item the team wrote.
  */
 const FeedbackTrustMarker = (props: FeedbackTrustMarkerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { feedback } = props;
   if (!feedback.untrusted) return null;
   const trusted = !!feedback.trustedAt;

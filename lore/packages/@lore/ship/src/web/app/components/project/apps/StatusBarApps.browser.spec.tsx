@@ -18,6 +18,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import StatusBarApps from "./StatusBarApps.tsx";
 
 class Routes {
@@ -63,6 +64,7 @@ describe("StatusBarApps", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(

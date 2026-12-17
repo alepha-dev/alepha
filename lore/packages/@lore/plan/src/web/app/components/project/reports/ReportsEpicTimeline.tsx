@@ -1,6 +1,5 @@
 import { cn, textLinkUnderlineClassName } from "@alepha/ui";
 import type { ReportsPlanning } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 
@@ -13,7 +12,7 @@ export interface ReportsEpicTimelineProps {
  * flight runs up to today, dashed, with its age beside it.
  */
 const ReportsEpicTimeline = (props: ReportsEpicTimelineProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
 
   const end = (epic: ReportsPlanning["epics"][number]) =>

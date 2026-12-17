@@ -10,6 +10,7 @@ import { AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import QuestCreate from "./QuestCreate.tsx";
 
 /**
@@ -87,6 +88,7 @@ describe("QuestCreate", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     // The description editor reads it, and the container locks at start.
     alepha.inject(ElementReferenceRegistry);
     await alepha.start();

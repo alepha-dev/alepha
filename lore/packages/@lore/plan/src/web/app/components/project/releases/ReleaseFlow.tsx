@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -44,7 +43,7 @@ export interface ReleaseFlowProps {
  * reads their bodies is the wrong trade, and the tab must not fetch.
  */
 const ReleaseFlow = (props: ReleaseFlowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [areas] = useStore(currentAreasAtom);
   const viewport = useQuestlineViewport();

@@ -7,7 +7,6 @@ import {
   ChartTooltipContent,
 } from "@alepha/ui/chart";
 import type { ReportsBacklog } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
@@ -22,7 +21,7 @@ export interface ReportsCompositionProps {
  * grows with them rather than folding the long tail into a top 8.
  */
 const ReportsComposition = (props: ReportsCompositionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const config = {
     todo: { label: tr("reports.flow.state.todo"), color: "var(--chart-3)" },
     inProgress: {

@@ -1,6 +1,5 @@
 import { useToast } from "@alepha/ui";
 import { AttachmentLightbox, attachmentPreview } from "@alepha/ui/lightbox";
-import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useClient, useInject, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -45,7 +44,7 @@ interface AttachmentMeta {
  */
 const QuestAttachments = (props: QuestAttachmentsProps) => {
   const questApi = useClient<QuestController>();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const toaster = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);

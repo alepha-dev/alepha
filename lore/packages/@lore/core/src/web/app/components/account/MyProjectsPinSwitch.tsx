@@ -2,7 +2,6 @@ import { Switch, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import { USER_DOCK_CAP } from "../../../../api/schemas/userDockCap.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface MyProjectsPinSwitchProps {
   project: { id: number; title: string; archivedAt?: string | null };
@@ -24,7 +23,7 @@ export interface MyProjectsPinSwitchProps {
  * already took it off every dock.
  */
 export const MyProjectsPinSwitch = (props: MyProjectsPinSwitchProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   if (props.project.archivedAt) {
     return null;
   }

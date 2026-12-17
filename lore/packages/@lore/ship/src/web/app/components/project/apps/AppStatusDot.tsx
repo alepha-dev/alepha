@@ -1,5 +1,4 @@
 import { cn } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { AppLiveness } from "./appLiveness.ts";
@@ -22,7 +21,7 @@ export interface AppStatusDotProps {
  *   hits hardest and the columns that used to disambiguate are gone.
  */
 const AppStatusDot = (props: AppStatusDotProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   const label = String(
     props.state === "reporting"

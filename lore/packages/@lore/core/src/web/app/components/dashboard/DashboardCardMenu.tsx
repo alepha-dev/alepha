@@ -10,8 +10,6 @@ import {
 import { useI18n } from "alepha/react/i18n";
 import { Check, Copy, Crosshair, MoreVertical, Trash2 } from "lucide-react";
 
-import type { I18n } from "../../services/I18n.ts";
-
 export interface DashboardCardMenuProps {
   onChangeScope: () => void;
   /**
@@ -47,7 +45,7 @@ export interface DashboardCardMenuProps {
  * the design system instead of from an ad-hoc document listener.
  */
 const DashboardCardMenu = (props: DashboardCardMenuProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <DropdownMenu>

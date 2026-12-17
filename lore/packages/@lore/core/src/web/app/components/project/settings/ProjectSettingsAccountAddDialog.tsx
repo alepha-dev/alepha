@@ -17,7 +17,6 @@ import { useI18n } from "alepha/react/i18n";
 import type { AccountController } from "../../../../../api/controllers/AccountController.ts";
 import type { ProjectGitHubController } from "../../../../../api/controllers/ProjectGitHubController.ts";
 import { AccountProviderUiRegistry } from "../../../registries/AccountProviderUiRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface ProjectSettingsAccountAddDialogProps {
   open: boolean;
@@ -53,7 +52,7 @@ export interface ProjectSettingsAccountAddDialogProps {
 const ProjectSettingsAccountAddDialog = (
   props: ProjectSettingsAccountAddDialogProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const api = useClient<AccountController>();
   const github = useClient<ProjectGitHubController>();

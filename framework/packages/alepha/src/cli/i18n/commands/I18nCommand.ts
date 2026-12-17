@@ -152,6 +152,26 @@ export class I18nCommand {
         );
       }
 
+      if (result.duplicates.length > 0) {
+        process.stdout.write(
+          `\n${c.set("RED", "✗")} Duplicate translation keys in the same language ` +
+            `(${result.duplicates.length}):\n`,
+        );
+        for (const d of result.duplicates) {
+          const files = d.files.map((f) =>
+            f.startsWith(root) ? f.slice(root.length + 1) : f,
+          );
+          process.stdout.write(
+            `  ${c.set("DIM", "-")} ${d.key} [${d.lang}] ` +
+              `${c.set("DIM", `(${files.join(", ")})`)}\n`,
+          );
+        }
+        process.stdout.write(
+          `\nEach key may be declared in only one dictionary per language: ` +
+            `otherwise the first registered dictionary shadows the rest.\n`,
+        );
+      }
+
       if (result.unused.length > 0) {
         process.stdout.write(
           `\n${c.set("RED", "✗")} Unused translations (${result.unused.length}):\n`,
@@ -171,7 +191,8 @@ export class I18nCommand {
         result.badPlaceholders.length === 0 &&
         result.missingArgs.length === 0 &&
         result.missingNames.length === 0 &&
-        pluralErrors.length === 0
+        pluralErrors.length === 0 &&
+        result.duplicates.length === 0
       ) {
         process.stdout.write(
           `\n${c.set("GREEN", "✓")} All translations are referenced.\n\n`,

@@ -7,7 +7,6 @@ import {
   CardTitle,
   TimeAgo,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { AlertTriangle, Settings2 } from "lucide-react";
@@ -94,7 +93,7 @@ export interface AppDashboardCapabilitiesProps {
  * nothing".
  */
 const AppDashboardCapabilities = (props: AppDashboardCapabilitiesProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { sigil } = props;
   const config = sigil.reportedConfig;
 

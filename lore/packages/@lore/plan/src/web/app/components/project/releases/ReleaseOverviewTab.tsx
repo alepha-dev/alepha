@@ -1,6 +1,6 @@
 import { Button } from "@alepha/ui";
 import { MarkdownView } from "@alepha/ui/markdown";
-import type { I18n, LinkedCollection } from "@lore/core/web";
+import type { LinkedCollection } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -36,7 +36,7 @@ export interface ReleaseOverviewTabProps {
  */
 const ReleaseOverviewTab = (props: ReleaseOverviewTabProps) => {
   const { release } = props;
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   // ⚠️ Not `Date.now()`. "How many days until the target" is exactly the
   // kind of thing a test pins with `travel()`, and the ban exists so it can.
   const dt = useInject(DateTimeProvider);

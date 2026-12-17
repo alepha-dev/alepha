@@ -1,5 +1,5 @@
 import { useDialog } from "@alepha/ui";
-import { type I18n, settleBulk, useBulkReport } from "@lore/core/web";
+import { settleBulk, useBulkReport } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -29,7 +29,7 @@ import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
  * confirmation, which the dialog names.
  */
 export const useDeleteApps = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const reportBulk = useBulkReport();
   const appApi = useClient<AppController>();

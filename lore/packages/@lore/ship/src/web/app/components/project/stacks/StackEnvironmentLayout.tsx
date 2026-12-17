@@ -1,6 +1,5 @@
 import { Spinner } from "@alepha/ui";
 import { PlateLayout, type PlateTab } from "@alepha/ui/shell";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
   NestedView,
@@ -23,7 +22,7 @@ import { useStackEnvironment } from "./useStackEnvironment.ts";
  * linked and survives a reload. The bare URL redirects to Services.
  */
 const StackEnvironmentLayout = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const routerState = useRouterState();
   const { project, stack, environment, target, machines, loading } =

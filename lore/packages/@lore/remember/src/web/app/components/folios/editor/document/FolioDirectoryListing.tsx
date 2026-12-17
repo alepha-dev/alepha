@@ -1,5 +1,4 @@
 import { Button } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -56,7 +55,7 @@ type SortKey = "name" | "updated";
 const FolioDirectoryListing = (
   props: FolioDirectoryListingProps,
 ): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const dateTime = useInject(DateTimeProvider);
   const [folios] = useStore(userFoliosAtom);

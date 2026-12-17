@@ -10,6 +10,7 @@ import { AlephaReactRouter } from "alepha/react/router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { FolioColumnResource } from "../../../../../../api/schemas/folioColumnResourceSchema.ts";
+import { RememberI18n } from "../../../../services/RememberI18n.ts";
 // Imported at the top: the tree and the grid load it as a lazy chunk.
 import FolioCsvImportDialog, {
   type FolioCsvImportTarget,
@@ -35,6 +36,7 @@ describe("FolioCsvImportDialog", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     return render(

@@ -6,7 +6,6 @@ import {
   DOCK_UNREAD_KEY,
   displayName,
   MemberFeedHub,
-  type I18n,
   mentionHandle,
   useProjectUsers,
 } from "@lore/core/web";
@@ -62,7 +61,7 @@ const TYPING_EVERY_MS = 3000;
  * On a phone the list and the conversation are two screens.
  */
 const ChatPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const projectId = project?.id ?? 0;
   const projectSlug = project?.slug ?? "";

@@ -1,3 +1,4 @@
+import { ChatI18n } from "@lore/chat/web";
 import { ChatShell } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import {
@@ -9,12 +10,17 @@ import {
   MachineShell,
   SECTION_HREF_ROUTES,
 } from "@lore/core/web";
+import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
 import {
   currentPersonaAtom,
   RequirementsShell,
 } from "@lore/plan-requirements/web";
+import { PlanI18n } from "@lore/plan/web";
 import { currentAreaAtom, WorkShell } from "@lore/plan/web";
+import { PromptsI18n } from "@lore/prompts/web";
 import { PromptsShell } from "@lore/prompts/web";
+import { RememberI18n } from "@lore/remember/web";
+import { ShipI18n } from "@lore/ship/web";
 import { DeployShell } from "@lore/ship/web";
 import { Alepha } from "alepha";
 import { AlephaLogger } from "alepha/logger";
@@ -22,6 +28,8 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import * as reactRouter from "alepha/react/router";
 import { ReactRouter } from "alepha/react/router";
 import { afterEach, describe, it } from "vitest";
+
+import { AppI18n } from "@/web/AppI18n.ts";
 
 /**
  * A detail page ends its breadcrumb trail with itself (#Q3408), where three
@@ -76,6 +84,13 @@ describe("the leaf crumb of a detail page", () => {
       .with({ provide: ReactRouter, use: PathRouter })
       .with({ provide: Renderer, use: UnmountingRenderer });
     alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(RememberI18n);
+    alepha.inject(ShipI18n);
+    alepha.inject(PlanRequirementsI18n);
+    alepha.inject(ChatI18n);
+    alepha.inject(PromptsI18n);
     alepha.inject(WorkShell);
     alepha.inject(RequirementsShell);
     alepha.inject(DeployShell);

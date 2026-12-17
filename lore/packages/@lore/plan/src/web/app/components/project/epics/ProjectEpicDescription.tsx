@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
-import { currentProjectAtom, type I18n, LoreViewer } from "@lore/core/web";
+import { currentProjectAtom, LoreViewer } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -18,7 +18,7 @@ export interface ProjectEpicDescriptionProps {
  * position on what a tab body looks like inside.
  */
 const ProjectEpicDescription = (props: ProjectEpicDescriptionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // The links this produces are URLs, so it needs the project's slug, which
   // the surrounding project layout has already loaded.
   const [project] = useStore(currentProjectAtom);

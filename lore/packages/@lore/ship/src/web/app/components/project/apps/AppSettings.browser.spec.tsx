@@ -18,6 +18,7 @@ import { beforeAll, describe, it } from "vitest";
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
 import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppSettings from "./AppSettings.tsx";
 
 /**
@@ -131,7 +132,8 @@ describe("the instance Settings tab", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(ShipI18n);
     alepha.inject(Routes);
     await alepha.start();
 

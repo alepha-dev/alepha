@@ -1,6 +1,5 @@
 import {
   formatReference,
-  type I18n,
   type WikiLinkPreviewProps,
   WikiLinkPreviewState,
 } from "@lore/core/web";
@@ -17,7 +16,7 @@ import { USE_CASE_STATUS_LABEL_KEYS } from "./useCaseLabels.ts";
  */
 const UseCaseReferencePreview = (props: WikiLinkPreviewProps) => {
   const useCaseApi = useClient<UseCaseController>();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { projectId, id } = props;
 
   const query = useQuery<UseCaseResource>(

@@ -1,8 +1,6 @@
 import { useI18n } from "alepha/react/i18n";
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 
-import type { I18n } from "../../../services/I18n.ts";
-
 export interface ReportsKpiDeltaProps {
   /**
    * This figure against the previous period's. `upIsGood` colours it, since
@@ -25,7 +23,7 @@ export interface ReportsKpiDeltaProps {
  * thing saying which way it moved.
  */
 const ReportsKpiDelta = (props: ReportsKpiDeltaProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { current, previous, upIsGood, format } = props.delta;
   const difference = current - previous;
   const Icon = difference > 0 ? ArrowUp : difference < 0 ? ArrowDown : Minus;

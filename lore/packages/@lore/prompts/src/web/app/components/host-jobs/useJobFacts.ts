@@ -4,7 +4,6 @@ import {
   type AgentTranscriptTotals,
   type HostJobResource,
 } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 export interface JobFacts {
@@ -41,7 +40,7 @@ export const useJobFacts = (
   job: HostJobResource,
   options: { totals?: AgentTranscriptTotals; sessionModel?: string } = {},
 ): JobFacts => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const row = (
     label: string,
     value: React.ReactNode | undefined,

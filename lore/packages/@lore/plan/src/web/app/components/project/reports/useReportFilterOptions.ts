@@ -1,7 +1,6 @@
 import {
   currentProjectAtom,
   type DashboardPickerContext,
-  type I18n,
   useProjectUsers,
   displayName,
 } from "@lore/core/web";
@@ -52,7 +51,7 @@ export const useReportTagOptions = (): ReportFilterOption[] =>
   }));
 
 export const useReportPriorityOptions = (): ReportFilterOption[] => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (["high", "medium", "low", "optional"] as const).map((value) => ({
     value,
     label: tr(`dashboard.filterValue.${value}`),

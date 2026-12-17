@@ -27,6 +27,7 @@ import { afterEach, beforeAll, beforeEach, describe, it } from "vitest";
 
 import { currentAreasAtom } from "../src/web/app/atoms/currentAreasAtom.ts";
 import ProjectSettingsWorkPage from "../src/web/app/components/project/settings/ProjectSettingsWorkPage.tsx";
+import { PlanI18n } from "../src/web/app/services/PlanI18n.ts";
 import { WorkShell } from "../src/web/app/shell/WorkShell.ts";
 
 class FakeRouter {
@@ -113,6 +114,7 @@ describe("Settings > Plan > Quests (#Q5501)", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n)
+      .with(PlanI18n)
       .with(ProjectShellRegistry)
       .with(CapabilityRowRegistry)
       .with(ProjectBlockerRegistry)

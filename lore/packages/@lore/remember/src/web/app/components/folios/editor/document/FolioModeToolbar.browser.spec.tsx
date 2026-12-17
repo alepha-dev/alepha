@@ -7,6 +7,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { RememberI18n } from "../../../../services/RememberI18n.ts";
 import FolioModeToolbar from "./FolioModeToolbar.tsx";
 
 /**
@@ -34,6 +35,7 @@ describe("FolioModeToolbar", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const picked: string[] = [];

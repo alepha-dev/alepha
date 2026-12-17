@@ -26,7 +26,7 @@ export class NotificationLabels {
   ];
 
   public static event(
-    tr: I18nProvider<any, any>["tr"],
+    tr: I18nProvider["tr"],
     entry: Pick<ProjectEventCatalogEntry, "name" | "label">,
   ): string {
     return tr(`notifications.event.${entry.name}`, {
@@ -40,7 +40,7 @@ export class NotificationLabels {
    * for an event its catalog gives no filter.
    */
   public static anyFilter(
-    tr: I18nProvider<any, any>["tr"],
+    tr: I18nProvider["tr"],
     resource: string | undefined,
   ): string {
     const none = tr("notifications.form.filter.none");
@@ -50,7 +50,7 @@ export class NotificationLabels {
   }
 
   public static reason(
-    tr: I18nProvider<any, any>["tr"],
+    tr: I18nProvider["tr"],
     entry: Pick<ProjectEventCatalogEntry, "needs">,
   ): string {
     // A Core event needs nothing, so is never unavailable for a capability.

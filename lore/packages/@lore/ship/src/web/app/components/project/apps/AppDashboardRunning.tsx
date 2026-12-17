@@ -1,5 +1,5 @@
 import { Badge } from "@alepha/ui";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
@@ -21,7 +21,7 @@ export interface AppDashboardRunningProps {
  * link would land on a page saying the tag does not exist.
  */
 const AppDashboardRunning = (props: AppDashboardRunningProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const { instance } = props;
   const { deployed } = instance;

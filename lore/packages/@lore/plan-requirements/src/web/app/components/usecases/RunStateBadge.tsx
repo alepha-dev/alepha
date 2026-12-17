@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Clock } from "lucide-react";
 
@@ -21,7 +20,7 @@ export interface RunStateBadgeProps {
  * A glyph and a tone each, as a quest's status chip.
  */
 const RunStateBadge = (props: RunStateBadgeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const Icon = RUN_STATE_ICONS[props.state];
   return (
     <span className="flex flex-wrap gap-1">

@@ -12,7 +12,6 @@ import {
   formatReference,
   ResourceTabRegistry,
   type ResourceTabSubject,
-  type I18n,
   canInProject,
   LazyProjectActivityPage,
   PinnedPromptsButton,
@@ -103,7 +102,7 @@ type TabKey =
  * never shows the previous one's rows while the new ones load.
  */
 const ProjectEpic = (props: ProjectEpicProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const epicApi = useClient<EpicController>();
   const questApi = useClient<QuestController>();

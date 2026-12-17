@@ -1,6 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
 import { settingsCardEdge } from "@alepha/ui/settings";
-import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -16,7 +15,7 @@ export interface ProjectSettingsAreaStatsProps {
  * and last touched.
  */
 const ProjectSettingsAreaStats = (props: ProjectSettingsAreaStatsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dt = useInject(DateTimeProvider);
 
   const figures = [

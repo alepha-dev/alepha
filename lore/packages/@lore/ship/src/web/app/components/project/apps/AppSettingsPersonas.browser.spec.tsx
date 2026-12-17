@@ -17,6 +17,7 @@ import { afterEach, describe, it } from "vitest";
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import type { PersonaMode } from "../../../../../api/schemas/personaModeSchema.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppSettingsPersonas from "./AppSettingsPersonas.tsx";
 
 const anInstance = (personaMode: PersonaMode): AppInstanceResource =>
@@ -50,7 +51,8 @@ describe("AppSettingsPersonas", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(ShipI18n);
     await alepha.start();
     containers.push(alepha);
 

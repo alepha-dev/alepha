@@ -28,6 +28,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { ProjectErrorDetail } from "../../../../../api/schemas/projectErrorDetailSchema.ts";
 import type { ProjectErrorTrend } from "../../../../../api/schemas/projectErrorTrendSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ProjectErrorPage from "./ProjectErrorPage.tsx";
 
 /**
@@ -200,6 +201,7 @@ describe("ProjectErrorPage", () => {
       .with(AlephaReactI18n)
       .with(Routes);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     // The stack viewer's parser: injected by a hook at render, so it has to
     // exist before the container locks.
     alepha.inject(StackTraceParser);

@@ -18,6 +18,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { StackServicesResource } from "../../../../../api/schemas/stackServicesResourceSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import StackServicesTab from "./StackServicesTab.tsx";
 
 const REQUEST = "00000000-0000-4000-8000-0000000000f1";
@@ -105,6 +106,7 @@ describe("StackServicesTab, with replicas", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

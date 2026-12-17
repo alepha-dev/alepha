@@ -1,5 +1,4 @@
 import { Button } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ShieldCheck, TriangleAlert } from "lucide-react";
 
@@ -22,7 +21,7 @@ export interface ProjectErrorTrustNoticeProps {
  * thread, until a member did. Members comment as usual.
  */
 const ProjectErrorTrustNotice = (props: ProjectErrorTrustNoticeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <div
       className="border-warning/40 bg-warning/10 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 text-sm"

@@ -14,7 +14,6 @@ import { useState } from "react";
 
 import type { ProjectStatusBar } from "../../../../../api/schemas/projectStatusBarSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import ProjectStatusBarButton from "./ProjectStatusBarButton.tsx";
 
 export interface StatusBarMachinesProps {
@@ -27,7 +26,7 @@ export interface StatusBarMachinesProps {
  * running jobs, offline duration, and direct links to each machine console.
  */
 const StatusBarMachines = (props: StatusBarMachinesProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const [open, setOpen] = useState(false);
 

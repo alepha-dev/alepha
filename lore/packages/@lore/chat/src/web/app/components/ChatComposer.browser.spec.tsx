@@ -8,6 +8,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { afterEach, describe, it } from "vitest";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
+import { ChatI18n } from "../services/ChatI18n.ts";
 import ChatComposer, { type ChatMentionCandidate } from "./ChatComposer.tsx";
 
 const ROOM: ChatRoomResource = {
@@ -52,6 +53,7 @@ describe("ChatComposer", () => {
       .with(AlephaReactI18n)
       .with(SpeechRecognitionProvider);
     alepha.inject(I18n);
+    alepha.inject(ChatI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(
@@ -275,6 +277,7 @@ describe("ChatComposer", () => {
         .with(AlephaReactI18n)
         .with(SpeechRecognitionProvider);
       alepha.inject(I18n);
+      alepha.inject(ChatI18n);
       await alepha.start();
       render(
         <AlephaContext.Provider value={alepha}>

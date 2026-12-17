@@ -2,7 +2,6 @@ import { Button, Segmented, TimeAgo } from "@alepha/ui";
 import {
   CommitLink,
   currentProjectAtom,
-  type I18n,
   useKindReferences,
 } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
@@ -41,7 +40,7 @@ export interface ArtifactPlateProps {
  */
 const ArtifactPlate = (props: ArtifactPlateProps) => {
   const { detail, variant } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const artifactApi = useClient<ArtifactController>();
   const [project] = useStore(currentProjectAtom);
   const size = useArtifactSize();

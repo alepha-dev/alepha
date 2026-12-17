@@ -1,5 +1,5 @@
 import { cn, textLinkUnderlineClassName } from "@alepha/ui";
-import { loreDocsUrl, type I18n, OutboundLink } from "@lore/core/web";
+import { loreDocsUrl, OutboundLink } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 export interface ArtifactsEmptyProps {
@@ -50,7 +50,7 @@ export interface ArtifactsEmptyProps {
  * slug 404s only for the reader who is already stuck (feedback #P2142).
  */
 const ArtifactsEmpty = (props: ArtifactsEmptyProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     /*

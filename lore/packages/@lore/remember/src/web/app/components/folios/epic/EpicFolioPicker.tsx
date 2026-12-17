@@ -6,7 +6,7 @@ import {
   CommandItem,
   CommandList,
 } from "@alepha/ui/command";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Plus } from "lucide-react";
@@ -35,7 +35,7 @@ export interface EpicFolioPickerProps {
  * `EpicController.attachFolio`, which reassigns `epicId` unconditionally.
  */
 const EpicFolioPicker = (props: EpicFolioPickerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const folioApi = useClient<FolioController>();
   const [open, setOpen] = useState(false);
 

@@ -12,7 +12,6 @@ import { ArrowDown, ArrowUp, CornerDownLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { ProjectOverviewResource } from "../../../../api/schemas/projectResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { HomeSearchRow, type HomeSearchRowItem } from "./HomeSearchRow.tsx";
 import { useHomeSearch } from "./useHomeSearch.ts";
 import { useHomeSearchHitHref } from "./useHomeSearchHitHref.ts";
@@ -49,7 +48,7 @@ export interface HomeSearchProps {
  * hidden on a phone, which has no arrow keys to hint at.
  */
 export const HomeSearch = (props: HomeSearchProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.

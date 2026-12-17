@@ -5,7 +5,6 @@ import {
   CardTitle,
   Segmented,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
@@ -85,7 +84,7 @@ export interface AppAnalyticsLeaderboardProps {
  * enough to be an overview.
  */
 const AppAnalyticsLeaderboard = (props: AppAnalyticsLeaderboardProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { testId, segments, onPick, showVisitors } = props;
   const [active, setActive] = useState<string>(segments[0]?.dimension ?? "");
 

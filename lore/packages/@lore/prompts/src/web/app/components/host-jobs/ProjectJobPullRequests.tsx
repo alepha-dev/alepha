@@ -8,7 +8,6 @@ import {
 } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
 import type { HostJobResource, PullRequestState } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
@@ -53,7 +52,7 @@ export interface ProjectJobPullRequestsProps {
  * "PR open, job finished" link, opens its dialog.
  */
 const ProjectJobPullRequests = (props: ProjectJobPullRequestsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<HostJobController>();
   const [live, setLive] = useState(
     (props.job.pullRequests ?? []).some(ProjectJobPullRequests.open),

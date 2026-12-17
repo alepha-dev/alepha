@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { PersonaCoverage } from "./personaCoverage.ts";
@@ -14,7 +13,7 @@ export interface PersonaRunBarProps {
  * page's coverage row, so the two read the same.
  */
 const PersonaRunBar = (props: PersonaRunBarProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const coverage = props.coverage;
   const total = coverage?.useCases ?? 0;
   const passed = coverage?.passed ?? 0;

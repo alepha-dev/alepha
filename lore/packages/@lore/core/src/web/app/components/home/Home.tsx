@@ -7,7 +7,6 @@ import { useEffect } from "react";
 import type { HomeBoardResource } from "../../../../api/schemas/homeBoardSchema.ts";
 import { realmSettingsAtom } from "../../atoms/realmSettingsAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import HomeBoard from "./HomeBoard.tsx";
 import HomeWelcome from "./HomeWelcome.tsx";
@@ -21,7 +20,7 @@ export interface HomeProps {
 }
 
 const Home = (props: HomeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [overview] = useStore(userProjectsAtom);
   const [realmSettings] = useStore(realmSettingsAtom);
   const router = useRouter();

@@ -19,6 +19,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { WorkflowsResource } from "../../../../../api/schemas/workflowsResourceSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ProjectWorkflows from "./ProjectWorkflows.tsx";
 
 const world: {
@@ -121,6 +122,7 @@ describe("ProjectWorkflows", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

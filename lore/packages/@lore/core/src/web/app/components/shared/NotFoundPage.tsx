@@ -3,7 +3,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { Home } from "lucide-react";
 
-import type { I18n } from "../../services/I18n.ts";
 import LoreEmptyState from "./LoreEmptyState.tsx";
 
 /**
@@ -30,7 +29,7 @@ import LoreEmptyState from "./LoreEmptyState.tsx";
  * a new tab like any other link.
  */
 const NotFoundPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
 
   return (

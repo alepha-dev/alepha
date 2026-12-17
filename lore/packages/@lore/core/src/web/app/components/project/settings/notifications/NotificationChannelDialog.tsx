@@ -15,7 +15,6 @@ import { useI18n } from "alepha/react/i18n";
 import type { ProjectChannelController } from "../../../../../../api/controllers/ProjectChannelController.ts";
 import { projectChannelFormSchema } from "../../../../../../api/schemas/projectChannelFormSchema.ts";
 import type { ProjectChannelResource } from "../../../../../../api/schemas/projectChannelResourceSchema.ts";
-import type { I18n } from "../../../../services/I18n.ts";
 
 export interface NotificationChannelDialogProps {
   open: boolean;
@@ -42,7 +41,7 @@ export interface NotificationChannelDialogProps {
  * shown again; a webhook's signing secret is handed to `onSecret` once.
  */
 const NotificationChannelDialog = (props: NotificationChannelDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<ProjectChannelController>();
   const editing = props.channel;
 

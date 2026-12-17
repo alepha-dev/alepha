@@ -1,7 +1,6 @@
 import { useI18n } from "alepha/react/i18n";
 
 import type { QualityRunResource } from "../../../../../api/schemas/qualityRunSchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface ReportsQualityStalenessProps {
   latest: QualityRunResource;
@@ -26,7 +25,7 @@ export interface ReportsQualityStalenessProps {
  * morning while the figures above them came from a run ten minutes ago.
  */
 const ReportsQualityStaleness = (props: ReportsQualityStalenessProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const { latest } = props;
 
   return (

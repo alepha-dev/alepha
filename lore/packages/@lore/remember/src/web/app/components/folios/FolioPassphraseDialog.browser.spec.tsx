@@ -8,6 +8,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { RememberI18n } from "../../services/RememberI18n.ts";
 import FolioPassphraseDialog from "./FolioPassphraseDialog.tsx";
 
 /**
@@ -36,6 +37,7 @@ describe("FolioPassphraseDialog", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const submitted: string[] = [];

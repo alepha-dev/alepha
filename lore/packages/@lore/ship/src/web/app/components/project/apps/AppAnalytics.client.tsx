@@ -15,9 +15,9 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@alepha/ui/chart";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
-import { useI18n } from "alepha/react/i18n";
+import { type I18nProvider, useI18n } from "alepha/react/i18n";
 import {
   BarChart3,
   Clock,
@@ -50,8 +50,8 @@ import AppAnalyticsTile from "./AppAnalyticsTile.tsx";
 import AppInsightsControls from "./AppInsightsControls.tsx";
 import { APP_INSIGHTS_ROW_FILTER, useAppInsights } from "./useAppInsights.ts";
 
-type Tr = ReturnType<typeof useI18n<I18n, "en">>["tr"];
-type L = ReturnType<typeof useI18n<I18n, "en">>["l"];
+type Tr = I18nProvider["tr"];
+type L = I18nProvider["l"];
 type Grain = InsightsResource["grain"];
 
 /**
@@ -70,7 +70,7 @@ type Grain = InsightsResource["grain"];
  * and says so.
  */
 const AppAnalytics = () => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const [instance] = useStore(currentInstanceAtom);
   const {

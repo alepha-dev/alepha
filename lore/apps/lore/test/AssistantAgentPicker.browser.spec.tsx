@@ -1,3 +1,4 @@
+import { ChatI18n } from "@lore/chat/web";
 import { ChatFeedHub, ToolTrace } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import {
@@ -8,6 +9,11 @@ import {
   I18n,
   SpeechRecognitionProvider,
 } from "@lore/core/web";
+import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
+import { PlanI18n } from "@lore/plan/web";
+import { PromptsI18n } from "@lore/prompts/web";
+import { RememberI18n } from "@lore/remember/web";
+import { ShipI18n } from "@lore/ship/web";
 import {
   act,
   cleanup,
@@ -26,6 +32,8 @@ import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
+
+import { AppI18n } from "@/web/AppI18n.ts";
 
 import {
   readAssistantAgent,
@@ -62,7 +70,14 @@ describe("AssistantAgentPicker", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(AppI18n)
+      .with(PlanI18n)
+      .with(RememberI18n)
+      .with(ShipI18n)
+      .with(PlanRequirementsI18n)
+      .with(ChatI18n)
+      .with(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const picked: (string | undefined)[] = [];
@@ -243,6 +258,13 @@ describe("AssistantPanel", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n)
+      .with(AppI18n)
+      .with(PlanI18n)
+      .with(RememberI18n)
+      .with(ShipI18n)
+      .with(PlanRequirementsI18n)
+      .with(ChatI18n)
+      .with(PromptsI18n)
       .with(ToolTrace)
       .with(ChatFeedHub)
       .with(ElementReferenceRegistry)

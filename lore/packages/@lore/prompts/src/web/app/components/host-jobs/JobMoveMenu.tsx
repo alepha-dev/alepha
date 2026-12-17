@@ -13,7 +13,6 @@ import type {
   ProjectMachineController,
 } from "@lore/core/api";
 import type { HostJobResource, MachineResource } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ArrowRightLeft } from "lucide-react";
@@ -36,7 +35,7 @@ export interface JobMoveMenuProps {
  * reason, and a job that started meanwhile.
  */
 const JobMoveMenu = (props: JobMoveMenuProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { job } = props;
   const api = useClient<HostJobController>();
   const machinesApi = useClient<ProjectMachineController>();

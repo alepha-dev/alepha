@@ -3,7 +3,6 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { ProjectMachineController } from "../../../../../api/controllers/ProjectMachineController.ts";
 import type { ProjectBlockedAct } from "../../../registries/ProjectBlockerRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 /**
  * The line saying which machines block deleting a project (#Q3281): the ones
@@ -16,7 +15,7 @@ export const useHomeMachinesBlocker = (
   act: ProjectBlockedAct,
 ): string | undefined => {
   const api = useClient<ProjectMachineController>();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const relevant = act === "delete";
 
   const machines = useQuery(

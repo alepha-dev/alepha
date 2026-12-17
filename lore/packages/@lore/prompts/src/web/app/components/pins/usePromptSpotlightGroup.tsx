@@ -1,5 +1,4 @@
 import type {
-  I18n,
   SpotlightSourceContext,
   SpotlightSourceGroup,
 } from "@lore/core/web";
@@ -19,7 +18,7 @@ import { usePromptPins } from "./usePromptPins.tsx";
 export const usePromptSpotlightGroup = (
   context: SpotlightSourceContext,
 ): SpotlightSourceGroup => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [promptPage] = useStore(promptPageAtom);
   const pins = usePromptPins({ enabled: context.wanted });
   const q = context.query.trim().toLowerCase();

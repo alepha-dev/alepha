@@ -8,7 +8,6 @@ import {
 import { useI18n } from "alepha/react/i18n";
 
 import type { ProjectExportStart } from "../../../../../api/schemas/projectExportStartSchema.ts";
-import type { I18n } from "../../../../index.ts";
 import ProjectExportDialogForm from "./ProjectExportDialogForm.tsx";
 import type { ProjectExportKindOption } from "./projectExportKinds.ts";
 
@@ -35,7 +34,7 @@ export interface ProjectExportDialogProps {
  * Mounted while open only, so each opening starts from every kind picked.
  */
 const ProjectExportDialog = (props: ProjectExportDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent data-testid="project-export-dialog">

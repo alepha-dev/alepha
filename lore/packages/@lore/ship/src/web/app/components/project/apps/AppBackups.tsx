@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@alepha/ui";
-import { currentProjectAtom, type I18n, useRank } from "@lore/core/web";
+import { currentProjectAtom, useRank } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useMemo } from "react";
@@ -26,7 +26,7 @@ import BackupPanel, { type BackupSource } from "../../backup/BackupPanel.tsx";
  * to ask keep a message and no button.
  */
 const AppBackups = () => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const { can } = useRank();
   const api = useClient<BackupController>();
   const [project] = useStore(currentProjectAtom);

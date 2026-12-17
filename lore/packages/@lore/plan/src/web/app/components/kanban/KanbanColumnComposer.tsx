@@ -1,5 +1,4 @@
 import { Button } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -36,7 +35,7 @@ export interface KanbanColumnComposerProps {
  * throw away a half-written title.
  */
 const KanbanColumnComposer = (props: KanbanColumnComposerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [pending, setPending] = useState(false);

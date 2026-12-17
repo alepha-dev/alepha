@@ -25,6 +25,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { PromptsI18n } from "../services/PromptsI18n.ts";
 import ProjectPrompt from "./ProjectPrompt.tsx";
 
 const prompt = (over: Partial<PromptResource> = {}): PromptResource =>
@@ -190,6 +191,7 @@ describe("ProjectPrompt", () => {
       // The job lists listen to the member feed (#Q4760).
       .with(MemberFeedHub);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

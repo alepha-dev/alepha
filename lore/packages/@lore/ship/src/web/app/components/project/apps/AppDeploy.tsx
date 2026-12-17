@@ -7,7 +7,7 @@ import {
   CardTitle,
 } from "@alepha/ui";
 import { acceptedRuntimes } from "@lore/core/schemas";
-import { currentProjectAtom, type I18n, useRank } from "@lore/core/web";
+import { currentProjectAtom, useRank } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -33,7 +33,7 @@ import AppDeployRuns from "./AppDeployRuns.tsx";
  * is why `AppLayout` gives this tab no scroll region of its own.
  */
 const AppDeploy = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const router = useRouter();
   const [picking, setPicking] = useState(false);

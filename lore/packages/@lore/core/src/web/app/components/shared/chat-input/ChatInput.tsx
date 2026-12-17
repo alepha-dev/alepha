@@ -31,7 +31,6 @@ import {
   useState,
 } from "react";
 
-import type { I18n } from "../../../services/I18n.ts";
 import ChatInputHighlight from "./ChatInputHighlight.tsx";
 
 /**
@@ -267,7 +266,7 @@ const MAX_OPTIONS = 8;
  * text.
  */
 const ChatInput = (props: ChatInputProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const listId = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);

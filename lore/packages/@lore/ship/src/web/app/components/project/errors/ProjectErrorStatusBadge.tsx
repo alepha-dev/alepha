@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import { QUEST_STATUS_PREFIX } from "../../../../../api/schemas/projectErrorQuestStatus.ts";
@@ -21,7 +20,7 @@ export interface ProjectErrorStatusBadgeProps {
  * forwarded (epic #32): the quest itself is named where it can be linked.
  */
 const ProjectErrorStatusBadge = (props: ProjectErrorStatusBadgeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   if (props.status === "resolved") {
     return (
       <Badge variant="secondary" data-testid="error-status">

@@ -1,6 +1,6 @@
 import { useDialog } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient } from "alepha/react";
 import { useForm } from "alepha/react/form";
@@ -24,7 +24,7 @@ export interface RequirementReleaseControlProps {
  * move epics lists them in a confirm first.
  */
 const RequirementReleaseControl = (props: RequirementReleaseControlProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const api = useClient<RequirementController>();
   const it = props.requirement;

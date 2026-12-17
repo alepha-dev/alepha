@@ -3,8 +3,6 @@ import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import { Archive } from "lucide-react";
 
-import type { I18n } from "../../../services/I18n.ts";
-
 export interface ProjectDashboardArchivedProps {
   projectSlug: string;
   /**
@@ -24,7 +22,7 @@ export interface ProjectDashboardArchivedProps {
  * the quests instead of sending the reader there.
  */
 const ProjectDashboardArchived = (props: ProjectDashboardArchivedProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
 
   return (

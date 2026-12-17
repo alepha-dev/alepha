@@ -15,7 +15,6 @@ import type { ProjectResource } from "../../../../api/schemas/projectResourceSch
 import { ProjectSlugService } from "../../../../api/schemas/ProjectSlugService.ts";
 import { projectTitleSchema } from "../../../../api/schemas/projectTitleSchema.ts";
 import { setCurrentProject } from "../../services/currentProjectWrite.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { mergeIntoProjectOverview } from "../../services/projectOverviewWrite.ts";
 
 export interface ProjectUpdateProps {
@@ -57,7 +56,7 @@ const ProjectUpdate = (props: ProjectUpdateProps) => {
   const projectApi = useClient<ProjectController>();
   const canUpdate = projectApi.updateProjectById.can();
   const alepha = useAlepha();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const router = useRouter();
   /**

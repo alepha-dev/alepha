@@ -5,7 +5,7 @@ import {
   textLinkUnderlineClassName,
   TimeAgo,
 } from "@alepha/ui";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 
@@ -66,7 +66,7 @@ const JOB_STATUS_KEYS = {
  * runtime.
  */
 const ProjectErrorRail = (props: ProjectErrorRailProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const { error, kind, apps, quest, rules, run, monitor, job } = props.detail;
   const context = Object.entries(error.context ?? {});
   const verbs = props.verbs;

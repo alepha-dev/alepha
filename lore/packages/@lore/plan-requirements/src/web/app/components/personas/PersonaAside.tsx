@@ -1,6 +1,6 @@
 import { Badge } from "@alepha/ui";
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
-import { currentProjectAtom, formatReference, type I18n } from "@lore/core/web";
+import { currentProjectAtom, formatReference } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -31,7 +31,7 @@ export interface PersonaAsideProps {
  * coverage, areas and creation date. A row with nothing to say is omitted.
  */
 const PersonaAside = (props: PersonaAsideProps) => {
-  const i18n = useI18n<I18n, "en">();
+  const i18n = useI18n();
   const { tr } = i18n;
   const persona = props.persona;
   const KindIcon = PERSONA_KIND_ICONS[persona.kind];

@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Gauge } from "lucide-react";
 
@@ -16,7 +15,7 @@ export interface ProjectErrorViolationBadgeProps {
  * Badge, like the origin's.
  */
 const ProjectErrorViolationBadge = (props: ProjectErrorViolationBadgeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <Badge
       variant="tint"

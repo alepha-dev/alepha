@@ -3,7 +3,6 @@ import { useI18n } from "alepha/react/i18n";
 import { type MouseEvent, useState } from "react";
 
 import type { DashboardCardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { scaleSeries } from "./dashboardSeriesScale.ts";
 
 export interface DashboardSparklineProps {
@@ -33,7 +32,7 @@ export interface DashboardSparklineProps {
  * nothing of the numbers. Every tile that draws a sparkline gets it.
  */
 const DashboardSparkline = (props: DashboardSparklineProps) => {
-  const { l } = useI18n<I18n, "en">();
+  const { l } = useI18n();
   const [hovered, setHovered] = useState<number | undefined>(undefined);
   const { points } = scaleSeries(props.series.map((point) => point.value));
   if (points.length === 0) return null;

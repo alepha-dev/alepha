@@ -4,7 +4,6 @@ import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 
 import { legalPagesAtom } from "../../atoms/legalPagesAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { publishedLegalLinks } from "./legalLinks.ts";
 
 export interface LegalLinksProps {
@@ -17,7 +16,7 @@ export interface LegalLinksProps {
  * admin wrote nothing shows no trace of them.
  */
 const LegalLinks = (props: LegalLinksProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [published] = useStore(legalPagesAtom);
   const links = publishedLegalLinks(published);

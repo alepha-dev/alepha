@@ -1,7 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import {
   currentProjectAtom,
-  type I18n,
   type ElementRef,
   LoreEditor,
   WikiLinkHoverProvider,
@@ -149,7 +148,7 @@ export interface FolioDocumentProps {
  * See `EDITOR_OWNED_BINDINGS` in `folioMenubarModel.ts`.
  */
 const FolioDocument = (props: FolioDocumentProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [attachments] = useStore(currentFolioAttachmentsAtom);
   const [project] = useStore(currentProjectAtom);
   const [textSize] = useStore(folioTextSizeAtom);

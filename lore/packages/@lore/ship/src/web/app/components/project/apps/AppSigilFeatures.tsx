@@ -7,7 +7,7 @@ import {
 } from "@alepha/lore/sigil";
 import { useDialog, useToast } from "@alepha/ui";
 import { AutoForm } from "@alepha/ui/form";
-import { currentProjectAtom, type I18n, useRank } from "@lore/core/web";
+import { currentProjectAtom, useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQueryClient, useStore } from "alepha/react";
 import { useForm } from "alepha/react/form";
@@ -54,7 +54,7 @@ export interface AppSigilFeaturesProps {
  * enforced at ingest whatever the app sends.
  */
 const AppSigilFeatures = (props: AppSigilFeaturesProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const dialog = useDialog();
   const toaster = useToast();

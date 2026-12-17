@@ -1,5 +1,6 @@
 import { DialogProvider } from "@alepha/ui";
 import { I18n } from "@lore/core/web";
+import { ShipI18n } from "@lore/ship/web";
 import { render, cleanup } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext, AlephaReact } from "alepha/react";
@@ -25,7 +26,8 @@ describe("Monitor detail body", () => {
       .with({ provide: LinkProvider, use: NoLinks })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const monitor = monitorListItemSchema.parse({

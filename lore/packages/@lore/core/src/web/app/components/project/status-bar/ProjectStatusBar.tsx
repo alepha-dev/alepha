@@ -6,7 +6,6 @@ import type { ProjectStatusBarController } from "../../../../../api/controllers/
 import { HOST_JOB_CHANGED } from "../../../../../api/schemas/hostJobValues.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { ProjectStatusBarRegistry } from "../../../registries/ProjectStatusBarRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { MemberFeedHub } from "../../../services/MemberFeedHub.ts";
 import { useMemberFeed } from "../../shared/useMemberFeed.ts";
 import StatusBarAgentQuota from "./StatusBarAgentQuota.tsx";
@@ -31,7 +30,7 @@ import StatusBarPullRequests from "./StatusBarPullRequests.tsx";
  * zero segments are visible.
  */
 const ProjectStatusBar = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const isMobile = useIsMobile();
   const [project] = useStore(currentProjectAtom);
   const registry = useInject(ProjectStatusBarRegistry);

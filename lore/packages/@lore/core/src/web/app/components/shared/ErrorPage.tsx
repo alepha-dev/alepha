@@ -2,7 +2,6 @@ import { Button } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { ArrowLeft, Home, RotateCw } from "lucide-react";
 
-import type { I18n } from "../../services/I18n.ts";
 import LoreEmptyState from "./LoreEmptyState.tsx";
 
 /**
@@ -28,7 +27,7 @@ import LoreEmptyState from "./LoreEmptyState.tsx";
  *   `h-svh` alone.
  */
 const ErrorPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <LoreEmptyState
       mood="glitch"

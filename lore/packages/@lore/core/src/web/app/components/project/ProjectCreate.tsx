@@ -44,7 +44,6 @@ import { projectTitleSchema } from "../../../../api/schemas/projectTitleSchema.t
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { capabilityRegistry as registry } from "../../services/capabilityRegistry.ts";
 import { storeHomeOverview } from "../../services/homeOverviewWrite.ts";
-import type { I18n } from "../../services/I18n.ts";
 import PageHeader from "../shared/header/PageHeader.tsx";
 import ProjectCreateBackdrop from "./ProjectCreateBackdrop.tsx";
 
@@ -91,7 +90,7 @@ const ProjectCreate = () => {
   const account = useSettingsDialog("account");
   const alepha = useAlepha();
   const dateTime = useInject(DateTimeProvider);
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [step, setStep] = useState<number>(1);
   const [draft, setDraft] = useState<CapabilityDraft>(() => ({
     enabled: registry

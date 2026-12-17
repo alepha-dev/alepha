@@ -9,7 +9,6 @@ import type { AdminGitHubController } from "../../../../../api/controllers/Admin
 import type { ProjectGitHubController } from "../../../../../api/controllers/ProjectGitHubController.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { loreDocsUrl } from "../../../services/docsUrl.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { canInProject } from "../../../services/projectRank.ts";
 import ProjectSettingsJobMergePolicy from "./ProjectSettingsJobMergePolicy.tsx";
 import ProjectSettingsRepositoryConnectDialog from "./ProjectSettingsRepositoryConnectDialog.tsx";
@@ -28,7 +27,7 @@ import ProjectSettingsRepositoryConnectDialog from "./ProjectSettingsRepositoryC
  * stays GitHub's.
  */
 const ProjectSettingsGitHubSection = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const api = useClient<ProjectGitHubController>();
   const admin = useClient<AdminGitHubController>();

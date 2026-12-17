@@ -12,6 +12,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppErrors from "./AppErrors.client.tsx";
 
 class FakeLinkProvider extends LinkProvider {
@@ -96,6 +97,7 @@ describe("AppErrors", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

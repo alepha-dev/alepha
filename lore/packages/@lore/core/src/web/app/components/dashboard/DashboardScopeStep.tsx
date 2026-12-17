@@ -11,7 +11,6 @@ import {
 import type { DashboardScope } from "../../../../api/schemas/dashboardScopeSchema.ts";
 import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
 import type { DashboardSubjectOptions } from "../../registries/DashboardPickerRegistry.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { eligibleApps, eligibleProjects } from "./dashboardEligibility.ts";
 
@@ -88,7 +87,7 @@ export interface DashboardScopeStepProps {
  * break by testing `metric.key === "uniqueVisitors"` here.
  */
 const DashboardScopeStep = (props: DashboardScopeStepProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const catalog = useInject(DashboardMetricCatalog);
   // The kinds a READER may pick, not the kinds the metric accepts. The
   // difference is the whole of this board's behaviour: inside a project, both

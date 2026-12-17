@@ -1,4 +1,4 @@
-import { DiscussionAttachments, type I18n } from "@lore/core/web";
+import { DiscussionAttachments } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { RunEvidence } from "../../../../api/schemas/runEvidenceSchema.ts";
@@ -18,7 +18,7 @@ export interface RunEvidenceLinksProps {
  * reporter saw. The tiles open files in a tab, which the router leaves alone.
  */
 const RunEvidenceLinks = (props: RunEvidenceLinksProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   if (!props.files.length) return null;
   const kept = props.files.filter((file) => !file.removedAt);
   const removed = props.files.filter((file) => file.removedAt);

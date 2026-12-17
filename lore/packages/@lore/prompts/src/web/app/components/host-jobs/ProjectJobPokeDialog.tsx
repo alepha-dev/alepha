@@ -14,7 +14,6 @@ import {
   agentSpecOf,
   HOST_JOB_WAKE_UP,
 } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
@@ -44,7 +43,7 @@ type Choice = "wake" | "text";
  * read it, and a member's own words.
  */
 const ProjectJobPokeDialog = (props: ProjectJobPokeDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [choice, setChoice] = useState<Choice>("wake");
   const [text, setText] = useState("");
 

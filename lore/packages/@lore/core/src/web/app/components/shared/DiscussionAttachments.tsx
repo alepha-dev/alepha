@@ -4,8 +4,6 @@ import { useI18n } from "alepha/react/i18n";
 import { FileText, Loader2, Play, X } from "lucide-react";
 import { type MouseEvent, useState } from "react";
 
-import type { I18n } from "../../services/I18n.ts";
-
 /**
  * One file on a comment, posted or waiting in the composer.
  */
@@ -45,7 +43,7 @@ export interface DiscussionAttachmentsProps {
  * same before it is sent and after, wherever it is.
  */
 const DiscussionAttachments = (props: DiscussionAttachmentsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [openId, setOpenId] = useState<string | null>(null);
   const kindOf = (file: DiscussionAttachment) =>
     attachmentPreview(file.name, file.mimeType).kind;

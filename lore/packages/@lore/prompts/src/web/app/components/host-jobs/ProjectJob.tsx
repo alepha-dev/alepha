@@ -14,7 +14,7 @@ import type {
   AgentTranscriptTotals,
   HostJobResource,
 } from "@lore/core/schemas";
-import { type I18n, currentProjectAtom, usePageCrumb } from "@lore/core/web";
+import { currentProjectAtom, usePageCrumb } from "@lore/core/web";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -62,7 +62,7 @@ type TabKey = "transcript" | "prompt";
  * side panel shares (#Q4515).
  */
 const ProjectJob = (props: ProjectJobProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const jobId = props.jobId;
   const api = useClient<HostJobController>();
   const promptApi = useClient<PromptController>();

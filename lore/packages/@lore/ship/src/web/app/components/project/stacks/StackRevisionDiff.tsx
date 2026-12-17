@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import { StackLineDiff } from "./StackLineDiff.ts";
@@ -13,7 +12,7 @@ export interface StackRevisionDiffProps {
  * green, unchanged ones muted.
  */
 const StackRevisionDiff = (props: StackRevisionDiffProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const lines = StackLineDiff.diff(props.before, props.after);
   if (!lines) {
     return (

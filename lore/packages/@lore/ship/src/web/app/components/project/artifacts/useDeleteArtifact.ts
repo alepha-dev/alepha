@@ -1,6 +1,6 @@
 import { useDialog, useOptimisticWrite } from "@alepha/ui";
 import type { BulkActionContext } from "@alepha/ui/table";
-import { type I18n, settleBulk, useBulkReport } from "@lore/core/web";
+import { settleBulk, useBulkReport } from "@lore/core/web";
 import { useClient, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -44,7 +44,7 @@ import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
  */
 export const useDeleteArtifact = (): DeleteArtifact => {
   const artifactApi = useClient<ArtifactController>();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const optimistic = useOptimisticWrite();
   const reportBulk = useBulkReport();

@@ -10,7 +10,6 @@ import {
   Textarea,
 } from "@alepha/ui";
 import type { PullRequestState } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
@@ -35,7 +34,7 @@ export interface ProjectJobLandDialogProps {
  * follow-up already at work) is said in the dialog, which stays open.
  */
 const ProjectJobLandDialog = (props: ProjectJobLandDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [note, setNote] = useState("");
   const [refusal, setRefusal] = useState<string>();
   const pr = props.pullRequest;

@@ -1,5 +1,4 @@
 import { Badge, Card, CardContent } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Clock } from "lucide-react";
 
@@ -17,7 +16,7 @@ export interface PersonaShowcaseProps {
  * chapters.
  */
 const PersonaShowcase = (props: PersonaShowcaseProps) => {
-  const i18n = useI18n<I18n, "en">();
+  const i18n = useI18n();
   const { tr } = i18n;
   return (
     <div className="flex flex-col gap-6" data-testid="persona-showcase">

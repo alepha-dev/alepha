@@ -11,6 +11,7 @@ import { AlephaReactRouter } from "alepha/react/router";
 import { describe, it } from "vitest";
 
 import type { ProjectErrorDetail } from "../../../../../api/schemas/projectErrorDetailSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ProjectErrorAiContextPublisher from "./ProjectErrorAiContextPublisher.tsx";
 
 const detail = {
@@ -56,6 +57,7 @@ describe("ProjectErrorAiContextPublisher", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     alepha.store.set(currentProjectAtom, {
       ...projectFixture({ id: 7 }),

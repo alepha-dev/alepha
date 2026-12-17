@@ -1,5 +1,5 @@
 import { Badge, Button, Card, CardContent, cn, useDialog } from "@alepha/ui";
-import { currentProjectAtom, type I18n, LoreViewer } from "@lore/core/web";
+import { currentProjectAtom, LoreViewer } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Sparkles } from "lucide-react";
@@ -50,7 +50,7 @@ export interface EpicReviewQuestionProps {
  * wait and the one clicked spins; the other questions stay as they are.
  */
 const EpicReviewQuestion = (props: EpicReviewQuestionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const [project] = useStore(currentProjectAtom);
   const { item } = props;

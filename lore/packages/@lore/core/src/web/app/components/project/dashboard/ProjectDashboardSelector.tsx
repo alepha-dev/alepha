@@ -10,7 +10,6 @@ import { Link, useRouter } from "alepha/react/router";
 import { Check, ChevronsUpDown, Pencil, Plus, Trash2 } from "lucide-react";
 
 import type { DashboardSummary } from "../../../../../api/schemas/dashboardSummarySchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface ProjectDashboardSelectorProps {
   projectSlug: string;
@@ -51,7 +50,7 @@ export interface ProjectDashboardSelectorProps {
  * is created.
  */
 const ProjectDashboardSelector = (props: ProjectDashboardSelectorProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
 
   const nameOf = (dashboard?: DashboardSummary) =>

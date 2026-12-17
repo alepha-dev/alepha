@@ -3,7 +3,6 @@ import type {
   ReportsUrl,
 } from "@lore/core/schemas";
 import {
-  type I18n,
   ReportsHistogram,
   ReportsKpiRow,
   ReportsQuestList,
@@ -25,7 +24,7 @@ export interface ReportsBacklogProps {
  * Reports "Backlog" tab (#Q3002): the open work as it stands.
  */
 const ReportsBacklog = (props: ReportsBacklogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const drillDown = useReportsDrillDown(props.url);
   const users = useProjectUsers();
   const { backlog } = props;

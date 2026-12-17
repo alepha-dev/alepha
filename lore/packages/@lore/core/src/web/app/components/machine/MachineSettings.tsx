@@ -1,7 +1,6 @@
 import { Alert } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
-import type { I18n } from "../../services/I18n.ts";
 import ProjectSettingsBody from "../project/settings/ProjectSettingsBody.tsx";
 import MachineAdvancedSection from "./MachineAdvancedSection.tsx";
 import MachineAlertsSection from "./MachineAlertsSection.tsx";
@@ -32,7 +31,7 @@ import { useMachine } from "./useMachine.ts";
  * still editing alone; each sends the revision it reads at save time.
  */
 const MachineSettings = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { machine } = useMachine();
   if (!machine) {
     return null;

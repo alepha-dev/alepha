@@ -5,7 +5,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { type LucideIcon, MoreVertical } from "lucide-react";
 
@@ -28,7 +27,7 @@ export interface DetailMoreMenuProps {
  * row menu keeps it. Renders nothing with no item.
  */
 const DetailMoreMenu = (props: DetailMoreMenuProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   if (props.items.length === 0) return null;
   return (
     <DropdownMenu>

@@ -15,6 +15,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { ChatI18n } from "../services/ChatI18n.ts";
 import NewRoomDialog from "./NewRoomDialog.tsx";
 
 /**
@@ -75,6 +76,7 @@ describe("NewRoomDialog", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ChatI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(

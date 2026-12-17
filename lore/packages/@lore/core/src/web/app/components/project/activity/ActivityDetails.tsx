@@ -2,7 +2,6 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { ProjectActivityRow } from "../../../../../api/schemas/projectActivityRowSchema.ts";
 import { capabilityRegistry } from "../../../services/capabilityRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface ActivityDetailsProps {
   /**
@@ -19,7 +18,7 @@ export interface ActivityDetailsProps {
  * expanded activity line, so the two read an event the same way.
  */
 export const ActivityDetails = (props: ActivityDetailsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   // A capability row names the switch and its new state. It has no `fields`,
   // because nothing on the project row changed - the event is a

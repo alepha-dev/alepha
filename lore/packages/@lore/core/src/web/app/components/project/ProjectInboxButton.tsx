@@ -5,7 +5,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { DOCK_UNREAD_KEY } from "./useDockUnread.ts";
 
 /**
@@ -32,7 +31,7 @@ import { DOCK_UNREAD_KEY } from "./useDockUnread.ts";
  * account Inbox does.
  */
 const ProjectInboxButton = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.

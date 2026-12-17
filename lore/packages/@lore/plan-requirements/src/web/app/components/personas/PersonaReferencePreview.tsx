@@ -1,6 +1,5 @@
 import {
   formatReference,
-  type I18n,
   type WikiLinkPreviewProps,
   WikiLinkPreviewState,
 } from "@lore/core/web";
@@ -17,7 +16,7 @@ import { PERSONA_KIND_LABEL_KEYS } from "./personaKindLabels.ts";
  */
 const PersonaReferencePreview = (props: WikiLinkPreviewProps) => {
   const personaApi = useClient<PersonaController>();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { projectId, id } = props;
 
   const query = useQuery<PersonaResource>(

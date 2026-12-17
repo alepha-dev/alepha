@@ -5,7 +5,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@alepha/ui";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Copy } from "lucide-react";
@@ -23,7 +23,7 @@ const QuestViewDuplicateButton = (props: QuestViewDuplicateButtonProps) => {
   const [showDialog, setShowDialog] = useState(false);
   const client = useClient<QuestController>();
   const [project] = useStore(currentProjectAtom);
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   if (!project) return null;
   if (!client.createQuest.can()) return null;

@@ -8,7 +8,7 @@ import {
   useDialog,
   useToast,
 } from "@alepha/ui";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,
@@ -42,7 +42,7 @@ export interface FolioRecentlyDeletedDialogProps {
 const FolioRecentlyDeletedDialog = (
   props: FolioRecentlyDeletedDialogProps,
 ): ReactElement => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const api = useClient<FolioController>();
   const queries = useQueryClient();

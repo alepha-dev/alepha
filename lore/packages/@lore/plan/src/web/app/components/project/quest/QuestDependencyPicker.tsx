@@ -12,7 +12,7 @@ import {
   CommandItem,
   CommandList,
 } from "@alepha/ui/command";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Check, ChevronDown, Link2, X } from "lucide-react";
@@ -42,7 +42,7 @@ export interface QuestDependencyPickerProps {
  * the UI. Value is the predecessor's global quest id (or null).
  */
 const QuestDependencyPicker = (props: QuestDependencyPickerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const questApi = useClient<QuestController>();
   const [open, setOpen] = useState(false);
   // The quests the picker offers (#Q4817): four columns each, searched by

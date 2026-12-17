@@ -5,7 +5,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@alepha/ui/settings";
-import { type I18n, useRank } from "@lore/core/web";
+import { useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useQueryClient } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -31,7 +31,7 @@ export interface StackSettingsTabProps {
  * the environment from Lore (nothing on the machine is touched).
  */
 const StackSettingsTab = (props: StackSettingsTabProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const dialog = useDialog();
   const toaster = useToast();

@@ -49,7 +49,7 @@ Register the i18n module in your web module's `imports`: `AlephaReactI18n` from 
 
 ### Multiple Dictionaries Per Language
 
-You can split translations across files by using the `lang` option:
+You can split translations across files or feature packages by declaring `$dictionary` primitives in each module:
 
 ```typescript
 class App {
@@ -65,7 +65,23 @@ class App {
 }
 ```
 
-All dictionaries for the same language are merged. Key lookups search all dictionaries for the current language.
+All dictionaries for the same language are merged. Key lookups search all dictionaries for the current language, and `alepha i18n check` flags any key declared in more than one dictionary for the same language so silent shadowing is caught at check time. Keep the concise arrow form `lazy: () => import("./relative/path.ts")` (no block braces) so `alepha i18n check` discovers each split catalog automatically.
+
+### Typing `useI18n()` across packages (`Dictionaries` registry)
+
+In a multi-package app, register each package's canonical dictionary once through module augmentation on `Dictionaries` so every component can call bare `useI18n()` without type arguments:
+
+```typescript
+import type coreEn from "./locales/en.ts";
+
+declare module "alepha/react/i18n" {
+  interface Dictionaries {
+    core: typeof coreEn;
+  }
+}
+```
+
+Each entry takes either a plain catalog record (`typeof en`, imported with `import type` so lazy chunks stay separate) or a single `$dictionary` primitive (`CoreI18n["en"]`). Register only the canonical language (typically `en`), never a whole `I18n` service class containing multiple languages. When the catalog is exported `as const`, `tr()` checks `{name}` placeholders at compile time across all registered packages while keeping `| (string & {})` open for dynamic keys and shared UI kits.
 
 ### Translating `@alepha/ui`
 
@@ -143,7 +159,7 @@ On the server, all languages are loaded at startup for SSR.
 import { useI18n } from "alepha/react/i18n";
 ```
 
-The hook accepts two type parameters for full type safety: the class containing the dictionaries and one of its dictionary keys (to infer available translation keys).
+When you augment `Dictionaries` (see above), bare `useI18n()` is typed against every registered dictionary. You can also pass two explicit type parameters - the class containing the dictionaries and one of its dictionary keys - to target a single dictionary:
 
 ```typescript
 const Header = () => {

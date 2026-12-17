@@ -8,6 +8,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { describe, it } from "vitest";
 
 import type { FeedbackResource } from "../../../../../api/schemas/feedbackResourceSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import ProjectFeedbackCard from "./ProjectFeedbackCard.tsx";
 
 const feedback: FeedbackResource = {
@@ -35,6 +36,7 @@ describe("ProjectFeedbackCard - trust marker", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     return render(

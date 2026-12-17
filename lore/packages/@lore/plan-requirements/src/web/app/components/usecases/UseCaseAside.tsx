@@ -1,5 +1,5 @@
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { UseCaseResource } from "../../../../api/schemas/useCaseResourceSchema.ts";
@@ -22,7 +22,7 @@ export interface UseCaseAsideProps {
  * is omitted. Requirements and results by environment arrive later.
  */
 const UseCaseAside = (props: UseCaseAsideProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const useCase = props.useCase;
 
   const rows: DetailAsideRow[] = [

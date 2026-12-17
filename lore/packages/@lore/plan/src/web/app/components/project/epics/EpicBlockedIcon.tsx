@@ -1,5 +1,4 @@
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { Lock } from "lucide-react";
@@ -29,7 +28,7 @@ export interface EpicBlockedIconProps {
  * and its name is the sentence the caption used to say.
  */
 const EpicBlockedIcon = (props: EpicBlockedIconProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const label = tr("epic.start.blocked", { args: [String(props.blockedBy)] });
   return (
     <HoverCard>

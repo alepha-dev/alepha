@@ -1,5 +1,4 @@
 import { Alert, AlertAction, AlertDescription, Button } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { TriangleAlert, X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -21,7 +20,7 @@ export interface WarningNoticeProps {
  * hand-drawn boxes in a yellow of their own.
  */
 const WarningNotice = (props: WarningNoticeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <Alert
       data-testid={props["data-testid"]}

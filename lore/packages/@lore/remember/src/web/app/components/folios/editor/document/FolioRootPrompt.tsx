@@ -1,5 +1,5 @@
 import { Button } from "@alepha/ui";
-import { type I18n, spotlightOpenAtom } from "@lore/core/web";
+import { spotlightOpenAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { FilePlus, FileText, Search } from "lucide-react";
@@ -21,7 +21,7 @@ export interface FolioRootPromptProps {
  * header's button open, which finds folios beside quests.
  */
 const FolioRootPrompt = (props: FolioRootPromptProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [, setSpotlight] = useStore(spotlightOpenAtom);
 
   return (

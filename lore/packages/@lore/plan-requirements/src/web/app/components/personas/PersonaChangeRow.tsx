@@ -1,4 +1,4 @@
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { PersonaChange } from "../../../../api/schemas/personaInsightSchemas.ts";
@@ -17,7 +17,7 @@ export interface PersonaChangeRowProps {
  * through an epic covering one of its use cases, or by naming it.
  */
 const PersonaChangeRow = (props: PersonaChangeRowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { change } = props;
   return (
     <li className="flex justify-between gap-2" data-testid="persona-change">

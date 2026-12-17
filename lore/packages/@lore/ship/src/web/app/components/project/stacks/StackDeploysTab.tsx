@@ -6,7 +6,6 @@ import {
   CardTitle,
   TimeAgo,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useEffect } from "react";
@@ -24,7 +23,7 @@ export interface StackDeploysTabProps {
  * page's main verb, in its plate (`StackDeployButton`, #Q4808).
  */
 const StackDeploysTab = (props: StackDeploysTabProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<StackDeployController>();
   const key = [
     "stack-deployments",

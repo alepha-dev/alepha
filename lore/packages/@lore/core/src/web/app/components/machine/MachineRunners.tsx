@@ -6,7 +6,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 
 import type { HostJobController } from "../../../../api/controllers/HostJobController.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { MemberFeedHub } from "../../services/MemberFeedHub.ts";
 import { useMemberFeed } from "../shared/useMemberFeed.ts";
 import MachineRunnersAgents from "./MachineRunnersAgents.tsx";
@@ -25,7 +24,7 @@ import { useMachine } from "./useMachine.ts";
  * none.
  */
 const MachineRunners = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const dateTime = useInject(DateTimeProvider);
   const jobsApi = useClient<HostJobController>();

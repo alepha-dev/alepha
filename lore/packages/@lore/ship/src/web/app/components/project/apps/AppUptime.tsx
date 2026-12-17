@@ -1,5 +1,4 @@
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -18,7 +17,7 @@ import AppUptimeSkeleton from "./AppUptimeSkeleton.tsx";
  * the tab exists only while that switch is on.
  */
 const AppUptime = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<MonitorController>();
   const [instance] = useStore(currentInstanceAtom);
   const monitorId = instance?.monitor?.id;

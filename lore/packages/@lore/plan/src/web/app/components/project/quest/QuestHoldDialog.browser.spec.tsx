@@ -7,6 +7,7 @@ import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { afterEach, describe, it } from "vitest";
 
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import QuestHoldDialog from "./QuestHoldDialog.tsx";
 
 /**
@@ -30,6 +31,7 @@ describe("QuestHoldDialog", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
 
     const sent: Array<{ reason: string; until: string | undefined }> = [];

@@ -1,5 +1,4 @@
 import { Badge, Input } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Tags as TagsIcon, X } from "lucide-react";
@@ -27,7 +26,7 @@ export interface QuestTagInputProps {
  * duplicates past the server round-trip.
  */
 const QuestTagInput = (props: QuestTagInputProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const questApi = useClient<QuestController>();
   const [draft, setDraft] = useState("");
 

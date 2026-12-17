@@ -1,7 +1,6 @@
 import { useI18n } from "alepha/react/i18n";
 import { BellRing, Bot, MessagesSquare, Server } from "lucide-react";
 
-import type { I18n } from "../../services/I18n.ts";
 import LegalFooter from "../legal/LegalFooter.tsx";
 import LegalLinks from "../legal/LegalLinks.tsx";
 import LoreLogoAnimated from "../shared/LoreLogoAnimated.tsx";
@@ -31,7 +30,7 @@ export interface HomeWelcomeProps {
  * bar pinned to the bottom of the screen.
  */
 const HomeWelcome = (props: HomeWelcomeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <div className="relative flex h-svh flex-col">

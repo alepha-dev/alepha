@@ -1,5 +1,5 @@
 import { TimeAgo } from "@alepha/ui";
-import { currentProjectAtom, type I18n, CommitLink } from "@lore/core/web";
+import { currentProjectAtom, CommitLink } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
@@ -48,7 +48,7 @@ export interface AppArtifactsRowProps {
  * surface; image references have no bytes stored in Lore.
  */
 const AppArtifactsRow = (props: AppArtifactsRowProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const { group } = props;
 

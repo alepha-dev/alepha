@@ -1,5 +1,5 @@
 import { Button, useDialog } from "@alepha/ui";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -67,7 +67,7 @@ export interface EpicStatusControlProps {
  * leaving the refusal to surprise whoever accepts the first quest.
  */
 const EpicStatusControl = (props: EpicStatusControlProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const epicApi = useClient<EpicController>();
 

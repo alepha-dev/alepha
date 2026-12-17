@@ -13,7 +13,6 @@ import {
 
 import type { DockStatusItem } from "../../../../api/schemas/dockStatusResponseSchema.ts";
 import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import {
   capabilityOption,
   hasCapability,
@@ -40,7 +39,7 @@ export interface ProjectRailHoverCardProps {
  * unread chat), and a capability-gated quick-jump footer.
  */
 export const ProjectRailHoverCard = (props: ProjectRailHoverCardProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { project, status } = props;
   const slug = project.slug;
   const caps = { capabilities: project.capabilities ?? [] };

@@ -1,5 +1,4 @@
 import { resizeImage } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { AlephaError } from "alepha";
 import { QueryCache, useAlepha, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -40,7 +39,7 @@ export const useFolioImageUpload = (
   enabled: boolean,
 ): ((file: File) => Promise<string>) | undefined => {
   const alepha = useAlepha();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const attachmentApi = useClient<FolioAttachmentController>();
 
   const handler = useCallback(

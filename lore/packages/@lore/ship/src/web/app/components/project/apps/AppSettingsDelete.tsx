@@ -7,7 +7,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { SettingsDangerSection, SettingsRow } from "@alepha/ui/settings";
-import { useRank, currentProjectAtom, type I18n } from "@lore/core/web";
+import { useRank, currentProjectAtom } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -33,7 +33,7 @@ import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
  * staying would render a 404 on the next load.
  */
 const AppSettingsDelete = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const router = useRouter();
   const toaster = useToast();

@@ -7,6 +7,7 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
 import { describe, it } from "vitest";
 
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ErrorTrustIcon from "./ErrorTrustIcon.tsx";
 
 /**
@@ -21,7 +22,8 @@ describe("ErrorTrustIcon", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n)
       // The catalogue: without it `tr()` echoes the key.
-      .with(I18n);
+      .with(I18n)
+      .with(ShipI18n);
     await alepha.start();
     return render(
       <AlephaContext.Provider value={alepha}>{ui}</AlephaContext.Provider>,

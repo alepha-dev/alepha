@@ -3,7 +3,6 @@ import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
 import {
   capabilityOption,
   currentProjectAtom,
-  type I18n,
   formatReference,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
@@ -44,7 +43,7 @@ export interface ProjectEpicAsideProps {
  * shows four rows, not four rows and three blanks.
  */
 const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
-  const i18n = useI18n<I18n, "en">();
+  const i18n = useI18n();
   const { tr } = i18n;
   const dt = useInject(DateTimeProvider);
   const router = useRouter();

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { FolioColumnResource } from "../../../../../../../api/schemas/folioColumnResourceSchema.ts";
 import type { FolioRowResource } from "../../../../../../../api/schemas/folioRowResourceSchema.ts";
+import { RememberI18n } from "../../../../../services/RememberI18n.ts";
 // Imported at the top: the document loads it as a lazy chunk.
 import FolioTableCalendar, {
   type FolioTableCalendarProps,
@@ -50,6 +51,7 @@ describe("FolioTableCalendar", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const calls = {

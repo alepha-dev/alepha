@@ -22,6 +22,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { currentQuestCountAtom } from "../../../atoms/currentQuestCountAtom.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import { WorkShell } from "../../../shell/WorkShell.ts";
 import ProjectEpic from "./ProjectEpic.tsx";
 
@@ -136,6 +137,7 @@ describe("ProjectEpic", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     // The tabs other modules add here (#E75, #Q2624); none in this spec.
     alepha.inject(ResourceTabRegistry);
     // Work registers the agent prompt kinds the page offers (#E75, #Q2624).
@@ -225,6 +227,7 @@ describe("ProjectEpic, the Edit button", () => {
       .with(AlephaReactI18n)
       .with(EpicRoutes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     // The tabs other modules add here (#E75, #Q2624); none in this spec.
     alepha.inject(ResourceTabRegistry);
     // Work registers the agent prompt kinds the page offers (#E75, #Q2624).
@@ -359,6 +362,7 @@ describe("ProjectEpic, marking it ready", () => {
       .with(AlephaReactI18n)
       .with(EpicRoutes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(ResourceTabRegistry);
     alepha.inject(WorkShell);
     alepha.inject(PinnedPromptsSlot);
@@ -402,6 +406,7 @@ describe("ProjectEpic, marking it ready", () => {
       .with(AlephaReactI18n)
       .with(EpicRoutes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(ResourceTabRegistry);
     alepha.inject(WorkShell);
     alepha.inject(PinnedPromptsSlot).fill({

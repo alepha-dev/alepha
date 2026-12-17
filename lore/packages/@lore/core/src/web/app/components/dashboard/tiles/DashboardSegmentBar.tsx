@@ -2,7 +2,6 @@ import { cn } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import type { DashboardCardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { DASHBOARD_FILL_CLASS } from "./dashboardTileState.ts";
 
 export interface DashboardSegmentBarProps {
@@ -44,7 +43,7 @@ const NAMED = new Set([
  * greys.
  */
 const DashboardSegmentBar = (props: DashboardSegmentBarProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const total = props.segments.reduce((sum, it) => sum + it.value, 0);
   const palette = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4"];
 

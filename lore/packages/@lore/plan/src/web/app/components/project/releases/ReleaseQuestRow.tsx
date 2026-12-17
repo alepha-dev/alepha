@@ -1,5 +1,5 @@
 import { Badge, cn } from "@alepha/ui";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 
@@ -39,7 +39,7 @@ export interface ReleaseQuestRowProps {
 const ReleaseQuestRow = (props: ReleaseQuestRowProps) => {
   const { quest } = props;
   const router = useRouter();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const bucket = questBucket(quest);
   const Icon = BUCKET_ICONS[bucket];
   const draft = questStatus(quest) === "draft";

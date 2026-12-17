@@ -29,7 +29,6 @@ import {
   type ProjectCreateItem,
   ProjectShellRegistry,
 } from "../../registries/ProjectShellRegistry.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { useRank } from "../shared/useRank.ts";
 
 const ProjectActionsCreateButton = () => {
@@ -42,7 +41,7 @@ const ProjectActionsCreateButton = () => {
   const [inviteEmail, setInviteEmail] = useState("");
   const { can } = useRank();
   const inviteMember = useInviteOrganizationMember();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.

@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { X } from "lucide-react";
 
@@ -56,7 +55,7 @@ export interface AppAnalyticsFilterChipsProps {
  * segmented control beside the range, which is the other mode.
  */
 const AppAnalyticsFilterChips = (props: AppAnalyticsFilterChipsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { filters, onClear, onClearAll } = props;
 
   const active = APP_INSIGHTS_FILTER_KEYS.filter((key) => filters[key]);

@@ -8,7 +8,6 @@ import { useRouter } from "alepha/react/router";
 import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { hostRenameFormSchema } from "../shared/hostRenameFormSchema.ts";
 import { useRank } from "../shared/useRank.ts";
 import { inventoryPart, useMachine } from "./useMachine.ts";
@@ -28,7 +27,7 @@ export interface MachineGeneralSectionProps {
  * jobs can be it.
  */
 const MachineGeneralSection = (props: MachineGeneralSectionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const router = useRouter();
   const { can } = useRank();

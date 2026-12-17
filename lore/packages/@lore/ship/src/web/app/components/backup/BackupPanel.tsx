@@ -16,9 +16,8 @@ import type {
   HostCommandResource,
   HostInventoryBackup,
 } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useAction } from "alepha/react";
-import { useI18n } from "alepha/react/i18n";
+import { type I18nProvider, useI18n } from "alepha/react/i18n";
 import {
   DatabaseBackup,
   History,
@@ -31,7 +30,7 @@ import { useState } from "react";
 
 import type { AppBackupEvent } from "../../../../api/schemas/appBackupEventSchema.ts";
 
-type Tr = ReturnType<typeof useI18n<I18n, "en">>["tr"];
+type Tr = I18nProvider["tr"];
 type TrKey = Parameters<Tr>[0];
 
 /**
@@ -85,7 +84,7 @@ interface Outcome {
 }
 
 const BackupPanel = ({ source }: BackupPanelProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const [outcome, setOutcome] = useState<Outcome | undefined>();
   const [listed, setListed] = useState<HostBackupsListResult | undefined>();
   const [tag, setTag] = useState("");
@@ -723,7 +722,7 @@ const BackupPanel = ({ source }: BackupPanelProps) => {
 export default BackupPanel;
 
 export const BackupStateBadge = ({ state }: { state: string }) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const variant =
     state === "ok"
       ? "secondary"

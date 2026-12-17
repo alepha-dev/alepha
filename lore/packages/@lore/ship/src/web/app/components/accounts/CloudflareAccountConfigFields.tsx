@@ -2,7 +2,6 @@ import { cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import {
   type AccountProviderConfigFieldsProps,
-  type I18n,
   loreDocsUrl,
   OutboundLink,
 } from "@lore/core/web";
@@ -25,7 +24,7 @@ import { cloudflareTokenTemplateUrl } from "../../../../api/schemas/cloudflareTo
 const CloudflareAccountConfigFields = (
   props: AccountProviderConfigFieldsProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <div className="flex flex-col gap-1">
       <Control

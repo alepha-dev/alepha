@@ -5,7 +5,6 @@ import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
 import { dashboardWindowAtom } from "../../../atoms/dashboardWindowAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface ProjectDashboardWindowProps {
   /**
@@ -22,7 +21,7 @@ export interface ProjectDashboardWindowProps {
  * A one-field `useForm`, because a field is always a `Control`.
  */
 const ProjectDashboardWindow = (props: ProjectDashboardWindowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [window] = useStore(dashboardWindowAtom);
   const form = useForm({
     schema: z.object({ days: z.enum(["7", "14", "30"]) }),

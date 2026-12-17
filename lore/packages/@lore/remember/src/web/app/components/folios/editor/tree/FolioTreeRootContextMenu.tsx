@@ -5,7 +5,6 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { CalendarDays, FilePlus, FolderPlus, Table2 } from "lucide-react";
 import type { ReactElement } from "react";
@@ -54,7 +53,7 @@ export interface FolioTreeRootContextMenuProps {
 const FolioTreeRootContextMenu = (
   props: FolioTreeRootContextMenuProps,
 ): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <ContextMenu>

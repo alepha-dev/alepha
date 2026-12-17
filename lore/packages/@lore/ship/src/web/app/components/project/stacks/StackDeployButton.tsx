@@ -1,5 +1,5 @@
 import { Button, useToast } from "@alepha/ui";
-import { type I18n, useRank } from "@lore/core/web";
+import { useRank } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -16,7 +16,7 @@ export interface StackDeployButtonProps {
  * verb, in its plate (#Q4808). Absent without `deploy:manage` or a revision.
  */
 const StackDeployButton = (props: StackDeployButtonProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const toaster = useToast();
   const api = useClient<StackDeployController>();

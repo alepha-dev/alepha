@@ -15,6 +15,7 @@ import {
   type QuestResource,
   questResourceSchema,
 } from "../../../../../api/schemas/questResourceSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import QuestViewRail from "./QuestViewRail.tsx";
 
 /**
@@ -95,6 +96,7 @@ describe("QuestViewRail commits", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     // Read by the quest rail (#E154), so it must exist before the lock.
     alepha.inject(ResourceRailRegistry);
     await alepha.start();

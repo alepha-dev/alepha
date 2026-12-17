@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { QuestUsageTotal } from "../../../../../api/schemas/questUsageTotalSchema.ts";
@@ -19,7 +18,7 @@ export interface QuestUsageTotalLineProps {
  * self-reported").
  */
 const QuestUsageTotalLine = (props: QuestUsageTotalLineProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const usd = (value: number) =>
     `$${l(value, {
       number: { minimumFractionDigits: 2, maximumFractionDigits: 2 },

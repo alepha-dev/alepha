@@ -2,7 +2,6 @@ import { cn } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
-import type { I18n } from "../../services/I18n.ts";
 import { momentumBarHeights, momentumDelta } from "./homeMomentumBars.ts";
 
 export interface HomeMomentumProps {
@@ -85,7 +84,7 @@ const HEIGHT = 32;
  * undoing that per bar costs more than laying them out with flex.
  */
 export const HomeMomentum = (props: HomeMomentumProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const [hovered, setHovered] = useState<number | null>(null);
 
   const bars = momentumBarHeights(props.counts, props.ceiling, HEIGHT);

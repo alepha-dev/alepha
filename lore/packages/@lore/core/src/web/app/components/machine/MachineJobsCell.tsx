@@ -2,7 +2,6 @@ import { Badge, cn } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MachineSummary } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { MachineSummaryFormat } from "./machineSummaryFormat.ts";
 
 export interface MachineJobsCellProps {
@@ -16,7 +15,7 @@ export interface MachineJobsCellProps {
  * runs no jobs.
  */
 const MachineJobsCell = (props: MachineJobsCellProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const jobs = props.jobs;
   if (!jobs) return null;
   const busy = MachineSummaryFormat.busy(jobs);

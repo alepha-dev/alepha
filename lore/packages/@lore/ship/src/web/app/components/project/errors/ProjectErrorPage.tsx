@@ -1,7 +1,6 @@
 import {
   currentProjectAtom,
   hasCapability,
-  type I18n,
   usePageCrumb,
   useRank,
 } from "@lore/core/web";
@@ -43,7 +42,7 @@ export interface ProjectErrorPageProps {
  * the page address is text, never a link.
  */
 const ProjectErrorPage = (props: ProjectErrorPageProps) => {
-  useI18n<I18n, "en">();
+  useI18n();
   // Untyped on purpose: the rail points at pages of Plan (`projectQuest`)
   // and of Requirements (`projectUseCase`), and Ship's own program registers
   // only Ship's and core's routers.

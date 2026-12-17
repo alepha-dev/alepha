@@ -12,7 +12,6 @@ import { USER_DOCK_CAP } from "../../../../api/schemas/userDockCap.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 import {
   capabilityOption,
   hasCapability,
@@ -50,7 +49,7 @@ import { useLeavingProject } from "./useLeavingProject.ts";
  * its order is changed only by the viewer, on the dock (#Q3370).
  */
 const ProjectRail = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const account = useSettingsDialog("account");
   const [project] = useStore(currentProjectAtom);

@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { FeedbackTrail } from "../../../../../api/schemas/feedbackTrailSchema.ts";
@@ -19,7 +18,7 @@ export interface FeedbackTrailListProps {
  * crashes as a full row above them.
  */
 const FeedbackTrailList = (props: FeedbackTrailListProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const time = (at: number) => l(new Date(at), { date: "LTS" });
 
   return (

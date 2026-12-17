@@ -1,5 +1,4 @@
 import { cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { Bot } from "lucide-react";
@@ -20,7 +19,7 @@ export interface ProjectErrorThreadRunProps {
  * answered is not drawn: its comment is.
  */
 const ProjectErrorThreadRun = (props: ProjectErrorThreadRunProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { job } = props;
   return (
     <li

@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { UseCasePriority } from "../../../../api/schemas/useCasePrioritySchema.ts";
@@ -17,7 +16,7 @@ export interface UseCasePriorityBadgeProps {
  * A use case's priority chip (#E153), toned and marked like a quest's.
  */
 const UseCasePriorityBadge = (props: UseCasePriorityBadgeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const Icon = USE_CASE_PRIORITY_ICONS[props.priority];
   return (
     <Badge variant="tint" tone={USE_CASE_PRIORITY_TONE[props.priority]}>

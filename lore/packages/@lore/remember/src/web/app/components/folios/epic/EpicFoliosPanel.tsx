@@ -1,6 +1,6 @@
 import { useDialog } from "@alepha/ui";
 import type { ResourceFilingController } from "@lore/core/api";
-import type { ResourceTabSubject, I18n } from "@lore/core/web";
+import type { ResourceTabSubject } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -19,7 +19,7 @@ export interface EpicFoliosPanelProps {
  * never reaches the epic's code.
  */
 const EpicFoliosPanel = (props: EpicFoliosPanelProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const filingApi = useClient<ResourceFilingController>();
   const { subject } = props;

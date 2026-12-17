@@ -8,12 +8,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
-import {
-  useRank,
-  capabilityOption,
-  currentProjectAtom,
-  type I18n,
-} from "@lore/core/web";
+import { useRank, capabilityOption, currentProjectAtom } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -59,7 +54,7 @@ import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
  * boundary.
  */
 const AppSettingsSigil = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const toaster = useToast();
   const dialog = useDialog();

@@ -11,7 +11,6 @@ import {
 } from "@alepha/ui";
 import {
   DiscussionAttachments,
-  type I18n,
   LoreViewer,
   type ProjectUser,
 } from "@lore/core/web";
@@ -91,7 +90,7 @@ const EMOJI: ChatReactionEmoji[] = ["👍", "❤️", "😄", "🎉", "👀", "�
  * is reached by keyboard as well as by mouse.
  */
 const ChatMessageRow = (props: ChatMessageRowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const { message } = props;
   const [draft, setDraft] = useState<string | undefined>(undefined);

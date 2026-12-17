@@ -7,7 +7,7 @@ import {
   ChartTooltipContent,
 } from "@alepha/ui/chart";
 import type { ReportsDelivery } from "@lore/core/schemas";
-import { type I18n, ReportsKpiRow, ReportsSection } from "@lore/core/web";
+import { ReportsKpiRow, ReportsSection } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
   Bar,
@@ -31,7 +31,7 @@ export interface ReportsReliabilityProps {
  * must never reach a markdown or HTML renderer.
  */
 const ReportsReliability = (props: ReportsReliabilityProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { reliability } = props;
 
   const hours = (value: number) =>

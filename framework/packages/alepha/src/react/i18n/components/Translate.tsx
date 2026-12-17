@@ -1,4 +1,4 @@
-import { useI18n } from "../hooks/useI18n.ts";
+import { type RegisteredDictionary, useI18n } from "../hooks/useI18n.ts";
 import type { DictionaryEntry } from "../primitives/$dictionary.ts";
 import type { I18nArgs, I18nSelector } from "../providers/I18nProvider.ts";
 
@@ -8,7 +8,7 @@ export interface TranslateBaseProps {
   /**
    * Dictionary key to look up: the same key you would pass to `tr(...)`.
    */
-  k: string;
+  k: keyof RegisteredDictionary | (string & {});
   /**
    * Substitutions: positional for `$1`, `$2`, …, or named for `{name}`.
    */

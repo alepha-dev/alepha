@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 /**
@@ -6,7 +5,7 @@ import { useI18n } from "alepha/react/i18n";
  * sign for a delta.
  */
 export const useArtifactSize = () => {
-  const { l } = useI18n<I18n, "en">();
+  const { l } = useI18n();
 
   return (bytes: number, options?: { signed?: boolean }): string => {
     const sign = options?.signed && bytes > 0 ? "+" : "";

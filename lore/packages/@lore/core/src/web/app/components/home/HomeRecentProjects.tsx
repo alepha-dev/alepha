@@ -5,7 +5,6 @@ import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
 import type { ProjectOverviewResource } from "../../../../api/schemas/projectResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import {
   activityAgeInDays,
   HOME_INACTIVE_AFTER_DAYS,
@@ -40,7 +39,7 @@ export interface HomeRecentProjectsProps {
  * place.
  */
 export const HomeRecentProjects = (props: HomeRecentProjectsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dt = useInject(DateTimeProvider);
   const openTags = useHomeOpenTags(props.openCounts);
   const account = useSettingsDialog("account");

@@ -9,7 +9,6 @@ import {
 import {
   currentProjectAtom,
   hasCapability,
-  type I18n,
   ProjectStatusBarButton,
   useRank,
 } from "@lore/core/web";
@@ -30,7 +29,7 @@ import AppStatusDot from "./AppStatusDot.tsx";
  * loaded with the project) so it adds zero network requests.
  */
 const StatusBarApps = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const dateTime = useInject(DateTimeProvider);
   const [project] = useStore(currentProjectAtom);

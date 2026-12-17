@@ -4,7 +4,6 @@ import { Check, Pencil, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { DashboardPreset } from "../../../../../api/schemas/DashboardPresetCatalog.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import ProjectDashboardMenu from "./ProjectDashboardMenu.tsx";
 import ProjectDashboardWindow from "./ProjectDashboardWindow.tsx";
 
@@ -75,7 +74,7 @@ export interface ProjectDashboardHeaderProps {
  * (#Q2145), and the account cluster, which the project shell already renders.
  */
 const ProjectDashboardHeader = (props: ProjectDashboardHeaderProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     // The bar's classes are `DataTableToolbar`'s own, laid edge to edge

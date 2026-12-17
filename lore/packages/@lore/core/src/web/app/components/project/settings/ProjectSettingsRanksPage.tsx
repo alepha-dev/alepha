@@ -7,12 +7,11 @@ import type { CapabilityKey } from "../../../../../api/schemas/capabilityKeySche
 import { LoreRankBounds } from "../../../../../api/security/LoreRankBounds.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { capabilityRegistry } from "../../../services/capabilityRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 const ProjectSettingsRanksPage = () => {
   const presetApi = useClient<ProjectRankController>();
   const [project] = useStore(currentProjectAtom);
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const projectId = project?.id;
   // The preset names are English whatever the page's language (#Q3744).
   const presets =

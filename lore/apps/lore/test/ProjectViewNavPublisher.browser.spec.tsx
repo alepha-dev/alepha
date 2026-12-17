@@ -1,4 +1,5 @@
 import type { NavGroup } from "@alepha/ui/shell";
+import { ChatI18n } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import {
   currentProjectAtom,
@@ -6,7 +7,12 @@ import {
   ProjectViewNavPublisher,
   I18n,
 } from "@lore/core/web";
+import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
+import { PlanI18n } from "@lore/plan/web";
+import { PromptsI18n } from "@lore/prompts/web";
+import { RememberI18n } from "@lore/remember/web";
 import type { AppInstanceResource } from "@lore/ship/schemas";
+import { ShipI18n } from "@lore/ship/web";
 import { currentInstancesAtom, DeployShell } from "@lore/ship/web";
 import { render, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -16,6 +22,8 @@ import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { describe, it } from "vitest";
+
+import { AppI18n } from "@/web/AppI18n.ts";
 
 class Routes {
   app = $page({
@@ -71,6 +79,13 @@ describe("what the palette is offered", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(RememberI18n);
+    alepha.inject(ShipI18n);
+    alepha.inject(PlanRequirementsI18n);
+    alepha.inject(ChatI18n);
+    alepha.inject(PromptsI18n);
     // Deploy registers the instance rows (#E75, #Q2624).
     alepha.inject(DeployShell);
     await alepha.start();

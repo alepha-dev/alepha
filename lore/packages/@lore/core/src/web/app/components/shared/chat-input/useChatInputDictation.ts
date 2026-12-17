@@ -1,7 +1,6 @@
 import { useToast } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
-import type { I18n } from "../../../services/I18n.ts";
 import {
   appendDictationText,
   type UseVoiceDictationResult,
@@ -18,7 +17,7 @@ export const useChatInputDictation = (
   value: () => string,
   setValue: (next: string) => void,
 ): UseVoiceDictationResult => {
-  const { tr, lang } = useI18n<I18n, "en">();
+  const { tr, lang } = useI18n();
   const toaster = useToast();
   return useVoiceDictation({
     lang,

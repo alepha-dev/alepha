@@ -8,7 +8,7 @@ import {
   DialogTitle,
   Input,
 } from "@alepha/ui";
-import { currentProjectAtom, type I18n, LoreEditor } from "@lore/core/web";
+import { currentProjectAtom, LoreEditor } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { SquareSlash, CircleCheck } from "lucide-react";
@@ -35,7 +35,7 @@ export interface QuestCompletionDialogProps {
 const QuestCompletionDialog = (props: QuestCompletionDialogProps) => {
   // The links the editor's View mode produces are URLs, so it needs the slug.
   const [project] = useStore(currentProjectAtom);
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [message, setMessage] = useState("");
   const [reasons, setReasons] = useState<Record<number, string>>({});
 

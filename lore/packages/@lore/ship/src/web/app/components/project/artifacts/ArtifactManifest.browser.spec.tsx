@@ -7,6 +7,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { ArtifactResource } from "../../../../../api/schemas/artifactResourceSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ArtifactManifest from "./ArtifactManifest.tsx";
 
 const LONG =
@@ -63,6 +64,7 @@ describe("ArtifactManifest", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
     render(

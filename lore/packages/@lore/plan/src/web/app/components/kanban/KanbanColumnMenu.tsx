@@ -6,7 +6,6 @@ import {
   DropdownMenuTrigger,
 } from "@alepha/ui";
 import { PALETTE_COLORS, type PaletteColor } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Check, MoreHorizontal } from "lucide-react";
 
@@ -39,7 +38,7 @@ export interface KanbanColumnMenuProps {
  * on this surface, and it stays in Settings ▸ Kanban.
  */
 const KanbanColumnMenu = (props: KanbanColumnMenuProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <DropdownMenu>

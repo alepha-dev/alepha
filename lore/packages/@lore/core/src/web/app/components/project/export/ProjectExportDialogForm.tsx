@@ -7,7 +7,6 @@ import { Download } from "lucide-react";
 
 import type { ExportKind } from "../../../../../api/schemas/exportKindSchema.ts";
 import type { ProjectExportStart } from "../../../../../api/schemas/projectExportStartSchema.ts";
-import type { I18n } from "../../../../index.ts";
 import type { ProjectExportKindOption } from "./projectExportKinds.ts";
 
 export interface ProjectExportDialogFormProps {
@@ -23,7 +22,7 @@ export interface ProjectExportDialogFormProps {
  * component of its own so the form is created on each opening.
  */
 const ProjectExportDialogForm = (props: ProjectExportDialogFormProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const form = useForm({
     schema: z.object({
       kinds: z.array(z.enum(["quests", "epics", "folios"])),

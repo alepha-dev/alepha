@@ -11,7 +11,6 @@ import { useState } from "react";
 
 import type { NotificationPreferenceController } from "../../../../api/controllers/NotificationPreferenceController.ts";
 import type { NotificationPreferenceResource } from "../../../../api/schemas/notificationPreferenceResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 /**
  * What this account still wants to be told about.
@@ -40,7 +39,7 @@ import type { I18n } from "../../services/I18n.ts";
  * a blank one.
  */
 const MyNotifications = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<NotificationPreferenceController>();
 
   const [prefs, setPrefs] = useState<NotificationPreferenceResource>();
