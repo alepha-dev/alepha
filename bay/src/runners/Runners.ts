@@ -573,8 +573,12 @@ export class Runners {
       expiresAt: token.expiresAt ?? "",
       botName: token.botName,
       botEmail: token.botEmail,
-      ...(token.provider === "gitlab"
-        ? { provider: "gitlab", host: token.host, username: token.username }
+      ...(token.provider !== "github"
+        ? {
+            provider: token.provider as "gitlab" | "lore",
+            host: token.host,
+            username: token.username,
+          }
         : {}),
     };
   }

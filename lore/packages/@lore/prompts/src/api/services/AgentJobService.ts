@@ -375,7 +375,9 @@ export class AgentJobService {
 
   public async repositoryOf(projectId: number): Promise<string | undefined> {
     const project = await this.projectOf(projectId);
-    return jobRepositoryOf(project?.repositoryUrl);
+    return jobRepositoryOf(project?.repositoryUrl, {
+      provider: project?.repositoryProvider,
+    });
   }
 
   /**

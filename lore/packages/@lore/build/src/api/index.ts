@@ -16,6 +16,8 @@ import { GitBundleStorage } from "./services/GitBundleStorage.ts";
 import { GitReceivePack } from "./services/GitReceivePack.ts";
 import { GitRepoLock } from "./services/GitRepoLock.ts";
 import { GitRepositoryService } from "./services/GitRepositoryService.ts";
+import { LoreCodeForgeProvider } from "./services/LoreCodeForgeProvider.ts";
+import { LoreGitTokenService } from "./services/LoreGitTokenService.ts";
 
 /**
  * The server half of `@lore/build`, Lore's fourth pillar (#E162, restored in
@@ -39,6 +41,8 @@ export const LoreBuildApi = $module({
     BuildProjectDeletion,
     GitRepositoryService,
     GitRepositoryController,
+    LoreGitTokenService,
+    LoreCodeForgeProvider,
     GitReceivePack,
     GitAccessService,
     CodePushRecorder,
@@ -103,3 +107,8 @@ export {
   type GitRepoLockOptions,
 } from "./services/GitRepoLock.ts";
 export { GitRepositoryService } from "./services/GitRepositoryService.ts";
+export { LoreCodeForgeProvider } from "./services/LoreCodeForgeProvider.ts";
+export {
+  type LoreGitTokenPayload,
+  LoreGitTokenService,
+} from "./services/LoreGitTokenService.ts";

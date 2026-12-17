@@ -77,6 +77,9 @@ export class GitLabRepositoryService {
     user: UserAccountToken,
     body: CodeConnectBody,
   ): Promise<CodeConnectResult> {
+    if (!body.account) {
+      throw new BadRequestError("Name the GitLab account");
+    }
     const account = await this.usable(projectId, body.account);
     const base = this.publicUrl();
     const repository = await this.forge.getRepository(account, {

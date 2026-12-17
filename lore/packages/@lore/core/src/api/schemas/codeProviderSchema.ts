@@ -7,7 +7,7 @@ import { z } from "alepha";
  *
  * ⚠️ Relative imports only: the api and the web both import this file.
  */
-export const CODE_PROVIDERS = ["github", "gitlab"] as const;
+export const CODE_PROVIDERS = ["github", "gitlab", "lore"] as const;
 
 export type CodeProvider = (typeof CODE_PROVIDERS)[number];
 

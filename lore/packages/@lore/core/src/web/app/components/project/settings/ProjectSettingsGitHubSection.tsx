@@ -78,9 +78,10 @@ const ProjectSettingsGitHubSection = () => {
   };
 
   if (!project || !status.data) return null;
-  const { available, connection } = status.data;
+  const { available, loreAvailable, connection } = status.data;
   const busy = disconnect.loading;
-  const onGitLab = connection?.codeProvider === "gitlab";
+  const onGitHub = connection?.codeProvider === "github";
+  const onLore = connection?.codeProvider === "lore";
   const throughAccount = canEdit && (
     <Button
       type="button"
@@ -118,20 +119,17 @@ const ProjectSettingsGitHubSection = () => {
             <div className="flex flex-col gap-1 text-sm">
               <a
                 href={connection.url}
-                target="_blank"
-                rel="noreferrer"
+                {...(!onLore ? { target: "_blank", rel: "noreferrer" } : {})}
                 className="inline-flex items-center gap-1 font-medium underline"
                 data-testid="project-settings-github-repository"
               >
                 <GitPullRequest className="size-4" />
                 {connection.fullPath}
-                <ExternalLink className="size-3" />
+                {!onLore && <ExternalLink className="size-3" />}
               </a>
               <span data-testid="project-settings-repository-forge">
                 <Badge variant="tint">
-                  {onGitLab
-                    ? tr("accounts.provider.gitlab")
-                    : tr("accounts.provider.github")}
+                  {tr(`accounts.provider.${connection.codeProvider}` as never)}
                 </Badge>
               </span>
               <span className="text-muted-foreground">
@@ -196,13 +194,14 @@ const ProjectSettingsGitHubSection = () => {
           </div>
         )}
       </CardContent>
-      {/* How a job's pull request lands (#Q4690), once connected. */}
-      {connection?.connected && !onGitLab && <ProjectSettingsJobMergePolicy />}
+      {/* How a job's pull request lands (#Q4690), once connected to GitHub. */}
+      {connection?.connected && onGitHub && <ProjectSettingsJobMergePolicy />}
       {picking && (
         <ProjectSettingsRepositoryConnectDialog
           open={picking}
           onOpenChange={setPicking}
           projectId={project.id}
+          loreAvailable={loreAvailable}
           onConnected={() => {
             void status.refetch();
           }}

@@ -43,11 +43,11 @@ export interface JobGitHub {
   botName: string;
   botEmail: string;
   /**
-   * Another forge's credential (GitLab): its provider, the host the git
-   * credential helper answers for, and the username it gives. Absent, it is
-   * GitHub's App token (`github.com`, `x-access-token`).
+   * Another forge's credential (GitLab or Lore Git): its provider, the host
+   * the git credential helper answers for, and the username it gives. Absent,
+   * it is GitHub's App token (`github.com`, `x-access-token`).
    */
-  provider?: "gitlab";
+  provider?: "gitlab" | "lore";
   host?: string;
   username?: string;
 }
@@ -75,6 +75,8 @@ const GITHUB_REPO =
   /^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
 const HTTPS_REMOTE =
   /^https:\/\/[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::[0-9]{1,5})?\/[A-Za-z0-9._~%+/-]{1,400}$/;
+const HTTP_REMOTE =
+  /^http:\/\/[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::[0-9]{1,5})?\/[A-Za-z0-9._~%+/-]{1,400}$/;
 const SSH_REMOTE =
   /^ssh:\/\/(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::[0-9]{1,5})?\/[A-Za-z0-9._~%+/-]{1,400}$/;
 const SCP_REMOTE =
@@ -125,6 +127,7 @@ export const validRef = (ref: string): boolean =>
 export const validRepository = (
   repository: string,
   allowLocal = false,
+  loreUrl?: string,
 ): boolean => {
   if (GITHUB_REPO.test(repository)) {
     const name = repository.slice(repository.lastIndexOf("/") + 1);
@@ -138,9 +141,37 @@ export const validRepository = (
   ) {
     return !repository.includes("..") && !repository.includes("::");
   }
+  if (loreUrl && isSameOriginHttpRemote(repository, loreUrl)) return true;
   return (
     allowLocal && isAbsolute(repository) && normalize(repository) === repository
   );
+};
+
+/** A plain-http remote on the Lore this bay links to: a Lore Git repository on a local Lore. */
+const isSameOriginHttpRemote = (
+  repository: string,
+  loreUrl: string,
+): boolean => {
+  if (
+    !HTTP_REMOTE.test(repository) ||
+    repository.includes("..") ||
+    repository.includes("::")
+  ) {
+    return false;
+  }
+  try {
+    const repo = new URL(repository);
+    const lore = new URL(loreUrl);
+    return (
+      repo.protocol === "http:" &&
+      lore.protocol === "http:" &&
+      !repo.username &&
+      !repo.password &&
+      repo.host.toLowerCase() === lore.host.toLowerCase()
+    );
+  } catch {
+    return false;
+  }
 };
 
 export const onGitHub = (repository: string, allowLocal = false): boolean =>
@@ -253,7 +284,7 @@ export const parseJobSpec = (
       botEmail: str(g.botEmail, "github.botEmail") ?? "",
       ...(g.provider !== undefined
         ? {
-            provider: str(g.provider, "github.provider") as "gitlab",
+            provider: str(g.provider, "github.provider") as "gitlab" | "lore",
             host: str(g.host, "github.host") ?? "",
             username: str(g.username, "github.username") ?? "",
           }
@@ -380,7 +411,7 @@ const validateAgent = (
       `idleSeconds ${spec.idleSeconds} is outside ${MIN_JOB_IDLE_SECONDS} to ${MAX_JOB_TIMEOUT_SECONDS}`,
     );
   }
-  validateSource(spec.source, allowLocalRepositories);
+  validateSource(spec.source, allowLocalRepositories, loreUrl);
   if (spec.output && spec.output !== "json") {
     fail(`unknown output "${spec.output}": this bay prints json or the stream`);
   }
@@ -420,6 +451,7 @@ const validateAgent = (
 export const validateSource = (
   source?: JobSource,
   allowLocal = false,
+  loreUrl?: string,
 ): void => {
   if (!source) return;
   if (source.mode === "none") {
@@ -434,7 +466,7 @@ export const validateSource = (
     );
   }
   const repository = source.repository ?? "";
-  if (!validRepository(repository, allowLocal)) {
+  if (!validRepository(repository, allowLocal, loreUrl)) {
     fail(
       `"${repository}" is not a git remote this bay clones (https://..., ssh://... or user@host:path)`,
     );
@@ -470,7 +502,7 @@ const FORGE_BOT_EMAIL = /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,253}$/;
 export const validateGitHub = (github?: JobGitHub): void => {
   if (!github) return;
   if (github.provider !== undefined) {
-    if (github.provider !== "gitlab") {
+    if (github.provider !== "gitlab" && github.provider !== "lore") {
       fail(`"${github.provider}" is not a forge this bay takes a token for`);
     }
     if (!FORGE_HOST.test(github.host ?? "")) {

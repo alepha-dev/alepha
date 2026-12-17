@@ -3,6 +3,7 @@ import { $tool } from "alepha/mcp";
 
 import { CodeRepositoryController } from "../../api/controllers/CodeRepositoryController.ts";
 import { codeConnectResultSchema } from "../../api/schemas/codeConnectResultSchema.ts";
+import { codeProviderSchema } from "../../api/schemas/codeProviderSchema.ts";
 import { codeRepositorySchema } from "../../api/schemas/codeRepositorySchema.ts";
 import { projectGitHubStatusSchema } from "../../api/schemas/projectGitHubStatusSchema.ts";
 import { projectParamsSchema } from "../schemas/projectParamsSchema.ts";
@@ -13,8 +14,15 @@ const ACCOUNT = z
   .trim()
   .min(1)
   .max(64)
+  .optional()
   .describe(
-    "The code account, by name or id: a GitHub or GitLab account the project holds, its own or lent (account_list shows them).",
+    "The code account, by name or id: a GitHub or GitLab account the project holds, its own or lent (account_list shows them). Omit when using provider: lore.",
+  );
+
+const PROVIDER = codeProviderSchema
+  .optional()
+  .describe(
+    'Code forge provider: use "lore" to select a Lore-hosted git repository without a code account.',
   );
 
 /**
@@ -47,12 +55,13 @@ export class RepoTools {
   repo_repositories = $tool({
     title: "List an account's repositories",
     description:
-      "The repositories a code account the project holds can push to, at most 200, filtered by `search` on the full path (needs project:update).",
+      'The repositories a code account (or provider "lore") can push to, at most 200, filtered by `search` on the full path (needs project:update).',
     annotations: { readOnlyHint: true, idempotentHint: true },
     schema: {
       params: projectParamsSchema
         .extend({
           account: ACCOUNT,
+          provider: PROVIDER,
           search: z
             .string()
             .trim()
@@ -72,7 +81,8 @@ export class RepoTools {
         repositories: await this.code.listCodeRepositories({
           params: { projectId },
           query: {
-            account: params.account,
+            ...(params.account ? { account: params.account } : {}),
+            ...(params.provider ? { provider: params.provider } : {}),
             ...(params.search ? { search: params.search } : {}),
           },
         }),
@@ -83,12 +93,13 @@ export class RepoTools {
   repo_connect = $tool({
     title: "Connect a repository",
     description:
-      "Connect the project to a repository through a GitHub or GitLab code account it holds, its own or lent (needs project:update). Name the repository by its full path (`group/subgroup/project` on GitLab) or numeric id. On GitLab Lore writes its webhook there; when the token may not, `webhook.secret` is shown this once, to add by hand. A repository belongs to at most one project.",
+      'Connect the project to a repository through a GitHub or GitLab code account it holds, or through `provider: "lore"` for a Lore-hosted git repository (needs project:update). Name the repository by its full path or numeric id. On GitLab Lore writes its webhook there; when the token may not, `webhook.secret` is shown this once, to add by hand. A repository belongs to at most one project.',
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: {
       params: projectParamsSchema
         .extend({
           account: ACCOUNT,
+          provider: PROVIDER,
           repo: z
             .string()
             .trim()
@@ -108,7 +119,8 @@ export class RepoTools {
       return await this.code.connectCodeRepository({
         params: { projectId },
         body: {
-          account: params.account,
+          ...(params.account ? { account: params.account } : {}),
+          ...(params.provider ? { provider: params.provider } : {}),
           ...(id !== undefined
             ? { repositoryId: id }
             : { fullPath: params.repo }),

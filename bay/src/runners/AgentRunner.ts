@@ -169,6 +169,7 @@ export class AgentRunner {
           user,
           job.id,
           spec.github,
+          { repository: spec.source?.repository },
         );
         if (job.renewGitHub) credentials.keepFresh(job.renewGitHub, log);
       }

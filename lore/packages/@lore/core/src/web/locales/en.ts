@@ -1823,6 +1823,7 @@ export default {
   "accounts.provider.copilot": "Copilot",
   "accounts.provider.github": "GitHub",
   "accounts.provider.gitlab": "GitLab",
+  "accounts.provider.lore": "Lore Git",
   "accounts.capability.code": "Code",
   "accounts.capability.agent": "Agent",
   "accounts.capability.deploy": "Deploy",

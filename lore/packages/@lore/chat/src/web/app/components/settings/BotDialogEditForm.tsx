@@ -20,7 +20,10 @@ export interface BotDialogEditFormProps extends BotDialogProps {
 const BotDialogEditForm = (props: BotDialogEditFormProps) => {
   const api = useClient<ChatAgentController>();
   const [project] = useStore(currentProjectAtom);
-  const hasRepo = jobRepositoryOf(project?.repositoryUrl) !== undefined;
+  const hasRepo =
+    jobRepositoryOf(project?.repositoryUrl, {
+      provider: project?.repositoryProvider,
+    }) !== undefined;
   const initialAccountValue = props.agent.agent
     ? `${HOST_AGENT_PREFIX}${props.agent.agent}`
     : (props.agent.agentAccountName ?? props.agent.agentAccountId ?? null);
