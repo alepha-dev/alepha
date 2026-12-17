@@ -1,9 +1,17 @@
 import {
   RequirementController,
+  RequirementService,
   UseCaseController,
 } from "@lore/plan-requirements/api";
+import {
+  requirements as requirementsEntity,
+  useCaseCriteria,
+  useCases as useCasesEntity,
+} from "@lore/plan-requirements/schemas";
 import { EpicController, ReleaseController } from "@lore/plan/api";
 import { FolioController } from "@lore/remember/api";
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import { $repository } from "alepha/orm";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
@@ -431,5 +439,84 @@ describe("a requirement's source", () => {
     ).data;
     expect(kept.sourceChanged).toBe(false);
     expect(kept.sourceSectionText).toBe("Codes expire after 30 days.");
+  });
+});
+
+class RequirementScaleRepos {
+  requirements = $repository(requirementsEntity);
+  useCases = $repository(useCasesEntity);
+  criteria = $repository(useCaseCriteria);
+}
+
+describe("RequirementService.toResources bounded child reads (#Q5441)", () => {
+  it("pages use_case_criteria past 1,000 rows without db.unbounded-read and preserves key order", async ({
+    expect,
+  }) => {
+    const scale = await requirementsProject({
+      probes: [RuntimeViolationRecorder, RequirementScaleRepos],
+    });
+    try {
+      const repos = scale.alepha.inject(RequirementScaleRepos);
+      const service = scale.alepha.inject(RequirementService);
+      const rules = scale.alepha.inject(RuntimeRulesProvider);
+      const violations = scale.alepha.inject(RuntimeViolationRecorder);
+      rules.options.coldStart = false;
+
+      const reqA = await repos.requirements.create({
+        projectId: scale.projectId,
+        number: 1,
+        statement: "First requirement",
+        type: "functional",
+        priority: "must",
+      });
+      const reqB = await repos.requirements.create({
+        projectId: scale.projectId,
+        number: 2,
+        statement: "Second requirement",
+        type: "functional",
+        priority: "must",
+      });
+      const uc = await repos.useCases.create({
+        projectId: scale.projectId,
+        number: 1,
+        title: "Large scenario",
+      });
+
+      // Seed 1,150 criteria in reverse key order across the two requirements.
+      const total = 1150;
+      const batchSize = 250;
+      for (let start = 0; start < total; start += batchSize) {
+        const chunk = [];
+        for (let i = start; i < Math.min(start + batchSize, total); i += 1) {
+          const num = total - i;
+          chunk.push({
+            useCaseId: uc.id,
+            key: `C${String(num).padStart(4, "0")}`,
+            position: i + 1,
+            text: `Criterion ${num}`,
+            requirementId: i % 2 === 0 ? reqA.id : reqB.id,
+          });
+        }
+        await repos.criteria.createMany(chunk);
+      }
+
+      violations.clear();
+      const resources = await rules.runUnit(
+        {
+          kind: "request",
+          route: "POST /api/projects/:projectId/dashboard/values",
+        },
+        () => service.toResources([reqA, reqB]),
+      );
+      violations.expectNone();
+
+      expect(resources).toHaveLength(2);
+      const count = resources.reduce((sum, it) => sum + it.criteria.length, 0);
+      expect(count).toBe(total);
+      const firstKeys = resources[0]!.criteria.map((it) => it.key);
+      expect(firstKeys.slice(0, 3)).toEqual(["C0002", "C0004", "C0006"]);
+    } finally {
+      await scale.alepha.stop();
+    }
   });
 });

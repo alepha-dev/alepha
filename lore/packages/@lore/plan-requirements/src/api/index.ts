@@ -114,6 +114,8 @@ export { RunController } from "./controllers/RunController.ts";
 export { PersonaInsightController } from "./controllers/PersonaInsightController.ts";
 export { RequirementCoverageController } from "./controllers/RequirementCoverageController.ts";
 export { RequirementCoverageService } from "./services/RequirementCoverageService.ts";
+export { RequirementService } from "./services/RequirementService.ts";
+export { UseCaseService } from "./services/UseCaseService.ts";
 export { RequirementsCoverageSnapshot } from "./services/RequirementsCoverageSnapshot.ts";
 export { RequirementsDashboardMetrics } from "./services/RequirementsDashboardMetrics.ts";
 export { PersonaInsightService } from "./services/PersonaInsightService.ts";

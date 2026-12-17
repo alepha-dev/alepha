@@ -2,8 +2,15 @@ import { ResourceLinkService } from "@lore/core/api";
 import {
   PersonaController,
   UseCaseController,
+  UseCaseService,
 } from "@lore/plan-requirements/api";
+import {
+  useCases as useCasesEntity,
+  useCaseSteps,
+} from "@lore/plan-requirements/schemas";
 import { EpicController } from "@lore/plan/api";
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import { $repository } from "alepha/orm";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
@@ -420,5 +427,70 @@ describe("use case validation", () => {
     });
     expect(answered.refused).toBe(false);
     expect(answered.text).toContain("validated");
+  });
+});
+
+class UseCaseScaleRepos {
+  useCases = $repository(useCasesEntity);
+  steps = $repository(useCaseSteps);
+}
+
+describe("UseCaseService.toResources bounded child reads (#Q5441)", () => {
+  it("pages use_case_steps past 1,000 rows without db.unbounded-read and preserves position order", async ({
+    expect,
+  }) => {
+    const scale = await requirementsProject({
+      probes: [RuntimeViolationRecorder, UseCaseScaleRepos],
+    });
+    try {
+      const repos = scale.alepha.inject(UseCaseScaleRepos);
+      const service = scale.alepha.inject(UseCaseService);
+      const rules = scale.alepha.inject(RuntimeRulesProvider);
+      const violations = scale.alepha.inject(RuntimeViolationRecorder);
+      rules.options.coldStart = false;
+
+      const ucA = await repos.useCases.create({
+        projectId: scale.projectId,
+        number: 1,
+        title: "First use case",
+      });
+      const ucB = await repos.useCases.create({
+        projectId: scale.projectId,
+        number: 2,
+        title: "Second use case",
+      });
+
+      // Seed 1,150 steps in reverse position order across the two use cases.
+      const total = 1150;
+      const batchSize = 250;
+      for (let start = 0; start < total; start += batchSize) {
+        const chunk = [];
+        for (let i = start; i < Math.min(start + batchSize, total); i += 1) {
+          const perUc = Math.floor(i / 2);
+          chunk.push({
+            useCaseId: i % 2 === 0 ? ucA.id : ucB.id,
+            position: total - perUc,
+            text: `Step ${total - perUc}`,
+          });
+        }
+        await repos.steps.createMany(chunk);
+      }
+
+      violations.clear();
+      const resources = await rules.runUnit(
+        { kind: "request", route: "GET /api/projects/:projectId/use-cases" },
+        () => service.toResources([ucA, ucB]),
+      );
+      violations.expectNone();
+
+      expect(resources).toHaveLength(2);
+      const count = resources.reduce((sum, it) => sum + it.steps.length, 0);
+      expect(count).toBe(total);
+      const firstPositions = resources[0]!.steps.map((it) => it.position);
+      expect(firstPositions[0]).toBeLessThan(firstPositions[1]!);
+      expect(firstPositions.at(-2)!).toBeLessThan(firstPositions.at(-1)!);
+    } finally {
+      await scale.alepha.stop();
+    }
   });
 });
