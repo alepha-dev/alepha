@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -19,6 +19,7 @@ import {
   type AccountReference,
   AccountUsageRegistry,
 } from "../src/api/services/AccountUsageRegistry.ts";
+import { AgentAccountService } from "../src/api/services/AgentAccountService.ts";
 import { ProjectDeletionService } from "../src/api/services/ProjectDeletionService.ts";
 import {
   CoreTestEntities,
@@ -47,6 +48,8 @@ describe("accounts", () => {
   let rows: Rows;
   let api: AccountController;
   let service: AccountService;
+  let agentAccounts: AgentAccountService;
+  let violations: RuntimeViolationRecorder;
   let uses: AccountReference[];
   let verdict: "active" | "invalid" | "inconclusive";
   let expiry: string;
@@ -68,9 +71,11 @@ describe("accounts", () => {
     alepha.with(LoreCoreApi);
     alepha.inject(CoreTestEntities);
     rows = alepha.inject(Rows);
+    violations = alepha.inject(RuntimeViolationRecorder);
     await alepha.start();
     api = alepha.inject(AccountController);
     service = alepha.inject(AccountService);
+    agentAccounts = alepha.inject(AgentAccountService);
     uses = [];
     verdict = "active";
     expiry = "2030-01-01T00:00:00.000Z";
@@ -897,5 +902,89 @@ describe("accounts", () => {
     expect(await rows.accounts.count({})).toBe(0);
     expect(await rows.links.count({})).toBe(0);
     await deletion.assertDeletable(home.id);
+  });
+
+  it("lists accounts across multiple capabilities and >10 agent accounts with bounded queries and no runtime violations (#Q5365)", async ({
+    expect,
+  }) => {
+    const me = await user();
+    const home = await createTestProject(alepha, { createdBy: me.id });
+
+    // Create accounts covering 4 capabilities: deploy, ingress, code, and 12 agent accounts.
+    const cloud = await api.createAccount(
+      { params: { projectId: home.id }, body: acme() },
+      { user: me },
+    );
+    await api.createAccount(
+      {
+        params: { projectId: home.id },
+        body: {
+          name: "GitHub App",
+          provider: "installation",
+          capabilities: ["code"],
+          config: {},
+        },
+      },
+      { user: me },
+    );
+    const createdAgents: Array<
+      Awaited<ReturnType<AgentAccountService["create"]>>
+    > = [];
+    for (let i = 0; i < 12; i++) {
+      createdAgents.push(
+        await agentAccounts.create(
+          home.id,
+          {
+            name: `Claude ${i}`,
+            agent: "claude",
+            kind: "subscription",
+            secret: `sk-ant-oat01-${String(i).padStart(2, "0")}-0123456789abcdef`,
+          },
+          me,
+        ),
+      );
+    }
+    // Explicitly pick agent #5 as default to verify default calculation in memory.
+    await agentAccounts.setDefault(home.id, createdAgents[5]!.id);
+
+    const rules = alepha.inject(RuntimeRulesProvider);
+    rules.options.coldStart = false;
+    violations.clear();
+
+    const reads: Record<string, number> = {};
+    alepha.events.on("repository:read:before", ({ tableName }) => {
+      reads[tableName] = (reads[tableName] ?? 0) + 1;
+    });
+
+    const allResources = await rules.runUnit(
+      { kind: "request", route: "/api/projects/:projectId/accounts" },
+      () => service.list(home.id),
+    );
+    violations.expectNone();
+    expect(allResources).toHaveLength(14);
+    expect(allResources.find((a) => a.id === cloud.id)?.defaultFor).toEqual([
+      "ingress",
+    ]);
+    expect(
+      allResources.find((a) => a.id === createdAgents[5]!.id)?.defaultFor,
+    ).toEqual(["agent"]);
+    expect(reads.accounts).toBeLessThanOrEqual(1);
+    expect(reads.account_projects).toBeLessThanOrEqual(2);
+
+    reads.accounts = 0;
+    reads.account_projects = 0;
+    violations.clear();
+
+    const agentList = await rules.runUnit(
+      { kind: "request", route: "/api/projects/:projectId/agent-accounts" },
+      () => agentAccounts.list(home.id),
+    );
+    violations.expectNone();
+    expect(agentList).toHaveLength(12);
+    expect(agentList.filter((a) => a.isDefault).map((a) => a.id)).toEqual([
+      createdAgents[5]!.id,
+    ]);
+    expect(reads.accounts).toBeLessThanOrEqual(1);
+    expect(reads.account_projects).toBeLessThanOrEqual(2);
   });
 });
