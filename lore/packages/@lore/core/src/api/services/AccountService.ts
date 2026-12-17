@@ -745,6 +745,7 @@ export class AccountService {
     return this.toResources(
       [...own, ...lent].map((it) => it.account),
       projectId,
+      { pairs },
     );
   }
 
@@ -807,6 +808,21 @@ export class AccountService {
   }
 
   /**
+   * Whether an account is usable and serves `capability` in the project of
+   * `link`.
+   */
+  public usableIn(
+    account: Account,
+    link: AccountProject,
+    capability: string,
+  ): boolean {
+    return (
+      this.isUsable(account) &&
+      this.capabilitiesIn(account, link).includes(capability)
+    );
+  }
+
+  /**
    * The accounts a project may use for a capability right now: held here,
    * serving it here, neither revoked nor expired, oldest arrival first.
    */
@@ -814,18 +830,7 @@ export class AccountService {
     projectId: number,
     capability: string,
   ): Promise<Array<{ account: Account; link: AccountProject }>> {
-    const pairs = await this.pairsOf(projectId);
-    return pairs
-      .filter(
-        ({ account, link }) =>
-          this.isUsable(account) &&
-          this.capabilitiesIn(account, link).includes(capability),
-      )
-      .sort(
-        (a, b) =>
-          Date.parse(String(a.link.createdAt)) -
-          Date.parse(String(b.link.createdAt)),
-      );
+    return this.usableFromPairs(await this.pairsOf(projectId), capability);
   }
 
   /**
@@ -839,7 +844,32 @@ export class AccountService {
     capability: string,
     options: { fallback?: boolean } = {},
   ): Promise<Account | undefined> {
-    const usable = await this.usable(projectId, capability);
+    return this.defaultFromPairs(
+      await this.pairsOf(projectId),
+      capability,
+      options,
+    );
+  }
+
+  protected usableFromPairs(
+    pairs: ReadonlyArray<{ account: Account; link: AccountProject }>,
+    capability: string,
+  ): Array<{ account: Account; link: AccountProject }> {
+    return pairs
+      .filter(({ account, link }) => this.usableIn(account, link, capability))
+      .sort(
+        (a, b) =>
+          Date.parse(String(a.link.createdAt)) -
+          Date.parse(String(b.link.createdAt)),
+      );
+  }
+
+  protected defaultFromPairs(
+    pairs: ReadonlyArray<{ account: Account; link: AccountProject }>,
+    capability: string,
+    options: { fallback?: boolean } = {},
+  ): Account | undefined {
+    const usable = this.usableFromPairs(pairs, capability);
     const chosen = usable.find((it) => it.link.defaultFor.includes(capability));
     if (chosen) return chosen.account;
     return options.fallback === false ? undefined : usable[0]?.account;
@@ -950,6 +980,9 @@ export class AccountService {
   public async toResources(
     rows: Account[],
     projectId: number,
+    options: {
+      pairs?: ReadonlyArray<{ account: Account; link: AccountProject }>;
+    } = {},
   ): Promise<AccountResource[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((row) => row.id);
@@ -983,17 +1016,17 @@ export class AccountService {
         ...(project?.slug ? { slug: project.slug } : {}),
       };
     };
-    // The defaults as a use resolves them, fallback included, once per
-    // capability any of these accounts serves here and a default exists for.
+    // The defaults as a use resolves them, fallback included, computed in
+    // memory from a single pairsOf read instead of once per capability (#Q5365).
     const capabilities = [
       ...new Set(rows.flatMap((row) => row.capabilities)),
     ].filter((it) => !ACCOUNT_NO_DEFAULT_CAPABILITIES.includes(it));
     const defaults = new Map<string, string | undefined>();
-    for (const capability of capabilities) {
-      defaults.set(
-        capability,
-        (await this.defaultFor(projectId, capability))?.id,
-      );
+    if (capabilities.length > 0) {
+      const pairs = options.pairs ?? (await this.pairsOf(projectId));
+      for (const capability of capabilities) {
+        defaults.set(capability, this.defaultFromPairs(pairs, capability)?.id);
+      }
     }
     return rows.map((row) => {
       const here = links.find(
