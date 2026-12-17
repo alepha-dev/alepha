@@ -439,4 +439,38 @@ describe("ProjectSettingsPromptJobsPage", () => {
     expect(header.className).toContain("max-w-0");
     expect(long.closest("td")?.className).toContain("max-w-0");
   });
+
+  it("shows batch PR count instead of raw landing_batch subject id on landing jobs (#Q5393)", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.jobs = [
+      job(1, {
+        prompt: "land-pull-requests",
+        args: undefined,
+        subjectType: "landing_batch",
+        subjectId: "batch-single",
+        landingBatchSummary: { total: 1, skipped: 0, numbers: [142] },
+      }),
+      job(2, {
+        prompt: "land-pull-requests",
+        args: undefined,
+        subjectType: "landing_batch",
+        subjectId: "batch-multi",
+        landingBatchSummary: {
+          total: 3,
+          skipped: 1,
+          numbers: [142, 145, 148],
+        },
+      }),
+    ];
+    await show();
+    await waitFor(() =>
+      expect(screen.getAllByTestId("job-args")).toHaveLength(2),
+    );
+    const args = screen.getAllByTestId("job-args").map((it) => it.textContent);
+    expect(args).toEqual([
+      "1 PR (#142)",
+      "3 PRs (#142, #145, #148 · 1 skipped)",
+    ]);
+  });
 });

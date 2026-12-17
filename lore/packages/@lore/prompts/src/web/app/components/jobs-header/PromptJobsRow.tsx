@@ -4,6 +4,7 @@ import { AgentJobStepper, type I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import { JOB_STATUS_ICON } from "../host-jobs/jobStatusIcon.ts";
+import { landingBatchSummaryText } from "../host-jobs/jobText.ts";
 import { JOB_HEADER_STATUS, jobArgsText, jobClock } from "./jobsHeaderText.ts";
 import { useJobLastLine } from "./useJobLastLine.ts";
 
@@ -38,7 +39,12 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
   const Glyph = status.icon;
   const running = job.status === "running";
   const last = useJobLastLine(job.id, job.input.agent, props.open && running);
-  const args = jobArgsText(job);
+  const args = [
+    jobArgsText(job),
+    landingBatchSummaryText(job.landingBatchSummary, tr),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const started = job.startedAt ?? job.queuedAt;
   const detail =
     job.status === "queued" || running

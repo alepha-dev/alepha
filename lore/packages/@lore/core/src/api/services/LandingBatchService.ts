@@ -183,6 +183,24 @@ export class LandingBatchService {
   }
 
   /**
+   * Lightweight source rows for several batches in one query (#Q5393), ordered
+   * as taken, for enriching job list rows without per-job lookups.
+   */
+  async sourcesOfBatches(
+    batchIds: string[],
+  ): Promise<
+    Array<Pick<LandingBatchSource, "batchId" | "pullRequestId" | "outcome">>
+  > {
+    if (batchIds.length === 0) return [];
+    return await this.sources.findMany({
+      where: { batchId: { inArray: batchIds } },
+      columns: ["batchId", "pullRequestId", "outcome"],
+      orderBy: [{ column: "createdAt", direction: "asc" }],
+      limit: 500,
+    });
+  }
+
+  /**
    * The batch whose latest landing run is this job.
    */
   async ofJob(jobId: string): Promise<LandingBatch | undefined> {

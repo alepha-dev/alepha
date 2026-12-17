@@ -16,6 +16,7 @@ import type { PromptController } from "../../../../api/controllers/PromptControl
 import { jobPanelAtom } from "../../atoms/jobPanelAtom.ts";
 import JobMoveMenu from "../host-jobs/JobMoveMenu.tsx";
 import { JOB_STATUS_ICON } from "../host-jobs/jobStatusIcon.ts";
+import { landingBatchSummaryText } from "../host-jobs/jobText.ts";
 import JobUsualBar from "../host-jobs/JobUsualBar.tsx";
 import ProjectJobTranscript from "../host-jobs/ProjectJobTranscript.tsx";
 import { useCancelJob } from "../host-jobs/useCancelJob.ts";
@@ -127,7 +128,11 @@ const JobSidePanel = () => {
     row?.prompt ||
     row?.kind ||
     "";
-  const args = row ? jobArgsText(row) : "";
+  const args = row
+    ? [jobArgsText(row), landingBatchSummaryText(row.landingBatchSummary, tr)]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
   const elapsed = row
     ? running
       ? jobClock((now - Date.parse(row.startedAt ?? row.queuedAt)) / 1000)
