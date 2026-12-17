@@ -1,12 +1,13 @@
 import {
   $ownsProject,
+  chunkList,
   ProjectResourceMapper,
   ProjectSecurityService,
 } from "@lore/core/api";
 import { type Project, projects } from "@lore/core/schemas";
 import { projectResourceSchema } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
-import { $repository } from "alepha/orm";
+import { $repository, type PgQueryWhere } from "alepha/orm";
 import { OwnedResourceProvider } from "alepha/security";
 import { $action, BadRequestError } from "alepha/server";
 
@@ -17,6 +18,20 @@ import { BoardRank } from "../services/BoardRank.ts";
 import { QuestResourceMapper } from "../services/QuestResourceMapper.ts";
 
 export class KanbanController {
+  /**
+   * Rows per keyset page when reading active or landing lanes: matches the
+   * `db.unbounded-read` limit so a large backlog never trips the rule (#Q5499).
+   */
+  protected static readonly PAGE_SIZE = 1000;
+
+  /**
+   * Maximum recent completed (non-landing) quests returned by `getBoard` and
+   * ranked by `columnOf` (#Q5499). `KanbanColumn` renders 20 cards at a time,
+   * so 100 recent completed quests covers 5 pages while keeping the query fast
+   * and the serialized response well under `response.too-large`.
+   */
+  protected static readonly COMPLETED_LIMIT = 100;
+
   protected projects = $repository(projects);
   protected quests = $repository(quests);
   protected security = $inject(ProjectSecurityService);
@@ -46,28 +61,82 @@ export class KanbanController {
       // The row the gate already read, rather than a second lookup of it.
       const project = this.owned.get<Project>();
 
-      const where = this.quests.createQueryWhere();
-      where.projectId = { eq: params.projectId };
       // The board has no shelf lane — a shelved quest would otherwise
       // land back in "New", which is exactly the clutter shelving is
       // meant to remove. Unshelve from the quest view to get it back.
-      where.shelvedAt = { isNull: true };
-
+      //
       // Drafts are IN (#Q4376): the board's leftmost column holds them, the
       // way the quest list's Draft filter shows them, and a held draft goes
       // there too (`KanbanGrouping.laneOf`). Only a shelved draft stays
-      // out, with every shelved quest, by the filter above. The To do
+      // out, with every shelved quest, by the filter below. The To do
       // column never counts one: a draft reads `draft`, never `todo`.
+      //
+      // Split active, landing, and completed quests (#Q5499): projects with
+      // thousands of historical completed quests must not scan and serialize
+      // every completed row on every board load. Active and landing lanes are
+      // keyset-paged so they stay intact even past 1,000 rows, while completed
+      // (non-landing) quests are capped to the most recently updated slice.
+      const baseScope = {
+        projectId: { eq: params.projectId },
+        shelvedAt: { isNull: true },
+      };
 
-      const allQuests = await this.quests.findMany({
-        where,
-        // ⚠️ Deliberately NOT `priority desc`. `quests.priority` is a text
-        // enum, so SQL sorts the label, and the labels run
-        // `optional > medium > low > high` — the reverse of severity.
-        // Priority is applied in `orderForBoard`, which can use the ordinal;
-        // this leaves the query producing only the tie-break order.
-        orderBy: [{ column: "updatedAt", direction: "desc" }],
-      });
+      const [activeQuests, landingQuests, completedQuests] = await Promise.all([
+        this.readQuestsPaged({
+          ...baseScope,
+          completedAt: { isNull: true },
+        }),
+        this.readQuestsPaged({
+          ...baseScope,
+          completedAt: { isNotNull: true },
+          landingAt: { isNotNull: true },
+        }),
+        this.quests.findMany({
+          where: {
+            ...baseScope,
+            completedAt: { isNotNull: true },
+            landingAt: { isNull: true },
+          },
+          // ⚠️ Deliberately NOT `priority desc`. `quests.priority` is a text
+          // enum, so SQL sorts the label, and the labels run
+          // `optional > medium > low > high` — the reverse of severity.
+          // Priority is applied in `orderForBoard`, which can use the ordinal;
+          // this leaves the query producing only the tie-break order.
+          orderBy: [{ column: "updatedAt", direction: "desc" }],
+          limit: KanbanController.COMPLETED_LIMIT,
+        }),
+      ]);
+
+      // Include completed predecessors referenced by active quests' `dependsOn`
+      // even when they fall outside the recent `COMPLETED_LIMIT` window so
+      // `KanbanBoard` does not misclassify an unblocked `todo` quest as blocked
+      // (a shelved predecessor stays excluded by `baseScope`).
+      const loadedIds = new Set<number>([
+        ...activeQuests.map((q) => q.id),
+        ...landingQuests.map((q) => q.id),
+        ...completedQuests.map((q) => q.id),
+      ]);
+      const missingDependencyIds = [
+        ...new Set(
+          activeQuests
+            .map((q) => q.dependsOn)
+            .filter((id): id is number => id != null && !loadedIds.has(id)),
+        ),
+      ];
+      const dependencyQuests =
+        missingDependencyIds.length > 0
+          ? await this.readCompletedByIds(baseScope, missingDependencyIds)
+          : [];
+
+      const allQuests = [
+        ...activeQuests,
+        ...landingQuests,
+        ...completedQuests,
+        ...dependencyQuests,
+      ].sort(
+        (a, b) =>
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      );
 
       return {
         project: this.projectMapper.toResource(
@@ -166,32 +235,115 @@ export class KanbanController {
    * Every quest sharing a lane with this one, in board order — the same
    * filter and sort `getBoard` applies, because the neighbour ids the
    * client sends were read off exactly that list.
+   *
+   * Scoped in SQL to the target lane (`completedAt`, `landingAt`, `acceptedAt`,
+   * `draftAt`, `kanbanColumn`) and bounded/keyset-paged so moving a card never
+   * scans the whole project (#Q5499).
    */
   protected async columnOf(quest: Quest): Promise<Quest[]> {
-    const where = this.quests.createQueryWhere();
-    where.projectId = { eq: quest.projectId };
-    where.shelvedAt = { isNull: true };
-
-    const rows = await this.quests.findMany({
-      where,
-      // ⚠️ Deliberately NOT `priority desc`. `quests.priority` is a text
-      // enum, so SQL sorts the label, and the labels run
-      // `optional > medium > low > high` — the reverse of severity.
-      // Priority is applied in `orderForBoard`, which can use the ordinal;
-      // this leaves the query producing only the tie-break order.
-      orderBy: [{ column: "updatedAt", direction: "desc" }],
-    });
-
     const status = this.laneOf(quest);
-    return this.orderForBoard(rows).filter((row) => {
-      if (this.laneOf(row) !== status) return false;
-      // Within `in_progress`, the sub-column is part of the identity: two
-      // lanes side by side are two independent orderings.
-      if (status !== "in_progress") return true;
-      return (
-        (row.kanbanColumn ?? undefined) === (quest.kanbanColumn ?? undefined)
+    if (status === "shelved") {
+      return [];
+    }
+
+    const where: PgQueryWhere<typeof quests.schema> = {
+      projectId: { eq: quest.projectId },
+      shelvedAt: { isNull: true },
+    };
+
+    if (status === "completed") {
+      where.completedAt = { isNotNull: true };
+      where.landingAt = { isNull: true };
+      const rows = await this.quests.findMany({
+        where,
+        orderBy: [{ column: "updatedAt", direction: "desc" }],
+        limit: KanbanController.COMPLETED_LIMIT,
+      });
+      return this.orderForBoard(rows);
+    }
+
+    if (status === "landing") {
+      where.completedAt = { isNotNull: true };
+      where.landingAt = { isNotNull: true };
+    } else {
+      where.completedAt = { isNull: true };
+      if (status === "in_progress") {
+        where.acceptedAt = { isNotNull: true };
+        // Within `in_progress`, the sub-column is part of the identity: two
+        // lanes side by side are two independent orderings.
+        where.kanbanColumn =
+          quest.kanbanColumn != null
+            ? { eq: quest.kanbanColumn }
+            : { isNull: true };
+      } else if (status === "draft") {
+        where.acceptedAt = { isNull: true };
+        where.draftAt = { isNotNull: true };
+      } else {
+        // `todo` (including held todos).
+        where.acceptedAt = { isNull: true };
+        where.draftAt = { isNull: true };
+      }
+    }
+
+    const rows = await this.readQuestsPaged(where);
+    return this.orderForBoard(rows);
+  }
+
+  /**
+   * Reads every quest matching `where` in keyset pages of {@link PAGE_SIZE} so
+   * no single query exceeds `db.unbounded-read` (1,000 rows), then restores
+   * `updatedAt desc` tie-break order for {@link orderForBoard} (#Q5499).
+   */
+  protected async readQuestsPaged(
+    where: PgQueryWhere<typeof quests.schema>,
+  ): Promise<Quest[]> {
+    const out: Quest[] = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          ...where,
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        orderBy: [{ column: "id", direction: "asc" }],
+        limit: KanbanController.PAGE_SIZE,
+      });
+      out.push(...page);
+      if (page.length < KanbanController.PAGE_SIZE) {
+        break;
+      }
+      after = page[page.length - 1]!.id;
+    }
+    return out.sort(
+      (a, b) =>
+        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+    );
+  }
+
+  /**
+   * Loads completed non-shelved quests by id in bounded chunks so active
+   * quests depending on historical completed quests keep their predecessor on
+   * the board without an unbounded scan (#Q5499).
+   */
+  protected async readCompletedByIds(
+    baseScope: PgQueryWhere<typeof quests.schema>,
+    ids: number[],
+  ): Promise<Quest[]> {
+    if (ids.length === 0) return [];
+    const out: Quest[] = [];
+    for (const chunk of chunkList(ids, KanbanController.PAGE_SIZE)) {
+      out.push(
+        ...(await this.quests.findMany({
+          where: {
+            ...baseScope,
+            completedAt: { isNotNull: true },
+            id: { inArray: chunk },
+          },
+          limit: chunk.length,
+        })),
       );
-    });
+    }
+    return out;
   }
 
   /**
