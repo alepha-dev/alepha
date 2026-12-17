@@ -33,6 +33,7 @@ import {
 import { NodeHttpServerProvider } from "./providers/NodeHttpServerProvider.ts";
 import { ServerBodyParserProvider } from "./providers/ServerBodyParserProvider.ts";
 import { ServerCompressProvider } from "./providers/ServerCompressProvider.ts";
+import { ServerEventLoopProbe } from "./providers/ServerEventLoopProbe.ts";
 import { ServerHealthProvider } from "./providers/ServerHealthProvider.ts";
 import { ServerHelmetProvider } from "./providers/ServerHelmetProvider.ts";
 import { ServerLoggerProvider } from "./providers/ServerLoggerProvider.ts";
@@ -44,6 +45,7 @@ import {
   type ResponseOutcome,
   ServerRouterProvider,
 } from "./providers/ServerRouterProvider.ts";
+import { ServerRuntimeRules } from "./providers/ServerRuntimeRules.ts";
 import { ServerSiteGateProvider } from "./providers/ServerSiteGateProvider.ts";
 import { ServerSurfaceProvider } from "./providers/ServerSurfaceProvider.ts";
 import { ServerTimingProvider } from "./providers/ServerTimingProvider.ts";
@@ -192,6 +194,7 @@ export * from "./providers/ServerNotReadyProvider.ts";
 export * from "./providers/ServerProvider.ts";
 export * from "./providers/ServerRouterProvider.ts";
 export * from "./providers/ServerRuntimeRules.ts";
+export * from "./providers/ServerEventLoopProbe.ts";
 export * from "./providers/ServerSurfaceProvider.ts";
 export * from "./helpers/staticPage.ts";
 export * from "./helpers/webRequest.ts";
@@ -258,6 +261,8 @@ export const AlephaServer = $module({
     ServerRequestParser,
     ServerRouterProvider,
     ServerRequestMetricsProvider,
+    ServerRuntimeRules,
+    ServerEventLoopProbe,
     ServerSurfaceProvider,
     ServerSiteGateProvider,
   ],
