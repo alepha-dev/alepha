@@ -43,9 +43,6 @@
   "dependenciesMeta": {
     "esbuild": {
       "built": true
-    },
-    "workerd": {
-      "built": true
     }
   }
 }

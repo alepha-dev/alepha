@@ -173,9 +173,7 @@ needs the `sigil:manage` permission, which the owner holds and a
 
 ⚠️ **Rotate, do not delete.** Rotating replaces a leaked key at once and keeps
 the history. Deleting a sigil removes that instance's page views, vitals,
-visitors and error budget from the project, and cannot be undone. On a Lore
-instance that stores analytics in Cloudflare Analytics Engine, the raw rows
-stay there until they expire, but no page reads them again. Deleting an
+visitors and error budget from the project, and cannot be undone. Deleting an
 instance deletes its sigil with it.
 
 ## Errors

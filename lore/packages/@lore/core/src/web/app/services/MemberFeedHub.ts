@@ -12,8 +12,8 @@ import type { MemberFeedFrame } from "../../../api/schemas/memberFeedFrameSchema
  *
  * ## A hidden tab never reads because of a frame
  *
- * The socket stays open in a hidden tab (a hibernating Durable Object costs
- * nothing while idle) and the handlers run, but a handler that wants fresh
+ * The socket stays open in a hidden tab (an idle socket costs almost nothing)
+ * and the handlers run, but a handler that wants fresh
  * data calls {@link refresh} rather than invalidating a query itself: in a
  * hidden tab the key is only marked, and invalidated when the tab is
  * visible again, the way `runEvery` skips hidden tabs. An invalidation

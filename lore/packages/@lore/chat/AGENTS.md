@@ -22,8 +22,8 @@ One order for the whole project (`chat_rooms.position`): a rank with `chat:manag
 ## Live
 
 - **No socket of its own** (#Q4759): chat rides core's member feed, one socket per signed-in tab at `/ws/feed` (`MemberFeedSocketController`, `MemberFeedConnection` in the shell). Its frames are of kind `chat` (`ChatFeedKind`), their bodies still `chatServerFrameSchema` / `chatClientFrameSchema`. `ChatLive.send` emits through `MemberFeed`; `ChatTyping` registers the `chat` handler on `MemberFeedHandlers`; `useChatFeed` listens through `useMemberFeed`. `ChatLiveFeed` stays the per-project subscriber, still gated on the capability and `chat:read`.
-- **Every frame is addressed by the server** (`ChatLive.send`) to `ChatAudience.of(room)`, read at send time: the privacy rule, and why a removed member stops receiving at once on Node and on Workers.
-- **A send answers before its frames go** (#Q4112): on Workers each recipient is a Durable Object call, seconds for a project, so `ChatMessageService.send` stores the message and returns it, then sends `message.created` (and starts an `@lore` run) through `BackgroundTaskProvider`. The page shows the message as pending meanwhile. A spec reading a send's frames waits for `RecordingChatLive.created(id)`.
+- **Every frame is addressed by the server** (`ChatLive.send`) to `ChatAudience.of(room)`, read at send time: the privacy rule, and why a removed member stops receiving at once.
+- **A send answers before its frames go** (#Q4112): `ChatMessageService.send` stores the message and returns it, then sends `message.created` (and starts an `@lore` run) through `BackgroundTaskProvider` so fan-out latency never holds up the sender. The page shows the message as pending meanwhile. A spec reading a send's frames waits for `RecordingChatLive.created(id)`.
 - **A frame is a hint.** The page's messages are one `useInfiniteQuery` entry (`["chat-messages", projectId, roomId]`) that frames are written into; the room list and unread counts are invalidated, at most once per half second. On every reconnection after the first, the page invalidates all three and reads the database again.
 
 ## Permissions

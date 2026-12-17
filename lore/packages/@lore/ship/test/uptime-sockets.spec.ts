@@ -29,12 +29,6 @@ class TrustedProber extends UptimeSocketProber {
   }
 }
 
-class NoSocketsProber extends UptimeSocketProber {
-  protected override supportsSockets(): boolean {
-    return false;
-  }
-}
-
 class NearExpiryClock extends DateTimeProvider {
   public override nowMillis(): number {
     return (
@@ -137,15 +131,5 @@ describe("Socket uptime probes", () => {
     expect(warning.certExpiresAt).toBe(
       new Date(new X509Certificate(cert).validTo).toISOString(),
     );
-  });
-
-  it("explains an unsupported runtime without opening a socket", async ({
-    expect,
-  }) => {
-    const result = await Alepha.create()
-      .inject(NoSocketsProber)
-      .probe(monitor("example.test:443"));
-    expect(result.ok).toBe(false);
-    expect(result.error).toContain("self-hosted Node runtime");
   });
 });

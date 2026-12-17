@@ -5,7 +5,7 @@ import { GitHubKeyFormat } from "./GitHubKeyFormat.ts";
 
 /**
  * Signs the App's JWT (#Q4363): RS256 with the App's private key, through
- * WebCrypto, so it runs on workerd and Node alike, with no SDK and no
+ * WebCrypto, so it runs on Node and Bun alike, with no SDK and no
  * `node:crypto`.
  *
  * `iat` is backdated 60 s for clock skew and `exp` is nine minutes ahead,

@@ -17,12 +17,11 @@ export interface McpCallTally {
  *
  * ## Why it exists
  *
- * A tool call on the Worker spends 5 to 15 times its CPU waiting on D1
- * (#F1362), and the cause is how many queries it makes one after another.
- * Nothing in production said which tool made how many: Server-Timing is off,
- * `mcp:tool:call:end` carries no duration, and `wrangler tail` gives one
- * `wallTime` per HTTP request with nothing about the queries inside it. Every
- * quest of #E76 is judged on this line, before and after.
+ * Slow MCP tool calls are almost always caused by running too many sequential
+ * database queries (#F1362). Server-Timing is off and `mcp:tool:call:end`
+ * carries no duration or query counts, so this hook logs one structured line
+ * per tool call with wall time and statement counts. Every quest of #E76 is
+ * judged on this line, before and after.
  *
  * ## How it counts
  *
@@ -37,13 +36,6 @@ export interface McpCallTally {
  * reason `ReadCounter` counts reads with them), so a read served from the
  * 30 s project or rank cache is not counted. A raw `repository.query()` emits
  * nothing and is missed: the count is a floor.
- *
- * ## ⚠️ What `wallMs` means on a Worker
- *
- * workerd only advances the clock across I/O, so a stretch of pure CPU reads
- * as zero. `wallMs` is therefore the time spent waiting, on D1 and anything
- * else, which is exactly the half #E76 is about. CPU per request is
- * `wrangler tail`'s `cpuTime`.
  *
  * ## Best effort
  *

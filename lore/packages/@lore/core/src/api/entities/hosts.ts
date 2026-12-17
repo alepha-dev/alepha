@@ -369,10 +369,10 @@ export const hosts = $entity({
      */
     frontDoorError: z.string().max(1024).optional(),
     /**
-     * Liveness, as two stamps. The HTTP list runs in the Worker and cannot
-     * see sockets that live in a Durable Object, so the endpoint stamps the
-     * row instead (#1782). `online` is `connectedAt > disconnectedAt` and
-     * `lastSeenAt` within twice the interval; the second clause guards a
+     * Liveness, as two stamps. The HTTP list can be served by a different
+     * replica than the one holding the machine's socket, so the endpoint
+     * stamps the row instead (#1782). `online` is `connectedAt > disconnectedAt`
+     * and `lastSeenAt` within twice the interval; the second clause guards a
      * lost close event. See `HostService.isOnline`.
      */
     connectedAt: z.string().optional(),

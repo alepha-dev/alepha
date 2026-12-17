@@ -5,8 +5,7 @@ import { bay, infra } from "alepha/cli/infra";
 export default defineConfig({
   // ⚠️ Top-level `image:`, not `build.docker`. Config follows the command that
   // reads it, and Docker left `alepha build --target=docker` for `alepha
-  // image`. `build.cloudflare` stays under `build`, because `wrangler.jsonc`
-  // really is written by the build.
+  // image`.
   image: {
     // The framework's own default since #Q3882. Spelled out all the same:
     // `.nvmrc` is v26 and the release workflow runs 26.x, and a default that
@@ -79,144 +78,20 @@ export default defineConfig({
   // so every deploy and the self-hosted image read the same output
   // instead of one of them steering the build.
   build: {
-    // ⚠️ Every slice, from one build. lore.alepha.app runs the `bun` slice
-    // in a Bay stack, the self-hosted image (ghcr.io) the `node` one, and a
-    // Lore deployed as a Cloudflare Worker the `workerd` one. They differ
-    // only in the server link, so the client bundle, the prerender and the
-    // asset compression are done once and the artifact carries them all.
+    // ⚠️ Both slices, from one build. lore.alepha.app runs the `bun` slice in
+    // a Bay stack, and the self-hosted image (ghcr.io) the `node` one. They
+    // differ only in the server link, so the client bundle, the prerender and
+    // the asset compression are done once and the artifact carries both.
     //
     // One universal archive (#Q5007). Order decides the primary, and node is
     // first on purpose: it is what `dist/package.json` points at, what
-    // `alepha image` packages, and what a self-hosted deployer spawns. The
-    // Worker takes its slice by name, and a Bay deploy that asks for `bun`
-    // names that slice to Bay.
-    runtime: ["node", "workerd", "bun"],
+    // `alepha image` packages, and what a self-hosted deployer spawns. A Bay
+    // deploy that asks for `bun` names that slice to Bay.
+    runtime: ["node", "bun"],
     // `dist/sbom.cdx.json`, for the image's SBOM attestation (#E134). At the
-    // root of `dist/`, outside `public/`: neither the Worker's assets nor the
-    // Node server's static files serve it, and `lore artifacts push` archives
-    // it like any other file.
+    // root of `dist/`, outside `public/`: the server's static files do not
+    // serve it, and `lore artifacts push` archives it like any other file.
     sbom: true,
-    // The `workerd` slice's Worker config. lore.alepha.app was that Worker,
-    // `lore-production` on D1, until 2026-12-17: the measurements below were
-    // taken on it, and stay true of a Lore deployed as a Worker.
-    cloudflare: {
-      config: {
-        /**
-         * 30 seconds of CPU per invocation, the Workers Paid default, set
-         * here so that nobody raises it again without reading this (#Q4762).
-         *
-         * It is ONE limit for the whole Worker: every `fetch` and the queue
-         * consumer that runs Lore's `$job`s alike (deploys included, through
-         * `AlephaApiJobsQueue`, registered by `LoreCoreApi`). Cloudflare's CPU
-         * table has one configurable row and nothing grants a queue consumer
-         * more; the consumer's 15 minutes are wall time, not CPU.
-         *
-         * It was 300,000 (5 minutes) for big-site deploys (#1205), before
-         * #E137 made the unpack and hashing native. Since then the heaviest
-         * invocations are alepha.dev deploys at 4 to 10 s of CPU, and an
-         * ordinary request uses milliseconds. What the 5 minutes bought in
-         * December 2026 was a `GET /` that kept rendering after its
-         * response for 58.6 s of CPU and killed its isolate with
-         * `exceededMemory`, taking every other request on it along: at 30 s
-         * a runaway dies alone, with Error 1102, before the memory limit.
-         *
-         * A deploy that one day needs more is the signal to split its work,
-         * not to raise this: read the max CPU of `queue` and `fetch`
-         * invocations (GraphQL `workersInvocationsAdaptive`, `max(cpuTime)`
-         * by `eventType`) before touching it.
-         */
-        limits: { cpu_ms: 30_000 },
-        /**
-         * Smart Placement: Cloudflare runs the Worker near what it talks to,
-         * here the D1 primary in WEUR, instead of in the colo that took the
-         * request (#Q2403).
-         *
-         * A page makes 10 to 20 sequential D1 queries, and each is a round
-         * trip to the primary. Measured before this line, 2026-09-15 to
-         * 2026-09-18: `POST /sigils/ingest` took a median 84 ms at CDG and
-         * 480 to 760 ms from IAD, DFW, SJC, LAX and SIN, with CPU at 9 to
-         * 60 ms everywhere, and about half of all requests arrive through US
-         * colos. Ingest is writes, which a read replica cannot serve, so this
-         * is the only lever for that path.
-         *
-         * It pulls against D1 read replicas, which move reads toward the
-         * user: with both on, Cloudflare places by measured latency and one
-         * can cancel the other's gain. The plan was one at a time with a
-         * measurement in between; a Saturday gave too little non-European
-         * traffic to read, and the owner chose to turn both on (2026-09-19),
-         * so their effects are no longer separable. It needs traffic before
-         * it takes effect: read the Worker's placement status (Workers API,
-         * `placement_status`, `SUCCESS` since 2026-09-19).
-         *
-         * ⚠️ It works, and it helps nobody who matters.
-         *
-         * The honest measurement is the dashboard's Placement Performance
-         * table (Workers, lore-production, Metrics), NOT a before-and-after
-         * on the logs: it compares placed requests against the share
-         * Cloudflare keeps unplaced, at the same moment, while a time window
-         * conflates every other thing that moved in it. Read 2026-09-20 over
-         * 24 hours, p90 unplaced against placed: Dulles 1603 ms to 399,
-         * Los Angeles 2230 to 1235, Seattle 1891 to 1688, Chicago 1746 to
-         * 1857. Chicago is the break-even bet losing, which is what a low
-         * query count from a colo with no better backbone path looks like.
-         *
-         * Every row there is a US request location, which is to say a
-         * crawler or a monitor hitting the sigil-instrumented apps. Lore's
-         * human traffic is a handful of people in France arriving through
-         * CDG, where the primary already is, so their requests are placed
-         * local and never enter that table at all. So this line and the
-         * replicas below keep their config because they cost nothing and
-         * measurably help the bots, not because a page load anyone waits on
-         * got faster.
-         */
-        placement: { mode: "smart" },
-        /**
-         * D1 read replicas (#Q2403): reads go through the Sessions API so a
-         * replica near the request can serve them, and the bookmark rides in
-         * the `alepha_d1_bookmark` cookie so a user reads their own writes.
-         * Needs the database's own switch as well, `read_replication.mode:
-         * "auto"` on `lore-production`, turned on 2026-09-19; either half
-         * alone changes nothing.
-         *
-         * Replicas DO serve reads, and the D1 dashboard's Total queries
-         * chart is where that is visible (broken down by the region that
-         * served each query; nothing in Lore logs `served_by_region` per
-         * query). Read 2026-09-20 over 24 hours: WEUR 12.35k, ENAM 1.24k,
-         * WNAM 596, APAC 9, EEUR 2, against 11,455 reads and 3,627 writes
-         * for the same window from `d1AnalyticsAdaptiveGroups`. A write can
-         * only ever be served by the primary, so the 1,847 queries outside
-         * WEUR are reads, and they are 16% of all reads.
-         *
-         * That split IS the tension between the two features, quantified. A
-         * read leaves WEUR only when the Worker issuing it ran outside WEUR,
-         * which today means the share Smart Placement leaves unplaced plus
-         * the locations it decides not to move. Placement takes the other
-         * 84% by pulling the work to the data, where the nearest replica is
-         * the primary. Neither number says a human was served: every one of
-         * those reads belongs to crawler and monitor traffic.
-         *
-         * ⚠️ A `var`, not an entry in the deploy job's `env:`. The deploy
-         * pushes only the keys in the build manifest's env list, and that
-         * list is the graph as instantiated under Node, where
-         * `CloudflareD1Provider`, the one that declares this key, is never
-         * built. Set there, it would be dropped from every push while the
-         * deploy reported success: the `CLOUDFLARE_ANALYTICS_TOKEN` outage of
-         * 2026-08-11 by the same route. A var is uploaded as a plain-text
-         * binding whatever the manifest says, and it is not a secret.
-         */
-        vars: {
-          DATABASE_D1_MODE: "sessions",
-          // What `$robots` compares a request's host to, so a `workers.dev`
-          // address answers `Disallow: /`. A self-hosted image has none, and
-          // answers for its own host.
-          PUBLIC_URL: "https://lore.alepha.app",
-          // Where Lore reports its own telemetry and builds its feedback
-          // link: itself. The reporting package has no default sink
-          // (#Q4778), and the deploy job's `env:` gives only SIGIL_KEY.
-          SIGIL_SINK: "https://lore.alepha.app",
-        },
-      },
-    },
   },
   plugins: [
     infra({

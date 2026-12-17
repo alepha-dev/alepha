@@ -34,7 +34,7 @@ export type GitHubStoreAnswer = "accepted" | "duplicate" | "dropped";
  * {@link store} inserts the row under GitHub's GUID: that insert is the
  * dedupe, and a GUID already present is a duplicate, acknowledged and not
  * handled. The endpoint answers 202 at once and hands the row to
- * `BackgroundTaskProvider.defer` (`waitUntil` on workerd): fire and forget,
+ * `BackgroundTaskProvider.defer`: fire and forget,
  * so {@link sweep} picks up a row left `pending` for more than a minute and
  * retries a `failed` one, up to {@link MAX_ATTEMPTS}.
  *

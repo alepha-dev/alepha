@@ -41,10 +41,9 @@ export interface GitHubBotIdentity {
  * ## Reused in memory, never persisted
  *
  * A token is reused until five minutes before it expires, per installation,
- * repository and permission set, in this process's memory (an isolate's on
- * workerd: a cold isolate mints again). Never written to the database, a
- * cache provider or a log; {@link forget} drops an installation's on
- * uninstall.
+ * repository and permission set, in this process's memory. Never written to
+ * the database, a cache provider or a log; {@link forget} drops an
+ * installation's on uninstall.
  */
 export class GitHubTokenService {
   /**

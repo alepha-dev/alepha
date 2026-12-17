@@ -12,8 +12,8 @@ import type { MemberFeedFrame } from "../schemas/memberFeedFrameSchema.ts";
  * Best effort: a frame is a hint and the write it describes is already in
  * the database, so a failed send is logged and never fails the write.
  *
- * ⚠️ Each named member is one Durable Object request on Cloudflare, an
- * offline member's too: send when something changed, never on a timer.
+ * Send only when something changed, never on a timer: every emit fans out
+ * across the live socket rooms (over Redis across replicas).
  */
 export class MemberFeed {
   protected readonly alepha = $inject(Alepha);
