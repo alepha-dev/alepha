@@ -41,8 +41,8 @@ export interface ChatTestUser {
 
 /**
  * The socket's sender, recording each frame and who it was addressed to
- * instead of sending it: that list is the privacy rule, and the same on Node
- * and on Workers, since both deliver exactly to the members named.
+ * instead of sending it: that list is the privacy rule, since the live
+ * transport delivers only to the members named.
  */
 export class RecordingChatLive extends ChatLive {
   public readonly frames: Array<{
@@ -51,8 +51,8 @@ export class RecordingChatLive extends ChatLive {
   }> = [];
 
   /**
-   * Set by a spec to hold every send until it resolves, as a slow fan-out
-   * over Durable Objects does on Workers.
+   * Set by a spec to hold every send until it resolves, to exercise slow
+   * fan-out ordering.
    */
   public gate?: Promise<void>;
 

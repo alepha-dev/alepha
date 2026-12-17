@@ -59,11 +59,9 @@ alepha.set(jobConfig, {
   ...DeployJobs.JOB_SWEEP,
 });
 
-// Cloudflare Email Sending. Registered only in production — both the real
-// Workers runtime and the CF build (Vite bakes `NODE_ENV=production`, so
-// `isProduction()` is true there and the build can still introspect the module
-// to emit the `send_email` binding into `wrangler.jsonc`). Skipped in `alepha
-// dev` to avoid the provider's "not running on Workers" inert-boot warning.
+// Cloudflare Email Sending over REST (`CLOUDFLARE_ACCOUNT_ID` +
+// `CLOUDFLARE_API_TOKEN`). Registered only in production; skipped in
+// `alepha dev` so local mail goes to `${DATA_DIR}/emails`.
 if (alepha.isProduction()) {
   alepha.with(AlephaEmailCloudflare);
 }
@@ -75,20 +73,8 @@ if (alepha.isProduction()) {
 // `LocalEmailProvider`, which writes mail to `${DATA_DIR}/emails` — a useful
 // escape hatch for an operator with no SMTP, and the reason
 // `verifyEmailRequired` and `resetPasswordAllowed` are off until this is
-// configured (see `AppSecurityProvider`).
-//
-// ⚠️ **What keeps nodemailer out of the Worker is `alepha/email/smtp`'s own
-// `workerd` entry, not this `if`.** This file is also the Cloudflare Worker
-// entry, and a server build bundles every `import()` it can see: a STATIC
-// import once killed the production deploy at boot validation
-// (`createRequire is unavailable on workerd; cannot require "events"`), and
-// this dynamic one still shipped 222 kB of nodemailer the Worker could never
-// run, until the `workerd` condition started resolving to an entry without it.
-//
-// The import stays dynamic so a Docker instance with no EMAIL_HOST never loads
-// nodemailer at all. A Worker sends through the `send_email` binding and never
-// carries EMAIL_HOST; if one ever did, the `workerd` entry refuses to register
-// and names `AlephaEmailCloudflare`, which beats skipping it in silence.
+// configured (see `AppSecurityProvider`). The import stays dynamic so an
+// instance with no EMAIL_HOST never loads nodemailer at all.
 if (alepha.env.EMAIL_HOST) {
   const { AlephaEmailSmtp } = await import("alepha/email/smtp");
   alepha.with(AlephaEmailSmtp);
@@ -199,13 +185,13 @@ alepha.with(LorePlanRequirementsMcp);
 alepha.with(LoreChatMcp);
 alepha.with(LorePromptsMcp);
 
-// Lore reports to Lore, and this line is what makes that possible.
+// Lore reports to Lore, in process without a loopback HTTP hop.
 //
-// It is both the reporting app and the sink, so the ordinary transport would
-// have the Worker fetch its own hostname — a subrequest Cloudflare refuses.
-// Both call sites in `SigilSinkProvider` are fail-open, so that refusal shows
-// up nowhere: Lore would look enrolled and report nothing. The substitution
-// answers those two calls in process instead, against its own services.
+// Both call sites in `SigilSinkProvider` are fail-open, so routing through
+// the public URL would add unnecessary network latency and failure modes
+// while Lore already holds its own ingest services. The substitution answers
+// deliveries in process instead, against `SigilTokenService` and
+// `SigilIngestService`.
 //
 // It must come BEFORE `AlephaSigil`, which registers the provider being
 // replaced here.

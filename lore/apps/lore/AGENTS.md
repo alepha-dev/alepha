@@ -110,7 +110,7 @@ no tags), so even a `"latest"` build says exactly which commit is running.
 
 ## ⚠️ Migration safety (production-data bomb, real incident)
 
-Production runs on **Postgres** since 2026-12-17 (the stack `lore/next`, `migrations/postgres/`). Every migration is generated for SQLite too (`migrations/sqlite/`), which the test suites, dev servers, self-hosted images and any Lore deployed as a Worker on D1 run, so the SQLite rules below still hold for every migration.
+Production runs on **Postgres** since 2026-12-17 (the stack `lore/next`, `migrations/postgres/`). Every migration is generated for SQLite too (`migrations/sqlite/`), which the test suites, dev servers and self-hosted images run, so the SQLite rules below still hold for every migration.
 
 A table rebuild is how drizzle-kit changes what SQLite cannot alter in place (`CREATE __new`, `INSERT FROM SELECT`, `DROP old`, `RENAME`). Its `DROP old` fires `ON DELETE CASCADE` and `SET NULL` on every referencing child row unless `PRAGMA foreign_keys=OFF` holds for that statement.
 
@@ -245,68 +245,15 @@ outright. Accepted drift beats a rebuild.
 
 ### ⚠️ A table registered only under one runtime gets a migration under neither (2026-08-11)
 
-Every Insights read 500'd in production - so every `/:projectSlug/apps/…` page
-rendered the generic ErrorPage — because `analytics_prune_floors` did not exist
-on D1. `WaeAnalyticsProvider.query()` reads that table before _every_ read.
+When Lore still ran on Cloudflare Workers, every Insights read 500'd in production because `analytics_prune_floors` had been registered only by the Analytics Engine backend (`alepha/api/analytics`), which did not load under Node when `yarn db:generate` ran. The same split caused the build manifest's env allowlist to drop a provider-specific secret.
 
-`alepha/api/analytics` registered it only from `WaeAnalyticsProvider.register()`,
-deliberately: only the Analytics Engine backend needs a prune floor (WAE has no
-delete API), so a plain relational deployment was spared a table it can never
-read. That gate made **the set of tables the app declares a function of the
-runtime it booted under**, and the two runtimes are not the same one:
-
-- `yarn db:generate` runs on **Node**, where `index.ts` selects
-  `OrmAnalyticsProvider` → the table entered no snapshot and no migration.
-- Production ran **workerd** then, where `index.workerd.ts` selects
-  `WaeAnalyticsProvider` → it reads a table nothing ever created.
-
-Same blind spot as the two entries above, third mechanism: not an empty test
-database, a _different runtime_. `yarn test`, `yarn typecheck` and
-`yarn check:migrations` all run on the side where the table is not declared, so
-none of them could have gone red. Fixed in the framework —
-`OrmAnalyticsProvider.register()` now registers it unconditionally — plus
-migration `20260810222423_tidy_ozymandias` (bare `CREATE TABLE`, D1-safe).
-
-**It was not alone.** Four faults sat on this one code path, each hidden behind
-the one in front of it, so each fix revealed the next and every "is it fixed?"
-answered itself with a new error:
-
-| #   | Fault                                                   | Fix                                          |
-| --- | ------------------------------------------------------- | -------------------------------------------- |
-| 1   | `analytics_prune_floors` missing on D1                  | register the table unconditionally           |
-| 2   | `CLOUDFLARE_ANALYTICS_TOKEN` never pushed to the Worker | add it to the build manifest's env allowlist |
-| 3   | `HAVING COUNT(*) > 0` → 422                             | `count()`, which takes no arguments          |
-| 4   | `GROUP BY substring(blob2, 1, 10)` → 422                | group by the projected alias                 |
-
-**#1 and #2 are the same root cause.** The secret push is filtered by the build
-manifest's `env` list, which comes from `alepha.dump().env` — the graph as
-instantiated under node — and `CLOUDFLARE_ANALYTICS_TOKEN` is declared by
-`WaeAnalyticsProvider`, which exists only under workerd. So `alepha deploy`
-dropped the key from every push while reporting success. A missing secret is
-worse than a missing binding: it fails at request time, not at boot, so the
-deploy is green and the feature is dead.
-
-**#3 and #4 are a different lesson: the test fake agreed with the bug.**
-`FakeAnalyticsEngine` was written to mirror the SQL `WaeAnalyticsProvider`
-generates, so it accepted whatever that SQL said — including two statements the
-real Analytics Engine parser rejects outright. Teaching the fake the _parser's_
-rules instead turned 28 of 43 WAE specs red immediately. A fake that mirrors
-generated SQL can never disagree with it; only one that mirrors the parser can.
-And validate against the real endpoint **before** fixing: #3 and #4 shipped a
-deploy apart purely because the first error masked the second.
-
-**The rule:** schema must not vary by runtime. Migrations are generated under one
-and applied under another, so anything registered behind "which provider did we
-select" exists in exactly one of the two. To check a suspicion of this class,
-diff what the snapshot declares against what production actually has, in the
-`db` service of the stack `lore/next` on nfo-ovh-vps-3:
+**The rule:** schema and env declarations must not vary by runtime. Migrations are generated under one and applied under another, so anything registered behind "which provider did we select" exists in only one of the two. To check a suspicion of this class, diff what the snapshot declares against what production actually has, in the `db` service of the stack `lore/next` on nfo-ovh-vps-3:
 
 ```bash
 ssh ubuntu@51.255.160.17 'sudo docker exec bay-lore.db-next psql -U lore -d lore -c "\dt"'
 ```
 
-The companion defect — why no error was ever raised for any of it — is under
-"Sigils, Errors, Beacon, Vitals" in [`packages/@lore/ship/AGENTS.md`](../../packages/@lore/ship/AGENTS.md); both are written up in folio #82.
+The companion defect — why no error was ever raised for any of it — is under "Sigils, Errors, Beacon, Vitals" in [`packages/@lore/ship/AGENTS.md`](../../packages/@lore/ship/AGENTS.md); both are written up in folio #82.
 
 ### ⚠️ Dropping a conjunct from a gate is a data migration with no SQL (accepted, 2026-08-06)
 
@@ -417,11 +364,6 @@ Production runs the `bun` slice on Postgres, and neither local mode does. For a
 fault that smells production-only, run the Postgres suite first
 (`lore-test-postgres` in Verify, Lore's whole suite on Postgres in Nightly),
 then read production's own logs (`lore/AGENTS.md`, "Production logs").
-
-The `workerd` slice is still built, for a Lore deployed as a Cloudflare Worker,
-and isolate crashes only show under workerd: a crashed isolate still returns
-`200` with a truncated body (~300 bytes, no `</html>`), so measure bytes, not
-status codes, when chasing one there.
 
 ### Accounts
 

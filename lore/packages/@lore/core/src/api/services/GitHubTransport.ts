@@ -22,7 +22,7 @@ export interface GitHubHttpResponse {
 /**
  * The one place Lore's GitHub integration calls `fetch` (epic #E177).
  *
- * Plain `fetch`, on workerd and Node alike, with no SDK. Everything above it
+ * Plain `fetch`, on Node and Bun alike, with no SDK. Everything above it
  * (`GitHubClient`, the manifest conversion, the user code exchange) builds
  * the request and reads the answer; this sends it.
  *

@@ -140,9 +140,9 @@ export class GitHubAppService {
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
-   * The opened credentials of the stored row, kept for the process (an
-   * isolate on workerd): opening three AES-GCM values on every delivery
-   * would be work for nothing. Dropped on every write of the row.
+   * The opened credentials of the stored row, kept for the process: opening
+   * three AES-GCM values on every delivery would be work for nothing. Dropped
+   * on every write of the row.
    */
   protected cached?: Promise<GitHubAppCredentials | undefined>;
 

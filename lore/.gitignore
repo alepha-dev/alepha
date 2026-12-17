@@ -30,7 +30,4 @@ apps/lore/assets/mockups/
 *.tar.gz
 *.tar.zst
 
-# workerd's cf-metadata cache, written by miniflare the first time a test boots
-# a worker.
-.wrangler
 .bay
