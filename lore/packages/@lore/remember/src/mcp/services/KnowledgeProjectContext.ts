@@ -1,9 +1,12 @@
-import { ResourceRegistry } from "@lore/core/api";
+import { ProjectSecurityService, ResourceRegistry } from "@lore/core/api";
 import { ProjectContextRegistry } from "@lore/core/mcp";
 import { $inject, Alepha } from "alepha";
+import { RankService } from "alepha/api/organizations";
+import { currentUserAtom } from "alepha/security";
+import { UnauthorizedError } from "alepha/server";
 
 import { pinnedContentAtom } from "../../api/atoms/pinnedContentAtom.ts";
-import { FolioController } from "../../api/controllers/FolioController.ts";
+import { FolioReadService } from "../../api/services/FolioReadService.ts";
 import { PinnedFolioFolder } from "../../api/services/PinnedFolioFolder.ts";
 
 /**
@@ -22,15 +25,9 @@ export class KnowledgeProjectContext {
   protected readonly alepha = $inject(Alepha);
   protected readonly registry = $inject(ProjectContextRegistry);
   protected readonly resources = $inject(ResourceRegistry);
-
-  /**
-   * Resolved on use, never held as a field: a field would make `FolioController`
-   * injected by a boot service, so it could never be a pure controller
-   * created on its first request (#Q3399).
-   */
-  protected folioController(): FolioController {
-    return this.alepha.inject(FolioController);
-  }
+  protected readonly projectSecurity = $inject(ProjectSecurityService);
+  protected readonly ranks = $inject(RankService);
+  protected readonly folioRead = $inject(FolioReadService);
   protected readonly pinnedFolder = $inject(PinnedFolioFolder);
 
   constructor() {
@@ -43,15 +40,25 @@ export class KnowledgeProjectContext {
   }
 
   protected async folios(projectId: number): Promise<Record<string, unknown>> {
+    // ⚠️ ranks: imperative. `project_context` fans out into module sections
+    // after checking `project:read`, so this section enforces `folio:read`
+    // explicitly before reading the folio index and pinned folio bodies.
+    const me = this.alepha.store.get(currentUserAtom);
+    if (!me) {
+      throw new UnauthorizedError("Authentication required");
+    }
+    await this.ranks.assert(
+      await this.projectSecurity.organizationIdOf(projectId),
+      "folio:read",
+      me,
+    );
+
     const cap = KnowledgeProjectContext.FOLIO_INDEX_CAP;
     // Fetch one over the cap to detect truncation without a separate count
     // query: cheap on D1 (single LIKE-free indexed range scan). The index
     // rows carry no body; only the pinned ones do, read beside them, since
     // those are the only bodies this call returns (#Q2636).
-    const folios = await this.folioController().index({
-      params: { projectId },
-      query: { limit: cap + 1, pinnedContent: true },
-    });
+    const folios = await this.folioRead.treeEntries(projectId, cap + 1, true);
     const capped = folios.length > cap;
     const shown = capped ? folios.slice(0, cap) : folios;
 

@@ -39,19 +39,26 @@ export class FolioTableController {
   /**
    * The project gates, declared above the actions that read them.
    */
-  protected ownsFolio = (requires: string) =>
-    $ownsProject({ requires, repository: () => this.folios, param: "id" });
+  protected ownsFolio(requires: string) {
+    return $ownsProject({
+      requires,
+      repository: () => this.folios,
+      param: "id",
+    });
+  }
 
-  protected ownsFolioForKnowledge = (requires: string) =>
-    $ownsProject({
+  protected ownsFolioForKnowledge(requires: string) {
+    return $ownsProject({
       requires,
       repository: () => this.folios,
       param: "id",
       capability: "remember",
     });
+  }
 
-  protected ownsProject = (requires: string) =>
-    $ownsProject({ requires, param: "projectId" });
+  protected ownsProject(requires: string) {
+    return $ownsProject({ requires, param: "projectId" });
+  }
 
   protected readonly tableSchema = z.object({
     folioId: z.uuid(),

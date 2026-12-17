@@ -1,6 +1,6 @@
 import { $ownsProject } from "@lore/core/api";
 import { $inject, z } from "alepha";
-import { FileController, files } from "alepha/api/files";
+import { files } from "alepha/api/files";
 import { $repository } from "alepha/orm";
 import { $secure } from "alepha/security";
 import { $action, NotFoundError, okSchema } from "alepha/server";
@@ -29,7 +29,6 @@ export class FolioAttachmentController {
   protected readonly folioRows = $repository(folios);
   protected readonly frameworkFiles = $repository(files);
   protected readonly attachmentService = $inject(FolioAttachmentService);
-  protected readonly fileController = $inject(FileController);
 
   /**
    * The three gates this controller needs, declared above the actions: a
@@ -41,48 +40,42 @@ export class FolioAttachmentController {
    * (`security-file-access.spec.ts`). It is out of scope here, and gating
    * this controller does not cover it.
    */
-  protected ownsProject = (requires: string | string[]) =>
-    $ownsProject({ requires, param: "projectId" });
+  protected ownsProject(requires: string | string[]) {
+    return $ownsProject({ requires, param: "projectId" });
+  }
 
-  /**
-   * Member gate on the project the attachment named by `params.id` belongs to.
-   *
-   * `folio_blobs` is keyed on `fileId`, not `id`, which the gate resolves on
-   * its own - `findById` reads the entity's declared primary key rather than
-   * assuming a column name.
-   */
-  protected ownsBlob = (requires: string | string[]) =>
-    $ownsProject({ requires, repository: () => this.attachments, param: "id" });
+  protected ownsBlob(requires: string | string[]) {
+    return $ownsProject({
+      requires,
+      repository: () => this.attachments,
+      param: "id",
+    });
+  }
 
-  /**
-   * Member gate reached from the FOLIO the attachments hang off, which is
-   * what `listAttachments` addresses. A different table from the other five, and
-   * the site that proves the hop is not hardcoded to "the row this
-   * controller is named after".
-   */
-  protected ownsFolio = (requires: string | string[]) =>
-    $ownsProject({
+  protected ownsFolio(requires: string | string[]) {
+    return $ownsProject({
       requires,
       repository: () => this.folioRows,
       param: "folioId",
     });
+  }
 
-  /**
-   * The same two gates plus the Remember capability, for the writes.
-   *
-   * An attachment hangs off a folio, so it belongs to Knowledge. Reading and
-   * downloading one stays open: the bytes are still there.
-   */
-  protected ownsProjectForKnowledge = (requires: string | string[]) =>
-    $ownsProject({ requires, param: "projectId", capability: "remember" });
+  protected ownsProjectForKnowledge(requires: string | string[]) {
+    return $ownsProject({
+      requires,
+      param: "projectId",
+      capability: "remember",
+    });
+  }
 
-  protected ownsBlobForKnowledge = (requires: string | string[]) =>
-    $ownsProject({
+  protected ownsBlobForKnowledge(requires: string | string[]) {
+    return $ownsProject({
       requires,
       repository: () => this.attachments,
       param: "id",
       capability: "remember",
     });
+  }
 
   /**
    * The bucket, declared on `KnowledgeBuckets` so that this controller holds no boot

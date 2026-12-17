@@ -1,16 +1,17 @@
 import {
   AgentMemoryFolioPort,
   type AgentMemoryFolioStore,
+  ProjectArchiveGuard,
   ProjectSecurityService,
 } from "@lore/core/api";
-import { $inject, Alepha } from "alepha";
+import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
-import { FolioController } from "../controllers/FolioController.ts";
 import { folios } from "../entities/folios.ts";
 import { FolioDirectoryService } from "./FolioDirectoryService.ts";
+import { FolioWriteService } from "./FolioWriteService.ts";
 
 /**
  * Remember's implementation of core's `AgentMemoryFolioPort` (#Q4897): backs
@@ -19,9 +20,11 @@ import { FolioDirectoryService } from "./FolioDirectoryService.ts";
  * `@lore/remember`.
  */
 export class RememberAgentMemoryFolios implements AgentMemoryFolioStore {
-  protected readonly alepha = $inject(Alepha);
   protected readonly port = $inject(AgentMemoryFolioPort);
   protected readonly security = $inject(ProjectSecurityService);
+  protected readonly archiveGuard = $inject(ProjectArchiveGuard);
+  protected readonly directories = $inject(FolioDirectoryService);
+  protected readonly writeService = $inject(FolioWriteService);
   protected readonly folios = $repository(folios);
 
   constructor() {
@@ -44,32 +47,16 @@ export class RememberAgentMemoryFolios implements AgentMemoryFolioStore {
     summary: string;
     user: UserAccountToken;
   }): Promise<string> {
-    const enabled = await this.security.capabilitiesOf(input.projectId);
-    if (!("remember" in enabled)) {
-      throw new BadRequestError("Folios are not enabled on this project");
-    }
-    if (
-      !this.security.bypassesMembership(input.user) &&
-      !(await this.security.holds(
-        input.projectId,
-        input.user.id,
-        "folio:write",
-      ))
-    ) {
-      throw new ForbiddenError("You do not have permission to write folios");
-    }
-    const folio = this.alepha.inject(FolioController);
-    const saved = await folio.create.run(
+    await this.assertCanWrite(input.projectId, input.user);
+    const saved = await this.writeService.create(
       {
-        body: {
-          projectId: input.projectId,
-          title: input.title,
-          directoryId: await this.directory(input.projectId, input.directory),
-          content: "",
-          summary: input.summary,
-        },
+        projectId: input.projectId,
+        title: input.title,
+        directoryId: await this.directory(input.projectId, input.directory),
+        content: "",
+        summary: input.summary,
       },
-      { user: input.user },
+      input.user,
     );
     return saved.id;
   }
@@ -80,19 +67,40 @@ export class RememberAgentMemoryFolios implements AgentMemoryFolioStore {
     content: string;
     user: UserAccountToken;
   }): Promise<{ id: string; shortId: number }> {
+    await this.assertCanWrite(input.projectId, input.user);
     const folio = await this.live(input.projectId, input.folioId);
     if (!folio || folio.type !== "text" || folio.protected) {
       throw new BadRequestError(
         "This agent's memory folio is not a plain text folio any more: a member can make it one again, or remove it so a new one is created.",
       );
     }
-    const saved = await this.alepha
-      .inject(FolioController)
-      .update.run(
-        { params: { id: folio.id }, body: { content: input.content } },
-        { user: input.user },
-      );
+    const saved = await this.writeService.update(
+      folio,
+      { content: input.content },
+      input.user,
+    );
     return { id: saved.id, shortId: saved.shortId };
+  }
+
+  protected async assertCanWrite(
+    projectId: number,
+    user: UserAccountToken,
+  ): Promise<void> {
+    const project = await this.security.projects.getOne(
+      { where: { id: { eq: projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
+    this.archiveGuard.assertWritable(project);
+    const enabled = await this.security.capabilitiesOf(projectId);
+    if (!("remember" in enabled)) {
+      throw new BadRequestError("Folios are not enabled on this project");
+    }
+    if (
+      !this.security.bypassesMembership(user) &&
+      !(await this.security.holds(projectId, user.id, "folio:write"))
+    ) {
+      throw new ForbiddenError("You do not have permission to write folios");
+    }
   }
 
   public async shortIds(
@@ -109,7 +117,7 @@ export class RememberAgentMemoryFolios implements AgentMemoryFolioStore {
   }
 
   protected async directory(projectId: number, name: string): Promise<string> {
-    const directories = this.alepha.inject(FolioDirectoryService);
+    const directories = this.directories;
     const root = await directories.listChildren(projectId, undefined);
     const normalized = name.trim().toLowerCase();
     const found = root.find(
