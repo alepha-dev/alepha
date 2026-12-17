@@ -1,4 +1,4 @@
-import { Alepha, AlephaError } from "alepha";
+import { AbortedError, Alepha, AlephaError } from "alepha";
 import {
   LogDestinationProvider,
   MemoryDestinationProvider,
@@ -12,6 +12,7 @@ import {
   ReactPageProvider,
   type ReactRouterState,
 } from "../providers/ReactPageProvider.ts";
+import { ReactServerTemplateProvider } from "../providers/ReactServerTemplateProvider.ts";
 
 // `onError` returning null means "render the default error view": returning
 // undefined rethrows, which is a router concern this spec is not about.
@@ -40,6 +41,27 @@ class Router {
     },
     lazy: async () => ({ default: () => null }),
   });
+
+  ambientAbort = $page({
+    path: "/ambient-abort",
+    name: "ambientAbort",
+    loader: () => {
+      throw new DOMException("The connection was closed.", "AbortError");
+    },
+    lazy: async () => ({ default: () => null }),
+  });
+
+  ownAbort = $page({
+    path: "/own-abort",
+    name: "ownAbort",
+    loader: () => {
+      const own = new AbortController();
+      own.abort(new AbortedError("internal fetch cancelled"));
+      own.signal.throwIfAborted();
+      return {};
+    },
+    lazy: async () => ({ default: () => null }),
+  });
 }
 
 /**
@@ -58,13 +80,19 @@ describe("$page loader logs a refusal below error level", () => {
     const destination = alepha.inject(MemoryDestinationProvider);
     await alepha.start();
     const pages = alepha.inject(ReactPageProvider);
+    const templates = alepha.inject(ReactServerTemplateProvider);
     // The loader failure as logged, at whichever level it was.
     const failures = (level: "ERROR" | "DEBUG") =>
       destination.logs.filter(
         (entry) =>
           entry.level === level && entry.message === "Page loader has failed",
       );
-    return { pages, failures };
+    const ssrErrors = (level: "ERROR" | "DEBUG") =>
+      destination.logs.filter(
+        (entry) =>
+          entry.level === level && entry.message === "SSR rendering error",
+      );
+    return { alepha, pages, templates, destination, failures, ssrErrors };
   };
 
   it("logs a 4xx loader throw at debug", async () => {
@@ -88,5 +116,129 @@ describe("$page loader logs a refusal below error level", () => {
     expect(failures("DEBUG")).toEqual([]);
     expect(failures("ERROR")).toHaveLength(1);
     expect(failures("ERROR")[0].data).toBeInstanceOf(AlephaError);
+  });
+
+  it("rethrows an ambient request-signal abort on the server without logging an ERROR (#Q5400)", async () => {
+    const { alepha, pages, destination, failures } = await boot();
+    const requestAbort = new AbortController();
+    requestAbort.abort(
+      new DOMException("The connection was closed.", "AbortError"),
+    );
+
+    const state = stateFor("/ambient-abort");
+    await alepha.context.run(
+      async () => {
+        await expect(
+          pages.createLayers(pages.page("ambientAbort"), state),
+        ).rejects.toThrow("The connection was closed.");
+      },
+      { signal: requestAbort.signal },
+    );
+
+    expect(failures("ERROR")).toEqual([]);
+    expect(destination.logs.filter((entry) => entry.level === "ERROR")).toEqual(
+      [],
+    );
+    expect(state.layers).toEqual([]);
+  });
+
+  it("still logs an AbortError from the loader's own controller when the request signal is not aborted (#Q5400)", async () => {
+    const { alepha, pages, failures } = await boot();
+    const requestAbort = new AbortController();
+
+    const state = stateFor("/own-abort");
+    await alepha.context.run(
+      async () => {
+        await pages.createLayers(pages.page("ownAbort"), state);
+      },
+      { signal: requestAbort.signal },
+    );
+
+    expect(failures("DEBUG")).toEqual([]);
+    expect(failures("ERROR")).toHaveLength(1);
+    expect(failures("ERROR")[0].data).toBeInstanceOf(AbortedError);
+    expect(state.layers.at(-1)?.error).toBeInstanceOf(AbortedError);
+  });
+
+  it("does not log SSR rendering error at ERROR level on an ambient request-signal abort (#Q5400)", async () => {
+    const { alepha, templates, ssrErrors } = await boot();
+    const requestAbort = new AbortController();
+    const disconnect = new DOMException(
+      "The connection was closed.",
+      "AbortError",
+    );
+    requestAbort.abort(disconnect);
+
+    await alepha.context.run(
+      async () => {
+        await templates.renderErrorDocument(disconnect);
+      },
+      { signal: requestAbort.signal },
+    );
+
+    expect(ssrErrors("ERROR")).toEqual([]);
+    expect(ssrErrors("DEBUG")).toHaveLength(1);
+
+    // An unrelated AbortError while the request signal is alive still logs at ERROR.
+    const aliveRequest = new AbortController();
+    await alepha.context.run(
+      async () => {
+        await templates.renderErrorDocument(
+          new AbortedError("internal render abort"),
+        );
+      },
+      { signal: aliveRequest.signal },
+    );
+
+    expect(ssrErrors("ERROR")).toHaveLength(1);
+  });
+
+  it("terminates createEarlyHtmlStream and createHtmlStream without hanging or ERROR logs on an ambient request-signal abort (#Q5400)", async () => {
+    const { alepha, templates, destination } = await boot();
+    const requestAbort = new AbortController();
+    const disconnect = new DOMException(
+      "The connection was closed.",
+      "AbortError",
+    );
+    requestAbort.abort(disconnect);
+
+    const drain = async (stream: ReadableStream<Uint8Array>) => {
+      const reader = stream.getReader();
+      try {
+        while (true) {
+          const { done } = await reader.read();
+          if (done) break;
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    };
+
+    await alepha.context.run(
+      async () => {
+        const earlyStream = templates.createEarlyHtmlStream({}, async () => {
+          throw disconnect;
+        });
+        await expect(drain(earlyStream)).rejects.toThrow(
+          "The connection was closed.",
+        );
+
+        const failingReactStream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.error(disconnect);
+          },
+        });
+        const htmlStream = templates.createHtmlStream(
+          failingReactStream,
+          stateFor("/ambient-abort"),
+        );
+        await drain(htmlStream);
+      },
+      { signal: requestAbort.signal },
+    );
+
+    expect(destination.logs.filter((entry) => entry.level === "ERROR")).toEqual(
+      [],
+    );
   });
 });

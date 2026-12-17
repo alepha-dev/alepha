@@ -8,6 +8,7 @@ import {
   coerceObject,
   MIDDLEWARE_PROTECTED,
   PipelineHandler,
+  TimeoutError,
   type ZType,
   z,
 } from "alepha";
@@ -637,6 +638,21 @@ export class ReactPageProvider {
           return {
             redirect: e.data.redirect,
           };
+        }
+
+        // A client disconnect during an SSR loader is not a page error (#Q5400):
+        // rethrow so ServerRouterProvider logs one 499 debug line and skips
+        // rendering an error page for a closed connection. An abort from the
+        // loader's own controller while the ambient request signal is still
+        // alive stays a real error.
+        const signal = this.alepha.context.signal;
+        if (
+          !this.alepha.isBrowser() &&
+          signal?.aborted &&
+          !(signal.reason instanceof TimeoutError) &&
+          this.alepha.context.isAbortError(e, signal)
+        ) {
+          throw e;
         }
 
         // A refusal is the app working, not a crash: a loader that throws a
