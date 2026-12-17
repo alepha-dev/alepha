@@ -58,9 +58,12 @@ import { BuildPipeline } from "./services/BuildPipeline.ts";
 import { BuildSlices } from "./services/BuildSlices.ts";
 import { ConventionRegistry } from "./services/ConventionRegistry.ts";
 import { ConventionRunner } from "./services/ConventionRunner.ts";
+import { DbMigrationService } from "./services/DbMigrationService.ts";
 import { DesktopAdapterResolver } from "./services/DesktopAdapterResolver.ts";
 import { DockerImageBuilder } from "./services/DockerImageBuilder.ts";
 import { DocsLibrary } from "./services/DocsLibrary.ts";
+import { DrizzleKitRunner } from "./services/DrizzleKitRunner.ts";
+import { MigrationSafetyChecker } from "./services/MigrationSafetyChecker.ts";
 import { OxcConfigService } from "./services/OxcConfigService.ts";
 import { PackageManagerUtils } from "./services/PackageManagerUtils.ts";
 import { ProjectScaffolder } from "./services/ProjectScaffolder.ts";
@@ -136,7 +139,10 @@ export * from "./services/BuildPipeline.ts";
 export * from "./services/BuildSlices.ts";
 export * from "./services/ConventionRegistry.ts";
 export * from "./services/ConventionRunner.ts";
+export * from "./services/DbMigrationService.ts";
 export * from "./services/DockerImageBuilder.ts";
+export * from "./services/DrizzleKitRunner.ts";
+export * from "./services/MigrationSafetyChecker.ts";
 export * from "./services/ViteUtils.ts";
 export * from "./services/DesktopAdapterResolver.ts";
 export * from "./services/DocsLibrary.ts";
@@ -210,6 +216,9 @@ export const AlephaCliServices = $module({
     DockerImageBuilder,
     DesktopAdapterResolver,
     DocsLibrary,
+    DrizzleKitRunner,
+    MigrationSafetyChecker,
+    DbMigrationService,
     OxcConfigService,
     AppMapRenderer,
     WorkspaceCompiler,
