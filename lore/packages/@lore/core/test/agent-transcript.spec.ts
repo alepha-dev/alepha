@@ -814,4 +814,148 @@ describe("AgentTranscript", () => {
       error: "NOT_FOUND",
     });
   });
+
+  it("recognizes HostJobService.gapLine and ignores gap-split JSON fragments without hiding real unparsable lines (#Q5428)", async ({
+    expect,
+  }) => {
+    const gap =
+      "[lore] 2.6 MB left out: past its cap, the log keeps a run's start and its latest part";
+
+    // Claude truncated log with mid-JSON cut on both sides of the gap.
+    const claudeTruncated = `${[
+      JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "text", text: "before gap" }] },
+      }),
+      '{"type":"assistant","message":{"content":[{"type":"text","tex',
+      gap,
+      't":"cut"}]}}',
+      JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "text", text: "after gap" }] },
+      }),
+    ].join("\n")}\n`;
+
+    const claudeParsed = AgentTranscript.parse(claudeTruncated, "claude");
+    expect(claudeParsed.unknown).toBeUndefined();
+    expect(claudeParsed.hidden).toBe(2);
+    expect(claudeParsed.entries).toEqual([
+      { kind: "text", text: "before gap" },
+      { kind: "limit", text: gap },
+      { kind: "text", text: "after gap" },
+    ]);
+    expect(await AgentTranscript.unknownIn(claudeTruncated, "claude")).toEqual(
+      [],
+    );
+
+    // ACP truncated log with mid-JSON cut on both sides of the gap.
+    const acpTruncated = `${[
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "first part" },
+          },
+        },
+      }),
+      '{"jsonrpc":"2.0","method":"session/update","params":{"upda',
+      gap,
+      'te":{"sessionUpdate":"agent_message_chunk"}}}',
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "final part" },
+          },
+        },
+      }),
+    ].join("\n")}\n`;
+
+    const acpParsed = AgentTranscript.parse(acpTruncated, "antigravity");
+    expect(acpParsed.unknown).toBeUndefined();
+    expect(acpParsed.hidden).toBe(2);
+    expect(acpParsed.entries).toEqual([
+      { kind: "text", text: "first part" },
+      { kind: "limit", text: gap },
+      { kind: "text", text: "final part" },
+    ]);
+    expect(
+      await AgentTranscript.unknownIn(acpTruncated, "antigravity"),
+    ).toEqual([]);
+
+    // Genuine unparsable lines away from the gap are still reported in both parse and unknownIn.
+    const withGarbage = `${[
+      "not json at start",
+      claudeTruncated.trimEnd(),
+      "still broken later",
+    ].join("\n")}\n`;
+    const parsedGarbage = AgentTranscript.parse(withGarbage, "claude");
+    expect(parsedGarbage.unknown).toEqual([
+      { kind: "unparsable", count: 2, sample: "not json at start" },
+    ]);
+    expect(await AgentTranscript.unknownIn(withGarbage, "claude")).toEqual(
+      parsedGarbage.unknown,
+    );
+
+    // Resumed ACP session whose session/load reply was dropped inside the gap:
+    // post-gap session/update messages must still render and unknown updates
+    // must still be reported (replaying resets across the gap).
+    const resumedGap = `${[
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "session/load",
+        params: { sessionId: "s-1", cwd: "/w/acme/triage", mcpServers: [] },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "replayed before gap" },
+          },
+        },
+      }),
+      gap,
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "live after gap" },
+          },
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: { sessionUpdate: "future_update_after_gap" },
+        },
+      }),
+    ].join("\n")}\n`;
+    const parsedResumed = AgentTranscript.parse(resumedGap, "antigravity");
+    expect(parsedResumed.entries).toEqual([
+      { kind: "session", cwd: "/w/acme/triage" },
+      { kind: "limit", text: gap },
+      { kind: "text", text: "live after gap" },
+    ]);
+    expect(parsedResumed.unknown).toEqual([
+      {
+        kind: "future_update_after_gap",
+        count: 1,
+        sample:
+          '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"future_update_after_gap"}}}',
+      },
+    ]);
+    expect(await AgentTranscript.unknownIn(resumedGap, "antigravity")).toEqual(
+      parsedResumed.unknown,
+    );
+  });
 });
