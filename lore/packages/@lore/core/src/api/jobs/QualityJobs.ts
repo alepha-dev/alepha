@@ -31,16 +31,9 @@ export class QualityJobs {
   protected readonly limits = $inject(ProjectLimits);
 
   /**
-   * Nightly: a cap is a steady-state target, so there is nothing to gain
-   * from sweeping often and something to lose from sweeping while a CI job
-   * is pushing.
-   *
-   * It sat on `17 3 * * *` until 2026-09-20, off the hour so the nightly
-   * sweeps would not start together. Measured on lore-production, that
-   * concern was not real - this tick is 241 ms at p99, and the `0 3 * * *`
-   * bucket it now joins is 306 ms - while the cost was: Cloudflare counts
-   * cron triggers per account, across every Worker on it, so the odd
-   * minute was a slot spent on one job.
+   * Nightly at 3 a.m.: a cap is a steady-state target, so there is nothing to
+   * gain from sweeping often and something to lose from sweeping while a CI
+   * job is pushing.
    */
   public readonly pruneQualityRuns = $job({
     name: "quality.prune-runs",

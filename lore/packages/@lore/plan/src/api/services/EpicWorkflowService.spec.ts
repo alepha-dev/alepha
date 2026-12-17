@@ -588,7 +588,7 @@ describe("EpicWorkflowService", () => {
 });
 
 /**
- * The two transitions without a transaction, as on D1 (#Q2547).
+ * Concurrency and sweep coverage for epic transitions (#Q2547).
  */
 class StatusAudits {
   audits = $repository(audits);

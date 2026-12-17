@@ -439,9 +439,9 @@ export class EpicWorkflowService {
    * has been published, and for a read that failed.
    *
    * The cascade runs AFTER the epic's own write, for the reason
-   * `EpicController.updateEpic` gives: there is no transaction to roll back,
-   * so the other order can leave quests pointing at a release the epic is
-   * not in. `previous` is `null`, and that is load-bearing: the follower test
+   * `EpicController.updateEpic` gives: the other order can leave quests
+   * pointing at a release the epic is not in. `previous` is `null`, and that
+   * is load-bearing: the follower test
    * selects exactly the quests that name nothing, and a quest given an
    * explicit release while the epic was a draft keeps its own.
    */
@@ -460,9 +460,8 @@ export class EpicWorkflowService {
    *
    * The status the caller read is re-checked by the UPDATE's own WHERE, so
    * two concurrent accepts cannot both start the epic: the loser matches no
-   * row, and returns without cascading or logging. D1 has no transaction to
-   * serialize them. Only the winner carries the release down and writes the
-   * audit.
+   * row, and returns without cascading or logging. Only the winner carries
+   * the release down and writes the audit.
    */
   protected async start(
     epic: Epic,
@@ -611,10 +610,10 @@ export class EpicWorkflowService {
    * statement, and say where it moved (#Q2547), `undefined` when it did not.
    *
    * The count is in the UPDATE's WHERE (`NOT EXISTS` an open quest), not
-   * read first: on D1, with no transaction, a quest reopened between a count
-   * and a write would leave it inside a completed epic, and two concurrent
-   * completions would both log the move. Only the request whose statement
-   * changed the row logs it.
+   * read first, so a quest reopened between a count and a write cannot leave
+   * an open quest inside a completed epic, and two concurrent completions
+   * never both log the move. Only the request whose statement changed the row
+   * logs it.
    */
   protected async finish(
     epic: Epic,
@@ -766,11 +765,11 @@ export class EpicWorkflowService {
   }
 
   /**
-   * Heal the epics a failed transition left behind (#Q2547).
+   * Heal the epics a failed follow-up transition left behind (#Q2547).
    *
-   * Without a transaction, the quest write and the epic write that follows
-   * it can split, and no action can be retried afterwards: the quest is
-   * already accepted or completed. Two states result, and both are fixed
+   * Because the quest write and the epic write that follows it run in separate
+   * statements, a failure in between cannot be retried through the quest
+   * action: the quest is already accepted or completed. Both states are fixed
    * here, by the same guarded statements the actions use:
    *
    * - an `in_progress` epic with no open quest is completed;

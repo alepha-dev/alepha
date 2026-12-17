@@ -6,8 +6,7 @@ import { ProjectExportService } from "../services/ProjectExportService.ts";
 
 /**
  * Builds the project exports members ask for (#E198), one queued run per
- * export, and deletes the rows of expired ones hourly (through
- * `HourlyChecks`, so no cron trigger is added).
+ * export, and deletes the rows of expired ones hourly through `HourlyChecks`.
  */
 export class ProjectExportJobs {
   protected readonly exports = $inject(ProjectExportService);

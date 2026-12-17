@@ -20,9 +20,8 @@ import { sigilVisits } from "../entities/sigilVisits.ts";
  * what makes a visitor hash stop existing once its period has ended, so no
  * identifier outlives its period. The 400 day prune bounds the tables.
  *
- * Every step is one bounded statement binding one or two values, so D1's 100
- * bound parameters never come into it, and it behaves alike on SQLite,
- * Postgres and D1.
+ * Every step is one bounded statement binding one or two values, so it behaves
+ * alike on SQLite and Postgres.
  */
 export class SigilJobs {
   /**
@@ -49,11 +48,7 @@ export class SigilJobs {
 
   /**
    * Erases each visitor hash once its period has ended, then prunes sessions
-   * and visits past 400 days.
-   *
-   * On the shared `0 * * * *` slot, beside the other hourly jobs
-   * (`ProjectErrorJobs`, `HourlyJobs`, `EpicJobs`, `RequirementMetricJobs`),
-   * so it costs no Cloudflare cron trigger of its own.
+   * and visits past 400 days, hourly.
    */
   public readonly expireVisitors = $job({
     name: "sigils.expire-visitors",

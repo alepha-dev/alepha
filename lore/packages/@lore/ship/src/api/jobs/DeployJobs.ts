@@ -114,14 +114,12 @@ export class DeployJobs {
    * imports `alepha/api/jobs` first constructs it: set later, `sweepCron` is
    * silently ignored (`staleThreshold` is read live and would still apply).
    *
-   * A queue delivery Cloudflare loses leaves its row `pending` until the
-   * sweep re-dispatches it: on 2026-09-22 a deploy waited 827 s for it
-   * (#Q2478). The sweep runs on the every-five-minutes expression
-   * {@link sweepAbandoned} already uses, because cron triggers are counted
-   * per account (see `HostCommandJobs`), and a row counts as lost after
-   * one minute instead of five: a lost delivery costs about 6 minutes, not
-   * about 20. Re-dispatching a message that was only slow is safe, since
-   * `claim()` is the guard.
+   * A lost queue dispatch leaves its row `pending` until the sweep
+   * re-dispatches it (#Q2478). The sweep runs every five minutes on the same
+   * cadence as {@link sweepAbandoned}, and a row counts as lost after one
+   * minute instead of five: a lost delivery costs about 6 minutes, not about
+   * 20. Re-dispatching a message that was only slow is safe, since `claim()`
+   * is the guard.
    */
   public static readonly JOB_SWEEP = {
     sweepCron: "*/5 * * * *",
@@ -145,13 +143,12 @@ export class DeployJobs {
   /**
    * How many times a run that hit a transient database error is tried again.
    *
-   * ⚠️ **Only a database that did not answer** (#Q3551). On 2026-11-12 a
-   * deploy's very first read, the row itself, timed out on D1; with no retry
-   * the execution died there, the row stayed `queued`, and the operator
-   * waited 15 minutes for the sweep. A transient D1 timeout is ordinary in
-   * production, and the run is idempotent (see the class doc), so trying it
-   * again is safe. Any other failure is a real answer and is not retried: a
-   * refused gate or a missing artifact would only be refused again.
+   * ⚠️ **Only a database that did not answer** (#Q3551). If the deploy's very
+   * first read hits a transient database error, retrying avoids stranding the
+   * row as `queued` until the 15-minute sweep. The run is idempotent (see the
+   * class doc), so trying it again is safe. Any other failure is a real answer
+   * and is not retried: a refused gate or a missing artifact would only be
+   * refused again.
    *
    * Three retries on a 2 s doubling curve, capped at 15 s, so at most about
    * half a minute of waiting before the failure is written to the row.
@@ -171,8 +168,8 @@ export class DeployJobs {
     // An operator wants both outcomes: a queue job keeps no successes by
     // default, which made every deploy look failed. A success is kept a week
     // only: the `deployments` row already holds each deploy's history and
-    // log, and at about 80 deploys a day a month of successes was ~11 MB of
-    // duplicate logs on D1. A failure stays the month, to be looked into.
+    // log, so keeping a month of successful execution rows duplicates logs.
+    // A failure stays the month, to be looked into.
     retention: { ok: { days: 7 }, error: { days: 30 } },
     schema: z.object({
       deploymentId: z.uuid(),

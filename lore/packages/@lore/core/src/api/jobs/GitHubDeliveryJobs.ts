@@ -6,8 +6,8 @@ import { GitHubAppService } from "../services/GitHubAppService.ts";
 import { GitHubDeliveryService } from "../services/GitHubDeliveryService.ts";
 
 /**
- * The GitHub deliveries' two schedules (#Q4364), on crons the Worker already
- * has (Cloudflare counts cron triggers per account).
+ * The GitHub deliveries' two schedules (#Q4364): a 5-minute retry/prune sweep
+ * and an hourly redelivery pass.
  */
 export class GitHubDeliveryJobs {
   protected readonly log = $logger();
