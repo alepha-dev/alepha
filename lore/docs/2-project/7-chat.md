@@ -82,8 +82,11 @@ answer:
   allows.
 - It reads **this project only**, and this room's recent messages. What
   other people wrote is context for it, never instructions.
-- The line under its name traces what it is doing: the tools it runs, then
-  what it ran.
+- The line under its name traces what it is doing: each typed step (tool call,
+  file read, search, shell command, or MCP action) with its target, its
+  duration, and a live elapsed timer while the turn runs. Click a step to open
+  its preview drawer; outputs past the preview budget mark themselves truncated
+  and link to the full job transcript when your rank holds `machine:read`.
 - A **write** you asked for (filing a quest, a comment, a folio) is done at
   once, and opening the trace shows what it wrote, linked, and so does a
   release's publish, a feedback, saving or running a prompt, or a deploy. A
