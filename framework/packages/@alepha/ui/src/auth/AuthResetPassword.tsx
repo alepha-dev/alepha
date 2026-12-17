@@ -9,7 +9,7 @@ import type {
   UserController,
 } from "alepha/api/users";
 import { resetPasswordRequestSchema } from "alepha/api/users";
-import { useClient } from "alepha/react";
+import { useAction, useClient } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -72,7 +72,6 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
   const userCtrl = useClient<UserController>();
   const [state, setState] = useState<State>({ step: "email" });
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [code, setCode] = useState("");
   const redirect = safeRedirect(router.query.redirect);
 
@@ -227,32 +226,38 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
     }
   };
 
-  const handleResend = async () => {
-    if (!state.email) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const intent = await userCtrl.createPasswordResetIntent({
-        query: { userRealmName: props.realmConfig.realmName },
-        body: {
-          email: state.email,
-          captchaToken: await captchaToken(),
-        },
-      });
-      setState((s) => ({ ...s, intent }));
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : tr("auth.reset.resendFailed", {
+  const resend = useAction<[]>(
+    {
+      handler: async ({ signal }) => {
+        if (!state.email) return;
+        setError(null);
+        try {
+          const intent = await userCtrl.createPasswordResetIntent(
+            {
+              query: { userRealmName: props.realmConfig.realmName },
+              body: {
+                email: state.email,
+                captchaToken: await captchaToken(),
+              },
+            },
+            { request: { signal } },
+          );
+          setState((s) => ({ ...s, intent }));
+        } finally {
+          consumeCaptcha();
+        }
+      },
+      onError: (err) => {
+        setError(
+          err.message ||
+            tr("auth.reset.resendFailed", {
               default: "Failed to resend code",
             }),
-      );
-    } finally {
-      setSubmitting(false);
-      consumeCaptcha();
-    }
-  };
+        );
+      },
+    },
+    [state.email, props.realmConfig.realmName, userCtrl],
+  );
 
   return (
     <div className="flex min-h-svh flex-1 items-center justify-center p-6">
@@ -387,8 +392,8 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
                   )}
                   <Button
                     variant="minimal"
-                    onClick={() => void handleResend()}
-                    loading={submitting}
+                    onClick={() => void resend.run()}
+                    loading={resend.loading}
                   >
                     {tr("auth.reset.resend", { default: "Resend code" })}
                   </Button>

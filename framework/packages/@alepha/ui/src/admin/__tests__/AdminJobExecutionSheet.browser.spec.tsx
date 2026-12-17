@@ -100,7 +100,7 @@ describe("AdminJobExecutionSheet", () => {
         <AdminJobExecutionSheet
           executionId={answers[0].id}
           onClose={() => {}}
-          pollMs={20}
+          pollMs={60}
         />
       </AlephaContext.Provider>,
     );
@@ -170,7 +170,7 @@ describe("AdminJobExecutionSheet", () => {
 
     // It stops at the terminal status rather than polling forever.
     const readsAtEnd = links.reads;
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 180));
     expect(links.reads).toBe(readsAtEnd);
     expect(readsAtEnd).toBe(3);
   });
@@ -184,5 +184,39 @@ describe("AdminJobExecutionSheet", () => {
         within(drawer).getByText("This run kept no log entries."),
       ).toBeTruthy(),
     );
+  });
+
+  it("skips polling ticks while the document is hidden", async () => {
+    const running = {
+      ...failed,
+      status: "running",
+      completedAt: undefined,
+      error: undefined,
+      logs: undefined,
+      can: { retry: false, cancel: true, delete: false },
+    } as JobExecutionResource;
+    const links = await mount([running]);
+
+    const drawer = await waitFor(() => screen.getByRole("dialog"));
+    await waitFor(() =>
+      expect(
+        within(drawer).getByText("The logs arrive when the run ends."),
+      ).toBeTruthy(),
+    );
+
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    try {
+      const readsWhenHidden = links.reads;
+      await new Promise((r) => setTimeout(r, 180));
+      expect(links.reads).toBe(readsWhenHidden);
+    } finally {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: false,
+      });
+    }
   });
 });

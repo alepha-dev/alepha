@@ -102,14 +102,34 @@ describe("ControlUpload", () => {
 
   const image = (name: string) => new File(["x"], name, { type: "image/png" });
 
-  it("keeps the files that uploaded when a later one fails", async () => {
-    await mount({ multi: true });
+  it("keeps the files that uploaded when a later one fails and reports the error", async () => {
+    const alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaReactI18n)
+      .with({ provide: LinkProvider, use: UploadLinks });
+    await alepha.start();
+    const errors: Array<{ message: string; handled: boolean }> = [];
+    alepha.events.on("react:action:error", (event) => {
+      errors.push({
+        message: event.error.message,
+        handled: event.handled === true,
+      });
+    });
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <Probe multi />
+      </AlephaContext.Provider>,
+    );
     refuse.add("c.png");
 
     pick(image("a.png"), image("b.png"), image("c.png"));
 
     await waitFor(() => expect(uploaded).toEqual(["id-a.png", "id-b.png"]));
     await waitFor(() => expect(written).toEqual(["id-a.png", "id-b.png"]));
+    await waitFor(() =>
+      expect(errors).toEqual([{ message: "refused", handled: false }]),
+    );
   });
 
   it("offers to replace the file a required single upload holds", async () => {

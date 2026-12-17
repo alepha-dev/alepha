@@ -167,4 +167,58 @@ describe("AttachmentLightbox", () => {
     expect(attachmentPreview("clip.webm", "video/webm").kind).toBe("video");
     expect(attachmentPreview("notes.txt", "text/plain").kind).toBe("text");
   });
+
+  it("fetches current.src when provided instead of /api/files/:fileId", async ({
+    expect,
+  }) => {
+    const requested: string[] = [];
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL) => {
+        requested.push(
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url,
+        );
+        return new Response("hello from custom src", {
+          headers: { "content-type": "text/plain" },
+        });
+      },
+      { preconnect: realFetch.preconnect },
+    );
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactI18n);
+    alepha.inject(I18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <AttachmentLightbox
+          items={[
+            {
+              fileId: "custom-1",
+              name: "notes.txt",
+              mimeType: "text/plain",
+              src: "/custom/path/notes.txt",
+            },
+          ]}
+          openId="custom-1"
+          onOpenChange={() => {}}
+        />
+      </AlephaContext.Provider>,
+    );
+
+    await waitFor(() => expect(requested).toEqual(["/custom/path/notes.txt"]));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("attachment-text-preview").textContent,
+      ).toContain("hello from custom src"),
+    );
+  });
 });

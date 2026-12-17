@@ -2310,7 +2310,6 @@ export default {
   "release.publish.confirm": "Publish",
   "release.start.tag.placeholder": "0.1.0",
   "release.start.cancel": "Cancel",
-  "release.detail.error": "Could not save the release.",
   "release.changelog": "Changelog",
   "release.changelog.copy": "Copy",
   "release.changelog.copied": "Changelog copied to clipboard",

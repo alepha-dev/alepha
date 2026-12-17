@@ -3,7 +3,7 @@ import * as React from "react";
 void React;
 
 import type { FileController } from "alepha/api/files";
-import { useClient } from "alepha/react";
+import { useAction, useClient } from "alepha/react";
 import {
   type BaseInputField,
   parseField,
@@ -109,7 +109,6 @@ export const ControlUpload = (props: ControlUploadProps) => {
   const toast = useToast();
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [meta, setMeta] = useState<Map<string, UploadedFileMeta>>(new Map());
   const [dragOver, setDragOver] = useState(false);
@@ -174,6 +173,112 @@ export const ControlUpload = (props: ControlUploadProps) => {
     });
   }, [Array.isArray(value) ? value.join(",") : value, props.multi]);
 
+  const ids: string[] = props.multi
+    ? Array.isArray(value)
+      ? (value as string[])
+      : []
+    : value
+      ? [value as string]
+      : [];
+
+  const upload = useAction<[FileList]>(
+    {
+      handler: async ({ signal }, files) => {
+        if (!files.length) return;
+        if (!props.multi && files.length > 1) {
+          toast.error(
+            tr("controlUpload.singleOnly", {
+              default: "Only one file allowed",
+            }),
+          );
+          return;
+        }
+
+        setProgress(0);
+        const next = new Map(metaRef.current);
+        const newIds: string[] = [];
+
+        try {
+          for (let i = 0; i < files.length; i++) {
+            // Ahead of the size check on purpose: a 4 MB photo destined for a 32px
+            // avatar should become a few kilobytes, not an error.
+            const file = props.image
+              ? await resizeImage(files[i], props.image)
+              : files[i];
+
+            if (props.maxSize && file.size > props.maxSize) {
+              toast.error(
+                tr("controlUpload.tooBig", {
+                  default: `${file.name} exceeds ${formatBytes(props.maxSize)}`,
+                  args: [file.name, formatBytes(props.maxSize)],
+                }),
+              );
+              continue;
+            }
+
+            const resource = await client.uploadFile(
+              {
+                body: { file },
+                query: props.bucket ? { bucket: props.bucket } : {},
+              },
+              { request: { signal } },
+            );
+
+            const previewUrl = file.type.startsWith("image/")
+              ? URL.createObjectURL(file)
+              : undefined;
+
+            next.set(resource.id, {
+              id: resource.id,
+              name: resource.name ?? file.name,
+              mimeType: resource.mimeType ?? file.type,
+              size: resource.size ?? file.size,
+              previewUrl,
+            });
+            newIds.push(resource.id);
+            setProgress(Math.round(((i + 1) / files.length) * 100));
+          }
+
+          if (newIds.length) {
+            toast.success(
+              newIds.length === 1
+                ? tr("controlUpload.uploadedOne", { default: "File uploaded" })
+                : tr("controlUpload.uploadedMany", {
+                    default: `${newIds.length} files uploaded`,
+                    args: [String(newIds.length)],
+                  }),
+            );
+          }
+        } finally {
+          // Committed here, not after the loop: a file failing part-way must not
+          // drop the ids of the ones the server already stored.
+          if (newIds.length) {
+            setMeta(next);
+            if (props.multi) {
+              setValue([...ids, ...newIds]);
+            } else {
+              setValue(newIds[0]);
+            }
+          }
+          setProgress(0);
+          if (fileInputRef.current) fileInputRef.current.value = "";
+        }
+      },
+    },
+    [
+      client,
+      props.multi,
+      props.image,
+      props.maxSize,
+      props.bucket,
+      ids,
+      setValue,
+      toast,
+      tr,
+    ],
+  );
+  const uploading = upload.loading;
+
   if (!props.input?.props) return null;
 
   const fieldMeta = parseField(props.input, {
@@ -183,110 +288,15 @@ export const ControlUpload = (props: ControlUploadProps) => {
   });
   fieldMeta.error = errorText(fieldMeta.error);
 
-  const ids: string[] = props.multi
-    ? Array.isArray(value)
-      ? (value as string[])
-      : []
-    : value
-      ? [value as string]
-      : [];
-
-  const handleFiles = async (files: FileList) => {
-    if (!files.length) return;
-    if (!props.multi && files.length > 1) {
-      toast.error(
-        tr("controlUpload.singleOnly", { default: "Only one file allowed" }),
-      );
-      return;
-    }
-
-    setUploading(true);
-    setProgress(0);
-    const next = new Map(meta);
-    const newIds: string[] = [];
-
-    try {
-      for (let i = 0; i < files.length; i++) {
-        // Ahead of the size check on purpose: a 4 MB photo destined for a 32px
-        // avatar should become a few kilobytes, not an error.
-        const file = props.image
-          ? await resizeImage(files[i], props.image)
-          : files[i];
-
-        if (props.maxSize && file.size > props.maxSize) {
-          toast.error(
-            tr("controlUpload.tooBig", {
-              default: `${file.name} exceeds ${formatBytes(props.maxSize)}`,
-              args: [file.name, formatBytes(props.maxSize)],
-            }),
-          );
-          continue;
-        }
-
-        const resource = await client.uploadFile({
-          body: { file },
-          query: props.bucket ? { bucket: props.bucket } : {},
-        });
-
-        const previewUrl = file.type.startsWith("image/")
-          ? URL.createObjectURL(file)
-          : undefined;
-
-        next.set(resource.id, {
-          id: resource.id,
-          name: resource.name ?? file.name,
-          mimeType: resource.mimeType ?? file.type,
-          size: resource.size ?? file.size,
-          previewUrl,
-        });
-        newIds.push(resource.id);
-        setProgress(Math.round(((i + 1) / files.length) * 100));
-      }
-
-      if (newIds.length) {
-        toast.success(
-          newIds.length === 1
-            ? tr("controlUpload.uploadedOne", { default: "File uploaded" })
-            : tr("controlUpload.uploadedMany", {
-                default: `${newIds.length} files uploaded`,
-                args: [String(newIds.length)],
-              }),
-        );
-      }
-    } catch (e) {
-      const msg = (e as Error).message;
-      toast.error(
-        tr("controlUpload.failed", {
-          default: `Upload failed: ${msg}`,
-          args: [msg],
-        }),
-      );
-    } finally {
-      // Committed here, not after the loop: a file failing part-way must not
-      // drop the ids of the ones the server already stored.
-      if (newIds.length) {
-        setMeta(next);
-        if (props.multi) {
-          setValue([...ids, ...newIds]);
-        } else {
-          setValue(newIds[0]);
-        }
-      }
-      setUploading(false);
-      setProgress(0);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
   const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) void handleFiles(e.target.files);
+    if (e.target.files) void upload.run(e.target.files);
   };
 
   const handleDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragOver(false);
     if (props.disabled) return;
-    if (e.dataTransfer.files) void handleFiles(e.dataTransfer.files);
+    if (e.dataTransfer.files) void upload.run(e.dataTransfer.files);
   };
 
   const removeOne = (id: string) => {

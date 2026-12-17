@@ -5,7 +5,7 @@ import type {
   NotificationTemplateResource,
 } from "alepha/api/notifications";
 import type { AdminUserController } from "alepha/api/users";
-import { useClient, useQuery } from "alepha/react";
+import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import {
@@ -100,31 +100,34 @@ export const AdminNotifications = () => {
    * column. Every failure is swallowed: the column falls back to the raw
    * contact string, which is still the truth.
    */
-  const resolveUsers = useCallback(
-    (rows: NotificationResource[]) => {
-      if (!userClient.findUsers.can()) return;
-      const emails = [
-        ...new Set(
-          rows
-            .filter((row) => row.type === "email" && row.contact)
-            .map((row) => row.contact as string),
-        ),
-      ];
-      if (emails.length === 0) return;
+  const resolveUsers = useAction<[NotificationResource[]]>(
+    {
+      handler: async ({ signal }, rows) => {
+        if (!userClient.findUsers.can()) return;
+        const emails = [
+          ...new Set(
+            rows
+              .filter((row) => row.type === "email" && row.contact)
+              .map((row) => row.contact as string),
+          ),
+        ];
+        if (emails.length === 0) return;
 
-      userClient
-        .findUsers({ query: { emails, size: Math.min(emails.length, 100) } })
-        .then((page) => {
-          setUsersByContact((previous) => ({
-            ...previous,
-            ...Object.fromEntries(
-              page.content
-                .filter((user) => user.email)
-                .map((user) => [user.email as string, user]),
-            ),
-          }));
-        })
-        .catch(() => {});
+        const page = await userClient.findUsers(
+          { query: { emails, size: Math.min(emails.length, 100) } },
+          { request: { signal } },
+        );
+        if (signal.aborted) return;
+        setUsersByContact((previous) => ({
+          ...previous,
+          ...Object.fromEntries(
+            page.content
+              .filter((user) => user.email)
+              .map((user) => [user.email as string, user]),
+          ),
+        }));
+      },
+      onError: () => {},
     },
     [userClient],
   );
@@ -214,10 +217,10 @@ export const AdminNotifications = () => {
           ...(f.template ? { template: f.template } : {}),
         },
       });
-      resolveUsers(page.content);
+      void resolveUsers.refetch(page.content);
       return page;
     },
-    [client, resolveUsers],
+    [client, resolveUsers.refetch],
   );
 
   const bulkDelete = useConfirmedAction<

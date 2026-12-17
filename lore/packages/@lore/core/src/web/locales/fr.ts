@@ -2303,7 +2303,6 @@ export default {
   "release.publish.confirm": "Publier",
   "release.start.tag.placeholder": "0.1.0",
   "release.start.cancel": "Annuler",
-  "release.detail.error": "Impossible d'enregistrer la version.",
   "release.changelog": "Changelog",
   "release.changelog.copy": "Copier",
   "release.changelog.copied": "Changelog copié dans le presse-papier",

@@ -1,7 +1,7 @@
 import type { MyIdentityController } from "alepha/api/users";
-import { useClient } from "alepha/react";
+import { useClient, useQuery } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { AccountPasswordDialog } from "./AccountPasswordDialog.tsx";
 
@@ -19,27 +19,29 @@ export const AccountPasswordGuardSignedIn = () => {
   const userId = user?.id;
   const required = !!userId && markedFor === userId;
 
-  useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    api
-      .listMyIdentities()
-      .then((identities) => {
-        if (cancelled) return;
+  useQuery(
+    {
+      enabled: Boolean(userId),
+      handler: async ({ signal }) => {
+        const identities = await api.listMyIdentities(
+          {},
+          { request: { signal } },
+        );
         const marked = identities.some(
           (identity) =>
             identity.provider === "credentials" &&
             identity.mustChangePassword === true,
         );
-        setMarkedFor(marked ? userId : undefined);
-      })
-      .catch(() => {
-        // Not fatal: without the list there is no mark to enforce.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, api]);
+        return { userId: userId!, marked };
+      },
+      onSuccess: (res) => {
+        setMarkedFor(res.marked ? res.userId : undefined);
+      },
+      // Not fatal: without the list there is no mark to enforce.
+      onError: () => {},
+    },
+    [userId, api],
+  );
 
   if (!required) return null;
 
