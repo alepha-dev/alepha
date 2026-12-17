@@ -11,6 +11,7 @@ import {
   PipelineHandler,
   PipelinePrimitive,
   type PipelinePrimitiveOptions,
+  type RuntimeRuleOverride,
   SchemaValidationError,
   type SchemaOutput,
   type ZType,
@@ -818,6 +819,13 @@ export interface ClientRequestOptions extends FetchOptions {
    * This is useful for adding dynamic query params at runtime.
    */
   query?: Record<string, string | number | boolean>;
+
+  /**
+   * Per-call browser runtime rule exceptions (e.g. opting out of
+   * `ui.repeated-action` for deliberate polling or multi-fetch components).
+   * Disabling a rule requires a non-empty `reason`.
+   */
+  rules?: Partial<Record<"ui.repeated-action", RuntimeRuleOverride>>;
 }
 
 export type ClientRequestResponse<TConfig extends RequestConfigSchema> =

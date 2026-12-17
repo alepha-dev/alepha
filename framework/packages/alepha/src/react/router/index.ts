@@ -21,6 +21,7 @@ import {
   type ReactRouterState,
 } from "./providers/ReactPageProvider.ts";
 import { ReactPreloadProvider } from "./providers/ReactPreloadProvider.ts";
+import { ReactRuntimeRules } from "./providers/ReactRuntimeRules.ts";
 import { ReactServerErrorProvider } from "./providers/ReactServerErrorProvider.ts";
 import { ReactServerProvider } from "./providers/ReactServerProvider.ts";
 import { ReactServerTemplateProvider } from "./providers/ReactServerTemplateProvider.ts";
@@ -276,6 +277,7 @@ export const AlephaReactRouter = $module({
     RouterLocaleProvider,
     SSRManifestProvider,
     ReactPageServerService,
+    ReactRuntimeRules,
   ],
   register: (alepha) =>
     alepha
@@ -299,5 +301,6 @@ export const AlephaReactRouter = $module({
       .with(ReactServerErrorProvider)
       .with(RouterLocaleProvider)
       .with(ReactPageProvider)
+      .with(ReactRuntimeRules)
       .with(ReactRouter),
 });
