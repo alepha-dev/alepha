@@ -10,6 +10,7 @@ import { describe, it } from "vitest";
 import type { InfraContext } from "../adapters/InfraAdapter.ts";
 import { WorkerCloudflareAdapter } from "../adapters/WorkerCloudflareAdapter.ts";
 import { NamingService } from "../services/NamingService.ts";
+import { WranglerBundleAssembler } from "../services/WranglerBundleAssembler.ts";
 
 /**
  * The adapter that lets `orchestrator.up()` run inside a Worker.
@@ -503,23 +504,30 @@ describe("the worker-side Cloudflare adapter", () => {
   it("treats a module glob it cannot read as a miss, never as a match", ({
     expect,
   }) => {
-    class GlobAdapter extends WorkerCloudflareAdapter {
-      public testMatches = this.matchesModuleGlobs.bind(this);
-    }
-    const adapter = Alepha.create().inject(GlobAdapter);
+    const assembler = Alepha.create().inject(WranglerBundleAssembler);
 
     // The two shapes the build writes.
     const written = ["index.workerd.js", "server/workerd/*.js"];
-    expect(adapter.testMatches("index.workerd.js", written)).toBe(true);
-    expect(adapter.testMatches("server/workerd/a.js", written)).toBe(true);
-    expect(adapter.testMatches("server/node/a.js", written)).toBe(false);
-    // A hand-written rule with more than one `*`: read as a prefix and a
-    // suffix it would match the Node entry and drop every workerd chunk.
-    expect(adapter.testMatches("index.node.js", ["**/*.js"])).toBe(false);
-    expect(adapter.testMatches("server/workerd/a.js", ["**/*.js"])).toBe(false);
-    expect(adapter.testMatches("server/node/xa.js", ["server/*/x*.js"])).toBe(
+    expect(assembler.matchesModuleGlobs("index.workerd.js", written)).toBe(
+      true,
+    );
+    expect(assembler.matchesModuleGlobs("server/workerd/a.js", written)).toBe(
+      true,
+    );
+    expect(assembler.matchesModuleGlobs("server/node/a.js", written)).toBe(
       false,
     );
+    // A hand-written rule with more than one `*`: read as a prefix and a
+    // suffix it would match the Node entry and drop every workerd chunk.
+    expect(assembler.matchesModuleGlobs("index.node.js", ["**/*.js"])).toBe(
+      false,
+    );
+    expect(
+      assembler.matchesModuleGlobs("server/workerd/a.js", ["**/*.js"]),
+    ).toBe(false);
+    expect(
+      assembler.matchesModuleGlobs("server/node/xa.js", ["server/*/x*.js"]),
+    ).toBe(false);
   });
 
   /**

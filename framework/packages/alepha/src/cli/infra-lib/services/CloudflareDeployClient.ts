@@ -3,6 +3,7 @@ import { Queues } from "cloudflare/resources/queues";
 import { Workers } from "cloudflare/resources/workers";
 import { createClient } from "cloudflare/tree-shakable";
 
+import { CloudflareApiClient } from "./CloudflareApiClient.ts";
 import {
   type CloudflareAssetEntry,
   CloudflareAssetManifest,
@@ -272,7 +273,7 @@ export class CloudflareDeployClient {
   protected static readonly REQUEST_TIMEOUT_FLOOR_MS = 2 * 60 * 1000;
   protected static readonly REQUEST_TIMEOUT_MS_PER_MIB = 8 * 1000;
 
-  protected static readonly BASE = "https://api.cloudflare.com/client/v4";
+  protected static readonly BASE = CloudflareApiClient.BASE_URL;
 
   protected readonly baseURL: string;
 
@@ -302,16 +303,12 @@ export class CloudflareDeployClient {
     baseURL?: string;
     now?: () => number;
   }) {
-    if (!options.apiToken) {
-      throw new AlephaError(
+    CloudflareApiClient.assertCredentials(options, {
+      token:
         "A Cloudflare deploy needs an API token from the host. Nothing here falls back to the environment: that would deploy into the operator's own account.",
-      );
-    }
-    if (!options.accountId) {
-      throw new AlephaError(
+      account:
         "A Cloudflare deploy needs the host's account id. Nothing here falls back to the environment.",
-      );
-    }
+    });
     this.accountId = options.accountId;
     this.baseURL = options.baseURL ?? CloudflareDeployClient.BASE;
     this.now = options.now;
@@ -819,10 +816,9 @@ export class CloudflareDeployClient {
     const path = `/accounts/${this.accountId}/workers/assets/upload/${hash}`;
     const response = await globalThis.fetch(`${this.baseURL}${path}`, {
       method: "POST",
-      headers: {
-        authorization: `Bearer ${jwt}`,
+      headers: CloudflareApiClient.authHeaders(jwt ?? "", {
         "content-type": contentType,
-      },
+      }),
       body: bytes as unknown as BodyInit,
       signal: AbortSignal.timeout(timeout),
     });
@@ -830,30 +826,15 @@ export class CloudflareDeployClient {
       // Carries the status, so `withRetry` stops instead of retrying.
       throw Object.assign(
         new AlephaError(
-          `Cloudflare API error (POST ${path}): HTTP 401 ${(await response.text()).slice(0, 200).replace(/\s+/g, " ").trim()}`,
+          `Cloudflare API error (POST ${path}): HTTP 401 ${CloudflareApiClient.formatSnippet(await response.text())}`,
         ),
         { status: 401 },
       );
     }
-    const text = await response.text();
-    let json: {
-      success?: boolean;
-      result?: { jwt?: string } | null;
-      errors?: Array<{ message: string }>;
-    };
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new AlephaError(
-        `Cloudflare returned a non-JSON response (POST ${path}, HTTP ${response.status}): ${text.slice(0, 200).replace(/\s+/g, " ").trim() || "<empty body>"}`,
-      );
-    }
-    if (!json.success) {
-      throw new AlephaError(
-        `Cloudflare API error (POST ${path}): ${(json.errors ?? []).map((it) => it.message).join(", ") || `HTTP ${response.status}`}`,
-      );
-    }
-    return { jwt: json.result?.jwt };
+    const { result } = await CloudflareApiClient.parseEnvelope<{
+      jwt?: string;
+    } | null>(response, "POST", path);
+    return { jwt: result?.jwt };
   }
 
   /**

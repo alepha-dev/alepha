@@ -12,7 +12,9 @@ import { InfraInspector } from "./services/InfraInspector.ts";
 import { InfraOrchestrator } from "./services/InfraOrchestrator.ts";
 import { NamingService } from "./services/NamingService.ts";
 import { PostgresMigrationsService } from "./services/PostgresMigrationsService.ts";
+import { R2BucketWiper } from "./services/R2BucketWiper.ts";
 import { WranglerApi } from "./services/WranglerApi.ts";
+import { WranglerBundleAssembler } from "./services/WranglerBundleAssembler.ts";
 
 /**
  * Framework-agnostic platform deploy services.
@@ -38,7 +40,9 @@ export const AlephaInfraLibPlugin = $module({
     CloudflareCredentialSource,
     D1MigrationsService,
     PostgresMigrationsService,
+    R2BucketWiper,
     WranglerApi,
+    WranglerBundleAssembler,
     InfraCacheProvider,
     NamingService,
     InfraInspector,
@@ -106,13 +110,16 @@ export * from "./providers/InfraCacheProvider.ts";
 export * from "./schemas/cloudflare.ts";
 export * from "./schemas/infra.ts";
 export * from "./secretKeys.ts";
+export * from "./services/CloudflareApiClient.ts";
 export * from "./services/CloudflareAssetManifest.ts";
 export * from "./services/CloudflareCredentialSource.ts";
 export * from "./services/CloudflareProvisionClient.ts";
 export * from "./services/CloudflareDeployClient.ts";
 export * from "./services/D1MigrationsService.ts";
 export * from "./services/PostgresMigrationsService.ts";
+export * from "./services/R2BucketWiper.ts";
 export * from "./services/NamingService.ts";
 export * from "./services/InfraInspector.ts";
 export * from "./services/InfraOrchestrator.ts";
 export * from "./services/WranglerApi.ts";
+export * from "./services/WranglerBundleAssembler.ts";
