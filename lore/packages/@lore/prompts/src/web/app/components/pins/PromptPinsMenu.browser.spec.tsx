@@ -2,7 +2,13 @@ import { DialogProvider } from "@alepha/ui";
 import type { PromptResource } from "@lore/core/schemas";
 import { projectFixture } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -176,5 +182,87 @@ describe("PromptPinsMenu on a blocked item", () => {
     expect(
       FakeLinks.asked.filter((name) => name === "listPromptHosts"),
     ).toHaveLength(1);
+  });
+
+  it("disables Run job on a prompt named in item.blockedPrompts while keeping Review Epic runnable (#Q5411)", async ({
+    expect,
+  }) => {
+    const reviewEpic = {
+      ...INVESTIGATE,
+      name: "review-epic",
+      title: "Review Epic",
+      args: [{ name: "epic", type: "epic", accepts: ["draft", "ready"] }],
+      pins: ["epic"],
+    } as unknown as PromptResource;
+    const workEpic = {
+      ...INVESTIGATE,
+      name: "work-epic",
+      title: "Work on epic",
+      args: [{ name: "epic", type: "epic", accepts: ["ready", "in_progress"] }],
+      pins: ["epic"],
+    } as unknown as PromptResource;
+    FakeLinks.prompts = [reviewEpic, workEpic];
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinks })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(I18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(currentProjectAtom, {
+      ...projectFixture(),
+      slug: "acme",
+    } as never);
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <PromptPinsMenu
+            page="epic"
+            item={{
+              type: "epic",
+              value: "218",
+              status: "ready",
+              blockedPrompts: { "work-epic": "Blocked by Epic 217" },
+            }}
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    const button = await screen.findByTestId("pinned-prompts");
+    expect(button.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(button);
+
+    const findMenuItem = (matcher: string | RegExp) =>
+      waitFor(() => {
+        const found = [...document.querySelectorAll('[role="menuitem"]')].find(
+          (it) => {
+            const text = (it.textContent ?? "").trim();
+            return typeof matcher === "string"
+              ? text === matcher
+              : matcher.test(text);
+          },
+        );
+        if (!found) throw new Error(`no menu item ${matcher}`);
+        return found as HTMLElement;
+      });
+
+    fireEvent.click(await findMenuItem("Work on epic"));
+    const blockedRun = await findMenuItem(/^Run job/);
+    expect(blockedRun.textContent).toContain("Blocked by Epic 217");
+    expect(blockedRun.hasAttribute("data-disabled")).toBe(true);
+
+    fireEvent.click(await findMenuItem("Review Epic"));
+    await waitFor(() => {
+      const enabled = [...document.querySelectorAll('[role="menuitem"]')].find(
+        (it) =>
+          (it.textContent ?? "").trim() === "Run job" &&
+          !it.hasAttribute("data-disabled"),
+      );
+      expect(enabled).toBeTruthy();
+    });
   });
 });

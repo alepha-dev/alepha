@@ -117,12 +117,20 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
    * listed, and `runDisabled` says it cannot start yet.
    */
   const mayRun = (prompt: PromptTitle) => can(prompt.permission);
-  const canRun = (prompt: PromptTitle) => ready && mayRun(prompt);
   /**
-   * Why Run cannot start, for a listed Run: undefined when it can.
+   * Why Run cannot start, for a listed Run: undefined when it can. A
+   * per-prompt item blocker (such as an epic waiting on a predecessor,
+   * #Q5411) takes precedence over the generic no-host hint.
    */
-  const runBlocked = (): string | undefined =>
-    ready ? undefined : tr("prompts.pinned.noHost");
+  const runBlocked = (
+    prompt?: PromptTitle,
+    item?: PinnedPromptItem,
+  ): string | undefined =>
+    (prompt && item?.blockedPrompts?.[prompt.name]) ||
+    (ready ? undefined : tr("prompts.pinned.noHost"));
+
+  const canRun = (prompt: PromptTitle, item?: PinnedPromptItem) =>
+    mayRun(prompt) && !runBlocked(prompt, item);
 
   const start = (
     prompt: PromptTitle,
@@ -168,8 +176,8 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
                   {
                     icon: Play,
                     label: tr("prompts.pinned.run"),
-                    disabled: () => !ready,
-                    hint: runBlocked,
+                    disabled: () => !canRun(prompt, item),
+                    hint: () => runBlocked(prompt, item),
                     onClick: () => start(prompt, "run", item),
                   },
                 ]

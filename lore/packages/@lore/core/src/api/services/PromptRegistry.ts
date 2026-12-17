@@ -289,6 +289,7 @@ export interface PromptArgResolver {
   triggerRefusal?(
     projectId: number,
     value: string,
+    promptName?: string,
   ): Promise<string | undefined>;
 }
 

@@ -42,11 +42,35 @@ const WORK_EPIC = {
   pins: ["epic"],
 } as unknown as PromptResource;
 
+const REVIEW_EPIC = {
+  name: "review-epic",
+  builtin: true,
+  title: "Review Epic",
+  description: "",
+  args: [{ name: "epic", type: "epic", accepts: ["draft", "ready"] }],
+  text: "Review {{epic.reference}}",
+  source: "read",
+  enabled: true,
+  permission: "epic:write",
+  timeoutSeconds: 600,
+  on: "manual",
+  maxRunsPerHour: 6,
+  maxRunsPerDay: 48,
+  concurrency: "unique",
+  settleSeconds: 0,
+  pins: ["epic"],
+} as unknown as PromptResource;
+
 class FakeLinks extends LinkProvider {
   /**
    * The project's ready Agent hosts, set per test.
    */
   public static hosts: string[] = ["desktop"];
+
+  /**
+   * The project's prompts, set per test.
+   */
+  public static prompts: PromptResource[] = [WORK_EPIC];
 
   /**
    * The run's answer, held until a test releases it.
@@ -55,7 +79,7 @@ class FakeLinks extends LinkProvider {
 
   override client(): any {
     const answers: Record<string, () => unknown> = {
-      listPromptTitles: () => ({ items: [WORK_EPIC] }),
+      listPromptTitles: () => ({ items: FakeLinks.prompts }),
       listPromptHosts: () => ({ hosts: FakeLinks.hosts, agents: [] }),
       runPrompt: () => FakeLinks.run,
       // The project's default agent account (#Q4637): with none, the
@@ -91,23 +115,27 @@ class FakeLinks extends LinkProvider {
 interface Row {
   number: number;
   title: string;
+  blockedPrompts?: Record<string, string>;
 }
 
 /**
  * A list's rows, with what is pinned on the Epic view in their menu.
  */
-const EpicRows = () => {
+const EpicRows = (props: { rows?: Row[] }) => {
   const pins = usePromptPins();
   return (
     <>
       <DataTable<Row>
-        data={[{ number: 2, title: "Ready epic" }]}
+        data={props.rows ?? [{ number: 2, title: "Ready epic" }]}
         columns={{ title: { label: "Title", cell: (row) => row.title } }}
         rowActions={(row) =>
           pins.rowGroup<Row>("epic", {
             type: "epic",
             value: String(row.number),
             status: "ready",
+            ...(row.blockedPrompts
+              ? { blockedPrompts: row.blockedPrompts }
+              : {}),
           })
         }
       />
@@ -132,10 +160,11 @@ describe("usePromptPins rowGroup", () => {
     await alepha?.stop();
     alepha = undefined;
     FakeLinks.hosts = ["desktop"];
+    FakeLinks.prompts = [WORK_EPIC];
     FakeLinks.run = Promise.resolve({ skipped: [] });
   });
 
-  const mount = async () => {
+  const mount = async (rows?: Row[]) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -153,7 +182,7 @@ describe("usePromptPins rowGroup", () => {
     render(
       <AlephaContext.Provider value={alepha}>
         <DialogProvider>
-          <EpicRows />
+          <EpicRows rows={rows} />
         </DialogProvider>
       </AlephaContext.Provider>,
     );
@@ -235,5 +264,44 @@ describe("usePromptPins rowGroup", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("prompt-run-dialog")).toBeNull(),
     );
+  });
+
+  it("disables Run job with the blocking reason for a prompt in item.blockedPrompts while keeping sibling prompts runnable (#Q5411)", async ({
+    expect,
+  }) => {
+    FakeLinks.prompts = [REVIEW_EPIC, WORK_EPIC];
+    await mount([
+      {
+        number: 218,
+        title: "Blocked epic",
+        blockedPrompts: { "work-epic": "Blocked by Epic 217" },
+      },
+    ]);
+    await screen.findByText("Blocked epic");
+    await waitFor(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open row actions" }));
+      await menuItem("Prompts");
+    });
+    fireEvent.click(await menuItem("Prompts"));
+    fireEvent.click(await menuItem("Work on epic"));
+    const blockedRun = await menuItem(/^Run job/);
+    expect(blockedRun.textContent).toContain("Blocked by Epic 217");
+    expect(blockedRun.hasAttribute("data-disabled")).toBe(true);
+    fireEvent.click(blockedRun);
+    expect(screen.queryByTestId("prompt-run-dialog")).toBeNull();
+
+    // Review Epic on the same blocked epic stays enabled.
+    fireEvent.click(await menuItem("Review Epic"));
+    const reviewRun = await waitFor(() => {
+      const enabled = [...document.querySelectorAll('[role="menuitem"]')].find(
+        (it) =>
+          (it.textContent ?? "").trim() === "Run job" &&
+          !it.hasAttribute("data-disabled"),
+      );
+      if (!enabled) throw new Error("no enabled Review Epic Run job");
+      return enabled as HTMLElement;
+    });
+    fireEvent.click(reviewRun);
+    await screen.findByTestId("prompt-run-dialog");
   });
 });

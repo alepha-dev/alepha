@@ -734,4 +734,44 @@ describe("prompt runs", () => {
     expect(deletedDefaultJob.status).toBe("failed");
     expect(deletedDefaultJob.reason).toContain("No agent account selected");
   });
+
+  it("refuses work-epic while its dependsOn predecessor is not completed (including landing), while allowing review-epic (#Q5411)", async ({
+    expect,
+  }) => {
+    const p = await project();
+    const predecessor = await createTestEpic(w.alepha, p, {
+      status: "in_progress",
+    });
+    const blocked = await createTestEpic(w.alepha, p, { status: "ready" });
+    await w.entities.epics.updateById(blocked.id, {
+      dependsOn: predecessor.id,
+    });
+
+    await expect(
+      run("work-epic", { args: { epic: String(blocked.number) } }),
+    ).rejects.toThrow(
+      `Cannot work on Epic #E${blocked.number}: it depends on Epic #E${predecessor.number}, which is not completed.`,
+    );
+
+    // Landing predecessor still blocks work-epic: its PR has not merged yet.
+    await w.entities.epics.updateById(predecessor.id, { status: "landing" });
+    await expect(
+      run("work-epic", { args: { epic: String(blocked.number) } }),
+    ).rejects.toThrow(
+      `Cannot work on Epic #E${blocked.number}: it depends on Epic #E${predecessor.number}, which is landing and its pull request has not merged yet.`,
+    );
+
+    // review-epic stays allowed on a dependency-blocked epic.
+    const review = await run("review-epic", {
+      args: { epic: String(blocked.number) },
+    });
+    expect(review.jobId).toBeTruthy();
+
+    // Once the predecessor is completed, work-epic runs.
+    await w.entities.epics.updateById(predecessor.id, { status: "completed" });
+    const work = await run("work-epic", {
+      args: { epic: String(blocked.number) },
+    });
+    expect(work.jobId).toBeTruthy();
+  });
 });
