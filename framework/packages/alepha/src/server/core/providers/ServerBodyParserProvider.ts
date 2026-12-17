@@ -15,6 +15,7 @@ import {
 import { $logger } from "alepha/logger";
 
 import { HttpError } from "../errors/HttpError.ts";
+import { PayloadTooLargeError } from "../errors/PayloadTooLargeError.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -102,9 +103,8 @@ export class ServerBodyParserProvider {
             () =>
               webReq.arrayBuffer().then((data) => {
                 if (data.byteLength > this.options.limit) {
-                  throw new HttpError(
-                    { status: 413 },
-                    { message: "Request body size limit exceeded" },
+                  throw new PayloadTooLargeError(
+                    "Request body size limit exceeded",
                   );
                 }
                 return Buffer.from(data);
@@ -183,9 +183,8 @@ export class ServerBodyParserProvider {
           if (contentLength) {
             const size = Number.parseInt(contentLength, 10);
             if (!Number.isNaN(size) && size > this.options.limit) {
-              throw new HttpError(
-                { status: 413 },
-                { message: "Request body size limit exceeded" },
+              throw new PayloadTooLargeError(
+                "Request body size limit exceeded",
               );
             }
           }
@@ -236,10 +235,7 @@ export class ServerBodyParserProvider {
       if (contentLength) {
         const size = Number.parseInt(contentLength, 10);
         if (!Number.isNaN(size) && size > this.options.limit) {
-          throw new HttpError(
-            { status: 413 },
-            { message: "Request body size limit exceeded" },
-          );
+          throw new PayloadTooLargeError("Request body size limit exceeded");
         }
       }
     }
@@ -351,12 +347,7 @@ export class ServerBodyParserProvider {
           } else {
             stream.pause();
           }
-          fail(
-            new HttpError(
-              { status: 413 },
-              { message: "Request body size limit exceeded" },
-            ),
-          );
+          fail(new PayloadTooLargeError("Request body size limit exceeded"));
           return;
         }
         chunks.push(buffer);
@@ -557,10 +548,7 @@ export class ServerBodyParserProvider {
           if (size > maxDecompressed) {
             transform.destroy();
             reject(
-              new HttpError(
-                { status: 413 },
-                { message: "Decompressed body size limit exceeded" },
-              ),
+              new PayloadTooLargeError("Decompressed body size limit exceeded"),
             );
             return;
           }
@@ -600,10 +588,7 @@ export class ServerBodyParserProvider {
               `Body size limit exceeded: ${totalLength} > ${limit}`,
             );
 
-            throw new HttpError(
-              { status: 413 },
-              { message: "Request body size limit exceeded" },
-            );
+            throw new PayloadTooLargeError("Request body size limit exceeded");
           }
 
           chunks.push(value);

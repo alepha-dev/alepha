@@ -1,33 +1,10 @@
 import { $inject } from "alepha";
 
+import { CloudflareApiError } from "../errors/CloudflareApiError.ts";
 import {
   CloudflareProbeService,
   type CloudflareProbeResponse,
 } from "./CloudflareProbeService.ts";
-
-/**
- * A Cloudflare API call that did not do what was asked, with Cloudflare's
- * own answer. Shown on the host, never swallowed (#Q4859); never carries the
- * token, which the calls take as an argument and nothing here keeps.
- */
-// alepha-allow no-error-class: server-side only, `HostFrontDoorService.refused` turns it into a BadRequestError before any answer leaves
-export class CloudflareApiError extends Error {
-  public readonly what: string;
-  public readonly answer: CloudflareProbeResponse;
-
-  constructor(what: string, answer: CloudflareProbeResponse) {
-    super(
-      answer.status === 0
-        ? `${what}: Cloudflare could not be reached`
-        : `${what}: Cloudflare answered ${answer.status}${
-            answer.errors.length ? ` (error ${answer.errors.join(", ")})` : ""
-          }`,
-    );
-    this.name = "CloudflareApiError";
-    this.what = what;
-    this.answer = answer;
-  }
-}
 
 /**
  * One ingress rule: a hostname and the service it is forwarded to.
@@ -96,7 +73,7 @@ export class CloudflareTunnelApi {
     );
     const id = answer.result?.id;
     if (typeof id !== "string") {
-      throw new CloudflareApiError("create the tunnel", answer);
+      throw new CloudflareApiError({ what: "create the tunnel", answer });
     }
     return { id };
   }
@@ -116,7 +93,7 @@ export class CloudflareTunnelApi {
       token,
     );
     if (typeof answer.data !== "string" || !answer.data) {
-      throw new CloudflareApiError("read the tunnel token", answer);
+      throw new CloudflareApiError({ what: "read the tunnel token", answer });
     }
     return answer.data;
   }
@@ -294,7 +271,7 @@ export class CloudflareTunnelApi {
       record,
     );
     if (typeof answer.result?.id !== "string") {
-      throw new CloudflareApiError("write the DNS record", answer);
+      throw new CloudflareApiError({ what: "write the DNS record", answer });
     }
     return answer.result as CloudflareDnsRecord;
   }
@@ -450,7 +427,7 @@ export class CloudflareTunnelApi {
   ): Promise<CloudflareProbeResponse> {
     const answer = await this.cf.request(method, path, token, body);
     if (!answer.ok && !tolerated.includes(answer.status)) {
-      throw new CloudflareApiError(what, answer);
+      throw new CloudflareApiError({ what, answer });
     }
     return answer;
   }

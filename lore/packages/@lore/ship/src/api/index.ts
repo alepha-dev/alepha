@@ -321,10 +321,8 @@ export { DeliveryReportsController } from "./controllers/DeliveryReportsControll
 export { SigilController } from "./controllers/SigilController.ts";
 export { StackController } from "./controllers/StackController.ts";
 export { StackVariableController } from "./controllers/StackVariableController.ts";
-export {
-  CloudflareApiError,
-  CloudflareTunnelApi,
-} from "./services/CloudflareTunnelApi.ts";
+export { CloudflareApiError } from "./errors/CloudflareApiError.ts";
+export { CloudflareTunnelApi } from "./services/CloudflareTunnelApi.ts";
 export {
   FrontDoorProber,
   type FrontDoorReach,

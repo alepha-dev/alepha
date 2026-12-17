@@ -5,6 +5,7 @@ export * from "./errors/ForbiddenError.ts";
 export * from "./errors/HttpError.ts";
 export * from "./errors/InternalServerError.ts";
 export * from "./errors/NotFoundError.ts";
+export * from "./errors/PayloadTooLargeError.ts";
 export * from "./errors/ServerNotReadyError.ts";
 export * from "./errors/ServiceUnavailableError.ts";
 export * from "./errors/TooManyRequestsError.ts";

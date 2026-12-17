@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@alepha/discord": "workspace:*",
+    "@alepha/lore": "workspace:*",
     "@alepha/ui": "workspace:*",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",

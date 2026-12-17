@@ -26,7 +26,6 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
-  HttpError,
   NotFoundError,
   okSchema,
 } from "alepha/server";
@@ -1641,10 +1640,7 @@ export class FeedbackController {
       },
     });
     if (found.length !== ids.length) {
-      throw new HttpError(
-        { status: 400 },
-        { message: "One or more attachments are invalid" },
-      );
+      throw new BadRequestError("One or more attachments are invalid");
     }
   }
 
