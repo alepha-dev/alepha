@@ -119,9 +119,11 @@ export class AgentAccountService {
     const lent = pairs
       .filter(({ account }) => account.projectId !== projectId)
       .sort((a, b) => this.newest(a.link.createdAt, b.link.createdAt));
+    const ordered = [...own, ...lent];
     return this.toResources(
-      [...own, ...lent].map((it) => this.viewOf(it.account)),
+      ordered.map((it) => this.viewOf(it.account)),
       projectId,
+      { accounts: ordered.map((it) => it.account), pairs },
     );
   }
 
@@ -282,20 +284,30 @@ export class AgentAccountService {
   public async defaultFor(
     projectId: number,
   ): Promise<AgentAccount | undefined> {
-    const usable = await this.usable(projectId);
-    if (!usable.length) return undefined;
-    const marked = await this.links.findMany({
-      where: { projectId: { eq: projectId } },
-      columns: ["accountId", "defaultFor"],
-    });
-    const chosen = usable.find((it) =>
-      marked.some(
-        (row) =>
-          row.accountId === it.account.id &&
-          row.defaultFor.includes(AgentAccountService.CAPABILITY),
-      ),
+    const pairs = await this.pairsOf(projectId);
+    const chosen = this.defaultPairFrom(pairs);
+    return chosen ? this.viewOf(chosen.account) : undefined;
+  }
+
+  protected defaultPairFrom(
+    pairs: ReadonlyArray<{ account: Account; link: AccountProject }>,
+  ): { account: Account; link: AccountProject } | undefined {
+    const usable = pairs
+      .filter(
+        ({ account, link }) =>
+          this.isAgent(account) &&
+          this.service.usableIn(account, link, AgentAccountService.CAPABILITY),
+      )
+      .sort(
+        (a, b) =>
+          Date.parse(String(a.link.createdAt)) -
+          Date.parse(String(b.link.createdAt)),
+      );
+    return (
+      usable.find((it) =>
+        it.link.defaultFor.includes(AgentAccountService.CAPABILITY),
+      ) ?? usable[0]
     );
-    return (chosen ?? usable[0]!).account;
   }
 
   /**
@@ -418,16 +430,40 @@ export class AgentAccountService {
   public async toResources(
     rows: AgentAccount[],
     projectId: number,
+    options: {
+      accounts?: Account[];
+      pairs?: ReadonlyArray<{ account: Account; link: AccountProject }>;
+    } = {},
   ): Promise<AgentAccountResource[]> {
     if (rows.length === 0) return [];
-    const resources = await this.service.toResources(
-      await Promise.all(rows.map((row) => this.service.get(row.id))),
-      projectId,
-    );
+    const pairs = options.pairs ?? (await this.pairsOf(projectId));
+    let accountRows = options.accounts;
+    if (!accountRows) {
+      const byId = new Map(pairs.map((it) => [it.account.id, it.account]));
+      const missingIds = rows
+        .map((row) => row.id)
+        .filter((id) => !byId.has(id));
+      if (missingIds.length > 0) {
+        const extra = await this.accounts.findMany({
+          where: { id: { inArray: missingIds } },
+        });
+        for (const row of extra) byId.set(row.id, row);
+      }
+      accountRows = rows.map((row) => {
+        const found = byId.get(row.id);
+        if (!found) {
+          throw new NotFoundError("Agent account not found");
+        }
+        return found;
+      });
+    }
+    const resources = await this.service.toResources(accountRows, projectId, {
+      pairs,
+    });
     // No account is the default while a host agent is (#Q4914).
     const defaultId = (await this.defaultAgentOf(projectId))
       ? undefined
-      : (await this.defaultFor(projectId))?.id;
+      : this.defaultPairFrom(pairs)?.account.id;
     return rows.map((row) => {
       const resource = resources.find((it) => it.id === row.id)!;
       return {
