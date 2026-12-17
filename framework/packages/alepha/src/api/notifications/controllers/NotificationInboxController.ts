@@ -108,13 +108,30 @@ export class NotificationInboxController {
     },
     handler: async ({ body, user }) => {
       const scopes = [...new Set(body.scopes)];
-      const counts = await Promise.all(
-        scopes.map(async (scope) => ({
+      const rows = await this.repo.aggregate({
+        select: {
+          scope: true,
+          id: { count: true },
+        },
+        where: {
+          userId: { eq: user.id },
+          readAt: { isNull: true },
+          scope: { inArray: scopes },
+        },
+        groupBy: ["scope"],
+      });
+      const byScope = new Map<string, number>();
+      for (const row of rows) {
+        if (row.scope != null) {
+          byScope.set(row.scope, row.id.count);
+        }
+      }
+      return {
+        counts: scopes.map((scope) => ({
           scope,
-          unread: await this.countUnread(user.id, scope),
+          unread: byScope.get(scope) ?? 0,
         })),
-      );
-      return { counts };
+      };
     },
   });
 

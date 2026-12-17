@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiJobs } from "alepha/api/jobs";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm, AlephaOrmTestPostgres } from "alepha/orm";
@@ -56,6 +56,7 @@ const boot = async (engine: (typeof ENGINES)[number]) => {
     .with(AlephaApiNotifications);
 
   const rows = alepha.inject(Rows);
+  const violations = alepha.inject(RuntimeViolationRecorder);
   await alepha.start();
 
   // Postgres is shared across runs, so a leftover row would be read as one
@@ -68,6 +69,7 @@ const boot = async (engine: (typeof ENGINES)[number]) => {
     alepha,
     rows,
     controller,
+    violations,
     me: { id: ME, realm: "default", sessionId: "s-1" },
     list: (query: Record<string, unknown> = {}, user = ME) =>
       controller.listInbox(
@@ -217,6 +219,57 @@ for (const engine of ENGINES) {
         { scope: "project:65", unread: 2 },
         { scope: "project:1", unread: 1 },
         { scope: "project:999", unread: 0 },
+      ]);
+
+      await ctx.alepha.stop();
+    });
+
+    it("counts unread across more than 10 scopes in one grouped aggregate under RuntimeViolationRecorder.expectNone() (#Q5363)", async ({
+      expect,
+    }) => {
+      const ctx = await boot(engine);
+      const scopes = Array.from({ length: 12 }, (_, i) => `project:${i + 1}`);
+
+      // Seed a mix of unread counts (0, 1, 2, 3), read rows, and another user's rows.
+      await seed(ctx, { title: "p1-a", scope: "project:1" });
+      await seed(ctx, { title: "p1-b", scope: "project:1" });
+      await seed(ctx, { title: "p3-a", scope: "project:3" });
+      const readRow = await seed(ctx, { title: "p3-read", scope: "project:3" });
+      await ctx.markRead(readRow.id);
+      await seed(ctx, { title: "p7-a", scope: "project:7" });
+      await seed(ctx, { title: "p7-b", scope: "project:7" });
+      await seed(ctx, { title: "p7-c", scope: "project:7" });
+      await seed(ctx, { title: "p12-a", scope: "project:12" });
+      await seed(ctx, {
+        title: "theirs",
+        scope: "project:2",
+        userId: SOMEBODY_ELSE,
+      });
+
+      ctx.violations.clear();
+      const answer = await ctx.alepha
+        .inject(RuntimeRulesProvider)
+        .runUnit({ kind: "request", route: "POST /api/inbox/counts" }, () =>
+          ctx.controller.countInboxScopes(
+            { body: { scopes } },
+            { user: ctx.me },
+          ),
+        );
+
+      ctx.violations.expectNone();
+      expect(answer.counts).toEqual([
+        { scope: "project:1", unread: 2 },
+        { scope: "project:2", unread: 0 },
+        { scope: "project:3", unread: 1 },
+        { scope: "project:4", unread: 0 },
+        { scope: "project:5", unread: 0 },
+        { scope: "project:6", unread: 0 },
+        { scope: "project:7", unread: 3 },
+        { scope: "project:8", unread: 0 },
+        { scope: "project:9", unread: 0 },
+        { scope: "project:10", unread: 0 },
+        { scope: "project:11", unread: 0 },
+        { scope: "project:12", unread: 1 },
       ]);
 
       await ctx.alepha.stop();
