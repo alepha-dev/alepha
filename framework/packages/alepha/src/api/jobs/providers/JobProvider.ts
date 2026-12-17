@@ -25,6 +25,7 @@ import {
 import { CronProvider } from "alepha/scheduler";
 import { type Span, Tracer } from "alepha/tracing";
 
+import { jobRulesOptions } from "../atoms/jobRulesOptions.ts";
 import { jobCronClaimEntity } from "../entities/jobCronClaimEntity.ts";
 import {
   type JobExecutionEntity,
@@ -225,6 +226,8 @@ export class JobProvider {
   protected readonly lockProvider = $inject(LockProvider);
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly config = $store(jobConfig);
+  protected readonly jobRules = $store(jobRulesOptions);
+  protected readonly retryTimestamps = new Map<string, number[]>();
 
   /**
    * Resolved at first use (after the container is fully wired), picks
@@ -1218,7 +1221,9 @@ export class JobProvider {
           }
           this.log.warn(
             `Lease heartbeat failed for ${executionId}, will retry next tick`,
-            { error },
+            {
+              error,
+            },
           );
         } finally {
           if (lease?.renewing === renewal) lease.renewing = undefined;
@@ -2304,7 +2309,9 @@ export class JobProvider {
     if (registration.kind !== "queue" && !registration.options.retry) {
       this.log.warn(
         `Job '${jobName}' has no outbox path (no schema and no retry): skipping`,
-        { executionId },
+        {
+          executionId,
+        },
       );
       return;
     }
@@ -2507,6 +2514,7 @@ export class JobProvider {
             // write missed was cancelled elsewhere or replaced by a newer
             // attempt, and that outcome is not a success.
             if (recorded) {
+              this.judgeRetryStormOnSuccess(registration, run.attempt);
               await this.alepha.events.emit(
                 "job:success",
                 { name: jobName, executionId },
@@ -2822,12 +2830,16 @@ export class JobProvider {
       // Not when the write was refused: the row is not this claim's to
       // schedule any more (a cancel won, or a newer attempt holds it).
       if (retried) {
+        this.judgeRetryStormOnRetry(registration, currentAttempt);
         await this.dispatchDelayed(jobName, executionId, nextScheduledAt);
       }
     } else {
       this.log.info(
         `Job '${jobName}' dead after ${currentAttempt} attempt(s)`,
-        { executionId, error: error.message },
+        {
+          executionId,
+          error: error.message,
+        },
       );
       if (this.retention.records(registration.retention, "error")) {
         await this.guardedUpdate(
@@ -2868,6 +2880,115 @@ export class JobProvider {
       { name: jobName, error, executionId },
       { catch: true },
     );
+  }
+
+  /**
+   * Judge `job.retry-storm` when a queued execution succeeds only after more
+   * than `limit` attempts (identical on VPS and `workerd`).
+   */
+  protected judgeRetryStormOnSuccess(
+    registration: JobRuntimeRegistration,
+    attempts: number,
+  ): void {
+    const opt = this.jobRules["job.retry-storm"];
+    if (!opt.enabled) {
+      return;
+    }
+    const unit = this.jobRuleUnit(registration);
+    this.runtimeRules.judge({
+      rule: "job.retry-storm",
+      options: opt,
+      measured: attempts,
+      unit: "attempts",
+      ignoreColdStart: true,
+      runtimeUnit: unit,
+      context: {
+        target: registration.name,
+        phase: "recovered",
+        attempt: attempts,
+      },
+    });
+  }
+
+  /**
+   * Judge `job.retry-storm` when a failed execution is scheduled for retry:
+   * both per-execution attempt threshold (`currentAttempt >= limit`, so the
+   * scheduled attempt exceeds `limit`) and rolling burst count per job name.
+   */
+  protected judgeRetryStormOnRetry(
+    registration: JobRuntimeRegistration,
+    currentAttempt: number,
+  ): void {
+    const opt = this.jobRules["job.retry-storm"];
+    if (!opt.enabled) {
+      return;
+    }
+    const unit = this.jobRuleUnit(registration);
+    const nextAttempt = currentAttempt + 1;
+    const firedPerExecution = this.runtimeRules.judge({
+      rule: "job.retry-storm",
+      options: opt,
+      measured: nextAttempt,
+      unit: "attempts",
+      ignoreColdStart: true,
+      runtimeUnit: unit,
+      context: {
+        target: registration.name,
+        phase: "retrying",
+        attempt: nextAttempt,
+      },
+    });
+
+    const now = this.runtimeRules.now();
+    const cutoff = now - opt.windowMs;
+    const list = (this.retryTimestamps.get(registration.name) ?? []).filter(
+      (ts) => ts >= cutoff,
+    );
+    list.push(now);
+    this.retryTimestamps.set(registration.name, list);
+
+    if (!firedPerExecution && list.length > opt.windowLimit) {
+      const override = unit.overrides?.["job.retry-storm"];
+      if (override?.enabled === false) {
+        return;
+      }
+      // Burst check uses windowLimit rather than any per-execution attempt
+      // limit override on $job.rules.
+      const burstUnit = {
+        ...unit,
+        overrides: undefined,
+      };
+      const firedBurst = this.runtimeRules.judge({
+        rule: "job.retry-storm",
+        options: {
+          ...opt,
+          limit: opt.windowLimit,
+        },
+        measured: list.length,
+        unit: "retries",
+        ignoreColdStart: true,
+        runtimeUnit: burstUnit,
+        context: {
+          target: registration.name,
+          phase: "burst",
+        },
+      });
+      if (firedBurst) {
+        this.retryTimestamps.set(registration.name, []);
+      }
+    }
+  }
+
+  protected jobRuleUnit(registration: JobRuntimeRegistration) {
+    return {
+      kind: "job" as const,
+      route: registration.name,
+      overrides: registration.options.rules,
+      coldStart: false,
+      startedAt: this.runtimeRules.now(),
+      state: {},
+      ended: [],
+    };
   }
 
   // --- Sweep ----------------------------------------------------------------------------------------------------
@@ -3159,7 +3280,10 @@ export class JobProvider {
         exec.attempt,
         error,
         undefined,
-        { attempt: exec.attempt, startedAt: exec.startedAt },
+        {
+          attempt: exec.attempt,
+          startedAt: exec.startedAt,
+        },
       );
     } catch (e) {
       this.log.error(`Sweep failed to recover crashed execution ${exec.id}`, {

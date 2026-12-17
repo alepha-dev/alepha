@@ -2,14 +2,17 @@ import { $module } from "alepha";
 
 import { $cache } from "./primitives/$cache.ts";
 import { CacheProvider } from "./providers/CacheProvider.ts";
+import { CacheRuntimeRules } from "./providers/CacheRuntimeRules.ts";
 import { CloudflareCacheProvider } from "./providers/CloudflareCacheProvider.ts";
 import { CloudflareKVProvider } from "./providers/CloudflareKVProvider.ts";
 import { MemoryCacheProvider } from "./providers/MemoryCacheProvider.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+export * from "./atoms/cacheRulesOptions.ts";
 export * from "./primitives/$cache.ts";
 export * from "./providers/CacheProvider.ts";
+export * from "./providers/CacheRuntimeRules.ts";
 export * from "./providers/CloudflareCacheProvider.ts";
 export * from "./providers/CloudflareKVProvider.ts";
 export * from "./providers/MemoryCacheProvider.ts";
@@ -30,7 +33,7 @@ export * from "./providers/MemoryCacheProvider.ts";
 export const AlephaCache = $module({
   name: "alepha.cache",
   primitives: [$cache],
-  services: [CacheProvider],
+  services: [CacheProvider, CacheRuntimeRules],
   variants: [
     MemoryCacheProvider,
     CloudflareKVProvider,

@@ -8,6 +8,8 @@ import {
   type Infer,
   type MiddlewareMetadata,
   Primitive,
+  type RuntimeRuleOverrides,
+  RuntimeRulesProvider,
   type Service,
   z,
 } from "alepha";
@@ -236,6 +238,13 @@ export interface CachePrimitiveOptions<
    * @default off
    */
   stale?: DurationLike;
+
+  /**
+   * Per-cache exceptions to the runtime rules, by rule (such as opting a
+   * probe-heavy L1 cache out of `cache.low-hit-rate`), each with a required
+   * `reason`.
+   */
+  rules?: RuntimeRuleOverrides;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -321,6 +330,7 @@ export class CachePrimitive<
 
   protected readonly settings = $store(cacheOptions);
   protected readonly dateTimeProvider = $inject(DateTimeProvider);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly tracer = $inject(Tracer);
   protected readonly log = $logger();
   public readonly provider = this.$provider();
@@ -338,6 +348,10 @@ export class CachePrimitive<
     >[0],
   ) {
     super(args);
+    this.runtimeRules.assertOverrides(
+      `cache ${this.container}`,
+      this.options.rules,
+    );
     const mem = this.options.memory;
     if (mem) {
       this.memoryStore = new Map();
