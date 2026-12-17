@@ -15,6 +15,7 @@ import type { HTMLAttributes } from "react";
 import type { DayPickerProps } from "react-day-picker";
 
 import { Input } from "../core/Input.tsx";
+import { cn } from "../core/utils.ts";
 import { ControlDatePopover } from "./ControlDatePopover.tsx";
 import { ControlMonthPopover } from "./ControlMonthPopover.tsx";
 import { DATE_ONLY, parseDateOnly } from "./dateOnly.ts";
@@ -139,13 +140,34 @@ export const ControlDate = (props: ControlDateProps) => {
         required={meta.required}
       >
         <div className="relative">
-          <Clock className="text-muted-foreground absolute start-3 top-1/2 size-4 -translate-y-1/2" />
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden
+            disabled={props.disabled}
+            className="text-muted-foreground enabled:hover:text-foreground absolute start-3 top-1/2 z-10 flex -translate-y-1/2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={(e) => {
+              const input =
+                e.currentTarget.parentElement?.querySelector("input");
+              input?.focus();
+              try {
+                input?.showPicker?.();
+              } catch {
+                // Not allowed here (no user gesture): typing still works.
+              }
+            }}
+          >
+            <Clock className="size-4" />
+          </button>
           <Input
             {...props.inputProps}
             id={meta.id}
             name={props.input.props.name}
             type="time"
-            className="ps-9"
+            className={cn(
+              props.inputProps?.className,
+              "ps-9 [&::-webkit-calendar-picker-indicator]:hidden",
+            )}
             disabled={props.disabled}
             value={value ?? ""}
             onChange={(e) => setValue(e.target.value)}
