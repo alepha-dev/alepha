@@ -1154,6 +1154,123 @@ describe("HostJobService", () => {
     ]);
   });
 
+  it("chunks >5 MB job logs in getJobLog to stay under response.too-large and reconstruct identically (#Q5494)", async ({
+    expect,
+  }) => {
+    const rules = w.alepha.inject(RuntimeRulesProvider);
+    const violations = w.alepha.inject(RuntimeViolationRecorder);
+    rules.options.coldStart = false;
+
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+
+    // >5.5 MB realistic NDJSON log with quotes, escapes, and multi-byte emoji.
+    const line = `${JSON.stringify({
+      type: "assistant",
+      message: {
+        content: [
+          {
+            type: "text",
+            text: `chunk-test 🚀🔥 "escaped" \\path ${"a".repeat(3800)}`,
+          },
+        ],
+      },
+    })}\n`;
+    const frameBody = line.repeat(4);
+    const stdoutRows: Array<{
+      jobId: string;
+      stream: "stdout";
+      offset: number;
+      data: string;
+    }> = [];
+    const expectedChunks: string[] = [];
+    let offset = 0;
+    for (let i = 0; i < 380; i += 1) {
+      stdoutRows.push({
+        jobId: job.id,
+        stream: "stdout",
+        offset,
+        data: frameBody,
+      });
+      expectedChunks.push(frameBody);
+      offset += Buffer.byteLength(frameBody);
+    }
+    const expectedStdout = expectedChunks.join("");
+    const expectedStderr = `${"stderr-line 🚀\n".repeat(400)}`;
+    expect(Buffer.byteLength(expectedStdout)).toBeGreaterThan(5 * 1024 * 1024);
+
+    for (let i = 0; i < stdoutRows.length; i += 100) {
+      await w.repos.logs.createMany(stdoutRows.slice(i, i + 100));
+    }
+    await w.repos.logs.create({
+      jobId: job.id,
+      stream: "stderr",
+      offset: 0,
+      data: expectedStderr,
+    });
+
+    const controller = w.alepha.inject(HostJobController);
+    const drainOverHttp = async () => {
+      let stdout = "";
+      let stderr = "";
+      let after = { stdout: 0, stderr: 0 };
+      let chunks = 0;
+      for (;;) {
+        const res = await controller.getJobLog.fetch(
+          { params: { jobId: job.id }, query: after },
+          { user: w.owner },
+        );
+        chunks += 1;
+        expect(res.data.stdout).not.toContain("\ufffd");
+        expect(res.data.stderr).not.toContain("\ufffd");
+        stdout += res.data.stdout;
+        stderr += res.data.stderr;
+        after = res.data.next;
+        if (!res.data.more) break;
+      }
+      return { stdout, stderr, chunks };
+    };
+
+    // 1) Unarchived live >5 MB log via HTTP getJobLog.
+    violations.clear();
+    const live = await drainOverHttp();
+    violations.expectNone("response.too-large");
+    expect(live.chunks).toBeGreaterThan(4);
+    expect(live.stdout).toBe(expectedStdout);
+    expect(live.stderr).toBe(expectedStderr);
+
+    // 2) Archived >5 MB log via HTTP getJobLog.
+    await ack(w, { id: command.id, status: "done" });
+    violations.clear();
+    const archived = await drainOverHttp();
+    violations.expectNone("response.too-large");
+    expect(archived.chunks).toBeGreaterThan(4);
+    expect(archived.stdout).toBe(expectedStdout);
+    expect(archived.stderr).toBe(expectedStderr);
+
+    // 3) UTF-8 multi-byte boundary safety with tiny maxBytes and no newlines.
+    const emojiJob = await start(w);
+    const emojiText = "🚀🔥✨éàü".repeat(4);
+    await w.repos.logs.create({
+      jobId: emojiJob.id,
+      stream: "stdout",
+      offset: 0,
+      data: emojiText,
+    });
+    let rebuilt = "";
+    let emojiAfter = { stdout: 0, stderr: 0 };
+    for (;;) {
+      const part = await w.service.readLog(emojiJob.id, emojiAfter, {
+        maxBytes: 5,
+      });
+      expect(part.stdout).not.toContain("\ufffd");
+      rebuilt += part.stdout;
+      emojiAfter = part.next;
+      if (!part.more) break;
+    }
+    expect(rebuilt).toBe(emojiText);
+  });
+
   it("stores an ended log gzipped, counts its text's bytes, and still reads a log stored plain before (#Q4559)", async ({
     expect,
   }) => {

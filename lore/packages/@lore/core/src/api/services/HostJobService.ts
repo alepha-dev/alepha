@@ -1305,39 +1305,89 @@ export class HostJobService {
     return AgentTranscript.sessionModel(log.stdout, input?.agent);
   }
 
+  /**
+   * Maximum raw UTF-8 bytes returned by one HTTP `getJobLog` response
+   * (#Q5494): keeps JSON-encoded payloads comfortably under the 5 MB
+   * `response.too-large` runtime rule even for heavily escaped transcripts.
+   */
+  public static readonly READ_LOG_MAX_BYTES = 1024 * 1024;
+
   public async readLog(
     jobId: string,
     after: { stdout?: number; stderr?: number } = {},
+    options: { maxBytes?: number } = {},
   ): Promise<{
     stdout: string;
     stderr: string;
     next: { stdout: number; stderr: number };
+    more: boolean;
   }> {
     const job = await this.getRow(jobId);
+    const afterStdout = after.stdout ?? 0;
+    const afterStderr = after.stderr ?? 0;
+    const maxBytes = options.maxBytes;
+
     if (job.logFileId) {
       const whole = await this.stored(job);
-      const out = this.tail(whole.stdout, after.stdout ?? 0);
-      const err = this.tail(whole.stderr, after.stderr ?? 0);
+      const out = this.sliceUtf8(whole.stdout, afterStdout, maxBytes);
+      if (out.more) {
+        return {
+          stdout: out.text,
+          stderr: "",
+          next: { stdout: out.next, stderr: afterStderr },
+          more: true,
+        };
+      }
+      const remaining =
+        maxBytes === undefined ? undefined : maxBytes - out.bytes;
+      if (remaining !== undefined && remaining <= 0) {
+        return {
+          stdout: out.text,
+          stderr: "",
+          next: { stdout: out.next, stderr: afterStderr },
+          more: this.bytes(whole.stderr) > afterStderr,
+        };
+      }
+      const err = this.sliceUtf8(whole.stderr, afterStderr, remaining);
       return {
-        stdout: out,
-        stderr: err,
-        next: {
-          stdout: this.bytes(whole.stdout),
-          stderr: this.bytes(whole.stderr),
-        },
+        stdout: out.text,
+        stderr: err.text,
+        next: { stdout: out.next, stderr: err.next },
+        more: err.more,
       };
     }
+
     const gaps = this.saysGaps(job);
-    const out = await this.readStream(jobId, "stdout", after.stdout ?? 0, {
+    const out = await this.readStream(jobId, "stdout", afterStdout, {
       gaps,
+      maxBytes,
     });
-    const err = await this.readStream(jobId, "stderr", after.stderr ?? 0, {
+    if (out.more) {
+      return {
+        stdout: out.text,
+        stderr: "",
+        next: { stdout: out.next, stderr: afterStderr },
+        more: true,
+      };
+    }
+    const remaining = maxBytes === undefined ? undefined : maxBytes - out.bytes;
+    if (remaining !== undefined && remaining <= 0) {
+      return {
+        stdout: out.text,
+        stderr: "",
+        next: { stdout: out.next, stderr: afterStderr },
+        more: await this.hasStreamBytesAfter(jobId, "stderr", afterStderr),
+      };
+    }
+    const err = await this.readStream(jobId, "stderr", afterStderr, {
       gaps,
+      maxBytes: remaining,
     });
     return {
       stdout: out.text,
       stderr: err.text,
       next: { stdout: out.next, stderr: err.next },
+      more: err.more,
     };
   }
 
@@ -1471,8 +1521,8 @@ export class HostJobService {
     jobId: string,
     stream: "stdout" | "stderr",
     from: number,
-    options: { gaps?: boolean; yield?: boolean } = {},
-  ): Promise<{ text: string; next: number; bytes: number }> {
+    options: { gaps?: boolean; yield?: boolean; maxBytes?: number } = {},
+  ): Promise<{ text: string; next: number; bytes: number; more: boolean }> {
     const state = this.createStreamState(from);
     const minOffset = Math.max(
       0,
@@ -1491,6 +1541,51 @@ export class HostJobService {
         limit: HostJobService.LOG_PAGE_SIZE,
       });
       for (const row of page) {
+        if (options.maxBytes !== undefined) {
+          const encoded = HostJobService.ENCODER.encode(row.data);
+          const end = row.offset + encoded.byteLength;
+          if (end <= state.next) {
+            sinceYield += encoded.byteLength;
+            continue;
+          }
+          const skip = Math.max(state.next - row.offset, 0);
+          const newBytes = encoded.byteLength - skip;
+          if (state.bytes > 0 && state.bytes + newBytes > options.maxBytes) {
+            return {
+              text: state.chunks.join(""),
+              next: state.next,
+              bytes: state.bytes,
+              more: true,
+            };
+          }
+          if (state.bytes === 0 && newBytes > options.maxBytes) {
+            if (options.gaps && row.offset > state.next && state.next > 0) {
+              const gap = `${state.endsWithNewline ? "" : "\n"}${HostJobService.gapLine(row.offset - state.next)}\n`;
+              state.chunks.push(gap);
+              state.bytes += this.bytes(gap);
+              state.endsWithNewline = true;
+            }
+            const budget = Math.max(1, options.maxBytes - state.bytes);
+            const cut = this.cutUtf8Boundary(
+              encoded,
+              skip,
+              skip + budget,
+              encoded.byteLength,
+            );
+            const piece = HostJobService.DECODER.decode(
+              encoded.subarray(skip, cut),
+            );
+            state.chunks.push(piece);
+            state.bytes += cut - skip;
+            state.next = row.offset + cut;
+            return {
+              text: state.chunks.join(""),
+              next: state.next,
+              bytes: state.bytes,
+              more: true,
+            };
+          }
+        }
         sinceYield += this.appendLogRow(state, row, options);
         if (options.yield && sinceYield >= HostJobService.YIELD_BUDGET_BYTES) {
           sinceYield = 0;
@@ -1506,7 +1601,33 @@ export class HostJobService {
       text: state.chunks.join(""),
       next: state.next,
       bytes: state.bytes,
+      more: false,
     };
+  }
+
+  /**
+   * Whether `host_job_logs` holds any unread bytes for `stream` past `from`.
+   */
+  protected async hasStreamBytesAfter(
+    jobId: string,
+    stream: "stdout" | "stderr",
+    from: number,
+  ): Promise<boolean> {
+    const minOffset = Math.max(
+      0,
+      from - HostJobService.MAX_FRAME_OVERLAP_BYTES,
+    );
+    const rows = await this.logs.findMany({
+      where: {
+        jobId: { eq: jobId },
+        stream: { eq: stream },
+        offset: { gte: minOffset },
+      },
+      orderBy: [{ column: "offset", direction: "desc" }],
+      limit: 1,
+    });
+    const last = rows[0];
+    return last !== undefined && last.offset + this.bytes(last.data) > from;
   }
 
   /**
@@ -2825,6 +2946,71 @@ export class HostJobService {
   protected tail(text: string, after: number): string {
     const encoded = HostJobService.ENCODER.encode(text);
     return HostJobService.DECODER.decode(encoded.subarray(after));
+  }
+
+  /**
+   * Slices `text` from UTF-8 byte offset `after`, capped at `maxBytes` along
+   * a clean UTF-8 (and preferably newline) boundary (#Q5494).
+   */
+  protected sliceUtf8(
+    text: string,
+    after: number,
+    maxBytes?: number,
+  ): { text: string; next: number; bytes: number; more: boolean } {
+    const encoded = HostJobService.ENCODER.encode(text);
+    const total = encoded.byteLength;
+    const start = Math.min(Math.max(0, after), total);
+    if (start >= total) {
+      return { text: "", next: total, bytes: 0, more: false };
+    }
+    if (maxBytes === undefined || total - start <= maxBytes) {
+      const sub = encoded.subarray(start);
+      return {
+        text: HostJobService.DECODER.decode(sub),
+        next: total,
+        bytes: sub.byteLength,
+        more: false,
+      };
+    }
+    const end = this.cutUtf8Boundary(encoded, start, start + maxBytes, total);
+    const sub = encoded.subarray(start, end);
+    return {
+      text: HostJobService.DECODER.decode(sub),
+      next: end,
+      bytes: sub.byteLength,
+      more: end < total,
+    };
+  }
+
+  /**
+   * Picks a cut offset in `(start, total]` at or before `target` that never
+   * splits a multi-byte UTF-8 sequence, preferring a newline boundary when
+   * one exists within `[start, end)`. Always advances at least one full code
+   * point past `start` so callers cannot stall.
+   */
+  protected cutUtf8Boundary(
+    encoded: Uint8Array,
+    start: number,
+    target: number,
+    total: number,
+  ): number {
+    let end = Math.min(target, total);
+    while (end > start && (encoded[end]! & 0xc0) === 0x80) {
+      end -= 1;
+    }
+    if (end === start && start < total) {
+      end = start + 1;
+      while (end < total && (encoded[end]! & 0xc0) === 0x80) {
+        end += 1;
+      }
+      return end;
+    }
+    for (let i = end - 1; i >= start; i -= 1) {
+      if (encoded[i] === 0x0a) {
+        return i + 1;
+      }
+    }
+    return end;
   }
 
   protected bytes(text: string): number {

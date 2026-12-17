@@ -71,42 +71,55 @@ export const useJobReader = (
       enabled,
       key: ["host-job-log", jobId, reader, enabled],
       runEvery: enabled && live ? 2000 : undefined,
-      handler: async () => {
+      handler: async ({ signal }) => {
         const id = jobId as string;
-        const from =
-          read.current.jobId === id
-            ? read.current.next
-            : { stdout: 0, stderr: 0 };
-        const part = await api.getJobLog({
-          params: { jobId: id },
-          query: from,
-        });
-        // Two reads can be in flight from the same offset (StrictMode runs
-        // a dev server's effects twice, a refresh lands on a tick): the
-        // first answer moves what is held, and a later one that started
-        // from an older offset is dropped rather than appended again
-        // (#Q4732).
-        const held =
-          read.current.jobId === id
-            ? read.current.next
-            : { stdout: 0, stderr: 0 };
-        if (held.stdout !== from.stdout || held.stderr !== from.stderr) {
-          return held;
+        for (;;) {
+          if (signal?.aborted) break;
+          const from =
+            read.current.jobId === id
+              ? read.current.next
+              : { stdout: 0, stderr: 0 };
+          const part = await api.getJobLog({
+            params: { jobId: id },
+            query: from,
+          });
+          if (signal?.aborted) break;
+          // Two reads can be in flight from the same offset (StrictMode runs
+          // a dev server's effects twice, a refresh lands on a tick): the
+          // first answer moves what is held, and a later one that started
+          // from an older offset is dropped rather than appended again
+          // (#Q4732).
+          const held =
+            read.current.jobId === id
+              ? read.current.next
+              : { stdout: 0, stderr: 0 };
+          if (held.stdout !== from.stdout || held.stderr !== from.stderr) {
+            return held;
+          }
+          read.current = { jobId: id, next: part.next };
+          if (part.stdout || part.stderr) {
+            setLog((current) =>
+              current.jobId === id
+                ? {
+                    jobId: id,
+                    stdout: current.stdout + part.stdout,
+                    stderr: current.stderr + part.stderr,
+                  }
+                : { jobId: id, stdout: part.stdout, stderr: part.stderr },
+            );
+          }
+          // Drain remaining chunks immediately without waiting for the 2 s
+          // poll interval, even for finished archived jobs (#Q5494). Wait
+          // until the drain finishes before flipping `live` so `[..., live]`
+          // does not abort the in-flight drain mid-way.
+          const advanced =
+            part.next.stdout > from.stdout || part.next.stderr > from.stderr;
+          if (!part.more || !advanced) {
+            setLiveOf({ jobId: id, live: part.live });
+            return part.next;
+          }
         }
-        read.current = { jobId: id, next: part.next };
-        if (part.stdout || part.stderr) {
-          setLog((current) =>
-            current.jobId === id
-              ? {
-                  jobId: id,
-                  stdout: current.stdout + part.stdout,
-                  stderr: current.stderr + part.stderr,
-                }
-              : { jobId: id, stdout: part.stdout, stderr: part.stderr },
-          );
-        }
-        setLiveOf({ jobId: id, live: part.live });
-        return part.next;
+        return read.current.next;
       },
       onError: () => {},
     },

@@ -15,6 +15,12 @@ export const hostJobLogSchema = z.object({
   start: z.integer().optional(),
   /** Whether more may come: the job has not ended. */
   live: z.boolean(),
+  /**
+   * Whether unread bytes still lie past `next` because this response hit the
+   * per-chunk byte cap (#Q5494): callers should request the next chunk right
+   * away rather than waiting for the poll interval.
+   */
+  more: z.boolean().optional(),
 });
 
 export type HostJobLogResource = Infer<typeof hostJobLogSchema>;

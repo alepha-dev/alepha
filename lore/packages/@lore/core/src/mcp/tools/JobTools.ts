@@ -8,6 +8,7 @@ import { ProjectMachineController } from "../../api/controllers/ProjectMachineCo
 import { hostJobs } from "../../api/entities/hostJobs.ts";
 import { pullRequests } from "../../api/entities/pullRequests.ts";
 import { stalledPullRequestsResponseSchema } from "../../api/schemas/stalledPullRequestsResponseSchema.ts";
+import { HostJobService } from "../../api/services/HostJobService.ts";
 import { JobKeyService } from "../../api/services/JobKeyService.ts";
 import { JobPullRequestLander } from "../../api/services/JobPullRequestLander.ts";
 import { LandingBatchService } from "../../api/services/LandingBatchService.ts";
@@ -42,6 +43,7 @@ import { ProjectTools } from "./ProjectTools.ts";
  */
 export class JobTools {
   protected readonly jobs = $inject(HostJobController);
+  protected readonly jobService = $inject(HostJobService);
   protected readonly machines = $inject(ProjectMachineController);
   protected readonly projects = $inject(ProjectTools);
   protected readonly keys = $inject(JobKeyService);
@@ -86,10 +88,11 @@ export class JobTools {
     handler: async ({ params }) => {
       const job = await this.jobs.getJob({ params: { jobId: params.id } });
       if (!params.log) return job;
-      const log = await this.jobs.getJobLog({
-        params: { jobId: params.id },
-        query: {},
-      });
+      // Access is already verified by `this.jobs.getJob` above (`ownsJob` +
+      // `canReadJob`). Reading in-process through `HostJobService.readLog`
+      // avoids repeating `host_jobs` lookups and re-decompressing archived
+      // logs on every HTTP chunk (#Q5494).
+      const log = await this.jobService.readLog(params.id);
       return { ...job, stdout: log.stdout, stderr: log.stderr };
     },
   });
