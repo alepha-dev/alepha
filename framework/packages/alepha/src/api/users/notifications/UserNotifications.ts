@@ -44,6 +44,40 @@ export class UserNotifications {
 			`,
         },
       },
+      ar: {
+        email: {
+          subject: "رمز تسجيل الدخول الخاص بك",
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>رمز تسجيل الدخول الخاص بك</h1>
+				<p>استخدم الرمز أدناه لإكمال تسجيل الدخول:</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>تنتهي صلاحية هذا الرمز خلال ${it.expiresInMinutes} دقيقة.</p>
+				<p>إذا لم تحاول تسجيل الدخول الآن، فإن شخصًا آخر يعرف كلمة المرور الخاصة بك. غيّرها في أقرب وقت ممكن.</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: "Uw aanmeldcode",
+          body: (it) => `
+				<h1>Uw aanmeldcode</h1>
+				<p>Gebruik de onderstaande code om het aanmelden te voltooien:</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>Deze code verloopt over ${it.expiresInMinutes} minuten.</p>
+				<p>Probeerde u zich niet net aan te melden? Dan kent iemand anders uw wachtwoord. Wijzig het zo snel mogelijk.</p>
+			`,
+        },
+      },
     },
     schema: z.object({
       email: z.string().meta({ format: "email" }),
@@ -65,9 +99,7 @@ export class UserNotifications {
     sensitive: true,
     email: {
       subject: (it) =>
-        it.appName
-          ? `${it.code} is your ${it.appName} code`
-          : `${it.code} is your sign-in code`,
+        it.appName ? `${it.code} is your ${it.appName} code` : `${it.code} is your sign-in code`,
       body: (it) => `
 			<h1>Your sign-in code</h1>
 			<p>Use the code below to sign in${it.appName ? ` to ${it.appName}` : ""}:</p>
@@ -102,6 +134,46 @@ export class UserNotifications {
 			`,
         },
       },
+      ar: {
+        email: {
+          subject: (it) =>
+            it.appName
+              ? `${it.code} هو رمز ${it.appName} الخاص بك`
+              : `${it.code} هو رمز تسجيل الدخول الخاص بك`,
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>رمز تسجيل الدخول الخاص بك</h1>
+				<p>استخدم الرمز أدناه لتسجيل الدخول${it.appName ? ` إلى ${it.appName}` : ""}:</p>
+				<p style="margin: 30px 0; text-align: right;">
+					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>تنتهي صلاحية هذا الرمز خلال ${it.expiresInMinutes} دقيقة.</p>
+				<p>إذا لم تطلبه، يمكنك تجاهل هذه الرسالة: لا يمكن لأحد تسجيل الدخول بدون الرمز.</p>
+				<p>مع أطيب التحيات،<br>${it.appName ? `فريق ${it.appName}` : "الفريق"}</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: (it) =>
+            it.appName ? `${it.code} is uw ${it.appName}-code` : `${it.code} is uw aanmeldcode`,
+          body: (it) => `
+				<h1>Uw aanmeldcode</h1>
+				<p>Gebruik de onderstaande code om u aan te melden${it.appName ? ` bij ${it.appName}` : ""}:</p>
+				<p style="margin: 30px 0; text-align: left;">
+					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>Deze code verloopt over ${it.expiresInMinutes} minuten.</p>
+				<p>Heeft u hem niet aangevraagd? Dan kunt u deze e-mail negeren: niemand kan zich aanmelden zonder de code.</p>
+				<p>Met vriendelijke groet,<br>${it.appName ? `Het ${it.appName}-team` : "Het team"}</p>
+			`,
+        },
+      },
     },
     schema: z.object({
       email: z.string().meta({ format: "email" }),
@@ -124,9 +196,7 @@ export class UserNotifications {
     sensitive: true,
     email: {
       subject: (it) =>
-        it.appName
-          ? `No ${it.appName} account for this address`
-          : "No account for this address",
+        it.appName ? `No ${it.appName} account for this address` : "No account for this address",
       body: (it) => `
 			<h1>No account for this address</h1>
 			<p>Someone asked for a code to sign in${it.appName ? ` to ${it.appName}` : ""} with ${it.email}, but no account uses this address, and new accounts are not open.</p>
@@ -151,6 +221,36 @@ export class UserNotifications {
 			`,
         },
       },
+      ar: {
+        email: {
+          subject: (it) =>
+            it.appName ? `لا يوجد حساب ${it.appName} لهذا العنوان` : "لا يوجد حساب لهذا العنوان",
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>لا يوجد حساب لهذا العنوان</h1>
+				<p>طلب شخص ما رمزًا لتسجيل الدخول${it.appName ? ` إلى ${it.appName}` : ""} باستخدام <span dir="ltr">${it.email}</span>، لكن لا يوجد حساب يستخدم هذا العنوان، وإنشاء حسابات جديدة غير متاح.</p>
+				<p>إذا كنت أنت، فسجّل الدخول بعنوان حسابك، أو اطلب دعوة من أحد المسؤولين.</p>
+				<p>إذا لم تكن أنت، يمكنك تجاهل هذه الرسالة.</p>
+				<p>مع أطيب التحيات،<br>${it.appName ? `فريق ${it.appName}` : "الفريق"}</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: (it) =>
+            it.appName
+              ? `Geen ${it.appName}-account voor dit adres`
+              : "Geen account voor dit adres",
+          body: (it) => `
+				<h1>Geen account voor dit adres</h1>
+				<p>Iemand vroeg een code aan om zich${it.appName ? ` bij ${it.appName}` : ""} aan te melden met ${it.email}, maar geen enkel account gebruikt dit adres en er kunnen geen nieuwe accounts worden aangemaakt.</p>
+				<p>Was u het? Meld u dan aan met het adres van uw account, of vraag een beheerder om een uitnodiging.</p>
+				<p>Was u het niet? Dan kunt u deze e-mail negeren.</p>
+				<p>Met vriendelijke groet,<br>${it.appName ? `Het ${it.appName}-team` : "Het team"}</p>
+			`,
+        },
+      },
     },
     schema: z.object({
       email: z.string().meta({ format: "email" }),
@@ -161,8 +261,7 @@ export class UserNotifications {
   // Code-based notifications (preferred)
   public readonly passwordReset = $notification({
     category: "security",
-    description:
-      "Email sent to users with a verification code to reset their password.",
+    description: "Email sent to users with a verification code to reset their password.",
     critical: true,
     sensitive: true,
     email: {
@@ -199,6 +298,42 @@ export class UserNotifications {
 			`,
         },
       },
+      ar: {
+        email: {
+          subject: "إعادة تعيين كلمة المرور",
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>إعادة تعيين كلمة المرور</h1>
+				<p>مرحبًا،</p>
+				<p>تلقينا طلبًا لإعادة تعيين كلمة المرور الخاصة بك. استخدم الرمز أدناه للتحقق من هويتك:</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>تنتهي صلاحية هذا الرمز خلال ${it.expiresInMinutes} دقيقة.</p>
+				<p>إذا لم تطلب إعادة تعيين كلمة المرور، يمكنك تجاهل هذه الرسالة: ستبقى كلمة المرور الخاصة بك دون تغيير.</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: "Stel uw wachtwoord opnieuw in",
+          body: (it) => `
+				<h1>Stel uw wachtwoord opnieuw in</h1>
+				<p>Hallo,</p>
+				<p>We hebben een verzoek ontvangen om uw wachtwoord opnieuw in te stellen. Gebruik de onderstaande code om uw identiteit te bevestigen:</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>Deze code verloopt over ${it.expiresInMinutes} minuten.</p>
+				<p>Heeft u dit niet aangevraagd? Dan kunt u deze e-mail negeren: uw wachtwoord blijft ongewijzigd.</p>
+			`,
+        },
+      },
     },
     schema: z.object({
       email: z.string().meta({ format: "email" }),
@@ -209,8 +344,7 @@ export class UserNotifications {
 
   public readonly emailVerification = $notification({
     category: "security",
-    description:
-      "Email sent to users with a verification code to verify their email address.",
+    description: "Email sent to users with a verification code to verify their email address.",
     critical: true,
     sensitive: true,
     email: {
@@ -244,6 +378,42 @@ export class UserNotifications {
 				</p>
 				<p>Ce code expire dans ${it.expiresInMinutes} minutes.</p>
 				<p>Si vous n'avez pas créé de compte, ignorez cet e-mail.</p>
+			`,
+        },
+      },
+      ar: {
+        email: {
+          subject: "تحقق من عنوان بريدك الإلكتروني",
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>تحقق من عنوان بريدك الإلكتروني</h1>
+				<p>مرحبًا،</p>
+				<p>شكرًا لتسجيلك! استخدم الرمز أدناه للتحقق من عنوان بريدك الإلكتروني:</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>تنتهي صلاحية هذا الرمز خلال ${it.expiresInMinutes} دقيقة.</p>
+				<p>إذا لم تنشئ حسابًا، يُرجى تجاهل هذه الرسالة.</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: "Bevestig uw e-mailadres",
+          body: (it) => `
+				<h1>Bevestig uw e-mailadres</h1>
+				<p>Hallo,</p>
+				<p>Bedankt voor uw registratie! Gebruik de onderstaande code om uw e-mailadres te bevestigen:</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>Deze code verloopt over ${it.expiresInMinutes} minuten.</p>
+				<p>Heeft u geen account aangemaakt? Negeer dan deze e-mail.</p>
 			`,
         },
       },
@@ -293,6 +463,32 @@ export class UserNotifications {
 			`,
         },
       },
+      ar: {
+        email: {
+          subject: "حاول شخص ما التسجيل باستخدام عنوان بريدك الإلكتروني",
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>محاولة تسجيل باستخدام عنوان بريدك الإلكتروني</h1>
+				<p>مرحبًا <span dir="ltr">${it.email}</span>،</p>
+				<p>تلقينا طلبًا لإنشاء حساب جديد بهذا العنوان، لكن يوجد حساب له بالفعل. لم يُنشأ أي حساب جديد ولم يتغير شيء في حسابك.</p>
+				<p>إذا كنت أنت، فما عليك سوى تسجيل الدخول، أو إعادة تعيين كلمة المرور إذا نسيتها.</p>
+				<p>إذا لم تكن أنت، فلا حاجة لأي إجراء. ربما أخطأ شخص ما في كتابة عنوانه. إذا تلقيت هذه الرسالة مرارًا، ففكّر في تغيير كلمة المرور.</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: "Iemand probeerde zich te registreren met uw e-mailadres",
+          body: (it) => `
+				<h1>Registratiepoging met uw e-mailadres</h1>
+				<p>Hallo ${it.email},</p>
+				<p>We hebben een verzoek ontvangen om een nieuw account aan te maken met dit e-mailadres, maar er bestaat al een account voor. Er is geen nieuw account aangemaakt en er is niets aan uw account veranderd.</p>
+				<p>Was u het? Meld u dan gewoon aan, of stel uw wachtwoord opnieuw in als u het vergeten bent.</p>
+				<p>Was u het niet? Dan hoeft u niets te doen. Misschien heeft iemand zijn eigen adres verkeerd getypt. Ontvangt u dit bericht herhaaldelijk, overweeg dan uw wachtwoord te wijzigen.</p>
+			`,
+        },
+      },
     },
     schema: z.object({
       email: z.string().meta({ format: "email" }),
@@ -301,13 +497,32 @@ export class UserNotifications {
 
   public readonly phoneVerification = $notification({
     category: "security",
-    description:
-      "SMS sent to users with a verification code to verify their phone number.",
+    description: "SMS sent to users with a verification code to verify their phone number.",
     critical: true,
     sensitive: true,
     sms: {
       message: (it) =>
         `Your verification code is: ${it.code}. This code expires in ${it.expiresInMinutes} minutes.`,
+    },
+    translations: {
+      fr: {
+        sms: {
+          message: (it) =>
+            `Votre code de vérification est : ${it.code}. Ce code expire dans ${it.expiresInMinutes} minutes.`,
+        },
+      },
+      ar: {
+        sms: {
+          message: (it) =>
+            `رمز التحقق الخاص بك هو: ${it.code}. تنتهي صلاحية هذا الرمز خلال ${it.expiresInMinutes} دقيقة.`,
+        },
+      },
+      nl: {
+        sms: {
+          message: (it) =>
+            `Uw verificatiecode is: ${it.code}. Deze code verloopt over ${it.expiresInMinutes} minuten.`,
+        },
+      },
     },
     schema: z.object({
       phoneNumber: z.string(),
@@ -346,6 +561,32 @@ export class UserNotifications {
 				`,
         },
       },
+      ar: {
+        email: {
+          subject: "الحساب مقفل مؤقتًا",
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>الحساب مقفل مؤقتًا</h1>
+				<p>مرحبًا،</p>
+				<p>تم قفل حسابك مؤقتًا بسبب كثرة محاولات تسجيل الدخول الفاشلة.</p>
+				<p>إذا كنت أنت، يُرجى الانتظار ${it.lockoutMinutes} دقيقة قبل المحاولة مرة أخرى. إذا نسيت كلمة المرور، يمكنك إعادة تعيينها.</p>
+				<p>إذا لم تكن أنت، فقد يحاول شخص ما الوصول إلى حسابك. ننصحك بتغيير كلمة المرور في أقرب وقت ممكن.</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: "Account tijdelijk geblokkeerd",
+          body: (it) => `
+				<h1>Account tijdelijk geblokkeerd</h1>
+				<p>Hallo,</p>
+				<p>Uw account is tijdelijk geblokkeerd na te veel mislukte aanmeldpogingen.</p>
+				<p>Was u het? Wacht dan ${it.lockoutMinutes} minuten voordat u het opnieuw probeert. Wachtwoord vergeten? Stel het dan opnieuw in.</p>
+				<p>Was u het niet? Dan probeert iemand mogelijk toegang te krijgen tot uw account. We raden u aan uw wachtwoord zo snel mogelijk te wijzigen.</p>
+			`,
+        },
+      },
     },
     schema: z.object({
       email: z.string().meta({ format: "email" }),
@@ -355,8 +596,7 @@ export class UserNotifications {
 
   public readonly passkeyChanged = $notification({
     category: "security",
-    description:
-      "Email sent to users when a passkey is added to or removed from their account.",
+    description: "Email sent to users when a passkey is added to or removed from their account.",
     critical: true,
     sensitive: true,
     email: {
@@ -389,6 +629,36 @@ export class UserNotifications {
 				`,
         },
       },
+      ar: {
+        email: {
+          subject: (it) =>
+            it.change === "added" ? "أُضيف مفتاح مرور إلى حسابك" : "أُزيل مفتاح مرور من حسابك",
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>${it.change === "added" ? "أُضيف مفتاح مرور" : "أُزيل مفتاح مرور"}</h1>
+				<p>مرحبًا،</p>
+				<p>${it.change === "added" ? "أُضيف" : "أُزيل"} مفتاح المرور «${it.passkeyName}» ${it.change === "added" ? "إلى" : "من"} حسابك.</p>
+				<p>إذا كنت أنت، فلا شيء عليك فعله.</p>
+				<p>إذا لم تكن أنت، فقد يكون لدى شخص ما وصول إلى حسابك. غيّر كلمة المرور وراجع مفاتيح المرور في صفحة أمان حسابك في أقرب وقت ممكن.</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: (it) =>
+            it.change === "added"
+              ? "Er is een passkey aan uw account toegevoegd"
+              : "Er is een passkey van uw account verwijderd",
+          body: (it) => `
+				<h1>${it.change === "added" ? "Passkey toegevoegd" : "Passkey verwijderd"}</h1>
+				<p>Hallo,</p>
+				<p>De passkey "${it.passkeyName}" is ${it.change === "added" ? "toegevoegd aan" : "verwijderd van"} uw account.</p>
+				<p>Was u het? Dan hoeft u niets te doen.</p>
+				<p>Was u het niet? Dan heeft iemand mogelijk toegang tot uw account. Wijzig uw wachtwoord en controleer zo snel mogelijk de passkeys op de beveiligingspagina van uw account.</p>
+			`,
+        },
+      },
     },
     schema: z.object({
       email: z.string().meta({ format: "email" }),
@@ -399,8 +669,7 @@ export class UserNotifications {
 
   public readonly emailVerificationLink = $notification({
     category: "security",
-    description:
-      "Email sent to users with a link to verify their email address.",
+    description: "Email sent to users with a link to verify their email address.",
     critical: true,
     sensitive: true,
     email: {
@@ -420,6 +689,67 @@ export class UserNotifications {
 			<p>If you did not create an account, please ignore this email.</p>
 			<p>Best regards,<br>The Team</p>
 		`,
+    },
+    translations: {
+      fr: {
+        email: {
+          subject: "Vérifiez votre adresse e-mail",
+          body: (it) => `
+				<h1>Vérifiez votre adresse e-mail</h1>
+				<p>Bonjour,</p>
+				<p>Merci de votre inscription ! Cliquez sur le bouton ci-dessous pour vérifier votre adresse e-mail :</p>
+				<p style="margin: 30px 0;">
+					<a href="${it.verifyUrl}" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+						Vérifier l'adresse
+					</a>
+				</p>
+				<p>Ou copiez ce lien dans votre navigateur :</p>
+				<p style="word-break: break-all; color: #666;" dir="ltr">${it.verifyUrl}</p>
+				<p>Ce lien expire dans ${it.expiresInMinutes} minutes.</p>
+				<p>Si vous n'avez pas créé de compte, ignorez cet e-mail.</p>
+			`,
+        },
+      },
+      ar: {
+        email: {
+          subject: "تحقق من عنوان بريدك الإلكتروني",
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>تحقق من عنوان بريدك الإلكتروني</h1>
+				<p>مرحبًا،</p>
+				<p>شكرًا لتسجيلك! انقر على الزر أدناه للتحقق من عنوان بريدك الإلكتروني:</p>
+				<p style="margin: 30px 0;">
+					<a href="${it.verifyUrl}" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+						تحقق من العنوان
+					</a>
+				</p>
+				<p>أو انسخ هذا الرابط والصقه في متصفحك:</p>
+				<p style="word-break: break-all; color: #666;" dir="ltr">${it.verifyUrl}</p>
+				<p>تنتهي صلاحية هذا الرابط خلال ${it.expiresInMinutes} دقيقة.</p>
+				<p>إذا لم تنشئ حسابًا، يُرجى تجاهل هذه الرسالة.</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: "Bevestig uw e-mailadres",
+          body: (it) => `
+				<h1>Bevestig uw e-mailadres</h1>
+				<p>Hallo,</p>
+				<p>Bedankt voor uw registratie! Klik op de knop hieronder om uw e-mailadres te bevestigen:</p>
+				<p style="margin: 30px 0;">
+					<a href="${it.verifyUrl}" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+						E-mailadres bevestigen
+					</a>
+				</p>
+				<p>Of kopieer deze link en plak hem in uw browser:</p>
+				<p style="word-break: break-all; color: #666;" dir="ltr">${it.verifyUrl}</p>
+				<p>Deze link verloopt over ${it.expiresInMinutes} minuten.</p>
+				<p>Heeft u geen account aangemaakt? Negeer dan deze e-mail.</p>
+			`,
+        },
+      },
     },
     schema: z.object({
       email: z.string().meta({ format: "email" }),
