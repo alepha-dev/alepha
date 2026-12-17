@@ -73,7 +73,7 @@ export class RequirementService {
     const metricIds = rows.filter((it) => it.metric).map((it) => it.id);
     const [latest, development, days] = await Promise.all([
       this.runService.latestOf(useCaseIds),
-      this.runService.developmentOf(useCaseIds),
+      this.runService.developmentOf(useCaseIds, covers),
       this.bound.collect(metricIds, (batch) =>
         this.metricDays.findMany({
           where: {
