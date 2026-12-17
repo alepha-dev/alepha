@@ -1,11 +1,9 @@
-import { $inject, Alepha, AlephaError } from "alepha";
-import { JobProvider, jobExecutionEntity } from "alepha/api/jobs";
+import { $inject, Alepha } from "alepha";
+import { JobProvider } from "alepha/api/jobs";
 import { users } from "alepha/api/users";
 import { WebhookEndpointService, WebhookOutbox } from "alepha/api/webhooks";
-import { CryptoProvider } from "alepha/crypto";
-import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, type SQLLike } from "alepha/orm";
+import { $repository } from "alepha/orm";
 
 import { eventSubscriptions } from "../entities/eventSubscriptions.ts";
 import { notificationChannels } from "../entities/notificationChannels.ts";
@@ -13,7 +11,6 @@ import type { ProjectEvent } from "../entities/projectEvents.ts";
 import { projects } from "../entities/projects.ts";
 import { ProjectEventNotifications } from "../notifications/ProjectEventNotifications.ts";
 import type { SubscriptionChannel } from "../schemas/subscriptionChannelSchema.ts";
-import { BatchRepository } from "./BatchRepository.ts";
 import { ChannelRoomRegistry } from "./ChannelRoomRegistry.ts";
 import { ProjectChannelService } from "./ProjectChannelService.ts";
 import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
@@ -21,19 +18,17 @@ import { ProjectEventListeners } from "./ProjectEventListeners.ts";
 import { ProjectRecipients } from "./ProjectRecipients.ts";
 
 /**
- * Delivers a project event to its subscribers (#Q3890).
+ * Delivers a project event to its subscribers (#Q3890, #Q5332).
  *
- * - **One job per event, written with the event.** `prepare` returns the
- *   `job_executions` insert the emit adds to the change's guarded batch, so
- *   an event is never stored that nobody is told about; `dispatch` sends it
- *   to the queue after the commit, and a lost dispatch is recovered by the
- *   framework's `*\/5` job sweep, which re-dispatches a pending row. On D1 a
- *   `$job.push` would be a second, separate write, which is why the row is
- *   built here.
- * - **No subscriber, no job.** `prepare` reads whether the project has an
- *   unmuted subscription to the event first. Nobody is told outside a
- *   subscription (#Q4802): a personal event (a mention) goes to its
- *   member's own row only.
+ * - **One job per event, pushed inside the event's transaction.** `enqueue`
+ *   calls `JobProvider.push` inside the caller's open transaction so the
+ *   `job_executions` row commits or rolls back with the event, and dispatch
+ *   runs after commit via `DatabaseProvider.afterCommit` (#Q3357); a lost
+ *   dispatch is recovered by the framework's `*\/5` job sweep.
+ * - **No subscriber, no job.** `enqueue` reads whether the project has an
+ *   unmuted subscription to the event (or an automation listener) first.
+ *   Nobody is told outside a subscription (#Q4802): a personal event (a
+ *   mention) goes to its member's own row only.
  * - **Once per recipient, except at a crash.** `deliver` runs one memoised
  *   step per subscription and channel: a replayed job sends nothing again;
  *   a handler that dies between a send and its record sends that one again.
@@ -45,8 +40,6 @@ export class ProjectEventDelivery {
   public static readonly JOB = "project-events.deliver";
 
   protected readonly alepha = $inject(Alepha);
-  protected readonly crypto = $inject(CryptoProvider);
-  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly jobs = $inject(JobProvider);
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly recipients = $inject(ProjectRecipients);
@@ -59,22 +52,19 @@ export class ProjectEventDelivery {
   protected readonly projects = $repository(projects);
   protected readonly roomChannels = $inject(ChannelRoomRegistry);
   protected readonly users = $repository(users);
-  protected readonly executions = $inject(
-    BatchRepository.of(jobExecutionEntity),
-  );
   protected readonly log = $logger();
 
   /**
-   * The delivery job's row for one event, or nothing when no unmuted
-   * subscription to it exists in the project and no listener hears it (an
-   * agent automation, #Q4227).
+   * Pushes the delivery job for one event when at least one unmuted
+   * subscription exists or a listener hears it (#Q4227), inside the caller's
+   * transaction so dispatch runs after commit (#Q3357).
    */
-  public async prepare(
+  public async enqueue(
     projectId: number,
     name: string,
     eventId: string,
     fields: Record<string, unknown> = {},
-  ): Promise<{ id: string; statements: SQLLike[] } | undefined> {
+  ): Promise<string | undefined> {
     // A personal event (a mention, #Q4802) is delivered to its member's own
     // subscription only, and heard by no listener.
     const personal = this.catalog.find(name)?.personal;
@@ -96,44 +86,11 @@ export class ProjectEventDelivery {
       ]);
       if (!subscribed && !listening) return undefined;
     }
-    const registration = this.jobs
-      .getRegisteredJobs()
-      .get(ProjectEventDelivery.JOB);
-    if (!registration)
-      throw new AlephaError("The project event delivery job is unavailable");
-    const id = this.crypto.randomUUID();
-    const now = this.dateTime.nowISOString();
-    return {
-      id,
-      statements: [
-        this.executions.insertStatement({
-          id,
-          createdAt: now,
-          updatedAt: now,
-          jobName: ProjectEventDelivery.JOB,
-          key: `project-event:${eventId}`,
-          status: "pending",
-          attempt: 0,
-          maxAttempts: (registration.options.retry?.retries ?? 0) + 1,
-          redispatchCount: 0,
-          payload: { eventId },
-        }),
-      ],
-    };
-  }
-
-  /**
-   * Sends a committed job row to the queue. A failure leaves the pending
-   * row for the job sweep: it is never turned into a second row.
-   */
-  public async dispatch(id: string): Promise<void> {
-    try {
-      await this.jobs.dispatcher.dispatch(ProjectEventDelivery.JOB, id);
-    } catch {
-      this.log.warn("Project event delivery deferred to the job sweep", {
-        executionId: id,
-      });
-    }
+    return await this.jobs.push(
+      ProjectEventDelivery.JOB,
+      { eventId },
+      { key: `project-event:${eventId}` },
+    );
   }
 
   /**

@@ -1,28 +1,32 @@
 import { $inject, type Infer, type ZObject, z } from "alepha";
-import { type EntityPrimitive, Repository, type SQLLike } from "alepha/orm";
+import {
+  DatabaseProvider,
+  DbConflictError,
+  DbEntityNotFoundError,
+  type EntityPrimitive,
+  Repository,
+} from "alepha/orm";
 import { ConflictError } from "alepha/server";
 
-import { BatchRepository } from "./BatchRepository.ts";
-import { GuardedBatch } from "./GuardedBatch.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
 
 /**
  * How a source writes a change that must be recorded as a fact: the change and
- * its event, in one guarded batch, or neither (#Q3899).
+ * its event, in one database transaction, or neither (#Q3899, #Q5332).
  *
- * Reuses the repository codec, predicates, version bump, cache and lifecycle
- * hooks while committing its one prepared statement with the project event
- * (#Q3889) and, when someone is subscribed, its delivery job (#Q3890).
+ * Uses normal repository `create` / `updateOne` inside `database.transactional`,
+ * committing the entity change, the `project_events` row (#Q3889) and, when
+ * someone is subscribed, its delivery job (#Q3890, dispatched after commit).
  */
-export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
+export class SourceRepository<T extends ZObject> extends Repository<T> {
   protected static readonly sources = new WeakMap<
     EntityPrimitive<any>,
     unknown
   >();
-  protected readonly atomic = $inject(GuardedBatch);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly projectEvents = $inject(ProjectEvents);
 
-  public static override of<S extends ZObject>(
+  public static of<S extends ZObject>(
     entity: EntityPrimitive<S>,
   ): new () => SourceRepository<S> {
     const cached = this.sources.get(entity) as
@@ -43,32 +47,37 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
     where: Parameters<Repository<T>["updateOne"]>[0],
     event: SourceEvent,
   ): Promise<Infer<T>> {
-    await this.alepha.events.emit("repository:create:before", {
-      tableName: this.tableName,
-      data,
-    });
-    const rows = await this.commit(
-      event,
-      this.notExists(where),
-      this.insertStatement(data, { events: false }),
-      event.generatedIdField
-        ? {
-            [event.generatedIdField]: this.scalar(
-              where,
-              this.id.key as keyof Infer<T>,
-            ),
-          }
-        : undefined,
-    );
-    await this.invalidateCache({});
-    const entity = this.result(rows);
-    await this.alepha.events.emit("repository:create:after", {
-      tableName: this.tableName,
-      data,
-      entity,
-    });
-    return entity;
+    try {
+      return await this.database.transactional(async () => {
+        if (await this.findOne({ where })) {
+          throw new ConflictError("Source transition was already recorded");
+        }
+        const entity = await this.create(data);
+        const fields = event.generatedIdField
+          ? {
+              ...event.fields,
+              [event.generatedIdField]: (entity as Record<string, unknown>)[
+                this.id.key as string
+              ],
+            }
+          : event.fields;
+        await this.projectEvents.emit({
+          projectId: event.projectId,
+          name: event.name,
+          subjectId: event.subjectId,
+          fields,
+          ...(event.actorId ? { actorId: event.actorId } : {}),
+        });
+        return entity;
+      });
+    } catch (error) {
+      if (error instanceof DbConflictError) {
+        throw new ConflictError("Source transition was already recorded");
+      }
+      throw error;
+    }
   }
+
   public async sourceUpdate(
     where: Parameters<Repository<T>["updateOne"]>[0],
     data: Parameters<Repository<T>["updateOne"]>[1],
@@ -81,38 +90,31 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
       now?: string;
     } = {},
   ): Promise<Infer<T>> {
-    await this.alepha.events.emit("repository:update:before", {
-      tableName: this.tableName,
-      where,
-      data,
+    return await this.database.transactional(async () => {
+      let entity: Infer<T>;
+      try {
+        entity = await this.updateOne(
+          where,
+          data,
+          opts.now ? { now: opts.now } : {},
+        );
+      } catch (error) {
+        if (error instanceof DbEntityNotFoundError) {
+          throw new ConflictError("Source transition was already recorded");
+        }
+        throw error;
+      }
+      await this.projectEvents.emit({
+        projectId: event.projectId,
+        name: event.name,
+        subjectId: event.subjectId,
+        fields: event.fields,
+        ...(event.actorId ? { actorId: event.actorId } : {}),
+      });
+      return entity;
     });
-    const row: Record<string, unknown> = { ...data };
-    if (Object.hasOwn(z.schema.shape(this.entity.schema), "updatedAt"))
-      row.updatedAt = opts.now ?? this.dateTimeProvider.nowISOString();
-    // RETURNING gives the changed row without reusing a now-false transition
-    // predicate.
-    const rows = await this.commit(
-      event,
-      this.exists(where),
-      this.updateStatement(
-        where,
-        row as Parameters<Repository<T>["updateOne"]>[1],
-        {
-          events: false,
-          ...(opts.now ? { now: opts.now } : {}),
-        },
-      ),
-    );
-    await this.invalidateCache({});
-    const entity = this.result(rows);
-    await this.alepha.events.emit("repository:update:after", {
-      tableName: this.tableName,
-      where,
-      data,
-      entities: [entity],
-    });
-    return entity;
   }
+
   public async sourceSave(entity: Infer<T>, event: SourceEvent): Promise<void> {
     const row = { ...(entity as Record<string, unknown>) };
     for (const key of Object.keys(z.schema.shape(this.entity.schema)))
@@ -130,51 +132,8 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
       (entity as Record<string, unknown>)[key] = undefined;
     Object.assign(entity, updated);
   }
-  protected async commit(
-    event: SourceEvent,
-    condition: SQLLike,
-    mutation: SQLLike,
-    numbers?: Record<string, SQLLike>,
-  ): Promise<Record<string, unknown>[] | undefined> {
-    const recorded = await this.projectEvents.emit({
-      projectId: event.projectId,
-      name: event.name,
-      subjectId: event.subjectId,
-      fields: event.fields,
-      ...(event.actorId ? { actorId: event.actorId } : {}),
-      numbers: { ...event.numbers, ...numbers },
-    });
-    if (
-      this.alepha.get("alepha.orm.tx") &&
-      !(await this.atomic.holds(condition))
-    )
-      return undefined;
-    let rows: Record<string, unknown>[] | undefined;
-    try {
-      rows = (
-        await this.atomic.guarded(condition, [mutation, ...recorded.statements])
-      )[1];
-    } catch (error) {
-      // A false guard is a lost transition, which `result` reports as a
-      // conflict; a driver failure stays a failure. Inside a transaction on
-      // Postgres, a failed statement has already aborted the transaction so
-      // `holds()` cannot run on it.
-      if (
-        this.alepha.get("alepha.orm.tx") ||
-        (await this.atomic.holds(condition))
-      )
-        throw error;
-      return undefined;
-    }
-    await recorded.committed();
-    return rows;
-  }
-  protected result(rows: Record<string, unknown>[] | undefined): Infer<T> {
-    if (!rows?.[0])
-      throw new ConflictError("Source transition was already recorded");
-    return this.decodeRow(rows[0]);
-  }
 }
+
 export interface SourceEvent {
   projectId: number;
   /**
@@ -192,5 +151,4 @@ export interface SourceEvent {
   actorId?: string;
   resourceId?: string | number;
   generatedIdField?: string;
-  numbers?: Record<string, SQLLike>;
 }

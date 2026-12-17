@@ -123,6 +123,10 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // GuardedBatch replaced by SQLite/Postgres transactions (#Q5332): leaf table
+  // referenced by nothing.
+  "20261217144927_drop_batch_guards": ["batch_guards"],
+  "20261217145006_drop_batch_guards": ["batch_guards"],
   // GitHub's hook delivery ids pass 2^53 (#Q5335): `github_redeliveries` is
   // a leaf, rebuilt on SQLite to make `hook_delivery_id` text, every row
   // copied. Postgres changes the column in place.

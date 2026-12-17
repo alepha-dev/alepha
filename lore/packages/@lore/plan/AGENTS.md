@@ -378,18 +378,19 @@ What this package holds, with the notes that are not obvious from the code. Move
 
 Plan's project events are declared in `WorkProjectEvents` (feedback, releases,
 epics, quests) and emitted beside their write through `SourceRepository` or a
-guarded batch (`WorkEventSources`, `QuestEventSources`); see "Project events
-and subscriptions" in `@lore/core`'s AGENTS for the rule for adding one.
+`database.transactional(...)` block (`WorkEventSources`, `QuestEventSources`);
+see "Project events and subscriptions" in `@lore/core`'s AGENTS for the rule
+for adding one.
 
 **Quest reminders are a Plan feature, not a notification rule** (#Q3893). A
 quest's assignee sets an interval (`setQuestReminder`, `reminderNextAt` = now +
 interval). `QuestReminders`, a check of core's hourly job, reads every due quest
 across projects with one indexed query (`quests_reminders_due_idx`, at most 100
 per tick), skips projects with Plan or its `reminder` option off and drafts,
-and claims each reminder in a guarded batch whose condition is the
-due date it read: `reminderNextAt` advances from the tick, `reminder_sent` is
-written to the history, and `quest.reminder_due` is recorded, all at once. The
-assignee is then told in the inbox and by email (`QuestReminderNotifications`),
+and claims each reminder in a `database.transactional(...)` guarded update on
+the due date it read: `reminderNextAt` advances from the tick, `reminder_sent`
+is written to the history, and `quest.reminder_due` is recorded, all at once.
+The assignee is then told in the inbox and by email (`QuestReminderNotifications`),
 as their preferences allow. The option only shows the control; it creates
 nothing.
 

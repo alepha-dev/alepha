@@ -2,7 +2,6 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
 import { projects } from "../entities/projects.ts";
-import { ProjectEvents } from "./ProjectEvents.ts";
 import { ProjectThresholds } from "./ProjectThresholds.ts";
 import { QualityProjectEvents } from "./QualityProjectEvents.ts";
 
@@ -15,7 +14,6 @@ import { QualityProjectEvents } from "./QualityProjectEvents.ts";
 export class CoverageThreshold {
   protected readonly thresholds = $inject(ProjectThresholds);
   protected readonly projects = $repository(projects);
-  protected readonly events = $inject(ProjectEvents);
   protected readonly definitions = $inject(QualityProjectEvents);
 
   /**
@@ -37,24 +35,20 @@ export class CoverageThreshold {
     }
     if (row.coverageArmed === false) return false;
     const project = await this.projects.getById(projectId);
-    return this.thresholds.fire(
-      row,
-      "coverageArmed",
-      await this.events.emit({
-        projectId,
-        name: "coverage.dropped",
-        subjectId: run.commitSha,
-        fields: {
-          project: project.title,
-          title: project.title,
-          value: run.lines,
-          previous: previous ?? null,
-          threshold: row.coverageMin,
-          branch: run.branch,
-          commit: run.commitSha,
-          url: `/${project.slug || `project-${project.id}`}/quality`,
-        },
-      }),
-    );
+    return this.thresholds.fire(row, "coverageArmed", {
+      projectId,
+      name: "coverage.dropped",
+      subjectId: run.commitSha,
+      fields: {
+        project: project.title,
+        title: project.title,
+        value: run.lines,
+        previous: previous ?? null,
+        threshold: row.coverageMin,
+        branch: run.branch,
+        commit: run.commitSha,
+        url: `/${project.slug || `project-${project.id}`}/quality`,
+      },
+    });
   }
 }

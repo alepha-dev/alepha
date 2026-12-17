@@ -6,9 +6,9 @@ import { projectEvents } from "../entities/projectEvents.ts";
 import { ProjectEventDelivery } from "../services/ProjectEventDelivery.ts";
 
 /**
- * The delivery of one project event (#Q3890), run from the queue. Its row
- * is written by `ProjectEvents.emit` in the change's own batch, never pushed
- * here: see `ProjectEventDelivery`.
+ * The delivery of one project event (#Q3890, #Q5332), run from the queue.
+ * Pushed by `ProjectEventDelivery.enqueue` inside the event's transaction
+ * (dispatched after commit via `DatabaseProvider.afterCommit`).
  */
 export class ProjectEventDeliveryJobs {
   protected readonly delivery = $inject(ProjectEventDelivery);

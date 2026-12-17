@@ -1,17 +1,24 @@
 import {
   BestEffort,
+  eventSubscriptions,
   LoreAudits,
   LoreAuditService,
   ProjectController,
+  ProjectEventDelivery,
   ProjectMergeService,
   projectEvents,
   ResourceLinkService,
 } from "@lore/core/api";
 import { folioLinks } from "@lore/core/schemas";
 import { createPresetRanks } from "@lore/core/testing";
-import { QuestController, ReleaseController } from "@lore/plan/api";
+import {
+  FeedbackController,
+  QuestController,
+  QuestReminders,
+  ReleaseController,
+} from "@lore/plan/api";
 import { QuestTools } from "@lore/plan/mcp";
-import { quests, releases } from "@lore/plan/schemas";
+import { feedback, quests, releases } from "@lore/plan/schemas";
 import {
   DirectoryController,
   FolioController,
@@ -24,6 +31,7 @@ import { AppService, ProjectErrorController } from "@lore/ship/api";
 import { appInstances, projectErrors, sigils } from "@lore/ship/schemas";
 import { $hook, Alepha, AlephaError, z } from "alepha";
 import { audits } from "alepha/api/audits";
+import { jobExecutionEntity, JobQueueProvider } from "alepha/api/jobs";
 import { MemberService as OrganizationMemberService } from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -334,11 +342,25 @@ describe("guarded statements (#Q2550)", () => {
 class RollbackRows extends TestEntityRepositories {
   public readonly audits = $repository(audits);
   public readonly events = $repository(projectEvents);
+  public readonly subscriptions = $repository(eventSubscriptions);
+  public readonly jobExecutions = $repository(jobExecutionEntity);
+  public readonly feedback = $repository(feedback);
   public readonly folios = $repository(folios);
   public readonly folioColumns = $repository(folioColumns);
   public readonly folioRows = $repository(folioRows);
   public readonly appInstances = $repository(appInstances);
   public readonly sigils = $repository(sigils);
+}
+
+class RecordingQueue extends JobQueueProvider {
+  public readonly dispatched: string[] = [];
+
+  public override async dispatch(
+    _jobName: string,
+    executionId: string,
+  ): Promise<void> {
+    this.dispatched.push(executionId);
+  }
 }
 
 class ErrorLogProbe {
@@ -819,6 +841,147 @@ describe("transaction rollbacks and Postgres 25P02 safety (#Q5327)", () => {
       expect(
         await rows.quests.findMany({ where: { projectId: source.id } }),
       ).toHaveLength(1);
+    });
+  });
+
+  describe("SourceRepository, ProjectEvents and QuestReminders transaction rollbacks (#Q5332)", () => {
+    it("rolls back entity, project_events and delivery job and skips dispatch when the transaction fails", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot((container) => {
+        container.with(MidTransactionTripwire);
+        container.with({ provide: JobQueueProvider, use: RecordingQueue });
+      });
+      const tripwire = app.inject(MidTransactionTripwire);
+      const queue = app.inject(RecordingQueue);
+      const project = await createTestProject(app, {
+        capabilities: [{ key: "plan", options: { feedback: true } }],
+      });
+      await createPresetRanks(app, project.id);
+      const user = {
+        id: project.createdBy,
+        roles: ["user"],
+      } as UserAccountToken;
+      await rows.subscriptions.create({
+        projectId: project.id,
+        event: "feedback.created",
+        memberId: project.createdBy,
+        channels: ["inapp"],
+        key: `${project.id}:feedback.created:${project.createdBy}`,
+      });
+
+      tripwire.arm("job_executions", "create", 1);
+      await expect(
+        app.inject(FeedbackController).submitFeedback.fetch(
+          {
+            params: { projectId: project.id },
+            body: { title: "Must roll back", description: "Steps" },
+          },
+          { user },
+        ),
+      ).rejects.toThrow("tripwire on create job_executions");
+
+      expect(await rows.feedback.count({ projectId: project.id })).toBe(0);
+      expect(await rows.events.count({ projectId: project.id })).toBe(0);
+      expect(
+        await rows.jobExecutions.count({
+          jobName: ProjectEventDelivery.JOB,
+        }),
+      ).toBe(0);
+      expect(queue.dispatched).toEqual([]);
+
+      await app.inject(FeedbackController).submitFeedback.fetch(
+        {
+          params: { projectId: project.id },
+          body: { title: "Commits cleanly", description: "Steps" },
+        },
+        { user },
+      );
+
+      expect(await rows.feedback.count({ projectId: project.id })).toBe(1);
+      expect(await rows.events.count({ projectId: project.id })).toBe(1);
+      const jobs = await rows.jobExecutions.findMany({
+        where: { jobName: ProjectEventDelivery.JOB },
+      });
+      expect(jobs).toHaveLength(1);
+      expect(queue.dispatched).toEqual([jobs[0].id]);
+    });
+
+    it("rolls back QuestReminders claim when project_events insert fails mid-transaction", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot((container) => {
+        container.with(MidTransactionTripwire);
+        container.with({ provide: JobQueueProvider, use: RecordingQueue });
+      });
+      const tripwire = app.inject(MidTransactionTripwire);
+      const queue = app.inject(RecordingQueue);
+      const time = app.inject(DateTimeProvider);
+      const project = await createTestProject(app, {
+        capabilities: [{ key: "plan", options: { reminder: true } }],
+      });
+      const dueAt = time.now().subtract(5, "minutes").toISOString();
+      const quest = await createTestQuest(app, project, {
+        acceptedAt: time.nowISOString(),
+        acceptedBy: project.createdBy,
+        reminderInterval: "weekly",
+        reminderNextAt: dueAt,
+      });
+      await rows.subscriptions.create({
+        projectId: project.id,
+        event: "quest.reminder_due",
+        memberId: project.createdBy,
+        channels: ["inapp"],
+        key: `${project.id}:quest.reminder_due:${project.createdBy}`,
+      });
+
+      tripwire.arm("project_events", "create", 1);
+      await expect(
+        app.inject(QuestReminders).run(time.nowISOString()),
+      ).rejects.toThrow("tripwire on create project_events");
+
+      const unchanged = await rows.quests.getById(quest.id);
+      expect(unchanged.reminderNextAt).toBe(dueAt);
+      expect(unchanged.history).toEqual(quest.history);
+      expect(await rows.events.count({ projectId: project.id })).toBe(0);
+      expect(
+        await rows.jobExecutions.count({
+          jobName: ProjectEventDelivery.JOB,
+        }),
+      ).toBe(0);
+      expect(queue.dispatched).toEqual([]);
+    });
+
+    it("refuses to remind a quest that was soft-deleted after selection", async ({
+      expect,
+    }) => {
+      class TestQuestReminders extends QuestReminders {
+        public testRemind = this.remind.bind(this);
+      }
+
+      const { alepha: app, rows } = await boot((container) => {
+        container.with({ provide: QuestReminders, use: TestQuestReminders });
+      });
+      const time = app.inject(DateTimeProvider);
+      const project = await createTestProject(app, {
+        capabilities: [{ key: "plan", options: { reminder: true } }],
+      });
+      const dueAt = time.now().subtract(5, "minutes").toISOString();
+      const quest = await createTestQuest(app, project, {
+        acceptedAt: time.nowISOString(),
+        acceptedBy: project.createdBy,
+        reminderInterval: "weekly",
+        reminderNextAt: dueAt,
+      });
+
+      // Soft-delete the quest between the candidate query and the claim update.
+      await rows.quests.deleteById(quest.id);
+
+      const claimed = await app
+        .inject(TestQuestReminders)
+        .testRemind(quest, time.nowISOString());
+      expect(claimed).toBe(false);
+      expect(await rows.events.count({ projectId: project.id })).toBe(0);
     });
   });
 });

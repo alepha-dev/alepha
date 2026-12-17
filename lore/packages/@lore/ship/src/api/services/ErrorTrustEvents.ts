@@ -1,4 +1,4 @@
-import { LoreDatabase, ProjectEvents, SourceRepository } from "@lore/core/api";
+import { ProjectEvents, SourceRepository } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
@@ -31,7 +31,6 @@ export class ErrorTrustEvents {
   protected readonly projects = $repository(projects);
   protected readonly errors = $inject(SourceRepository.of(projectErrors));
   protected readonly events = $inject(ProjectEvents);
-  protected readonly database = $inject(LoreDatabase);
   protected readonly thread = $inject(ProjectErrorThread);
 
   /**
@@ -85,7 +84,7 @@ export class ErrorTrustEvents {
     try {
       const project = await this.projects.getById(rows[0]!.projectId);
       for (const error of rows) {
-        const recorded = await this.events.emit({
+        await this.events.emit({
           projectId: error.projectId,
           name: "error.trusted",
           subjectId: error.id,
@@ -96,8 +95,6 @@ export class ErrorTrustEvents {
           jobId: null,
           fields: this.fields(project, error),
         });
-        await this.database.batch(recorded.statements);
-        await recorded.committed();
       }
     } catch (error) {
       this.log.warn("A trusted error group's event could not be recorded", {

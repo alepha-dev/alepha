@@ -1,0 +1,43 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "eb506516-627e-4aa2-ab15-d5f44371a5c6",
+  "prevIds": ["cf7ed31d-68ad-4968-91c1-17faedfe6e07"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "batch_guards"],
+      "writes": [
+        "s|tbl|public.batch_guards",
+        "n|tbl|public.batch_guards",
+        "e|tbl|public.batch_guards",
+        "n|rel|public.batch_guards",
+        "n|type|public.batch_guards"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"batch_guards\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"batch_guards\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"batch_guards\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"batch_guards\",\"batch_guards_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"batch_guards\",\"batch_guards_valid_id\"]"
+    }
+  ]
+}

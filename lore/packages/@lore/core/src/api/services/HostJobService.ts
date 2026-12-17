@@ -69,7 +69,6 @@ import {
   type HostJobRequest,
   type HostJobSummary,
 } from "./HostJobs.ts";
-import { LoreDatabase } from "./LoreDatabase.ts";
 import { MachineCommandService } from "./MachineCommandService.ts";
 import { MemberFeed } from "./MemberFeed.ts";
 import { ProjectAudience } from "./ProjectAudience.ts";
@@ -159,7 +158,6 @@ export class HostJobService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly alepha = $inject(Alepha);
   protected readonly crypto = $inject(CryptoProvider);
-  protected readonly database = $inject(LoreDatabase);
   protected readonly databaseProvider = $inject(DatabaseProvider);
   protected readonly feed = $inject(MemberFeed);
   protected readonly audience = $inject(ProjectAudience);
@@ -1423,7 +1421,7 @@ export class HostJobService {
     const typed = (value: unknown, type: string) =>
       pg ? sql`CAST(${value} AS ${sql.raw(type)})` : sql`${value}`;
     const id = this.crypto.randomUUID();
-    const now = this.database.timestamp(this.dateTime.nowISOString());
+    const now = pg ? this.dateTime.nowISOString() : this.dateTime.nowMillis();
     const rows = await this.logs.query(
       sql`INSERT INTO host_job_logs (id, created_at, job_id, stream, "offset", data)
           SELECT ${typed(id, "uuid")}, ${typed(now, pg ? "timestamptz" : "integer")},
@@ -1715,9 +1713,9 @@ export class HostJobService {
    *
    * One statement a batch, in the database, so a prompt never crosses the
    * wire, and a job already cleared is never selected again. `ended_at` is
-   * ISO text on both dialects, so the cutoff is bound as ISO text: through
-   * `LoreDatabase.timestamp()` it would be a number on SQLite, which sorts
-   * before any text, and nothing would ever be cleared.
+   * ISO text on both dialects, so the cutoff is bound as ISO text (not as
+   * epoch milliseconds on SQLite, which sort before any text and would clear
+   * nothing).
    */
   public async prunePrompts(): Promise<number> {
     const cutoff = new Date(

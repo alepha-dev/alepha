@@ -1,4 +1,4 @@
-import { HourlyChecks, ProjectEvents, ProjectThresholds } from "@lore/core/api";
+import { HourlyChecks, ProjectThresholds } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
@@ -16,7 +16,6 @@ export class ErrorThreshold {
   protected readonly thresholds = $inject(ProjectThresholds);
   protected readonly errors = $repository(projectErrors);
   protected readonly projects = $repository(projects);
-  protected readonly events = $inject(ProjectEvents);
   protected readonly definitions = $inject(ShipProjectEvents);
   protected readonly checks = $inject(HourlyChecks);
 
@@ -47,22 +46,18 @@ export class ErrorThreshold {
       if (row.errorsArmed === false) continue;
       const project = await this.projects.getById(row.projectId);
       if (
-        await this.thresholds.fire(
-          row,
-          "errorsArmed",
-          await this.events.emit({
-            projectId: row.projectId,
-            name: "errors.threshold_crossed",
-            subjectId: row.projectId,
-            fields: {
-              project: project.title,
-              title: project.title,
-              count: open,
-              threshold: row.openErrorsMax!,
-              url: `/${project.slug || `project-${project.id}`}/errors`,
-            },
-          }),
-        )
+        await this.thresholds.fire(row, "errorsArmed", {
+          projectId: row.projectId,
+          name: "errors.threshold_crossed",
+          subjectId: row.projectId,
+          fields: {
+            project: project.title,
+            title: project.title,
+            count: open,
+            threshold: row.openErrorsMax!,
+            url: `/${project.slug || `project-${project.id}`}/errors`,
+          },
+        })
       )
         fired++;
     }

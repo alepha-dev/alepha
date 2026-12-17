@@ -190,7 +190,10 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     const accepted = await ctx.measure("quest_accept", q);
     // It was ten, the epic read twice. Nine since #Q3890: the accept
     // records `quest.assigned`, which reads whether anyone is subscribed.
-    expect(accepted.trips).toBe(9);
+    // Ten since #Q5332: `SourceRepository` writes the source row and
+    // `project_events` via standard repositories in a transaction instead of
+    // one raw-SQL `atomicBatch`.
+    expect(accepted.trips).toBe(10);
     expect(
       accepted.chain.flat().filter((t: string) => t === "epics"),
     ).toHaveLength(1);
@@ -208,7 +211,11 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     // subscribed before recording their event.
     // Ten since #Q5099: the last quest of the epic reads whether one of its
     // quests is landing, which decides `landing` or `completed`.
-    expect(completed.trips).toBe(10);
+    // Thirteen since #Q5332: `SourceRepository` writes `quests`, `epics` and
+    // `project_events` through standard repositories inside transactions
+    // instead of raw-SQL `atomicBatch`, and `completeEpic` counts quests
+    // directly inside the transaction instead of a scalar `jsonSet` subquery.
+    expect(completed.trips).toBe(13);
     expect(
       completed.chain.flat().filter((t: string) => t === "epics"),
     ).toHaveLength(1);

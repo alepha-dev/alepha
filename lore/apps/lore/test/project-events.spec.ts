@@ -1,5 +1,4 @@
 import {
-  LoreDatabase,
   ProjectDeletionService,
   ProjectEventCatalog,
   ProjectEventDelivery,
@@ -16,7 +15,7 @@ import {
 } from "@lore/plan/api";
 import { DeployRegistry, UptimeStateService } from "@lore/ship/api";
 import { appInstances, deployments, monitors } from "@lore/ship/schemas";
-import { Alepha } from "alepha";
+import { $hook, Alepha, AlephaError } from "alepha";
 import {
   JobProvider,
   JobQueueProvider,
@@ -24,7 +23,7 @@ import {
 } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
 import { MemoryEmailProvider } from "alepha/email";
-import { $repository, sql, type SQLLike } from "alepha/orm";
+import { $repository } from "alepha/orm";
 import { CronProvider } from "alepha/scheduler";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -49,18 +48,20 @@ class SilentQueue extends JobQueueProvider {
   public override async dispatch() {}
 }
 /**
- * Fails every batch it is told to, after the statements it was given: the
- * change, its events and all.
+ * Fails every `project_events` insert when armed, proving the enclosing
+ * transaction rolls back both the source row and the event.
  */
-class FailingDatabase extends LoreDatabase {
+class FailingEventInsert {
   public fail = false;
-  public override batch(statements: SQLLike[]) {
-    if (!this.fail) return super.batch(statements);
-    return super.batch([
-      ...statements,
-      sql`INSERT INTO missing_project_events_test_table (id) VALUES (1)`,
-    ]);
-  }
+
+  protected readonly onCreate = $hook({
+    on: "repository:create:before",
+    handler: ({ tableName }) => {
+      if (this.fail && tableName === "project_events") {
+        throw new AlephaError("Injected project_events failure");
+      }
+    },
+  });
 }
 
 /**
@@ -70,7 +71,7 @@ class FailingDatabase extends LoreDatabase {
 describe("Project events", () => {
   let alepha: Alepha;
   let rows: EventRows;
-  let database: FailingDatabase;
+  let tripwire: FailingEventInsert;
   let project: Awaited<ReturnType<typeof createTestProject>>;
   let user: UserAccountToken;
   const events = (name?: string, projectId = project.id) =>
@@ -86,12 +87,12 @@ describe("Project events", () => {
         LOG_LEVEL: "silent",
       },
     });
-    alepha.with({ provide: LoreDatabase, use: FailingDatabase });
+    alepha.with(FailingEventInsert);
     alepha.with({ provide: JobQueueProvider, use: SilentQueue });
     alepha.with({ provide: CronProvider, use: ManualCronProvider });
     bootLore(alepha);
     rows = alepha.inject(EventRows);
-    database = alepha.inject(FailingDatabase);
+    tripwire = alepha.inject(FailingEventInsert);
     await alepha.start();
     project = await createTestProject(alepha, {
       capabilities: [
@@ -229,7 +230,7 @@ describe("Project events", () => {
   });
 
   it("leaves no event when the change is refused", async ({ expect }) => {
-    database.fail = true;
+    tripwire.fail = true;
     await expect(
       alepha.inject(FeedbackController).submitFeedback.fetch(
         {
@@ -239,7 +240,7 @@ describe("Project events", () => {
         { user },
       ),
     ).rejects.toThrow();
-    database.fail = false;
+    tripwire.fail = false;
     expect(await events()).toHaveLength(0);
     expect(await rows.feedback.count({ projectId: project.id })).toBe(0);
   });

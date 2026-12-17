@@ -1,13 +1,11 @@
 import { $inject } from "alepha";
-import { sql } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 
 import {
   type ProjectThreshold,
   projectThresholds,
 } from "../entities/projectThresholds.ts";
-import { BatchRepository } from "./BatchRepository.ts";
-import { GuardedBatch } from "./GuardedBatch.ts";
-import type { ProjectEvents } from "./ProjectEvents.ts";
+import { type ProjectEventInput, ProjectEvents } from "./ProjectEvents.ts";
 
 /**
  * A project's alert thresholds (#Q3894), the table and how an alert fires:
@@ -19,8 +17,8 @@ import type { ProjectEvents } from "./ProjectEvents.ts";
  * - **Open errors** by the hourly job (`ErrorThreshold`, in `@lore/ship`):
  *   over it records `errors.threshold_crossed`. The error ingest path is not
  *   touched.
- * - **Edge-triggered**: the event is written in a guarded batch that also
- *   disarms the alert, conditioned on it being armed, so two pushes or two
+ * - **Edge-triggered**: the alert is disarmed with a guarded `UPDATE ... WHERE`
+ *   and the event is recorded in the same transaction, so two pushes or two
  *   ticks alert once; coming back to the right side rearms it.
  */
 export class ProjectThresholds {
@@ -30,8 +28,9 @@ export class ProjectThresholds {
    */
   public static readonly BRANCH = "main";
 
-  protected readonly rows = $inject(BatchRepository.of(projectThresholds));
-  protected readonly batch = $inject(GuardedBatch);
+  protected readonly database = $inject(DatabaseProvider);
+  protected readonly rows = $repository(projectThresholds);
+  protected readonly events = $inject(ProjectEvents);
 
   public async get(projectId: number): Promise<ProjectThreshold | undefined> {
     return (await this.rows.findOne({ where: { projectId } })) ?? undefined;
@@ -86,24 +85,21 @@ export class ProjectThresholds {
   public async fire(
     row: ProjectThreshold,
     armed: ThresholdArmed,
-    recorded: Awaited<ReturnType<ProjectEvents["emit"]>>,
+    event: ProjectEventInput,
   ): Promise<boolean> {
-    const condition = sql`EXISTS ${this.rows.subquery({
-      id: row.id,
-      or: [{ [armed]: { isNull: true } }, { [armed]: true }],
-    } as never)}`;
-    try {
-      await this.batch.guarded(condition, [
-        this.rows.updateStatement({ id: row.id }, { [armed]: false } as never, {
-          returning: false,
-        }),
-        ...recorded.statements,
-      ]);
-    } catch {
-      return false;
-    }
-    await recorded.committed();
-    return true;
+    return await this.database.transactional(async () => {
+      const updated = await this.rows.updateMany(
+        {
+          id: row.id,
+          or: [{ [armed]: { isNull: true } }, { [armed]: true }],
+        } as never,
+        { [armed]: false } as never,
+        { touch: false },
+      );
+      if (updated.length === 0) return false;
+      await this.events.emit(event);
+      return true;
+    });
   }
 }
 
