@@ -123,6 +123,7 @@ export class OrmEventLogProvider extends EventLogProvider {
       .join(", ");
     await this.database.execute(
       sql`INSERT INTO ${repository.table} (${sql.raw(targets)}) SELECT ${sql.raw(values)} FROM json_each(${payload})`,
+      { op: "insert", table: repository.entity.name },
     );
   }
 
@@ -190,9 +191,11 @@ export class OrmEventLogProvider extends EventLogProvider {
       statement = sql`${statement} LIMIT ${sql.raw(String(query.limit))}`;
     }
 
-    const rows = (await this.database.run(statement, z.object(shape))) as Array<
-      Record<string, Value>
-    >;
+    const rows = (await this.readEventLog(
+      repository,
+      statement,
+      shape,
+    )) as Array<Record<string, Value>>;
     for (const row of rows) {
       for (const name of groupBy) {
         if (EventLogPlan.isGrain(name)) continue;
@@ -200,6 +203,22 @@ export class OrmEventLogProvider extends EventLogProvider {
       }
     }
     return { rows, estimated: false };
+  }
+
+  /**
+   * Executes an event-log query with its real table shape (`select`,
+   * `repository.entity.name`) so `OrmRuntimeRules` attributes it to the
+   * caller rather than anonymous `raw`.
+   */
+  protected readEventLog(
+    repository: Repository<ZObject>,
+    statement: SQL,
+    shape: Record<string, ZType>,
+  ): Promise<Array<Record<string, unknown>>> {
+    return this.database.run(statement, z.object(shape), {
+      op: "select",
+      table: repository.entity.name,
+    });
   }
 
   /**
@@ -221,6 +240,7 @@ export class OrmEventLogProvider extends EventLogProvider {
     const deleted = await this.database.run(
       sql`DELETE FROM ${repository.table} WHERE ${id} IN (SELECT ${id} FROM ${repository.table} WHERE ${time} < ${before} ORDER BY ${time} LIMIT ${count}) RETURNING 1 AS gone`,
       z.object({ gone: z.coerce.number() }),
+      { op: "delete", table: repository.entity.name },
     );
     return deleted.length;
   }
