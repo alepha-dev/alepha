@@ -7,6 +7,7 @@ import {
   type AppSurfaceAction,
   MIDDLEWARE_PROTECTED,
   type MiddlewareMetadata,
+  RuntimeRulesProvider,
   TimeoutError,
   z,
 } from "alepha";
@@ -52,6 +53,7 @@ export class ServerLinksProvider {
   protected readonly remoteProvider = $inject(RemotePrimitiveProvider);
   protected readonly serverTimingProvider = $inject(ServerTimingProvider);
   protected readonly crypto = $inject(CryptoProvider);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly log = $logger();
 
   /**
@@ -226,6 +228,7 @@ export class ServerLinksProvider {
         method: action.method === "GET" ? undefined : action.method,
         prefix: action.prefix,
         path: action.path,
+        rules: action.options.rules,
         // by local, we mean that it can be called directly via the handler
         handler: (
           config: ClientRequestEntry<RequestConfigSchema>,
@@ -283,6 +286,10 @@ export class ServerLinksProvider {
       Object.defineProperty(link, "schema", {
         enumerable: true,
         get: () => surface.resolveAction(row)?.options.schema,
+      });
+      Object.defineProperty(link, "rules", {
+        enumerable: true,
+        get: () => surface.resolveAction(row)?.options.rules,
       });
       links.push(link);
     }
@@ -501,7 +508,9 @@ export class ServerLinksProvider {
       ): Promise<void> => {
         const start = performance.now();
         try {
-          const value = await this.followEntry(request, entry);
+          const value = await this.inEntryUnit(entry.action, () =>
+            this.followEntry(request, entry),
+          );
           results[i] = { status: "fulfilled", value };
         } catch (reason) {
           results[i] = { status: "rejected", reason };
@@ -647,6 +656,41 @@ export class ServerLinksProvider {
         `${action.replace(/[^a-zA-Z0-9-]/g, "-")};desc="#${i}";dur=${(durations[i] ?? 0).toFixed(1)}`,
     );
     return existing ? `${existing}, ${metrics.join(", ")}` : metrics.join(", ");
+  }
+
+  /**
+   * Run a batch entry as a runtime unit of its own: a request to
+   * the entry's action, with that action's rule overrides. What the entry
+   * runs is judged against it, and a violation names the action, never
+   * `/api/_batch`: twelve entries of one list action, each counting its
+   * page, are not a query in a loop. A remote entry runs nothing here and
+   * stays in the batch's unit.
+   */
+  protected async inEntryUnit<T>(
+    action: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const link = this.linkProvider
+      .getServerLinks()
+      .find((it) => it.name === action);
+    if (!link || link.host) {
+      return fn();
+    }
+    const unit = this.runtimeRules.createUnit({
+      kind: "request",
+      route: `${link.prefix ?? ""}/${link.path}`.replace(/\/+/g, "/"),
+      method: link.method ?? "GET",
+      overrides: link.rules,
+    });
+    try {
+      return await this.alepha.context.overlay(
+        RuntimeRulesProvider.UNIT_KEY,
+        unit,
+        fn,
+      );
+    } finally {
+      this.runtimeRules.endUnit(unit);
+    }
   }
 
   /**

@@ -1,4 +1,12 @@
-import { $inject, $store, Alepha, AlephaError, type Async, z } from "alepha";
+import {
+  $inject,
+  $store,
+  Alepha,
+  AlephaError,
+  type Async,
+  type RuntimeRuleOverrides,
+  z,
+} from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -1282,6 +1290,11 @@ export interface HttpClientLink {
    * that carries no authorization of its own.
    */
   serviceAccount?: ServiceAccountPrimitive;
+  /**
+   * The action's exceptions to the runtime rules, for the unit a batch
+   * entry calling it runs in.
+   */
+  rules?: RuntimeRuleOverrides;
   schema?: RequestConfigSchema;
   handler?: (
     request: ServerRequest,

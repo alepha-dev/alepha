@@ -129,6 +129,10 @@ class ReportController {
 
 `$page` takes the same `rules` option.
 
+A browser batch (`POST /api/_batch`) runs each of its entries as a request of
+its own: what an entry runs is judged against its action, with that action's
+`rules`, and a violation names the action, never the batch route.
+
 ## Under test
 
 Rules stay on in specs, timed on the real clock (`performance.now()`), so
