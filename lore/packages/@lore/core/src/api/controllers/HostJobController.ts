@@ -227,8 +227,13 @@ export class HostJobController {
       }
       const log =
         query.tail !== undefined
-          ? await this.service.readTail(params.jobId, query.tail)
-          : await this.service.readLog(params.jobId, query);
+          ? {
+              ...(await this.service.readTail(params.jobId, query.tail)),
+              more: false,
+            }
+          : await this.service.readLog(params.jobId, query, {
+              maxBytes: HostJobService.READ_LOG_MAX_BYTES,
+            });
       return { ...log, live: !HOST_JOB_TERMINAL.includes(job.status) };
     },
   });

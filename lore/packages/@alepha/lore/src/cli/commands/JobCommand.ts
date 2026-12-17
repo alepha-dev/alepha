@@ -132,9 +132,7 @@ export class JobCommand {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
         const job = await this.api.getJob({ params: { jobId: args } });
-        const log = flags.log
-          ? await this.api.getJobLog({ params: { jobId: args }, query: {} })
-          : undefined;
+        const log = flags.log ? await this.readFullLog(args) : undefined;
         if (flags.output === "json") {
           this.render.json(print, {
             ...job,
@@ -488,21 +486,69 @@ export class JobCommand {
       const context: LoreRefusalContext = {};
       await this.refusals.guard(context, async () => {
         let after = { stdout: 0, stderr: 0 };
+        const pending = { stdout: "", stderr: "" };
+        const flush = (
+          stream: "stdout" | "stderr",
+          text: string,
+          final: boolean,
+        ) => {
+          const combined = pending[stream] + text;
+          if (!combined) return;
+          if (final) {
+            pending[stream] = "";
+            print(combined.replace(/\n$/, ""));
+            return;
+          }
+          const cut = combined.lastIndexOf("\n");
+          if (cut === -1) {
+            pending[stream] = combined;
+            return;
+          }
+          print(combined.slice(0, cut));
+          pending[stream] = combined.slice(cut + 1);
+        };
         for (;;) {
           const log = await this.api.getJobLog({
             params: { jobId: args },
             query: after,
           });
-          for (const text of [log.stdout, log.stderr]) {
-            if (text) print(text.replace(/\n$/, ""));
-          }
+          const advanced =
+            log.next.stdout > after.stdout || log.next.stderr > after.stderr;
+          const continuing = log.more && advanced;
+          flush("stdout", log.stdout, !continuing);
+          flush("stderr", log.stderr, !continuing);
           after = log.next;
+          if (continuing) continue;
           if (!flags.follow || !log.live) return;
           await this.dateTime.wait(this.pollMillis);
         }
       });
     },
   });
+
+  /**
+   * Drains every chunk of a job's log across `getJobLog` responses (#Q5494).
+   */
+  protected async readFullLog(
+    jobId: string,
+  ): Promise<{ stdout: string; stderr: string }> {
+    let stdout = "";
+    let stderr = "";
+    let after = { stdout: 0, stderr: 0 };
+    for (;;) {
+      const part = await this.api.getJobLog({
+        params: { jobId },
+        query: after,
+      });
+      stdout += part.stdout;
+      stderr += part.stderr;
+      const advanced =
+        part.next.stdout > after.stdout || part.next.stderr > after.stderr;
+      after = part.next;
+      if (!part.more || !advanced) break;
+    }
+    return { stdout, stderr };
+  }
 
   protected freezeCommand(frozen: boolean) {
     return $command({
