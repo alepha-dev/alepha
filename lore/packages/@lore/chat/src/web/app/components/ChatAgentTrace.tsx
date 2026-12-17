@@ -16,6 +16,15 @@ export interface ChatAgentTraceProps {
    */
   busy?: boolean;
   /**
+   * Turn start/end timestamps for the live elapsed timer and total duration (#Q5419).
+   */
+  startedAt?: string;
+  finishedAt?: string;
+  /**
+   * Link to the backing job transcript, gated on `machine:read` by the caller (#Q5419).
+   */
+  jobUrl?: string;
+  /**
    * Draws a done line's reference (`#Q12`, #Q4611) as a link.
    */
   renderContent?: AiChatContentRenderer;
@@ -37,6 +46,9 @@ const ChatAgentTrace = (props: ChatAgentTraceProps) => {
       <AiChatToolTrace
         tools={props.tools}
         busy={props.busy}
+        startedAt={props.startedAt}
+        finishedAt={props.finishedAt}
+        jobUrl={props.jobUrl}
         label={props.label}
         summary={summary}
         renderContent={props.renderContent}

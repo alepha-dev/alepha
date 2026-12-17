@@ -137,6 +137,11 @@ export interface AiChatViewProps {
    * each file is a link.
    */
   renderFiles?: AiChatFilesRenderer;
+  /**
+   * When set, expands the trace holding this step id, opens its drawer, and
+   * scrolls it into view (#Q5419, #Q5421).
+   */
+  focusedStepId?: string;
 }
 
 /**
@@ -334,6 +339,10 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   key={row.key}
                   tools={row.tools}
                   busy={row === turnTrace}
+                  startedAt={row.startedAt}
+                  finishedAt={row.finishedAt}
+                  jobUrl={row.jobUrl}
+                  focusedStepId={props.focusedStepId}
                   label={props.toolLabel}
                   summary={props.toolSummary}
                   renderContent={props.renderContent}
@@ -432,7 +441,14 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
  */
 type AiChatRow =
   | { kind: "message"; item: AiChatItem }
-  | { kind: "tools"; key: string; tools: AiChatToolStep[] };
+  | {
+      kind: "tools";
+      key: string;
+      tools: AiChatToolStep[];
+      startedAt?: string;
+      finishedAt?: string;
+      jobUrl?: string;
+    };
 
 /**
  * The thread's lines, with each run of consecutive tool calls as one row.
@@ -448,30 +464,66 @@ const groupToolRuns = (
   // the rows before it fix: the run a call in flight starts keeps its key,
   // and so its row and its open state, once that call ends (#Q5215), and a
   // run of another conversation opened in the same panel is another row.
-  const add = (step: AiChatToolStep) => {
+  const add = (
+    step: AiChatToolStep,
+    meta?: { startedAt?: string; finishedAt?: string; jobUrl?: string },
+  ) => {
     const last = rows[rows.length - 1];
     if (last?.kind === "tools") {
       last.tools.push(step);
+      if (meta?.startedAt && !last.startedAt) last.startedAt = meta.startedAt;
+      if (meta?.finishedAt) last.finishedAt = meta.finishedAt;
+      if (meta?.jobUrl && !last.jobUrl) last.jobUrl = meta.jobUrl;
     } else {
       rows.push({
         kind: "tools",
         key: `${conversation}-tools-${rows.length}`,
         tools: [step],
+        ...(meta?.startedAt ? { startedAt: meta.startedAt } : {}),
+        ...(meta?.finishedAt ? { finishedAt: meta.finishedAt } : {}),
+        ...(meta?.jobUrl ? { jobUrl: meta.jobUrl } : {}),
       });
     }
   };
   for (const item of items) {
     if (item.role === "tool") {
-      add({
-        name: item.name ?? "",
-        state: item.denied ? "denied" : item.isError ? "failed" : "done",
-        ...(item.summary ? { summary: item.summary } : {}),
-      });
+      add(
+        {
+          ...(item.stepId ? { id: item.stepId } : {}),
+          name: item.name ?? "",
+          state: item.running
+            ? "running"
+            : item.denied
+              ? "denied"
+              : item.isError
+                ? "failed"
+                : "done",
+          ...(item.kind ? { kind: item.kind } : {}),
+          ...(item.detail ? { detail: item.detail } : {}),
+          ...(item.result !== undefined ? { result: item.result } : {}),
+          ...(item.startedAt ? { startedAt: item.startedAt } : {}),
+          ...(item.durationMs !== undefined
+            ? { durationMs: item.durationMs }
+            : {}),
+          ...(item.previewTruncated ? { previewTruncated: true } : {}),
+          ...(item.jobUrl ? { jobUrl: item.jobUrl } : {}),
+          ...(item.summary ? { summary: item.summary } : {}),
+        },
+        {
+          startedAt: item.turnStartedAt,
+          finishedAt: item.turnFinishedAt,
+          jobUrl: item.jobUrl,
+        },
+      );
     } else {
       rows.push({ kind: "message", item });
     }
   }
-  if (activity) {
+  const lastRow = rows[rows.length - 1];
+  const alreadyHasRunning =
+    lastRow?.kind === "tools" &&
+    lastRow.tools.some((step) => step.state === "running");
+  if (activity && !alreadyHasRunning) {
     add({ name: activity, state: "running" });
   }
   return rows;
