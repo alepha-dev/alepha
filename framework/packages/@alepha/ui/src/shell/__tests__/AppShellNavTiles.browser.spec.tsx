@@ -3,6 +3,7 @@ import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
+import { uiAtom } from "alepha/react/ui";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { Bug, Cog, Gauge, Grid3x2 } from "lucide-react";
 import { afterEach, beforeAll, describe, it } from "vitest";
@@ -23,9 +24,19 @@ describe("AppShell navStyle tiles and footerNav", () => {
     alepha = undefined;
   });
 
-  const mount = async (nav: NavGroup[], footerNav: NavItem[] = []) => {
+  const mount = async (
+    nav: NavGroup[],
+    footerNav: NavItem[] = [],
+    collapsed = false,
+  ) => {
     alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
     await alepha.start();
+    if (collapsed) {
+      alepha.store.set(uiAtom, {
+        ...uiAtom.options.default!,
+        sidebar: { collapsed: true },
+      });
+    }
     return render(
       <AlephaContext.Provider value={alepha}>
         <AppShell navStyle="tiles" nav={nav} footerNav={footerNav}>
@@ -123,5 +134,43 @@ describe("AppShell navStyle tiles and footerNav", () => {
 
     fireEvent.click(settingsBtn);
     expect(settingsBtn.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("keeps icon tiles and badge dots on collapsed icon rail including footerNav (#Q5513)", async ({
+    expect,
+  }) => {
+    const { container } = await mount(
+      [
+        {
+          items: [
+            {
+              label: "Errors",
+              href: "/errors",
+              icon: Bug,
+              tone: "danger",
+              badge: 6,
+              badgeTone: "danger",
+            },
+          ],
+        },
+      ],
+      [
+        {
+          label: "Settings",
+          icon: Cog,
+          tone: "neutral",
+          children: [{ label: "General", href: "/settings/general" }],
+        },
+      ],
+      true,
+    );
+
+    expect(
+      container.querySelector('[data-slot="sidebar"][data-collapsible="icon"]'),
+    ).toBeTruthy();
+    const tiles = container.querySelectorAll('[data-slot="sidebar-nav-tile"]');
+    expect(tiles).toHaveLength(2);
+    const dot = container.querySelector('[data-slot="sidebar-nav-dot"]');
+    expect(dot?.getAttribute("data-badge-tone")).toBe("danger");
   });
 });

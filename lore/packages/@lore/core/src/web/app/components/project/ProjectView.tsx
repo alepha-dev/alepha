@@ -204,9 +204,14 @@ const ProjectView = () => {
   })).filter((group) => group.items.length > 0);
   const footerNav: NavGroup["items"] = [settingsItem];
   const publishedNav: NavGroup[] = [...nav, { items: footerNav }];
-  const sidebarStyle = {
-    "--lore-project-glow": projectAccentColor(project.slug),
-  } as CSSProperties;
+  // Use the monogram hash hue only when the project has no uploaded icon;
+  // a custom logo falls back to the active theme's `--primary` so a green
+  // logo never gets a mismatched red/pink hash glow (#Q5513).
+  const sidebarStyle = project.icon
+    ? undefined
+    : ({
+        "--lore-project-glow": projectAccentColor(project.slug),
+      } as CSSProperties);
 
   // The trail is `ProjectTrail`'s, which the document title reads too
   // (#Q3408): one computation, so the header and the tab cannot disagree.
