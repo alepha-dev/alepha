@@ -8,6 +8,14 @@ import { Alepha } from "alepha";
 import { ControlClient, ControlError } from "../src/control/ControlClient.ts";
 import { ControlRefusal, ControlServer } from "../src/control/ControlServer.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
+import { AlephaBayDaemon } from "../src/modules/AlephaBayDaemon.ts";
+import {
+  CONTROL_ROUTES,
+  appDeployRequestSchema,
+  appRestoreRequestSchema,
+  stackLogsRequestSchema,
+  targetHealthSchema,
+} from "../src/schemas/controlSchema.ts";
 
 async function paths(): Promise<BayPathSet> {
   const dir = await mkdtemp(join(tmpdir(), "bay-ctl-"));
@@ -112,6 +120,122 @@ describe("control client errors", () => {
       );
     } finally {
       await rm(p.dataDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("control route contracts (#Q5450)", () => {
+  it("covers all 44 daemon control-socket routes with zero drift", async () => {
+    const alepha = Alepha.create().with(AlephaBayDaemon);
+    const server = alepha.inject(ControlServer);
+    await alepha.start();
+    try {
+      const schemaRoutes = Object.keys(CONTROL_ROUTES).sort();
+      expect(schemaRoutes.length).toBe(44);
+      expect(server.registeredRoutes()).toEqual(schemaRoutes);
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("validates incoming request payloads at the socket boundary and returns 400", async () => {
+    const alepha = Alepha.create();
+    const server = alepha.inject(ControlServer);
+    const client = alepha.inject(ControlClient);
+    const where = await paths();
+    serveStatus(server);
+    server.route("POST", "/v1/upgrade", ({ body }) => ({
+      outcome: "current",
+      got: body.version,
+    }));
+    server.route("POST", "/v1/apps/deploy", ({ body }) => ({
+      key: "image" in body ? `${body.name}/${body.env}` : `app/${body.env}`,
+      release: "r1",
+    }));
+    server.route("POST", "/v1/apps/restore", ({ body }) =>
+      body.dismiss ? { dismissed: true } : { key: "k1", dryRun: body.dryRun },
+    );
+    await server.start(where);
+    try {
+      // Missing required version -> 400
+      try {
+        await client.request(where.socket, "POST", "/v1/upgrade", {} as any);
+        throw new Error("expected 400");
+      } catch (error) {
+        expect(error).toBeInstanceOf(ControlError);
+        expect((error as ControlError).data.status).toBe(400);
+      }
+
+      // Invalid deploy payload (neither image nor artifact) -> 400
+      try {
+        await client.request(where.socket, "POST", "/v1/apps/deploy", {
+          env: "production",
+        } as any);
+        throw new Error("expected 400");
+      } catch (error) {
+        expect(error).toBeInstanceOf(ControlError);
+        expect((error as ControlError).data.status).toBe(400);
+      }
+
+      // Polymorphic deploy: image vs archive both accepted
+      expect(
+        appDeployRequestSchema.safeParse({
+          image: "ghcr.io/acme/web@sha256:abc",
+          name: "web",
+          env: "production",
+          port: 3000,
+        }).success,
+      ).toBe(true);
+      expect(
+        appDeployRequestSchema.safeParse({
+          artifact: "/tmp/app.tar.zst",
+          env: "production",
+        }).success,
+      ).toBe(true);
+
+      // Polymorphic restore: dismiss, dryRun, and full restore all accepted
+      expect(
+        appRestoreRequestSchema.safeParse({ key: "web/prod", dismiss: true })
+          .success,
+      ).toBe(true);
+      expect(
+        appRestoreRequestSchema.safeParse({
+          key: "web/prod",
+          dryRun: true,
+          at: "2026-12-17T00:00:00Z",
+        }).success,
+      ).toBe(true);
+
+      const dismissReply = await client.request(
+        where.socket,
+        "POST",
+        "/v1/apps/restore",
+        { key: "web/prod", dismiss: true },
+      );
+      expect(dismissReply).toEqual({ dismissed: true });
+
+      // targetHealthSchema preserves TargetHealth wire fields (#Q5450)
+      const health = {
+        status: "degraded" as const,
+        label: "s3://bucket/prefix",
+        since: "2026-12-17T00:00:00Z",
+        lastProbeAt: "2026-12-17T00:05:00Z",
+        lastError: "ECONNREFUSED",
+        failures: 2,
+      };
+      expect(targetHealthSchema.parse(health)).toEqual(health);
+
+      // stackLogsRequestSchema leaves clamping/defaulting to Stacks.logs
+      expect(
+        stackLogsRequestSchema.safeParse({ key: "app/prod", lines: 0 }).success,
+      ).toBe(true);
+      expect(
+        stackLogsRequestSchema.safeParse({ key: "app/prod", lines: 5000 })
+          .success,
+      ).toBe(true);
+    } finally {
+      await server.stop();
+      await rm(where.dataDir, { recursive: true, force: true });
     }
   });
 });

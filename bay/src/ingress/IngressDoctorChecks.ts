@@ -19,7 +19,6 @@ import {
   UFW_ALLOW,
 } from "../helpers/frontDoor.ts";
 import { HostCommands } from "./HostCommands.ts";
-import type { IngressReport } from "./IngressSupervisor.ts";
 
 export class IngressDoctorChecks {
   /** A certificate this close to expiry is worth a warning. */
@@ -52,7 +51,7 @@ export class IngressDoctorChecks {
           if (this.config.platform !== "linux")
             return { status: "skip", detail: "the ingress runs on Linux only" };
           const state = await this.state.load(paths.state);
-          const report = state.ingress as Partial<IngressReport>;
+          const report = state.ingress;
           const ingress = config.apps.ingress;
           const root = config.apps.dataDir ?? paths.dataDir;
 

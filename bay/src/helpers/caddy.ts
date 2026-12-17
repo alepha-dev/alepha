@@ -137,11 +137,11 @@ export const caddySpec = (
 });
 
 /** One managed certificate and when it expires. */
-export interface CertExpiry {
+export type CertExpiry = {
   domain: string;
   issuer: string;
   notAfter: string;
-}
+};
 
 /**
  * Every certificate Caddy holds, newest per domain: read off its data

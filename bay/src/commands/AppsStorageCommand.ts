@@ -24,7 +24,7 @@ export class AppsStorageCommand {
       dryRun: z.boolean().describe("Count what would move").optional(),
     }),
     handler: async ({ args, flags }) => {
-      const r = await this.control.request<Record<string, any>>(
+      const r = await this.control.request(
         this.paths.controlSocket(flags.user),
         "POST",
         "/v1/apps/storage/migrate",

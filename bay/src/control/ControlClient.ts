@@ -4,6 +4,13 @@ import { $inject } from "alepha";
 import { HttpClient } from "alepha/server";
 
 import { ControlError } from "../errors/BayErrors.ts";
+import type {
+  ControlMethod,
+  ControlPathFor,
+  ControlRequest,
+  ControlResponse,
+  ControlRouteKey,
+} from "../schemas/controlSchema.ts";
 
 export { ControlError };
 
@@ -23,9 +30,23 @@ export class ControlClient {
     }
   }
 
+  public request<M extends ControlMethod, P extends ControlPathFor<M>>(
+    socket: string,
+    method: M,
+    path: P,
+    body?: ControlRequest<`${M} ${P}` & ControlRouteKey>,
+    timeoutMs?: number,
+  ): Promise<ControlResponse<`${M} ${P}` & ControlRouteKey>>;
+  public request<T = unknown>(
+    socket: string,
+    method: ControlMethod,
+    path: string,
+    body?: unknown,
+    timeoutMs?: number,
+  ): Promise<T>;
   public async request<T = unknown>(
     socket: string,
-    method: "GET" | "POST" | "PUT" | "DELETE",
+    method: ControlMethod,
     path: string,
     body?: unknown,
     timeoutMs = 30_000,

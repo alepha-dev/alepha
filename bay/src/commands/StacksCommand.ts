@@ -11,35 +11,14 @@ import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { parseAssignments } from "../helpers/appEnv.ts";
 import { userFlag } from "../helpers/flags.ts";
-
-interface StackStatus {
-  key: string;
-  revision: number;
-  stopped: boolean;
-  tcp: number[];
-  services: Array<{
-    service: string;
-    kind: string;
-    state: string;
-    domains: string[];
-  }>;
-}
-
-interface Outcome {
-  stack: string;
-  env: string;
-  revision: number;
-  dryRun?: boolean;
-  plan: { created: string[]; changed: string[]; removed: string[] };
-  members: Array<{
-    service: string;
-    kind: string;
-    domains?: string[];
-    port?: number;
-  }>;
-  pending: string[];
-  warnings: string[];
-}
+import type {
+  ControlMethod,
+  ControlPathFor,
+  ControlRequest,
+  ControlResponse,
+  ControlRouteKey,
+  StackDeployOutcome,
+} from "../schemas/controlSchema.ts";
 
 export class StacksCommand {
   protected static readonly keyArg = z.text({
@@ -64,21 +43,22 @@ export class StacksCommand {
   protected readonly out = $inject(BayOutput);
   protected readonly shell = $inject(ShellProvider);
 
-  protected call<T>(
+  protected call<M extends ControlMethod, P extends ControlPathFor<M>>(
     user: boolean | undefined,
-    path: string,
-    body?: unknown,
-  ): Promise<T> {
-    return this.control.request<T>(
+    method: M,
+    path: P,
+    body?: ControlRequest<`${M} ${P}` & ControlRouteKey>,
+  ): Promise<ControlResponse<`${M} ${P}` & ControlRouteKey>> {
+    return this.control.request(
       this.paths.controlSocket(user),
-      body === undefined ? "GET" : "POST",
+      method,
       path,
       body,
       30 * 60_000,
     );
   }
 
-  protected printOutcome(o: Outcome): void {
+  protected printOutcome(o: StackDeployOutcome): void {
     this.out.line(
       `${o.dryRun ? "would deploy" : "deployed"} ${o.stack}/${o.env}: revision ${o.revision}`,
     );
@@ -104,10 +84,7 @@ export class StacksCommand {
       json: z.boolean().optional(),
     }),
     handler: async ({ flags }) => {
-      const { stacks } = await this.call<{ stacks: StackStatus[] }>(
-        flags.user,
-        "/v1/stacks",
-      );
+      const { stacks } = await this.call(flags.user, "GET", "/v1/stacks");
       if (flags.json) return this.out.json(stacks);
       if (!stacks.length) return this.out.line("no stacks");
       for (const s of stacks) {
@@ -166,8 +143,9 @@ export class StacksCommand {
         }
       }
       try {
-        const { outcome } = await this.call<{ outcome: Outcome }>(
+        const { outcome } = await this.call(
           flags.user,
+          "POST",
           "/v1/stacks/deploy",
           {
             key,
@@ -197,8 +175,9 @@ export class StacksCommand {
         .optional(),
     }),
     handler: async ({ args, flags }) => {
-      const { outcome } = await this.call<{ outcome: Outcome }>(
+      const { outcome } = await this.call(
         flags.user,
+        "POST",
         "/v1/stacks/rollback",
         {
           key: args,
@@ -219,7 +198,9 @@ export class StacksCommand {
       args: StacksCommand.keyArg,
       flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
       handler: async ({ args, flags }) => {
-        await this.call(flags.user, `/v1/stacks/${name}`, { key: args });
+        await this.call(flags.user, "POST", `/v1/stacks/${name}`, {
+          key: args,
+        });
         this.out.line(`${args}: ${name === "stop" ? "stopped" : "started"}`);
       },
     });
@@ -241,8 +222,9 @@ export class StacksCommand {
         .optional(),
     }),
     handler: async ({ args, flags }) => {
-      const { removed } = await this.call<{ removed: string[] }>(
+      const { removed } = await this.call(
         flags.user,
+        "POST",
         "/v1/stacks/destroy",
         {
           key: args,
@@ -267,15 +249,11 @@ export class StacksCommand {
       lines: z.number().int().optional(),
     }),
     handler: async ({ args, flags }) => {
-      const { text } = await this.call<{ text: string }>(
-        flags.user,
-        "/v1/stacks/logs",
-        {
-          key: args[0],
-          service: args[1],
-          lines: flags.lines,
-        },
-      );
+      const { text } = await this.call(flags.user, "POST", "/v1/stacks/logs", {
+        key: args[0],
+        service: args[1],
+        lines: flags.lines,
+      });
       this.out.line(text.trimEnd());
     },
   });
@@ -315,11 +293,7 @@ export class StacksCommand {
         if (i < 1) throw new UsageError(`${pair} is not KEY=VALUE`);
         set[pair.slice(0, i)] = pair.slice(i + 1);
       }
-      const r = await this.call<{
-        changed: string[];
-        removed: string[];
-        keys: string[];
-      }>(flags.user, "/v1/stacks/env", {
+      const r = await this.call(flags.user, "POST", "/v1/stacks/env", {
         key: args[0],
         set,
         unset: flags.unset,
@@ -357,10 +331,7 @@ export class StacksCommand {
             return { service, domain };
           })
         : undefined;
-      const r = await this.call<{
-        routes: Array<{ service: string; domain: string }>;
-        baseDomain?: string;
-      }>(flags.user, "/v1/stacks/routes", {
+      const r = await this.call(flags.user, "POST", "/v1/stacks/routes", {
         key: args,
         routes,
         baseDomain: flags.baseDomain,
@@ -408,8 +379,9 @@ export class StacksCommand {
         const raw =
           flags.policy === "-" ? await Bun.stdin.text() : flags.policy;
         const policy = raw.trim() === "clear" ? null : JSON.parse(raw);
-        const res = await this.call<{ policy: string }>(
+        const res = await this.call(
           flags.user,
+          "POST",
           "/v1/stacks/backup/policy",
           { key: args[0], service: args[1], policy },
         );
@@ -418,22 +390,15 @@ export class StacksCommand {
         return;
       }
       if (flags.verify) {
-        const { verify } = await this.call<{
-          verify: {
-            key: string;
-            ok: boolean;
-            durationMs: number;
-            counts?: {
-              tables: number;
-              foreignKeys?: number;
-              indexes?: number;
-              sequences?: number;
-            };
-          };
-        }>(flags.user, "/v1/stacks/backup/verify", {
-          key: args[0],
-          service: args[1],
-        });
+        const { verify } = await this.call(
+          flags.user,
+          "POST",
+          "/v1/stacks/backup/verify",
+          {
+            key: args[0],
+            service: args[1],
+          },
+        );
         if (flags.json) {
           this.out.json(verify);
           return;
@@ -446,19 +411,16 @@ export class StacksCommand {
         );
         return;
       }
-      const { backup } = await this.call<{
-        backup: {
-          key: string;
-          bytes: number;
-          storedBytes: number;
-          pruned: number;
-          tag?: string;
-        };
-      }>(flags.user, "/v1/stacks/backup", {
-        key: args[0],
-        service: args[1],
-        tag: flags.tag,
-      });
+      const { backup } = await this.call(
+        flags.user,
+        "POST",
+        "/v1/stacks/backup",
+        {
+          key: args[0],
+          service: args[1],
+          tag: flags.tag,
+        },
+      );
       if (flags.json) this.out.json(backup);
       else
         this.out.line(
@@ -481,23 +443,17 @@ export class StacksCommand {
     }),
     handler: async ({ args, flags }) => {
       if (flags.plan) {
-        const { plan } = await this.call<{
-          plan: {
-            policy: string;
-            prunes: boolean;
-            backups: Array<{
-              key: string;
-              at: string;
-              tag?: string;
-              keep: boolean;
-              reasons: string[];
-            }>;
-          };
-        }>(flags.user, "/v1/stacks/backups", {
-          key: args[0],
-          service: args[1],
-          plan: true,
-        });
+        const { plan } = await this.call(
+          flags.user,
+          "POST",
+          "/v1/stacks/backups",
+          {
+            key: args[0],
+            service: args[1],
+            plan: true,
+          },
+        );
+        if (!plan) return;
         if (flags.json) {
           this.out.json(plan);
           return;
@@ -511,28 +467,10 @@ export class StacksCommand {
         }
         return;
       }
-      const res = await this.call<{
-        policy?: string;
-        lastVerify?: {
-          at: string;
-          key: string;
-          ok: boolean;
-          error?: string;
-          durationMs?: number;
-          counts?: {
-            tables: number;
-            foreignKeys?: number;
-            indexes?: number;
-            sequences?: number;
-          };
-        };
-        backups: Array<{
-          key: string;
-          at: string;
-          storedBytes: number;
-          tag?: string;
-        }>;
-      }>(flags.user, "/v1/stacks/backups", { key: args[0], service: args[1] });
+      const res = await this.call(flags.user, "POST", "/v1/stacks/backups", {
+        key: args[0],
+        service: args[1],
+      });
       if (flags.json) {
         this.out.json(res);
         return;
@@ -555,11 +493,12 @@ export class StacksCommand {
           );
         }
       }
-      if (!res.backups.length) {
+      const backups = res.backups ?? [];
+      if (!backups.length) {
         this.out.line("no backup");
         return;
       }
-      for (const b of res.backups) {
+      for (const b of backups) {
         const tag = b.tag ? `  [${b.tag}]` : "";
         this.out.line(
           `${b.at}  ${String(b.storedBytes).padStart(10)}  ${b.key}${tag}`,
@@ -580,8 +519,9 @@ export class StacksCommand {
         .optional(),
     }),
     handler: async ({ args, flags }) => {
-      const { restored } = await this.call<{ restored: { key: string } }>(
+      const { restored } = await this.call(
         flags.user,
+        "POST",
         "/v1/stacks/restore",
         { key: args[0], service: args[1], backup: flags.backup },
       );
@@ -600,12 +540,7 @@ export class StacksCommand {
     ]),
     flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
     handler: async ({ args, flags }) => {
-      const result = await this.call<{
-        key: string;
-        from: number;
-        to: number;
-        applied: boolean;
-      }>(flags.user, "/v1/stacks/scale", {
+      const result = await this.call(flags.user, "POST", "/v1/stacks/scale", {
         key: args[0],
         service: args[1],
         replicas: args[2],

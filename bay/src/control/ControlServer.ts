@@ -6,11 +6,21 @@ import { $logger } from "alepha/logger";
 
 import type { BayPathSet } from "../core/BayPaths.ts";
 import { ControlRefusal } from "../errors/BayErrors.ts";
+import {
+  CONTROL_ROUTES,
+  type ControlMethod,
+  type ControlPathFor,
+  type ControlRequest,
+  type ControlRouteKey,
+} from "../schemas/controlSchema.ts";
 import { ControlClient } from "./ControlClient.ts";
 
 export { ControlRefusal };
 
-export type ControlHandler = (request: { body: unknown; url: URL }) => unknown;
+export type ControlHandler<Body = unknown> = (request: {
+  body: Body;
+  url: URL;
+}) => unknown;
 
 /**
  * The control socket: how `bay` commands reach the running daemon (`set`
@@ -24,7 +34,9 @@ export type ControlHandler = (request: { body: unknown; url: URL }) => unknown;
  *   deploy over SSH without root; `0600` when the group does not exist.
  * - **user mode**: `0600`.
  *
- * Modules add their routes with `route()` before the daemon starts.
+ * Modules add their routes with `route()` before the daemon starts. Known
+ * routes in {@link CONTROL_ROUTES} have their request payloads validated with
+ * Zod at the socket boundary (returning `400` on invalid payloads).
  */
 export class ControlServer {
   public static readonly GROUP = "bay-control";
@@ -34,16 +46,30 @@ export class ControlServer {
   protected readonly routes = new Map<string, ControlHandler>();
   protected server?: ReturnType<typeof Bun.serve>;
 
+  public route<M extends ControlMethod, P extends ControlPathFor<M>>(
+    method: M,
+    path: P,
+    handler: ControlHandler<ControlRequest<`${M} ${P}` & ControlRouteKey>>,
+  ): void;
   public route(
-    method: "GET" | "POST" | "PUT" | "DELETE",
+    method: ControlMethod,
     path: string,
     handler: ControlHandler,
+  ): void;
+  public route(
+    method: ControlMethod,
+    path: string,
+    handler: ControlHandler<any>,
   ): void {
     const key = `${method} ${path}`;
     if (this.routes.has(key)) {
       throw new AlephaError(`control route ${key} is registered twice`);
     }
     this.routes.set(key, handler);
+  }
+
+  public registeredRoutes(): string[] {
+    return [...this.routes.keys()].sort();
   }
 
   public async start(paths: BayPathSet): Promise<void> {
@@ -84,12 +110,10 @@ export class ControlServer {
 
   protected async handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const handler = this.routes.get(`${request.method} ${url.pathname}`);
+    const key = `${request.method} ${url.pathname}`;
+    const handler = this.routes.get(key);
     if (!handler) {
-      return Response.json(
-        { error: `no route ${request.method} ${url.pathname}` },
-        { status: 404 },
-      );
+      return Response.json({ error: `no route ${key}` }, { status: 404 });
     }
     let body: unknown;
     if (request.method !== "GET") {
@@ -104,6 +128,17 @@ export class ControlServer {
       }
     }
     try {
+      if (key in CONTROL_ROUTES) {
+        const schema = CONTROL_ROUTES[key as ControlRouteKey].request;
+        const parsed = schema.safeParse(body);
+        if (!parsed.success) {
+          throw new ControlRefusal(
+            { status: 400 },
+            { message: this.formatValidationError(parsed.error) },
+          );
+        }
+        body = parsed.data;
+      }
       const result = await handler({ body, url });
       return Response.json(result ?? { ok: true });
     } catch (error) {
@@ -117,6 +152,15 @@ export class ControlServer {
       }
       return Response.json({ error: message }, { status });
     }
+  }
+
+  protected formatValidationError(error: {
+    issues?: Array<{ path?: Array<PropertyKey>; message?: string }>;
+  }): string {
+    const issue = error.issues?.[0];
+    if (!issue) return "invalid request payload";
+    const path = issue.path?.length ? `${issue.path.join(".")}: ` : "";
+    return `${path}${issue.message ?? "invalid value"}`;
   }
 
   /** The gid of `bay-control`, or undefined when the group does not exist. */

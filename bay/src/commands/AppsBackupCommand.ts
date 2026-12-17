@@ -5,6 +5,13 @@ import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { appKeyArg, userFlag } from "../helpers/flags.ts";
+import type {
+  ControlMethod,
+  ControlPathFor,
+  ControlRequest,
+  ControlResponse,
+  ControlRouteKey,
+} from "../schemas/controlSchema.ts";
 
 /** `bay apps backup ...` and `bay apps restore ...` subcommands. */
 export class AppsBackupCommand {
@@ -14,13 +21,13 @@ export class AppsBackupCommand {
   protected readonly control = $inject(ControlClient);
   protected readonly out = $inject(BayOutput);
 
-  protected call<T>(
+  protected call<M extends ControlMethod, P extends ControlPathFor<M>>(
     user: boolean | undefined,
-    method: "GET" | "POST",
-    path: string,
-    body?: unknown,
-  ): Promise<T> {
-    return this.control.request<T>(
+    method: M,
+    path: P,
+    body?: ControlRequest<`${M} ${P}` & ControlRouteKey>,
+  ): Promise<ControlResponse<`${M} ${P}` & ControlRouteKey>> {
+    return this.control.request(
       this.paths.controlSocket(user),
       method,
       path,
@@ -65,7 +72,7 @@ export class AppsBackupCommand {
         const raw =
           flags.policy === "-" ? await Bun.stdin.text() : flags.policy;
         const policy = raw.trim() === "clear" ? null : JSON.parse(raw);
-        const line = await this.call<string>(
+        const line = await this.call(
           flags.user,
           "POST",
           "/v1/apps/backup/policy",
@@ -75,14 +82,10 @@ export class AppsBackupCommand {
         return;
       }
       if (flags.now) {
-        const r = await this.call<{
-          key: string;
-          files: string[];
-          rawBytes: number;
-          storedBytes: number;
-          pruned: string[];
-          pruneSuspended?: string;
-        }>(flags.user, "POST", "/v1/apps/backup", { ...body, tag: flags.tag });
+        const r = await this.call(flags.user, "POST", "/v1/apps/backup", {
+          ...body,
+          tag: flags.tag,
+        });
         show(r, () => {
           this.out.line(`backed up ${r.files.join(", ")} to ${r.key}`);
           this.out.line(
@@ -94,9 +97,12 @@ export class AppsBackupCommand {
         return;
       }
       if (flags.list) {
-        const list = await this.call<
-          Array<{ key: string; at: string; storedBytes: number; tag?: string }>
-        >(flags.user, "POST", "/v1/apps/backup/list", body);
+        const list = await this.call(
+          flags.user,
+          "POST",
+          "/v1/apps/backup/list",
+          body,
+        );
         show(list, () => {
           if (!list.length) this.out.line("no backups");
           for (const b of list)
@@ -107,11 +113,12 @@ export class AppsBackupCommand {
         return;
       }
       if (flags.plan) {
-        const plan = await this.call<{
-          policy: string;
-          prunes: boolean;
-          backups: Array<{ at: string; keep: boolean; reasons: string[] }>;
-        }>(flags.user, "POST", "/v1/apps/backup/plan", body);
+        const plan = await this.call(
+          flags.user,
+          "POST",
+          "/v1/apps/backup/plan",
+          body,
+        );
         show(plan, () => {
           this.out.line(plan.policy);
           for (const b of plan.backups)
@@ -122,7 +129,7 @@ export class AppsBackupCommand {
         return;
       }
       if (flags.verify) {
-        const r = await this.call<{ key: string }>(
+        const r = await this.call(
           flags.user,
           "POST",
           "/v1/apps/backup/verify",
@@ -131,7 +138,7 @@ export class AppsBackupCommand {
         this.out.line(`restore test passed on ${r.key}`);
         return;
       }
-      const st = await this.call<Record<string, any>>(
+      const st = await this.call(
         flags.user,
         "POST",
         "/v1/apps/backup/status",
@@ -193,25 +200,20 @@ export class AppsBackupCommand {
         .optional(),
     }),
     handler: async ({ args, flags }) => {
-      const r = await this.call<Record<string, any>>(
-        flags.user,
-        "POST",
-        "/v1/apps/restore",
-        {
-          key: args,
-          dryRun: flags.dryRun,
-          at: flags.at,
-          backup: flags.key,
-          withKey: flags.withKey,
-          reason: flags.reason,
-          dismiss: flags.dismiss,
-        },
-      );
+      const r = await this.call(flags.user, "POST", "/v1/apps/restore", {
+        key: args,
+        dryRun: flags.dryRun,
+        at: flags.at,
+        backup: flags.key,
+        withKey: flags.withKey,
+        reason: flags.reason,
+        dismiss: flags.dismiss,
+      });
       if (flags.json) {
         this.out.json(r);
         return;
       }
-      if (flags.dismiss) {
+      if ("dismissed" in r) {
         this.out.line(
           r.dismissed
             ? `${args} keeps its database; backups and pruning resume`

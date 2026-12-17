@@ -92,7 +92,7 @@ export class InstallCommand {
           `No Bay runs here (${paths.socket}): install a version with bay install --version ${args}`,
         );
       }
-      const answer = await this.control.request<{ outcome: string }>(
+      const answer = await this.control.request(
         paths.socket,
         "POST",
         "/v1/upgrade",
@@ -184,7 +184,7 @@ export class InstallCommand {
 
     // A Bay already serving here upgrades itself: same path as from Lore.
     if (await this.control.alive(paths.socket)) {
-      const answer = await this.control.request<{ outcome: string }>(
+      const answer = await this.control.request(
         paths.socket,
         "POST",
         "/v1/upgrade",

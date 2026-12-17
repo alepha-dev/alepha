@@ -1,15 +1,16 @@
 import { AlephaError, $inject } from "alepha";
 
 import { StateStore } from "../config/StateStore.ts";
+import type {
+  StateAppRecord,
+  StateBackupRecord,
+  StateReplicaRecord,
+  StateAppBackupState,
+} from "../schemas/stateSchema.ts";
 import { DockerClient } from "./DockerClient.ts";
 
 /** One container serving an app: its index from 1, its loopback port, its name. */
-export interface ReplicaRecord {
-  index: number;
-  /** Where it is published on the host's loopback: what the proxy dials. */
-  port: number;
-  container: string;
-}
+export type ReplicaRecord = StateReplicaRecord;
 
 /** The two slots a blue/green deploy alternates between. */
 export type ReplicaSlot = "blue" | "green";
@@ -19,135 +20,12 @@ export type ReplicaSlot = "blue" | "green";
  * `name/env`: the key every command, route and log line speaks. On disk the
  * instance is ONE path segment, `<name>-<env>`.
  */
-export interface AppRecord {
-  name: string;
-  env: string;
-  domains: string[];
-  release: string;
-  /** The port the app listens on inside its container (SERVER_PORT). */
-  port: number;
-  /** Its first replica's loopback port: what a single-target caller dials. */
-  hostPort?: number;
-  /** The containers serving it, one per replica; none before its first start. */
-  replicas?: ReplicaRecord[];
-  /** How many replicas it runs: declared at deploy, by `x-lore.replicas`, or by a scale. Default 1. */
-  replicaCount?: number;
-  /** The blue/green slot its replicas run in. */
-  slot?: ReplicaSlot;
-  /** "image" for an app shipped as a container image instead of an archive. */
-  runtime: "node" | "bun" | "static" | "image";
-  runtimeVersion?: string;
-  entry?: string;
-  static: boolean;
-  /** The image it runs on: as last started for an archive, the app itself (by digest) for an image app. */
-  image?: string;
-  /** An image app's port inside its image. */
-  containerPort?: number;
-  /** What proved an image app ready: "path /x", "image healthcheck" or "http". */
-  healthCheck?: string;
-  /** Stopped on purpose: a reboot and a Bay restart leave it down. */
-  stopped?: boolean;
-  memoryBytes?: number;
-  pidsLimit?: number;
-  /** Hardening an operator relaxed: "writable-rootfs", "capabilities". */
-  relaxed?: string[];
-  /** The uid its container runs as when Bay is root, allocated once. */
-  uid?: number;
-  /** A path answering 2xx when the app is ready, else the port is probed. */
-  healthPath?: string;
-  /** Where its APP_SECRET came from in its last deploy. */
-  secretSource?: string;
-  databasePath?: string;
-  crons?: number;
-  deployedAt?: string;
-  /** When it last answered a visitor (a status under 400), flushed by the proxy. */
-  lastRequestAt?: string;
-  /** "s3" once `bay apps storage migrate` moved its uploads to the storage bucket. */
-  storageBackend?: "s3";
-  /** Its backups, as the backups module records them. */
-  backup?: AppBackupState;
-  /** A stack member (`<stack>.<service>`): the stack it belongs to. */
-  stack?: string;
-  /** Its service in the stack's compose file. */
-  service?: string;
-  /** "service": Compose runs it, Bay only routes to it. "app": Bay runs it. */
-  serviceKind?: "app" | "service";
-  /** An app service's `x-lore.app`: kept across every deploy into it. */
-  stackApp?: string;
-  /**
-   * An app service's `x-lore.replicas`, when its compose file declares one:
-   * the count the file sets, which a deploy into the member does not change.
-   */
-  stackReplicas?: number;
-  /** An app service's `x-lore.runtime`: the image it runs on. */
-  runtimeImage?: string;
-  /** A Compose service's `x-lore.backup`. */
-  stackBackup?: Record<string, unknown>;
-}
+export type AppRecord = StateAppRecord;
 
 /** What Bay knows of an app's backups, under its record in state.json. */
-export interface AppBackupState {
-  last?: BackupRecord;
-  failure?: { at: string; stage: string; error: string; consecutive: number };
-  /** Scheduled backups paused: it started on an empty database its backups were not restored into. */
-  restorePending?: { since: string; reason: string };
-  lastRestore?: {
-    at: string;
-    key: string;
-    trigger: string;
-    reason?: string;
-    preRestoreKey?: string;
-    appSecret?: string;
-  };
-  lastVerify?: {
-    at: string;
-    key: string;
-    ok: boolean;
-    error?: string;
-    durationMs?: number;
-    counts?: {
-      tables: number;
-      foreignKeys?: number;
-      indexes?: number;
-      sequences?: number;
-    };
-  };
-  catalog?: {
-    listedAt: string;
-    count: number;
-    totalBytes: number;
-    oldestAt?: string;
-    newestAt?: string;
-  };
-  /** The policy the app declares at deploy: the `app` layer. */
-  declared?: Record<string, unknown>;
-  /** The policy an operator set: the `operator` layer. */
-  operator?: Record<string, unknown>;
-  /**
-   * Restored from another machine's backup: its prefix is this machine's
-   * from now on, so the collision probe lets it write there.
-   */
-  adopted?: boolean;
-}
+export type AppBackupState = StateAppBackupState;
 
-export interface BackupRecord {
-  at: string;
-  key: string;
-  trigger: string;
-  tag?: string;
-  release?: string;
-  rawBytes: number;
-  storedBytes: number;
-  durationMs: number;
-  databases: Array<{
-    path: string;
-    rawBytes: number;
-    integrity: string;
-    tables: number;
-    topTables?: Array<{ table: string; rows: number }>;
-  }>;
-  anomalies?: string[];
-}
+export type BackupRecord = StateBackupRecord;
 
 /**
  * The apps this Bay runs. A change is written to state.json at once, and
@@ -244,9 +122,7 @@ export class AppStore {
   }
 
   public list(): AppRecord[] {
-    return Object.entries(
-      this.state.current.apps as unknown as Record<string, AppRecord>,
-    )
+    return Object.entries(this.state.current.apps)
       .map(([key, app]) => AppStore.migrateReplicas(key, app))
       .sort((a, b) =>
         AppStore.appKey(a.name, a.env).localeCompare(
@@ -256,15 +132,13 @@ export class AppStore {
   }
 
   public get(key: string): AppRecord | undefined {
-    const app = (
-      this.state.current.apps as unknown as Record<string, AppRecord>
-    )[key];
+    const app = this.state.current.apps[key];
     return app ? AppStore.migrateReplicas(key, app) : undefined;
   }
 
   public async upsert(app: AppRecord): Promise<void> {
     await this.state.update((state) => {
-      state.apps[AppStore.appKey(app.name, app.env)] = { ...app } as any;
+      state.apps[AppStore.appKey(app.name, app.env)] = { ...app };
     });
     this.emit();
   }
@@ -276,7 +150,7 @@ export class AppStore {
   ): Promise<AppRecord> {
     let next: AppRecord | undefined;
     await this.state.update((state) => {
-      const app = state.apps[key] as unknown as AppRecord | undefined;
+      const app = state.apps[key];
       if (!app) return;
       AppStore.migrateReplicas(key, app);
       change(app);
@@ -324,7 +198,7 @@ export class AppStore {
       let changed = false;
       let missing = false;
       await this.state.update((state) => {
-        const apps = state.apps as unknown as Record<string, AppRecord>;
+        const apps = state.apps;
         const app = apps[key];
         if (!app) {
           missing = true;

@@ -97,7 +97,8 @@ describe("the self-upgrade handoff", () => {
     const error = await control
       .request(box.socket, "POST", "/v1/upgrade", { version: "9.0.0" }, 20_000)
       .catch((e: Error) => e);
-    expect(String(error)).toContain("was not ready within 2 s");
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("was not ready within 2 s");
 
     // The old Bay still serves, and nothing moved.
     const after = await status(box.socket);
@@ -107,7 +108,8 @@ describe("the self-upgrade handoff", () => {
     const again = await control
       .request(box.socket, "POST", "/v1/upgrade", { version: "9.0.0" }, 20_000)
       .catch((e: Error) => e);
-    expect(String(again)).toContain("was not ready");
+    expect(again).toBeInstanceOf(Error);
+    expect((again as Error).message).toContain("was not ready");
   }, 30_000);
 
   it("rolls back when the new version exits", async () => {
@@ -116,7 +118,10 @@ describe("the self-upgrade handoff", () => {
     const error = await control
       .request(box.socket, "POST", "/v1/upgrade", { version: "9.0.0" }, 20_000)
       .catch((e: Error) => e);
-    expect(String(error)).toContain("exited (code 3) before it was ready");
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain(
+      "exited (code 3) before it was ready",
+    );
     expect((await status(box.socket)).pid).toBe(box.old.pid);
   }, 30_000);
 
