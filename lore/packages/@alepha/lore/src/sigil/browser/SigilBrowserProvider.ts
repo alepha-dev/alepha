@@ -12,6 +12,10 @@ import { ReactVitalsProvider } from "alepha/react/vitals";
 import type {} from "alepha/server/links";
 
 import type { SigilEnvelope } from "../shared/schemas/sigilEnvelope.ts";
+import {
+  isSigilBrowserViolationRule,
+  sanitizeClientViolation,
+} from "../shared/sigilBrowserViolations.ts";
 import { sigilCampaign } from "../shared/sigilCampaign.ts";
 import {
   SIGIL_FIRST_INGEST_MAX_MS,
@@ -121,6 +125,13 @@ export class SigilBrowserProvider {
   protected engagementSettled = false;
 
   protected dwellTimer?: ReturnType<typeof setTimeout>;
+
+  /**
+   * Cookieless per-page-load dedup for browser runtime violations, keyed by
+   * `(rule, route, action)` and capped per page load (#Q5384).
+   */
+  protected readonly seenViolations = new Set<string>();
+  protected static readonly MAX_VIOLATIONS_PER_PAGE = 50;
 
   /**
    * How long a visitor has to stay before dwelling alone counts as engagement.
@@ -261,6 +272,57 @@ export class SigilBrowserProvider {
       this.alepha.events.on("react:layer:error", (ev) =>
         this.reportRenderError(ev),
       );
+
+      this.alepha.events.on("runtime:rule:violated", (violation) => {
+        if (!this.wants("errors")) return;
+        if (!isSigilBrowserViolationRule(violation.rule)) return;
+        const clean = sanitizeClientViolation({
+          rule: violation.rule,
+          measured: violation.measured,
+          limit: violation.limit,
+          unit: violation.unit,
+          coldStart: violation.coldStart,
+        });
+        if (!clean) return;
+
+        const route = (violation.route ?? "").slice(0, 600);
+        const ctx = violation.context ?? {};
+        const explicitAction =
+          typeof ctx.action === "string" && ctx.action ? ctx.action : "";
+        const target =
+          typeof ctx.target === "string" && ctx.target ? ctx.target : "";
+        const action = (
+          explicitAction ||
+          [clean.rule, route, target].filter(Boolean).join(" ")
+        ).slice(0, 200);
+
+        const dedupKey = `${clean.rule}|${route}|${action}`;
+        if (
+          this.seenViolations.has(dedupKey) ||
+          this.seenViolations.size >=
+            SigilBrowserProvider.MAX_VIOLATIONS_PER_PAGE
+        ) {
+          return;
+        }
+        this.seenViolations.add(dedupKey);
+
+        this.queue!.addError({
+          name: `RuntimeViolation: ${clean.rule}`.slice(0, 200),
+          message:
+            `${clean.measured} ${clean.unit} over the limit of ${clean.limit} ${clean.unit}`.slice(
+              0,
+              2000,
+            ),
+          stack: String(violation.stack ?? "").slice(0, 4096),
+          sourceUrl: sigilScrubUrl(
+            route ? `rule:${clean.rule} ${route}` : `rule:${clean.rule}`,
+          ),
+          origin: "client",
+          action,
+          ...(route ? { route } : {}),
+          violation: clean,
+        });
+      });
 
       window.addEventListener("error", (e) => {
         if (!this.wants("errors")) return;

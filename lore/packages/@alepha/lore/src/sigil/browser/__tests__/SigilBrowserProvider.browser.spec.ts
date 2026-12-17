@@ -1110,4 +1110,57 @@ describe("SigilBrowserProvider - one request per page load", () => {
       restore();
     }
   });
+
+  it("forwards allowlisted browser runtime violations with per-page-load dedup and ignores server rules (#Q5384)", async () => {
+    const alepha = prodAlepha();
+    const provider = alepha.inject(TestSigilBrowserProvider);
+    await alepha.start();
+    freshConfig(alepha);
+
+    await alepha.events.emit("runtime:rule:violated", {
+      rule: "ui.slow-interaction",
+      route: "/projects/:id",
+      measured: 340,
+      limit: 200,
+      unit: "ms",
+      coldStart: false,
+      context: { target: "button[data-testid=save]" },
+    });
+    // Duplicate (rule, route, action) on the same page load is deduped.
+    await alepha.events.emit("runtime:rule:violated", {
+      rule: "ui.slow-interaction",
+      route: "/projects/:id",
+      measured: 410,
+      limit: 200,
+      unit: "ms",
+      coldStart: false,
+      context: { target: "button[data-testid=save]" },
+    });
+    // Server rule is never forwarded from the browser.
+    await alepha.events.emit("runtime:rule:violated", {
+      rule: "db.slow-query",
+      route: "/api/projects",
+      measured: 500,
+      limit: 100,
+      unit: "ms",
+      coldStart: false,
+      context: { op: "select", table: "projects" },
+    });
+
+    const queued = provider.debugPendingErrorRecords();
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({
+      name: "RuntimeViolation: ui.slow-interaction",
+      origin: "client",
+      route: "/projects/:id",
+      action: "ui.slow-interaction /projects/:id button[data-testid=save]",
+      violation: {
+        rule: "ui.slow-interaction",
+        measured: 340,
+        limit: 200,
+        unit: "ms",
+        coldStart: false,
+      },
+    });
+  });
 });

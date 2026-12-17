@@ -17,6 +17,7 @@ export * from "./schemas/sigilRequestBuckets.ts";
 export * from "./schemas/sigilVitalsBuckets.ts";
 export * from "./schemas/sigilViolation.ts";
 export * from "./sigilBrowserName.ts";
+export * from "./sigilBrowserViolations.ts";
 export * from "./sigilCampaign.ts";
 export * from "./sigilClientAtom.ts";
 export * from "./sigilDeviceClass.ts";

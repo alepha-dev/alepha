@@ -1501,4 +1501,40 @@ describe("sigil ingest: runtime rule violations", () => {
     const [row] = await probe.projectErrors.findMany({});
     expect(row.violation).toBeUndefined();
   });
+
+  it("accepts allowlisted browser violations, strips client context, and keeps awaitingTrust (#Q5384)", async () => {
+    const { probe, post } = await setup();
+    await post({
+      errors: [
+        anError({
+          name: "RuntimeViolation: ui.slow-interaction",
+          message: "320 ms over the limit of 200 ms",
+          stack: "",
+          sourceUrl: "rule:ui.slow-interaction /projects/:id",
+          origin: "client",
+          action: "ui.slow-interaction /projects/:id",
+          route: "/projects/:id",
+          context: { projectSlug: "should-strip" },
+          violation: {
+            rule: "ui.slow-interaction",
+            measured: 320,
+            limit: 200,
+            unit: "ms",
+            coldStart: false,
+          },
+        }),
+      ],
+    });
+    const [row] = await probe.projectErrors.findMany({});
+    expect(row.origin).toBe("client");
+    expect(row.trustedAt).toBeUndefined();
+    expect(row.context).toBeUndefined();
+    expect(row.violation).toEqual({
+      rule: "ui.slow-interaction",
+      measured: 320,
+      limit: 200,
+      unit: "ms",
+      coldStart: false,
+    });
+  });
 });
