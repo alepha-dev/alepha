@@ -1044,6 +1044,22 @@ export class Alepha {
   }
 
   /**
+   * Returns whether the App is running in Cloudflare Workers (`workerd`).
+   */
+  public isWorkerd(): boolean {
+    if (this.isBrowser()) {
+      return false;
+    }
+
+    // `globalThis`, not `global`: workerd without `nodejs_compat` has no
+    // `global`, and the detection was skipped.
+    return (
+      typeof (globalThis as { Cloudflare?: unknown }).Cloudflare === "object" ||
+      globalThis.navigator?.userAgent === "Cloudflare-Workers"
+    );
+  }
+
+  /**
    * Returns whether the App is running in a serverless environment.
    */
   public isServerless(): boolean {
@@ -1060,11 +1076,8 @@ export class Alepha {
       return true;
     }
 
-    // Cloudflare Workers support. `globalThis`, not `global`: workerd
-    // without `nodejs_compat` has no `global`, and the detection was skipped.
-    if (
-      typeof (globalThis as { Cloudflare?: unknown }).Cloudflare === "object"
-    ) {
+    // Cloudflare Workers support
+    if (this.isWorkerd()) {
       return true;
     }
 

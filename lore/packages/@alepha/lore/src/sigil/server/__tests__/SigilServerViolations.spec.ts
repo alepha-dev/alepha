@@ -163,4 +163,33 @@ describe("SigilServerErrors — runtime rule violations", () => {
       expect(override.reason.length).toBeGreaterThan(0);
     }
   });
+
+  it("groups on context.target when op/table are absent and formats below-limit violations", async () => {
+    const alepha = make();
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+
+    alepha.inject(RuntimeRulesProvider).report({
+      rule: "cache.low-hit-rate",
+      measured: 4.5,
+      limit: 10,
+      unit: "%",
+      coldStart: false,
+      below: true,
+      context: { target: "users:byId" },
+    });
+
+    const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+    await expect.poll(() => sink.ingested.length).toBe(1);
+    const [report] = sink.ingested[0].errors;
+    expect(report).toMatchObject({
+      name: "RuntimeViolation: cache.low-hit-rate",
+      action: "cache.low-hit-rate users:byId",
+      message: "4.5 % under the minimum of 10 %",
+    });
+    // Non-allowlisted `target` stays out of transmitted context while still grouping.
+    expect(report.context).toBeUndefined();
+
+    await alepha.stop();
+  });
 });

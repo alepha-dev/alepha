@@ -56,7 +56,7 @@ export class RuntimeViolationRecorder {
     const found = rule ? this.of(rule) : this.violations;
     if (found.length > 0) {
       throw new AlephaError(
-        `Expected no${rule ? ` '${rule}'` : ""} violation, got ${found.map((it) => `${it.rule} (${it.measured} ${it.unit} over ${it.limit})`).join(", ")}`,
+        `Expected no${rule ? ` '${rule}'` : ""} violation, got ${found.map((it) => `${it.rule} (${it.measured} ${it.unit} ${it.below ? "under" : "over"} ${it.limit})`).join(", ")}`,
       );
     }
   }

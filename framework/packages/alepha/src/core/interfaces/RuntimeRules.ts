@@ -94,6 +94,13 @@ export interface RuntimeViolation {
   coldStart: boolean;
 
   /**
+   * Whether the violation crossed a lower bound (`measured < limit`), such as
+   * a cache hit rate dropping below its minimum. Absent (or `false`) for
+   * upper-bound rules (`measured > limit`).
+   */
+  below?: boolean;
+
+  /**
    * Where it happened, when a call site is known (a query's caller). Absent
    * when the only honest answer is the route.
    */
@@ -107,14 +114,23 @@ export interface RuntimeViolation {
 }
 
 /**
+ * Outbound subrequest counts accumulated during one {@link RuntimeUnit},
+ * recorded via `RuntimeRulesProvider.recordSubrequest`.
+ */
+export interface RuntimeSubrequestCounts {
+  total: number;
+  byKind: Record<string, number>;
+}
+
+/**
  * A unit of work the runtime rules judge: an HTTP request, a job run, a
- * websocket message. Seeded in the async context by the unit's owner
- * (`RuntimeRulesProvider.UNIT_KEY`), so a layer several calls below (the
- * ORM) can count against it, and ended by that owner, which runs the
- * `ended` callbacks.
+ * websocket message, or a browser page. Seeded in the async context by the
+ * unit's owner (`RuntimeRulesProvider.UNIT_KEY`), so a layer several calls
+ * below (the ORM) can count against it, and ended by that owner, which runs
+ * the `ended` callbacks.
  */
 export interface RuntimeUnit {
-  kind: "request" | "job" | "message";
+  kind: "request" | "job" | "message" | "page";
 
   /**
    * The route pattern, the job name, or the websocket's path.
