@@ -1,0 +1,515 @@
+import { $inject, AlephaError } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "alepha/server";
+
+import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
+import { machineCommands } from "../entities/machineCommands.ts";
+import { machineProjects } from "../entities/machineProjects.ts";
+import { type Machine, machines } from "../entities/machines.ts";
+import { projects } from "../entities/projects.ts";
+import type { HostJobTotals } from "../schemas/hostJobTotalsSchema.ts";
+import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
+import type { HostJobRequest, HostJobSummary } from "./HostJobs.ts";
+import { HostJobSpecService } from "./HostJobSpecService.ts";
+import {
+  HostJobStateService,
+  type MachineRunners,
+} from "./HostJobStateService.ts";
+import { MachineCommandService } from "./MachineCommandService.ts";
+
+/**
+ * Outcome passed to the registered lifecycle `end` handler when the queue
+ * service terminates a job directly (dispatch refusal, enqueue error, or
+ * pre-start cancellation).
+ */
+export interface HostJobEndOutcome {
+  status: "succeeded" | "failed" | "cancelled" | "timed_out";
+  reason?: string;
+  killedBy?: "memory";
+  exitCode?: number;
+  commit?: string;
+  warning?: string;
+  result?: string;
+  resultTruncated?: boolean;
+  totals?: HostJobTotals;
+}
+
+/**
+ * Lane queuing, dispatch, move, cancel, freeze, resume, and workspace
+ * cleanup for host jobs (#Q5470). Depends only on `HostJobStateService` and
+ * `HostJobSpecService` (never on `HostJobService`); terminal transitions
+ * invoke the lifecycle `end` callback registered by `HostJobService`.
+ */
+export class HostJobQueueService {
+  /**
+   * The commands that stop the machine's Bay (#Q5290): its stop kills every
+   * job it runs, so none is dispatched while one is open.
+   */
+  public static readonly STOPPING_KINDS = ["bay-restart", "upgrade"] as const;
+
+  /**
+   * What a `job-run` command gets beyond its job's own time before the
+   * sweep fails it (#Q4718).
+   */
+  public static readonly RUN_MARGIN_SECONDS = 600;
+
+  protected readonly log = $logger();
+  protected readonly jobs = $repository(hostJobs);
+  protected readonly machines = $repository(machines);
+  protected readonly commandRows = $repository(machineCommands);
+  protected readonly loans = $repository(machineProjects);
+  protected readonly projects = $repository(projects);
+  protected readonly commands = $inject(MachineCommandService);
+  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly state = $inject(HostJobStateService);
+  protected readonly specService = $inject(HostJobSpecService);
+
+  protected endHandler?: (
+    jobId: string,
+    outcome: HostJobEndOutcome,
+  ) => Promise<HostJob>;
+
+  /**
+   * Registers the lifecycle `end` handler owned by `HostJobService` so the
+   * queue never creates a circular DI edge back to the lifecycle orchestrator.
+   */
+  public registerEnd(
+    handler: (jobId: string, outcome: HostJobEndOutcome) => Promise<HostJob>,
+  ): void {
+    this.endHandler = handler;
+  }
+
+  protected async endJob(
+    jobId: string,
+    outcome: HostJobEndOutcome,
+  ): Promise<HostJob> {
+    if (!this.endHandler) {
+      throw new AlephaError("HostJobQueueService end handler is not wired");
+    }
+    return this.endHandler(jobId, outcome);
+  }
+
+  /**
+   * Refuses a host that cannot run a job for this project, returning its
+   * reported runners inventory so {@link start} can pass it to {@link pump}
+   * without a second read (#Q5391).
+   */
+  public async assertRuns(
+    machine: Machine,
+    projectId: number,
+  ): Promise<MachineRunners> {
+    const runners = await this.state.runnersOf(machine.id);
+    if (!runners || runners.error) {
+      throw new ForbiddenError(
+        runners?.error
+          ? `Machine "${machine.slug}" runs no job: ${runners.error}`
+          : `Machine "${machine.slug}" runs no job: run \`bay set runners:enabled true\` on it first`,
+      );
+    }
+    if (machine.projectId !== projectId) {
+      const loan = await this.loans.findOne({
+        where: { machineId: { eq: machine.id }, projectId: { eq: projectId } },
+      });
+      if (!loan) {
+        throw new ForbiddenError(
+          `Machine "${machine.slug}" is neither this project's nor lent to it`,
+        );
+      }
+    }
+    return runners;
+  }
+
+  /**
+   * Queues a job and dispatches it when its machine is free.
+   */
+  public async start(request: HostJobRequest): Promise<HostJobSummary> {
+    const machine = await this.machines.findOne({
+      where: { id: { eq: request.machineId } },
+    });
+    if (!machine) {
+      throw new NotFoundError("No such machine");
+    }
+    const runners = await this.assertRuns(machine, request.projectId);
+    await this.assertNotFrozen(request);
+    const created = await this.jobs.create({
+      ...(request.id ? { id: request.id } : {}),
+      projectId: request.projectId,
+      machineId: machine.id,
+      kind: request.kind,
+      input: request.input,
+      startedBy: request.startedBy,
+      startedByJobId: request.startedByJobId,
+      subjectType: request.subjectType,
+      subjectId: request.subjectId,
+      ...(request.prompt ? { prompt: request.prompt } : {}),
+      ...(request.promptHash ? { promptHash: request.promptHash } : {}),
+      ...(request.args ? { args: request.args } : {}),
+      ...(request.cause ? { cause: request.cause } : {}),
+      queuedAt: this.state.now(),
+    });
+    this.state.announce(created, created.status);
+    await this.pump(machine.id, { machine, runners });
+    return this.state.summary(await this.state.getRow(created.id));
+  }
+
+  /**
+   * Dispatches the machine's oldest queued jobs, up to its free slots, lane
+   * by lane (#Q4525, #Q4892).
+   */
+  public async pump(
+    machineId: string,
+    loaded?: { machine?: Machine; runners?: MachineRunners },
+  ): Promise<void> {
+    const machine =
+      loaded?.machine ??
+      (await this.machines.findOne({
+        where: { id: { eq: machineId } },
+      }));
+    if (!machine) {
+      return;
+    }
+    if (await this.stopping(machineId)) {
+      return;
+    }
+    const runners = loaded?.runners ?? (await this.state.runnersOf(machineId));
+    const running = await this.jobs.findMany({
+      where: { machineId: { eq: machineId }, status: { eq: "running" } },
+    });
+    const width = (lane: "write" | "read" | "chat") =>
+      Math.max(1, runners?.lanes?.[lane] ?? 1);
+    const runningIn = (lane: "write" | "read" | "chat") =>
+      running.filter((job) => this.state.lane(job) === lane).length;
+    const free = {
+      write: width("write") - runningIn("write"),
+      read: width("read") - runningIn("read"),
+      chat: width("chat") - runningIn("chat"),
+    };
+    const laneOf = (job: HostJob): "write" | "read" | "chat" =>
+      this.state.lane(job);
+    if (free.write <= 0 && free.read <= 0 && free.chat <= 0) {
+      return;
+    }
+    const queued = await this.jobs.findMany({
+      where: { machineId: { eq: machineId }, status: { eq: "queued" } },
+      orderBy: [{ column: "queuedAt", direction: "asc" }],
+      limit: 50,
+    });
+    const held = new Set(
+      running
+        .filter((job) => this.state.lane(job) === "write")
+        .map((job) => `${job.projectId}/${job.input.workspace ?? ""}`),
+    );
+    for (const next of queued) {
+      if (free.write <= 0 && free.read <= 0 && free.chat <= 0) break;
+      if (next.busyAt) continue;
+      const lane = laneOf(next);
+      if (free[lane] <= 0) continue;
+      const workspace = `${next.projectId}/${next.input.workspace ?? ""}`;
+      if (next.kind === "agent" && held.has(workspace)) continue;
+      if (
+        !(await this.state.transition(next, { status: "running" }, ["queued"], {
+          machineId,
+        }))
+      ) {
+        continue;
+      }
+      const refusal = await this.specService
+        .refusalOf(runners, next)
+        .catch((error) =>
+          error instanceof Error
+            ? `Lore could not check the job before it started: ${error.message}`
+            : "Lore could not check the job before it started",
+        );
+      if (refusal) {
+        await this.endJob(next.id, { status: "failed", reason: refusal });
+        continue;
+      }
+      free[lane] -= 1;
+      if (this.state.lane(next) === "write") held.add(workspace);
+      try {
+        const command = await this.commands.enqueue(
+          machine,
+          {
+            kind: "job-run",
+            payload: { app: "", environment: "", jobId: next.id },
+            timeoutSeconds:
+              next.input.timeoutSeconds +
+              HostJobQueueService.RUN_MARGIN_SECONDS,
+          },
+          next.startedBy,
+        );
+        await this.jobs.updateMany(
+          { id: { eq: next.id }, status: { eq: "running" } },
+          { commandId: command.id },
+        );
+      } catch (error) {
+        await this.endJob(next.id, {
+          status: "failed",
+          reason:
+            error instanceof Error
+              ? error.message.slice(0, 2000)
+              : "The machine refused the job",
+        });
+      }
+    }
+  }
+
+  /**
+   * Whether a command that stops the machine's Bay is open.
+   */
+  protected async stopping(machineId: string): Promise<boolean> {
+    const open = await this.commandRows.findOne({
+      where: {
+        machineId: { eq: machineId },
+        kind: { inArray: [...HostJobQueueService.STOPPING_KINDS] },
+        status: { inArray: ["pending", "sent", "running"] },
+      },
+    });
+    return open !== undefined;
+  }
+
+  /**
+   * Asks every host that ran a job for this project to delete its job
+   * workspaces, or one of them (#Q4218).
+   */
+  public async removeWorkspaces(
+    projectId: number,
+    workspace?: string,
+  ): Promise<number> {
+    const ran = await this.jobs.findMany({
+      where: { projectId: { eq: projectId }, kind: { eq: "agent" } },
+    });
+    const machineIds = [
+      ...new Set(
+        ran
+          .filter((job) => !workspace || job.input.workspace === workspace)
+          .map((job) => job.machineId)
+          .filter(Boolean),
+      ),
+    ] as string[];
+    if (!machineIds.length) return 0;
+    const project = await this.specService.projectDirName(projectId);
+    let asked = 0;
+    for (const machine of await this.machines.findMany({
+      where: { id: { inArray: machineIds } },
+    })) {
+      try {
+        await this.commands.enqueue(machine, {
+          kind: "job-workspace-remove",
+          payload: {
+            app: "",
+            environment: "",
+            project,
+            ...(workspace ? { workspace } : {}),
+          },
+        });
+        asked++;
+      } catch (error) {
+        this.log.warn("could not ask a machine to remove job workspaces", {
+          machine: machine.slug,
+          error,
+        });
+      }
+    }
+    return asked;
+  }
+
+  /**
+   * Cancels a job: a queued one ends at once, a running one is sent a
+   * `job-cancel` and ends when the machine says it has.
+   */
+  public async cancel(jobId: string, by?: string): Promise<HostJob> {
+    const job = await this.state.getRow(jobId);
+    if (HOST_JOB_TERMINAL.includes(job.status)) {
+      return job;
+    }
+    if (job.status === "queued" || !job.commandId) {
+      return this.endJob(job.id, {
+        status: "cancelled",
+        reason: "Cancelled before it started",
+      });
+    }
+    const command = await this.commandRows.findOne({
+      where: { id: { eq: job.commandId } },
+    });
+    if (!command || command.status === "done" || command.status === "failed") {
+      return this.endJob(job.id, {
+        status: "cancelled",
+        reason: command
+          ? `Cancelled after its run had already ended (${command.status}${command.reason ? `: ${command.reason}` : ""})`
+          : "Cancelled: its run is gone",
+      });
+    }
+    const machine = await this.state.machineOf(job);
+    await this.commands.enqueue(
+      machine,
+      {
+        kind: "job-cancel",
+        payload: { app: "", environment: "", jobCommandId: job.commandId },
+      },
+      by,
+    );
+    return job;
+  }
+
+  /**
+   * Moves a job that is still queued to another machine (#Q5293).
+   */
+  public async move(jobId: string, machineId: string): Promise<HostJob> {
+    const job = await this.state.getRow(jobId);
+    if (job.status !== "queued" || job.commandId) {
+      throw new ConflictError(
+        `Job ${job.id} is ${job.status}: only a queued job can move to another machine`,
+      );
+    }
+    const target = await this.machines.findOne({
+      where: { id: { eq: machineId } },
+    });
+    if (!target) {
+      throw new NotFoundError("No such machine");
+    }
+    if (target.id === job.machineId) {
+      return job;
+    }
+    if (
+      target.projectId !== job.projectId &&
+      !(await this.loans.findOne({
+        where: {
+          machineId: { eq: target.id },
+          projectId: { eq: job.projectId },
+        },
+      }))
+    ) {
+      throw new NotFoundError("No such machine");
+    }
+    if (this.state.lane(job) === "chat") {
+      throw new ConflictError(
+        "A chat's turn runs on the project's Agent host, where its conversation is: it cannot move",
+      );
+    }
+    if (job.input.session?.resume) {
+      throw new ConflictError(
+        "This job resumes a conversation kept on its machine: it cannot move",
+      );
+    }
+    if (job.input.source?.resume) {
+      throw new ConflictError(
+        "This job continues the worktree its machine kept, uncommitted changes included: it cannot move",
+      );
+    }
+    await this.assertRuns(target, job.projectId);
+    const refusal = await this.specService.refusalOf(
+      await this.state.runnersOf(target.id),
+      job,
+    );
+    if (refusal) {
+      throw new BadRequestError(
+        `Job ${job.id} cannot run on "${target.slug}": ${refusal}`,
+      );
+    }
+    const written = await this.jobs.updateMany(
+      {
+        id: { eq: job.id },
+        status: { eq: "queued" },
+        commandId: { isNull: true },
+      },
+      { machineId: target.id, busyAt: null } as Parameters<
+        typeof this.jobs.updateMany
+      >[1],
+    );
+    if (Array.isArray(written) ? written.length === 0 : !written) {
+      const now = await this.state.getRow(job.id);
+      throw new ConflictError(
+        `Job ${job.id} is ${now.status}: it started before it could move`,
+      );
+    }
+    this.log.info("Host job moved", {
+      jobId: job.id,
+      from: job.machineId,
+      to: target.id,
+    });
+    this.state.announce(job, "queued");
+    this.state.announce({ ...job, machineId: target.id }, "queued");
+    await this.pump(target.id);
+    if (job.machineId) await this.pump(job.machineId);
+    return this.state.getRow(job.id);
+  }
+
+  /**
+   * Refuses a job not started by a member's own hand while the project's
+   * jobs are frozen (#Q4917).
+   */
+  protected async assertNotFrozen(request: HostJobRequest): Promise<void> {
+    if (request.byHand) return;
+    if (!(await this.frozenAt(request.projectId))) return;
+    throw new ConflictError(
+      "Jobs are frozen in this project: only a run by hand starts one until they are unfrozen",
+    );
+  }
+
+  /**
+   * When the project's jobs were frozen (#Q4917), or nothing.
+   */
+  public async frozenAt(projectId: number): Promise<string | undefined> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return project?.jobsFrozenAt ?? undefined;
+  }
+
+  /**
+   * Freezes the project's jobs, or unfreezes them (#Q4917).
+   */
+  public async freeze(
+    projectId: number,
+    frozen: boolean,
+    by?: string,
+  ): Promise<{ frozenAt?: string; cancelled: number }> {
+    if (!frozen) {
+      await this.projects.updateById(projectId, {
+        jobsFrozenAt: null as never,
+      });
+      return { cancelled: 0 };
+    }
+    const frozenAt =
+      (await this.frozenAt(projectId)) ?? this.dateTime.nowISOString();
+    await this.projects.updateById(projectId, { jobsFrozenAt: frozenAt });
+    const queued = await this.jobs.findMany({
+      where: { projectId: { eq: projectId }, status: { eq: "queued" } },
+    });
+    let cancelled = 0;
+    for (const job of queued) {
+      if ((await this.cancel(job.id, by)).status === "cancelled") cancelled++;
+    }
+    return { frozenAt, cancelled };
+  }
+
+  /**
+   * The machine's Bay restarted or upgraded, or gave up doing so (#Q5290),
+   * or a Bay said `hello` (#Q5313): what it acked busy meanwhile may start
+   * now, and the queue it held back is offered.
+   */
+  public async resume(machineId: string): Promise<void> {
+    await this.jobs.updateMany(
+      {
+        machineId: { eq: machineId },
+        status: { eq: "queued" },
+        busyAt: { isNotNull: true },
+      },
+      { busyAt: null },
+    );
+    await this.pump(machineId).catch((error) =>
+      this.log.warn("The queue a Bay restart held back was not offered", {
+        machineId,
+        error,
+      }),
+    );
+  }
+}

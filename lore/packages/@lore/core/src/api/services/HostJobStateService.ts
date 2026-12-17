@@ -1,0 +1,550 @@
+import { $inject, z } from "alepha";
+import { BackgroundTaskProvider } from "alepha/background";
+import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
+import {
+  $repository,
+  DatabaseProvider,
+  type PgQueryWhere,
+  sql,
+} from "alepha/orm";
+import { NotFoundError } from "alepha/server";
+
+import { chunkList } from "../chunkList.ts";
+import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
+import { machineCommands } from "../entities/machineCommands.ts";
+import { machineInventories } from "../entities/machineInventories.ts";
+import { type Machine, machines } from "../entities/machines.ts";
+import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
+import type { HostJobTool } from "../schemas/hostInventoryJobsSchema.ts";
+import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
+import {
+  HOST_JOB_CHANGED,
+  type HostJobKind,
+} from "../schemas/hostJobValues.ts";
+import { AgentJobSteps, type AgentJobStepsJob } from "./AgentJobSteps.ts";
+import { BestEffort } from "./BestEffort.ts";
+import { HostJobs, type HostJobSummary } from "./HostJobs.ts";
+import { MemberFeed } from "./MemberFeed.ts";
+import { ProjectAudience } from "./ProjectAudience.ts";
+
+/**
+ * The runners part of a machine's inventory (`bay/src/runners/Runners.ts`):
+ * who its jobs run as, each lane's width, and the tools its jobs user has.
+ * `error` when the machine could not tell who runs its jobs.
+ */
+export interface MachineRunners {
+  user?: string;
+  asSelf?: boolean;
+  running?: string[];
+  lanes?: { write?: number; read?: number; chat?: number };
+  tools?: HostJobTool[];
+  error?: string;
+}
+
+/**
+ * Leaf state, query, transition, and projection service for host jobs
+ * (#Q5470): owns conditional status transitions, member-feed announcements,
+ * job queries, chain checks, step snapshots, usual duration calculation,
+ * prompt pruning, and runner inventory lookups.
+ */
+export class HostJobStateService {
+  /**
+   * How far the chain guard walks `startedByJobId`.
+   */
+  public static readonly MAX_CHAIN = 20;
+
+  /**
+   * How many of a subject's jobs `ofSubject` answers, the newest first.
+   */
+  public static readonly SUBJECT_JOBS = 20;
+
+  /**
+   * How long a finished job keeps its rendered prompt in `input.prompt`.
+   */
+  public static readonly PROMPT_KEEP_DAYS = 90;
+
+  /**
+   * Jobs one prune statement clears.
+   */
+  public static readonly PROMPT_PRUNE_BATCH = 50;
+
+  /**
+   * Jobs one daily pass clears at most; the rest waits for the next day.
+   */
+  public static readonly PROMPT_PRUNE_MAX = 500;
+
+  /**
+   * How many of a prompt's last runs its usual duration is read from.
+   */
+  public static readonly USUAL_RUNS = 20;
+
+  /**
+   * Under this many runs, a job shows its elapsed time only.
+   */
+  public static readonly USUAL_MIN_RUNS = 5;
+
+  protected readonly log = $logger();
+  protected readonly jobs = $repository(hostJobs);
+  protected readonly machines = $repository(machines);
+  protected readonly commandRows = $repository(machineCommands);
+  protected readonly inventories = $repository(machineInventories);
+  protected readonly port = $inject(HostJobs);
+  protected readonly stepsPort = $inject(AgentJobSteps);
+  protected readonly bestEffort = $inject(BestEffort);
+  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly databaseProvider = $inject(DatabaseProvider);
+  protected readonly feed = $inject(MemberFeed);
+  protected readonly audience = $inject(ProjectAudience);
+  protected readonly background = $inject(BackgroundTaskProvider);
+
+  /**
+   * The lane a job runs in (#Q4525, #Q4892): `write` for an agent job that
+   * changes code, `chat` for a persistent chat session, and `read` for every
+   * other one. Bay sorts a job the same way, from the spec it pulls.
+   */
+  public lane(job: Pick<HostJob, "kind" | "input">): "read" | "write" | "chat" {
+    return HostJobStateService.laneOf(job);
+  }
+
+  /**
+   * {@link lane}, for a reader with no queue at hand.
+   */
+  public static laneOf(
+    job: Pick<HostJob, "kind" | "input">,
+  ): "read" | "write" | "chat" {
+    if (job.kind !== "agent") return "read";
+    if (job.input.lane) return job.input.lane;
+    return job.input.source?.mode === "write" ? "write" : "read";
+  }
+
+  /**
+   * The runners part of a machine's last inventory (#Q4968): who its jobs
+   * run as, its lanes and the tools its jobs user has. Undefined while the
+   * machine runs no job (`runners:enabled` off) or never reported.
+   */
+  public async runnersOf(
+    machineId: string,
+  ): Promise<MachineRunners | undefined> {
+    const row = await this.inventories.findOne({
+      where: { machineId: { eq: machineId } },
+    });
+    const part = row?.data?.runners;
+    if (!part || typeof part !== "object") return undefined;
+    return part as MachineRunners;
+  }
+
+  /**
+   * The machine a job runs on.
+   */
+  public async machineOf(job: Pick<HostJob, "machineId">): Promise<Machine> {
+    const machine = job.machineId
+      ? await this.machines.findOne({ where: { id: { eq: job.machineId } } })
+      : undefined;
+    if (!machine) {
+      throw new NotFoundError("No such machine");
+    }
+    return machine;
+  }
+
+  /**
+   * A project's jobs, newest first.
+   */
+  public async listFor(
+    projectId: number,
+    limit = 100,
+    kind?: HostJobKind,
+    endedSince?: string,
+    options?: { excludeChat?: boolean; machineId?: string },
+  ): Promise<HostJob[]> {
+    const excludeChat = options?.excludeChat === true;
+    const conditions: PgQueryWhere<typeof hostJobs.schema>[] = [
+      { projectId: { eq: projectId } },
+    ];
+    if (options?.machineId) {
+      conditions.push({ machineId: { eq: options.machineId } });
+    }
+    if (kind) {
+      conditions.push({ kind: { eq: kind } });
+    }
+    if (endedSince) {
+      conditions.push({
+        or: [
+          { status: { inArray: ["queued", "running"] } },
+          { endedAt: { gte: endedSince } },
+        ],
+      });
+    }
+    if (excludeChat) {
+      conditions.push({
+        or: [
+          { subjectType: { isNull: true } },
+          { subjectType: { ne: "chat_session" } },
+        ],
+      });
+    }
+    const rows = await this.jobs.findMany({
+      where: { and: conditions },
+      orderBy: [{ column: "queuedAt", direction: "desc" }],
+      limit,
+    });
+    if (!excludeChat) return rows;
+    return rows.filter(
+      (row) => row.subjectType !== "chat_session" && row.input.lane !== "chat",
+    );
+  }
+
+  /**
+   * A machine's jobs, newest first, whatever their project (#Q4524): what
+   * its console lists.
+   */
+  public async listOn(machineId: string, limit = 100): Promise<HostJob[]> {
+    return this.jobs.findMany({
+      where: { machineId: { eq: machineId } },
+      orderBy: [{ column: "queuedAt", direction: "desc" }],
+      limit,
+    });
+  }
+
+  public async getRow(jobId: string): Promise<HostJob> {
+    const job = await this.jobs.findOne({ where: { id: { eq: jobId } } });
+    if (!job) {
+      throw new NotFoundError("No such job");
+    }
+    return job;
+  }
+
+  /**
+   * Whether the chain of jobs that started this one already holds a job
+   * of this kind: an agent's output never starts its own successor.
+   */
+  public async chainHolds(jobId: string, kind: HostJobKind): Promise<boolean> {
+    let id: string | undefined = jobId;
+    for (let hop = 0; id && hop < HostJobStateService.MAX_CHAIN; hop += 1) {
+      const job: HostJob | undefined = await this.jobs.findOne({
+        where: { id: { eq: id } },
+      });
+      if (!job) return false;
+      if (job.kind === kind) return true;
+      id = job.startedByJobId;
+    }
+    return id !== undefined;
+  }
+
+  /**
+   * Clears the rendered prompt (`input.prompt`, 11 to 17 KB an agent job)
+   * from every job that ended more than {@link PROMPT_KEEP_DAYS} ago (#Q4930).
+   */
+  public async prunePrompts(): Promise<number> {
+    const cutoff = new Date(
+      this.dateTime.nowMillis() -
+        HostJobStateService.PROMPT_KEEP_DAYS * 86_400_000,
+    ).toISOString();
+    const pg = this.databaseProvider.dialect === "postgresql";
+    let cleared = 0;
+    while (cleared < HostJobStateService.PROMPT_PRUNE_MAX) {
+      const batch = Math.min(
+        HostJobStateService.PROMPT_PRUNE_BATCH,
+        HostJobStateService.PROMPT_PRUNE_MAX - cleared,
+      );
+      const rows = await this.jobs.query(
+        pg
+          ? sql`UPDATE host_jobs SET input = input - 'prompt'
+              WHERE id IN (
+                SELECT id FROM host_jobs
+                WHERE status IN ('succeeded', 'failed', 'cancelled', 'timed_out')
+                  AND ended_at IS NOT NULL
+                  AND ended_at < ${cutoff}
+                  AND input ? 'prompt'
+                LIMIT ${batch}
+              )
+              RETURNING id`
+          : sql`UPDATE host_jobs SET input = json_remove(input, '$.prompt')
+              WHERE id IN (
+                SELECT id FROM host_jobs
+                WHERE status IN ('succeeded', 'failed', 'cancelled', 'timed_out')
+                  AND ended_at IS NOT NULL
+                  AND ended_at < ${cutoff}
+                  AND json_type(input, '$.prompt') IS NOT NULL
+                LIMIT ${batch}
+              )
+              RETURNING id`,
+        z.object({ id: z.string() }),
+      );
+      cleared += rows.length;
+      if (rows.length < batch) break;
+    }
+    return cleared;
+  }
+
+  /**
+   * Writes a job's row and tells who reads it (#Q4760): every write of a
+   * job's `status` (and of its `startedAt`) goes through here, so none can
+   * forget the `job.changed` frame.
+   */
+  public async transition(
+    job: Pick<
+      HostJob,
+      | "id"
+      | "projectId"
+      | "machineId"
+      | "status"
+      | "kind"
+      | "input"
+      | "startedBy"
+      | "subjectType"
+      | "subjectId"
+      | "commandId"
+    >,
+    values: { [K in keyof HostJob]?: HostJob[K] | null },
+    from?: HostJob["status"][],
+    on?: { machineId: string },
+  ): Promise<boolean> {
+    const written = await this.jobs.updateMany(
+      {
+        id: { eq: job.id },
+        ...(from ? { status: { inArray: from } } : {}),
+        ...(on ? { machineId: { eq: on.machineId } } : {}),
+      },
+      values as Parameters<typeof this.jobs.updateMany>[1],
+    );
+    if (Array.isArray(written) ? written.length === 0 : !written) {
+      return false;
+    }
+    if (values.status && values.status !== job.status) {
+      this.log.info("Host job transition", {
+        jobId: job.id,
+        machineId: job.machineId,
+        from: job.status,
+        to: values.status,
+        commandId: values.commandId ?? job.commandId ?? undefined,
+        ...(typeof values.reason === "string"
+          ? { reason: values.reason.slice(0, 400) }
+          : {}),
+      });
+    }
+    this.announce(job, values.status ?? job.status);
+    return true;
+  }
+
+  /**
+   * The `job.changed` frame (#Q4760), on the member feed of everyone who
+   * lists the job.
+   */
+  public announce(
+    job: Pick<
+      HostJob,
+      | "id"
+      | "projectId"
+      | "machineId"
+      | "kind"
+      | "input"
+      | "startedBy"
+      | "subjectType"
+      | "subjectId"
+    >,
+    status: HostJob["status"],
+  ): void {
+    this.background.defer(async () => {
+      try {
+        const machine = job.machineId
+          ? await this.machines.findOne({
+              where: { id: { eq: job.machineId } },
+            })
+          : undefined;
+        const recipients = new Set(
+          await this.audience.holders(job.projectId, "machine:read"),
+        );
+        if (machine && machine.projectId !== job.projectId) {
+          for (const id of await this.audience.holders(
+            machine.projectId,
+            "machine:read",
+          )) {
+            recipients.add(id);
+          }
+        }
+        const isChat = job.kind === "agent" && job.input.lane === "chat";
+        const allowed = isChat
+          ? [...(await this.port.canReadJobForUsers(job, recipients))]
+          : [...recipients];
+        if (allowed.length === 0) return;
+        await this.feed.emit(allowed, {
+          kind: HOST_JOB_CHANGED,
+          data: {
+            projectId: job.projectId,
+            machineId: job.machineId,
+            jobId: job.id,
+            status,
+          },
+        });
+      } catch (error) {
+        this.log.warn("A job.changed frame was not sent", {
+          jobId: job.id,
+          error,
+        });
+      }
+    });
+  }
+
+  /**
+   * How long a running job's prompt usually takes (#Q4435, epic #E181),
+   * for a job with no steps.
+   */
+  public async usualOf(job: HostJob): Promise<HostJobUsual | undefined> {
+    if (job.status !== "running" || !job.prompt || !job.promptHash) {
+      return undefined;
+    }
+    const rows = await this.jobs.findMany({
+      where: {
+        projectId: { eq: job.projectId },
+        prompt: { eq: job.prompt },
+        promptHash: { eq: job.promptHash },
+        status: { eq: "succeeded" },
+        startedAt: { isNotNull: true },
+        endedAt: { isNotNull: true },
+      },
+      columns: ["startedAt", "endedAt", "input"],
+      orderBy: [{ column: "endedAt", direction: "desc" }],
+      limit: HostJobStateService.USUAL_RUNS * 5,
+    });
+    const model = job.input.model ?? undefined;
+    const seconds = rows
+      .filter((row) => (row.input.model ?? undefined) === model)
+      .slice(0, HostJobStateService.USUAL_RUNS)
+      .map(
+        (row) =>
+          (Date.parse(row.endedAt ?? "") - Date.parse(row.startedAt ?? "")) /
+          1000,
+      )
+      .filter((it) => Number.isFinite(it) && it >= 0)
+      .sort((a, b) => a - b);
+    if (seconds.length < HostJobStateService.USUAL_MIN_RUNS) return undefined;
+    const rank = (share: number) =>
+      Math.round(
+        seconds[
+          Math.min(
+            seconds.length - 1,
+            Math.max(0, Math.ceil(share * seconds.length) - 1),
+          )
+        ] ?? 0,
+      );
+    return {
+      runs: seconds.length,
+      low: rank(0.25),
+      high: rank(0.75),
+      p90: rank(0.9),
+    };
+  }
+
+  /**
+   * The steps an agent job ends with (#Q4433), read once here and kept on
+   * the row, so its count stays what it was when it ended.
+   */
+  public async finalSteps(
+    job: HostJob,
+    startedAt: string | undefined,
+    endedAt: string,
+  ): Promise<AgentJobStepsValue | undefined> {
+    if (job.kind !== "agent" || !this.stepsPort.available) return undefined;
+    const read = await this.bestEffort.run("read an ended job's steps", () =>
+      this.stepsPort.read([
+        {
+          ...this.stepsJobOf(job),
+          ...(startedAt ? { startedAt } : {}),
+          endedAt,
+        },
+      ]),
+    );
+    return read?.get(job.id);
+  }
+
+  /**
+   * What the steps port is told of a job.
+   */
+  public stepsJobOf(job: HostJob): AgentJobStepsJob {
+    return {
+      id: job.id,
+      projectId: job.projectId,
+      queuedAt: job.queuedAt,
+      ...(job.prompt ? { prompt: job.prompt } : {}),
+      ...(job.args ? { args: job.args } : {}),
+      ...(job.startedAt ? { startedAt: job.startedAt } : {}),
+      ...(job.endedAt ? { endedAt: job.endedAt } : {}),
+    };
+  }
+
+  /**
+   * The steps of a list of jobs, by id (#Q4433): an ended job's from its
+   * row, a running one's read live through the port, in bounded batches.
+   */
+  public async stepsOf(
+    rows: HostJob[],
+  ): Promise<Map<string, AgentJobStepsValue>> {
+    const out = new Map<string, AgentJobStepsValue>();
+    const live: HostJob[] = [];
+    for (const row of rows) {
+      if (row.kind !== "agent") continue;
+      if (row.steps) out.set(row.id, row.steps);
+      else if (row.status === "running") live.push(row);
+    }
+    for (const batch of chunkList(live)) {
+      const read = await this.stepsPort.read(
+        batch.map((row) => this.stepsJobOf(row)),
+      );
+      for (const [id, steps] of read) out.set(id, steps);
+    }
+    return out;
+  }
+
+  /**
+   * When a job that ends with no `startedAt` started (#Q4432).
+   */
+  public async startOf(
+    job: HostJob,
+    status: "succeeded" | "failed" | "cancelled" | "timed_out",
+  ): Promise<string | undefined> {
+    if (job.status === "queued") return undefined;
+    const command = job.commandId
+      ? await this.commandRows.findOne({
+          where: { id: { eq: job.commandId } },
+        })
+      : undefined;
+    const ran = status === "succeeded" || status === "timed_out";
+    return (
+      command?.runningAt ?? command?.sentAt ?? (ran ? job.queuedAt : undefined)
+    );
+  }
+
+  public summary(job: HostJob): HostJobSummary {
+    return {
+      id: job.id,
+      projectId: job.projectId,
+      machineId: job.machineId,
+      kind: job.kind,
+      status: job.status,
+      startedBy: job.startedBy,
+      startedByJobId: job.startedByJobId,
+      subjectType: job.subjectType,
+      subjectId: job.subjectId,
+      reason: job.reason,
+      exitCode: job.exitCode,
+      commit: job.commit,
+      warning: job.warning,
+      queuedAt: job.queuedAt,
+      startedAt: job.startedAt,
+      endedAt: job.endedAt,
+      input: job.input,
+      ...(job.prompt ? { prompt: job.prompt } : {}),
+      ...(job.args ? { args: job.args } : {}),
+      ...(job.cause ? { cause: job.cause } : {}),
+      ...(job.result === undefined || job.result === null
+        ? {}
+        : { result: job.result }),
+      ...(job.resultTruncated ? { resultTruncated: true } : {}),
+    };
+  }
+
+  public now(): string {
+    return new Date(this.dateTime.nowMillis()).toISOString();
+  }
+}

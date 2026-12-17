@@ -149,8 +149,13 @@ import { GitLabCodeAccounts } from "./services/GitLabCodeAccounts.ts";
 import { GitLabCodeForgeProvider } from "./services/GitLabCodeForgeProvider.ts";
 import { GitLabDeliveryService } from "./services/GitLabDeliveryService.ts";
 import { GitLabRepositoryService } from "./services/GitLabRepositoryService.ts";
+import { HostJobLogService } from "./services/HostJobLogService.ts";
+import { HostJobPokeService } from "./services/HostJobPokeService.ts";
+import { HostJobQueueService } from "./services/HostJobQueueService.ts";
 import { HostJobs } from "./services/HostJobs.ts";
 import { HostJobService } from "./services/HostJobService.ts";
+import { HostJobSpecService } from "./services/HostJobSpecService.ts";
+import { HostJobStateService } from "./services/HostJobStateService.ts";
 import { HostsMetric } from "./services/HostsMetric.ts";
 import { HostStatsMetric } from "./services/HostStatsMetric.ts";
 import { HostUnitsMetric } from "./services/HostUnitsMetric.ts";
@@ -505,6 +510,11 @@ export const LoreCoreApi = $module({
     MemberFeedHandlers,
     MemberFeed,
     ProjectAudience,
+    HostJobStateService,
+    HostJobSpecService,
+    HostJobLogService,
+    HostJobPokeService,
+    HostJobQueueService,
     HostJobService,
     HostJobJobs,
     HostJobController,
@@ -1210,7 +1220,15 @@ export { HostsMetric } from "./services/HostsMetric.ts";
 export { HostStatsMetric } from "./services/HostStatsMetric.ts";
 export { HostUnitsMetric } from "./services/HostUnitsMetric.ts";
 export { HostJobController } from "./controllers/HostJobController.ts";
+export { HostJobLogService } from "./services/HostJobLogService.ts";
+export { HostJobPokeService } from "./services/HostJobPokeService.ts";
+export {
+  type HostJobEndOutcome,
+  HostJobQueueService,
+} from "./services/HostJobQueueService.ts";
 export { HostJobService, type HostLogJob } from "./services/HostJobService.ts";
+export { HostJobSpecService } from "./services/HostJobSpecService.ts";
+export { HostJobStateService } from "./services/HostJobStateService.ts";
 export { HostJobJobs } from "./jobs/HostJobJobs.ts";
 export { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 export { CoreBuckets } from "./services/CoreBuckets.ts";
