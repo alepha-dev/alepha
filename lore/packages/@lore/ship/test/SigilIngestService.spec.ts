@@ -1,6 +1,7 @@
 import type { SigilForwarded } from "@alepha/lore/sigil";
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
@@ -317,5 +318,296 @@ describe("SigilIngestService — the host an app reports from", () => {
 
     const stored = await ctx.repos.sigils.getById(sigil.id);
     expect(stored.lastSeenHostname).toBe("alepha.dev");
+  });
+});
+
+/**
+ * Forces `absorbErrors` to fail when `failErrors` is set, so we can assert
+ * that a failed section leaves `lastSeenAt` unset and never poisons the
+ * liveness throttle memo (#Q5415).
+ */
+class FailingSectionIngest extends SigilIngestService {
+  public failErrors = false;
+  public holdErrors?: Promise<void>;
+
+  protected override async absorbErrors(
+    ...args: Parameters<SigilIngestService["absorbErrors"]>
+  ): Promise<void> {
+    if (this.holdErrors) {
+      await this.holdErrors;
+    }
+    if (this.failErrors) {
+      throw new AlephaError("simulated error section failure");
+    }
+    await super.absorbErrors(...args);
+  }
+}
+
+describe("SigilIngestService — liveness write throttling (#Q5415)", () => {
+  const setupThrottle = async () => {
+    const alepha = Alepha.create({
+      env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:" },
+    });
+
+    alepha.with({ provide: SigilIngestService, use: FailingSectionIngest });
+    alepha.with(AlephaOrm);
+    alepha.with(AlephaServer);
+    alepha.with(AlephaSecurity);
+    alepha.with(AlephaEmail);
+    alepha.with(AlephaApiUsers);
+    alepha.with(LoreShipApi);
+
+    alepha.inject(DeployTestEntities);
+    const repos = alepha.inject(SigilRepositories);
+
+    let sigilUpdates = 0;
+    alepha.events.on("repository:update:after", ({ tableName }) => {
+      if (tableName === "sigils") {
+        sigilUpdates += 1;
+      }
+    });
+
+    await alepha.start();
+
+    const project = await createTestProject(alepha, {
+      capabilities: [{ key: "ship", options: { track: true } }],
+    });
+    const sigil = await repos.sigils.create({
+      projectId: project.id,
+      name: "throttle-app",
+      tokenHash: "hash-throttle",
+      tokenPrefix: "sg_throt",
+      kinds: ["errors", "beacon", "vitals"],
+    });
+
+    return {
+      alepha,
+      dateTime: alepha.inject(DateTimeProvider),
+      ingest: alepha.inject(SigilIngestService) as FailingSectionIngest,
+      repos,
+      sigil,
+      updates: () => sigilUpdates,
+    };
+  };
+
+  it("writes sigils once across a concurrent and sequential burst within the throttle window", async ({
+    expect,
+  }) => {
+    const ctx = await setupThrottle();
+    try {
+      ctx.dateTime.pause();
+      const config = {
+        trackers: { views: true, errors: true },
+        feedback: false,
+        feedbackButton: "hidden",
+        feedbackButtonExcludedPaths: [],
+        reportOutsideProduction: false,
+      };
+
+      // Ten concurrent batches reading the same un-stamped sigil row only
+      // issue one UPDATE sigils statement.
+      await Promise.all(
+        Array.from({ length: 10 }, () =>
+          ctx.ingest.absorb(ctx.sigil, {
+            views: [{ path: "/" }],
+            host: "app.example.test",
+            config,
+          }),
+        ),
+      );
+      expect(ctx.updates()).toBe(1);
+
+      // Re-reading the stamped row and sending another batch inside the 60s
+      // window (even with reordered tracker keys, as Postgres jsonb returns)
+      // skips the write too.
+      const stamped = await ctx.repos.sigils.getById(ctx.sigil.id);
+      expect(stamped.lastSeenAt).toBeTruthy();
+      expect(stamped.lastSeenHostname).toBe("app.example.test");
+      expect(stamped.reportedConfigAt).toBeTruthy();
+
+      await ctx.dateTime.travel(30, "seconds");
+      await ctx.ingest.absorb(stamped, {
+        views: [{ path: "/pricing" }],
+        host: "app.example.test",
+        config: {
+          ...config,
+          trackers: { errors: true, views: true },
+        },
+      });
+      expect(ctx.updates()).toBe(1);
+
+      // Once the throttle window elapses, the next batch refreshes lastSeenAt.
+      await ctx.dateTime.travel(31, "seconds");
+      await ctx.ingest.absorb(stamped, {
+        views: [{ path: "/docs" }],
+        host: "app.example.test",
+      });
+      expect(ctx.updates()).toBe(2);
+      const refreshed = await ctx.repos.sigils.getById(ctx.sigil.id);
+      expect(refreshed.lastSeenAt).not.toBe(stamped.lastSeenAt);
+    } finally {
+      await ctx.alepha.stop();
+    }
+  });
+
+  it("writes immediately when hostname or reportedConfig changes inside the throttle window", async ({
+    expect,
+  }) => {
+    const ctx = await setupThrottle();
+    try {
+      ctx.dateTime.pause();
+      const baseConfig = {
+        trackers: { views: true, errors: true },
+        feedback: false,
+        feedbackButton: "hidden",
+        feedbackButtonExcludedPaths: [],
+        reportOutsideProduction: false,
+      };
+
+      await ctx.ingest.absorb(ctx.sigil, {
+        host: "v1.example.test",
+        config: baseConfig,
+      });
+      expect(ctx.updates()).toBe(1);
+
+      // Hostname change triggers an immediate write inside the 60s window.
+      await ctx.dateTime.travel(5, "seconds");
+      await ctx.ingest.absorb(ctx.sigil, {
+        host: "v2.example.test",
+        config: baseConfig,
+      });
+      expect(ctx.updates()).toBe(2);
+      expect(
+        (await ctx.repos.sigils.getById(ctx.sigil.id)).lastSeenHostname,
+      ).toBe("v2.example.test");
+
+      // Reported config change triggers an immediate write inside the 60s window.
+      await ctx.dateTime.travel(5, "seconds");
+      await ctx.ingest.absorb(ctx.sigil, {
+        host: "v2.example.test",
+        config: { ...baseConfig, feedback: true },
+      });
+      expect(ctx.updates()).toBe(3);
+      expect(
+        (await ctx.repos.sigils.getById(ctx.sigil.id)).reportedConfig?.feedback,
+      ).toBe(true);
+    } finally {
+      await ctx.alepha.stop();
+    }
+  });
+
+  it("leaves lastSeenAt unset on section failure and stamps on the next succeeding batch", async ({
+    expect,
+  }) => {
+    const ctx = await setupThrottle();
+    try {
+      ctx.dateTime.pause();
+      ctx.ingest.failErrors = true;
+      await expect(
+        ctx.ingest.absorb(ctx.sigil, {
+          errors: [
+            {
+              name: "TypeError",
+              message: "boom",
+              stack: "TypeError: boom",
+              sourceUrl: "/",
+              origin: "client",
+            },
+          ],
+          host: "app.example.test",
+        }),
+      ).rejects.toThrow("simulated error section failure");
+
+      expect(ctx.updates()).toBe(0);
+      expect(
+        (await ctx.repos.sigils.getById(ctx.sigil.id)).lastSeenAt,
+      ).toBeUndefined();
+
+      // The failed batch did not populate the throttle memo, so the very next
+      // succeeding batch at the same timestamp stamps immediately.
+      ctx.ingest.failErrors = false;
+      await ctx.ingest.absorb(ctx.sigil, {
+        views: [{ path: "/" }],
+        host: "app.example.test",
+      });
+      expect(ctx.updates()).toBe(1);
+      expect(
+        (await ctx.repos.sigils.getById(ctx.sigil.id)).lastSeenAt,
+      ).toBeTruthy();
+    } finally {
+      await ctx.alepha.stop();
+    }
+  });
+
+  it("stays throttled and never regresses lastSeenAt on out-of-order completion or peer-replica clock skew", async ({
+    expect,
+  }) => {
+    const ctx = await setupThrottle();
+    try {
+      ctx.dateTime.pause();
+      let releaseSlow!: () => void;
+      ctx.ingest.holdErrors = new Promise<void>((resolve) => {
+        releaseSlow = resolve;
+      });
+
+      // Request A starts at T and blocks in absorbErrors.
+      const slowA = ctx.ingest.absorb(ctx.sigil, {
+        errors: [
+          {
+            name: "TypeError",
+            message: "slow",
+            stack: "TypeError: slow",
+            sourceUrl: "/",
+            origin: "client",
+          },
+        ],
+        host: "app.example.test",
+      });
+
+      // Request B arrives 500 ms later and completes first, stamping T + 500 ms.
+      await ctx.dateTime.travel(500, "milliseconds");
+      await ctx.ingest.absorb(ctx.sigil, {
+        views: [{ path: "/" }],
+        host: "app.example.test",
+      });
+      const stampedAtB = (await ctx.repos.sigils.getById(ctx.sigil.id))
+        .lastSeenAt;
+      expect(ctx.updates()).toBe(1);
+
+      // Request A finishes after B: throttled (no second write) and never
+      // regresses lastSeenAt backwards.
+      releaseSlow();
+      ctx.ingest.holdErrors = undefined;
+      await slowA;
+      expect(ctx.updates()).toBe(1);
+      expect((await ctx.repos.sigils.getById(ctx.sigil.id)).lastSeenAt).toBe(
+        stampedAtB,
+      );
+
+      // Peer replica clock slightly ahead of this replica: still throttled for
+      // unchanged host, and a host change does not regress lastSeenAt.
+      const ahead = new Date(ctx.dateTime.nowMillis() + 5_000).toISOString();
+      const skewedRow = await ctx.repos.sigils.updateById(ctx.sigil.id, {
+        lastSeenAt: ahead,
+      });
+      const updatesAfterSkew = ctx.updates();
+
+      await ctx.ingest.absorb(skewedRow, {
+        views: [{ path: "/skew" }],
+        host: "app.example.test",
+      });
+      expect(ctx.updates()).toBe(updatesAfterSkew);
+
+      await ctx.ingest.absorb(skewedRow, {
+        views: [{ path: "/moved" }],
+        host: "moved.example.test",
+      });
+      expect(ctx.updates()).toBe(updatesAfterSkew + 1);
+      const afterMove = await ctx.repos.sigils.getById(ctx.sigil.id);
+      expect(afterMove.lastSeenHostname).toBe("moved.example.test");
+      expect(afterMove.lastSeenAt).toBe(ahead);
+    } finally {
+      await ctx.alepha.stop();
+    }
   });
 });
