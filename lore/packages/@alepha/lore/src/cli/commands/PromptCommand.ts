@@ -712,15 +712,39 @@ export class PromptCommand {
    */
   public async follow(jobId: string, print: Print): Promise<void> {
     let after = { stdout: 0, stderr: 0 };
+    const pending = { stdout: "", stderr: "" };
+    const flush = (
+      stream: "stdout" | "stderr",
+      text: string,
+      final: boolean,
+    ) => {
+      const combined = pending[stream] + text;
+      if (!combined) return;
+      if (final) {
+        pending[stream] = "";
+        print(combined.replace(/\n$/, ""));
+        return;
+      }
+      const cut = combined.lastIndexOf("\n");
+      if (cut === -1) {
+        pending[stream] = combined;
+        return;
+      }
+      print(combined.slice(0, cut));
+      pending[stream] = combined.slice(cut + 1);
+    };
     for (;;) {
       const log = await this.jobs.getJobLog({
         params: { jobId },
         query: after,
       });
-      for (const text of [log.stdout, log.stderr]) {
-        if (text) print(text.replace(/\n$/, ""));
-      }
+      const advanced =
+        log.next.stdout > after.stdout || log.next.stderr > after.stderr;
+      const continuing = log.more && advanced;
+      flush("stdout", log.stdout, !continuing);
+      flush("stderr", log.stderr, !continuing);
       after = log.next;
+      if (continuing) continue;
       if (!log.live) break;
       await this.dateTime.wait(this.pollMillis);
     }

@@ -45,7 +45,20 @@ const job = (over: Partial<HostJobResource>): HostJobResource =>
  */
 const world: {
   jobs: HostJobResource[];
-  logs: Record<string, { stdout: string; stderr: string; live: boolean }>;
+  logs: Record<
+    string,
+    {
+      stdout: string;
+      stderr: string;
+      live: boolean;
+      chunks?: Array<{
+        stdout: string;
+        stderr: string;
+        next: { stdout: number; stderr: number };
+        more: boolean;
+      }>;
+    }
+  >;
   /** Every action the page called, by name. */
   calls: string[];
   /** What each pokeJob call sent. */
@@ -83,6 +96,22 @@ class FakeLinks extends LinkProvider {
       getJobLog: async (input) => {
         await world.logGate;
         const log = world.logs[input.params.jobId];
+        if (log?.chunks) {
+          const offset = input.query?.stdout ?? 0;
+          const index = log.chunks.findIndex((_, i) =>
+            i === 0 ? offset === 0 : log.chunks![i - 1]!.next.stdout === offset,
+          );
+          const part = log.chunks[index];
+          if (part) return { ...part, live: log.live };
+          const last = log.chunks[log.chunks.length - 1]!;
+          return {
+            stdout: "",
+            stderr: "",
+            next: last.next,
+            more: false,
+            live: log.live,
+          };
+        }
         // The whole log on the first read, nothing past it after.
         const first = (input.query?.stdout ?? 0) === 0;
         return {
@@ -1258,5 +1287,54 @@ describe("ProjectJob", () => {
     const header = await screen.findByTestId("job-header");
     expect(header.textContent).toContain("Antigravity (host)");
     expect(header.textContent).toContain("gemini-4-neon-high");
+  });
+
+  it("drains chunked getJobLog responses immediately for finished archived jobs (#Q5494)", async ({
+    expect,
+  }) => {
+    const part1 = `${JSON.stringify({
+      type: "assistant",
+      message: { content: [{ type: "text", text: "First chunk reply." }] },
+    })}\n`;
+    const part2 = `${JSON.stringify({
+      type: "assistant",
+      message: { content: [{ type: "text", text: "Second chunk reply." }] },
+    })}\n`;
+    const bytes1 = new TextEncoder().encode(part1).byteLength;
+    const bytes2 = bytes1 + new TextEncoder().encode(part2).byteLength;
+
+    world.jobs = [job({ id: DONE, status: "succeeded", exitCode: 0 })];
+    world.logs = {
+      [DONE]: {
+        stdout: "",
+        stderr: "",
+        live: false,
+        chunks: [
+          {
+            stdout: part1,
+            stderr: "",
+            next: { stdout: bytes1, stderr: 0 },
+            more: true,
+          },
+          {
+            stdout: part2,
+            stderr: "",
+            next: { stdout: bytes2, stderr: 0 },
+            more: false,
+          },
+        ],
+      },
+    };
+
+    await show(DONE);
+    await unfold();
+    await waitFor(() => {
+      const transcript = screen.getByTestId("job-transcript");
+      expect(transcript.textContent).toContain("First chunk reply.");
+      expect(transcript.textContent).toContain("Second chunk reply.");
+    });
+    expect(
+      world.calls.filter((it) => it === "getJobLog").length,
+    ).toBeGreaterThanOrEqual(2);
   });
 });
