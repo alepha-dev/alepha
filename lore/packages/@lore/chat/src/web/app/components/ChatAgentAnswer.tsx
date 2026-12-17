@@ -2,7 +2,7 @@ import {
   type AiChatContentRenderer,
   type AiChatToolLabel,
 } from "@alepha/ui/ai";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { canInProject, currentProjectAtom, type I18n } from "@lore/core/web";
 import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Loader2 } from "lucide-react";
@@ -50,7 +50,23 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
   if (!run) return null;
 
   const label: AiChatToolLabel = (name, state) => labelOf(name, state) ?? name;
-  const tools = run.tools ?? [];
+  const tools = (run.tools ?? []).map((step) => ({
+    ...(step.id ? { id: step.id } : {}),
+    name: step.name,
+    state: step.state,
+    ...(step.kind ? { kind: step.kind } : {}),
+    ...(step.target ? { detail: step.target } : {}),
+    ...(step.preview !== undefined ? { result: step.preview } : {}),
+    ...(step.startedAt ? { startedAt: step.startedAt } : {}),
+    ...(step.durationMs !== undefined ? { durationMs: step.durationMs } : {}),
+    ...(step.previewTruncated ? { previewTruncated: true } : {}),
+    ...(step.summary ? { summary: step.summary } : {}),
+  }));
+  const canReadMachine = !!project && canInProject(project, "machine:read");
+  const jobUrl =
+    canReadMachine && project?.slug && run.jobId
+      ? `/${project.slug}/jobs/${run.jobId}`
+      : undefined;
   const mine = !!props.me && run.mentionerId === props.me;
   const Card = run.tool
     ? (registry.card(run.tool) ?? AssistantWriteCard)
@@ -61,6 +77,9 @@ const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
       <ChatAgentTrace
         tools={tools}
         busy={run.status === "running" && !props.message.body}
+        startedAt={run.startedAt}
+        finishedAt={run.finishedAt}
+        jobUrl={jobUrl}
         label={label}
         renderContent={props.renderContent}
       />

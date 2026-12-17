@@ -80,8 +80,11 @@ const AssistantPanel = () => {
   const projectId = project?.id;
   const available = enabled && projectId !== undefined;
 
+  const canReadMachine = !!project && canInProject(project, "machine:read");
   const chat = useAssistantChat({
     projectId: projectId ?? 0,
+    projectSlug: project?.slug,
+    canReadMachine,
     agentId: agent?.id,
     invalidates: refresh.invalidates,
     onToolsRan: refresh.onToolsRan,

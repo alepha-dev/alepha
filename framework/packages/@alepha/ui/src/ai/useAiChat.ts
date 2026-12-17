@@ -489,6 +489,20 @@ export interface AiChatItem {
    * it.
    */
   summary?: string;
+  /**
+   * Optional rich trace metadata on a `tool` line (#Q5419).
+   */
+  stepId?: string;
+  kind?: "read" | "shell" | "mcp" | "edit" | "other";
+  detail?: string;
+  result?: string;
+  startedAt?: string;
+  durationMs?: number;
+  previewTruncated?: boolean;
+  running?: boolean;
+  turnStartedAt?: string;
+  turnFinishedAt?: string;
+  jobUrl?: string;
 }
 
 /**
