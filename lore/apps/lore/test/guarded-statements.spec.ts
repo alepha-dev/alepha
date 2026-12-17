@@ -624,6 +624,123 @@ describe("transaction rollbacks and Postgres 25P02 safety (#Q5327)", () => {
       ).toHaveLength(0);
     });
 
+    it("rolls back quest create and epic attach when QuestController.createQuest fails during assign (#Q5474)", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot();
+      const project = await createTestProject(app);
+      await createPresetRanks(app, project.id);
+      const epic = await createTestEpic(app, project, { status: "ready" });
+      const outsider = await rows.users.create({});
+      const user: UserAccountToken = {
+        id: project.createdBy,
+        roles: ["user"],
+      };
+
+      await expect(
+        app.inject(QuestController).createQuest(
+          {
+            body: {
+              projectId: project.id,
+              title: "Should Roll Back On Assign",
+              description: "Desc",
+              area: "general",
+              priority: "medium",
+              epicId: epic.id,
+              assigneeId: outsider.id,
+            },
+          },
+          { user },
+        ),
+      ).rejects.toThrow("Cannot assign quest");
+
+      expect(
+        await rows.quests.findMany({ where: { projectId: project.id } }),
+      ).toHaveLength(0);
+      expect(
+        await rows.events.findMany({ where: { projectId: project.id } }),
+      ).toHaveLength(0);
+      expect(
+        await rows.audits.findMany({
+          where: { resourceType: "quest" },
+        }),
+      ).toHaveLength(0);
+    });
+
+    it("rolls back quest create and epic attach when assign fails mid-transaction via MCP (#Q5474)", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows, tripwire } = await boot();
+      const project = await createTestProject(app);
+      await createPresetRanks(app, project.id);
+      const epic = await createTestEpic(app, project, { status: "ready" });
+      const owner = await rows.users.getById(project.createdBy);
+      const user: UserAccountToken = {
+        id: project.createdBy,
+        roles: ["user"],
+      };
+      // 1st update on quests is `attachQuest` setting `epicId`; 2nd is
+      // `assignQuest` saving `acceptedBy` and history.
+      tripwire.arm("quests", "update", 2);
+
+      await expect(
+        app.context.run(async () => {
+          app.store.set(currentUserAtom, user);
+          return app.inject(QuestTools).quest_create.execute({
+            project: project.id,
+            title: "Should Roll Back On Second Update",
+            description: "Desc",
+            area: "general",
+            priority: "medium",
+            epic_number: epic.number,
+            assignee: owner.username ?? owner.id,
+          });
+        }),
+      ).rejects.toThrow("tripwire on update quests");
+
+      expect(
+        await rows.quests.findMany({ where: { projectId: project.id } }),
+      ).toHaveLength(0);
+      expect(
+        await rows.events.findMany({ where: { projectId: project.id } }),
+      ).toHaveLength(0);
+    });
+
+    it("creates, attaches to a draft epic, and assigns atomically in QuestController.createQuest (#Q5474)", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot();
+      const project = await createTestProject(app);
+      await createPresetRanks(app, project.id);
+      const epic = await createTestEpic(app, project, { status: "draft" });
+      const user: UserAccountToken = {
+        id: project.createdBy,
+        roles: ["user"],
+      };
+
+      const created = await app.inject(QuestController).createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title: "Atomic Draft Epic Quest",
+            description: "Desc",
+            area: "general",
+            priority: "high",
+            epicId: epic.id,
+            assigneeId: user.id,
+          },
+        },
+        { user },
+      );
+
+      expect(created.epicId).toBe(epic.id);
+      expect(created.acceptedBy).toBe(user.id);
+      expect(created.metadata.status).toBe("draft");
+      expect(
+        await rows.quests.findMany({ where: { projectId: project.id } }),
+      ).toHaveLength(1);
+    });
+
     it("rolls back quest hold and event when QuestController.holdQuest fails on comment write", async ({
       expect,
     }) => {
