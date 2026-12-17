@@ -82,7 +82,16 @@ export class ModelPriceService {
   public async price(entry: PriceableUsage): Promise<PricedUsage | undefined> {
     if (entry.costUsd != null || entry.costKind !== "unknown") return undefined;
     if (!entry.model) return undefined;
-    const row = this.rowFor(await this.rows.findMany(), entry.model);
+    // Exact id first (unique index), then alias membership — both filtered on
+    // a column and bounded to one row so pricing never trips full-table reads
+    // (#Q5360).
+    const row =
+      (await this.rows.findOne({
+        where: { model: { eq: entry.model } },
+      })) ??
+      (await this.rows.findOne({
+        where: { aliases: { arrayContains: [entry.model] } },
+      }));
     return row ? this.costOf(entry, row) : undefined;
   }
 
