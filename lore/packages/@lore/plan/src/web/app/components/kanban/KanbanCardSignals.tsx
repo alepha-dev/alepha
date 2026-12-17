@@ -92,7 +92,7 @@ const KanbanCardSignals = (props: KanbanCardSignalsProps) => {
       {landing && (
         <span
           data-testid="kanban-card-landing"
-          className="flex items-center gap-0.5 text-blue-600 dark:text-blue-400"
+          className="flex items-center gap-0.5 text-cyan-600 dark:text-cyan-400"
         >
           <GitPullRequestArrow className="size-3" aria-hidden="true" />
           {tr("quest.status.landing")}

@@ -409,7 +409,7 @@ const KanbanBoard = (props: KanbanBoardProps) => {
             : column.status === "completed"
               ? "bg-green-500"
               : column.status === "landing"
-                ? "bg-sky-500"
+                ? "bg-cyan-500"
                 : (derivedTint.get(column) ?? SUB_COLUMN_DOTS[0]),
     }));
   }, [project.kanbanColumns, project.kanbanColumnConfig, tr, anyLanding]);
