@@ -28,6 +28,7 @@ import type { TransactionOptions } from "../../interfaces/TransactionOptions.ts"
 import { databaseEnvSchema } from "../../schemas/databaseEnvSchema.ts";
 import { DatabaseUrlParser } from "../../services/DatabaseUrlParser.ts";
 import { SqliteModelBuilder } from "../../services/SqliteModelBuilder.ts";
+import type { StatementSite } from "../OrmRuntimeRules.ts";
 import { DatabaseProvider, type SQLLike } from "./DatabaseProvider.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -219,11 +220,12 @@ export class NodeSqliteProvider extends DatabaseProvider {
    */
   protected override runAtomicBatch(
     statements: SQLLike[],
+    site?: StatementSite,
   ): Promise<Array<Record<string, unknown>[]>> {
     const sqlite = this.requireSqlite();
     return this.runExclusiveNativeTransaction(
       (sql) => sqlite.exec(sql),
-      () => this.executeEach(statements),
+      () => this.executeEach(statements, site),
     );
   }
 

@@ -979,7 +979,17 @@ export abstract class DatabaseProvider {
    */
   public execute(statement: SQLLike): Promise<Record<string, unknown>[]> {
     // A raw statement's shape is `raw`: its SQL is never recorded (#E86).
-    const site = this.runtimeRules.begin("raw", "");
+    return this.executeAt(statement, this.runtimeRules.begin("raw", ""));
+  }
+
+  /**
+   * {@link execute}, its call site captured already: an atomic batch's is
+   * captured where the batch was called.
+   */
+  protected executeAt(
+    statement: SQLLike,
+    site: StatementSite,
+  ): Promise<Record<string, unknown>[]> {
     if (!this.tracer.recording) {
       return this.measured(() => this.executeStatement(statement), site);
     }
@@ -1075,9 +1085,13 @@ export abstract class DatabaseProvider {
     if (statements.length === 0) {
       return [];
     }
+    // The call site is captured here, while the caller's frame is still on
+    // the stack: once the driver's transaction has started, a statement's
+    // stack holds its frames, never the app's (#Q5355).
+    const site = this.runtimeRules.begin("raw", "");
     const rows = this.alepha.get("alepha.orm.tx")
-      ? await this.executeEach(statements)
-      : await this.runAtomicBatch(statements);
+      ? await this.executeEach(statements, site)
+      : await this.runAtomicBatch(statements, site);
     for (const [index, statement] of statements.entries()) {
       const hook = afterBatchOf(statement);
       if (hook) {
@@ -1093,6 +1107,7 @@ export abstract class DatabaseProvider {
    */
   protected async runAtomicBatch(
     statements: SQLLike[],
+    site?: StatementSite,
   ): Promise<Array<Record<string, unknown>[]>> {
     if (!this.supportsTransactions && !this.transactionsSwitchedOff) {
       throw new AlephaError(
@@ -1102,18 +1117,32 @@ export abstract class DatabaseProvider {
     // A real transaction even when a test switched ordinary ones off: that
     // switch emulates D1, whose batch is still atomic (the SQLite drivers do
     // the same with their exclusive native transaction).
-    return this.runTransaction(() => this.executeEach(statements));
+    return this.runTransaction(() => this.executeEach(statements, site));
   }
 
   /**
    * Each statement in turn, on the open transaction if there is one.
+   *
+   * With the batch's `site`, every statement is reported at the batch's
+   * caller, and only the first counts toward `db.repeated-query`: a batch
+   * is one call, so a loop of batches is still a loop, while one batch of
+   * many distinct statements is not. Every statement still counts toward
+   * `db.too-many-queries`: each is a round trip.
    */
   protected async executeEach(
     statements: SQLLike[],
+    site?: StatementSite,
   ): Promise<Array<Record<string, unknown>[]>> {
     const rows: Array<Record<string, unknown>[]> = [];
-    for (const statement of statements) {
-      rows.push(await this.execute(statement));
+    for (const [index, statement] of statements.entries()) {
+      rows.push(
+        await (site
+          ? this.executeAt(
+              statement,
+              index === 0 ? site : { ...site, batched: true },
+            )
+          : this.execute(statement)),
+      );
     }
     return rows;
   }

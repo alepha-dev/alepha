@@ -1,4 +1,5 @@
 import {
+  $inject,
   Alepha,
   RuntimeRulesProvider,
   RuntimeViolationRecorder,
@@ -7,6 +8,7 @@ import {
 import {
   $entity,
   $repository,
+  DatabaseProvider,
   db,
   type OrmRulesOptions,
   ormRulesOptions,
@@ -28,6 +30,70 @@ const notes = $entity({
 
 class Api {
   notes = $repository(notes);
+  database = $inject(DatabaseProvider);
+
+  // One atomic batch of twelve distinct statements: one call, no loop.
+  batch = $action({
+    method: "POST",
+    path: "/batch",
+    handler: async () => {
+      await this.database.atomicBatch(
+        Array.from({ length: 12 }, () =>
+          this.notes.insertStatement({
+            id: crypto.randomUUID(),
+            title: "batched",
+          }),
+        ),
+      );
+      return "ok";
+    },
+  });
+
+  // The same batch inside an open transaction: the statements run in it.
+  batchInTx = $action({
+    method: "POST",
+    path: "/batch-in-tx",
+    handler: async () => {
+      await this.database.transactional(() =>
+        this.database.atomicBatch(
+          Array.from({ length: 12 }, () =>
+            this.notes.insertStatement({
+              id: crypto.randomUUID(),
+              title: "batched",
+            }),
+          ),
+        ),
+      );
+      return "ok";
+    },
+  });
+
+  // Five atomic batches in a loop: a loop all the same.
+  batchLoop = $action({
+    method: "POST",
+    path: "/batch-loop",
+    handler: async () => {
+      for (let i = 0; i < 5; i++) {
+        await this.database.atomicBatch([
+          this.notes.insertStatement({ id: crypto.randomUUID(), title: "a" }),
+          this.notes.insertStatement({ id: crypto.randomUUID(), title: "b" }),
+        ]);
+      }
+      return "ok";
+    },
+  });
+
+  // Five raw statements in a loop.
+  rawLoop = $action({
+    method: "GET",
+    path: "/raw-loop",
+    handler: async () => {
+      for (let i = 0; i < 5; i++) {
+        await this.database.execute(sql`select 1`);
+      }
+      return "ok";
+    },
+  });
 
   // Five reads from one call site: a query in a loop.
   loop = $action({
@@ -178,6 +244,62 @@ describe("database runtime rules", () => {
       });
       await fetch(`${hostname}/api/allowed`);
       violations.expectNone("db.repeated-query");
+      await alepha.stop();
+    });
+
+    it("counts an atomic batch once, at its caller, in a transaction or not (#Q5355)", async ({
+      expect,
+    }) => {
+      const { alepha, hostname, violations } = await boot({
+        "db.repeated-query": { limit: 3 },
+      });
+      for (const path of ["batch", "batch-in-tx"]) {
+        const response = await fetch(`${hostname}/api/${path}`, {
+          method: "POST",
+        });
+        expect(response.status).toBe(200);
+        violations.expectNone();
+      }
+      expect(await alepha.inject(Api).notes.count()).toBe(24);
+      await alepha.stop();
+    });
+
+    it("still counts each statement of a batch toward db.too-many-queries", async ({
+      expect,
+    }) => {
+      const { alepha, hostname, violations } = await boot({
+        "db.too-many-queries": { limit: 10 },
+      });
+      await fetch(`${hostname}/api/batch`, { method: "POST" });
+      expect(violations.expectOne("db.too-many-queries").measured).toBe(12);
+      await alepha.stop();
+    });
+
+    it("reports a loop of atomic batches at the loop's line", async ({
+      expect,
+    }) => {
+      const { alepha, hostname, violations } = await boot({
+        "db.repeated-query": { limit: 3 },
+      });
+      await fetch(`${hostname}/api/batch-loop`, { method: "POST" });
+      const violation = violations.expectOne("db.repeated-query");
+      expect(violation).toMatchObject({ measured: 5, context: { op: "raw" } });
+      // The app's caller, not the driver's transaction frames.
+      expect(violation.stack?.split("\n")[0]).toContain(
+        "runtime-rules.spec.ts",
+      );
+      await alepha.stop();
+    });
+
+    it("reports a raw statement run in a loop", async ({ expect }) => {
+      const { alepha, hostname, violations } = await boot({
+        "db.repeated-query": { limit: 3 },
+      });
+      await fetch(`${hostname}/api/raw-loop`);
+      expect(violations.expectOne("db.repeated-query")).toMatchObject({
+        measured: 5,
+        context: { op: "raw" },
+      });
       await alepha.stop();
     });
 
