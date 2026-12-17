@@ -141,6 +141,41 @@ export class AgentTranscript {
   ]);
 
   /**
+   * The gap marker `HostJobService.gapLine` inserts where Bay's byte cap
+   * dropped the middle of a log (#Q4910, #Q5428).
+   */
+  public static readonly GAP_LINE =
+    /^\[lore\] \d+(?:\.\d+)? MB left out: past its cap, the log keeps a run's start and its latest part$/;
+
+  /**
+   * Whether `line` is Lore's log-truncation gap marker
+   * (`HostJobService.gapLine`, #Q5428).
+   */
+  public static isGapLine(line: string): boolean {
+    return AgentTranscript.GAP_LINE.test(line.trim());
+  }
+
+  /**
+   * Whether the next non-blank line starting at `pos` in `log` is a gap marker
+   * (#Q5428): O(1) lookahead used by {@link unknownIn} without splitting the
+   * log.
+   */
+  protected static nextNonBlankIsGap(log: string, pos: number): boolean {
+    const len = log.length;
+    let cursor = pos;
+    while (cursor < len) {
+      const nl = log.indexOf("\n", cursor);
+      const end = nl === -1 ? len : nl;
+      const line = log.slice(cursor, end);
+      if (line.trim() !== "") {
+        return AgentTranscript.isGapLine(line);
+      }
+      cursor = nl === -1 ? len : nl + 1;
+    }
+    return false;
+  }
+
+  /**
    * One parser per transcript format declared in `AGENT_SPECS`.
    */
   protected static readonly PARSERS: Record<
@@ -212,6 +247,7 @@ export class AgentTranscript {
     }
     const isClaude = spec.transcript === "claude";
     let replaying: unknown;
+    let afterGap = false;
     let pos = 0;
     let sinceYield = 0;
     const len = log.length;
@@ -222,48 +258,59 @@ export class AgentTranscript {
       pos = nl === -1 ? len : nl + 1;
       sinceYield += raw.length + 1;
       if (raw.trim() !== "") {
-        let parsed = true;
-        let event: unknown;
-        try {
-          event = JSON.parse(raw);
-        } catch {
-          parsed = false;
-          if (!(arriving && pos > lastNonBlank)) {
-            miss("unparsable", raw);
-          }
-        }
-        if (parsed) {
-          if (!event || typeof event !== "object" || Array.isArray(event)) {
-            miss("not-an-object", raw);
-          } else if (isClaude) {
-            const record = event as Record<string, any>;
-            const type = String(record.type ?? "");
+        if (AgentTranscript.isGapLine(raw)) {
+          replaying = undefined;
+          afterGap = true;
+        } else {
+          const wasAfterGap = afterGap;
+          afterGap = false;
+          let parsed = true;
+          let event: unknown;
+          try {
+            event = JSON.parse(raw);
+          } catch {
+            parsed = false;
             if (
-              !AgentTranscript.CLAUDE_KNOWN.has(type) &&
-              !AgentTranscript.HIDDEN.has(type)
+              !(arriving && pos > lastNonBlank) &&
+              !wasAfterGap &&
+              !AgentTranscript.nextNonBlankIsGap(log, pos)
             ) {
-              miss(type || "untyped", raw);
+              miss("unparsable", raw);
             }
-          } else {
-            const message = event as Record<string, any>;
-            const method =
-              typeof message.method === "string" ? message.method : undefined;
-            if (replaying !== undefined) {
-              if (method === undefined && message.id === replaying) {
-                replaying = undefined;
+          }
+          if (parsed) {
+            if (!event || typeof event !== "object" || Array.isArray(event)) {
+              miss("not-an-object", raw);
+            } else if (isClaude) {
+              const record = event as Record<string, any>;
+              const type = String(record.type ?? "");
+              if (
+                !AgentTranscript.CLAUDE_KNOWN.has(type) &&
+                !AgentTranscript.HIDDEN.has(type)
+              ) {
+                miss(type || "untyped", raw);
+              }
+            } else {
+              const message = event as Record<string, any>;
+              const method =
+                typeof message.method === "string" ? message.method : undefined;
+              if (replaying !== undefined) {
+                if (method === undefined && message.id === replaying) {
+                  replaying = undefined;
+                } else if (method === "session/load") {
+                  replaying = message.id;
+                }
               } else if (method === "session/load") {
                 replaying = message.id;
-              }
-            } else if (method === "session/load") {
-              replaying = message.id;
-            } else if (method === "session/update") {
-              const update = message.params?.update ?? {};
-              const kind = String(update.sessionUpdate ?? "");
-              if (
-                !AgentTranscript.ACP_KNOWN_UPDATES.has(kind) &&
-                !AgentTranscript.ACP_HIDDEN.has(kind)
-              ) {
-                miss(kind || "untyped-update", raw);
+              } else if (method === "session/update") {
+                const update = message.params?.update ?? {};
+                const kind = String(update.sessionUpdate ?? "");
+                if (
+                  !AgentTranscript.ACP_KNOWN_UPDATES.has(kind) &&
+                  !AgentTranscript.ACP_HIDDEN.has(kind)
+                ) {
+                  miss(kind || "untyped-update", raw);
+                }
               }
             }
           }
@@ -371,15 +418,32 @@ export class AgentTranscript {
     // A run that takes messages replays every user message it reads
     // (#Q4456): its prompt first, which the Prompt tab already shows.
     let prompted = false;
+    let afterGap = false;
     const lines = AgentTranscript.lines(log);
     const arriving = !log.endsWith("\n");
     for (const [index, line] of lines.entries()) {
+      if (AgentTranscript.isGapLine(line)) {
+        entries.push({ kind: "limit", text: line.trim() });
+        afterGap = true;
+        continue;
+      }
+      const wasAfterGap = afterGap;
+      afterGap = false;
       let event: Record<string, any>;
       try {
         event = JSON.parse(line);
       } catch {
         // The last line, cut where the read stopped: the next read ends it.
         if (arriving && index === lines.length - 1) continue;
+        // A JSON line split across Bay's byte-cap truncation gap (#Q5428).
+        if (
+          wasAfterGap ||
+          (index + 1 < lines.length &&
+            AgentTranscript.isGapLine(lines[index + 1]!))
+        ) {
+          hidden++;
+          continue;
+        }
         miss("unparsable", line);
         continue;
       }
@@ -619,14 +683,33 @@ export class AgentTranscript {
     let prompted = false;
     // The id of a `session/load` whose replay is still arriving.
     let replaying: unknown;
+    let afterGap = false;
     const lines = AgentTranscript.lines(log);
     const arriving = !log.endsWith("\n");
     for (const [index, line] of lines.entries()) {
+      if (AgentTranscript.isGapLine(line)) {
+        entries.push({ kind: "limit", text: line.trim() });
+        writing = undefined;
+        replaying = undefined;
+        afterGap = true;
+        continue;
+      }
+      const wasAfterGap = afterGap;
+      afterGap = false;
       let message: Record<string, any>;
       try {
         message = JSON.parse(line);
       } catch {
         if (arriving && index === lines.length - 1) continue;
+        // A JSON line split across Bay's byte-cap truncation gap (#Q5428).
+        if (
+          wasAfterGap ||
+          (index + 1 < lines.length &&
+            AgentTranscript.isGapLine(lines[index + 1]!))
+        ) {
+          hidden++;
+          continue;
+        }
         miss("unparsable", line);
         continue;
       }
