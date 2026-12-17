@@ -15,6 +15,7 @@ import { JobService } from "./services/JobService.ts";
 
 // -----------------------------------------------------------------------------------------------------------------
 
+export * from "./atoms/jobRulesOptions.ts";
 export * from "./controllers/AdminJobController.ts";
 export * from "./entities/jobCronClaimEntity.ts";
 export * from "./entities/jobExecutionEntity.ts";
