@@ -112,7 +112,10 @@ test.describe("Changelog", () => {
     )
       .flatMap(namespacesOf)
       .find((namespace) => !groups.has(namespace));
-    test.skip(!token, "no release on the page names a scope outside the groups");
+    test.skip(
+      !token,
+      "no release on the page names a scope outside the groups",
+    );
 
     await page.goto(`/changelog?scope=${token}`);
     // The filter applies after hydration: wait for the button it shows.

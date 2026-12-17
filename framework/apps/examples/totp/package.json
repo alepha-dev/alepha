@@ -16,7 +16,7 @@
   "dependencies": {
     "@alepha/ui": "workspace:*",
     "alepha": "workspace:^",
-    "lucide-react": "^1.92.0",
+    "lucide-react": "^1.93.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -25,6 +25,6 @@
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.4",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.174.0"
   }
 }

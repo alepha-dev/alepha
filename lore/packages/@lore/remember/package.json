@@ -23,7 +23,7 @@
     "@codemirror/view": "^6.44.3",
     "@lore/core": "workspace:*",
     "alepha": "workspace:*",
-    "lucide-react": "^1.92.0",
+    "lucide-react": "^1.93.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

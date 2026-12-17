@@ -44,20 +44,20 @@ __metadata:
     "@aparajita/capacitor-secure-storage": "npm:8.0.1"
     "@capacitor/app": "npm:9.0.2"
     "@capacitor/core": "npm:9.2.0"
-    "@capacitor/device": "npm:9.0.2"
-    "@capacitor/haptics": "npm:9.0.0"
-    "@capacitor/splash-screen": "npm:9.0.2"
-    "@capgo/capacitor-updater": "npm:9.1.2"
-    "@capgo/cli": "npm:8.129.2"
+    "@capacitor/device": "npm:^9.0.2"
+    "@capacitor/haptics": "npm:^9.0.0"
+    "@capacitor/splash-screen": "npm:^9.0.2"
+    "@capgo/capacitor-updater": "npm:^9.1.4"
+    "@capgo/cli": "npm:^8.129.2"
     "@types/bun": "npm:^1.4.5"
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.5.0"
-    sharp: "npm:0.35.6"
+    sharp: "npm:^0.35.6"
     tsdown: "npm:^0.23.10"
     typescript: "npm:^7.0.2"
     vite: "npm:^8.4.4"
@@ -70,7 +70,7 @@ __metadata:
     "@capacitor/device": ^9.0.0
     "@capacitor/haptics": ^9.0.0
     "@capacitor/splash-screen": ^9.0.0
-    "@capgo/capacitor-updater": 9.1.2
+    "@capgo/capacitor-updater": ^9.1.2
     alepha: ^0.37.0
     lucide-react: ^1.52.0
   peerDependenciesMeta:
@@ -104,7 +104,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     tsdown: "npm:^0.23.10"
     typescript: "npm:^7.0.2"
@@ -162,7 +162,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "npm:0.37.0"
-    js-yaml: "npm:5.6.0"
+    js-yaml: "npm:^5.6.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.5.0"
@@ -289,7 +289,7 @@ __metadata:
     highlight.js: "npm:^11.13.0"
     input-otp: "npm:^1.5.0"
     lowlight: "npm:^3.3.0"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-day-picker: "npm:^10.0.3"
     react-dom: "npm:^19.3.1"
@@ -556,7 +556,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/device@npm:9.0.2":
+"@capacitor/device@npm:^9.0.2":
   version: 9.0.2
   resolution: "@capacitor/device@npm:9.0.2"
   peerDependencies:
@@ -565,7 +565,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/haptics@npm:9.0.0":
+"@capacitor/haptics@npm:^9.0.0":
   version: 9.0.0
   resolution: "@capacitor/haptics@npm:9.0.0"
   peerDependencies:
@@ -592,7 +592,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capacitor/splash-screen@npm:9.0.2":
+"@capacitor/splash-screen@npm:^9.0.2":
   version: 9.0.2
   resolution: "@capacitor/splash-screen@npm:9.0.2"
   peerDependencies:
@@ -601,12 +601,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/capacitor-updater@npm:9.1.2":
-  version: 9.1.2
-  resolution: "@capgo/capacitor-updater@npm:9.1.2"
+"@capgo/capacitor-updater@npm:^9.1.4":
+  version: 9.1.4
+  resolution: "@capgo/capacitor-updater@npm:9.1.4"
   peerDependencies:
     "@capacitor/core": ^9.0.0
-  checksum: 10c0/b23dcadb7632ceb1fda8c82cb0c680507b78b16297aaf918247a72ed61b30da1359f2d30f4556ab5c13bc09d454e53251c6f90de5a716bba3c7eb93361c9809b
+  checksum: 10c0/9fc4d4c7852995fba0d53509290a8193e8314d5928d3e68013f02393ccb3c0c391f6a198f31c1c3429c195abc6040213bc4201dca98b5e63e53d295d2fe88a28
   languageName: node
   linkType: hard
 
@@ -624,7 +624,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/cli@npm:8.129.2":
+"@capgo/cli@npm:^8.129.2":
   version: 8.129.2
   resolution: "@capgo/cli@npm:8.129.2"
   dependencies:
@@ -683,45 +683,45 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-darwin-64@npm:1.20261208.1":
-  version: 1.20261208.1
-  resolution: "@cloudflare/workerd-darwin-64@npm:1.20261208.1"
+"@cloudflare/workerd-darwin-64@npm:1.20261210.1":
+  version: 1.20261210.1
+  resolution: "@cloudflare/workerd-darwin-64@npm:1.20261210.1"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-darwin-arm64@npm:1.20261208.1":
-  version: 1.20261208.1
-  resolution: "@cloudflare/workerd-darwin-arm64@npm:1.20261208.1"
+"@cloudflare/workerd-darwin-arm64@npm:1.20261210.1":
+  version: 1.20261210.1
+  resolution: "@cloudflare/workerd-darwin-arm64@npm:1.20261210.1"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-linux-64@npm:1.20261208.1":
-  version: 1.20261208.1
-  resolution: "@cloudflare/workerd-linux-64@npm:1.20261208.1"
+"@cloudflare/workerd-linux-64@npm:1.20261210.1":
+  version: 1.20261210.1
+  resolution: "@cloudflare/workerd-linux-64@npm:1.20261210.1"
   conditions: os=linux & cpu=x64
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-linux-arm64@npm:1.20261208.1":
-  version: 1.20261208.1
-  resolution: "@cloudflare/workerd-linux-arm64@npm:1.20261208.1"
+"@cloudflare/workerd-linux-arm64@npm:1.20261210.1":
+  version: 1.20261210.1
+  resolution: "@cloudflare/workerd-linux-arm64@npm:1.20261210.1"
   conditions: os=linux & cpu=arm64
   languageName: node
   linkType: hard
 
-"@cloudflare/workerd-windows-64@npm:1.20261208.1":
-  version: 1.20261208.1
-  resolution: "@cloudflare/workerd-windows-64@npm:1.20261208.1"
+"@cloudflare/workerd-windows-64@npm:1.20261210.1":
+  version: 1.20261210.1
+  resolution: "@cloudflare/workerd-windows-64@npm:1.20261210.1"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
-"@cloudflare/workers-types@npm:5.20261208.1":
-  version: 5.20261208.1
-  resolution: "@cloudflare/workers-types@npm:5.20261208.1"
-  checksum: 10c0/a0872c9d51c7bf9c8588bbcd9e16e6f0a1be4f662f70fe453dd884ea4f16951eb21155ed0ca712685d7843009ffab3fd343e0a5995206da73465ab6376b95b33
+"@cloudflare/workers-types@npm:5.20261210.1":
+  version: 5.20261210.1
+  resolution: "@cloudflare/workers-types@npm:5.20261210.1"
+  checksum: 10c0/090ceb15ae67703f2885091d9ee81bfedddb551dab1a42021ca47cae0b4527c532335541bfab9a1521bf2332b1cd1dde4a689bef3aa75c766aff53cfffeb1a9d
   languageName: node
   linkType: hard
 
@@ -732,9 +732,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cloudflare/workers-utils@npm:0.64.0":
-  version: 0.64.0
-  resolution: "@cloudflare/workers-utils@npm:0.64.0"
+"@cloudflare/workers-utils@npm:0.65.0":
+  version: 0.65.0
+  resolution: "@cloudflare/workers-utils@npm:0.65.0"
   dependencies:
     "@cspotcode/source-map-support": "npm:0.8.1"
     chalk: "npm:5.3.0"
@@ -745,7 +745,7 @@ __metadata:
   peerDependenciesMeta:
     vitest:
       optional: true
-  checksum: 10c0/d4ed52f4766953c9c39c14877dab90c52843410cb81cb38313955449e64518d4c8cd3d5d30139dac1befff60135d6913718c72ec60c8bb9c6169880675fbe5bf
+  checksum: 10c0/6443d33de58fad104ce61a1a802f3d25236475968d4c3d146533fecb8a509a975c4821e09ee1f3f630af318f37b6c5f8d39ba2bf59410911fd2cad81e73f192a
   languageName: node
   linkType: hard
 
@@ -2390,7 +2390,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
@@ -2419,8 +2419,8 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.92.0"
-    miniflare: "npm:5.20261208.1"
+    lucide-react: "npm:^1.93.0"
+    miniflare: "npm:^5.20261210.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2446,7 +2446,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
@@ -2468,7 +2468,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2490,7 +2490,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
@@ -2512,7 +2512,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
@@ -2530,12 +2530,12 @@ __metadata:
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     "@types/bun": "npm:^1.4.5"
-    "@types/js-yaml": "npm:4.0.9"
+    "@types/js-yaml": "npm:^4.0.9"
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    js-yaml: "npm:5.6.0"
-    lucide-react: "npm:^1.92.0"
+    js-yaml: "npm:^5.6.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2625,135 +2625,135 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-android-arm-eabi@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-android-arm-eabi@npm:0.82.0"
+"@oxfmt/binding-android-arm-eabi@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-android-arm-eabi@npm:0.83.0"
   conditions: os=android & cpu=arm
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-android-arm64@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-android-arm64@npm:0.82.0"
+"@oxfmt/binding-android-arm64@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-android-arm64@npm:0.83.0"
   conditions: os=android & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-darwin-arm64@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-darwin-arm64@npm:0.82.0"
+"@oxfmt/binding-darwin-arm64@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-darwin-arm64@npm:0.83.0"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-darwin-x64@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-darwin-x64@npm:0.82.0"
+"@oxfmt/binding-darwin-x64@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-darwin-x64@npm:0.83.0"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-freebsd-x64@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-freebsd-x64@npm:0.82.0"
+"@oxfmt/binding-freebsd-x64@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-freebsd-x64@npm:0.83.0"
   conditions: os=freebsd & cpu=x64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm-gnueabihf@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-arm-gnueabihf@npm:0.82.0"
+"@oxfmt/binding-linux-arm-gnueabihf@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-arm-gnueabihf@npm:0.83.0"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm-musleabihf@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-arm-musleabihf@npm:0.82.0"
+"@oxfmt/binding-linux-arm-musleabihf@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-arm-musleabihf@npm:0.83.0"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm64-gnu@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-arm64-gnu@npm:0.82.0"
+"@oxfmt/binding-linux-arm64-gnu@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-arm64-gnu@npm:0.83.0"
   conditions: os=linux & cpu=arm64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-arm64-musl@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-arm64-musl@npm:0.82.0"
+"@oxfmt/binding-linux-arm64-musl@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-arm64-musl@npm:0.83.0"
   conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-ppc64-gnu@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-ppc64-gnu@npm:0.82.0"
+"@oxfmt/binding-linux-ppc64-gnu@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-ppc64-gnu@npm:0.83.0"
   conditions: os=linux & cpu=ppc64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-riscv64-gnu@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-riscv64-gnu@npm:0.82.0"
+"@oxfmt/binding-linux-riscv64-gnu@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-riscv64-gnu@npm:0.83.0"
   conditions: os=linux & cpu=riscv64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-riscv64-musl@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-riscv64-musl@npm:0.82.0"
+"@oxfmt/binding-linux-riscv64-musl@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-riscv64-musl@npm:0.83.0"
   conditions: os=linux & cpu=riscv64 & libc=musl
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-s390x-gnu@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-s390x-gnu@npm:0.82.0"
+"@oxfmt/binding-linux-s390x-gnu@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-s390x-gnu@npm:0.83.0"
   conditions: os=linux & cpu=s390x & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-x64-gnu@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-x64-gnu@npm:0.82.0"
+"@oxfmt/binding-linux-x64-gnu@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-x64-gnu@npm:0.83.0"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-linux-x64-musl@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-linux-x64-musl@npm:0.82.0"
+"@oxfmt/binding-linux-x64-musl@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-linux-x64-musl@npm:0.83.0"
   conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-openharmony-arm64@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-openharmony-arm64@npm:0.82.0"
+"@oxfmt/binding-openharmony-arm64@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-openharmony-arm64@npm:0.83.0"
   conditions: os=openharmony & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-win32-arm64-msvc@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-win32-arm64-msvc@npm:0.82.0"
+"@oxfmt/binding-win32-arm64-msvc@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-win32-arm64-msvc@npm:0.83.0"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-win32-ia32-msvc@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-win32-ia32-msvc@npm:0.82.0"
+"@oxfmt/binding-win32-ia32-msvc@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-win32-ia32-msvc@npm:0.83.0"
   conditions: os=win32 & cpu=ia32
   languageName: node
   linkType: hard
 
-"@oxfmt/binding-win32-x64-msvc@npm:0.82.0":
-  version: 0.82.0
-  resolution: "@oxfmt/binding-win32-x64-msvc@npm:0.82.0"
+"@oxfmt/binding-win32-x64-msvc@npm:0.83.0":
+  version: 0.83.0
+  resolution: "@oxfmt/binding-win32-x64-msvc@npm:0.83.0"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -3605,7 +3605,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/js-yaml@npm:4.0.9":
+"@types/js-yaml@npm:^4.0.9":
   version: 4.0.9
   resolution: "@types/js-yaml@npm:4.0.9"
   checksum: 10c0/24de857aa8d61526bbfbbaa383aa538283ad17363fcd5bb5148e2c7f604547db36646440e739d78241ed008702a8920665d1add5618687b6743858fae00da211
@@ -4182,11 +4182,11 @@ __metadata:
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.173.1"
+    wrangler: "npm:^4.174.0"
   languageName: unknown
   linkType: soft
 
-"ajv@npm:8.20.0":
+"ajv@npm:^8.20.0":
   version: 8.20.0
   resolution: "ajv@npm:8.20.0"
   dependencies:
@@ -4210,7 +4210,7 @@ __metadata:
     "@vitest/coverage-v8": "npm:^5.1.2"
     alepha: "npm:^0.37.0"
     depcheck: "npm:^1.4.7"
-    oxfmt: "npm:^0.82.0"
+    oxfmt: "npm:^0.83.0"
     oxlint: "npm:^1.98.0"
     oxlint-tsgolint: "npm:^7.0.2009"
     rolldown: "npm:~1.5.0"
@@ -4258,7 +4258,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     "@types/ws": "npm:^8.18.2"
     "@vitejs/plugin-react": "npm:^6.3.1"
-    ajv: "npm:8.20.0"
+    ajv: "npm:^8.20.0"
     axe-core: "npm:^4.14.1"
     cloudflare: "npm:^7.5.0"
     cron-schedule: "npm:^8.0.1"
@@ -4268,10 +4268,10 @@ __metadata:
     jose: "npm:^6.3.1"
     jsdom: "npm:^31.3.0"
     magic-string: "npm:^1.5.0"
-    miniflare: "npm:5.20261208.1"
+    miniflare: "npm:^5.20261210.0"
     nodemailer: "npm:^10.6.7"
     openid-client: "npm:^6.9.1"
-    oxfmt: "npm:^0.82.0"
+    oxfmt: "npm:^0.83.0"
     oxlint: "npm:^1.98.0"
     oxlint-tsgolint: "npm:^7.0.2009"
     playwright-core: "npm:^1.66.0"
@@ -4545,7 +4545,7 @@ __metadata:
     compression: "npm:^1.8.2"
     express: "npm:^5.3.0"
     helmet: "npm:^9.0.0"
-    miniflare: "npm:5.20261208.1"
+    miniflare: "npm:^5.20261210.0"
     pino: "npm:^10.4.0"
     vite: "npm:^8.4.4"
     zod: "npm:^4.6.7"
@@ -4755,10 +4755,10 @@ __metadata:
     "@capacitor/app": "npm:9.0.2"
     "@capacitor/cli": "npm:9.2.0"
     "@capacitor/core": "npm:9.2.0"
-    "@capacitor/device": "npm:9.0.2"
-    "@capacitor/haptics": "npm:9.0.0"
+    "@capacitor/device": "npm:^9.0.2"
+    "@capacitor/haptics": "npm:^9.0.0"
     "@capacitor/ios": "npm:9.2.0"
-    "@capacitor/splash-screen": "npm:9.0.2"
+    "@capacitor/splash-screen": "npm:^9.0.2"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
     react: "npm:^19.3.1"
@@ -5521,7 +5521,7 @@ __metadata:
     typescript: "npm:^7.0.2"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
-    wrangler: "npm:^4.173.1"
+    wrangler: "npm:^4.174.0"
   languageName: unknown
   linkType: soft
 
@@ -5724,9 +5724,9 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "e2e-cli@workspace:framework/apps/e2e-cli"
   dependencies:
-    ajv: "npm:8.20.0"
+    ajv: "npm:^8.20.0"
     alepha: "workspace:^"
-    miniflare: "npm:5.20261208.1"
+    miniflare: "npm:^5.20261210.0"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
   languageName: unknown
@@ -7032,17 +7032,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"js-yaml@npm:5.6.0":
-  version: 5.6.0
-  resolution: "js-yaml@npm:5.6.0"
-  dependencies:
-    argparse: "npm:^3.0.3"
-  bin:
-    js-yaml: bin/js-yaml.mjs
-  checksum: 10c0/ce17a1209c69bdba8725dda4e9a2067eba89461dda23ed24cdfec7dab968b39e5fe1610c5d3cf2ab28588a2c93744ca270bbeb6f50dc618f076e5bd10c94e7fd
-  languageName: node
-  linkType: hard
-
 "js-yaml@npm:^3.14.1":
   version: 3.14.2
   resolution: "js-yaml@npm:3.14.2"
@@ -7052,6 +7041,17 @@ __metadata:
   bin:
     js-yaml: bin/js-yaml.js
   checksum: 10c0/3261f25912f5dd76605e5993d0a126c2b6c346311885d3c483706cd722efe34f697ea0331f654ce27c00a42b426e524518ec89d65ed02ea47df8ad26dcc8ce69
+  languageName: node
+  linkType: hard
+
+"js-yaml@npm:^5.6.0":
+  version: 5.6.0
+  resolution: "js-yaml@npm:5.6.0"
+  dependencies:
+    argparse: "npm:^3.0.3"
+  bin:
+    js-yaml: bin/js-yaml.mjs
+  checksum: 10c0/ce17a1209c69bdba8725dda4e9a2067eba89461dda23ed24cdfec7dab968b39e5fe1610c5d3cf2ab28588a2c93744ca270bbeb6f50dc618f076e5bd10c94e7fd
   languageName: node
   linkType: hard
 
@@ -7435,7 +7435,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     "@types/ws": "npm:^8.18.2"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -7444,7 +7444,7 @@ __metadata:
     tsx: "npm:^4.23.16"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
-    wrangler: "npm:^4.173.1"
+    wrangler: "npm:^4.174.0"
     ws: "npm:^8.23.2"
   languageName: unknown
   linkType: soft
@@ -7474,16 +7474,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-react@npm:^1.92.0":
-  version: 1.92.0
-  resolution: "lucide-react@npm:1.92.0"
+"lucide-react@npm:^1.93.0":
+  version: 1.93.0
+  resolution: "lucide-react@npm:1.93.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/d1d3bf6c90c29d964ace558955af552592c99e1c194f7da554595b6d1c55da745d236d4312a3e1cc9f20629963777fc4650161da61ead175609e149caf6eac1f
+  checksum: 10c0/e072455dca992455b08094887aa849d547b9cd2cf12a042fce38a69e2cda9d05a13fb212cb55580a56cc4974adc32617bf22ed5fc6f83f470e42b080450f7c70
   languageName: node
   linkType: hard
 
@@ -8184,16 +8184,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"miniflare@npm:5.20261208.1":
-  version: 5.20261208.1
-  resolution: "miniflare@npm:5.20261208.1"
+"miniflare@npm:5.20261210.0, miniflare@npm:^5.20261210.0":
+  version: 5.20261210.0
+  resolution: "miniflare@npm:5.20261210.0"
   dependencies:
-    "@cloudflare/workers-types": "npm:5.20261208.1"
+    "@cloudflare/workers-types": "npm:5.20261210.1"
     "@cspotcode/source-map-support": "npm:0.8.1"
     "@types/ws": "npm:8.5.10"
     sharp: "npm:0.35.5"
     undici: "npm:8.13.1"
-    workerd: "npm:1.20261208.1"
+    workerd: "npm:1.20261210.1"
     ws: "npm:8.23.1"
     youch: "npm:4.1.0-beta.10"
     zod: "npm:4.6.6"
@@ -8202,7 +8202,7 @@ __metadata:
   peerDependenciesMeta:
     kerberos:
       optional: true
-  checksum: 10c0/5ca4f250a24e2fd1794f1a4208821c4ff064e8b7bca4f750d794d0f0b642de6406f434ed9667dd98e6c0e7d174721d9945d111684eeab6b2800b3aa4dc95fb9c
+  checksum: 10c0/bb9e640d3a8136ccad33438a922f6f71e3570fe5adba5a3629d1e6b8ad5d7af711c955dfb510bf123523b2fc9f779d044f10bee633f3479abb237258e21200de
   languageName: node
   linkType: hard
 
@@ -8327,11 +8327,11 @@ __metadata:
     "@capacitor/app": "npm:9.0.2"
     "@capacitor/cli": "npm:9.2.0"
     "@capacitor/core": "npm:9.2.0"
-    "@capacitor/device": "npm:9.0.2"
-    "@capacitor/haptics": "npm:9.0.0"
+    "@capacitor/device": "npm:^9.0.2"
+    "@capacitor/haptics": "npm:^9.0.0"
     "@capacitor/ios": "npm:9.2.0"
-    "@capacitor/splash-screen": "npm:9.0.2"
-    "@capgo/capacitor-updater": "npm:9.1.2"
+    "@capacitor/splash-screen": "npm:^9.0.2"
+    "@capgo/capacitor-updater": "npm:^9.1.4"
     "@playwright/test": "npm:^1.66.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
@@ -8339,7 +8339,7 @@ __metadata:
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.173.1"
+    wrangler: "npm:^4.174.0"
   languageName: unknown
   linkType: soft
 
@@ -8652,32 +8652,32 @@ __metadata:
   languageName: node
   linkType: hard
 
-"oxfmt@npm:^0.82.0":
-  version: 0.82.0
-  resolution: "oxfmt@npm:0.82.0"
+"oxfmt@npm:^0.83.0":
+  version: 0.83.0
+  resolution: "oxfmt@npm:0.83.0"
   dependencies:
-    "@oxfmt/binding-android-arm-eabi": "npm:0.82.0"
-    "@oxfmt/binding-android-arm64": "npm:0.82.0"
-    "@oxfmt/binding-darwin-arm64": "npm:0.82.0"
-    "@oxfmt/binding-darwin-x64": "npm:0.82.0"
-    "@oxfmt/binding-freebsd-x64": "npm:0.82.0"
-    "@oxfmt/binding-linux-arm-gnueabihf": "npm:0.82.0"
-    "@oxfmt/binding-linux-arm-musleabihf": "npm:0.82.0"
-    "@oxfmt/binding-linux-arm64-gnu": "npm:0.82.0"
-    "@oxfmt/binding-linux-arm64-musl": "npm:0.82.0"
-    "@oxfmt/binding-linux-ppc64-gnu": "npm:0.82.0"
-    "@oxfmt/binding-linux-riscv64-gnu": "npm:0.82.0"
-    "@oxfmt/binding-linux-riscv64-musl": "npm:0.82.0"
-    "@oxfmt/binding-linux-s390x-gnu": "npm:0.82.0"
-    "@oxfmt/binding-linux-x64-gnu": "npm:0.82.0"
-    "@oxfmt/binding-linux-x64-musl": "npm:0.82.0"
-    "@oxfmt/binding-openharmony-arm64": "npm:0.82.0"
-    "@oxfmt/binding-win32-arm64-msvc": "npm:0.82.0"
-    "@oxfmt/binding-win32-ia32-msvc": "npm:0.82.0"
-    "@oxfmt/binding-win32-x64-msvc": "npm:0.82.0"
+    "@oxfmt/binding-android-arm-eabi": "npm:0.83.0"
+    "@oxfmt/binding-android-arm64": "npm:0.83.0"
+    "@oxfmt/binding-darwin-arm64": "npm:0.83.0"
+    "@oxfmt/binding-darwin-x64": "npm:0.83.0"
+    "@oxfmt/binding-freebsd-x64": "npm:0.83.0"
+    "@oxfmt/binding-linux-arm-gnueabihf": "npm:0.83.0"
+    "@oxfmt/binding-linux-arm-musleabihf": "npm:0.83.0"
+    "@oxfmt/binding-linux-arm64-gnu": "npm:0.83.0"
+    "@oxfmt/binding-linux-arm64-musl": "npm:0.83.0"
+    "@oxfmt/binding-linux-ppc64-gnu": "npm:0.83.0"
+    "@oxfmt/binding-linux-riscv64-gnu": "npm:0.83.0"
+    "@oxfmt/binding-linux-riscv64-musl": "npm:0.83.0"
+    "@oxfmt/binding-linux-s390x-gnu": "npm:0.83.0"
+    "@oxfmt/binding-linux-x64-gnu": "npm:0.83.0"
+    "@oxfmt/binding-linux-x64-musl": "npm:0.83.0"
+    "@oxfmt/binding-openharmony-arm64": "npm:0.83.0"
+    "@oxfmt/binding-win32-arm64-msvc": "npm:0.83.0"
+    "@oxfmt/binding-win32-ia32-msvc": "npm:0.83.0"
+    "@oxfmt/binding-win32-x64-msvc": "npm:0.83.0"
     tinypool: "npm:2.2.0"
   peerDependencies:
-    "@astrojs/compiler-rs": ^0.5.0
+    "@astrojs/compiler-rs": ^0.5.0 || ^0.6.0
     svelte: ^5.0.0
     vite-plus: "*"
   dependenciesMeta:
@@ -8728,7 +8728,7 @@ __metadata:
       optional: true
   bin:
     oxfmt: bin/oxfmt
-  checksum: 10c0/ec7a7354ce766ee259dac21bc8a87fb53f0903f7b1b6a28a6eafe953b7edaac03fde33afc135cbbeb8c633945d182d90ecb62bddd27180fb62c1ddfa9af57527
+  checksum: 10c0/2d265590620f378cf0e35981012cf703dfe5d88fecaa90e56e8550a6ceb1d8beaa983827740afcef88d219ab6c5e691ac485924822dc78ece3c5e250e7af23c7
   languageName: node
   linkType: hard
 
@@ -9487,7 +9487,7 @@ __metadata:
   dependencies:
     alepha: "npm:^0.37.0"
     drizzle-orm: "npm:1.0.0-rc.6"
-    miniflare: "npm:5.20261208.1"
+    miniflare: "npm:^5.20261210.0"
   languageName: unknown
   linkType: soft
 
@@ -9997,7 +9997,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"sharp@npm:0.35.6":
+"sharp@npm:^0.35.6":
   version: 0.35.6
   resolution: "sharp@npm:0.35.6"
   dependencies:
@@ -10117,12 +10117,12 @@ __metadata:
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.173.1"
+    wrangler: "npm:^4.174.0"
   languageName: unknown
   linkType: soft
 
@@ -10308,7 +10308,7 @@ __metadata:
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.173.1"
+    wrangler: "npm:^4.174.0"
   languageName: unknown
   linkType: soft
 
@@ -10629,12 +10629,12 @@ __metadata:
     "@playwright/test": "npm:^1.66.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.173.1"
+    wrangler: "npm:^4.174.0"
   languageName: unknown
   linkType: soft
 
@@ -10970,12 +10970,12 @@ __metadata:
     "@tailwindcss/vite": "npm:^4.3.5"
     "@types/react": "npm:^19.3.4"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.92.0"
+    lucide-react: "npm:^1.93.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
     vite: "npm:^8.4.4"
-    wrangler: "npm:^4.173.1"
+    wrangler: "npm:^4.174.0"
   languageName: unknown
   linkType: soft
 
@@ -11510,15 +11510,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"workerd@npm:1.20261208.1":
-  version: 1.20261208.1
-  resolution: "workerd@npm:1.20261208.1"
+"workerd@npm:1.20261210.1":
+  version: 1.20261210.1
+  resolution: "workerd@npm:1.20261210.1"
   dependencies:
-    "@cloudflare/workerd-darwin-64": "npm:1.20261208.1"
-    "@cloudflare/workerd-darwin-arm64": "npm:1.20261208.1"
-    "@cloudflare/workerd-linux-64": "npm:1.20261208.1"
-    "@cloudflare/workerd-linux-arm64": "npm:1.20261208.1"
-    "@cloudflare/workerd-windows-64": "npm:1.20261208.1"
+    "@cloudflare/workerd-darwin-64": "npm:1.20261210.1"
+    "@cloudflare/workerd-darwin-arm64": "npm:1.20261210.1"
+    "@cloudflare/workerd-linux-64": "npm:1.20261210.1"
+    "@cloudflare/workerd-linux-arm64": "npm:1.20261210.1"
+    "@cloudflare/workerd-windows-64": "npm:1.20261210.1"
   dependenciesMeta:
     "@cloudflare/workerd-darwin-64":
       optional: true
@@ -11532,37 +11532,37 @@ __metadata:
       optional: true
   bin:
     workerd: bin/workerd
-  checksum: 10c0/d4843fc717aa259211a36b998cd84af236e2a0a32c6714eb13f7aac5ffbdee4d8cc91cdff4e3c6a4640a6032a8b086a04280716f4eff665614128cf3f579f017
+  checksum: 10c0/411eb5a296c0683dceb0e03333a6174f4dcd0d9889a241999540c688e9676df193ae0e54c3a030b6663371f3c84ce5fa54e20bcc323f3ac64aefaf6995f897de
   languageName: node
   linkType: hard
 
-"wrangler@npm:^4.173.1":
-  version: 4.173.1
-  resolution: "wrangler@npm:4.173.1"
+"wrangler@npm:^4.174.0":
+  version: 4.174.0
+  resolution: "wrangler@npm:4.174.0"
   dependencies:
     "@cloudflare/kv-asset-handler": "npm:0.5.1"
     "@cloudflare/unenv-preset": "npm:2.16.2"
-    "@cloudflare/workers-types": "npm:5.20261208.1"
-    "@cloudflare/workers-utils": "npm:0.64.0"
+    "@cloudflare/workers-types": "npm:5.20261210.1"
+    "@cloudflare/workers-utils": "npm:0.65.0"
     "@cspotcode/source-map-support": "npm:0.8.1"
     "@types/yargs": "npm:17.0.24"
     cloudflare: "npm:5.2.0"
     devtools-protocol: "npm:0.0.1182435"
     esbuild: "npm:0.28.2"
     fsevents: "npm:2.3.3"
-    miniflare: "npm:5.20261208.1"
+    miniflare: "npm:5.20261210.0"
     path-to-regexp: "npm:6.3.0"
     undici: "npm:8.13.1"
     unenv: "npm:2.0.0-rc.24"
-    workerd: "npm:1.20261208.1"
+    workerd: "npm:1.20261210.1"
   dependenciesMeta:
     fsevents:
       optional: true
   bin:
-    cf-wrangler: bin/cf-wrangler.js
-    wrangler: bin/wrangler.js
-    wrangler2: bin/wrangler.js
-  checksum: 10c0/d993e0a1f8e60027912888cc6896826389ea2c333367ac5a6ae4d2e9b22c95f09b259679fa97eeeb0cd7462bcbb3e2abdc7ebc0060733f6d66577c4f897f9e37
+    cf-wrangler: ./bin/cf-wrangler.js
+    wrangler: ./bin/wrangler.js
+    wrangler2: ./bin/wrangler.js
+  checksum: 10c0/b7a2cdd90039ee3e2efbd2712b064ff2e83dade6b9c8bb6566c17c6e12cf7a55d077fe8dd3b568518c605416a9987a1dcf0ca6e73644a1fa10ec406c69b10952
   languageName: node
   linkType: hard
 
