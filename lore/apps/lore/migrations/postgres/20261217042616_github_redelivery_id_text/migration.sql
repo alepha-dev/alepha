@@ -1,0 +1,1 @@
+ALTER TABLE "github_redeliveries" ALTER COLUMN "hook_delivery_id" SET DATA TYPE text USING "hook_delivery_id"::text;

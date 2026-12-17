@@ -124,6 +124,10 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // GitHub's hook delivery ids pass 2^53 (#Q5335): `github_redeliveries` is
+  // a leaf, rebuilt on SQLite to make `hook_delivery_id` text, every row
+  // copied. Postgres changes the column in place.
+  "20261217042544_github_redelivery_id_text": ["github_redeliveries"],
   // Machine stats on `$analytics` (#Q5310): both tables are leaves, read
   // by nothing since, and losing their history is accepted (pre-v1).
   "20261216201245_machine_gauges": ["machine_stats", "machine_stat_hours"],

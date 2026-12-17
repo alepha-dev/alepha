@@ -13,7 +13,10 @@ export const githubRedeliveries = $entity({
      * The delivery's GUID.
      */
     id: db.primaryKey(z.string().min(1).max(64)),
-    hookDeliveryId: z.integer(),
+    /**
+     * GitHub's id of the delivery, as its digits: it passes 2^53 (#Q5335).
+     */
+    hookDeliveryId: z.string().regex(/^\d{1,30}$/),
     askedAt: z.string(),
   }),
   indexes: [{ columns: ["askedAt"] }],
