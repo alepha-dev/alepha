@@ -51,6 +51,8 @@ export interface RunJob {
   signal: AbortSignal;
   dataDir: string;
   renewGitHub?: () => Promise<JobGitHub>;
+  /** Called once workspace preparation resolves a commit/ref (#Q5416). */
+  onPrepared?: (prepared: { commit?: string; ref?: string }) => void;
 }
 
 export interface RunOutcome {
@@ -179,6 +181,12 @@ export class AgentRunner {
         dir = prepared.dir;
         out.commit = prepared.commit;
         release = prepared.release;
+        if (prepared.commit || prepared.ref) {
+          job.onPrepared?.({
+            commit: prepared.commit,
+            ref: prepared.ref,
+          });
+        }
       }
       if (job.signal.aborted) return out;
       await this.execute(job, out, { user, bin, dir, credentials });
