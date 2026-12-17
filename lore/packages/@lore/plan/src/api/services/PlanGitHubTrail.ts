@@ -117,6 +117,8 @@ export class PlanGitHubTrail {
       title: change.row.title,
     };
     const projectId = change.connection.projectId;
+    const outside = this.states.outside(change.row);
+    let seen = change.silent === true;
     if (refs.quests.length > 0) {
       const rows = await this.quests.findMany({
         where: {
@@ -140,9 +142,13 @@ export class PlanGitHubTrail {
           by,
           {
             silent: change.silent === true,
-            outside: this.states.outside(change.row),
+            outside,
+            seen,
           },
         );
+        // The first item checked/emitted `pull_request.added` for this URL;
+        // remaining quests and epics skip `recorded()` (#Q5392).
+        seen = true;
       }
     }
     if (refs.epics.length > 0) {
@@ -168,9 +174,11 @@ export class PlanGitHubTrail {
           by,
           {
             silent: change.silent === true,
-            outside: this.states.outside(change.row),
+            outside,
+            seen,
           },
         );
+        seen = true;
       }
     }
   }
