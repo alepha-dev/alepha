@@ -38,6 +38,34 @@ export const serverRulesOptions = $atom({
       .describe(
         "Percentage of the Cloudflare Workers subrequest cap consumed by one runtime unit (HttpClient + KV, R2, D1, Queue, AI, Email, and WAE SQL reads). Active on workerd only, never under test.",
       ),
+    "process.heap-growth": runtimeRuleSchema
+      .extend({
+        windows: z
+          .integer()
+          .min(2)
+          .describe(
+            "Consecutive sampling windows whose minimum (trough) heapUsed must rise strictly monotonically before reporting growth.",
+          ),
+        windowMs: z
+          .integer()
+          .min(1)
+          .describe("Duration of each memory sampling window in ms."),
+        sampleIntervalMs: z
+          .integer()
+          .min(1)
+          .describe(
+            "How often process.memoryUsage() is sampled inside each window, in ms.",
+          ),
+        rssLimitMb: z
+          .integer()
+          .min(0)
+          .describe(
+            "Optional RSS ceiling in MB. When greater than 0, reports immediately if process RSS exceeds this ceiling.",
+          ),
+      })
+      .describe(
+        "Sustained heapUsed trough growth in MB across consecutive sampling windows (or RSS over rssLimitMb). Node and Bun only, off on serverless and under test.",
+      ),
   }),
   default: {
     "request.slow-action": { enabled: true, limit: 1000, coldStartLimit: 5000 },
@@ -47,6 +75,14 @@ export const serverRulesOptions = $atom({
     "http.repeated-call": { enabled: true, limit: 10 },
     "http.slow-upstream": { enabled: true, limit: 3000, coldStartLimit: 5000 },
     "cf.subrequest-budget": { enabled: true, limit: 70, cap: 50 },
+    "process.heap-growth": {
+      enabled: true,
+      limit: 64,
+      windows: 5,
+      windowMs: 5 * 60_000,
+      sampleIntervalMs: 10_000,
+      rssLimitMb: 0,
+    },
   },
   serverOnly: true,
 });
@@ -66,5 +102,6 @@ declare module "alepha" {
     "http.repeated-call": true;
     "http.slow-upstream": true;
     "cf.subrequest-budget": true;
+    "process.heap-growth": true;
   }
 }

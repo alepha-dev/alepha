@@ -23,6 +23,11 @@ declare module "alepha" {
      * `WorkerdCronProvider`.
      */
     "serverless:cron:triggered": { name: string };
+    /**
+     * Emitted when a scheduled cron tick or trigger is skipped because the
+     * previous execution of the same cron job is still running in this process.
+     */
+    "scheduler:cron:overlapped": { name: string; expression?: string };
   }
 }
 

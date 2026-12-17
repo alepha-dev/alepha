@@ -1,6 +1,7 @@
 import {
   $inject,
   $store,
+  Alepha,
   type RuntimeRuleOptions,
   RuntimeRulesProvider,
   type RuntimeUnit,
@@ -83,6 +84,11 @@ interface UnitStatements {
  * - `db.repeated-query`: the same shape from the same call site more often
  *   than the limit in one unit (a request, a job run, a websocket message):
  *   a query in a loop;
+ * - `db.unbounded-read`: a repository read returning more rows than the limit,
+ *   or an unfiltered read with no limit;
+ * - `db.pool-wait`: time spent waiting to acquire a Postgres connection from
+ *   the pool on long-lived Node and Bun servers (off on serverless/workerd and
+ *   under test);
  * - `sse.queries-per-event`: statements an `$sse` stream runs between two
  *   emitted events (or after the last emit on close), replacing
  *   `db.too-many-queries` on `$sse` endpoints;
@@ -215,9 +221,53 @@ export class OrmRuntimeRules {
    */
   protected static readonly MAX_BRIDGE_DEPTH = 12;
 
+  protected readonly alepha = $inject(Alepha);
   protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly options = $store(ormRulesOptions);
   protected readonly tracer = $inject(Tracer);
+
+  /**
+   * Current active runtime unit in ALS, if any.
+   */
+  public currentUnit(): RuntimeUnit | undefined {
+    return this.runtimeRules.currentUnit();
+  }
+
+  /**
+   * Monotonic clock in milliseconds, shared with `RuntimeRulesProvider`.
+   */
+  public now(): number {
+    return this.runtimeRules.now();
+  }
+
+  /**
+   * Judge Postgres connection pool checkout wait time (`db.pool-wait`).
+   * Active on long-lived Node and Bun servers only; no-op on serverless,
+   * browser, and under test.
+   */
+  public onPoolWait(waitMs: number, runtimeUnit?: RuntimeUnit): void {
+    if (
+      this.alepha.isServerless() ||
+      this.alepha.isTest() ||
+      this.alepha.isBrowser()
+    ) {
+      return;
+    }
+    const options = this.options["db.pool-wait"];
+    if (!options.enabled || waitMs <= 0) {
+      return;
+    }
+    this.runtimeRules.judge({
+      rule: "db.pool-wait",
+      options,
+      measured: Math.round(waitMs),
+      unit: "ms",
+      runtimeUnit,
+      context: {
+        target: "postgres-pool",
+      },
+    });
+  }
 
   /**
    * Whether any database rule is on: the call site is only captured then.

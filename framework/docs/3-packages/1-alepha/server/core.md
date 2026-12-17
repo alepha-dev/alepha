@@ -41,6 +41,7 @@ Convention-driven HTTP server with automatic validation and type inference.
 - [`ServerEventLoopProbe`](/docs/reference-providers-servereventloopprobe) - The `loop.blocked` runtime rule: a handler that runs synchronous work (a
 - [`ServerHealthProvider`](/docs/reference-providers-serverhealthprovider) - Registers `GET /health` and `GET /healthz`, and the two probes an
 - [`ServerHelmetProvider`](/docs/reference-providers-serverhelmetprovider) - Provides a configurable way to apply essential HTTP security headers
+- [`ServerMemoryProbe`](/docs/reference-providers-servermemoryprobe) - The `process.heap-growth` runtime rule: detects sustained memory leaks on
 - [`ServerMultipartProvider`](/docs/reference-providers-servermultipartprovider) - Parses `multipart/form-data` request bodies into route handler input.
 - [`ServerNotReadyProvider`](/docs/reference-providers-servernotreadyprovider) - On every request, this provider checks if the server is ready.
 - [`ServerProvider`](/docs/reference-providers-serverprovider) - Base server provider to handle incoming requests and route them.
