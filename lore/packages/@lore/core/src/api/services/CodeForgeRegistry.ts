@@ -115,6 +115,15 @@ export interface CodeForgeProvider {
     options?: { state?: "open" | "closed" | "all"; limit?: number },
   ) => Promise<CodeForgePullRequest[]>;
   /**
+   * Lists file paths touched by a pull request (including previous paths on
+   * renames), for guards such as `.github/workflows/*` (#Q5413). Omitted on
+   * forges where no landing guard needs it.
+   */
+  listPullRequestFiles?: (
+    row: ProjectRepository,
+    number: number,
+  ) => Promise<string[]>;
+  /**
    * Compares `head` against `base` (commits ahead and behind).
    */
   compareCommits?: (

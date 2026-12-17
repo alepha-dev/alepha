@@ -662,6 +662,7 @@ export class PullRequestStateService {
                   suites: {},
                   statuses: {},
                   failingChecks: [],
+                  workflows: null as never,
                 }
               : {}),
             ...(meta.action === "review_requested" && before.review === "none"
@@ -1336,6 +1337,7 @@ export class PullRequestStateService {
           suites: {},
           statuses: {},
           failingChecks: [],
+          workflows: null as never,
           // The row's last word from GitHub is now this check: a check of
           // an older head, stamped before it, no longer moves the row.
           githubUpdatedAt: head.at,

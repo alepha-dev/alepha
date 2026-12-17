@@ -763,7 +763,7 @@ switch.
 | `lore job poke <id>`         | Send a running agent job (Claude Code, Copilot, or Antigravity) a message, the second argument; without one, Wake up.                                                                 |
 | `lore job land <number>`     | Land the PR: lands a pull request an agent job or a member left open now, with the other ready ones: merged if alone and green, else by the landing job. `--note` adds what it reads. |
 | `lore job land-now`          | Land now: every ready pull request, a job's or a member's, without the five-minute wait.                                                                                              |
-| `lore job stalled`           | The pull requests nothing moves: a job's draft its job left, a failed job's pull request, a ready one no landing took, each with why.                                                 |
+| `lore job stalled`           | The pull requests nothing moves: a job's draft its job left, a failed job's pull request, a ready one no landing took, or one modifying `.github/workflows/`, each with why.          |
 | `lore job freeze`            | Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand.                                                                                               |
 | `lore job unfreeze`          | Let triggers and the landing job start jobs again.                                                                                                                                    |
 

@@ -1851,3 +1851,102 @@ describe("the daily re-arm (#Q5176)", () => {
     expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
   });
 });
+
+describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
+  it("excludes a workflow-modifying PR from a batch, merges the other solo, reports it stalled, and skips it on re-arm", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/118\/files$/, {
+      json: [{ filename: "src/login.ts" }],
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/130\/files$/, {
+      json: [{ filename: ".github/workflows/verify.yml" }],
+    });
+
+    expect(await ctx.expire()).toBe("merged");
+    expect(ctx.merges().map((it) => new URL(it.url).pathname)).toEqual([
+      "/repos/acme/web/pulls/118/merge",
+    ]);
+    expect(ctx.agentJobs.builtins).toHaveLength(0);
+    expect(await ctx.batches.openOf(ctx.project.id)).toBeUndefined();
+
+    // Mark #118 merged as GitHub would after the merge above.
+    await ctx.rows.pullRequests.updateMany(
+      { number: { eq: 118 } },
+      { state: "merged" },
+    );
+
+    const stalled = await ctx.lander.stalled(ctx.project.id);
+    expect(stalled.map((it) => [it.row.number, it.why])).toEqual([
+      [130, "workflows"],
+    ]);
+
+    const { JobPullRequestAttention } = await import("@lore/prompts/api");
+    const attention = await ctx.alepha
+      .inject(JobPullRequestAttention)
+      .read(ctx.project);
+    const item = attention.items.find((it) => it.row.id === "#130")!;
+    expect(item.row.badge).toBe("jobPullRequestWorkflows");
+    expect(item.row.state).toBe("warn");
+    expect(item.row.link?.query).toBeUndefined();
+
+    // Re-arm leaves the workflow-modifying PR alone.
+    expect(await ctx.lander.rearm()).toEqual([]);
+    expect((await ctx.projectRow()).landingDueAt).toBeUndefined();
+  });
+
+  it("excludes a workflow-modifying PR from a multi-PR batch, refuses landing it by hand, and detects renames out of .github/workflows/", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await ctx.job("succeeded");
+    await ctx.open();
+    await ctx.job("succeeded", "lore/q6");
+    await ctx.open(ctx.second());
+    await ctx.open({
+      id: 9050,
+      number: 150,
+      title: "Rename old workflow",
+      html_url: "https://github.com/acme/web/pull/150",
+      head: { ref: "feat/ci", sha: "c".repeat(40), repo: { id: 101 } },
+    });
+
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/118\/files$/, {
+      json: [{ filename: "src/a.ts" }],
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/130\/files$/, {
+      json: [{ filename: "src/b.ts" }],
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/150\/files$/, {
+      json: [
+        {
+          filename: "docs/ci.yml",
+          previous_filename: ".github/workflows/old.yml",
+        },
+      ],
+    });
+
+    expect(await ctx.expire()).toBe("landing");
+    const batch = (await ctx.batches.openOf(ctx.project.id))!;
+    const sources = await ctx.batches.sourcesOf(batch.id);
+    const sourceRows = await ctx.rows.pullRequests.findMany({
+      where: { id: { inArray: sources.map((it) => it.pullRequestId) } },
+    });
+    expect(sourceRows.map((it) => it.number).sort((a, b) => a - b)).toEqual([
+      118, 130,
+    ]);
+
+    await expect(
+      ctx.lander.landPullRequestByHand({
+        projectId: ctx.project.id,
+        number: 150,
+      }),
+    ).rejects.toThrow("modifies .github/workflows/");
+  });
+});

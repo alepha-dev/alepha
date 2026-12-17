@@ -104,6 +104,8 @@ export class GitHubCodeForgeProvider {
       pullRequestRef: (number) => `pull/${number}/head`,
       verifyWebhook: (input) => this.verifyWebhook(input),
       listPullRequests: (row, options) => this.listPullRequests(row, options),
+      listPullRequestFiles: (row, number) =>
+        this.listPullRequestFiles(row, number),
       compareCommits: (row, base, head) => this.compareCommits(row, base, head),
       mergePullRequest: (row, number, options) =>
         this.mergePullRequest(row, number, options),
@@ -230,6 +232,27 @@ export class GitHubCodeForgeProvider {
       if (pr) out.push(pr);
     }
     return out;
+  }
+
+  public async listPullRequestFiles(
+    row: ProjectRepository,
+    number: number,
+  ): Promise<string[]> {
+    const token = await this.repositories.readToken(row);
+    const files = await this.client.listPullRequestFiles(
+      token,
+      { owner: row.owner, name: row.name },
+      number,
+    );
+    const paths: string[] = [];
+    for (const item of files) {
+      const file = this.text.object(item);
+      const filename = this.text.text(file?.filename, 1000);
+      if (filename) paths.push(filename);
+      const previous = this.text.text(file?.previous_filename, 1000);
+      if (previous) paths.push(previous);
+    }
+    return paths;
   }
 
   public async compareCommits(

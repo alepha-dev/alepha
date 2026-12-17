@@ -183,15 +183,19 @@ run that finds the default branch still red holds it again.
 
 Lore only ever lands a pull request on the repository's own branch, into its
 default branch: one a job of the project opened, or one a member opened. A pull
-request from a fork is never merged. Nor is one whose job failed, timed out
+request from a fork is never merged, and neither is one that modifies files
+under `.github/workflows/` (Lore's GitHub App never asks for the `workflows`
+permission, so GitHub refuses to push or merge workflow edits through it). Nor
+is one whose job failed, timed out
 or was cancelled, unless a member turns its draft ready after the job ended,
 or lands it with **Land the PR**. To keep a member's pull request out of the next batch,
 mark it a draft. **Needs you** on the dashboard lists the pull requests a
 person must act on: one **Left out of a landing** (skipped, with the landing
 job's reason), one of a **Landing abandoned**, every one under **Leave for
 review**, a landing pull request still open after its run ended, and the
-stalled ones: a **Draft left by its job**, a **PR of a failed job**, and one
-**Ready, not landing**, a member's own included. The others are Lore's to land. Once it merges, the
+stalled ones: a **Draft left by its job**, a **PR of a failed job**, one
+**Ready, not landing**, and one that **Modifies workflows** (to merge on
+GitHub), a member's own included. The others are Lore's to land. Once it merges, the
 commits the default branch received are recorded on their quests, as for any
 push.
 
@@ -211,7 +215,7 @@ shell or an agent: `lore job land 118`, or the `job_pull_request_land` MCP
 tool. By its number it lands a member's own pull request too, one no job
 opened, as the five-minute wait would; it is refused with what the pull
 request lacks when Lore would never land it (a draft, a fork's, into another
-branch). A bot asked about a stuck pull request can call either, with the
+branch, or one modifying `.github/workflows/`). A bot asked about a stuck pull request can call either, with the
 rights of the member who asked.
 
 A landing run's own page shows its batch: each pull request it took, landed or

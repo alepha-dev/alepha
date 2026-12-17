@@ -13,9 +13,9 @@ export const stalledPullRequestsResponseSchema = z.object({
       url: z.string(),
       state: z.string().describe("`open` or `draft`."),
       why: z
-        .enum(["unfinished", "failed", "idle"])
+        .enum(["unfinished", "failed", "idle", "workflows"])
         .describe(
-          "`unfinished`: a job's draft its job left, none after it; `failed`: a job's pull request whose job did not succeed; `idle`: ready, yet no wait armed and no batch open.",
+          "`unfinished`: a job's draft its job left, none after it; `failed`: a job's pull request whose job did not succeed; `idle`: ready, yet no wait armed and no batch open; `workflows`: modifies `.github/workflows/`, which Lore's GitHub App has no permission to push or merge.",
         ),
       reason: z
         .string()
