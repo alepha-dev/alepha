@@ -163,18 +163,21 @@ export class GitHubCodeForgeProvider {
     row: ProjectRepository;
     write: boolean;
   }): Promise<CodeForgeGitToken> {
-    const token = await this.tokens.installationToken({
-      installationId: this.repositories.installationOf(
-        input.row,
-        "A GitHub token",
-      ),
-      repositoryId: input.row.repositoryId,
-      permissions: input.write
-        ? GitHubCodeForgeProvider.JOB_WRITE
-        : GitHubCodeForgeProvider.JOB_READ,
-      minLifetimeMs: GitHubCodeForgeProvider.MIN_LIFETIME_MS,
-    });
-    const bot = await this.tokens.botIdentity();
+    const installationId = this.repositories.installationOf(
+      input.row,
+      "A GitHub token",
+    );
+    const [token, bot] = await Promise.all([
+      this.tokens.installationToken({
+        installationId,
+        repositoryId: input.row.repositoryId,
+        permissions: input.write
+          ? GitHubCodeForgeProvider.JOB_WRITE
+          : GitHubCodeForgeProvider.JOB_READ,
+        minLifetimeMs: GitHubCodeForgeProvider.MIN_LIFETIME_MS,
+      }),
+      this.tokens.botIdentity(),
+    ]);
     return {
       provider: "github",
       host: new URL(input.row.baseUrl || GITHUB_BASE_URL).host,

@@ -9,6 +9,7 @@ import { AlephaServer } from "alepha/server";
 import { describe, it } from "vitest";
 
 import { CodeRepositoryController } from "../src/api/controllers/CodeRepositoryController.ts";
+import { MachineController } from "../src/api/controllers/MachineController.ts";
 import { ProjectController } from "../src/api/controllers/ProjectController.ts";
 import { ProjectGitHubController } from "../src/api/controllers/ProjectGitHubController.ts";
 import { accountProjects } from "../src/api/entities/accountProjects.ts";
@@ -888,5 +889,78 @@ describe("github code accounts", () => {
     expect(
       (await forge.listRepositories(account)).map((it) => it.fullPath),
     ).toEqual(["acme/solo"]);
+  });
+
+  it("fetches installationToken and botIdentity concurrently in mintGitToken (#Q5431)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await connect(ctx, await addAccount(ctx, 8), 201);
+    const row = await ctx.service.connectionOf(ctx.project.id);
+    const forge = ctx.alepha.inject(CodeForgeRegistry).require("github");
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let markTokenStarted!: () => void;
+    const tokenStarted = new Promise<void>((resolve) => {
+      markTokenStarted = resolve;
+    });
+    let markBotStarted!: () => void;
+    const botStarted = new Promise<void>((resolve) => {
+      markBotStarted = resolve;
+    });
+    let inFlight = 0;
+    let peakInFlight = 0;
+
+    const originalSend = ctx.github.send.bind(ctx.github);
+    ctx.github.send = async (request) => {
+      const pathname = decodeURIComponent(new URL(request.url).pathname);
+      if (
+        (request.method === "POST" && pathname.endsWith("access_tokens")) ||
+        (request.method === "GET" && pathname === "/app")
+      ) {
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        if (pathname === "/app") markBotStarted();
+        else markTokenStarted();
+        try {
+          await gate;
+          return await originalSend(request);
+        } finally {
+          inFlight -= 1;
+        }
+      }
+      return await originalSend(request);
+    };
+
+    const pending = forge.mintGitToken({ row: row!, write: true });
+    // Both outbound requests must enter `send` before either is allowed to
+    // return; sequential execution would stall here.
+    await Promise.all([tokenStarted, botStarted]);
+    expect(peakInFlight).toBe(2);
+    release();
+
+    const token = await pending;
+    expect(token.token).toBe("ghs_installation_8");
+    expect(token.botName).toBe("lore-acme[bot]");
+  });
+
+  it("declares reasoned request.slow-action overrides on MachineController.machineJob and machineGitToken (#Q5431)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const controller = ctx.alepha.inject(MachineController);
+
+    const jobRule =
+      controller.machineJob.options.rules?.["request.slow-action"];
+    expect(jobRule?.limit).toBe(5_000);
+    expect(jobRule?.reason).toBeTruthy();
+
+    const tokenRule =
+      controller.machineGitToken.options.rules?.["request.slow-action"];
+    expect(tokenRule?.limit).toBe(5_000);
+    expect(tokenRule?.reason).toBeTruthy();
   });
 });
