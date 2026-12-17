@@ -1387,6 +1387,7 @@ describe("sigil ingest: runtime rule violations", () => {
     const rows = await probe.projectErrors.findMany({});
     expect(rows).toHaveLength(1);
     expect(rows[0].count).toBe(2);
+    expect(rows[0].message).toBe("650 ms over the limit of 100 ms");
     expect(rows[0].violation).toEqual({
       rule: "db.slow-query",
       measured: 650,
@@ -1394,6 +1395,102 @@ describe("sigil ingest: runtime rule violations", () => {
       unit: "ms",
       coldStart: false,
     });
+  });
+
+  it("updates message on conflict for violations (including cold-start to warm) while preserving crash messages (#Q5492)", async () => {
+    const { probe, post } = await setup();
+
+    // Violation first reported on cold start, then warm with a new measure
+    // across separate envelopes.
+    const coldViolation = {
+      ...aViolation(420),
+      message: "420 ms over the limit of 200 ms (cold start)",
+      violation: {
+        rule: "db.slow-query",
+        measured: 420,
+        limit: 200,
+        unit: "ms",
+        coldStart: true,
+      },
+    };
+    const warmViolation = aViolation(112);
+    await post({ errors: [coldViolation] });
+    await post({ errors: [warmViolation] });
+
+    // Violation folded twice within a single envelope also takes the newest
+    // measure and message.
+    const batchedFirst = {
+      ...aViolation(300),
+      action: "db.repeated-query GET /api/items select items",
+      message: "11 queries over the limit of 10 queries (cold start)",
+      violation: {
+        rule: "db.repeated-query",
+        measured: 11,
+        limit: 10,
+        unit: "queries",
+        coldStart: true,
+      },
+    };
+    const batchedSecond = {
+      ...batchedFirst,
+      message: "15 queries over the limit of 10 queries",
+      violation: {
+        rule: "db.repeated-query",
+        measured: 15,
+        limit: 10,
+        unit: "queries",
+        coldStart: false,
+      },
+    };
+    await post({ errors: [batchedFirst, batchedSecond] });
+
+    // Non-violation crash keeps its original message across conflicts.
+    const crashStack = "Error\n    at checkout (checkout.ts:42:5)";
+    await post({
+      errors: [
+        anError({
+          name: "TypeError",
+          message: "initial crash message",
+          stack: crashStack,
+          origin: "server",
+        }),
+      ],
+    });
+    await post({
+      errors: [
+        anError({
+          name: "TypeError",
+          message: "later crash message",
+          stack: crashStack,
+          origin: "server",
+        }),
+      ],
+    });
+
+    const rows = await probe.projectErrors.findMany({});
+    const slow = rows.find(
+      (r) => r.action === "db.slow-query GET /api/projects/:id select projects",
+    )!;
+    expect(slow.message).toBe("112 ms over the limit of 100 ms");
+    expect(slow.violation).toEqual({
+      rule: "db.slow-query",
+      measured: 112,
+      limit: 100,
+      unit: "ms",
+      coldStart: false,
+    });
+
+    const repeated = rows.find(
+      (r) => r.action === "db.repeated-query GET /api/items select items",
+    )!;
+    expect(repeated.count).toBe(2);
+    expect(repeated.message).toBe("15 queries over the limit of 10 queries");
+    expect(repeated.violation?.coldStart).toBe(false);
+
+    const crash = rows.find((r) => r.name === "TypeError")!;
+    expect(crash.count).toBe(2);
+    expect(crash.message).toBe("initial crash message");
+    expect(crash.violation).toBeUndefined();
   });
 
   it("drops a violation a browser report claims", async () => {
