@@ -208,7 +208,7 @@ To enable chat agents on a project:
 2. Set up a
    [machine for jobs](/lore/docs/agents-jobs#set-up-a-machine-for-jobs), which
    makes it an Agent host, and either add a session-capable account (**Claude
-   Code** or **GitHub Copilot CLI**) in **Settings ▸ Machines ▸ Accounts** or
+   Code** or **GitHub Copilot CLI**) in **Settings ▸ Accounts** or
    sign in on the host with a host-signed-in runner such as **Antigravity**.
 
 Every account may talk to the assistant: the **Talk to the assistant**

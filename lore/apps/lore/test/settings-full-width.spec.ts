@@ -56,23 +56,33 @@ describe("settings tabs fullWidth", () => {
     }
   });
 
-  it("should expose a dedicated Machines section with Machines and Accounts, and Bots under Members (#Q5262)", ({
+  it("should expose separate Machines and Accounts sections in order, and Bots under Members (#Q5262, #Q5500)", ({
     expect,
   }) => {
-    // #Q4935: Machines and Accounts sit together under Settings > Machines;
-    // #Q5262 moved Bots back under Members.
-    const hostsSection = shell
-      .settingsSections()
-      .find((section) => section.key === "hosts");
+    const sections = shell.settingsSections();
+    const keys = sections.map((section) => section.key);
+    expect(keys.indexOf("hosts")).toBeGreaterThan(-1);
+    expect(keys.indexOf("accounts")).toBe(keys.indexOf("hosts") + 1);
+    expect(keys.indexOf("notifications")).toBe(keys.indexOf("accounts") + 1);
+
+    const hostsSection = sections.find((section) => section.key === "hosts");
     expect(hostsSection).toBeDefined();
     expect(hostsSection?.labelKey).toBe("project.settings.nav.hosts");
     expect(hostsSection?.tabs.map((tab) => tab.route)).toEqual([
       "projectSettingsMachines",
+    ]);
+
+    const accountsSection = sections.find(
+      (section) => section.key === "accounts",
+    );
+    expect(accountsSection).toBeDefined();
+    expect(accountsSection?.labelKey).toBe("project.settings.nav.accounts");
+    expect(accountsSection?.tabs.map((tab) => tab.route)).toEqual([
       "projectSettingsAccounts",
     ]);
 
     const accounts = shell.findSettingsTab("projectSettingsAccounts");
-    expect(accounts?.section.key).toBe("hosts");
+    expect(accounts?.section.key).toBe("accounts");
     expect(accounts?.tab.requires).toBe("account:read");
     expect(accounts?.tab.fullWidth).toBe(true);
 
