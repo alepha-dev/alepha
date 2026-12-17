@@ -1,5 +1,5 @@
 import type { PrimitiveSide } from "alepha";
-import { $inject, AlephaError, createPrimitive, Primitive } from "alepha";
+import { $inject, createPrimitive, Primitive } from "alepha";
 import { KIND } from "alepha/internal";
 
 import { SequenceProvider } from "../providers/SequenceProvider.ts";
@@ -107,26 +107,10 @@ export class SequencePrimitive extends Primitive<SequencePrimitiveOptions> {
     count: number,
     scope: string = "default",
   ): Promise<number[]> {
-    if (!Number.isInteger(count) || count < 0) {
-      throw new AlephaError(
-        `Sequence '${this.name}' cannot reserve ${count} values: pass a whole number`,
-      );
-    }
-    if (count === 0) {
-      return [];
-    }
-    const start = this.options.startWith ?? 1;
-    const step = this.options.incrementBy ?? 1;
-    // A new counter is inserted at the block's last value; an existing one
-    // moves by the whole block. Either way the block ends at `last`.
-    const last = await this.provider.advance(this.name, scope, {
-      startWith: start + (count - 1) * step,
-      incrementBy: count * step,
+    return this.provider.advanceMany(this.name, count, scope, {
+      startWith: this.options.startWith,
+      incrementBy: this.options.incrementBy,
     });
-    return Array.from(
-      { length: count },
-      (_, i) => last - (count - 1 - i) * step,
-    );
   }
 
   /**
