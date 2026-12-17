@@ -104,9 +104,9 @@ One piece of work is one quest, never a quest per commit. **Before raising a bac
 
 #### Filing folios
 
-⚠️ **Run `directory_list` before filing** and pass `directory_shortId` to `folio_create`: the tree has been reorganised twice. **Top-level directories are subjects, not document types**: `alepha` (`packages/alepha` and `@alepha/ui`), `alepha-lore`, `alepha-bay`, `alepha-platform` (the deploy chain), `alepha-commerce` (with `apps/examples/shop`), plus `reviews` (dated audits) and `trash`. The kind of document goes in the `summary`. A subject may group inside itself (`alepha-lore/ideas`, `alepha-commerce/specs`), but there is never a top-level `specs/` or `plans/`. Older notes naming `framework`, `lore`, `bay`, `platform`, `commerce` or `archive` as a directory predate the 2026-09-06 rename.
+⚠️ **Check the pinned folio directory map in `project_context` (or run `directory_list`) before filing** and always pass `directory_shortId` to `folio_create`: never create a folio at the project root. **Top-level directories are subjects, not document types**: `framework/*`, `lore/*`, `bay`, `repository/*`, `reviews`, `agents`, `ideas`, and `archive`. Pick the deepest matching subject directory; only use a parent (`framework` or `lore`) when a folio genuinely spans multiple sub-areas. The kind of document (design, decision, outcome, runbook, review, audit) goes in the `summary`. Never create type-based folders (`specs/`, `plans/`, `prompts/`).
 
-**Lifecycle.** When work ships, the outcome folio survives and the spec moves to `trash`. `folio_delete` is permanent, so nothing is deleted outright, and `trash` is never emptied without being asked.
+**Lifecycle.** When work ships, the outcome folio survives and the superseded spec or scratchpad moves to `archive`. `folio_delete` is permanent, so nothing is deleted outright, and `archive` is never emptied without being asked.
 
 ⚠️ **Session plans and specs are also persisted as folios.** Local plan files (such as gitignored `docs/superpowers/` notes or agent-local artifacts) die with their worktree or session. File them under their subject with a `summary` naming them a plan or a spec: what is being built, the constraints, the decisions taken with their reasons. Update them when the plan changes materially, and mark them done or superseded when the work ships.
 
