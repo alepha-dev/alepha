@@ -1,6 +1,11 @@
 import type { Server } from "node:http";
 
-import { $module, type Alepha } from "alepha";
+import {
+  $module,
+  type Alepha,
+  type RequestMetrics,
+  type RuntimeUnit,
+} from "alepha";
 
 import { versionOptions } from "./atoms/versionOptions.ts";
 import type { HttpError } from "./errors/HttpError.ts";
@@ -35,7 +40,10 @@ import { ServerMultipartProvider } from "./providers/ServerMultipartProvider.ts"
 import { ServerNotReadyProvider } from "./providers/ServerNotReadyProvider.ts";
 import { ServerProvider } from "./providers/ServerProvider.ts";
 import { ServerRequestMetricsProvider } from "./providers/ServerRequestMetricsProvider.ts";
-import { ServerRouterProvider } from "./providers/ServerRouterProvider.ts";
+import {
+  type ResponseOutcome,
+  ServerRouterProvider,
+} from "./providers/ServerRouterProvider.ts";
 import { ServerSiteGateProvider } from "./providers/ServerSiteGateProvider.ts";
 import { ServerSurfaceProvider } from "./providers/ServerSurfaceProvider.ts";
 import { ServerTimingProvider } from "./providers/ServerTimingProvider.ts";
@@ -94,6 +102,32 @@ declare module "alepha" {
       route: ServerRoute;
       request: ServerRequest;
       response: ServerResponse;
+    };
+    // The response is over: a buffered body handed back, a stream read to
+    // its end, or the request cut short by its client or failed. Once per
+    // request, always on. For a stream it fires outside the request's async
+    // context, so it carries what a listener reads.
+    "server:response:end": {
+      route: ServerRoute;
+      request: ServerRequest;
+      status: number;
+      outcome: ResponseOutcome;
+      /**
+       * The body's size in bytes, before compression. Absent for a Node
+       * stream, which is not counted.
+       */
+      bytes?: number;
+      streamed: boolean;
+      /**
+       * Whether it was a file reply (`z.file()`).
+       */
+      file: boolean;
+      /**
+       * Since the router took the request, on `performance.now()`.
+       */
+      durationMs: number;
+      metrics: RequestMetrics;
+      unit: RuntimeUnit;
     };
     // -----------------------------------------------------------------------------------------------------------------
     // Http client hooks

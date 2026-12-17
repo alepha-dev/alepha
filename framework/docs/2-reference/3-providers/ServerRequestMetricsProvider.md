@@ -24,5 +24,6 @@ Unlike `ServerTimingProvider` it is on in production, since that is
 where the round trips cost the most. `options.header: false` keeps the log
 and drops the header.
 
-Time spent after the response is handed back (the rest of a streamed page)
-is not in it.
+The header is written when the response is handed back, so the rest of a
+streamed page is not in it; the warning waits for `server:response:end`,
+and counts it.

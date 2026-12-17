@@ -15,6 +15,9 @@ import {
   isTypeFile,
   type Middleware,
   PipelineHandler,
+  type RequestMetrics,
+  RuntimeRulesProvider,
+  type RuntimeUnit,
   SchemaValidationError,
   TimeoutError,
   type ZObject,
@@ -122,8 +125,23 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
   protected readonly serverRequestParser = $inject(ServerRequestParser);
   protected readonly logBuffer = $inject(LogBufferProvider);
   protected readonly tracer = $inject(Tracer);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly queryKeysCache = new WeakMap<object, string[]>();
   protected readonly globalMiddlewareRegistry: GlobalMiddlewareEntry[] = [];
+
+  /**
+   * The requests being served: added when the router takes one, removed at
+   * `server:response:end`. What a rule that cannot see the request it
+   * judges (a blocked event loop) attributes to.
+   */
+  protected readonly inFlight = new Set<RuntimeUnit>();
+
+  /**
+   * The requests being served right now, as runtime units.
+   */
+  public inFlightRequests(): ReadonlySet<RuntimeUnit> {
+    return this.inFlight;
+  }
 
   /**
    * Get cached keys for a query schema, computing them lazily on first access.
@@ -343,6 +361,10 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
     const route = input as unknown as ServerRoute<TConfig>;
     route.method ??= "GET";
     route.method = route.method.toUpperCase() as RouteMethod;
+    this.runtimeRules.assertOverrides(
+      `${route.method} ${route.path}`,
+      route.rules,
+    );
 
     // A real route takes its placeholder's place (#Q3402): in the list here,
     // and in the trie below, where pushing the same path replaces the node's
@@ -381,9 +403,21 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
       handler: (rawRequest) => {
         const request =
           this.serverRequestParser.createServerRequest(rawRequest);
+        const end: ResponseEnd = {
+          unit: this.runtimeRules.createUnit({
+            kind: "request",
+            route: route.path,
+            method: route.method,
+            overrides: route.rules,
+            silent: route.silent,
+          }),
+          metrics: {},
+          ended: false,
+        };
+        this.inFlight.add(end.unit);
 
         return this.alepha.context.run(
-          () => this.traceRequest(request, route, responseKind),
+          () => this.traceRequest(request, route, responseKind, end),
           {
             context: this.getContextId(rawRequest.headers),
             // The request's own signal, aborted on client disconnect, so
@@ -393,7 +427,9 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
             // What the request spends on the database and other resources,
             // filled by the layers that do the work and written out by
             // `ServerRequestMetricsProvider` (#Q5164).
-            "alepha.request.metrics": {},
+            "alepha.request.metrics": end.metrics,
+            // The unit the runtime rules judge (`RuntimeRulesProvider`).
+            [RuntimeRulesProvider.UNIT_KEY]: end.unit,
             // Retains this request's log entries so that a `server:request:error`
             // consumer can ship them as breadcrumbs. Contributes nothing to
             // the context when buffering is disabled.
@@ -409,17 +445,18 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
    * `<METHOD> <route pattern>`, never the raw URL, which holds ids. An
    * incoming `traceparent` continues the caller's trace.
    *
-   * The span ends when the response body has been sent, not when the
-   * handler returns: a streamed body (SSR) is wrapped so its end, its error
-   * or its cancel ends the span. A 5xx marks it failed; a 4xx does not.
+   * The span ends with the response ({@link endResponse}), not when the
+   * handler returns: a streamed body (SSR) ends it at its end, its error or
+   * its cancel. A 5xx marks it failed; a 4xx does not.
    */
   protected traceRequest(
     request: ServerRequest,
     route: ServerRoute,
     responseKind: ResponseKind,
+    end: ResponseEnd,
   ): ReturnType<ServerRouterProvider["processRequest"]> {
     if (!this.tracer.recording && !request.headers.traceparent) {
-      return this.processRequest(request, route, responseKind);
+      return this.processRequest(request, route, responseKind, end);
     }
     const method = route.method ?? "GET";
     return this.tracer.startRoot(
@@ -435,70 +472,162 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
         },
       },
       (span) => {
-        const response = this.processRequest(request, route, responseKind);
-        if (!span.recording) {
-          return response;
+        if (span.recording) {
+          end.span = span;
         }
-        return response.then(
-          (value) => {
-            span.setAttribute("http.response.status_code", value.status);
-            if (value.status >= 500) {
-              span.setStatus("error");
-            }
-            value.body = this.endSpanWithBody(span, value.body, request);
-            return value;
-          },
-          (error: unknown) => {
-            this.tracer.fail(span, error);
-            span.end();
-            throw error;
-          },
-        );
+        return this.processRequest(request, route, responseKind, end);
       },
     );
   }
 
   /**
-   * End `span` once `body` has been sent: now for a buffered body, at the
-   * stream's end, error or cancel for a streamed one, or when the client
-   * leaves, whichever comes first.
+   * Watch `body` until it has been sent, then {@link endResponse}. A
+   * buffered body is measured here, before the `server:response:after`
+   * hooks compress it; a web stream is wrapped once, counting its bytes as
+   * they are read, and ends the response at its end, its error or its
+   * cancel, or when the client leaves. A Node stream ends it on its own
+   * events, and is not counted: reading it here would switch it to flowing
+   * mode. A stream with a declared `content-length` is measured by it and
+   * not wrapped, so the response is over once it is handed back.
    */
-  protected endSpanWithBody(span: Span, body: unknown, request: ServerRequest) {
-    const end = () => span.end();
+  protected watchBody(
+    body: unknown,
+    request: ServerRequest,
+    route: ServerRoute,
+    end: ResponseEnd,
+  ): unknown {
+    if (body == null) {
+      end.bytes = 0;
+      return body;
+    }
+    if (typeof body === "string") {
+      end.bytes = Buffer.byteLength(body);
+      return body;
+    }
+    if (body instanceof Uint8Array || body instanceof ArrayBuffer) {
+      end.bytes = body.byteLength;
+      return body;
+    }
+    // A stream whose length is declared (a proxied answer, a file) is
+    // measured by its header and left as it is: wrapping it would make it a
+    // stream of unknown length, and workerd then drops the `content-length`
+    // the upstream sent.
+    // A HEAD answers with no body: the stream is dropped, never sent.
+    if (request.method?.toUpperCase() === "HEAD") {
+      return body;
+    }
+    const length = request.reply.headers["content-length"];
+    if (length !== undefined && length !== "") {
+      const declared = Number(length);
+      end.bytes = Number.isFinite(declared) ? declared : undefined;
+      return body;
+    }
+    const finish = (outcome: ResponseOutcome, error?: unknown) =>
+      this.endResponse(request, route, end, outcome, error);
+    const aborted = () => finish("aborted");
+    // The client already left: nobody will read the stream, and an abort
+    // listener added now would never fire.
+    if (request.signal?.aborted) {
+      finish("aborted");
+      return body;
+    }
     if (body instanceof NodeWebStream) {
-      request.signal?.addEventListener("abort", end, { once: true });
+      end.streaming = true;
+      end.bytes = 0;
+      request.signal?.addEventListener("abort", aborted, { once: true });
       const reader = body.getReader();
       return new NodeWebStream({
         pull: async (controller) => {
           try {
             const { done, value } = await reader.read();
             if (done) {
-              end();
+              finish("sent");
               controller.close();
               return;
             }
+            end.bytes =
+              (end.bytes ?? 0) +
+              (typeof value === "string"
+                ? Buffer.byteLength(value)
+                : ((value as { byteLength?: number })?.byteLength ?? 0));
             controller.enqueue(value);
           } catch (error) {
-            this.tracer.fail(span, error);
-            end();
+            finish("error", error);
             controller.error(error);
           }
         },
         cancel: async (reason) => {
-          end();
+          finish("aborted");
           await reader.cancel(reason);
         },
       });
     }
     if (body instanceof NodeStream) {
-      request.signal?.addEventListener("abort", end, { once: true });
-      body.once("end", end);
-      body.once("error", end);
-      body.once("close", end);
+      end.streaming = true;
+      request.signal?.addEventListener("abort", aborted, { once: true });
+      body.once("end", () => finish("sent"));
+      body.once("error", (error) => finish("error", error));
+      body.once("close", () => finish("sent"));
       return body;
     }
-    end();
     return body;
+  }
+
+  /**
+   * The response is over: sent, cut short by its client, or failed. Runs
+   * once per request, whichever comes first: ends the root span, leaves the
+   * in-flight set, fires `server:response:end` and ends the runtime unit.
+   *
+   * For a streamed body this runs where the stream ends, outside the
+   * request's async context: `server:response:end` carries what a listener
+   * needs (the unit, the metrics carrier) rather than leave it to be read
+   * from the context.
+   */
+  protected endResponse(
+    request: ServerRequest,
+    route: ServerRoute,
+    end: ResponseEnd,
+    outcome: ResponseOutcome,
+    error?: unknown,
+  ): void {
+    if (end.ended) {
+      return;
+    }
+    end.ended = true;
+    this.inFlight.delete(end.unit);
+    const status =
+      outcome === "aborted"
+        ? (request.reply.status ?? 499)
+        : (end.status ?? (outcome === "error" ? 500 : 200));
+    if (end.span) {
+      end.span.setAttribute("http.response.status_code", status);
+      if (error !== undefined) {
+        this.tracer.fail(end.span, error);
+      } else if (status >= 500) {
+        end.span.setStatus("error");
+      }
+      end.span.end();
+    }
+    const done = this.alepha.events.dispatch(
+      "server:response:end",
+      {
+        route,
+        request,
+        status,
+        outcome,
+        bytes: end.bytes,
+        streamed: end.streaming === true,
+        file: end.file === true,
+        durationMs: this.runtimeRules.now() - end.unit.startedAt,
+        metrics: end.metrics,
+        unit: end.unit,
+      },
+      true,
+    );
+    if (done) {
+      done.catch(() => undefined);
+    }
+    this.runtimeRules.endUnit(end.unit);
   }
 
   /**
@@ -527,12 +656,36 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
     request: ServerRequest,
     route: ServerRoute,
     responseKind: ResponseKind,
+    end: ResponseEnd,
+  ) {
+    try {
+      return await this.respond(request, route, responseKind, end);
+    } catch (error) {
+      // A hook of the response phase threw: the request is over, and fails.
+      end.status = 500;
+      this.endResponse(request, route, end, "error", error);
+      throw error;
+    }
+  }
+
+  /**
+   * {@link processRequest}'s body: the handler or the error handler, the
+   * response hooks, then the response, watched until it has been sent.
+   */
+  protected async respond(
+    request: ServerRequest,
+    route: ServerRoute,
+    responseKind: ResponseKind,
+    end: ResponseEnd,
   ) {
     try {
       await this.runRouteHandler(route, request, responseKind);
     } catch (error) {
       if (this.isRequestAborted(request, error)) {
-        return this.abortedResponse(route, request);
+        const aborted = this.abortedResponse(route, request);
+        end.status = aborted.status;
+        this.endResponse(request, route, end, "aborted");
+        return aborted;
       }
       await this.errorHandler(route, request, error as Error);
     }
@@ -569,12 +722,25 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
     }
 
     payload.response = response;
+    end.status = status;
+    end.file = responseKind === "file";
+    // Watched before the `server:response:after` hooks: the size is the
+    // body's before compression, and a stream is wrapped once, under the
+    // compressor, which reads it to its end.
+    const watched = this.watchBody(response.body, request, route, end);
+    response.body = watched as typeof response.body;
     const done = this.alepha.events.dispatch(
       "server:response:after",
       payload,
       true,
     );
     if (done) await done;
+
+    // A buffered body is sent once handed back. A stream a hook dropped (a
+    // `304`) is never read, so its end never comes.
+    if (!end.streaming || response.body == null) {
+      this.endResponse(request, route, end, "sent");
+    }
 
     return response;
   }
@@ -1257,4 +1423,23 @@ export interface PushMiddlewareOptions {
 interface GlobalMiddlewareEntry extends PushMiddlewareOptions {
   pattern: string;
   middleware: Middleware[];
+}
+
+/**
+ * How a response ended: sent in full, cut short by its client, or failed.
+ */
+export type ResponseOutcome = "sent" | "aborted" | "error";
+
+/**
+ * What the router follows of one request until its response is over.
+ */
+interface ResponseEnd {
+  unit: RuntimeUnit;
+  metrics: RequestMetrics;
+  ended: boolean;
+  span?: Span;
+  status?: number;
+  bytes?: number;
+  streaming?: boolean;
+  file?: boolean;
 }

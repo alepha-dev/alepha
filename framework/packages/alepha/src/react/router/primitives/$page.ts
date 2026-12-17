@@ -1,4 +1,4 @@
-import type { PrimitiveSide } from "alepha";
+import type { PrimitiveSide, RuntimeRuleOverrides } from "alepha";
 import {
   $inject,
   AlephaError,
@@ -423,6 +423,19 @@ export interface PagePrimitiveOptions<
    * ```
    */
   errorHandler?: ErrorHandler;
+
+  /**
+   * This page's exceptions to the runtime rules, by rule: a wider limit, or
+   * the rule turned off, each with the reason it is needed. Applies to the
+   * server render of this page (its loaders, its shell), not to its parent's.
+   *
+   * ```ts
+   * rules: {
+   *   "request.slow-page": { limit: 3000, reason: "renders the yearly report" },
+   * }
+   * ```
+   */
+  rules?: RuntimeRuleOverrides;
 
   /**
    * If true, the page will be considered as a static page, immutable and cacheable.
