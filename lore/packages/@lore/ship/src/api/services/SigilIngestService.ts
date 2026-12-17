@@ -1,7 +1,11 @@
 import type { SigilForwarded, SigilViolation } from "@alepha/lore/sigil";
 import { sigilFingerprintSource } from "@alepha/lore/sigil";
 import { sigilHost, sigilNormalizeReportedConfig } from "@alepha/lore/sigil";
-import { sigilErrorContext, sigilScrubUrl } from "@alepha/lore/sigil";
+import {
+  sanitizeClientViolation,
+  sigilErrorContext,
+  sigilScrubUrl,
+} from "@alepha/lore/sigil";
 import {
   bucketIndex,
   REQUEST_BUCKETS,
@@ -756,15 +760,18 @@ export class SigilIngestService {
   }
 
   /**
-   * A server report's runtime rule violation: the marker that sets the group
-   * apart from a crash. A client report carries none: the app's proxy drops
-   * it, and an older proxy may not, so it is dropped here too.
+   * A runtime rule violation: accepted unconditionally for server reports,
+   * and accepted for client/browser reports ONLY when the rule is on the
+   * shared `SIGIL_BROWSER_VIOLATION_RULES` allowlist and passes strict
+   * payload bounds (#Q5384). Server rules arriving with `origin: "client"`
+   * are always dropped.
    */
   protected violationOf(
     error: NonNullable<SigilForwarded["errors"]>[number],
   ): FoldedError["violation"] {
-    if (error.origin !== "server" || !error.violation) return undefined;
-    return error.violation;
+    if (!error.violation) return undefined;
+    if (error.origin === "server") return error.violation;
+    return sanitizeClientViolation(error.violation);
   }
 
   protected async absorbViews(options: {
