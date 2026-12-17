@@ -27,7 +27,7 @@ The quests: {{projectUrl}}/quests
 
 ## Before touching code
 
-- Work in a git worktree of your own, on one branch for the whole run, cut from the latest main. Never on main. The run lands as one pull request holding one commit per quest.
+- If you are already running in a Bay-prepared job worktree (e.g. on branch \`lore/job-*\`), stay in that worktree and keep that branch for the whole run: do not create a nested worktree, and do not cut or rename the branch. Otherwise (when running locally in a primary checkout), work in a git worktree of your own, on one branch for the whole run, cut from the latest main. Never on main. The run lands as one pull request holding one commit per quest.
 - Orient with \`project_context\` (project_name "{{project}}"), and read the repository's AGENTS.md (or CLAUDE.md): it names the local checks.
 
 ## The list, taken once
@@ -60,7 +60,7 @@ When a quest cannot be done as written, say so in a comment on it (\`quest_comme
 ## When the list is done
 
 1. Once every quest on the list is completed, left with a comment, or tagged \`${QUEST_NEEDS_ANSWER_TAG}\`, the run ends: read no new list. Review the pull request (below), then mark it ready for review (\`gh pr ready <number>\`) before anything else: main receives one commit per quest, a blocked quest never holds back the ones that are done, and a review fix goes into the commit of the quest it belongs to. Nothing keeps it a draft once its quests are done, a review finding left open or a red check included: those are written on their quests, and a draft is never landed. Then ${landingRule({ base: "main", quests: "each quest of the pull request", indent: "   " })}
-2. Remove the worktree, and stop: do not wait for the merge. Lore records on each quest the commit main receives.
+2. If you created a local worktree yourself, remove it; in a Bay-prepared job worktree, leave removal to Bay. Then stop: do not wait for the merge. Lore records on each quest the commit main receives.
 
 Never stop with a quest you accepted still in progress: complete it, or leave it with a comment on why it cannot be done as written and hand it back with \`quest_unassign\`. Your reply gives the pull request's link: its quests are landing until Lore merges it.
 

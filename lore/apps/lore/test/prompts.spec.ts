@@ -875,4 +875,33 @@ describe("prompts", () => {
     ]);
     expect(merged.find((it) => it.name === "work-quest")!.source).toBe("read");
   });
+
+  it("tells built-in write prompts to stay in a Bay-prepared job worktree and branch (#Q5426)", async ({
+    expect,
+  }) => {
+    const quest = await createTestQuest(alepha, project, { title: "Fix bug" });
+    const epic = await createTestEpic(alepha, project, {
+      title: "Ready epic",
+      status: "ready",
+    });
+    const rendered = await Promise.all([
+      render("work-quest", { quest: String(quest.shortId) }),
+      render("work-epic", { epic: String(epic.number) }),
+      render("work-loose-quests", {}),
+    ]);
+    const byName = Object.fromEntries(
+      (await list()).map((it) => [it.name, it]),
+    );
+    const texts = [
+      ...rendered.map((it) => it.text),
+      byName["work-feedback"]!.text,
+    ];
+    for (const text of texts) {
+      expect(text).toContain("Bay-prepared job worktree");
+      expect(text).toContain("lore/job-*");
+      expect(text).toContain("do not create a nested worktree");
+      expect(text).toContain("do not cut or rename the branch");
+      expect(text).toContain("leave removal to Bay");
+    }
+  });
 });

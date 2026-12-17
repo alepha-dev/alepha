@@ -23,7 +23,7 @@ The quest: {{quest.url}}
 
 ## The job
 
-1. Work in a git worktree of your own, on a branch cut from the latest main and named after the quest. Never on main, and never in the primary checkout: other sessions share it.
+1. If you are already running in a Bay-prepared job worktree (e.g. on branch \`lore/job-*\`), stay in that worktree and keep that branch: do not create a nested worktree, and do not cut or rename the branch. Otherwise (when running locally in a primary checkout), work in a git worktree of your own, on a branch cut from the latest main and named after the quest. Never on main, and never in the primary checkout: other sessions share it.
 2. \`quest_accept\` it. If \`quest_get\` shows it assigned to somebody else (its \`assignee\` is not the account this run acts as), stop here and say so in your reply, naming them: it is theirs to start. Never \`quest_assign\` it to yourself to get past that; Lore refuses \`quest_accept\` on it anyway.
 3. Do exactly what the quest and its objectives say. Tick each objective with \`quest_objective_set\` as it is met. Anything you discover beyond the quest is not extra scope: a note on this quest is a comment (\`quest_comment_add\`), and a problem or a follow-up found in passing, which this run will not take, is filed as a quest to do ("Work found in passing", below).
 4. Run the project's local checks (its AGENTS.md or CLAUDE.md names them) and fix everything red. A skipped check is a failure, not a pass. A change the user sees also gets a look ("A look at what the user sees", below).
@@ -32,7 +32,7 @@ The quest: {{quest.url}}
 7. If the project verifies on CI, the run on the pull request is the source of truth and a green local check is not: wait for it, or carry on with something else and read it when it lands. Fix and push again until it is green.
 8. Review it first (below), then, once the review's fixes are pushed, ${landingRule({ base: "main", quests: "the quest", indent: "   " })}
 9. Complete the quest in this run. \`quest_complete\` with a short note: what shipped, what was left out and why, and the pull request. Completing it while its pull request is open makes it \`landing\`: Lore completes it when the pull request merges. Do not record the branch's sha: the rebase merge replaces it, and Lore records the commit main receives. A fix after that, for a red run or a review, still goes into the quest's one commit.
-10. Remove the worktree, and stop: do not wait for the merge.
+10. If you created a local worktree yourself, remove it; in a Bay-prepared job worktree, leave removal to Bay. Then stop: do not wait for the merge.
 
 Never stop with the quest still accepted: complete it, or, when you stop on a question below, hand it back with \`quest_unassign\` once the question is written. Your reply gives the pull request's link: the quest is landing until Lore merges it.
 

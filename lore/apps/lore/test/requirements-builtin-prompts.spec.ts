@@ -285,6 +285,9 @@ describe("Requirements built-in prompts", () => {
     expect(text).toContain("number 1");
 
     const spec = await render("write-use-case-spec", { useCase: "1" });
+    expect(spec).toContain("Bay-prepared job worktree");
+    expect(spec).toContain("do not create a nested worktree");
+    expect(spec).toContain("do not cut or rename the branch");
     expect(spec).toContain("tagged `@U1`");
     // It signs in with the fixture, never an account of its own (#Q4602).
     expect(spec).toContain(
