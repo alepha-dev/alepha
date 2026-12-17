@@ -114,10 +114,7 @@ is not.
 const escapeHtml = (value: string) =>
   value.replace(
     /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ]!,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
   );
 
 body: (vars) => `<p>${escapeHtml(vars.inviterName)} invited you</p>`;
@@ -125,10 +122,13 @@ body: (vars) => `<p>${escapeHtml(vars.inviterName)} invited you</p>`;
 
 **Bodies are fragments, not documents.** Every provider is handed `body` as
 the HTML part, with no `<!DOCTYPE>`, no `<html>`, no charset. Clients tolerate
-it. An app that wants an Outlook-safe shell builds one itself.
+it. To wrap every fragment email (including built-in auth and security
+templates) in one Outlook-safe branded layout, supply an email shell (section 3,
+"Wrapping every email in a shell").
 
 **RTL is the app's job.** A bare fragment in Arabic or Hebrew renders
-left-to-right. If you ship a shell, wrap it in `dir="rtl"` for RTL recipients.
+left-to-right. An email shell (section 3) receives `lang`, so it can set
+`dir="rtl"` in one place for RTL recipients.
 
 ## 3. React templates
 
@@ -161,6 +161,66 @@ the framework does not depend on it, and deliberately does not use
 
 A template gets **props, not the container**: no `useI18n()` or `useInject()`
 inside an email component. Use `translations` for language.
+
+### Wrapping every email in a shell
+
+Built-in templates (sign-in codes, password resets, API key expiry alerts) and
+simple app templates emit HTML fragments. To brand all of them in one place
+without forking those templates, substitute `NotificationEmailShellProvider`:
+
+```typescript check
+import {
+  type NotificationEmailShellInput,
+  NotificationEmailShellProvider,
+} from "alepha/api/notifications";
+```
+
+```tsx
+const AppEmailLayout = (props: { html: string; lang?: string; unsubscribeUrl?: string }) => (
+  <html lang={props.lang ?? "en"} dir={props.lang === "ar" ? "rtl" : "ltr"}>
+    <body>
+      <main dangerouslySetInnerHTML={{ __html: props.html }} />
+      {props.unsubscribeUrl ? (
+        <footer>
+          <a href={props.unsubscribeUrl}>Unsubscribe</a>
+        </footer>
+      ) : null}
+    </body>
+  </html>
+);
+
+class AppEmailShell extends NotificationEmailShellProvider {
+  public override async wrap(input: NotificationEmailShellInput) {
+    return await render(AppEmailLayout)({
+      html: input.html,
+      lang: input.lang,
+      unsubscribeUrl: input.unsubscribeUrl,
+    });
+  }
+}
+
+// Register before any module that imports AlephaApiNotifications.
+alepha.with({
+  provide: NotificationEmailShellProvider,
+  use: AppEmailShell,
+});
+```
+
+Three behaviors keep the shell out of the way of templates that do not need it:
+
+- **Full documents bypass `wrap()`.** When a template already starts with
+  `<!DOCTYPE` or `<html` (ignoring leading whitespace and HTML comments), such
+  as a React template rendered with `render()`, the channel skips `wrap()`
+  completely so it is never double-wrapped. To opt a specific fragment template
+  out, inspect `input.template` or `input.category` and return `input.html`.
+- **Plain text is derived before wrapping.** When a template omits `text`, the
+  channel runs `EmailTextRenderer.fromHtml()` on the inner fragment before
+  calling `wrap()`, so shell chrome and hidden preview filler never appear in
+  the plain-text part.
+- **`unsubscribeUrl` follows the template's `critical` flag.** It is passed to
+  `wrap()` when the template is non-critical and `PUBLIC_URL` is set, and
+  `undefined` otherwise. Fragment templates that rely on the shell's footer do
+  not need to render their own unsubscribe link.
 
 ## 4. Sending
 
