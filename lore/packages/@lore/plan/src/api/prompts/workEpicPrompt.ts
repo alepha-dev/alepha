@@ -19,7 +19,7 @@ The epic: {{epic.url}}
 
 ## Before touching code
 
-- Work in a git worktree of your own, on one branch for the whole epic, cut from the latest main and named after the epic. Never on main. The epic lands as one pull request holding one commit per quest.
+- If you are already running in a Bay-prepared job worktree (e.g. on branch \`lore/job-*\`), stay in that worktree and keep that branch for the whole epic: do not create a nested worktree, and do not cut or rename the branch. Otherwise (when running locally in a primary checkout), work in a git worktree of your own, on one branch for the whole epic, cut from the latest main and named after the epic. Never on main. The epic lands as one pull request holding one commit per quest.
 - Read the epic with \`epic_get\` (project_name "{{project}}", number {{epic.number}}) and its quests with \`quest_list\` (\`epic: {{epic.id}}\`, \`detail: "full"\`). Read the folios \`epic_get\` lists, and its \`review.log\`: together they hold the decisions already taken, and the log is binding.
 - If \`epic_get\` lists any \`review.openBlockers\` or \`review.openQuestions\`, they are the owner's: stop and report them in your reply, blockers first, numbered as the review numbered them, rather than answering one yourself or working around it.
 - The epic must be \`ready\` or \`in_progress\`, or \`landing\` with a quest tagged \`${QUEST_NEEDS_ANSWER_TAG}\` ("An epic that is landing", below). If it is still a \`draft\`, stop and say so: its plan is not finished, and marking it ready is the owner's call, not yours.
@@ -47,7 +47,7 @@ The last quest is the last one you can work: a quest you left with a comment on 
 
 1. Review the pull request (below), then mark it ready for review (\`gh pr ready <number>\`) before anything else: main receives one commit per quest, and a review fix goes into the commit of the quest it belongs to. Nothing keeps it a draft once its quests are done, a review finding left open or a red check included: those are written on their quests, and a draft is never landed. Then ${landingRule({ base: "main", quests: "the epic's quests that are in it", indent: "   " })}
 2. File an outcome folio under the epic (\`folio_create\` with \`epic_number\` {{epic.number}}): what shipped, where it diverged from the plan and why, what was left. Pass \`directory_shortId\` too: browse the tree with \`directory_list\` from the root, and choose the directory that holds the epic's other folios, or else the deepest one its subject belongs to. Create a directory only when none fits. Never leave it at the root, and never file it in a trash directory.
-3. Remove the worktree, and stop: do not wait for the merge.
+3. If you created a local worktree yourself, remove it; in a Bay-prepared job worktree, leave removal to Bay. Then stop: do not wait for the merge.
 
 There is no status to set: the epic went to \`landing\` on its own when its last open quest was completed or shelved, and completes when its pull request merges. Never stop with a quest you accepted still in progress: complete it, or, when it waits on an owner's question, hand it back with \`quest_unassign\` once the question is written. Your reply gives the pull request's link: the epic is landing until Lore merges it.
 

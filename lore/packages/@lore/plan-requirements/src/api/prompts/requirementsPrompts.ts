@@ -131,7 +131,7 @@ Scenario:
 Acceptance criteria:
 {{useCase.criteria}}
 
-1. Work in a git worktree of your own, on a new branch cut from the latest main.
+1. If you are already running in a Bay-prepared job worktree (e.g. on \`lore/job-*\`), stay in that worktree and keep that branch: do not create a nested worktree, do not cut or rename the branch, and leave worktree removal to Bay. Otherwise (a local primary checkout), work in a git worktree of your own, on a new branch cut from the latest main.
 2. Write one test per acceptance criterion, each tagged \`@U{{useCase.number}}\` and naming its key (\`C2\`) in its title, so the Lore Playwright reporter (\`@alepha/lore/playwright\`) records the run from CI.
 3. Sign in as {{useCase.persona}} with the \`loginAs\` fixture of \`@alepha/lore/playwright/fixtures\` (\`import { expect, test } from "@alepha/lore/playwright/fixtures"\`): \`await loginAs()\` signs a test tagged \`@U{{useCase.number}}\` in as the use case's first actor, \`await loginAs("A2")\` as another persona, through a sign-in URL Lore mints for the copy under test (\`LORE_URL\`, \`LORE_API_KEY\` an ordinary API key, \`LORE_PROJECT\`, \`LORE_APP\`, \`LORE_ENV\`). Never an account the test creates, never a committed password; \`saveStorageState\` saves one browser state per persona for a setup project.
 4. Run the project's local checks, push, and open a pull request into main. If the project verifies on CI, the run on the pull request is the source of truth: fix and push until it is green.
