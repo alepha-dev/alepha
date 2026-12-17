@@ -28,9 +28,9 @@
 
 A persona's and a use case's discussion are rows of core's `comments`, under the subjects `persona` and `usecase` that `RequirementsCommentService` registers (each `load` is the row of that project, or a 404). What a caller reads kept its shape: `subjectKind` is the row's `subjectType`, and `agentClient` / `byAgent` are read from its `source`. A subject's delete removes its thread by hand (`deleteOf`); a project merge moves the threads in core's step and rewrites their references in Plan's. The old `requirements_comments` table is gone: its rows were copied by `20261126215005_requirements_comments_to_comments`, and once the counts matched on production (2026-12-10 backup) one migration dropped it with Plan's two retired comment tables (#Q4928).
 
-## No transaction (D1)
+## Mirror writes and transactions
 
-Lore runs on D1, and `check:conventions` refuses `$transactional` in `packages/@lore` (read "No transactions in Lore" in core's `AGENTS.md`). The order is fixed: **the package's own table is written first**, then its mirror row through `BestEffort.run`, and every save of the source rewrites its mirror, so a lost row heals on the next save. A reader trusts the table, never the mirror.
+The write order is fixed: **the package's own table is written first**, then its mirror row through `BestEffort.run` outside any open transaction (or deferred via `DatabaseProvider.afterCommit()`, see "Transactions in Lore" in core's `AGENTS.md`), and every save of the source rewrites its mirror, so a lost row heals on the next save. A reader trusts the table, never the mirror.
 
 ## Layout and tests
 

@@ -462,7 +462,7 @@ export class FolioTableService {
 
   /**
    * Move a column to a 0-based position and rewrite every column's position,
-   * in one batch: there are at most fifty.
+   * in one transaction: there are at most fifty.
    */
   protected async moveColumn(
     columns: FolioColumn[],
@@ -473,15 +473,15 @@ export class FolioTableService {
     const at = Math.max(0, Math.min(position, rest.length));
     const ordered = [...rest.slice(0, at), column, ...rest.slice(at)];
     const moved = ordered.filter((it, index) => it.position !== index);
-    await this.database.atomicBatch(
-      moved.map((it) =>
-        this.columns.updateStatement(
-          { id: { eq: it.id } },
-          { position: ordered.indexOf(it) },
-          { returning: false },
-        ),
-      ),
-    );
+    if (moved.length > 0) {
+      await this.database.transactional(async () => {
+        for (const it of moved) {
+          await this.columns.updateById(it.id, {
+            position: ordered.indexOf(it),
+          });
+        }
+      });
+    }
     return ordered.map((it, index) => ({ ...it, position: index }));
   }
 
@@ -1338,33 +1338,37 @@ export class FolioTableService {
     const weighs = await this.tableBytes(folio.id);
     if (total > weighs)
       await this.assertBudget(folio.id, total - weighs, weighs);
-    await this.database.atomicBatch([
-      this.rows.deleteStatement({ folioId: { eq: folio.id } }),
-      this.columns.deleteStatement({ folioId: { eq: folio.id } }),
-      ...columns.map((column) =>
-        this.columns.insertStatement({
-          id: column.id,
-          folioId: folio.id,
-          position: column.position,
-          name: column.name,
-          lowerName: column.name.toLowerCase(),
-          type: column.type,
-          options: column.options,
-        }),
-      ),
-      ...rows.map((row) =>
-        this.rows.insertStatement({
-          id: row.id,
-          folioId: folio.id,
-          number: row.number,
-          position: row.position,
-          cells: row.cells,
-          searchText: this.searchTextOf(stored, row.cells),
-          bytes: sizes[rows.indexOf(row)],
-          updatedByUserId: userId,
-        }),
-      ),
-    ]);
+    await this.database.transactional(async () => {
+      await this.rows.deleteMany({ folioId: { eq: folio.id } });
+      await this.columns.deleteMany({ folioId: { eq: folio.id } });
+      if (columns.length > 0) {
+        await this.columns.createMany(
+          columns.map((column) => ({
+            id: column.id,
+            folioId: folio.id,
+            position: column.position,
+            name: column.name,
+            lowerName: column.name.toLowerCase(),
+            type: column.type,
+            options: column.options,
+          })),
+        );
+      }
+      if (rows.length > 0) {
+        await this.rows.createMany(
+          rows.map((row, index) => ({
+            id: row.id,
+            folioId: folio.id,
+            number: row.number,
+            position: row.position,
+            cells: row.cells,
+            searchText: this.searchTextOf(stored, row.cells),
+            bytes: sizes[index],
+            updatedByUserId: userId,
+          })),
+        );
+      }
+    });
     const highest = Math.max(0, ...rows.map((row) => row.number));
     const current = (await this.folioRowNumber.current(folio.id)) ?? 0;
     if (highest > current) await this.folioRowNumber.reset(highest, folio.id);
@@ -1721,8 +1725,8 @@ export class FolioTableService {
   /**
    * Rebuild every row's `searchText` after a column change that alters how a
    * cell reads (a retype, an option renamed, a column removed): one pass,
-   * one batch, writing only the rows whose text moved. Neither `updatedAt`
-   * nor `version` moves: no cell changed.
+   * one transaction, writing only the rows whose text moved. Neither
+   * `updatedAt` nor `version` moves: no cell changed.
    */
   protected async reindex(
     folioId: string,
@@ -1732,22 +1736,25 @@ export class FolioTableService {
       where: { folioId: { eq: folioId } },
       columns: ["id", "cells", "searchText", "bytes"],
     });
-    const statements = rows.flatMap((row) => {
+    const updates = rows.flatMap((row) => {
       const text = this.searchTextOf(columns, row.cells ?? {});
       // A removed column's cells leave the live cells, so the row's size
       // drops with it (#Q3708).
       const bytes = this.bytesOf(this.liveCells(columns, row.cells ?? {}));
       return text === row.searchText && bytes === row.bytes
         ? []
-        : [
-            this.rows.updateStatement(
-              { id: { eq: row.id } },
-              { searchText: text, bytes },
-              { touch: false, version: false, returning: false },
-            ),
-          ];
+        : [{ id: row.id, searchText: text, bytes }];
     });
-    await this.database.atomicBatch(statements);
+    if (updates.length === 0) return;
+    await this.database.transactional(async () => {
+      for (const update of updates) {
+        await this.rows.updateById(
+          update.id,
+          { searchText: update.searchText, bytes: update.bytes },
+          { touch: false, version: false },
+        );
+      }
+    });
   }
 
   /**

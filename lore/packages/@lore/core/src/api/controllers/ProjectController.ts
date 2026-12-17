@@ -11,7 +11,7 @@ import {
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, db, pageQuerySchema } from "alepha/orm";
+import { $repository, DatabaseProvider, db, pageQuerySchema } from "alepha/orm";
 import {
   $secure,
   OwnedResourceProvider,
@@ -90,6 +90,7 @@ export class ProjectController {
 
   log = $logger();
   alepha = $inject(Alepha);
+  protected readonly database = $inject(DatabaseProvider);
   projectDeletion = $inject(ProjectDeletionService);
   projects = $repository(projects);
   organizations = $repository(organizations);
@@ -252,12 +253,11 @@ export class ProjectController {
   /**
    * Creates the organization, the project, its owner and its capabilities.
    *
-   * ⚠️ **No transaction.** Lore runs on D1, which has none, so every
-   * refusal a caller can trigger (an unknown capability option, a duplicate
-   * key) is decided before the first write, and each write that can still
-   * fail afterwards (the fallback slug, the owner, the capability rows)
-   * compensates by hand: it deletes the project and the organization and
-   * rethrows. Only an infrastructure failure reaches a compensation now.
+   * Every refusal a caller can trigger (an unknown capability option, a
+   * duplicate key) is decided before the first write, and the organization,
+   * project, fallback slug, owner membership, and capability rows are written
+   * inside one transaction so any mid-create failure rolls the whole unit
+   * back atomically (#Q5327).
    */
   createProject = $action({
     method: "POST",
@@ -365,9 +365,8 @@ export class ProjectController {
 
       const { capabilities: requested, ...columns } = body;
       const capabilities = requested ?? this.capabilityRegistry.defaultSet();
-      // Every option checked before the first write: an unknown one used to
-      // throw inside the insert loop, after the organization, the project
-      // and the owner existed, and on D1 nothing rolled them back.
+      // Every option checked before opening the transaction so an unknown one
+      // fails fast with a clean 400.
       for (const capability of capabilities) {
         const unknown = this.capabilityRegistry.unknownOptionsOf(
           capability.key,
@@ -388,13 +387,12 @@ export class ProjectController {
         ),
       }));
 
-      const organization = await this.organizations.create({
-        name: body.title,
-      });
+      const { project, rows } = await this.database.transactional(async () => {
+        const organization = await this.organizations.create({
+          name: body.title,
+        });
 
-      let project: Project | undefined;
-      try {
-        project = await this.projects.create({
+        const created = await this.projects.create({
           ...columns,
           slug: slug || undefined,
           createdBy: user.id,
@@ -405,48 +403,22 @@ export class ProjectController {
         // until the row has an id, so this is the one path that writes the slug
         // twice. It cannot collide: `isReserved` keeps the `project-<n>`
         // namespace out of user hands.
-        if (!project.slug) {
-          project.slug = this.slugs.fallbackSlug(project.id);
-          await this.projects.save(project);
+        if (!created.slug) {
+          created.slug = this.slugs.fallbackSlug(created.id);
+          await this.projects.save(created);
         }
-      } catch (error) {
-        if (project) {
-          await this.projectDeletion.deleteProject(project.id, { force: true });
-        }
-        await this.organizations.deleteById(organization.id);
-        throw error;
-      }
 
-      // The writes whose failure must leave nothing behind. Each one
-      // compensates by hand: there is no transaction to roll back.
-      // `deleteProject` and not a bare `deleteById`: it also frees the slug,
-      // which a soft-deleted row would otherwise hold hostage against the
-      // retry the rethrow asks the caller to make, and it removes the owner
-      // row. A failed brand-new project has no history worth retaining, so
-      // force removes its tombstone before the restricted organization
-      // delete.
-      const projectId = project.id;
-      let rows;
-      try {
         await this.memberService.addOwner(organization.id, user.id);
         // The owner's default mention row, in-app only (#Q4802).
-        await this.mentionEvents.subscribe(projectId, user.id);
-        rows = await this.projectSecurity.capabilities.createMany(
-          capabilityRows.map((row) => ({ projectId, ...row })),
-        );
-      } catch (error) {
-        await this.projectDeletion.deleteProject(project.id, { force: true });
-        await this.organizations.deleteById(organization.id);
-        this.log.error(
-          "createProject: owner or capability write failed, project removed by hand",
-          {
-            projectId: project.id,
-            userId: user.id,
-            error,
-          },
-        );
-        throw error;
-      }
+        await this.mentionEvents.subscribe(created.id, user.id);
+        const createdCapabilities =
+          await this.projectSecurity.capabilities.createMany(
+            capabilityRows.map((row) => ({ projectId: created.id, ...row })),
+          );
+
+        return { project: created, rows: createdCapabilities };
+      });
+      const projectId = project.id;
 
       // The default ranks, Admin and Viewer, beside the `owner` and `member`
       // built-ins (#Q3661, reversing #Q2511). AFTER the capability rows: a

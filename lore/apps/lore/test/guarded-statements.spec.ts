@@ -1,26 +1,58 @@
-import { ProjectController, ResourceLinkService } from "@lore/core/api";
+import {
+  BestEffort,
+  LoreAudits,
+  LoreAuditService,
+  ProjectController,
+  ProjectMergeService,
+  projectEvents,
+  ResourceLinkService,
+} from "@lore/core/api";
 import { folioLinks } from "@lore/core/schemas";
-import { ReleaseController } from "@lore/plan/api";
+import { createPresetRanks } from "@lore/core/testing";
+import { QuestController, ReleaseController } from "@lore/plan/api";
+import { QuestTools } from "@lore/plan/mcp";
 import { quests, releases } from "@lore/plan/schemas";
 import {
   DirectoryController,
   FolioController,
   FolioAttachmentService,
+  FolioTableController,
+  FolioTableService,
 } from "@lore/remember/api";
-import { folios } from "@lore/remember/schemas";
-import { ProjectErrorController } from "@lore/ship/api";
-import { projectErrors } from "@lore/ship/schemas";
+import { folioColumns, folioRows, folios } from "@lore/remember/schemas";
+import { AppService, ProjectErrorController } from "@lore/ship/api";
+import { appInstances, projectErrors, sigils } from "@lore/ship/schemas";
 import { $hook, Alepha, AlephaError, z } from "alepha";
+import { audits } from "alepha/api/audits";
+import { MemberService as OrganizationMemberService } from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
-import { $repository, AlephaOrm } from "alepha/orm";
-import { AlephaSecurity } from "alepha/security";
+import type { LogEntry } from "alepha/logger";
+import {
+  $repository,
+  AlephaOrm,
+  DatabaseProvider,
+  SequenceProvider,
+  sql,
+} from "alepha/orm";
+import {
+  AlephaSecurity,
+  currentUserAtom,
+  type UserAccountToken,
+} from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
+import {
+  createTestEpic,
+  createTestFolio,
+  createTestProject,
+  createTestQuest,
+  TestEntityRepositories,
+} from "./fixtures/entities.ts";
 
 /**
  * Lands a second request after the first one's read of `table`, once:
@@ -296,5 +328,497 @@ describe("guarded statements (#Q2550)", () => {
     expect(await ctx.rows.links.count({ fromId: { eq: inside.data.id } })).toBe(
       0,
     );
+  });
+});
+
+class RollbackRows extends TestEntityRepositories {
+  public readonly audits = $repository(audits);
+  public readonly events = $repository(projectEvents);
+  public readonly folios = $repository(folios);
+  public readonly folioColumns = $repository(folioColumns);
+  public readonly folioRows = $repository(folioRows);
+  public readonly appInstances = $repository(appInstances);
+  public readonly sigils = $repository(sigils);
+}
+
+class ErrorLogProbe {
+  public readonly errors: LogEntry[] = [];
+
+  protected readonly onLog = $hook({
+    on: "log:entry",
+    handler: ({ entry }) => {
+      if (entry.level === "ERROR") {
+        this.errors.push(entry);
+      }
+    },
+  });
+}
+
+class RefusingAuditService extends LoreAuditService {
+  public override async create(): Promise<never> {
+    throw new AlephaError("audit insert refused");
+  }
+}
+
+class FailingOwnerService extends OrganizationMemberService {
+  public failNextAddOwner = false;
+
+  public override async addOwner(organizationId: string, userId: string) {
+    if (this.failNextAddOwner) {
+      this.failNextAddOwner = false;
+      throw new AlephaError("addOwner failed mid-transaction");
+    }
+    return super.addOwner(organizationId, userId);
+  }
+}
+
+class MidTransactionTripwire {
+  public target?: {
+    table: string;
+    event: "create" | "update";
+    onCall: number;
+  };
+  protected calls = 0;
+
+  protected readonly onCreate = $hook({
+    on: "repository:create:after",
+    handler: ({ tableName }) => {
+      if (
+        this.target?.event === "create" &&
+        this.target.table === tableName &&
+        ++this.calls === this.target.onCall
+      ) {
+        this.target = undefined;
+        this.calls = 0;
+        throw new AlephaError(`tripwire on create ${tableName}`);
+      }
+    },
+  });
+
+  protected readonly onUpdate = $hook({
+    on: "repository:update:after",
+    handler: ({ tableName }) => {
+      if (
+        this.target?.event === "update" &&
+        this.target.table === tableName &&
+        ++this.calls === this.target.onCall
+      ) {
+        this.target = undefined;
+        this.calls = 0;
+        throw new AlephaError(`tripwire on update ${tableName}`);
+      }
+    },
+  });
+
+  public arm(table: string, event: "create" | "update", onCall = 1): void {
+    this.calls = 0;
+    this.target = { table, event, onCall };
+  }
+}
+
+/**
+ * Verifies Postgres `25P02` safety (`BestEffort`, `LoreAuditService`) and
+ * mid-transaction rollbacks for every compensating-delete and `atomicBatch`
+ * site replaced in #Q5327, on both SQLite and Postgres (`lore-test-postgres`).
+ */
+describe("transaction rollbacks and Postgres 25P02 safety (#Q5327)", () => {
+  let alepha: Alepha | undefined;
+
+  afterEach(async () => {
+    await alepha?.stop();
+    alepha = undefined;
+  });
+
+  const boot = async (
+    configure?: (container: Alepha) => void,
+    layers: Array<"api" | "mcp"> = ["api", "mcp"],
+  ) => {
+    alepha = Alepha.create({
+      env: {
+        LOG_LEVEL: "silent",
+        SERVER_PORT: 0,
+        DATABASE_URL: ":memory:",
+      },
+    });
+    configure?.(alepha);
+    alepha.with(AlephaOrm);
+    alepha.with(AlephaServer);
+    alepha.with(AlephaSecurity);
+    alepha.with(AlephaEmail);
+    alepha.with(AlephaApiUsers);
+    bootLore(alepha, layers);
+    const rows = alepha.inject(RollbackRows);
+    const tripwire = alepha.inject(MidTransactionTripwire);
+    const probe = alepha.inject(ErrorLogProbe);
+    await alepha.start();
+    return { alepha, rows, tripwire, probe };
+  };
+
+  describe("BestEffort and LoreAuditService under transactions", () => {
+    it("refuses BestEffort.run inside an open transaction and allows it in afterCommit", async ({
+      expect,
+    }) => {
+      const { alepha: app } = await boot();
+      const database = app.inject(DatabaseProvider);
+      const bestEffort = app.inject(BestEffort);
+
+      await expect(
+        database.transactional(async () => {
+          await bestEffort.run("forbidden", async () => "never");
+        }),
+      ).rejects.toThrow("cannot run inside an open transaction");
+
+      let ranAfterCommit = false;
+      await database.transactional(async () => {
+        await database.afterCommit(async () => {
+          await bestEffort.run("allowed-after-commit", async () => {
+            ranAfterCommit = true;
+          });
+        });
+      });
+      expect(ranAfterCommit).toBe(true);
+    });
+
+    it("defers LoreAuditService.record until commit and discards audits on rollback", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot();
+      const database = app.inject(DatabaseProvider);
+      const loreAudits = app.inject(LoreAudits);
+
+      await expect(
+        database.transactional(async () => {
+          await loreAudits.project.logSuccess("create", {
+            resourceType: "project",
+            resourceId: "999",
+            description: "Rolled back",
+          });
+          expect(await rows.audits.findMany({})).toHaveLength(0);
+          throw new AlephaError("abort tx");
+        }),
+      ).rejects.toThrow("abort tx");
+
+      expect(await rows.audits.findMany({})).toHaveLength(0);
+
+      let countInsideTx = -1;
+      await database.transactional(async () => {
+        await loreAudits.project.logSuccess("create", {
+          resourceType: "project",
+          resourceId: "1000",
+          description: "Committed",
+        });
+        countInsideTx = (await rows.audits.findMany({})).length;
+      });
+      expect(countInsideTx).toBe(0);
+      expect(await rows.audits.findMany({})).toHaveLength(1);
+    });
+
+    it("keeps a committed transaction's writes when a deferred audit insert throws", async ({
+      expect,
+    }) => {
+      const {
+        alepha: app,
+        rows,
+        probe,
+      } = await boot((container) => {
+        container.with({
+          provide: LoreAuditService,
+          use: RefusingAuditService,
+        });
+      });
+      const database = app.inject(DatabaseProvider);
+      const loreAudits = app.inject(LoreAudits);
+
+      await database.transactional(async () => {
+        await rows.users.create({});
+        await loreAudits.project.logSuccess("create", {
+          resourceType: "project",
+          resourceId: "1",
+          description: "Audit will fail after commit",
+        });
+        await rows.users.create({});
+      });
+
+      expect(await rows.users.findMany({})).toHaveLength(2);
+      expect(
+        probe.errors.filter((it) => it.message.includes("not recorded")),
+      ).toHaveLength(1);
+    });
+  });
+
+  describe("compensating deletes replaced by transactions", () => {
+    it("rolls back organization and project when ProjectController.createProject fails on membership", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot((container) => {
+        container.with({
+          provide: OrganizationMemberService,
+          use: FailingOwnerService,
+        });
+      });
+      const account = await rows.users.create({});
+      const user: UserAccountToken = { id: account.id, roles: ["user"] };
+      app.inject(FailingOwnerService).failNextAddOwner = true;
+
+      await expect(
+        app
+          .inject(ProjectController)
+          .createProject({ body: { title: "Tx Project" } }, { user }),
+      ).rejects.toThrow("addOwner failed mid-transaction");
+
+      expect(await rows.projects.findMany({})).toHaveLength(0);
+      expect(await rows.organizations.findMany({})).toHaveLength(0);
+    });
+
+    it("rolls back the quest when QuestTools.quest_create fails during epic attach", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows, tripwire } = await boot();
+      const project = await createTestProject(app);
+      await createPresetRanks(app, project.id);
+      const epic = await createTestEpic(app, project, { status: "ready" });
+      const user: UserAccountToken = {
+        id: project.createdBy,
+        roles: ["user"],
+      };
+      tripwire.arm("quests", "update", 1);
+
+      await expect(
+        app.context.run(async () => {
+          app.store.set(currentUserAtom, user);
+          return app.inject(QuestTools).quest_create.execute({
+            project: project.id,
+            title: "Should Roll Back",
+            description: "Desc",
+            area: "general",
+            priority: "medium",
+            epic_number: epic.number,
+          });
+        }),
+      ).rejects.toThrow("tripwire on update quests");
+
+      expect(
+        await rows.quests.findMany({ where: { projectId: project.id } }),
+      ).toHaveLength(0);
+    });
+
+    it("rolls back quest hold and event when QuestController.holdQuest fails on comment write", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows, tripwire } = await boot();
+      const project = await createTestProject(app);
+      await createPresetRanks(app, project.id);
+      const quest = await createTestQuest(app, project);
+      const user: UserAccountToken = {
+        id: project.createdBy,
+        roles: ["user"],
+      };
+      tripwire.arm("comments", "create", 1);
+
+      await expect(
+        app.inject(QuestController).holdQuest(
+          {
+            params: { id: quest.id },
+            body: { reason: "Waiting on spec" },
+          },
+          { user },
+        ),
+      ).rejects.toThrow("tripwire on create comments");
+
+      const reloaded = await rows.quests.getById(quest.id);
+      expect(reloaded.heldAt).toBeUndefined();
+      expect(reloaded.heldBy).toBeUndefined();
+      expect(
+        await rows.events.findMany({
+          where: { projectId: project.id, name: "quest.held" },
+        }),
+      ).toHaveLength(0);
+    });
+
+    it("rolls back the minted sigil when AppService.createSigil fails linking the instance", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows, tripwire } = await boot();
+      const project = await createTestProject(app);
+      const instance = await rows.appInstances.create({
+        projectId: project.id,
+        app: "web",
+        env: "prod",
+      });
+      tripwire.arm("app_instances", "update", 1);
+
+      await expect(
+        app.inject(AppService).createSigil(instance, {
+          kinds: ["errors"],
+          createdBy: project.createdBy,
+        }),
+      ).rejects.toThrow("tripwire on update app_instances");
+
+      expect(
+        await rows.sigils.findMany({ where: { projectId: project.id } }),
+      ).toHaveLength(0);
+      expect(
+        (await rows.appInstances.getById(instance.id)).sigilId,
+      ).toBeUndefined();
+    });
+  });
+
+  describe("atomicBatch sites moved onto database.transactional", () => {
+    it("FolioTableController.touch advances updatedAt without bumping folio version", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot();
+      const project = await createTestProject(app);
+      await createPresetRanks(app, project.id);
+      const user: UserAccountToken = {
+        id: project.createdBy,
+        roles: ["user"],
+      };
+      const folio = await createTestFolio(app, project, { type: "table" });
+      const versionBefore = folio.version;
+
+      await app.inject(FolioTableController).setFolioColumns(
+        {
+          params: { id: folio.id },
+          body: {
+            operations: [{ op: "add", name: "Status", type: "text" }],
+          },
+        },
+        { user },
+      );
+
+      const reloaded = await rows.folios.getById(folio.id);
+      expect(reloaded.version).toBe(versionBefore);
+    });
+
+    it("rolls back FolioTableService.moveColumn, restoreSnapshot, and reindex on mid-transaction failure", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows, tripwire } = await boot();
+      const project = await createTestProject(app);
+      const folio = await createTestFolio(app, project, { type: "table" });
+      const tables = app.inject(FolioTableService);
+
+      const columns = await tables.applyColumnOperations(
+        folio,
+        [
+          { op: "add", name: "Alpha", type: "text" },
+          { op: "add", name: "Beta", type: "text" },
+          { op: "add", name: "Gamma", type: "text" },
+        ],
+        project.createdBy,
+      );
+      const [first, second, third] = columns;
+      const [rowA, rowB] = await tables.addRows(
+        folio,
+        [
+          { cells: { Alpha: "one", Beta: "two" } },
+          { cells: { Alpha: "three", Beta: "four" } },
+        ],
+        project.createdBy,
+      );
+
+      tripwire.arm("folio_columns", "update", 2);
+      await expect(
+        tables.applyColumnOperations(
+          folio,
+          [{ op: "move", column: third.id, position: 0 }],
+          project.createdBy,
+        ),
+      ).rejects.toThrow("tripwire on update folio_columns");
+
+      const afterMoveFail = await rows.folioColumns.findMany({
+        where: { folioId: folio.id },
+        orderBy: { column: "position", direction: "asc" },
+      });
+      expect(afterMoveFail.map((it) => it.id)).toEqual([
+        first.id,
+        second.id,
+        third.id,
+      ]);
+
+      const beforeRows = await rows.folioRows.findMany({
+        where: { folioId: folio.id },
+        orderBy: { column: "number", direction: "asc" },
+      });
+      tripwire.arm("folio_rows", "update", 2);
+      await expect(
+        tables.applyColumnOperations(
+          folio,
+          [{ op: "remove", column: first.id }],
+          project.createdBy,
+        ),
+      ).rejects.toThrow("tripwire on update folio_rows");
+      const afterReindexFail = await rows.folioRows.findMany({
+        where: { folioId: folio.id },
+        orderBy: { column: "number", direction: "asc" },
+      });
+      expect(afterReindexFail.map((it) => it.searchText)).toEqual(
+        beforeRows.map((it) => it.searchText),
+      );
+      expect(afterReindexFail.map((it) => it.version)).toEqual([
+        rowA.version,
+        rowB.version,
+      ]);
+
+      const encoded = await tables.encodeSnapshot(folio.id);
+      const snapshot = tables.decodeSnapshot(encoded);
+      expect(snapshot).toBeDefined();
+      tripwire.arm("folio_rows", "create", 1);
+      await expect(
+        tables.restoreSnapshot(folio, snapshot!, project.createdBy),
+      ).rejects.toThrow("tripwire on create folio_rows");
+
+      expect(
+        await rows.folioColumns.findMany({ where: { folioId: folio.id } }),
+      ).toHaveLength(2);
+      expect(
+        await rows.folioRows.findMany({ where: { folioId: folio.id } }),
+      ).toHaveLength(2);
+    });
+
+    it("rolls back both statements and sequence raises when ProjectMergeService.merge fails", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot();
+      const source = await createTestProject(app, { title: "Merge Source" });
+      const target = await createTestProject(app, { title: "Merge Target" });
+      await createTestQuest(app, source);
+      const merge = app.inject(ProjectMergeService);
+      const sequences = app.inject(SequenceProvider);
+      const beforeSeq =
+        (await sequences.peek("questShortId", String(target.id))) ?? 0;
+
+      merge.registerStep({
+        name: "failing-step",
+        order: 999,
+        tables: [],
+        plan: async () => ({
+          moved: {},
+          renumbered: [],
+          joined: [],
+          changed: [],
+          sequences: [
+            {
+              name: "questShortId",
+              scope: String(target.id),
+              atLeast: beforeSeq + 50,
+            },
+          ],
+          statements: [
+            sql`INSERT INTO nonexistent_table_for_rollback VALUES (1)`,
+          ],
+        }),
+      });
+
+      await expect(merge.merge(source.id, target.id)).rejects.toThrow();
+
+      expect(
+        (await sequences.peek("questShortId", String(target.id))) ?? 0,
+      ).toBe(beforeSeq);
+      expect(
+        await rows.quests.findMany({ where: { projectId: source.id } }),
+      ).toHaveLength(1);
+    });
   });
 });

@@ -184,8 +184,7 @@ describe("ProjectController.createProject", () => {
       ),
     ).rejects.toThrow(AlephaError);
 
-    // Nothing survives: with no transaction, the compensating delete in the
-    // handler is what empties this list.
+    // Nothing survives: the transaction rolls back organization and project.
     const projects = await ctx.repos.projects.findMany({
       where: { createdBy: { eq: account.id } },
     });

@@ -144,6 +144,11 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
       ...(event.actorId ? { actorId: event.actorId } : {}),
       numbers: { ...event.numbers, ...numbers },
     });
+    if (
+      this.alepha.get("alepha.orm.tx") &&
+      !(await this.atomic.holds(condition))
+    )
+      return undefined;
     let rows: Record<string, unknown>[] | undefined;
     try {
       rows = (
@@ -151,8 +156,14 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
       )[1];
     } catch (error) {
       // A false guard is a lost transition, which `result` reports as a
-      // conflict; a driver failure stays a failure.
-      if (await this.atomic.holds(condition)) throw error;
+      // conflict; a driver failure stays a failure. Inside a transaction on
+      // Postgres, a failed statement has already aborted the transaction so
+      // `holds()` cannot run on it.
+      if (
+        this.alepha.get("alepha.orm.tx") ||
+        (await this.atomic.holds(condition))
+      )
+        throw error;
       return undefined;
     }
     await recorded.committed();

@@ -1,7 +1,8 @@
-import { $inject, AlephaError } from "alepha";
+import { $inject, Alepha, AlephaError } from "alepha";
 import { type AuditEntity, AuditService } from "alepha/api/audits";
 import type { CreateAudit } from "alepha/api/audits";
 import { $logger } from "alepha/logger";
+import { DatabaseProvider } from "alepha/orm";
 
 import { ProjectAnalytics } from "../entities/projectAnalytics.ts";
 import {
@@ -39,44 +40,55 @@ import {
  * ten-event burst as 1 + 2 + ... + 10.
  */
 export class LoreAuditService extends AuditService {
+  protected readonly alepha = $inject(Alepha);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly logger = $logger();
   protected readonly datasets = $inject(ProjectAnalytics);
   protected readonly channels = $inject(ActivityChannel);
 
   /**
-   * Records an audit event, best effort (#Q2555).
+   * Records an audit event, best effort (#Q2555, #Q5327).
    *
-   * Every `$audit.logSuccess` reaches this after the action's own write has
-   * committed. Lore runs on D1, which has no transaction to roll that write
-   * back, so an audit insert that throws here used to turn a change that
-   * happened into a 500, and invite a retry that repeats it (a duplicate
-   * quest on create). The failure is logged at error level instead, which
-   * the sigil reports as an error, and the action answers success. The
-   * accepted cost: an action can occasionally succeed with no audit row.
+   * Every `$audit.logSuccess` reaches this beside or after the action's own
+   * write. An audit insert that throws here must never turn a committed change
+   * into a 500 or invite a retry that repeats it. The failure is logged at
+   * error level instead, which the sigil reports as an error, and the action
+   * answers success. The accepted cost: an action can occasionally succeed
+   * with no audit row.
    *
    * `record`, not `create`: `AdminAuditController` calls `create` directly
    * and must keep failing loudly.
    *
-   * ⚠️ Catch-and-continue only works with no transaction open. On Postgres a
-   * failed statement aborts the surrounding transaction. Lore never runs on
-   * Postgres, and holds no `$transactional`.
+   * ⚠️ **Transaction-safe (Postgres `25P02`).** When called inside an open
+   * transaction (`alepha.orm.tx`), this defers to `DatabaseProvider.afterCommit()`
+   * so a failed audit insert never aborts the surrounding Postgres transaction
+   * and a rolled-back transaction records no audit.
    */
   public override async record(
     type: string,
     action: string,
     options: Omit<CreateAudit, "type" | "action"> = {},
   ): Promise<AuditEntity | undefined> {
-    try {
-      return await super.record(type, action, options);
-    } catch (error) {
-      this.logger.error(
-        `Audit '${type}:${action}' not recorded`,
-        error instanceof Error
-          ? error
-          : new AlephaError(String(error), { cause: error }),
-      );
+    const write = async (): Promise<AuditEntity | undefined> => {
+      try {
+        return await super.record(type, action, options);
+      } catch (error) {
+        this.logger.error(
+          `Audit '${type}:${action}' not recorded`,
+          error instanceof Error
+            ? error
+            : new AlephaError(String(error), { cause: error }),
+        );
+        return undefined;
+      }
+    };
+    if (this.alepha.get("alepha.orm.tx")) {
+      await this.database.afterCommit(async () => {
+        await write();
+      });
       return undefined;
     }
+    return write();
   }
 
   /**
