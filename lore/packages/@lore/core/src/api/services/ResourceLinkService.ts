@@ -362,14 +362,19 @@ export class ResourceLinkService {
     targetKind: LinkTargetKind,
     targetIds: readonly string[],
   ): Promise<FolioLink[]> {
-    return await this.bound.collect([...new Set(targetIds)], (batch) =>
-      this.links.findMany({
-        where: {
-          targetType: { eq: targetKind },
-          toId: { inArray: batch },
-          relation: { eq: relation },
-        },
-      }),
+    return await this.bound.collectPaged(
+      [...new Set(targetIds)],
+      (batch, limit, afterId) =>
+        this.links.findMany({
+          where: {
+            targetType: { eq: targetKind },
+            toId: { inArray: batch },
+            relation: { eq: relation },
+            ...(afterId !== undefined ? { id: { gt: afterId } } : {}),
+          },
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
+        }),
     );
   }
 

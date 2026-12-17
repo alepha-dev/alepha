@@ -60,22 +60,38 @@ export class RunService {
       { run: UseCaseRun; results: UseCaseRunResult[] }
     >();
     if (useCaseIds.length === 0) return latest;
-    // Batched through `BoundParameters`; a use case's runs share a
-    // batch, so "first seen" is still its latest.
-    const runs = await this.bound.collect(useCaseIds, (batch) =>
-      this.runs.findMany({
-        where: { useCaseId: { inArray: batch } },
-        orderBy: [{ column: "ranAt", direction: "desc" }],
-      }),
+    // Paged through `BoundParameters.collectPaged` (#Q5441) so projects with
+    // >1,000 runs or run results never trip `db.unbounded-read`.
+    const runs = await this.bound.collectPaged(
+      useCaseIds,
+      (batch, limit, afterId) =>
+        this.runs.findMany({
+          where: {
+            useCaseId: { inArray: batch },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
+        }),
     );
+    runs.sort((a, b) => (a.ranAt > b.ranAt ? -1 : a.ranAt < b.ranAt ? 1 : 0));
     for (const run of runs) {
       if (!latest.has(run.useCaseId))
         latest.set(run.useCaseId, { run, results: [] });
     }
     const runIds = [...latest.values()].map((it) => it.run.id);
     if (runIds.length) {
-      const rows = await this.bound.collect(runIds, (batch) =>
-        this.results.findMany({ where: { runId: { inArray: batch } } }),
+      const rows = await this.bound.collectPaged(
+        runIds,
+        (batch, limit, afterId) =>
+          this.results.findMany({
+            where: {
+              runId: { inArray: batch },
+              ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+            },
+            orderBy: [{ column: "id", direction: "asc" }],
+            limit,
+          }),
       );
       for (const entry of latest.values()) {
         entry.results = rows.filter((it) => it.runId === entry.run.id);
@@ -107,11 +123,19 @@ export class RunService {
         useCaseIds.map(String),
       ));
     const epicIds = [...new Set(covers.map((it) => Number(it.fromId)))];
-    const rows = await this.bound.collect(epicIds, (batch) =>
-      this.quests.findMany({
-        where: { epicId: { inArray: batch }, shelvedAt: { isNull: true } },
-        columns: ["epicId", "completedAt"],
-      }),
+    const rows = await this.bound.collectPaged(
+      epicIds,
+      (batch, limit, afterId) =>
+        this.quests.findMany({
+          where: {
+            epicId: { inArray: batch },
+            shelvedAt: { isNull: true },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          columns: ["id", "epicId", "completedAt"],
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
+        }),
     );
     for (const id of useCaseIds) {
       const mine = new Set(

@@ -327,32 +327,55 @@ export class UseCaseService {
       this.runService.latestOf(ids),
       this.runService.developmentOf(ids, covers),
     ]);
-    // In batches through `BoundParameters`: a use case's rows all
-    // fall in its own batch, so each keeps its `position` order.
+    // Paged through `BoundParameters.collectPaged` (#Q5441) so 1-to-many child
+    // tables past 1,000 rows stay within `db.unbounded-read`, then sorted by
+    // `position` in memory.
     const [actors, steps, alternatives, criteria, covered] = await Promise.all([
-      this.bound.collect(ids, (batch) =>
-        this.actors.findMany({ where: { useCaseId: { inArray: batch } } }),
+      this.bound.collectPaged(ids, (batch, limit, afterId) =>
+        this.actors.findMany({
+          where: {
+            useCaseId: { inArray: batch },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
+        }),
       ),
-      this.bound.collect(ids, (batch) =>
+      this.bound.collectPaged(ids, (batch, limit, afterId) =>
         this.steps.findMany({
-          where: { useCaseId: { inArray: batch } },
-          orderBy: [{ column: "position", direction: "asc" }],
+          where: {
+            useCaseId: { inArray: batch },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
         }),
       ),
-      this.bound.collect(ids, (batch) =>
+      this.bound.collectPaged(ids, (batch, limit, afterId) =>
         this.alternatives.findMany({
-          where: { useCaseId: { inArray: batch } },
-          orderBy: [{ column: "position", direction: "asc" }],
+          where: {
+            useCaseId: { inArray: batch },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
         }),
       ),
-      this.bound.collect(ids, (batch) =>
+      this.bound.collectPaged(ids, (batch, limit, afterId) =>
         this.criteria.findMany({
-          where: { useCaseId: { inArray: batch } },
-          orderBy: [{ column: "position", direction: "asc" }],
+          where: {
+            useCaseId: { inArray: batch },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
         }),
       ),
       this.coveringEpics(rows[0].projectId, ids, covers),
     ]);
+    steps.sort((a, b) => a.position - b.position);
+    alternatives.sort((a, b) => a.position - b.position);
+    criteria.sort((a, b) => a.position - b.position);
     const people = await this.bound.collect(
       [...new Set(actors.map((it) => it.personaId))],
       (batch) =>

@@ -46,4 +46,26 @@ export class BoundParameters {
     }
     return rows;
   }
+
+  /**
+   * Run a keyset-paged 1-to-many read per batch of parent ids (#Q5441),
+   * returning at most {@link limit} rows per query ordered by ascending `id`
+   * so child amplification past 1,000 rows never trips `db.unbounded-read`.
+   */
+  async collectPaged<T, R extends { id: number }>(
+    ids: readonly T[],
+    readPage: (batch: T[], limit: number, afterId?: number) => Promise<R[]>,
+  ): Promise<R[]> {
+    const rows: R[] = [];
+    for (const batch of this.chunk(ids)) {
+      let afterId: number | undefined;
+      while (true) {
+        const page = await readPage(batch, this.limit, afterId);
+        rows.push(...page);
+        if (page.length < this.limit) break;
+        afterId = page.at(-1)!.id;
+      }
+    }
+    return rows;
+  }
 }
