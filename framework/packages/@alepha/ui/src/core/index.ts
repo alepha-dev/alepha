@@ -250,6 +250,7 @@ export {
 } from "./Drawer.tsx";
 export {
   DropdownMenu,
+  type DropdownMenuMobileMode,
   type DropdownMenuProps,
   DropdownMenuCheckboxItem,
   type DropdownMenuCheckboxItemProps,
@@ -381,6 +382,7 @@ export {
 export { PaneRail, type PaneRailProps } from "./PaneRail.tsx";
 export {
   Popover,
+  type PopoverMobileMode,
   type PopoverProps,
   PopoverContent,
   type PopoverContentProps,

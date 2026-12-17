@@ -39,7 +39,7 @@ const Menubar = (props: MenubarProps) => {
 export type MenubarMenuProps = React.ComponentProps<typeof DropdownMenu>;
 
 const MenubarMenu = (props: MenubarMenuProps) => {
-  return <DropdownMenu data-slot="menubar-menu" {...props} />;
+  return <DropdownMenu data-slot="menubar-menu" mobile="menu" {...props} />;
 };
 
 export type MenubarGroupProps = React.ComponentProps<typeof DropdownMenuGroup>;
