@@ -1,5 +1,4 @@
 import {
-  BoundParameters,
   CommentService,
   LoreAudits,
   MentionNotifier,
@@ -66,7 +65,6 @@ export class QuestCommentController {
   ranks = $inject(RankService);
   mentions = $inject(MentionNotifier);
   fileRepo = $repository(files);
-  bound = $inject(BoundParameters);
 
   /**
    * How many files one comment may carry: the feedback comment's cap.
@@ -160,17 +158,13 @@ export class QuestCommentController {
       return stats;
     }
 
-    // Chunked through `BoundParameters` so large quest lists stay within SQL
-    // bound-parameter limits (#Q4634, #Q5328).
-    const rows = await this.bound.collect(questIds, (batch) =>
-      this.comments.findMany({
-        where: {
-          subjectType: { eq: PlanCommentSubjects.QUEST },
-          subjectId: { inArray: batch },
-        },
-        columns: ["subjectId", "createdAt"],
-      }),
-    );
+    const rows = await this.comments.findMany({
+      where: {
+        subjectType: { eq: PlanCommentSubjects.QUEST },
+        subjectId: { inArray: [...questIds] },
+      },
+      columns: ["subjectId", "createdAt"],
+    });
 
     for (const row of rows) {
       const current = stats.get(row.subjectId);
@@ -218,9 +212,7 @@ export class QuestCommentController {
   async withAttachments<T extends { attachments?: string[] }>(rows: T[]) {
     const fileIds = [...new Set(rows.flatMap((row) => row.attachments ?? []))];
     const fileRows = fileIds.length
-      ? await this.bound.collect(fileIds, (batch) =>
-          this.fileRepo.findMany({ where: { id: { inArray: batch } } }),
-        )
+      ? await this.fileRepo.findMany({ where: { id: { inArray: fileIds } } })
       : [];
     const fileById = new Map(fileRows.map((f) => [f.id, f]));
     return rows.map((row) => ({
@@ -250,15 +242,14 @@ export class QuestCommentController {
     ids: string[],
     userId: string,
   ): Promise<void> {
-    const found = await this.bound.collect(ids, (batch) =>
-      this.fileRepo.findMany({
-        where: {
-          id: { inArray: batch },
-          creator: { eq: userId },
-          bucket: { eq: WorkFileAccess.QUEST_ATTACHMENT_BUCKET },
-        },
-      }),
-    );
+    if (ids.length === 0) return;
+    const found = await this.fileRepo.findMany({
+      where: {
+        id: { inArray: ids },
+        creator: { eq: userId },
+        bucket: { eq: WorkFileAccess.QUEST_ATTACHMENT_BUCKET },
+      },
+    });
     if (found.length !== ids.length) {
       throw new BadRequestError("One or more attachments are invalid");
     }

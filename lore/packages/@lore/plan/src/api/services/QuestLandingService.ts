@@ -1,5 +1,4 @@
 import {
-  BoundParameters,
   CommentService,
   JobKeyService,
   JobPullRequestLander,
@@ -80,7 +79,6 @@ export class QuestLandingService {
   protected readonly lander = $inject(JobPullRequestLander);
   protected readonly comments = $inject(CommentService);
   protected readonly workflow = $inject(EpicWorkflowService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly sqlx = $inject(SqlExpressionProvider);
   protected readonly quests = $repository(quests);
@@ -162,9 +160,10 @@ export class QuestLandingService {
     const ids = [
       ...new Set(rows.flatMap((it) => (it.epicId ? [it.epicId] : []))),
     ];
-    const found = await this.bound.collect(ids, (batch) =>
-      this.epics.findMany({ where: { id: { inArray: batch } } }),
-    );
+    if (ids.length === 0) return new Map();
+    const found = await this.epics.findMany({
+      where: { id: { inArray: ids } },
+    });
     return new Map(
       found.map((it) => [it.id, (it.pullRequests ?? []).map((pr) => pr.url)]),
     );
@@ -475,11 +474,9 @@ export class QuestLandingService {
         });
       }
       const groupIds = [...new Set(group.map((it) => it.id))];
-      const updated = await this.bound.collect(groupIds, (batch) =>
-        this.quests.updateMany(
-          { id: { inArray: batch }, landingAt: { isNotNull: true } },
-          { landingAt: null, history } as never,
-        ),
+      const updated = await this.quests.updateMany(
+        { id: { inArray: groupIds }, landingAt: { isNotNull: true } },
+        { landingAt: null, history } as never,
       );
       const updatedSet = new Set(updated);
       for (const quest of group) {

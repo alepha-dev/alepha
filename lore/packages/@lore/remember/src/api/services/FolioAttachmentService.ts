@@ -1,4 +1,4 @@
-import { BoundParameters } from "@lore/core/api";
+import { chunkList } from "@lore/core/api";
 import { $inject } from "alepha";
 import { FileService, files } from "alepha/api/files";
 import { $repository, $sequence, DbEntityNotFoundError, sql } from "alepha/orm";
@@ -46,7 +46,6 @@ export class FolioAttachmentService {
   protected readonly folioRows = $repository(folios);
   protected readonly frameworkFiles = $repository(files);
   protected readonly fileService = $inject(FileService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly history = $inject(FolioHistoryService);
   protected readonly blobShortId = $sequence();
 
@@ -356,16 +355,13 @@ export class FolioAttachmentService {
    * Returns how many were reclaimed, which is what makes it assertable.
    */
   /**
-   * The framework file ids behind every attachment of these folios, read
-   * in batches through `BoundParameters`.
+   * The framework file ids behind every attachment of these folios.
    */
   public async fileIdsOf(folioIds: readonly string[]): Promise<string[]> {
-    const rows = await this.bound.collect(folioIds, (batch) =>
-      this.attachments.findMany({
-        where: { folioId: { inArray: batch } },
-        columns: ["fileId"],
-      }),
-    );
+    const rows = await this.attachments.findMany({
+      where: { folioId: { inArray: [...folioIds] } },
+      columns: ["fileId"],
+    });
     return rows.map((row) => row.fileId);
   }
 
@@ -374,16 +370,15 @@ export class FolioAttachmentService {
    * The first half of a subtree delete: the bytes go last (#Q2550).
    */
   public async deleteRowsOf(folioIds: readonly string[]): Promise<void> {
-    for (const batch of this.bound.chunk(folioIds)) {
-      await this.attachments.deleteMany({ folioId: { inArray: batch } });
-    }
+    if (folioIds.length === 0) return;
+    await this.attachments.deleteMany({ folioId: { inArray: [...folioIds] } });
   }
 
   /**
    * Delete framework files, rows and bytes, in batches.
    */
   public async deleteFiles(fileIds: readonly string[]): Promise<void> {
-    for (const batch of this.bound.chunk(fileIds)) {
+    for (const batch of chunkList(fileIds)) {
       await this.fileService.deleteFiles(batch);
     }
   }

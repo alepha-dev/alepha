@@ -45,6 +45,28 @@ import { OrmRuntimeRules, type StatementSite } from "../OrmRuntimeRules.ts";
  */
 export type SQLLike = SQL | string;
 
+/**
+ * Options for {@link DatabaseProvider.afterCommit}.
+ */
+export interface AfterCommitOptions {
+  /**
+   * When `true`, errors thrown by the callback are caught and logged at
+   * error level instead of propagating to the caller, both inside and
+   * outside a transaction.
+   */
+  bestEffort?: boolean;
+
+  /**
+   * Log message prefix used when `bestEffort` catches a failure.
+   */
+  label?: string;
+
+  /**
+   * Optional hook invoked when `bestEffort` catches a failure.
+   */
+  onError?: (error: unknown) => void;
+}
+
 export abstract class DatabaseProvider {
   protected readonly alepha = $inject(Alepha);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -757,6 +779,14 @@ export abstract class DatabaseProvider {
   }
 
   /**
+   * Whether the current async context is inside an open ambient transaction
+   * started by {@link transactional} or `$transactional()`.
+   */
+  public get inTransaction(): boolean {
+    return this.alepha.get("alepha.orm.tx") !== undefined;
+  }
+
+  /**
    * Run `callback` once the surrounding transaction has committed.
    *
    * Inside a `transactional()` block the callback is queued on the OUTERMOST
@@ -766,23 +796,54 @@ export abstract class DatabaseProvider {
    * transaction rolls back. Outside any transaction (including drivers with
    * `supportsTransactions === false`) the callback runs, awaited, in place.
    *
-   * This is the safe way to emit a domain event from transactional code:
-   * emitting inside the transaction hands subscribers uncommitted rows and
-   * keeps row locks held for as long as they run: a subscriber that talks to
-   * an SMTP server extends the transaction by the length of that call.
+   * This is the safe way to emit a domain event or run best-effort follow-up
+   * work from transactional code: emitting inside the transaction hands
+   * subscribers uncommitted rows and keeps row locks held, while catching a
+   * failed SQL statement inside a Postgres transaction leaves it in `25P02`
+   * (aborted).
    *
-   * A callback that throws propagates to the `transactional()` caller, but by
-   * then the transaction has committed: it cannot unwind the work.
+   * Pass `{ bestEffort: true, label?, onError? }` to catch and log failures
+   * without failing the caller, both inside and outside a transaction.
+   * Otherwise a throwing callback still lets every later queued callback
+   * (such as cache invalidations) run before rethrowing to the caller.
    */
   public async afterCommit(
     callback: () => void | Promise<void>,
+    options?: AfterCommitOptions,
   ): Promise<void> {
+    const run = options?.bestEffort
+      ? async () => {
+          try {
+            await callback();
+          } catch (error) {
+            this.log.error(
+              options.label ?? "afterCommit callback failed",
+              error instanceof Error
+                ? error
+                : new AlephaError(String(error), { cause: error }),
+            );
+            try {
+              options.onError?.(error);
+            } catch (hookError) {
+              this.log.error(
+                options.label
+                  ? `${options.label} (onError)`
+                  : "afterCommit onError hook failed",
+                hookError instanceof Error
+                  ? hookError
+                  : new AlephaError(String(hookError), { cause: hookError }),
+              );
+            }
+          }
+        }
+      : callback;
+
     const queue = this.alepha.get("alepha.orm.afterCommit");
     if (queue) {
-      queue.push(callback);
+      queue.push(run);
       return;
     }
-    await callback();
+    await run();
   }
 
   /**
@@ -792,12 +853,35 @@ export abstract class DatabaseProvider {
    * By then the store keys are cleared, so a callback that itself calls
    * {@link afterCommit} runs the new callback immediately instead of
    * appending to the queue being drained.
+   *
+   * Every callback runs even if an earlier one throws (so a throwing user
+   * callback never skips later cache invalidations). The first non-best-effort
+   * error is rethrown after all callbacks finish.
    */
   protected async drainAfterCommit(
     callbacks: Array<() => void | Promise<void>>,
   ): Promise<void> {
+    let firstError: unknown;
+    let hasError = false;
     for (const callback of callbacks) {
-      await callback();
+      try {
+        await callback();
+      } catch (error) {
+        if (!hasError) {
+          firstError = error;
+          hasError = true;
+        } else {
+          this.log.error(
+            "Subsequent afterCommit callback failed",
+            error instanceof Error
+              ? error
+              : new AlephaError(String(error), { cause: error }),
+          );
+        }
+      }
+    }
+    if (hasError) {
+      throw firstError;
     }
   }
 

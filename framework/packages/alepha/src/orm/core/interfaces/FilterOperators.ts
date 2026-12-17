@@ -118,10 +118,11 @@ export interface FilterOperators<TValue> {
    * Test whether the first parameter, a column or expression,
    * has a value from a list passed as the second argument.
    *
-   * ## Throws
-   *
-   * The argument passed in the second array can't be empty:
-   * if an empty is provided, this method will throw.
+   * An empty array (`inArray: []`) compiles to `1 = 0` (matches no rows) and
+   * composes cleanly with `and`, `or`, `not`, aggregates, subqueries, and
+   * writes. Large lists automatically use a single bound parameter
+   * (`json_each` on SQLite/D1, `= ANY` on PostgreSQL) so they never hit
+   * driver parameter ceilings.
    *
    * ## Examples
    *
@@ -136,8 +137,6 @@ export interface FilterOperators<TValue> {
    * })
    * ```
    *
-   * The empty-list guard applies to a literal array only.
-   *
    * @see notInArray for the inverse of this test
    */
   inArray?: TValue[] | SQL;
@@ -147,10 +146,14 @@ export interface FilterOperators<TValue> {
    * has a value that is not present in a list passed as the
    * second argument.
    *
+   * Large lists automatically use a single bound parameter (`NOT IN (SELECT
+   * value FROM json_each(?))` on SQLite/D1, `<> ALL($1::<type>[])` on
+   * PostgreSQL).
+   *
    * ## Throws
    *
-   * The argument passed in the second array can't be empty:
-   * if an empty is provided, this method will throw.
+   * A literal array passed to `notInArray` cannot be empty: `notInArray: []`
+   * throws `AlephaError` to prevent accidental unfiltered updates or deletes.
    *
    * ## Examples
    *

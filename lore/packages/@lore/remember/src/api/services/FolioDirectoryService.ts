@@ -1,8 +1,4 @@
-import {
-  BestEffort,
-  BoundParameters,
-  ResourceLinkService,
-} from "@lore/core/api";
+import { BestEffort, ResourceLinkService } from "@lore/core/api";
 import { $inject } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
@@ -47,7 +43,6 @@ export class FolioDirectoryService {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly bestEffort = $inject(BestEffort);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly linkService = $inject(ResourceLinkService);
   protected readonly attachmentService = $inject(FolioAttachmentService);
   protected readonly directoryShortId = $sequence();
@@ -282,26 +277,22 @@ export class FolioDirectoryService {
     this.assertNotSystem(directory, "deleted");
 
     // The whole subtree is read first (#Q2550), so every write below knows
-    // what it covers. Id lists go in bounded batches through `BoundParameters`.
+    // what it covers.
     const directoryIds = [id];
     let frontier = [id];
     while (frontier.length > 0) {
-      const children = await this.bound.collect(frontier, (batch) =>
-        this.directories.findMany({
-          where: { parentId: { inArray: batch } },
-          columns: ["id"],
-        }),
-      );
+      const children = await this.directories.findMany({
+        where: { parentId: { inArray: frontier } },
+        columns: ["id"],
+      });
       frontier = children.map((child) => child.id);
       directoryIds.push(...frontier);
     }
     const folioIds = (
-      await this.bound.collect(directoryIds, (batch) =>
-        this.folios.findMany({
-          where: { directoryId: { inArray: batch } },
-          columns: ["id"],
-        }),
-      )
+      await this.folios.findMany({
+        where: { directoryId: { inArray: directoryIds } },
+        columns: ["id"],
+      })
     ).map((folio) => folio.id);
 
     const isEmpty = directoryIds.length === 1 && folioIds.length === 0;
@@ -318,9 +309,7 @@ export class FolioDirectoryService {
     const fileIds = await this.attachmentService.fileIdsOf(folioIds);
     // `folio_names` has no FK to the entity tables (it discriminates by
     // `kind`), so no cascade frees the names.
-    for (const batch of this.bound.chunk([...folioIds, ...directoryIds])) {
-      await this.names.releaseByEntities(batch);
-    }
+    await this.names.releaseByEntities([...folioIds, ...directoryIds]);
     // `folio_links.from_id` is no FK either: the outbound links of every
     // folio cascaded away are deleted here, or they outlive it. Inbound
     // links stay, as `FolioController.delete` leaves them: a reference to

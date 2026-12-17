@@ -1,8 +1,4 @@
-import {
-  BoundParameters,
-  LiveQuestRegistry,
-  ProjectSecurityService,
-} from "@lore/core/api";
+import { LiveQuestRegistry, ProjectSecurityService } from "@lore/core/api";
 import { $inject, createPagination, type Page } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { $repository } from "alepha/orm";
@@ -18,7 +14,6 @@ import type { QuestLiveCopy } from "../schemas/questLiveCopySchema.ts";
  */
 export class PlanLiveQuests {
   protected readonly registry = $inject(LiveQuestRegistry);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly quests = $repository(quests);
   protected readonly ranks = $inject(RankService);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
@@ -76,7 +71,7 @@ export class PlanLiveQuests {
    *
    * The live set can hold thousands of quest numbers, so it is never bound
    * into the query: the matching ids are read, the live ones dropped in
-   * memory, then the page is read by id in bounded chunks.
+   * memory, then the page is read by id.
    */
   public async notLivePage(
     projectId: number,
@@ -113,9 +108,10 @@ export class PlanLiveQuests {
         (row.commits?.length ?? 0) > 0 && !liveness.live.has(row.shortId),
     );
     const ids = kept.slice(start, start + size + 1).map((row) => row.id);
-    const rows = await this.bound.collect(ids, (batch) =>
-      this.quests.findMany({ where: { id: { inArray: batch } } }),
-    );
+    const rows =
+      ids.length > 0
+        ? await this.quests.findMany({ where: { id: { inArray: ids } } })
+        : [];
     const byId = new Map(rows.map((row) => [row.id, row]));
     const ordered = ids.flatMap((id) => {
       const row = byId.get(id);

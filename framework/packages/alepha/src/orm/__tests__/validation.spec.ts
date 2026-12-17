@@ -35,12 +35,12 @@ describe("validation", () => {
   });
 
   describe("inArray operator", () => {
-    it("should validate inArray requires at least one value (sqlite)", async () => {
+    it("should handle empty inArray and reject non-arrays (sqlite)", async () => {
       await testInArrayValidation(
         Alepha.create({ env: { DATABASE_URL: "sqlite://:memory:" } }),
       );
     });
-    it("should validate inArray requires at least one value (postgres)", async () => {
+    it("should handle empty inArray and reject non-arrays (postgres)", async () => {
       await testInArrayValidation(Alepha.create().with(AlephaOrmTestPostgres));
     });
   });

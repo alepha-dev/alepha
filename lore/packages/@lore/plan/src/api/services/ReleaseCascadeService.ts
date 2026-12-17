@@ -1,4 +1,3 @@
-import { BoundParameters } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository, DbError } from "alepha/orm";
 import { HttpError } from "alepha/server";
@@ -116,7 +115,6 @@ import { ReleaseAttachmentService } from "./ReleaseAttachmentService.ts";
 export class ReleaseCascadeService {
   quests = $repository(quests);
   attachment = $inject(ReleaseAttachmentService);
-  bound = $inject(BoundParameters);
 
   /**
    * Write `next` onto every quest the epic holds that was following it.
@@ -177,10 +175,6 @@ export class ReleaseCascadeService {
    * them, and reporting only the first would under-report the same event.
    * The reachable refusal is `toQuest`'s single quest anyway; `toQuests`
    * cannot produce one, for the reason decision 3 gives.
-   *
-   * ⚠️ **`inArray` goes through {@link BoundParameters}**, so an unbounded list
-   * of followers is chunked cleanly under SQLite/Postgres parameter limits. Flat
-   * for every epic anyone has, and bounded in batch size beyond that.
    */
   protected async apply(
     projectId: number,
@@ -214,13 +208,9 @@ export class ReleaseCascadeService {
         );
         // `updateMany` returns the ids it wrote, so `moved` stays a count of
         // rows that actually changed rather than of rows we asked about.
-        const moved = await this.bound.collect(
-          followers.map((quest) => quest.id),
-          (batch) =>
-            this.quests.updateMany(
-              { id: { inArray: batch } },
-              { releaseId: resolved },
-            ),
+        const moved = await this.quests.updateMany(
+          { id: { inArray: followers.map((quest) => quest.id) } },
+          { releaseId: resolved },
         );
         cascade.moved += moved.length;
       } catch (error) {

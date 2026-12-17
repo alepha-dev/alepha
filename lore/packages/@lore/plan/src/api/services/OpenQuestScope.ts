@@ -1,5 +1,3 @@
-import { BoundParameters } from "@lore/core/api";
-import { $inject } from "alepha";
 import { $repository, type PgQueryWhere } from "alepha/orm";
 
 import { quests } from "../entities/quests.ts";
@@ -27,7 +25,6 @@ import { quests } from "../entities/quests.ts";
  */
 export class OpenQuestScope {
   protected readonly quests = $repository(quests);
-  protected readonly bound = $inject(BoundParameters);
 
   /**
    * The where-object, ready for a `count` or a `findMany`.
@@ -66,13 +63,11 @@ export class OpenQuestScope {
     }
 
     const uniqueIds = [...new Set(projectIds)];
-    const rows = await this.bound.collect(uniqueIds, async (batch) =>
-      this.quests.aggregate({
-        select: { projectId: true, id: { count: true } },
-        where: await this.where(batch),
-        groupBy: ["projectId"],
-      }),
-    );
+    const rows = await this.quests.aggregate({
+      select: { projectId: true, id: { count: true } },
+      where: await this.where(uniqueIds),
+      groupBy: ["projectId"],
+    });
 
     // A project with nothing open produces no group, so it is absent rather
     // than zero. Every caller already defaults a miss to 0.

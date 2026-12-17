@@ -3354,6 +3354,15 @@ export abstract class Repository<T extends ZObject> {
   }
 
   /**
+   * Compile a repository `where` filter to a parameterized {@link SQL}
+   * predicate using this repository's schema and dialect (including O(1)
+   * encoding for large `inArray` / `notInArray` lists).
+   */
+  public whereSql(where: PgQueryWhereOrSQL<T>): SQL | undefined {
+    return this.toSQL(where);
+  }
+
+  /**
    * Convert a where clause to SQL.
    *
    * @internal Driver plumbing, outside semver.

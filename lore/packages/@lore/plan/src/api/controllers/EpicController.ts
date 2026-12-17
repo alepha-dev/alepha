@@ -2,7 +2,6 @@ import {
   ResourceRegistry,
   $ownsProject,
   BestEffort,
-  BoundParameters,
   LoreAudits,
   ResourceLinkService,
 } from "@lore/core/api";
@@ -135,7 +134,6 @@ export class EpicController {
       ...(metadata ? { metadata } : {}),
     });
   }
-  bound = $inject(BoundParameters);
   epicProgress = $inject(EpicProgressService);
 
   /**

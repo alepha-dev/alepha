@@ -132,19 +132,18 @@ export const testInArrayValidation = async (alepha: Alepha) => {
   expect(result1).toHaveLength(2);
   expect(result1.map((r: any) => r.status)).toEqual(["active", "pending"]);
 
-  // Empty array should throw
-  await expect(async () => {
-    await repository.findMany({
-      where: { status: { inArray: [] } },
-    });
-  }).rejects.toThrow("inArray operator requires at least one value");
+  // Empty inArray matches no rows (1 = 0)
+  const emptyResult = await repository.findMany({
+    where: { status: { inArray: [] } },
+  });
+  expect(emptyResult).toEqual([]);
 
   // Non-array should throw
   await expect(async () => {
     await repository.findMany({
       where: { status: { inArray: "active" as any } },
     });
-  }).rejects.toThrow("inArray operator requires at least one value");
+  }).rejects.toThrow("inArray operator requires an array of values");
 };
 
 // ============================================================================

@@ -25,7 +25,6 @@ import type { GitHubConnectCallbackResult } from "../schemas/githubConnectCallba
 import type { ProjectGitHubConnection } from "../schemas/projectGitHubConnectionSchema.ts";
 import type { ProjectGitHubStatus } from "../schemas/projectGitHubStatusSchema.ts";
 import { BestEffort } from "./BestEffort.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 import { GitHubAppService } from "./GitHubAppService.ts";
 import { GitHubClient, type GitHubRepository } from "./GitHubClient.ts";
 import { GitHubCodeAccounts } from "./GitHubCodeAccounts.ts";
@@ -91,7 +90,6 @@ export class ProjectRepositoryService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly bestEffort = $inject(BestEffort);
-  protected readonly bound = $inject(BoundParameters);
 
   protected readonly connectedListeners: Array<
     (row: ProjectRepository) => Promise<unknown>
@@ -176,11 +174,9 @@ export class ProjectRepositoryService {
     const out = new Map<number, ProjectRepository>();
     const unique = [...new Set(projectIds)];
     if (unique.length === 0) return out;
-    const rows = await this.bound.collect(unique, (batch) =>
-      this.rows.findMany({
-        where: { projectId: { inArray: batch } },
-      }),
-    );
+    const rows = await this.rows.findMany({
+      where: { projectId: { inArray: unique } },
+    });
     for (const row of rows) {
       if (!row.disconnectedAt && !out.has(row.projectId)) {
         out.set(row.projectId, row);

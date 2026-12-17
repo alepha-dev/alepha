@@ -1,5 +1,3 @@
-import { BoundParameters } from "@lore/core/api";
-import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
 import { type Epic, epics } from "../entities/epics.ts";
@@ -61,7 +59,6 @@ export class ReleaseContentService {
   epics = $repository(epics);
   quests = $repository(quests);
   releases = $repository(releases);
-  protected readonly bound = $inject(BoundParameters);
 
   /**
    * The columns of {@link ReleaseQuestTally}, as `findMany` takes them.
@@ -76,8 +73,8 @@ export class ReleaseContentService {
   ];
 
   /**
-   * {@link contentsOf} for a whole list, batched through {@link BoundParameters}
-   * rather than queried per release.
+   * {@link contentsOf} for a whole list, in one parallel batch rather than
+   * queried per release.
    *
    * The releases page renders every release a project has, and the per-release
    * form would make that 2N round-trips. Neither shape grows with the
@@ -105,41 +102,34 @@ export class ReleaseContentService {
     // the ids the first read returns, so none waits on another.
     //
     // Split direct-release quests and epic-inherited quests into two disjoint
-    // chunked reads through `BoundParameters` (#Q4941). The two sets are
-    // strictly disjoint because the epic branch requires `releaseId IS NULL`,
-    // while the direct branch requires
+    // reads (#Q4941). The two sets are strictly disjoint because the epic
+    // branch requires `releaseId IS NULL`, while the direct branch requires
     // `releaseId IN (...)`.
     const [allEpics, directQuests, epicQuests] = await Promise.all([
-      this.bound.collect(releaseIds, (batch) =>
-        this.epics.findMany({
-          where: { releaseId: { inArray: batch } },
-          orderBy: [{ column: "number", direction: "asc" }],
-        }),
-      ),
-      this.bound.collect(releaseIds, (batch) =>
-        this.quests.findMany({
-          where: {
-            projectId: { eq: projectId },
-            releaseId: { inArray: batch },
+      this.epics.findMany({
+        where: { releaseId: { inArray: releaseIds } },
+        orderBy: [{ column: "number", direction: "asc" }],
+      }),
+      this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          releaseId: { inArray: releaseIds },
+        },
+        columns: ReleaseContentService.TALLY_COLUMNS,
+      }),
+      this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          epicId: {
+            inArray: this.epics.subquery(
+              { releaseId: { inArray: releaseIds } },
+              "id",
+            ),
           },
-          columns: ReleaseContentService.TALLY_COLUMNS,
-        }),
-      ),
-      this.bound.collect(releaseIds, (batch) =>
-        this.quests.findMany({
-          where: {
-            projectId: { eq: projectId },
-            epicId: {
-              inArray: this.epics.subquery(
-                { releaseId: { inArray: batch } },
-                "id",
-              ),
-            },
-            releaseId: { isNull: true },
-          },
-          columns: ReleaseContentService.TALLY_COLUMNS,
-        }),
-      ),
+          releaseId: { isNull: true },
+        },
+        columns: ReleaseContentService.TALLY_COLUMNS,
+      }),
     ]);
 
     const epicsByRelease = new Map<number, Epic[]>();
@@ -178,7 +168,7 @@ export class ReleaseContentService {
     });
     const epicIds = attachedEpics.map((epic) => epic.id);
 
-    // Direct-release quests plus chunked epic-inherited quests (#Q4941).
+    // Direct-release quests plus epic-inherited quests (#Q4941).
     //
     // ⚠️ `releaseId: { isNull: true }` on the epic read is what makes an
     // explicit attachment OVERRIDE the epic's: a quest inside one of this
@@ -194,15 +184,16 @@ export class ReleaseContentService {
         releaseId: { eq: release.id },
       },
     });
-    const epicQuests = await this.bound.collect(epicIds, (batch) =>
-      this.quests.findMany({
-        where: {
-          projectId: { eq: release.projectId },
-          epicId: { inArray: batch },
-          releaseId: { isNull: true },
-        },
-      }),
-    );
+    const epicQuests =
+      epicIds.length > 0
+        ? await this.quests.findMany({
+            where: {
+              projectId: { eq: release.projectId },
+              epicId: { inArray: epicIds },
+              releaseId: { isNull: true },
+            },
+          })
+        : [];
 
     return this.partition(attachedEpics, new Set(epicIds), [
       ...directQuests,

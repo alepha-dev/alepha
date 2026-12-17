@@ -1,7 +1,6 @@
 import { sigilScrubUrl } from "@alepha/lore/sigil";
 import {
   $ownsProject,
-  BoundParameters,
   CommentService,
   LoreAudits,
   ProjectController,
@@ -116,7 +115,6 @@ export class FeedbackController {
   protected readonly alepha = $inject(Alepha);
 
   protected rateLimiter = $inject(FeedbackRateLimiter);
-  protected bound = $inject(BoundParameters);
   protected audits = $inject(LoreAudits);
   protected dateTime = $inject(DateTimeProvider);
   protected security = $inject(ProjectSecurityService);
@@ -1286,12 +1284,8 @@ export class FeedbackController {
       const ids = [...new Set(rows.map((r) => r.projectId))];
       if (ids.length === 0) return { items: [] };
 
-      // Chunked, then sorted here: the reporter's project list is bounded by
-      // how many projects they have written feedback in, which nothing caps.
       const camps = (
-        await this.bound.collect(ids, (batch) =>
-          this.projects.findMany({ where: { id: { inArray: batch } } }),
-        )
+        await this.projects.findMany({ where: { id: { inArray: ids } } })
       ).sort((a, b) => a.title.localeCompare(b.title));
       return {
         items: camps.map((c) => ({
@@ -1474,12 +1468,10 @@ export class FeedbackController {
     // Attachments are a `uuid[]` column, not a foreign key, so this one stays
     // a lookup: there is no relation to declare over a JSON array. The
     // reporter and the linked quests arrived with the row.
-    // Chunked through `BoundParameters`: this list grows with the attachments
-    // the rows happen to carry rather than with the page size.
     const fileIds = [...new Set(rows.flatMap((p) => p.attachments ?? []))];
-    const fileEntities = await this.bound.collect(fileIds, (batch) =>
-      this.fileRepo.findMany({ where: { id: { inArray: batch } } }),
-    );
+    const fileEntities = fileIds.length
+      ? await this.fileRepo.findMany({ where: { id: { inArray: fileIds } } })
+      : [];
     const fileById = new Map(fileEntities.map((f) => [f.id, f]));
 
     return rows.map((p) => {
@@ -1638,15 +1630,14 @@ export class FeedbackController {
     ids: string[],
     userId: string,
   ): Promise<void> {
-    const found = await this.bound.collect(ids, (batch) =>
-      this.fileRepo.findMany({
-        where: {
-          id: { inArray: batch },
-          creator: { eq: userId },
-          bucket: { eq: FeedbackRateLimiter.ATTACHMENT_BUCKET },
-        },
-      }),
-    );
+    if (ids.length === 0) return;
+    const found = await this.fileRepo.findMany({
+      where: {
+        id: { inArray: ids },
+        creator: { eq: userId },
+        bucket: { eq: FeedbackRateLimiter.ATTACHMENT_BUCKET },
+      },
+    });
     if (found.length !== ids.length) {
       throw new HttpError(
         { status: 400 },

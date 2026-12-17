@@ -1,8 +1,4 @@
-import {
-  BoundParameters,
-  ProjectSecurityService,
-  ResourceLinkService,
-} from "@lore/core/api";
+import { ProjectSecurityService, ResourceLinkService } from "@lore/core/api";
 import { epics, quests, releases } from "@lore/plan/schemas";
 import { appInstances } from "@lore/ship/schemas";
 import { $inject, Alepha } from "alepha";
@@ -51,7 +47,6 @@ export class PersonaInsightService {
   protected readonly useCaseService = $inject(UseCaseService);
   protected readonly buckets = $inject(RequirementsBuckets);
   protected readonly dt = $inject(DateTimeProvider);
-  protected readonly bound = $inject(BoundParameters);
 
   protected isRecording(mimeType: string): boolean {
     return mimeType.startsWith("video/");
@@ -66,10 +61,10 @@ export class PersonaInsightService {
       columns: ["useCaseId"],
     });
     const ids = [...new Set(rows.map((it) => it.useCaseId))];
-    // Batched through `BoundParameters`, then sorted whole.
-    const found = await this.bound.collect(ids, (batch) =>
-      this.useCases.findMany({ where: { id: { inArray: batch } } }),
-    );
+    if (ids.length === 0) return [];
+    const found = await this.useCases.findMany({
+      where: { id: { inArray: ids } },
+    });
     return found.sort((a, b) => a.number - b.number);
   }
 
@@ -136,32 +131,26 @@ export class PersonaInsightService {
         "quest",
       );
     } else {
-      const actorRows = await this.bound.collect(personaIds, (batch) =>
-        this.actors.findMany({
-          where: { personaId: { inArray: batch } },
-          columns: ["personaId", "useCaseId"],
-        }),
-      );
+      const actorRows = await this.actors.findMany({
+        where: { personaId: { inArray: personaIds } },
+        columns: ["personaId", "useCaseId"],
+      });
       const allCaseIds = [...new Set(actorRows.map((it) => it.useCaseId))];
       if (allCaseIds.length === 0) return changed;
-      const liveCases = await this.bound.collect(allCaseIds, (batch) =>
-        this.useCases.findMany({
-          where: { id: { inArray: batch } },
-          columns: ["id"],
-        }),
-      );
+      const liveCases = await this.useCases.findMany({
+        where: { id: { inArray: allCaseIds } },
+        columns: ["id"],
+      });
       const liveCaseIds = liveCases.map((it) => it.id);
       if (liveCaseIds.length === 0) return changed;
       const liveCaseSet = new Set(liveCaseIds);
 
       const [runMaxRows, covers, mentionRows] = await Promise.all([
-        this.bound.collect(liveCaseIds, (batch) =>
-          this.runs.aggregate({
-            select: { useCaseId: true, ranAt: { max: true } },
-            where: { useCaseId: { inArray: batch } },
-            groupBy: ["useCaseId"],
-          }),
-        ),
+        this.runs.aggregate({
+          select: { useCaseId: true, ranAt: { max: true } },
+          where: { useCaseId: { inArray: liveCaseIds } },
+          groupBy: ["useCaseId"],
+        }),
         this.links.relationsTo("covers", "usecase", liveCaseIds.map(String)),
         this.links.mentionsTo("persona", personaIds.map(String), "quest"),
       ]);
@@ -227,26 +216,26 @@ export class PersonaInsightService {
     }
 
     const [viaEpic, viaMention] = await Promise.all([
-      this.bound.collect([...epicIds], (batch) =>
-        this.quests.findMany({
-          where: {
-            projectId: { eq: projectId },
-            epicId: { inArray: batch },
-            completedAt: { gt: minLastRunAt },
-          },
-          columns: ["epicId", "completedAt"],
-        }),
-      ),
-      this.bound.collect([...mentionQuestIds], (batch) =>
-        this.quests.findMany({
-          where: {
-            projectId: { eq: projectId },
-            id: { inArray: batch },
-            completedAt: { gt: minLastRunAt },
-          },
-          columns: ["id", "completedAt"],
-        }),
-      ),
+      epicIds.size
+        ? this.quests.findMany({
+            where: {
+              projectId: { eq: projectId },
+              epicId: { inArray: [...epicIds] },
+              completedAt: { gt: minLastRunAt },
+            },
+            columns: ["epicId", "completedAt"],
+          })
+        : [],
+      mentionQuestIds.size
+        ? this.quests.findMany({
+            where: {
+              projectId: { eq: projectId },
+              id: { inArray: [...mentionQuestIds] },
+              completedAt: { gt: minLastRunAt },
+            },
+            columns: ["id", "completedAt"],
+          })
+        : [],
     ]);
 
     const latestByEpic = new Map<number, string>();
@@ -299,45 +288,43 @@ export class PersonaInsightService {
     const [covers, mentions, lastRun, ordered] = await Promise.all([
       this.links.relationsTo("covers", "usecase", caseIds.map(String)),
       this.links.mentionsTo("persona", [String(persona.id)], "quest"),
-      this.bound
-        .collect(caseIds, (batch) =>
-          this.runs.findMany({
-            where: { useCaseId: { inArray: batch } },
+      caseIds.length
+        ? this.runs.findMany({
+            where: { useCaseId: { inArray: caseIds } },
             orderBy: [{ column: "ranAt", direction: "desc" }],
             columns: ["ranAt"],
             limit: 1,
-          }),
-        )
-        .then((rows) => this.byRanAtDesc(rows).slice(0, 1)),
+          })
+        : [],
       this.orderedReleases(persona.projectId),
     ]);
     const epicIds = [...new Set(covers.map((it) => Number(it.fromId)))];
     const mentionIds = [...new Set(mentions.map((it) => Number(it.fromId)))];
     const [viaEpic, viaMention, epicRows] = await Promise.all([
-      this.bound.collect(epicIds, (batch) =>
-        this.quests.findMany({
-          where: {
-            projectId: { eq: persona.projectId },
-            epicId: { inArray: batch },
-            completedAt: { isNotNull: true },
-          },
-        }),
-      ),
-      this.bound.collect(mentionIds, (batch) =>
-        this.quests.findMany({
-          where: {
-            projectId: { eq: persona.projectId },
-            id: { inArray: batch },
-            completedAt: { isNotNull: true },
-          },
-        }),
-      ),
-      this.bound.collect(epicIds, (batch) =>
-        this.epics.findMany({
-          where: { id: { inArray: batch } },
-          columns: ["id", "number", "releaseId"],
-        }),
-      ),
+      epicIds.length
+        ? this.quests.findMany({
+            where: {
+              projectId: { eq: persona.projectId },
+              epicId: { inArray: epicIds },
+              completedAt: { isNotNull: true },
+            },
+          })
+        : [],
+      mentionIds.length
+        ? this.quests.findMany({
+            where: {
+              projectId: { eq: persona.projectId },
+              id: { inArray: mentionIds },
+              completedAt: { isNotNull: true },
+            },
+          })
+        : [],
+      epicIds.length
+        ? this.epics.findMany({
+            where: { id: { inArray: epicIds } },
+            columns: ["id", "number", "releaseId"],
+          })
+        : [],
     ]);
     const epicOf = new Map(epicRows.map((it) => [it.id, it]));
     const releaseOf = new Map(ordered.map((it) => [it.id, it]));
@@ -459,16 +446,10 @@ export class PersonaInsightService {
     const cases = await this.useCasesOf(persona);
     if (cases.length === 0) return [];
     const [runs, ordered, resources] = await Promise.all([
-      this.bound
-        .collect(
-          cases.map((it) => it.id),
-          (batch) =>
-            this.runs.findMany({
-              where: { useCaseId: { inArray: batch } },
-              orderBy: [{ column: "ranAt", direction: "desc" }],
-            }),
-        )
-        .then((rows) => this.byRanAtDesc(rows)),
+      this.runs.findMany({
+        where: { useCaseId: { inArray: cases.map((it) => it.id) } },
+        orderBy: [{ column: "ranAt", direction: "desc" }],
+      }),
       this.orderedReleases(persona.projectId),
       this.useCaseService.toResources(cases),
     ]);

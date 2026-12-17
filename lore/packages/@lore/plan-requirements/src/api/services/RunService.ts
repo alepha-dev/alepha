@@ -1,5 +1,5 @@
 import {
-  BoundParameters,
+  collectKeysetPages,
   ProjectSecurityService,
   ResourceLinkService,
 } from "@lore/core/api";
@@ -44,7 +44,6 @@ export class RunService {
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly errors = $inject(RunErrorService);
   protected readonly dt = $inject(DateTimeProvider);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly actors = $repository(useCaseActors);
   protected readonly copies = $repository(appInstances);
   protected readonly tickets = $repository(personaTickets);
@@ -60,19 +59,17 @@ export class RunService {
       { run: UseCaseRun; results: UseCaseRunResult[] }
     >();
     if (useCaseIds.length === 0) return latest;
-    // Paged through `BoundParameters.collectPaged` (#Q5441) so projects with
-    // >1,000 runs or run results never trip `db.unbounded-read`.
-    const runs = await this.bound.collectPaged(
-      useCaseIds,
-      (batch, limit, afterId) =>
-        this.runs.findMany({
-          where: {
-            useCaseId: { inArray: batch },
-            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
-          },
-          orderBy: [{ column: "id", direction: "asc" }],
-          limit,
-        }),
+    // Keyset-paged (#Q5441) so projects with >1,000 runs or run results
+    // never trip `db.unbounded-read`.
+    const runs = await collectKeysetPages((limit, afterId) =>
+      this.runs.findMany({
+        where: {
+          useCaseId: { inArray: useCaseIds },
+          ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+        },
+        orderBy: [{ column: "id", direction: "asc" }],
+        limit,
+      }),
     );
     runs.sort((a, b) => (a.ranAt > b.ranAt ? -1 : a.ranAt < b.ranAt ? 1 : 0));
     for (const run of runs) {
@@ -81,17 +78,15 @@ export class RunService {
     }
     const runIds = [...latest.values()].map((it) => it.run.id);
     if (runIds.length) {
-      const rows = await this.bound.collectPaged(
-        runIds,
-        (batch, limit, afterId) =>
-          this.results.findMany({
-            where: {
-              runId: { inArray: batch },
-              ...(afterId === undefined ? {} : { id: { gt: afterId } }),
-            },
-            orderBy: [{ column: "id", direction: "asc" }],
-            limit,
-          }),
+      const rows = await collectKeysetPages((limit, afterId) =>
+        this.results.findMany({
+          where: {
+            runId: { inArray: runIds },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
+        }),
       );
       for (const entry of latest.values()) {
         entry.results = rows.filter((it) => it.runId === entry.run.id);
@@ -123,20 +118,20 @@ export class RunService {
         useCaseIds.map(String),
       ));
     const epicIds = [...new Set(covers.map((it) => Number(it.fromId)))];
-    const rows = await this.bound.collectPaged(
-      epicIds,
-      (batch, limit, afterId) =>
-        this.quests.findMany({
-          where: {
-            epicId: { inArray: batch },
-            shelvedAt: { isNull: true },
-            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
-          },
-          columns: ["id", "epicId", "completedAt"],
-          orderBy: [{ column: "id", direction: "asc" }],
-          limit,
-        }),
-    );
+    const rows = epicIds.length
+      ? await collectKeysetPages((limit, afterId) =>
+          this.quests.findMany({
+            where: {
+              epicId: { inArray: epicIds },
+              shelvedAt: { isNull: true },
+              ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+            },
+            columns: ["id", "epicId", "completedAt"],
+            orderBy: [{ column: "id", direction: "asc" }],
+            limit,
+          }),
+        )
+      : [];
     for (const id of useCaseIds) {
       const mine = new Set(
         covers

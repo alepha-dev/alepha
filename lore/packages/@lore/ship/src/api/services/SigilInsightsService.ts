@@ -1,4 +1,4 @@
-import { BoundParameters } from "@lore/core/api";
+import { chunkList } from "@lore/core/api";
 import { $inject, AlephaError, z } from "alepha";
 import {
   type AnalyticsFilter,
@@ -145,8 +145,8 @@ type Window = { from: number; to: number };
  * adds those bot views to the people's views and says so (`peopleOnly`).
  *
  * **Several apps.** Every count here adds up per app, which is now exact:
- * one person on two apps is two hashes. That is also what lets every read
- * be cut into bounded chunks of apps through `BoundParameters`.
+ * one person on two apps is two hashes. That is also what lets raw SQL reads
+ * over large app lists be chunked through `chunkList`.
  */
 export class SigilInsightsService {
   /**
@@ -174,7 +174,6 @@ export class SigilInsightsService {
    */
   public static readonly MAX_BUCKETS = 1_000;
 
-  protected readonly bound = $inject(BoundParameters);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly datasets = $inject(DeployAnalytics);
@@ -783,7 +782,7 @@ export class SigilInsightsService {
         duration: number;
       }
     >();
-    for (const chunk of this.bound.chunk(query.sigilIds)) {
+    for (const chunk of chunkList(query.sigilIds)) {
       const rows = await this.database.run(
         sql`SELECT ${group ?? sql`NULL`} AS key,
           COUNT(DISTINCT ${t.sessionId}) AS visitors,
@@ -939,7 +938,7 @@ export class SigilInsightsService {
   protected async readV2Start(sigilIds: string[]): Promise<number | undefined> {
     const t = this.sessions.table;
     let first: string | undefined;
-    for (const chunk of this.bound.chunk(sigilIds)) {
+    for (const chunk of chunkList(sigilIds)) {
       const [row] = await this.database.run(
         sql`SELECT MIN(${t.firstSeenAt}) AS first FROM ${t} WHERE ${t.sigilId} IN (${sql.join(
           chunk.map((id) => sql`${id}`),
@@ -961,7 +960,7 @@ export class SigilInsightsService {
     window: Window,
   ): Promise<boolean> {
     const t = this.sessions.table;
-    for (const chunk of this.bound.chunk(sigilIds)) {
+    for (const chunk of chunkList(sigilIds)) {
       const rows = await this.database.run(
         sql`SELECT ${t.sigilId} AS id FROM ${t}
           WHERE ${t.sigilId} IN (${sql.join(
@@ -1025,30 +1024,30 @@ export class SigilInsightsService {
     const byBucket = new Map<string, number>();
     let total = 0;
     let estimated = false;
-    if (window.from >= window.to) return { total, byBucket, estimated };
+    if (window.from >= window.to || query.sigilIds.length === 0) {
+      return { total, byBucket, estimated };
+    }
+    const where = this.sigilViewsWhere(query, query.sigilIds, traffic);
+    if (!where) return { total, byBucket, estimated };
     const read = query.grain === "hour" ? "hour" : "day";
-    for (const chunk of this.bound.chunk(query.sigilIds)) {
-      const where = this.sigilViewsWhere(query, chunk, traffic);
-      if (!where) break;
-      const result = await this.datasets.views.query({
-        from: this.instant(window.from),
-        to: this.instant(window.to),
-        where,
-        groupBy: [read],
-        select: { count: "sum" },
-      });
-      estimated ||= result.estimated;
-      for (const row of result.rows) {
-        const key = String(row[read]);
-        const start =
-          read === "hour"
-            ? Date.parse(`${key}:00:00.000Z`)
-            : Date.parse(`${key}T00:00:00.000Z`);
-        const bucket = EventLogPlan.bucket(start, query.grain);
-        const count = Number(row.count ?? 0);
-        byBucket.set(bucket, (byBucket.get(bucket) ?? 0) + count);
-        total += count;
-      }
+    const result = await this.datasets.views.query({
+      from: this.instant(window.from),
+      to: this.instant(window.to),
+      where,
+      groupBy: [read],
+      select: { count: "sum" },
+    });
+    estimated = result.estimated;
+    for (const row of result.rows) {
+      const key = String(row[read]);
+      const start =
+        read === "hour"
+          ? Date.parse(`${key}:00:00.000Z`)
+          : Date.parse(`${key}T00:00:00.000Z`);
+      const bucket = EventLogPlan.bucket(start, query.grain);
+      const count = Number(row.count ?? 0);
+      byBucket.set(bucket, (byBucket.get(bucket) ?? 0) + count);
+      total += count;
     }
     return { total, byBucket, estimated };
   }
@@ -1076,6 +1075,7 @@ export class SigilInsightsService {
     const column = dimension === "entry" ? "path" : dimension;
     if (
       window.from >= window.to ||
+      query.sigilIds.length === 0 ||
       dimension === "exit" ||
       dimension === "network"
     ) {
@@ -1086,29 +1086,27 @@ export class SigilInsightsService {
         ? new Date(options.humanBefore).toISOString().slice(0, 10)
         : undefined;
     const groupBy = splitDay ? [column, "traffic", "day"] : [column];
-    for (const chunk of this.bound.chunk(query.sigilIds)) {
-      const where = this.sigilViewsWhere(query, chunk, traffic);
-      if (!where) break;
-      const result = await this.datasets.views.query({
-        from: this.instant(window.from),
-        to: this.instant(window.to),
-        where,
-        groupBy,
-        select: { count: "sum", entries: "sum" },
-      });
-      estimated ||= result.estimated;
-      for (const row of result.rows) {
-        if (splitDay) {
-          const kind = String(row.traffic ?? "");
-          const day = String(row.day ?? "");
-          if (kind !== "bot" && day >= splitDay) continue;
-        }
-        const value = String(row[column] ?? "");
-        if (!value) continue;
-        const views =
-          Number(dimension === "entry" ? row.entries : row.count) || 0;
-        if (views > 0) rows.set(value, (rows.get(value) ?? 0) + views);
+    const where = this.sigilViewsWhere(query, query.sigilIds, traffic);
+    if (!where) return { rows: [], estimated };
+    const result = await this.datasets.views.query({
+      from: this.instant(window.from),
+      to: this.instant(window.to),
+      where,
+      groupBy,
+      select: { count: "sum", entries: "sum" },
+    });
+    estimated = result.estimated;
+    for (const row of result.rows) {
+      if (splitDay) {
+        const kind = String(row.traffic ?? "");
+        const day = String(row.day ?? "");
+        if (kind !== "bot" && day >= splitDay) continue;
       }
+      const value = String(row[column] ?? "");
+      if (!value) continue;
+      const views =
+        Number(dimension === "entry" ? row.entries : row.count) || 0;
+      if (views > 0) rows.set(value, (rows.get(value) ?? 0) + views);
     }
     return {
       rows: [...rows.entries()].map(([value, views]) => ({ value, views })),

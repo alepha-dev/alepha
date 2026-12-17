@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import {
   AgentJobs,
-  BoundParameters,
   HostJobs,
   type HostJobSummary,
   type HostJobVisibilityRef,
@@ -128,7 +127,6 @@ export class ChatHostSessions {
     "00000000-0000-0000-0000-000000000000";
 
   protected readonly alepha = $inject(Alepha);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly log = $logger();
   protected readonly sessions = $repository(chatSessions);
   protected readonly messages = $repository(chatMessages);
@@ -236,12 +234,10 @@ export class ChatHostSessions {
     if (chatJobs.length === 0) return allowed;
 
     const jobIds = [...new Set(chatJobs.map((job) => job.id))];
-    const byJobRows = await this.bound.collect(jobIds, (batch) =>
-      this.sessions.findMany({
-        where: { jobId: { inArray: batch } },
-        columns: ["jobId", "sessionId", "roomId"],
-      }),
-    );
+    const byJobRows = await this.sessions.findMany({
+      where: { jobId: { inArray: jobIds } },
+      columns: ["jobId", "sessionId", "roomId"],
+    });
     const sessionByJobId = new Map<string, { roomId: string }>();
     for (const row of byJobRows) {
       if (row.jobId) sessionByJobId.set(row.jobId, row);
@@ -260,14 +256,10 @@ export class ChatHostSessions {
     ];
     const sessionBySessionId = new Map<string, { roomId: string }>();
     if (fallbackSessionIds.length > 0) {
-      const bySessionRows = await this.bound.collect(
-        fallbackSessionIds,
-        (batch) =>
-          this.sessions.findMany({
-            where: { sessionId: { inArray: batch } },
-            columns: ["jobId", "sessionId", "roomId"],
-          }),
-      );
+      const bySessionRows = await this.sessions.findMany({
+        where: { sessionId: { inArray: fallbackSessionIds } },
+        columns: ["jobId", "sessionId", "roomId"],
+      });
       for (const row of bySessionRows) {
         sessionBySessionId.set(row.sessionId, row);
       }
@@ -287,11 +279,9 @@ export class ChatHostSessions {
     }
     if (roomIds.size === 0) return allowed;
 
-    const rooms = await this.bound.collect([...roomIds], (batch) =>
-      this.rooms.findMany({
-        where: { id: { inArray: batch } },
-      }),
-    );
+    const rooms = await this.rooms.findMany({
+      where: { id: { inArray: [...roomIds] } },
+    });
     const roomById = new Map(rooms.map((room) => [room.id, room]));
 
     const matchedRooms = new Map<string, ChatRoom>();

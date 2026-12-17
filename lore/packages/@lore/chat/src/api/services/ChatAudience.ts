@@ -1,4 +1,4 @@
-import { BoundParameters, ProjectSecurityService } from "@lore/core/api";
+import { ProjectSecurityService } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { $repository } from "alepha/orm";
@@ -18,7 +18,6 @@ import type { ChatRoom } from "../entities/chatRooms.ts";
  */
 export class ChatAudience {
   protected readonly alepha = $inject(Alepha);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly roomMembers = $repository(chatRoomMembers);
 
@@ -72,15 +71,13 @@ export class ChatAudience {
     }
 
     if (privateRoomIds.length > 0) {
-      const memberships = await this.bound.collect(privateRoomIds, (batch) =>
-        this.roomMembers.findMany({
-          where: {
-            roomId: { inArray: batch },
-            userId: { eq: userId },
-          },
-          columns: ["roomId"],
-        }),
-      );
+      const memberships = await this.roomMembers.findMany({
+        where: {
+          roomId: { inArray: privateRoomIds },
+          userId: { eq: userId },
+        },
+        columns: ["roomId"],
+      });
       for (const row of memberships) {
         allowed.add(row.roomId);
       }

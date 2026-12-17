@@ -1,5 +1,6 @@
-import { $inject, Alepha, AlephaError } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
+import { DatabaseProvider } from "alepha/orm";
 
 /**
  * Runs a step that follows an action's main write, and never lets it fail
@@ -22,7 +23,7 @@ import { $logger } from "alepha/logger";
  * `DatabaseProvider.afterCommit()`.
  */
 export class BestEffort {
-  protected readonly alepha = $inject(Alepha);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly log = $logger();
 
   /**
@@ -34,7 +35,7 @@ export class BestEffort {
     label: string,
     step: () => Promise<T>,
   ): Promise<T | undefined> {
-    if (this.alepha.get("alepha.orm.tx")) {
+    if (this.database.inTransaction) {
       throw new AlephaError(
         `BestEffort.run("${label}") cannot run inside an open transaction: on Postgres, catching a failed statement aborts the transaction (25P02). Move the step outside the transaction or defer it with database.afterCommit().`,
       );

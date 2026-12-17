@@ -133,7 +133,7 @@ export class MentionEvents {
         createdBy: memberId,
       });
     } catch (error) {
-      if (this.alepha.get("alepha.orm.tx")) {
+      if (this.rows.provider.inTransaction) {
         // Inside an open transaction, swallowing a failed SQL statement leaves
         // Postgres in 25P02; propagate so the transaction rolls back cleanly.
         throw error;

@@ -1695,7 +1695,7 @@ export class JobProvider {
     if (run.suspend) {
       throw this.continuedAfterSleep(jobName, run);
     }
-    if (this.alepha.get("alepha.orm.tx")) {
+    if (this.executions.provider.inTransaction) {
       throw new AlephaError(
         `Job '${jobName}' called step '${name}' inside a transaction. The step's record would join it and roll back with a later throw, while the step's work stays done. Open the transaction inside the step's function instead, where it commits before the result is recorded.`,
       );

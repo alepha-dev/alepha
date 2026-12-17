@@ -1,5 +1,4 @@
 import {
-  BoundParameters,
   CommentService,
   LoreAudits,
   MentionNotifier,
@@ -75,7 +74,6 @@ export class FeedbackCommentController {
   projects = $repository(projects);
   fileRepo = $repository(files);
   rateLimiter = $inject(FeedbackRateLimiter);
-  bound = $inject(BoundParameters);
   audits = $inject(LoreAudits);
   mentions = $inject(MentionNotifier);
   eventSources = $inject(WorkEventSources);
@@ -144,12 +142,10 @@ export class FeedbackCommentController {
           columns: ["id", "username", "firstName", "lastName", "email"],
         })
       : [];
-    // Chunked like `FeedbackController.toResources`: the list grows with the
-    // attachments a thread carries, not with its length.
     const fileIds = [...new Set(rows.flatMap((row) => row.attachments ?? []))];
-    const fileRows = await this.bound.collect(fileIds, (batch) =>
-      this.fileRepo.findMany({ where: { id: { inArray: batch } } }),
-    );
+    const fileRows = fileIds.length
+      ? await this.fileRepo.findMany({ where: { id: { inArray: fileIds } } })
+      : [];
     const fileById = new Map(fileRows.map((f) => [f.id, f]));
 
     return rows.map((row) => ({
@@ -365,15 +361,14 @@ export class FeedbackCommentController {
     ids: string[],
     userId: string,
   ): Promise<void> {
-    const found = await this.bound.collect(ids, (batch) =>
-      this.fileRepo.findMany({
-        where: {
-          id: { inArray: batch },
-          creator: { eq: userId },
-          bucket: { eq: FeedbackRateLimiter.ATTACHMENT_BUCKET },
-        },
-      }),
-    );
+    if (ids.length === 0) return;
+    const found = await this.fileRepo.findMany({
+      where: {
+        id: { inArray: ids },
+        creator: { eq: userId },
+        bucket: { eq: FeedbackRateLimiter.ATTACHMENT_BUCKET },
+      },
+    });
     if (found.length !== ids.length) {
       throw new BadRequestError("One or more attachments are invalid");
     }

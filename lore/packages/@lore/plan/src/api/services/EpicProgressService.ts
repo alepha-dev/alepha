@@ -1,5 +1,3 @@
-import { BoundParameters } from "@lore/core/api";
-import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
 import { quests } from "../entities/quests.ts";
@@ -36,7 +34,6 @@ export type EpicProgress = EpicResource["progress"];
  */
 export class EpicProgressService {
   protected readonly quests = $repository(quests);
-  protected readonly bound = $inject(BoundParameters);
 
   /**
    * `computeProgress` for a whole page of epics, in ONE query whatever the
@@ -69,45 +66,39 @@ export class EpicProgressService {
     epicIds: number[],
   ): Promise<Map<number, EpicProgress>> {
     const progress = new Map<number, EpicProgress>();
-    // `inArray: []` throws, so a project with no epics never reaches the
-    // query. An empty map is the right answer for it anyway.
     if (epicIds.length === 0) {
       return progress;
     }
 
-    // Chunked: one bound parameter per epic, and nothing caps how many epics
-    // a project has.
-    const buckets = await this.bound.collect(epicIds, (batch) =>
-      this.quests.aggregate({
-        select: {
-          epicId: true,
-          id: { count: true },
-          completedAt: { count: true },
-          shelvedAt: { count: true },
-          // What an unshelve of the epic would bring back (#Q2672).
-          shelvedByEpic: {
-            count: {
-              column: "id",
-              where: {
-                shelvedAt: { isNotNull: true },
-                shelvedWithEpic: { eq: true },
-              },
-            },
-          },
-          inProgress: {
-            count: {
-              column: "id",
-              where: {
-                acceptedAt: { isNotNull: true },
-                completedAt: { isNull: true },
-              },
+    const buckets = await this.quests.aggregate({
+      select: {
+        epicId: true,
+        id: { count: true },
+        completedAt: { count: true },
+        shelvedAt: { count: true },
+        // What an unshelve of the epic would bring back (#Q2672).
+        shelvedByEpic: {
+          count: {
+            column: "id",
+            where: {
+              shelvedAt: { isNotNull: true },
+              shelvedWithEpic: { eq: true },
             },
           },
         },
-        where: { epicId: { inArray: batch } },
-        groupBy: ["epicId"],
-      }),
-    );
+        inProgress: {
+          count: {
+            column: "id",
+            where: {
+              acceptedAt: { isNotNull: true },
+              completedAt: { isNull: true },
+            },
+          },
+        },
+      },
+      where: { epicId: { inArray: epicIds } },
+      groupBy: ["epicId"],
+    });
 
     for (const row of buckets) {
       if (row.epicId == null) continue;
