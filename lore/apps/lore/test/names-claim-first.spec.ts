@@ -43,7 +43,6 @@ describe("names are claimed before the row", () => {
         LOG_LEVEL: "error",
         SERVER_PORT: 0,
         DATABASE_URL: ":memory:",
-        DATABASE_TRANSACTIONS: false,
       },
     });
     alepha.with(AlephaOrm);

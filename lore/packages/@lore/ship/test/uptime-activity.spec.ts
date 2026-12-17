@@ -46,7 +46,6 @@ describe("Uptime transitions in the project's Activity", () => {
     const alepha = Alepha.create({
       env: {
         DATABASE_URL: ":memory:",
-        DATABASE_TRANSACTIONS: false,
         LOG_LEVEL: "error",
       },
     })

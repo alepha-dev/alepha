@@ -327,7 +327,6 @@ describe("LoreAuditService.record is best effort (#Q2555)", () => {
       env: {
         LOG_LEVEL: "silent",
         DATABASE_URL: ":memory:",
-        DATABASE_TRANSACTIONS: false,
       },
     });
     // `LoreCoreApi` substitutes `AuditService` with `LoreAuditService`; this

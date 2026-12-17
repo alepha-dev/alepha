@@ -4,7 +4,6 @@ import { ConflictError } from "alepha/server";
 
 import { BatchRepository } from "./BatchRepository.ts";
 import { GuardedBatch } from "./GuardedBatch.ts";
-import { LoreDatabase } from "./LoreDatabase.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
 
 /**
@@ -21,7 +20,6 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
     unknown
   >();
   protected readonly atomic = $inject(GuardedBatch);
-  protected readonly database = $inject(LoreDatabase);
   protected readonly projectEvents = $inject(ProjectEvents);
 
   public static override of<S extends ZObject>(
@@ -45,33 +43,31 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
     where: Parameters<Repository<T>["updateOne"]>[0],
     event: SourceEvent,
   ): Promise<Infer<T>> {
-    return this.database.primary(async () => {
-      await this.alepha.events.emit("repository:create:before", {
-        tableName: this.tableName,
-        data,
-      });
-      const rows = await this.commit(
-        event,
-        this.notExists(where),
-        this.insertStatement(data, { events: false }),
-        event.generatedIdField
-          ? {
-              [event.generatedIdField]: this.scalar(
-                where,
-                this.id.key as keyof Infer<T>,
-              ),
-            }
-          : undefined,
-      );
-      await this.invalidateCache({});
-      const entity = this.result(rows);
-      await this.alepha.events.emit("repository:create:after", {
-        tableName: this.tableName,
-        data,
-        entity,
-      });
-      return entity;
+    await this.alepha.events.emit("repository:create:before", {
+      tableName: this.tableName,
+      data,
     });
+    const rows = await this.commit(
+      event,
+      this.notExists(where),
+      this.insertStatement(data, { events: false }),
+      event.generatedIdField
+        ? {
+            [event.generatedIdField]: this.scalar(
+              where,
+              this.id.key as keyof Infer<T>,
+            ),
+          }
+        : undefined,
+    );
+    await this.invalidateCache({});
+    const entity = this.result(rows);
+    await this.alepha.events.emit("repository:create:after", {
+      tableName: this.tableName,
+      data,
+      entity,
+    });
+    return entity;
   }
   public async sourceUpdate(
     where: Parameters<Repository<T>["updateOne"]>[0],
@@ -85,39 +81,37 @@ export class SourceRepository<T extends ZObject> extends BatchRepository<T> {
       now?: string;
     } = {},
   ): Promise<Infer<T>> {
-    return this.database.primary(async () => {
-      await this.alepha.events.emit("repository:update:before", {
-        tableName: this.tableName,
-        where,
-        data,
-      });
-      const row: Record<string, unknown> = { ...data };
-      if (Object.hasOwn(z.schema.shape(this.entity.schema), "updatedAt"))
-        row.updatedAt = opts.now ?? this.dateTimeProvider.nowISOString();
-      // RETURNING gives the changed row without reusing a now-false transition
-      // predicate. It is also available from D1's prepared native batch.
-      const rows = await this.commit(
-        event,
-        this.exists(where),
-        this.updateStatement(
-          where,
-          row as Parameters<Repository<T>["updateOne"]>[1],
-          {
-            events: false,
-            ...(opts.now ? { now: opts.now } : {}),
-          },
-        ),
-      );
-      await this.invalidateCache({});
-      const entity = this.result(rows);
-      await this.alepha.events.emit("repository:update:after", {
-        tableName: this.tableName,
-        where,
-        data,
-        entities: [entity],
-      });
-      return entity;
+    await this.alepha.events.emit("repository:update:before", {
+      tableName: this.tableName,
+      where,
+      data,
     });
+    const row: Record<string, unknown> = { ...data };
+    if (Object.hasOwn(z.schema.shape(this.entity.schema), "updatedAt"))
+      row.updatedAt = opts.now ?? this.dateTimeProvider.nowISOString();
+    // RETURNING gives the changed row without reusing a now-false transition
+    // predicate.
+    const rows = await this.commit(
+      event,
+      this.exists(where),
+      this.updateStatement(
+        where,
+        row as Parameters<Repository<T>["updateOne"]>[1],
+        {
+          events: false,
+          ...(opts.now ? { now: opts.now } : {}),
+        },
+      ),
+    );
+    await this.invalidateCache({});
+    const entity = this.result(rows);
+    await this.alepha.events.emit("repository:update:after", {
+      tableName: this.tableName,
+      where,
+      data,
+      entities: [entity],
+    });
+    return entity;
   }
   public async sourceSave(entity: Infer<T>, event: SourceEvent): Promise<void> {
     const row = { ...(entity as Record<string, unknown>) };

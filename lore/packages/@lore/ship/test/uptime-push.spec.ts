@@ -27,7 +27,6 @@ describe("Push monitor receipts", () => {
     const alepha = Alepha.create({
       env: {
         DATABASE_URL: ":memory:",
-        DATABASE_TRANSACTIONS: false,
         LOG_LEVEL: "error",
         SERVER_PORT: 0,
         SERVER_HOST: "127.0.0.1",

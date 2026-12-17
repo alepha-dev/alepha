@@ -475,9 +475,10 @@ describe("an agent job over the machine link", () => {
 
   describe("a lost ack (#Q5140)", () => {
     /**
-     * The job-run's terminal ack read a stale replica, found no job, and
-     * left it running: its timeout rides on the command, which had ended,
-     * and a cancel's answer is dropped on a terminal command.
+     * The job-run's terminal ack ended the command without reaching the job
+     * hook (e.g. a mid-ack crash or lost follow-up), leaving the job running:
+     * its timeout rides on the command, which had ended, and a cancel's answer
+     * is dropped on a terminal command.
      */
     const orphan = async (ctx: Ctx) => {
       const job = await ctx.start();

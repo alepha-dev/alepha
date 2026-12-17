@@ -2,7 +2,6 @@ import { ProjectController } from "@lore/core/api";
 import { $hook, Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
-import { DatabaseProvider, NodeSqliteProvider } from "alepha/orm";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
@@ -14,14 +13,9 @@ import { LorePlanApi } from "../src/api/index.ts";
 import { WorkTestEntities } from "../src/testing/index.ts";
 
 /**
- * `alepha test --dialect postgres` moves this suite onto Postgres.
- */
-const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
-
-/**
  * Lands a second request between the first one's gate read and its write:
- * the D1 interleaving, made deterministic. Armed with the request to run; it
- * fires on the next read of a quest row, once.
+ * a concurrent interleaving, made deterministic. Armed with the request to
+ * run; it fires on the next read of a quest row, once.
  */
 class Interleave {
   public next?: () => Promise<unknown>;
@@ -56,16 +50,13 @@ interface TestContext {
 }
 
 const setup = async (): Promise<TestContext> => {
-  // Transactions off, as on D1: only the version stands between the two.
   const alepha = Alepha.create({
     env: {
       LOG_LEVEL: "error",
       SERVER_PORT: 0,
       DATABASE_URL: ":memory:",
-      DATABASE_TRANSACTIONS: false,
     },
   });
-  alepha.with({ provide: DatabaseProvider, use: NodeSqliteProvider });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -122,8 +113,7 @@ const acceptedQuest = async (ctx: TestContext) => {
   return { user, id: quest.data.id };
 };
 
-// SQLite only on purpose: its setup substitutes NodeSqliteProvider, the D1 emulation.
-describe.skipIf(onPostgres)("quests.version (#Q2546)", () => {
+describe("quests.version (#Q2546)", () => {
   let ctx: TestContext;
 
   beforeEach(async () => {

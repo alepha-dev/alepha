@@ -31,7 +31,7 @@ import { describe, it } from "vitest";
 import { bootLore } from "./fixtures/bootLore.ts";
 
 /**
- * Both migration folders (#Q3507): Postgres honours `ON DELETE` as D1 does,
+ * Both migration folders (#Q3507): Postgres and SQLite both honour `ON DELETE`,
  * so a `DROP TABLE` there detaches or empties the same children. Each folder
  * carries its own baseline, generated on a different day.
  */
@@ -60,9 +60,8 @@ type Folder = keyof typeof FOLDERS;
  * Unless `PRAGMA foreign_keys=OFF` holds for it, drizzle-kit's rebuild
  * pattern (`CREATE __new`, `INSERT FROM SELECT`, `DROP old`, `RENAME`) fires
  * every constraint on the `DROP` — which for a CASCADE child is a silent
- * `DELETE` of every row, reported as a successful deploy. D1's query endpoint
- * ignores the pragma, and its import flow is not proven to honour it at scale
- * (#F1359). That cost all of lore-production once, in May 2026.
+ * `DELETE` of every row, reported as a successful deploy. That cost all of
+ * production once, in May 2026 (folio #F1359).
  *
  * ⚠️ Derived, because the hand-written list rotted exactly as a hand-written
  * list does. It named the tables the 2026-05 wipe reached and nothing added
@@ -77,7 +76,7 @@ type Folder = keyof typeof FOLDERS;
  * naming any of this app's tables deserves a human reading the migration
  * either way. The sanctioned ones are enumerated below.
  *
- * See `apps/lore/AGENTS.md` → "Migration safety on D1".
+ * See `apps/lore/AGENTS.md` → "Migration safety".
  */
 const entityTables = async (): Promise<string[]> => {
   const alepha = Alepha.create({
@@ -437,9 +436,9 @@ const droppedTables = (sql: string): string[] => [
  * the same change, would otherwise vanish from the walk.
  *
  * CASCADE deletes the child rows and SET NULL detaches them, both silently.
- * RESTRICT and NO ACTION make the drop fail, and D1 rolls a failed import
- * back, so neither is listed. A self-reference is not a child: its rows leave
- * with the table.
+ * RESTRICT and NO ACTION make the drop fail and roll the migration back, so
+ * neither is listed. A self-reference is not a child: its rows leave with the
+ * table.
  */
 const destructiveChildren = (table: string, previous: SnapshotDdl): string[] =>
   previous.ddl
@@ -479,7 +478,7 @@ const dropViolations = (
     if (children.length > 0) {
       return [
         `${table} has children it would wipe or detach: ${children.join(", ")}. ` +
-          `No SANCTIONED_DROPS entry can excuse that: see "Migration safety on D1" in apps/lore/AGENTS.md.`,
+          `No SANCTIONED_DROPS entry can excuse that: see "Migration safety" in apps/lore/AGENTS.md.`,
       ];
     }
     return sanctioned.includes(table)
@@ -673,7 +672,7 @@ describe("migration safety", () => {
       });
       expect(violation).toContain("campaigns has children");
       expect(violation).toContain("characters.campaigns_id (CASCADE)");
-      expect(violation).toContain("Migration safety on D1");
+      expect(violation).toContain("Migration safety");
     });
 
     it("refuses a parent whose only children are SET NULL", ({ expect }) => {

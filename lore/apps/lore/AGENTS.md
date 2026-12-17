@@ -48,7 +48,7 @@ apps/lore/
 │   ├── providers/        # LoreSigilSinkProvider: Lore reporting on itself, in process
 │   └── web/admin/        # Lore's pages inside the shared admin shell
 ├── test/                 # Scenario specs: they span several packages, and boot through bootLore()
-├── migrations/          # Drizzle migrations, the whole app's: postgres/ (production) and sqlite/ (SQLite, D1)
+├── migrations/          # Drizzle migrations, the whole app's: postgres/ (production) and sqlite/ (SQLite)
 ├── scripts/              # inventory, font fetch
 └── public/               # Static assets served at /
 ```
@@ -114,15 +114,15 @@ Production runs on **Postgres** since 2026-12-17 (the stack `lore/next`, `migrat
 
 A table rebuild is how drizzle-kit changes what SQLite cannot alter in place (`CREATE __new`, `INSERT FROM SELECT`, `DROP old`, `RENAME`). Its `DROP old` fires `ON DELETE CASCADE` and `SET NULL` on every referencing child row unless `PRAGMA foreign_keys=OFF` holds for that statement.
 
-**This already cost us all of production once**, when it ran on D1 (2026-05-13, migration `0023_special_purifiers.sql` flipping campaign feature defaults — `DROP TABLE campaigns` cascade-wiped `characters`, `quests`, `chapters`, `folios`, `petitions`). Recovered from D1 backup. Tracked upstream as [drizzle-team/drizzle-orm#4938](https://github.com/drizzle-team/drizzle-orm/issues/4938), no fix shipped.
+**This already cost us all of production once**, when production ran on Cloudflare D1 (2026-05-13, migration `0023_special_purifiers.sql` flipping campaign feature defaults — `DROP TABLE campaigns` cascade-wiped `characters`, `quests`, `chapters`, `folios`, `petitions`; folio #F1359). Tracked upstream as [drizzle-team/drizzle-orm#4938](https://github.com/drizzle-team/drizzle-orm/issues/4938), no fix shipped.
 
-**Which transport decides it.** In May the migrations went through the D1 query endpoint, which ignores the pragma. Since framework #1514 `D1MigrationsService` applies each migration file through the D1 **import** flow, which honoured it in one measurement (2026-09-07: 5 of 5 child rows kept, against 0 of 5 through the query endpoint; folio #F1359). One five-row measurement is not a guarantee, so the rule stands for a different reason: **a rebuild of a table with children is unproven at scale, and never needed** - a plain column goes with `ALTER TABLE ... DROP COLUMN`, which drizzle-kit generates on its own for any column without a foreign key, and which D1 has applied to `quests`, `sigils`, `folios` and `projects`.
+**The rule holds on SQLite and Postgres alike:** **a rebuild of a table with children is never needed** — a plain column goes with `ALTER TABLE ... DROP COLUMN`, which drizzle-kit generates on its own for any column without a foreign key, and which SQLite and Postgres both apply in place.
 
 **What guards it** (#E74):
 
 1. **The framework marker.** `check:migrations` (and `alepha deploy`) refuses any `DROP TABLE` without a `-- alepha-allow-drop-table: <why>` comment on the line above it.
 2. **`test/migration-safety.spec.ts`.** Every dropped table needs a per-migration `SANCTIONED_DROPS` entry, and since `CASCADE_BASELINE` a table whose previous snapshot shows a `CASCADE` or `SET NULL` child is refused **whatever the entry says**. Only a leaf can be rebuilt or dropped (precedent: `folio_blobs` in `20261004225050_drop_dead_folio_columns`, now in git history).
-3. **The Postgres dump.** D1's Time Travel left with the Worker; Bay dumps the stack's `db` (`pg_dump`, checked with `pg_restore --list`) to `s3://lore-backups/vps-3` (R2, account Feunard): every day at 03:30 UTC (`lore-db-backup.timer` on nfo-ovh-vps-3), and before any deploy whose commit carries a migration under `migrations/postgres/` that production does not run yet. Bay keeps the newest 14. `sudo bay stacks backups lore/next db` lists them; `sudo bay stacks restore lore/next db [--backup <key>]` puts one back, in one transaction and with no prompt. Before a risky migration, take one by hand: `sudo bay stacks backup lore/next db`.
+3. **The Postgres dump.** Bay dumps the stack's `db` (`pg_dump`, checked with `pg_restore --list`) to `s3://lore-backups/vps-3` (R2, account Feunard): every day at 03:30 UTC (`lore-db-backup.timer` on nfo-ovh-vps-3), and before any deploy whose commit carries a migration under `migrations/postgres/` that production does not run yet. Bay keeps the newest 14. `sudo bay stacks backups lore/next db` lists them; `sudo bay stacks restore lore/next db [--backup <key>]` puts one back, in one transaction and with no prompt. Before a risky migration, take one by hand: `sudo bay stacks backup lore/next db`.
 
 **A drop ships in the pull request that stops reading it** (#E174), under the migrate-before-deploy window below. The guards above still hold: the marker, the `SANCTIONED_DROPS` entry, leaves only, and never a rebuild of a table with children.
 
@@ -130,7 +130,7 @@ A table rebuild is how drizzle-kit changes what SQLite cannot alter in place (`C
 
 **One baseline since 2026-11-12** (#Q3497). The 153 migrations before it were collapsed into `20261112161955_baseline`, generated from the entities, and production's migration table, then on D1, was reset to that one row (`alepha infra db baseline mark --reset`, bookkeeping only). The migrations this file cites by name live in git history. Production keeps the drift its history left (nullable `sigils.name`, `NO ACTION` on four `quests` foreign keys, old column defaults, `NOT NULL` primary keys) while a fresh database follows the entities: never "fix" that drift with a rebuild.
 
-**Limits of local testing:** every database the suites build is empty or seeded by hand, so passing tests cannot prove that production data survives a migration. CI does not check migrations against a copy of production: the rehearsal workflow was removed on 2026-10-10, and `alepha rehearse`, which copied the D1 database, left with it on 2026-12-17.
+**Limits of local testing:** every database the suites build is empty or seeded by hand, so passing tests cannot prove that production data survives a migration. CI does not check migrations against a copy of production.
 
 **CI auto-deploys to prod on every push to `main`** (the root's `.github/workflows/deploy.yml`, workflow **Deploy**, job `lore`, runs `yarn alepha deploy --env next` from `apps/lore`, into the Bay stack `lore/next`, once its `verified` job has found the merge queue's green Verify on that commit). A deploy replaced while waiting by a newer push skips that commit; the newer one ships both. There is no human gate between push and prod migration. Treat every migration as you would a `DROP DATABASE`: read every line before pushing.
 
@@ -211,7 +211,7 @@ and the test suite construct is empty, so the statement is green everywhere it i
 exercised and fails only against the single database that has data. It is the same
 blind spot as the JSON-key incident above, from the opposite direction: there, empty
 databases hid a row that could not decode; here they hide a statement that cannot run.
-The blast radius is smaller — D1 applies a migration as one transaction, so this is a
+The blast radius is smaller — SQLite and Postgres apply each migration in a transaction, so this is a
 failed, rolled-back deploy rather than data loss — but nothing in the pipeline goes red
 first.
 
@@ -231,8 +231,8 @@ Also note drizzle emitted no backfill at all — it dropped `label` without carr
 anywhere, which would have left every existing sigil nameless before handing them to a
 `UNIQUE` index. Read generated migrations for what they _omit_, not only for `DROP TABLE`.
 
-**The drift this leaves behind is deliberate — do not "fix" it.** `sigils.name` is
-physically nullable on D1 while the snapshot declares it `NOT NULL`, because SQLite
+**The drift this leaves behind is deliberate — do not "fix" it.** `sigils.name` was
+physically nullable on the original SQLite database while the snapshot declares it `NOT NULL`, because SQLite
 offers no way to add a `NOT NULL` column to a populated table without also inventing a
 `DEFAULT` the snapshot does not have. It cannot cause `check:migrations` drift —
 drizzle diffs the entity against the **snapshot**, never the live database — so this is
@@ -334,7 +334,7 @@ Notable specs in `apps/lore/test` (Vitest, in-memory SQLite). A spec whose subje
 - `sigil-self-report.spec.ts` — Lore's own in-process self-report path
 - `app-routes.spec.ts` — **regression guard**: boots every router and resolves every route name the app passes the router as a plain string (every `router.path`/`push` call site and every `route: "…"` nav array in `src/`, including `projectSettingsSections.ts`'s — the array that broke once). `router.path()` takes `keyof VirtualRouter<T> | string`, so a deleted or renamed route is never a type error — this is the only thing that turns it into a red test instead of a production throw. Also asserts that **every static root segment in the route table is reserved** in `ProjectSlugService` — the invariant `/:projectSlug` creates
 - `error-tools.spec.ts` — the MCP triage surface
-- `migration-safety.spec.ts` — every dropped table needs a per-migration `SANCTIONED_DROPS` entry, a table with `CASCADE` or `SET NULL` children (read from the previous snapshot) cannot be dropped at all after `CASCADE_BASELINE`, and a fresh D1-shaped database boots with all migrations applied
+- `migration-safety.spec.ts` — every dropped table needs a per-migration `SANCTIONED_DROPS` entry, a table with `CASCADE` or `SET NULL` children (read from the previous snapshot) cannot be dropped at all after `CASCADE_BASELINE`, and a fresh SQLite database boots with all migrations applied
 - Shared fixtures live in `test/fixtures/`
 
 End-to-end testing has its own workspace, `apps/e2e`: read `apps/e2e/AGENTS.md` for the Playwright suite (one Lore instance per worker, ports, one file per feature) and the CLI suite.

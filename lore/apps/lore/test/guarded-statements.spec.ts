@@ -14,7 +14,6 @@ import { $hook, Alepha, AlephaError, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
-import { DatabaseProvider, NodeSqliteProvider } from "alepha/orm";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
@@ -24,13 +23,8 @@ import { afterEach, describe, it } from "vitest";
 import { bootLore } from "./fixtures/bootLore.ts";
 
 /**
- * `alepha test --dialect postgres` moves this suite onto Postgres.
- */
-const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
-
-/**
  * Lands a second request after the first one's read of `table`, once:
- * the D1 interleaving, made deterministic.
+ * a concurrent interleaving, made deterministic.
  */
 class Interleave {
   public table?: string;
@@ -93,16 +87,13 @@ const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 const userDataSchema = z.object({ username: z.string(), email: z.email() });
 
 const setup = async () => {
-  // Transactions off, as on D1: each guard is the only protection.
   const alepha = Alepha.create({
     env: {
       LOG_LEVEL: "silent",
       SERVER_PORT: 0,
       DATABASE_URL: ":memory:",
-      DATABASE_TRANSACTIONS: false,
     },
   });
-  alepha.with({ provide: DatabaseProvider, use: NodeSqliteProvider });
   alepha.with({ provide: FolioAttachmentService, use: RecordingAttachments });
   alepha.with({ provide: ResourceLinkService, use: FailingLinks });
   alepha.with(AlephaOrm);
@@ -149,165 +140,161 @@ const setup = async () => {
   };
 };
 
-// SQLite only on purpose: its setup substitutes NodeSqliteProvider, the D1 emulation.
-describe.skipIf(onPostgres)(
-  "guarded statements without transactions (#Q2550)",
-  () => {
-    let ctx: Awaited<ReturnType<typeof setup>>;
+describe("guarded statements (#Q2550)", () => {
+  let ctx: Awaited<ReturnType<typeof setup>>;
 
-    afterEach(async () => {
-      await ctx?.alepha.stop();
+  afterEach(async () => {
+    await ctx?.alepha.stop();
+  });
+
+  it("a double forward of one error makes one quest", async ({ expect }) => {
+    ctx = await setup();
+    const now = ctx.alepha.inject(DateTimeProvider).nowISOString();
+    const projectError = await ctx.rows.projectErrors.create({
+      projectId: ctx.projectId,
+      fingerprint: "abc",
+      name: "TypeError",
+      message: "boom",
+      firstSeenAt: now,
+      lastSeenAt: now,
     });
-
-    it("a double forward of one error makes one quest", async ({ expect }) => {
-      ctx = await setup();
-      const now = ctx.alepha.inject(DateTimeProvider).nowISOString();
-      const projectError = await ctx.rows.projectErrors.create({
-        projectId: ctx.projectId,
-        fingerprint: "abc",
-        name: "TypeError",
-        message: "boom",
-        firstSeenAt: now,
-        lastSeenAt: now,
-      });
-      const forward = () =>
-        ctx.alepha
-          .inject(ProjectErrorController)
-          .forwardProjectErrorToQuest.fetch(
-            {
-              params: { projectId: ctx.projectId, errorId: projectError.id },
-              body: {},
-            },
-            { user: ctx.user },
-          );
-
-      // The second click lands after the first one read the error open.
-      ctx.interleave.table = "project_errors";
-      ctx.interleave.next = forward;
-
-      await expect(forward()).rejects.toThrow("already forwarded");
-
-      const forwarded = (await ctx.rows.quests.findMany({})).filter(
-        (quest) => quest.source?.projectErrorId === projectError.id,
-      );
-      expect(forwarded).toHaveLength(1);
-      const after = await ctx.rows.projectErrors.getById(projectError.id);
-      expect(after.status).toBe(`quest:${forwarded[0]!.id}`);
-    });
-
-    it("a default set racing a publish leaves no default on a published release", async ({
-      expect,
-    }) => {
-      ctx = await setup();
-      const controller = ctx.alepha.inject(ReleaseController);
-      const release = await controller.createRelease.fetch(
-        { params: { projectId: ctx.projectId }, body: { tag: "1.0.0" } },
-        { user: ctx.user },
-      );
-
-      // After the handler reads the target unpublished: its first read of
-      // `releases` is the current default.
-      ctx.interleave.table = "releases";
-      ctx.interleave.skip = 1;
-      ctx.interleave.next = () =>
-        controller.publishRelease.fetch(
-          { params: { id: release.data.id }, body: {} },
-          { user: ctx.user },
-        );
-
-      await expect(
-        controller.setDefaultRelease.fetch(
+    const forward = () =>
+      ctx.alepha
+        .inject(ProjectErrorController)
+        .forwardProjectErrorToQuest.fetch(
           {
-            params: { projectId: ctx.projectId },
-            body: { releaseId: release.data.id },
+            params: { projectId: ctx.projectId, errorId: projectError.id },
+            body: {},
           },
-          { user: ctx.user },
-        ),
-      ).rejects.toMatchObject({ status: 409 });
-
-      const row = await ctx.rows.releases.getById(release.data.id);
-      expect(row.releasedAt).toBeDefined();
-      expect(row.defaultSince).toBeUndefined();
-    });
-
-    it("a directory delete failing midway deletes nothing from storage", async ({
-      expect,
-    }) => {
-      ctx = await setup();
-      const directory = await ctx.alepha
-        .inject(DirectoryController)
-        .createDirectory.fetch(
-          { params: { projectId: ctx.projectId }, body: { name: "Docs" } },
           { user: ctx.user },
         );
-      const folio = await ctx.alepha.inject(FolioController).create.fetch(
+
+    // The second click lands after the first one read the error open.
+    ctx.interleave.table = "project_errors";
+    ctx.interleave.next = forward;
+
+    await expect(forward()).rejects.toThrow("already forwarded");
+
+    const forwarded = (await ctx.rows.quests.findMany({})).filter(
+      (quest) => quest.source?.projectErrorId === projectError.id,
+    );
+    expect(forwarded).toHaveLength(1);
+    const after = await ctx.rows.projectErrors.getById(projectError.id);
+    expect(after.status).toBe(`quest:${forwarded[0]!.id}`);
+  });
+
+  it("a default set racing a publish leaves no default on a published release", async ({
+    expect,
+  }) => {
+    ctx = await setup();
+    const controller = ctx.alepha.inject(ReleaseController);
+    const release = await controller.createRelease.fetch(
+      { params: { projectId: ctx.projectId }, body: { tag: "1.0.0" } },
+      { user: ctx.user },
+    );
+
+    // After the handler reads the target unpublished: its first read of
+    // `releases` is the current default.
+    ctx.interleave.table = "releases";
+    ctx.interleave.skip = 1;
+    ctx.interleave.next = () =>
+      controller.publishRelease.fetch(
+        { params: { id: release.data.id }, body: {} },
+        { user: ctx.user },
+      );
+
+    await expect(
+      controller.setDefaultRelease.fetch(
         {
-          body: {
-            projectId: ctx.projectId,
-            title: "Inside",
-            content: "",
-            directoryId: directory.data.id,
-          },
+          params: { projectId: ctx.projectId },
+          body: { releaseId: release.data.id },
         },
         { user: ctx.user },
-      );
+      ),
+    ).rejects.toMatchObject({ status: 409 });
 
-      ctx.links.fail = true;
-      await expect(
-        ctx.alepha
-          .inject(DirectoryController)
-          .deleteDirectory.fetch(
-            { params: { id: directory.data.id }, query: { cascade: true } },
-            { user: ctx.user },
-          ),
-      ).rejects.toThrow("link cleanup failed");
+    const row = await ctx.rows.releases.getById(release.data.id);
+    expect(row.releasedAt).toBeDefined();
+    expect(row.defaultSince).toBeUndefined();
+  });
 
-      // The folio survives, and storage was never asked to drop anything:
-      // bytes go last, after every row that pointed at them.
-      expect(await ctx.rows.folios.findById(folio.data.id)).toBeDefined();
-      expect(ctx.attachments.deletedFiles).toEqual([]);
-    });
-
-    it("a cascading directory delete leaves no orphan outbound link", async ({
-      expect,
-    }) => {
-      ctx = await setup();
-      const folios = ctx.alepha.inject(FolioController);
-      const target = await folios.create.fetch(
-        { body: { projectId: ctx.projectId, title: "Target", content: "" } },
+  it("a directory delete failing midway deletes nothing from storage", async ({
+    expect,
+  }) => {
+    ctx = await setup();
+    const directory = await ctx.alepha
+      .inject(DirectoryController)
+      .createDirectory.fetch(
+        { params: { projectId: ctx.projectId }, body: { name: "Docs" } },
         { user: ctx.user },
       );
-      const directory = await ctx.alepha
-        .inject(DirectoryController)
-        .createDirectory.fetch(
-          { params: { projectId: ctx.projectId }, body: { name: "Gone" } },
-          { user: ctx.user },
-        );
-      const inside = await folios.create.fetch(
-        {
-          body: {
-            projectId: ctx.projectId,
-            title: "Linker",
-            content: `See [[#F${target.data.shortId}]].`,
-            directoryId: directory.data.id,
-          },
+    const folio = await ctx.alepha.inject(FolioController).create.fetch(
+      {
+        body: {
+          projectId: ctx.projectId,
+          title: "Inside",
+          content: "",
+          directoryId: directory.data.id,
         },
-        { user: ctx.user },
-      );
-      expect(
-        await ctx.rows.links.count({ fromId: { eq: inside.data.id } }),
-      ).toBe(1);
+      },
+      { user: ctx.user },
+    );
 
-      await ctx.alepha
+    ctx.links.fail = true;
+    await expect(
+      ctx.alepha
         .inject(DirectoryController)
         .deleteDirectory.fetch(
           { params: { id: directory.data.id }, query: { cascade: true } },
           { user: ctx.user },
-        );
+        ),
+    ).rejects.toThrow("link cleanup failed");
 
-      expect(
-        await ctx.rows.links.count({ fromId: { eq: inside.data.id } }),
-      ).toBe(0);
-    });
-  },
-);
+    // The folio survives, and storage was never asked to drop anything:
+    // bytes go last, after every row that pointed at them.
+    expect(await ctx.rows.folios.findById(folio.data.id)).toBeDefined();
+    expect(ctx.attachments.deletedFiles).toEqual([]);
+  });
+
+  it("a cascading directory delete leaves no orphan outbound link", async ({
+    expect,
+  }) => {
+    ctx = await setup();
+    const folios = ctx.alepha.inject(FolioController);
+    const target = await folios.create.fetch(
+      { body: { projectId: ctx.projectId, title: "Target", content: "" } },
+      { user: ctx.user },
+    );
+    const directory = await ctx.alepha
+      .inject(DirectoryController)
+      .createDirectory.fetch(
+        { params: { projectId: ctx.projectId }, body: { name: "Gone" } },
+        { user: ctx.user },
+      );
+    const inside = await folios.create.fetch(
+      {
+        body: {
+          projectId: ctx.projectId,
+          title: "Linker",
+          content: `See [[#F${target.data.shortId}]].`,
+          directoryId: directory.data.id,
+        },
+      },
+      { user: ctx.user },
+    );
+    expect(await ctx.rows.links.count({ fromId: { eq: inside.data.id } })).toBe(
+      1,
+    );
+
+    await ctx.alepha
+      .inject(DirectoryController)
+      .deleteDirectory.fetch(
+        { params: { id: directory.data.id }, query: { cascade: true } },
+        { user: ctx.user },
+      );
+
+    expect(await ctx.rows.links.count({ fromId: { eq: inside.data.id } })).toBe(
+      0,
+    );
+  });
+});
