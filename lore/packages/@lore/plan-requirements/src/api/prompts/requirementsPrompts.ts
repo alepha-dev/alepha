@@ -149,7 +149,7 @@ Scenario:
 1. Read the use case with \`usecase_get\` (project_name "{{project}}", number {{useCase.number}}).
 2. Write a demo script: what to show, in order, and what to say at each step.
 3. List the data the demo needs and how the app's seed provides it; read the repository to check it does.
-4. File the script as a folio with \`folio_create\`, and link it from the use case with a comment (\`usecase_comment_add\`). End with the folio's link.`;
+4. File the script as a folio with \`folio_create\` (with a 1-2 sentence \`summary\`), and link it from the use case with a comment (\`usecase_comment_add\`). Pass \`directory_shortId\` too: browse \`directory_list\` (or read the project's pinned folio directory map from \`project_context\`), choose the deepest matching subject directory, and never leave the folio at the project root. End with the folio's link.`;
 
 export const exploreAsPersonaPromptText = `Explore the app as the persona {{persona.reference}}, "{{persona.title}}", of the Lore project "{{project}}" ({{persona.url}}): {{persona.role}}.
 

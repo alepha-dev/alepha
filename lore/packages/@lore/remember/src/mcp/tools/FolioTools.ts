@@ -451,7 +451,7 @@ export class FolioTools {
 
   folio_create = $tool({
     description:
-      "Create a new folio in a project — a markdown note that becomes part of the project's memory for AI agents. Provide `project` (id) or `project_name`. `content` is markdown. For a list you will add to or change row by row (a comparison of options, an inventory, dated goals), pass `type: \"table\"` and `columns` instead of content, then add rows with folio_row_add; a date column makes it readable as a calendar. Prose stays a text folio. Pass `epic_number` to file the folio under an epic (it then shows on the epic's Folios tab and in `epic_get`), the same way quest_create does. **Always set `summary`** — a 1-2 sentence (~200 chars) description of what the folio is for. It's the field other agents (and future calls of yours) read in `project_context` to decide whether to fetch the body. Without a summary, the index falls back to the title and orientation suffers.",
+      "Create a new folio in a project — a markdown note that becomes part of the project's memory for AI agents. Provide `project` (id) or `project_name`. `content` is markdown. For a list you will add to or change row by row (a comparison of options, an inventory, dated goals), pass `type: \"table\"` and `columns` instead of content, then add rows with folio_row_add; a date column makes it readable as a calendar. Prose stays a text folio. Pass `epic_number` to file the folio under an epic (it then shows on the epic's Folios tab and in `epic_get`), the same way quest_create does. **Always pass `directory_shortId`** when the project organizes folios into directories: check `directory_list` or the pinned directory conventions in `project_context` and choose the deepest matching subject directory instead of leaving folios at the project root. **Always set `summary`** — a 1-2 sentence (~200 chars) description of what the folio is for. It's the field other agents (and future calls of yours) read in `project_context` to decide whether to fetch the body. Without a summary, the index falls back to the title and orientation suffers.",
     title: "Create folio",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -473,7 +473,7 @@ export class FolioTools {
         directory_shortId: z
           .integer()
           .describe(
-            "Place the folio in this directory (by per-project shortId). Omit to create at the project root, or, with `epic_number`, in the directory holding that epic's oldest folio that sits in one (the root if none does). Directories organize folios into a tree (#66) — list available ones via `directory_list`.",
+            "Place the folio in this directory (by per-project shortId). Whenever the project has directories, check `directory_list` (or the pinned directory conventions in `project_context`) and pass the deepest matching subject directory rather than leaving the folio at the project root. Omit only when the project has no directories, or with `epic_number` to inherit the directory holding that epic's oldest folio that sits in one.",
           )
           .optional(),
         pinned: z

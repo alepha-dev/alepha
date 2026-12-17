@@ -22,7 +22,7 @@ export class LoreMcpIdentity {
     "Read a quest with quest_get, discussion included, before writing back to it: someone may have answered since.",
     "Accept a quest before working on it, tick objectives as they are met, and complete it with a short note of what shipped.",
     "Work you find in passing and do not take now is filed as a quest to do (quest_create without draft), after a quest_list search shows nobody asked for it yet; tag it needs-answer when it waits on a decision only the owner can take (the question ends its description), or needs-human when it needs a person's hand (a deploy, a secret, money, the security model, another repository). A draft is only what a person marks as one.",
-    "Write a folio when you take a decision a later session would look for.",
+    "Write a folio when you take a decision a later session would look for, placed in a directory (directory_shortId via directory_list or the pinned directory map), never at the project root when the project organizes folios into directories.",
     "A list you will add to or change row by row is a table folio (folio_create with type table, then folio_row_add); prose stays a text folio.",
   ].join(" ");
 
