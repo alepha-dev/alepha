@@ -6,7 +6,13 @@ import {
 import { $inject } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, $sequence, DbEntityNotFoundError, sql } from "alepha/orm";
+import {
+  $repository,
+  $sequence,
+  DatabaseProvider,
+  DbEntityNotFoundError,
+  sql,
+} from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import {
@@ -34,6 +40,7 @@ export class FolioDirectoryService {
    * the parent-chain walk that detects cycles.
    */
   protected readonly MAX_DEPTH = 8;
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly directories = $repository(folioDirectories);
   protected readonly folios = $repository(folios);
   protected readonly names = $inject(FolioNameService);
@@ -94,15 +101,14 @@ export class FolioDirectoryService {
       }
     }
 
-    // The name is claimed BEFORE the row, under an id generated here (the
-    // same UUIDv7 the column would have made): with no transaction, a
-    // reservation written after the insert could lose the race and leave a
-    // committed directory with no reservation at all (#Q2548).
+    // Claim the name, allocate `shortId`, and insert the directory inside one
+    // transaction (#Q5473): `FolioNameService.claim` uses `ON CONFLICT DO
+    // NOTHING`, so any failure rolls back the reservation automatically.
     const scope = this.scopeOf(input.projectId, input.parentId);
     const id = this.crypto.randomUUIDv7(this.dateTime.nowMillis());
-    const name = await this.names.claim(input.name, "directory", id, scope);
 
-    try {
+    return await this.database.transactional(async () => {
+      const name = await this.names.claim(input.name, "directory", id, scope);
       const shortId = await this.directoryShortId.next(String(input.projectId));
       return await this.directories.create({
         id,
@@ -111,13 +117,7 @@ export class FolioDirectoryService {
         parentId: input.parentId,
         name,
       });
-    } catch (error) {
-      await this.bestEffort.run(
-        "createDirectory: releasing the claimed name failed",
-        () => this.names.releaseByEntity(id),
-      );
-      throw error;
-    }
+    });
   }
 
   /**
@@ -138,12 +138,13 @@ export class FolioDirectoryService {
     if (!directory) throw new NotFoundError("Directory not found");
     this.assertNotSystem(directory, "renamed");
     const scope = this.scopeOf(directory.projectId, directory.parentId);
-    // One UPDATE of the directory's own reservation row (#Q2550), not a
-    // release then a reserve: with no transaction (D1), a reserve failing
-    // after the release left the name unguarded. A collision answers 409
-    // and the old name stays reserved.
-    const nextName = await this.names.rename(id, "directory", name, scope);
-    return this.directories.updateById(id, { name: nextName });
+    // Update the reservation and the directory row in one transaction (#Q5473)
+    // so a failed directory update never leaves `folio_names` pointing at the
+    // new name.
+    return await this.database.transactional(async () => {
+      const nextName = await this.names.rename(id, "directory", name, scope);
+      return await this.directories.updateById(id, { name: nextName });
+    });
   }
 
   public async move(

@@ -175,8 +175,9 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
       ...q,
       description: "now [[#Q1]] and [[#F1]]",
     });
-    // It was ten.
-    expect(edited.trips, JSON.stringify(edited.chain)).toBe(6);
+    // It was ten, six after #Q2637, eight since #Q5473: `ResourceLinkService.syncLinks`
+    // wraps its delete-then-insert in a transaction after token resolution.
+    expect(edited.trips, JSON.stringify(edited.chain)).toBe(8);
 
     await ctx.alepha.stop();
   }, 60_000);
@@ -215,7 +216,9 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     // `project_events` through standard repositories inside transactions
     // instead of raw-SQL `atomicBatch`, and `completeEpic` counts quests
     // directly inside the transaction instead of a scalar `jsonSet` subquery.
-    expect(completed.trips).toBe(13);
+    // Fifteen since #Q5473: `ResourceLinkService.syncLinks` wraps its
+    // delete-then-insert in a transaction after token resolution.
+    expect(completed.trips).toBe(15);
     expect(
       completed.chain.flat().filter((t: string) => t === "epics"),
     ).toHaveLength(1);
@@ -250,8 +253,10 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
       shortId: ctx.folio.shortId,
       content: "changed [[#Q2]]",
     });
-    // It was fifteen.
-    expect(updated.trips).toBe(8);
+    // It was fifteen, eight after #Q2637, ten since #Q5473:
+    // `ResourceLinkService.syncLinks` wraps its delete-then-insert in a
+    // transaction after token resolution.
+    expect(updated.trips).toBe(10);
     expect(updated.result.content).toBe("changed [[#Q2]]");
 
     const history = await ctx.measure("folio_history", {

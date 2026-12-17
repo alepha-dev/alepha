@@ -3,6 +3,7 @@ import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   $repository,
+  DatabaseProvider,
   DbConflictError,
   DbEntityNotFoundError,
 } from "alepha/orm";
@@ -26,13 +27,12 @@ import { folioNames } from "../entities/folioNames.ts";
  *
  * Reservations live in `folio_names`. The UNIQUE INDEX on
  * `(parent_directory_id, root_scope, lower_name)` is the actual
- * uniqueness guarantee. Because `claim` catches `DbConflictError` in a retry
- * loop (which would abort a Postgres transaction with `25P02`), a create
- * claims the name first ({@link claim}), before its row exists: a racer
- * that loses the UNIQUE index retries with the next suffix, and nothing
- * is left half-written. This service offers the convenience layer:
- * claim, reserve, release, and "auto-suffix to first available name"
- * (Drive-style `logo (1).png`).
+ * uniqueness guarantee. {@link claim} inserts with `ON CONFLICT DO NOTHING`
+ * so a racer that loses the UNIQUE index retries with the next suffix without
+ * raising a SQL error or aborting an enclosing Postgres transaction (`25P02`,
+ * #Q5473). This service offers the convenience layer: claim, reserve,
+ * release, and "auto-suffix to first available name" (Drive-style
+ * `logo (1).png`).
  */
 export type FolioNodeKind = "folio" | "directory";
 
@@ -48,6 +48,7 @@ export interface ScopeKey {
 }
 
 export class FolioNameService {
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly names = $repository(folioNames);
   protected readonly bound = $inject(BoundParameters);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -96,17 +97,13 @@ export class FolioNameService {
 
   /**
    * Claim the first free form of `desired` for `entityId`, and return it
-   * (#Q2548).
+   * (#Q2548, #Q5473).
    *
-   * Called BEFORE the entity row is written, with an id the caller
-   * generated: `folio_names.entityId` has no foreign key, so a reservation
-   * may exist before its row. Two concurrent creates of "X" both see it
-   * free; the loser's insert hits the UNIQUE index, and it re-suffixes and
-   * tries again, so they end as "X" and "X (1)". Without a transaction the
-   * UNIQUE violation is an ordinary error on every driver, which is what
-   * makes this loop safe. Answers 409 after {@link claimAttempts} losses.
-   *
-   * If the row insert then fails, the caller releases the name.
+   * Uses `INSERT ... ON CONFLICT DO NOTHING RETURNING ...` so two concurrent
+   * creates of "X" race safely inside an open transaction on both SQLite and
+   * Postgres (no `DbConflictError` / `25P02` abort): the loser gets zero rows
+   * back, re-suffixes and tries again, ending as "X" and "X (1)". Answers 409
+   * after {@link claimAttempts} losses.
    */
   public async claim(
     desired: string,
@@ -116,11 +113,21 @@ export class FolioNameService {
   ): Promise<string> {
     for (let attempt = 0; attempt < this.claimAttempts; attempt += 1) {
       const name = await this.autoSuffix(desired, scope);
-      try {
-        await this.reserve(name, kind, entityId, scope);
+      const inserted = await this.database.execute(
+        this.names.insertStatement(
+          {
+            parentDirectoryId: this.dbParentId(scope),
+            rootScope: scope.rootScope ?? "",
+            lowerName: this.normalize(name),
+            kind,
+            entityId,
+          },
+          { onConflictDoNothing: true, events: false },
+        ),
+        { op: "insert", table: this.names.tableName },
+      );
+      if (inserted.length > 0) {
         return name;
-      } catch (error) {
-        if (!(error instanceof DbConflictError)) throw error;
       }
     }
     throw new ConflictError(

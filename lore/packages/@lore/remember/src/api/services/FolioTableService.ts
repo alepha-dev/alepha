@@ -280,74 +280,76 @@ export class FolioTableService {
   // -------------------------------------------------------------------------
 
   /**
-   * Apply a list of column operations in order, and answer the columns as
-   * they stand after the last. Each operation is checked against the state
-   * the previous ones left, and writes before the next is checked: there is
-   * no transaction on D1, so a refusal halfway leaves the earlier ones
-   * applied, and the message names the operation refused.
+   * Apply a list of column operations in order inside a single transaction
+   * (#Q5473), and answer the columns as they stand after the last. Each
+   * operation is checked against the state the previous ones left; a refusal
+   * halfway rolls back every earlier operation in the batch, and the message
+   * names the operation refused.
    */
   protected async writeApplyColumnOperations(
     folio: FolioTableTarget,
     operations: FolioColumnOperation[],
   ): Promise<FolioColumnResource[]> {
     this.assertTable(folio);
-    let columns = await this.columnsOf(folio.id);
-    let reindex = false;
-    for (const [index, operation] of operations.entries()) {
-      const label = `Column operation ${index + 1} (${operation.op})`;
-      try {
-        switch (operation.op) {
-          case "add":
-            columns = await this.addColumn(folio.id, columns, operation);
-            break;
-          case "rename":
-            columns = await this.renameColumn(
-              columns,
-              this.resolveColumn(columns, operation.column),
-              operation.name,
-            );
-            break;
-          case "retype":
-            columns = await this.retypeColumn(
-              columns,
-              this.resolveColumn(columns, operation.column),
-              operation.type,
-              operation.options,
-            );
-            reindex = true;
-            break;
-          case "move":
-            columns = await this.moveColumn(
-              columns,
-              this.resolveColumn(columns, operation.column),
-              operation.position,
-            );
-            break;
-          case "remove": {
-            const column = this.resolveColumn(columns, operation.column);
-            await this.columns.deleteById(column.id);
-            columns = columns.filter((it) => it.id !== column.id);
-            reindex = true;
-            break;
+    return await this.database.transactional(async () => {
+      let columns = await this.columnsOf(folio.id);
+      let reindex = false;
+      for (const [index, operation] of operations.entries()) {
+        const label = `Column operation ${index + 1} (${operation.op})`;
+        try {
+          switch (operation.op) {
+            case "add":
+              columns = await this.addColumn(folio.id, columns, operation);
+              break;
+            case "rename":
+              columns = await this.renameColumn(
+                columns,
+                this.resolveColumn(columns, operation.column),
+                operation.name,
+              );
+              break;
+            case "retype":
+              columns = await this.retypeColumn(
+                columns,
+                this.resolveColumn(columns, operation.column),
+                operation.type,
+                operation.options,
+              );
+              reindex = true;
+              break;
+            case "move":
+              columns = await this.moveColumn(
+                columns,
+                this.resolveColumn(columns, operation.column),
+                operation.position,
+              );
+              break;
+            case "remove": {
+              const column = this.resolveColumn(columns, operation.column);
+              await this.columns.deleteById(column.id);
+              columns = columns.filter((it) => it.id !== column.id);
+              reindex = true;
+              break;
+            }
+            case "setOptions":
+              columns = await this.setColumnOptions(
+                columns,
+                this.resolveColumn(columns, operation.column),
+                operation.options,
+              );
+              reindex = true;
+              break;
           }
-          case "setOptions":
-            columns = await this.setColumnOptions(
-              columns,
-              this.resolveColumn(columns, operation.column),
-              operation.options,
-            );
-            reindex = true;
-            break;
+        } catch (error) {
+          if (error instanceof BadRequestError && operations.length > 1) {
+            throw new BadRequestError(`${label}: ${error.message}`);
+          }
+          throw error;
         }
-      } catch (error) {
-        if (error instanceof BadRequestError && operations.length > 1) {
-          throw new BadRequestError(`${label}: ${error.message}`);
-        }
-        throw error;
       }
-    }
-    if (reindex) await this.reindex(folio.id, columns);
-    return columns.map((column) => this.columnResource(column));
+      if (reindex) await this.reindex(folio.id, columns);
+      return columns.map((column) => this.columnResource(column));
+    });
   }
 
   /**

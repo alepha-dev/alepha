@@ -11,7 +11,7 @@ import { formatReference } from "@lore/core/web";
 import { quests } from "@lore/plan/schemas";
 import { $inject, Alepha, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, $sequence } from "alepha/orm";
+import { $repository, $sequence, DatabaseProvider } from "alepha/orm";
 import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
 import {
   $action,
@@ -40,6 +40,7 @@ import { UseCaseService } from "../services/UseCaseService.ts";
  */
 export class UseCaseController {
   protected readonly useCases = $repository(useCases);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly quests = $repository(quests);
   protected readonly scenario = $inject(UseCaseService);
   protected readonly requirementService = $inject(RequirementService);
@@ -178,22 +179,24 @@ export class UseCaseController {
     },
     handler: async ({ params, body, user }) => {
       const { actors, steps, alternatives, criteria, ...fields } = body;
-      const number = await this.useCaseNumber.next(String(params.projectId));
-      // A new use case is a draft: validation is its own act.
-      const created = await this.useCases.create({
-        ...fields,
-        status:
-          fields.status && fields.status !== "validated"
-            ? fields.status
-            : "draft",
-        projectId: params.projectId,
-        number,
+      const row = await this.database.transactional(async () => {
+        const number = await this.useCaseNumber.next(String(params.projectId));
+        // A new use case is a draft: validation is its own act.
+        const created = await this.useCases.create({
+          ...fields,
+          status:
+            fields.status && fields.status !== "validated"
+              ? fields.status
+              : "draft",
+          projectId: params.projectId,
+          number,
+        });
+        return await this.scenario.writeScenario(
+          created,
+          { actors, steps, alternatives, criteria },
+          { created: true },
+        );
       });
-      const row = await this.scenario.writeScenario(
-        created,
-        { actors, steps, alternatives, criteria },
-        { created: true },
-      );
       await this.log("create", row, user);
       const [resource] = await this.scenario.toResources([row]);
       return resource;
@@ -217,14 +220,16 @@ export class UseCaseController {
         );
       }
       const current = this.owned.get<UseCase>();
-      const updated = Object.keys(fields).length
-        ? await this.useCases.updateById(params.id, fields)
-        : current;
-      const row = await this.scenario.writeScenario(updated, {
-        actors,
-        steps,
-        alternatives,
-        criteria,
+      const row = await this.database.transactional(async () => {
+        const updated = Object.keys(fields).length
+          ? await this.useCases.updateById(params.id, fields)
+          : current;
+        return await this.scenario.writeScenario(updated, {
+          actors,
+          steps,
+          alternatives,
+          criteria,
+        });
       });
       await this.log("update", row, user);
       const [resource] = await this.scenario.toResources([row]);

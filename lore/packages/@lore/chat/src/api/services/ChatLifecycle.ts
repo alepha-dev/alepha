@@ -1,7 +1,7 @@
 import { ProjectDeletionService } from "@lore/core/api";
 import { $hook, $inject } from "alepha";
 import { FileService } from "alepha/api/files";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 
 import { chatAgents } from "../entities/chatAgents.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
@@ -38,6 +38,7 @@ import { ChatBuckets } from "./ChatBuckets.ts";
  * forgets is a surprise. No purge job runs.
  */
 export class ChatLifecycle {
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly deletion = $inject(ProjectDeletionService);
   protected readonly rooms = $repository(chatRooms);
   protected readonly members = $repository(chatRoomMembers);
@@ -80,8 +81,10 @@ export class ChatLifecycle {
       });
       const fileIds = carrying.flatMap((it) => it.attachments ?? []);
       if (fileIds.length > 0) {
-        await this.files.deleteFiles(fileIds, {
-          bucket: ChatBuckets.ATTACHMENT_BUCKET,
+        await this.database.afterCommit(async () => {
+          await this.files.deleteFiles(fileIds, {
+            bucket: ChatBuckets.ATTACHMENT_BUCKET,
+          });
         });
       }
       await this.reactions.deleteMany({ roomId: { inArray: roomIds } });
@@ -100,8 +103,10 @@ export class ChatLifecycle {
     });
     const avatars = agents.flatMap((it) => (it.avatar ? [it.avatar] : []));
     if (avatars.length > 0) {
-      await this.files.deleteFiles(avatars, {
-        bucket: ChatBuckets.AGENT_AVATAR_BUCKET,
+      await this.database.afterCommit(async () => {
+        await this.files.deleteFiles(avatars, {
+          bucket: ChatBuckets.AGENT_AVATAR_BUCKET,
+        });
       });
     }
     await this.agents.deleteMany({ projectId: { eq: projectId } });
