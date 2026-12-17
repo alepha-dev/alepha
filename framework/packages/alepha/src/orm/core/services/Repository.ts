@@ -1345,6 +1345,7 @@ export abstract class Repository<T extends ZObject> {
       this.provider.db as unknown as {
         dialect?: {
           codecs?: {
+            get?: (column: unknown, type: string) => unknown;
             apply(column: unknown, type: string, value: unknown): unknown;
           };
         };
@@ -1356,14 +1357,84 @@ export abstract class Repository<T extends ZObject> {
       const value = Object.hasOwn(row, column.name)
         ? row[column.name]
         : row[key];
-      mapped[key] =
-        value == null
-          ? value
-          : column.mapFromDriverValue(
-              codecs ? codecs.apply(column, "normalize", value) : value,
-            );
+      if (value == null) {
+        mapped[key] = value;
+        continue;
+      }
+      const normalized =
+        codecs &&
+        (typeof codecs.get !== "function" ||
+          codecs.get(column, "normalize") !== undefined)
+          ? codecs.apply(column, "normalize", value)
+          : this.provider.dialect === "postgresql"
+            ? this.normalizeRawDriverValue(column, value)
+            : value;
+      mapped[key] = column.mapFromDriverValue(normalized);
     }
     return this.clean(mapped, this.entity.schema);
+  }
+
+  /**
+   * Fallback normalizer for raw `execute` / `atomicBatch` rows when the
+   * driver's `dialect.codecs` defines no `normalize` entry for a column
+   * (#Q5427). `drizzle-orm/postgres` (`BunPostgresProvider`) decodes mapped
+   * queries through its wire shape generator instead of `dialect.codecs`, so
+   * raw rows configured with `int8: "string"` and `temporal: "string"` arrive
+   * as strings that must match `drizzle-orm/postgres-js`'s normalization.
+   */
+  protected normalizeRawDriverValue(column: unknown, value: unknown): unknown {
+    const col = column as { codec?: string; dimensions?: number };
+    const codec = col.codec;
+    if (!codec) {
+      return value;
+    }
+    const normalizer = this.rawCodecNormalizer(codec);
+    if (!normalizer) {
+      return value;
+    }
+    if (col.dimensions && Array.isArray(value)) {
+      return this.mapNestedArray(value, normalizer);
+    }
+    return normalizer(value);
+  }
+
+  protected rawCodecNormalizer(
+    codec: string,
+  ): ((value: unknown) => unknown) | undefined {
+    switch (codec) {
+      case "bigint:number":
+      case "bigserial:number":
+      case "numeric:number":
+        return (v) => (typeof v === "number" ? v : Number(v));
+      case "bigint":
+      case "bigserial":
+      case "numeric:bigint":
+        return (v) =>
+          typeof v === "bigint" ? v : BigInt(v as string | number);
+      case "bigint:string":
+        return (v) => (typeof v === "string" ? v : String(v));
+      case "date":
+      case "timestamptz":
+        return (v) => (typeof v === "string" ? new Date(v) : v);
+      case "timestamp":
+        return (v) => {
+          if (typeof v !== "string") return v;
+          const hasZone = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(v);
+          return new Date(hasZone ? v : `${v}+0000`);
+        };
+      default:
+        return undefined;
+    }
+  }
+
+  protected mapNestedArray(
+    values: unknown[],
+    fn: (value: unknown) => unknown,
+  ): unknown[] {
+    return values.map((item) => {
+      if (item == null) return item;
+      return Array.isArray(item) ? this.mapNestedArray(item, fn) : fn(item);
+    });
   }
 
   /**
