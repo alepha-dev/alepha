@@ -1,0 +1,2 @@
+ALTER TABLE "workflow_dispatches" ALTER COLUMN "workflow_id" SET DATA TYPE bigint USING "workflow_id"::bigint;--> statement-breakpoint
+ALTER TABLE "workflow_dispatches" ALTER COLUMN "run_id" SET DATA TYPE bigint USING "run_id"::bigint;
