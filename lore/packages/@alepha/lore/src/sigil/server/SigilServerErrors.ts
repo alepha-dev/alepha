@@ -201,7 +201,11 @@ export class SigilServerErrors {
       const statement = [context.op, context.table]
         .filter((part) => typeof part === "string" && part)
         .join(" ");
-      const action = [violation.rule, route, statement]
+      const target =
+        !statement && typeof context.target === "string" && context.target
+          ? context.target
+          : "";
+      const action = [violation.rule, route, statement || target]
         .filter(Boolean)
         .join(" ");
       await this.ingest({
@@ -247,6 +251,7 @@ export class SigilServerErrors {
     limit: number;
     unit: string;
     coldStart: boolean;
+    below?: boolean;
     context?: Record<string, unknown>;
   }): string {
     const suffix = violation.coldStart ? " (cold start)" : "";
@@ -256,7 +261,10 @@ export class SigilServerErrors {
     ) {
       return `full-table read without where or limit (${violation.measured} ${violation.unit})${suffix}`;
     }
-    return `${violation.measured} ${violation.unit} over the limit of ${violation.limit} ${violation.unit}${suffix}`;
+    const relation = violation.below
+      ? "under the minimum of"
+      : "over the limit of";
+    return `${violation.measured} ${violation.unit} ${relation} ${violation.limit} ${violation.unit}${suffix}`;
   }
 
   /**

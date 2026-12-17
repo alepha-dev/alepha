@@ -43,12 +43,6 @@ export class RedisActivation {
    * Node or Bun: neither a browser nor a Cloudflare Worker.
    */
   protected isServerRuntime(): boolean {
-    if (this.alepha.isBrowser()) {
-      return false;
-    }
-
-    return (
-      typeof (globalThis as { Cloudflare?: unknown }).Cloudflare !== "object"
-    );
+    return !this.alepha.isBrowser() && !this.alepha.isWorkerd();
   }
 }

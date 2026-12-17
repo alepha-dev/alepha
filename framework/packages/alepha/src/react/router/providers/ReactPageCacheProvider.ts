@@ -391,13 +391,13 @@ export class ReactPageCacheProvider {
    * The `caches.default` of a Cloudflare Worker, or nothing elsewhere.
    */
   public edge(): Cache | undefined {
+    if (!this.alepha.isWorkerd()) {
+      return undefined;
+    }
     const global = globalThis as {
-      Cloudflare?: unknown;
       caches?: { default?: Cache };
     };
-    return typeof global.Cloudflare === "object"
-      ? global.caches?.default
-      : undefined;
+    return global.caches?.default;
   }
 
   /**
@@ -797,9 +797,7 @@ export class ReactPageCacheProvider {
   protected remote(): CacheProvider | undefined {
     // workerd: the isolate keeps an LRU, and the shared edge tier is
     // `caches.default` (not the KV the cache module defaults to there).
-    if (
-      typeof (globalThis as { Cloudflare?: unknown }).Cloudflare === "object"
-    ) {
+    if (this.alepha.isWorkerd()) {
       return undefined;
     }
     const provider = this.alepha.inject(CacheProvider);

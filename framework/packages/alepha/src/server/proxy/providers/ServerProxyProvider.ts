@@ -356,10 +356,11 @@ export class ServerProxyProvider {
   }
 
   /**
-   * Whether this is workerd, by the user agent the runtime gives itself.
+   * Whether this is workerd. Kept as a protected seam so specs can override
+   * it without mutating globals.
    */
   protected isWorkerd(): boolean {
-    return globalThis.navigator?.userAgent === "Cloudflare-Workers";
+    return this.alepha.isWorkerd();
   }
 
   /**
