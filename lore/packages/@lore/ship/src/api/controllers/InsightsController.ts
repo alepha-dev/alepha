@@ -268,53 +268,91 @@ export class InsightsController {
          * ten can be read without paging a dimension.
          */
         limit: z.integer().min(1).max(100).optional(),
+        /**
+         * Which segments to compute. Omitted means all three (`errors`,
+         * `vitals`, `analytics`). Skipped segments return empty defaults
+         * without running their queries (#Q5429).
+         */
+        segments: z.array(z.enum(["errors", "vitals", "analytics"])).optional(),
       }),
       response: insightsResourceSchema,
     },
     handler: async ({ params, query }): Promise<InsightsResource> => {
       const traffic = query.traffic ?? "all";
       const window = this.resolveRange(query);
-      const sigilIds = await this.sigilIdsFor(params.projectId, query.sigilId);
       const labels = await this.projectSigilLabels(params.projectId);
+      let sigilIds: string[];
+      if (query.sigilId) {
+        if (!labels.has(query.sigilId)) {
+          throw new NotFoundError("Sigil not found");
+        }
+        sigilIds = [query.sigilId];
+      } else {
+        sigilIds = [...labels.keys()];
+      }
       const reading = this.readingFor(sigilIds, window, traffic, query);
       const days = window.days;
       const anchor = new Date(`${window.until}T00:00:00.000Z`);
 
-      const [current, boards, previous, errorSeriesResult, vitalsResult] =
-        await Promise.all([
-          this.reader.read(reading),
-          Promise.all(
-            this.LEADERBOARDS.map((dimension) =>
-              this.reader.leaderboard(
-                reading,
-                dimension,
-                query.limit ?? this.TOP_N,
+      const wanted = new Set(
+        query.segments ?? (["errors", "vitals", "analytics"] as const),
+      );
+      const wantAnalytics = wanted.has("analytics");
+      const wantVitals = wanted.has("vitals");
+      const wantErrors = wanted.has("errors");
+
+      const [
+        current,
+        boards,
+        previous,
+        errorSeriesResult,
+        vitalsResult,
+        errorGroups,
+      ] = await Promise.all([
+        wantAnalytics ? this.reader.read(reading) : undefined,
+        wantAnalytics
+          ? Promise.all(
+              this.LEADERBOARDS.map((dimension) =>
+                this.reader.leaderboard(
+                  reading,
+                  dimension,
+                  query.limit ?? this.TOP_N,
+                ),
               ),
-            ),
-          ),
-          query.compare ? this.readPrevious(reading) : undefined,
-          sigilIds.length > 0
-            ? this.datasets.errors.query({
-                since: window.since,
-                until: window.until,
-                where: { sigilId: { inArray: sigilIds } },
-                groupBy: ["day", "origin"],
-                select: { count: "sum" },
-              })
-            : undefined,
-          sigilIds.length > 0
-            ? this.datasets.vitals.query({
-                since: window.since,
-                until: window.until,
-                where: this.whereFor(this.datasets.vitals.dataset, {
-                  sigilId: { inArray: sigilIds },
-                  ...this.viewFilters(query),
-                }),
-                groupBy: ["metric", "bucket"],
-                select: { samples: "sum" },
-              })
-            : undefined,
-        ]);
+            )
+          : undefined,
+        wantAnalytics && query.compare ? this.readPrevious(reading) : undefined,
+        wantErrors && sigilIds.length > 0
+          ? this.datasets.errors.query({
+              since: window.since,
+              until: window.until,
+              where: { sigilId: { inArray: sigilIds } },
+              groupBy: ["day", "origin"],
+              select: { count: "sum" },
+            })
+          : undefined,
+        wantVitals && sigilIds.length > 0
+          ? this.datasets.vitals.query({
+              since: window.since,
+              until: window.until,
+              where: this.whereFor(this.datasets.vitals.dataset, {
+                sigilId: { inArray: sigilIds },
+                ...this.viewFilters(query),
+              }),
+              groupBy: ["metric", "bucket"],
+              select: { samples: "sum" },
+            })
+          : undefined,
+        wantErrors && sigilIds.length > 0
+          ? this.readErrorGroups(
+              params.projectId,
+              sigilIds,
+              labels,
+              window.since,
+              window.until,
+            )
+          : [],
+      ]);
 
       const histograms: AnalyticsVitalHistograms = {};
       for (const row of vitalsResult?.rows ?? []) {
@@ -339,21 +377,10 @@ export class InsightsController {
         server: byDayOrigin.get(point.date)?.server ?? 0,
       }));
 
-      const errorGroups =
-        sigilIds.length > 0
-          ? await this.readErrorGroups(
-              params.projectId,
-              sigilIds,
-              labels,
-              window.since,
-              window.until,
-            )
-          : [];
-
       const leaderboards = Object.fromEntries(
         this.LEADERBOARDS.map((dimension, index) => [
           dimension,
-          boards[index].rows,
+          boards ? boards[index].rows : [],
         ]),
       ) as InsightsResource["leaderboards"];
 
@@ -365,18 +392,28 @@ export class InsightsController {
         grain: reading.grain,
         since: window.since,
         until: window.until,
-        totals: current.totals,
+        totals: current?.totals ?? {
+          visitors: 0,
+          visits: 0,
+          views: 0,
+          bounceRate: null,
+          engagedRate: null,
+          avgVisitSeconds: null,
+          pagesPerVisit: null,
+        },
         previous,
-        timeline: current.timeline,
-        visitorsSpanPeriods: current.visitorsSpanPeriods,
-        visitorsSpanApps: current.visitorsSpanApps,
-        visitorsFrom: current.visitorsFrom,
-        peopleOnly: current.peopleOnly,
+        timeline: current?.timeline ?? [],
+        visitorsSpanPeriods: current?.visitorsSpanPeriods ?? false,
+        visitorsSpanApps: current?.visitorsSpanApps ?? false,
+        visitorsFrom: current?.visitorsFrom ?? null,
+        peopleOnly: current?.peopleOnly ?? traffic === "all",
         leaderboards,
         vitals: summariseVitals(histograms),
         errorGroups,
         errorSeries,
-        estimated: current.estimated || boards.some((board) => board.estimated),
+        estimated:
+          (current?.estimated ?? false) ||
+          (boards?.some((board) => board.estimated) ?? false),
       };
     },
   });

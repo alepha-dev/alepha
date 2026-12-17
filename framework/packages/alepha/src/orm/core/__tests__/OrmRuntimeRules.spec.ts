@@ -314,4 +314,158 @@ describe("OrmRuntimeRules Bun classless bundle stack parsing (#Q5362)", () => {
       "at topPages (/app/server/bun/chunk-app.js:88:14)",
     );
   });
+
+  it("attributes Bun classless $eventLog.query frames to distinct callers without collapsing onto query (#Q5429)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create().with({
+      provide: OrmRuntimeRules,
+      use: TestOrmRuntimeRules,
+    });
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    const runtimeRules = alepha.inject(RuntimeRulesProvider);
+    runtimeRules.options.coldStart = false;
+    alepha.store.mut(ormRulesOptions, (current) => ({
+      ...current,
+      "db.repeated-query": { ...current["db.repeated-query"], limit: 10 },
+      "db.slow-query": { ...current["db.slow-query"], enabled: false },
+      "db.too-many-queries": {
+        ...current["db.too-many-queries"],
+        enabled: false,
+      },
+      "db.unbounded-read": { ...current["db.unbounded-read"], enabled: false },
+    }));
+    await alepha.start();
+
+    const ormRules = alepha.inject(TestOrmRuntimeRules);
+
+    // Production Bun stack shape where `readEventLog` is absent and both
+    // `OrmEventLogProvider.query` and `EventLogPrimitive.query` sit in the app
+    // bundle chunk (`BwMOI4vR.js`) above the app caller.
+    const eventLogBunStack = (caller: string) =>
+      [
+        "Error",
+        "    at begin (/app/server/bun/chunk-orm.js:6:5072)",
+        "    at execute (/app/server/bun/chunk-orm.js:8:1200)",
+        "    at run (/app/server/bun/chunk-orm.js:8:1800)",
+        "    at query (/app/server/bun/BwMOI4vR.js:26:2648)",
+        "    at query (/app/server/bun/BwMOI4vR.js:1:51865)",
+        `    at ${caller}`,
+      ].join("\n");
+
+    // Split-chunk case: `readEventLog` + `OrmEventLogProvider.query` in one
+    // chunk, `EventLogPrimitive.query` in another, app caller in a third.
+    const splitPrimitiveSite = makeError([
+      "    at begin (/app/server/bun/chunk-orm.js:6:5072)",
+      "    at execute (/app/server/bun/chunk-orm.js:8:1200)",
+      "    at run (/app/server/bun/chunk-orm.js:8:1800)",
+      "    at readEventLog (/app/server/bun/chunk-provider.js:20:300)",
+      "    at query (/app/server/bun/chunk-provider.js:20:100)",
+      "    at query (/app/server/bun/chunk-primitive.js:10:50)",
+      "    at groupLog (/app/server/bun/chunk-app.js:855:79886)",
+    ]);
+    expect(ormRules.testCallSiteOf(splitPrimitiveSite).key).toBe(
+      "at groupLog (/app/server/bun/chunk-app.js:855:79886)",
+    );
+
+    // Application method named `query` (or `clear`) in the same app bundle
+    // chunk as `readEventLog` + `Provider.query` + `Primitive.query` must stay
+    // blamed rather than skipped via poisoned `ownFiles`.
+    const appQuerySite = makeError([
+      "    at begin (/app/server/bun/chunk-orm.js:6:5072)",
+      "    at execute (/app/server/bun/chunk-orm.js:8:1200)",
+      "    at run (/app/server/bun/chunk-orm.js:8:1800)",
+      "    at readEventLog (/app/server/bun/BwMOI4vR.js:20:300)",
+      "    at query (/app/server/bun/BwMOI4vR.js:26:2648)",
+      "    at query (/app/server/bun/BwMOI4vR.js:1:51865)",
+      "    at query (/app/server/bun/BwMOI4vR.js:900:12)",
+      "    at handler (/app/server/bun/BwMOI4vR.js:910:5)",
+    ]);
+    expect(ormRules.testCallSiteOf(appQuerySite).key).toBe(
+      "at query (/app/server/bun/BwMOI4vR.js:900:12)",
+    );
+
+    const appClearSite = makeError([
+      "    at begin (/app/server/bun/chunk-orm.js:6:5072)",
+      "    at execute (/app/server/bun/chunk-orm.js:8:1200)",
+      "    at run (/app/server/bun/chunk-orm.js:8:1800)",
+      "    at readEventLog (/app/server/bun/BwMOI4vR.js:20:300)",
+      "    at query (/app/server/bun/BwMOI4vR.js:26:2648)",
+      "    at query (/app/server/bun/BwMOI4vR.js:1:51865)",
+      "    at clear (/app/server/bun/BwMOI4vR.js:900:12)",
+      "    at handler (/app/server/bun/BwMOI4vR.js:910:5)",
+    ]);
+    expect(ormRules.testCallSiteOf(appClearSite).key).toBe(
+      "at clear (/app/server/bun/BwMOI4vR.js:900:12)",
+    );
+
+    // Direct provider query (single `at query` above `readOne`) still blames
+    // the caller above `query`.
+    const directAnalyticsSite = makeError([
+      "    at begin (/app/server/bun/chunk-orm.js:6:5072)",
+      "    at execute (/app/server/bun/chunk-orm.js:8:1200)",
+      "    at run (/app/server/bun/chunk-orm.js:8:1800)",
+      "    at readOne (/app/server/bun/BwMOI4vR.js:20:300)",
+      "    at query (/app/server/bun/BwMOI4vR.js:26:2648)",
+      "    at readDashboard (/app/server/bun/BwMOI4vR.js:855:10)",
+    ]);
+    expect(ormRules.testCallSiteOf(directAnalyticsSite).key).toBe(
+      "at readDashboard (/app/server/bun/BwMOI4vR.js:855:10)",
+    );
+
+    // 2 calls from `readLog` + 9 calls from `groupLog` (11 > limit 10):
+    // must NOT collapse onto `at query` and must raise no db.repeated-query.
+    for (let i = 0; i < 2; i++) {
+      ormRules.syntheticStacks.push(
+        eventLogBunStack("readLog (/app/server/bun/BwMOI4vR.js:855:76200)"),
+      );
+    }
+    for (let i = 0; i < 9; i++) {
+      ormRules.syntheticStacks.push(
+        eventLogBunStack("groupLog (/app/server/bun/BwMOI4vR.js:855:79886)"),
+      );
+    }
+    await runtimeRules.runUnit(
+      { kind: "request", route: "POST /mcp" },
+      async () => {
+        for (let i = 0; i < 11; i++) {
+          const site = ormRules.begin(
+            "select",
+            "analytics_sigil_pageviews_events",
+          );
+          ormRules.end(site, 1);
+        }
+      },
+    );
+    violations.expectNone("db.repeated-query");
+
+    // 11 calls from `groupLog` alone MUST still trigger db.repeated-query and
+    // blame `groupLog`, never `query`.
+    for (let i = 0; i < 11; i++) {
+      ormRules.syntheticStacks.push(
+        eventLogBunStack("groupLog (/app/server/bun/BwMOI4vR.js:855:79886)"),
+      );
+    }
+    await runtimeRules.runUnit(
+      { kind: "request", route: "POST /mcp" },
+      async () => {
+        for (let i = 0; i < 11; i++) {
+          const site = ormRules.begin(
+            "select",
+            "analytics_sigil_pageviews_events",
+          );
+          ormRules.end(site, 1);
+        }
+      },
+    );
+    const violation = violations.expectOne("db.repeated-query");
+    expect(violation.stack).toContain(
+      "at groupLog (/app/server/bun/BwMOI4vR.js:855:79886)",
+    );
+    expect(violation.stack).not.toContain(
+      "at query (/app/server/bun/BwMOI4vR.js:26:2648)",
+    );
+
+    await alepha.stop();
+  });
 });
