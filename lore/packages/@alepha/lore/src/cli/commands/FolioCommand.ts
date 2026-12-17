@@ -9,14 +9,11 @@ import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
 import { FolioCsv } from "../../csv/FolioCsv.ts";
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 import { ProjectExporter } from "../services/ProjectExporter.ts";
 
 /**
@@ -59,7 +56,6 @@ export class FolioCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -81,15 +77,6 @@ export class FolioCommand {
   protected readonly csv = new FolioCsv();
   protected readonly exporter = $inject(ProjectExporter);
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
-
   protected static readonly REF_ARG = z.text({
     title: "ref",
     description:
@@ -105,8 +92,8 @@ export class FolioCommand {
   public readonly list = $command({
     name: "list",
     description: "List a project's folios, pinned first, then newest-updated",
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       epic: z
         .text({
           description: "Only the folios filed under this epic: 45 or E45.",
@@ -129,46 +116,43 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        // The list filters on the epic's global id, so a number is a lookup.
-        const epic = flags.epic
-          ? await this.epicApi.getEpicByNumber({
-              params: { projectId, number: this.refs.epic(flags.epic) },
-            })
-          : undefined;
+      // The list filters on the epic's global id, so a number is a lookup.
+      const epic = flags.epic
+        ? await this.epicApi.getEpicByNumber({
+            params: { projectId, number: this.refs.epic(flags.epic) },
+          })
+        : undefined;
 
-        const folios = await this.folioApi.list({
-          query: {
-            projectId,
-            limit: flags.limit,
-            offset: flags.offset,
-            ...(flags.search ? { q: flags.search } : {}),
-            ...(epic ? { epicId: epic.id } : {}),
-          },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, folios);
-          return;
-        }
-
-        this.render.list(
-          print,
-          folios.map((folio) => ({
-            handle: `F${folio.shortId}`,
-            title: folio.title,
-            fields: [
-              folio.pinned ? "pinned" : undefined,
-              folio.updatedAt.slice(0, 10),
-            ],
-          })),
-          { offset: flags.offset, limit: flags.limit },
-          "No folios match.",
-        );
+      const folios = await this.folioApi.list({
+        query: {
+          projectId,
+          limit: flags.limit,
+          offset: flags.offset,
+          ...(flags.search ? { q: flags.search } : {}),
+          ...(epic ? { epicId: epic.id } : {}),
+        },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, folios);
+        return;
+      }
+
+      this.render.list(
+        print,
+        folios.map((folio) => ({
+          handle: `F${folio.shortId}`,
+          title: folio.title,
+          fields: [
+            folio.pinned ? "pinned" : undefined,
+            folio.updatedAt.slice(0, 10),
+          ],
+        })),
+        { offset: flags.offset, limit: flags.limit },
+        "No folios match.",
+      );
     },
   });
 
@@ -176,8 +160,8 @@ export class FolioCommand {
     name: "get",
     description: "Show one folio: its summary and its Markdown content",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       links: z
         .boolean()
         .describe("Also list what the folio references and what references it.")
@@ -185,60 +169,57 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.folio(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.folio(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const folio = await this.folioApi.getByShortId({
-          params: { projectId, shortId },
-          query: flags.links ? { withLinks: true } : {},
-        });
+      const folio = await this.folioApi.getByShortId({
+        params: { projectId, shortId },
+        query: flags.links ? { withLinks: true } : {},
+      });
 
-        if (flags.output === "json") {
-          this.render.json(print, folio);
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, folio);
+        return;
+      }
 
-        const table =
-          folio.type !== "text"
-            ? await this.tableApi.getFolioTable({ params: { id: folio.id } })
-            : undefined;
-        const links = folio.metadata?.links;
-        this.render.entity(print, {
-          fields: [
-            ["Folio", `F${folio.shortId}`],
-            ["Title", folio.title],
-            ["Summary", folio.summary],
-            ["Updated", folio.updatedAt],
-            ["Pinned", folio.pinned ? "yes" : undefined],
-            ["Protected", folio.protected ? "yes" : undefined],
-          ],
-          body: table ? this.tableText(table) : folio.content,
-          protected: folio.protected,
-          sections: links
-            ? [
-                {
-                  title: "References",
-                  lines: links.outbound.length
-                    ? links.outbound.map(
-                        (link) =>
-                          `${this.linkHandle(link.kind, link.shortId, link.tag)}  ${link.title}`,
-                      )
-                    : ["(none)"],
-                },
-                {
-                  title: "Referenced by",
-                  lines: links.inbound.length
-                    ? links.inbound.map(
-                        (link) =>
-                          `${this.linkHandle(link.kind, link.shortId)}  ${link.title}`,
-                      )
-                    : ["(none)"],
-                },
-              ]
-            : [],
-        });
+      const table =
+        folio.type !== "text"
+          ? await this.tableApi.getFolioTable({ params: { id: folio.id } })
+          : undefined;
+      const links = folio.metadata?.links;
+      this.render.entity(print, {
+        fields: [
+          ["Folio", `F${folio.shortId}`],
+          ["Title", folio.title],
+          ["Summary", folio.summary],
+          ["Updated", folio.updatedAt],
+          ["Pinned", folio.pinned ? "yes" : undefined],
+          ["Protected", folio.protected ? "yes" : undefined],
+        ],
+        body: table ? this.tableText(table) : folio.content,
+        protected: folio.protected,
+        sections: links
+          ? [
+              {
+                title: "References",
+                lines: links.outbound.length
+                  ? links.outbound.map(
+                      (link) =>
+                        `${this.linkHandle(link.kind, link.shortId, link.tag)}  ${link.title}`,
+                    )
+                  : ["(none)"],
+              },
+              {
+                title: "Referenced by",
+                lines: links.inbound.length
+                  ? links.inbound.map(
+                      (link) =>
+                        `${this.linkHandle(link.kind, link.shortId)}  ${link.title}`,
+                    )
+                  : ["(none)"],
+              },
+            ]
+          : [],
       });
     },
   });
@@ -247,8 +228,8 @@ export class FolioCommand {
     name: "create",
     description:
       "Create a folio, optionally in a directory and filed under an epic",
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       title: z.text({
         maxLength: 200,
         description: "The topic, in one line.",
@@ -297,75 +278,72 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        // A table and a calendar are both rows (#Q3717).
-        const isTable = flags.type === "table" || flags.type === "calendar";
-        if (!isTable && flags.content === undefined) {
-          throw new UsageError(
-            "--content is required for a text folio; a table (--type table) or a calendar (--type calendar) takes --column instead.",
+      // A table and a calendar are both rows (#Q3717).
+      const isTable = flags.type === "table" || flags.type === "calendar";
+      if (!isTable && flags.content === undefined) {
+        throw new UsageError(
+          "--content is required for a text folio; a table (--type table) or a calendar (--type calendar) takes --column instead.",
+        );
+      }
+      if (!isTable && flags.column?.length) {
+        throw new UsageError("--column needs --type table or calendar.");
+      }
+      const columns = (flags.column ?? []).map((spec) =>
+        this.parseColumn(spec),
+      );
+      const { projectId } = await this.projects.named(flags.project);
+
+      // Both reads before the write, so a wrong directory or epic number
+      // fails with nothing written.
+      const directory = flags.directory
+        ? await this.directoryApi.getDirectoryByShortId({
+            params: { projectId, shortId: flags.directory },
+          })
+        : undefined;
+      const epic = flags.epic
+        ? await this.epicApi.getEpicByNumber({
+            params: { projectId, number: this.refs.epic(flags.epic) },
+          })
+        : undefined;
+
+      const created = await this.folioApi.create({
+        body: {
+          projectId,
+          title: flags.title,
+          summary: flags.summary,
+          ...(isTable
+            ? { type: flags.type as "table" | "calendar", columns }
+            : { content: flags.content }),
+          ...(directory ? { directoryId: directory.id } : {}),
+          ...(flags.pinned !== undefined ? { pinned: flags.pinned } : {}),
+        },
+      });
+      const line = `Created F${created.shortId} ${created.title}`;
+
+      if (epic) {
+        try {
+          await this.epicApi.attachFolio({
+            params: { id: epic.id },
+            body: { folioId: created.id },
+          });
+        } catch (error) {
+          this.printWrite(print, flags.output, created, line);
+          throw new CommandError(
+            { exitCode: 1 },
+            {
+              message: `Created F${created.shortId}, but did not file it under E${epic.number}: ${error instanceof Error ? error.message : String(error)}`,
+              cause: error,
+            },
           );
         }
-        if (!isTable && flags.column?.length) {
-          throw new UsageError("--column needs --type table or calendar.");
-        }
-        const columns = (flags.column ?? []).map((spec) =>
-          this.parseColumn(spec),
-        );
-        const { projectId } = await this.projects.named(flags.project, context);
+      }
 
-        // Both reads before the write, so a wrong directory or epic number
-        // fails with nothing written.
-        const directory = flags.directory
-          ? await this.directoryApi.getDirectoryByShortId({
-              params: { projectId, shortId: flags.directory },
-            })
-          : undefined;
-        const epic = flags.epic
-          ? await this.epicApi.getEpicByNumber({
-              params: { projectId, number: this.refs.epic(flags.epic) },
-            })
-          : undefined;
-
-        const created = await this.folioApi.create({
-          body: {
-            projectId,
-            title: flags.title,
-            summary: flags.summary,
-            ...(isTable
-              ? { type: flags.type as "table" | "calendar", columns }
-              : { content: flags.content }),
-            ...(directory ? { directoryId: directory.id } : {}),
-            ...(flags.pinned !== undefined ? { pinned: flags.pinned } : {}),
-          },
-        });
-        const line = `Created F${created.shortId} ${created.title}`;
-
-        if (epic) {
-          try {
-            await this.epicApi.attachFolio({
-              params: { id: epic.id },
-              body: { folioId: created.id },
-            });
-          } catch (error) {
-            this.printWrite(print, flags.output, created, line);
-            throw new CommandError(
-              { exitCode: 1 },
-              {
-                message: `Created F${created.shortId}, but did not file it under E${epic.number}: ${error instanceof Error ? error.message : String(error)}`,
-                cause: error,
-              },
-            );
-          }
-        }
-
-        this.printWrite(
-          print,
-          flags.output,
-          created,
-          epic ? `${line}, filed under E${epic.number}` : line,
-        );
-      });
+      this.printWrite(
+        print,
+        flags.output,
+        created,
+        epic ? `${line}, filed under E${epic.number}` : line,
+      );
     },
   });
 
@@ -374,8 +352,8 @@ export class FolioCommand {
     description:
       "Change a folio's title, summary, content, directory, pin or epic",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       title: z.text({ maxLength: 200, description: "A new title." }).optional(),
       summary: z
         .text({
@@ -410,81 +388,71 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.folio(args);
-        const changed = (
-          [
-            "title",
-            "summary",
-            "content",
-            "directory",
-            "pinned",
-            "epic",
-          ] as const
-        ).filter((key) => flags[key] !== undefined);
-        if (changed.length === 0) {
-          throw new UsageError(
-            "Nothing to update: pass at least one of --title, --summary, --content, --directory, --pinned or --epic.",
-          );
-        }
-
-        const { projectId } = await this.projects.named(flags.project, context);
-
-        const folio = await this.folioApi.getByShortId({
-          params: { projectId, shortId },
-          query: {},
-        });
-
-        const directoryId = flags.directory
-          ? (
-              await this.directoryApi.getDirectoryByShortId({
-                params: { projectId, shortId: flags.directory },
-              })
-            ).id
-          : flags.directory === 0
-            ? null
-            : undefined;
-
-        // The epic first, as `folio_update` does: it is a separate call that
-        // can be refused on its own, and a refusal here writes nothing else.
-        if (flags.epic === "0") {
-          if (folio.epicId != null) {
-            await this.epicApi.detachFolio({
-              params: { id: folio.epicId, folioId: folio.id },
-            });
-          }
-        } else if (flags.epic !== undefined) {
-          const epic = await this.epicApi.getEpicByNumber({
-            params: { projectId, number: this.refs.epic(flags.epic) },
-          });
-          await this.epicApi.attachFolio({
-            params: { id: epic.id },
-            body: { folioId: folio.id },
-          });
-        }
-
-        // An epic move alone is not an edit: no revision for it.
-        const updated = changed.some((key) => key !== "epic")
-          ? await this.folioApi.update({
-              params: { id: folio.id },
-              body: {
-                title: flags.title,
-                summary: flags.summary,
-                content: flags.content,
-                directoryId,
-                pinned: flags.pinned,
-              },
-            })
-          : folio;
-
-        this.printWrite(
-          print,
-          flags.output,
-          updated,
-          `Updated F${shortId}: ${changed.join(", ")}`,
+      const shortId = this.refs.folio(args);
+      const changed = (
+        ["title", "summary", "content", "directory", "pinned", "epic"] as const
+      ).filter((key) => flags[key] !== undefined);
+      if (changed.length === 0) {
+        throw new UsageError(
+          "Nothing to update: pass at least one of --title, --summary, --content, --directory, --pinned or --epic.",
         );
+      }
+
+      const { projectId } = await this.projects.named(flags.project);
+
+      const folio = await this.folioApi.getByShortId({
+        params: { projectId, shortId },
+        query: {},
       });
+
+      const directoryId = flags.directory
+        ? (
+            await this.directoryApi.getDirectoryByShortId({
+              params: { projectId, shortId: flags.directory },
+            })
+          ).id
+        : flags.directory === 0
+          ? null
+          : undefined;
+
+      // The epic first, as `folio_update` does: it is a separate call that
+      // can be refused on its own, and a refusal here writes nothing else.
+      if (flags.epic === "0") {
+        if (folio.epicId != null) {
+          await this.epicApi.detachFolio({
+            params: { id: folio.epicId, folioId: folio.id },
+          });
+        }
+      } else if (flags.epic !== undefined) {
+        const epic = await this.epicApi.getEpicByNumber({
+          params: { projectId, number: this.refs.epic(flags.epic) },
+        });
+        await this.epicApi.attachFolio({
+          params: { id: epic.id },
+          body: { folioId: folio.id },
+        });
+      }
+
+      // An epic move alone is not an edit: no revision for it.
+      const updated = changed.some((key) => key !== "epic")
+        ? await this.folioApi.update({
+            params: { id: folio.id },
+            body: {
+              title: flags.title,
+              summary: flags.summary,
+              content: flags.content,
+              directoryId,
+              pinned: flags.pinned,
+            },
+          })
+        : folio;
+
+      this.printWrite(
+        print,
+        flags.output,
+        updated,
+        `Updated F${shortId}: ${changed.join(", ")}`,
+      );
     },
   });
 
@@ -492,8 +460,8 @@ export class FolioCommand {
     name: "search",
     description: "Search a project's folios, with a snippet around each match",
     args: z.text({ title: "query", description: "The text to look for." }),
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       limit: z
         .integer()
         .min(1)
@@ -503,31 +471,28 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const folios = await this.folioApi.list({
-          query: { projectId, q: args, limit: flags.limit, withContent: true },
-        });
+      const folios = await this.folioApi.list({
+        query: { projectId, q: args, limit: flags.limit, withContent: true },
+      });
 
-        if (flags.output === "json") {
-          this.render.json(print, folios);
-          return;
+      if (flags.output === "json") {
+        this.render.json(print, folios);
+        return;
+      }
+
+      if (folios.length === 0) {
+        print("No folios match.");
+        return;
+      }
+      folios.forEach((folio, index) => {
+        if (index > 0) print("");
+        print(`F${folio.shortId}  ${folio.title}`);
+        // A protected folio's content is ciphertext, never a snippet.
+        if (!folio.protected) {
+          print(this.snippet(folio.content ?? "", args));
         }
-
-        if (folios.length === 0) {
-          print("No folios match.");
-          return;
-        }
-        folios.forEach((folio, index) => {
-          if (index > 0) print("");
-          print(`F${folio.shortId}  ${folio.title}`);
-          // A protected folio's content is ciphertext, never a snippet.
-          if (!folio.protected) {
-            print(this.snippet(folio.content ?? "", args));
-          }
-        });
       });
     },
   });
@@ -537,30 +502,28 @@ export class FolioCommand {
     description:
       "List a folio's revisions, newest first; --output json carries their content",
     args: FolioCommand.REF_ARG,
-    flags: z.object({ ...FolioCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const id = await this.idOf(args, flags.project, context);
+      const id = await this.idOf(args, flags.project);
 
-        const revisions = await this.folioApi.listHistory({ params: { id } });
+      const revisions = await this.folioApi.listHistory({ params: { id } });
 
-        if (flags.output === "json") {
-          this.render.json(print, revisions);
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, revisions);
+        return;
+      }
 
-        this.render.list(
-          print,
-          revisions.map((revision) => ({
-            handle: revision.id,
-            title: revision.titleSnapshot,
-            fields: [revision.action, revision.at.slice(0, 16)],
-          })),
-          undefined,
-          "This folio has no revisions.",
-        );
-      });
+      this.render.list(
+        print,
+        revisions.map((revision) => ({
+          handle: revision.id,
+          title: revision.titleSnapshot,
+          fields: [revision.action, revision.at.slice(0, 16)],
+        })),
+        undefined,
+        "This folio has no revisions.",
+      );
     },
   });
 
@@ -569,29 +532,26 @@ export class FolioCommand {
     description:
       "Put a folio back to a revision; what it replaces stays in the history",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       revision: z
         .uuid()
         .describe("The revision's id, from lore folio history."),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const id = await this.idOf(args, flags.project, context);
+      const id = await this.idOf(args, flags.project);
 
-        const folio = await this.folioApi.revertHistory({
-          params: { id, revisionId: flags.revision },
-        });
-
-        this.printWrite(
-          print,
-          flags.output,
-          folio,
-          `Reverted F${folio.shortId} ${folio.title}`,
-        );
+      const folio = await this.folioApi.revertHistory({
+        params: { id, revisionId: flags.revision },
       });
+
+      this.printWrite(
+        print,
+        flags.output,
+        folio,
+        `Reverted F${folio.shortId} ${folio.title}`,
+      );
     },
   });
 
@@ -600,8 +560,8 @@ export class FolioCommand {
     description:
       "Delete a folio: restorable for 30 days from Folio > Recently deleted, then purged",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe("Required: a delete cannot be undone.")
@@ -609,20 +569,17 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.folio(args);
-        if (!flags.yes) {
-          throw new UsageError(
-            `Nothing deleted: F${shortId} would go for good. Pass --yes to delete it.`,
-          );
-        }
+      const shortId = this.refs.folio(args);
+      if (!flags.yes) {
+        throw new UsageError(
+          `Nothing deleted: F${shortId} would go for good. Pass --yes to delete it.`,
+        );
+      }
 
-        const id = await this.idOf(args, flags.project, context);
-        const result = await this.folioApi.delete({ params: { id } });
+      const id = await this.idOf(args, flags.project);
+      const result = await this.folioApi.delete({ params: { id } });
 
-        this.printWrite(print, flags.output, result, `Deleted F${shortId}`);
-      });
+      this.printWrite(print, flags.output, result, `Deleted F${shortId}`);
     },
   });
 
@@ -631,8 +588,8 @@ export class FolioCommand {
     description:
       "List a table folio's rows: filtered, sorted, paged, cells by column name",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       where: z
         .text({
           atFile: true,
@@ -659,36 +616,33 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const where = flags.where
-          ? (this.parseJson(flags.where, "--where") as never)
-          : undefined;
-        const id = await this.idOf(args, flags.project, context);
-        const [table, page] = await Promise.all([
-          this.tableApi.getFolioTable({ params: { id } }),
-          this.tableApi.listFolioRows({
-            params: { id },
-            query: {
-              where,
-              sort: flags.sort,
-              direction: flags.direction,
-              limit: flags.limit,
-              offset: flags.offset,
-            },
-          }),
-        ]);
-        if (flags.output === "json") {
-          this.render.json(print, {
-            total: page.total,
-            rows: page.rows.map((row) => this.namedRow(table.columns, row)),
-          });
-          return;
-        }
-        print(
-          this.tableText({ ...table, rows: page.rows, rowCount: page.total }),
-        );
-      });
+      const where = flags.where
+        ? (this.parseJson(flags.where, "--where") as never)
+        : undefined;
+      const id = await this.idOf(args, flags.project);
+      const [table, page] = await Promise.all([
+        this.tableApi.getFolioTable({ params: { id } }),
+        this.tableApi.listFolioRows({
+          params: { id },
+          query: {
+            where,
+            sort: flags.sort,
+            direction: flags.direction,
+            limit: flags.limit,
+            offset: flags.offset,
+          },
+        }),
+      ]);
+      if (flags.output === "json") {
+        this.render.json(print, {
+          total: page.total,
+          rows: page.rows.map((row) => this.namedRow(table.columns, row)),
+        });
+        return;
+      }
+      print(
+        this.tableText({ ...table, rows: page.rows, rowCount: page.total }),
+      );
     },
   });
 
@@ -697,8 +651,8 @@ export class FolioCommand {
     description:
       "Add 1 to 100 rows to a table folio, cells keyed by column name",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       rows: z.text({
         size: "rich",
         atFile: true,
@@ -708,32 +662,29 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const rows = this.parseJson(flags.rows, "--rows");
-        if (!Array.isArray(rows) || rows.length === 0) {
-          throw new UsageError("--rows is a JSON array of at least one row.");
-        }
-        const id = await this.idOf(args, flags.project, context);
-        const added: number[] = [];
-        for (let i = 0; i < rows.length; i += 100) {
-          const answer = await this.tableApi.addFolioRows({
-            params: { id },
-            body: {
-              rows: rows
-                .slice(i, i + 100)
-                .map((cells) => ({ cells: cells as Record<string, unknown> })),
-            },
-          });
-          added.push(...answer.rows.map((row) => row.number));
-        }
-        this.printWrite(
-          print,
-          flags.output,
-          { numbers: added },
-          `Added ${added.length} row${added.length === 1 ? "" : "s"}: ${added.join(", ")}`,
-        );
-      });
+      const rows = this.parseJson(flags.rows, "--rows");
+      if (!Array.isArray(rows) || rows.length === 0) {
+        throw new UsageError("--rows is a JSON array of at least one row.");
+      }
+      const id = await this.idOf(args, flags.project);
+      const added: number[] = [];
+      for (let i = 0; i < rows.length; i += 100) {
+        const answer = await this.tableApi.addFolioRows({
+          params: { id },
+          body: {
+            rows: rows
+              .slice(i, i + 100)
+              .map((cells) => ({ cells: cells as Record<string, unknown> })),
+          },
+        });
+        added.push(...answer.rows.map((row) => row.number));
+      }
+      this.printWrite(
+        print,
+        flags.output,
+        { numbers: added },
+        `Added ${added.length} row${added.length === 1 ? "" : "s"}: ${added.join(", ")}`,
+      );
     },
   });
 
@@ -742,8 +693,8 @@ export class FolioCommand {
     description:
       "Change some cells of one row of a table folio; the others stay as they are",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       row: z.integer().min(1).describe("The row's number."),
       cells: z.text({
         atFile: true,
@@ -758,27 +709,24 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const cells = this.parseJson(flags.cells, "--cells");
-        if (!cells || typeof cells !== "object" || Array.isArray(cells)) {
-          throw new UsageError("--cells is a JSON object of cells by name.");
-        }
-        const id = await this.idOf(args, flags.project, context);
-        const answer = await this.tableApi.updateFolioRow({
-          params: { id, number: flags.row },
-          body: {
-            cells: cells as Record<string, unknown>,
-            version: flags.version,
-          },
-        });
-        this.printWrite(
-          print,
-          flags.output,
-          answer,
-          `Updated row ${flags.row}${answer.replaced.length ? `, replacing ${answer.replaced.join(", ")}` : ""}`,
-        );
+      const cells = this.parseJson(flags.cells, "--cells");
+      if (!cells || typeof cells !== "object" || Array.isArray(cells)) {
+        throw new UsageError("--cells is a JSON object of cells by name.");
+      }
+      const id = await this.idOf(args, flags.project);
+      const answer = await this.tableApi.updateFolioRow({
+        params: { id, number: flags.row },
+        body: {
+          cells: cells as Record<string, unknown>,
+          version: flags.version,
+        },
       });
+      this.printWrite(
+        print,
+        flags.output,
+        answer,
+        `Updated row ${flags.row}${answer.replaced.length ? `, replacing ${answer.replaced.join(", ")}` : ""}`,
+      );
     },
   });
 
@@ -786,8 +734,8 @@ export class FolioCommand {
     name: "delete",
     description: "Delete rows of a table folio by number",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       rows: z.text({ description: "The row numbers, comma-separated: 3,5,8." }),
       yes: z
         .boolean()
@@ -796,34 +744,31 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const numbers = flags.rows
-          .split(",")
-          .map((part) => Number(part.trim()))
-          .filter((n) => Number.isSafeInteger(n) && n > 0);
-        if (numbers.length === 0) {
-          throw new UsageError("--rows names no row number.");
-        }
-        if (!flags.yes) {
-          throw new UsageError(
-            `Nothing deleted: rows ${numbers.join(", ")} would go for good. Pass --yes to delete them.`,
-          );
-        }
-        const id = await this.idOf(args, flags.project, context);
-        const answer = await this.tableApi.deleteFolioRows({
-          params: { id },
-          body: { numbers },
-        });
-        this.printWrite(
-          print,
-          flags.output,
-          answer,
-          answer.deleted.length
-            ? `Deleted rows ${answer.deleted.join(", ")}`
-            : "No row deleted: none of those numbers holds one.",
+      const numbers = flags.rows
+        .split(",")
+        .map((part) => Number(part.trim()))
+        .filter((n) => Number.isSafeInteger(n) && n > 0);
+      if (numbers.length === 0) {
+        throw new UsageError("--rows names no row number.");
+      }
+      if (!flags.yes) {
+        throw new UsageError(
+          `Nothing deleted: rows ${numbers.join(", ")} would go for good. Pass --yes to delete them.`,
         );
+      }
+      const id = await this.idOf(args, flags.project);
+      const answer = await this.tableApi.deleteFolioRows({
+        params: { id },
+        body: { numbers },
       });
+      this.printWrite(
+        print,
+        flags.output,
+        answer,
+        answer.deleted.length
+          ? `Deleted rows ${answer.deleted.join(", ")}`
+          : "No row deleted: none of those numbers holds one.",
+      );
     },
   });
 
@@ -842,8 +787,8 @@ export class FolioCommand {
     description:
       "Change a table folio's columns with an ordered list of operations",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       operations: z.text({
         size: "rich",
         atFile: true,
@@ -853,24 +798,21 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const operations = this.parseJson(flags.operations, "--operations");
-        if (!Array.isArray(operations) || operations.length === 0) {
-          throw new UsageError("--operations is a JSON array of operations.");
-        }
-        const id = await this.idOf(args, flags.project, context);
-        const answer = await this.tableApi.setFolioColumns({
-          params: { id },
-          body: { operations: operations as never },
-        });
-        this.printWrite(
-          print,
-          flags.output,
-          answer,
-          `Columns: ${answer.columns.map((column) => `${column.name} (${column.type})`).join(", ")}`,
-        );
+      const operations = this.parseJson(flags.operations, "--operations");
+      if (!Array.isArray(operations) || operations.length === 0) {
+        throw new UsageError("--operations is a JSON array of operations.");
+      }
+      const id = await this.idOf(args, flags.project);
+      const answer = await this.tableApi.setFolioColumns({
+        params: { id },
+        body: { operations: operations as never },
       });
+      this.printWrite(
+        print,
+        flags.output,
+        answer,
+        `Columns: ${answer.columns.map((column) => `${column.name} (${column.type})`).join(", ")}`,
+      );
     },
   });
 
@@ -888,8 +830,8 @@ export class FolioCommand {
     description:
       "Create a table folio from a CSV file, or append its rows to one whose column names match",
     args: z.text({ title: "file", description: "The CSV file." }),
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       into: z
         .text({
           description:
@@ -908,103 +850,97 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const path = args.startsWith("/")
-          ? args
-          : `${root.replace(/\/$/, "")}/${args}`;
-        const text = new TextDecoder().decode(await this.fs.readFile(path));
-        const { rows } = this.csv.parse(text);
-        const [header, ...body] = rows;
-        if (!header || header.length === 0) {
-          throw new UsageError(`${args} has no header line.`);
-        }
-        if (body.length > 2000 || header.length > 50) {
-          throw new UsageError(
-            `${args} has ${body.length} rows and ${header.length} columns; a table holds at most 2000 rows and 50 columns.`,
+      const path = args.startsWith("/")
+        ? args
+        : `${root.replace(/\/$/, "")}/${args}`;
+      const text = new TextDecoder().decode(await this.fs.readFile(path));
+      const { rows } = this.csv.parse(text);
+      const [header, ...body] = rows;
+      if (!header || header.length === 0) {
+        throw new UsageError(`${args} has no header line.`);
+      }
+      if (body.length > 2000 || header.length > 50) {
+        throw new UsageError(
+          `${args} has ${body.length} rows and ${header.length} columns; a table holds at most 2000 rows and 50 columns.`,
+        );
+      }
+      const { projectId } = await this.projects.named(flags.project);
+
+      let id: string;
+      let shortId: number;
+      if (flags.into) {
+        shortId = this.refs.folio(flags.into);
+        const folio = await this.folioApi.getByShortId({
+          params: { projectId, shortId },
+          query: {},
+        });
+        id = folio.id;
+      } else {
+        const columns = header.map((name, index) => {
+          const values = body.map((row) => row[index] ?? "");
+          const type = this.csv.guessType(values);
+          return {
+            name: name.trim() || `Column ${index + 1}`,
+            type,
+            ...(type === "date" && this.csv.hasTime(values)
+              ? { options: { withTime: true } }
+              : {}),
+          };
+        });
+        const created = await this.folioApi.create({
+          body: {
+            projectId,
+            title:
+              flags.title ??
+              (args.split("/").pop() ?? args).replace(/\.csv$/i, ""),
+            summary: flags.summary,
+            type: "table",
+            columns,
+          },
+        });
+        id = created.id;
+        shortId = created.shortId;
+      }
+
+      const table = await this.tableApi.getFolioTable({ params: { id } });
+      const known = new Map(
+        table.columns.map((column) => [column.name.toLowerCase(), column.name]),
+      );
+      const matched = header.map((name) =>
+        known.get(name.trim().toLowerCase()),
+      );
+      const skipped = header.filter((_, index) => !matched[index]);
+      let added = 0;
+      for (let i = 0; i < body.length; i += 100) {
+        const batch = body.slice(i, i + 100).map((row) => {
+          const cells: Record<string, string> = {};
+          matched.forEach((name, index) => {
+            if (name && (row[index] ?? "") !== "") cells[name] = row[index];
+          });
+          return { cells };
+        });
+        try {
+          const answer = await this.tableApi.addFolioRows({
+            params: { id },
+            body: { rows: batch },
+          });
+          added += answer.rows.length;
+        } catch (error) {
+          throw new CommandError(
+            { exitCode: 1 },
+            {
+              message: `Stopped at line ${i + 2} of ${args} (the batch starting there): ${error instanceof Error ? error.message : String(error)}. ${added} rows were imported before it, and stay.`,
+              cause: error,
+            },
           );
         }
-        const { projectId } = await this.projects.named(flags.project, context);
-
-        let id: string;
-        let shortId: number;
-        if (flags.into) {
-          shortId = this.refs.folio(flags.into);
-          const folio = await this.folioApi.getByShortId({
-            params: { projectId, shortId },
-            query: {},
-          });
-          id = folio.id;
-        } else {
-          const columns = header.map((name, index) => {
-            const values = body.map((row) => row[index] ?? "");
-            const type = this.csv.guessType(values);
-            return {
-              name: name.trim() || `Column ${index + 1}`,
-              type,
-              ...(type === "date" && this.csv.hasTime(values)
-                ? { options: { withTime: true } }
-                : {}),
-            };
-          });
-          const created = await this.folioApi.create({
-            body: {
-              projectId,
-              title:
-                flags.title ??
-                (args.split("/").pop() ?? args).replace(/\.csv$/i, ""),
-              summary: flags.summary,
-              type: "table",
-              columns,
-            },
-          });
-          id = created.id;
-          shortId = created.shortId;
-        }
-
-        const table = await this.tableApi.getFolioTable({ params: { id } });
-        const known = new Map(
-          table.columns.map((column) => [
-            column.name.toLowerCase(),
-            column.name,
-          ]),
-        );
-        const matched = header.map((name) =>
-          known.get(name.trim().toLowerCase()),
-        );
-        const skipped = header.filter((_, index) => !matched[index]);
-        let added = 0;
-        for (let i = 0; i < body.length; i += 100) {
-          const batch = body.slice(i, i + 100).map((row) => {
-            const cells: Record<string, string> = {};
-            matched.forEach((name, index) => {
-              if (name && (row[index] ?? "") !== "") cells[name] = row[index];
-            });
-            return { cells };
-          });
-          try {
-            const answer = await this.tableApi.addFolioRows({
-              params: { id },
-              body: { rows: batch },
-            });
-            added += answer.rows.length;
-          } catch (error) {
-            throw new CommandError(
-              { exitCode: 1 },
-              {
-                message: `Stopped at line ${i + 2} of ${args} (the batch starting there): ${error instanceof Error ? error.message : String(error)}. ${added} rows were imported before it, and stay.`,
-                cause: error,
-              },
-            );
-          }
-        }
-        this.printWrite(
-          print,
-          flags.output,
-          { id, shortId, added, skipped },
-          `Imported ${added} rows into F${shortId}${skipped.length ? `; skipped columns it has no name for: ${skipped.join(", ")}` : ""}`,
-        );
-      });
+      }
+      this.printWrite(
+        print,
+        flags.output,
+        { id, shortId, added, skipped },
+        `Imported ${added} rows into F${shortId}${skipped.length ? `; skipped columns it has no name for: ${skipped.join(", ")}` : ""}`,
+      );
     },
   });
 
@@ -1013,8 +949,8 @@ export class FolioCommand {
     description:
       "Print a table folio as CSV (--csv), or save a folio as Markdown (--md): F<n>.md, or F<n>.zip with its attachments",
     args: FolioCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       csv: z
         .boolean()
         .describe(
@@ -1037,48 +973,42 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (!!flags.csv === !!flags.md) {
-          throw new UsageError(
-            "Pass --csv to print a table, or --md to save a folio as Markdown.",
-          );
-        }
-        if (flags.md) {
-          const shortId = this.refs.folio(args);
-          const { projectId } = await this.projects.named(
-            flags.project,
-            context,
-          );
-          const result = await this.exporter.run({
-            projectId,
-            root,
-            out: flags.out,
-            body: { kinds: ["folios"], filters: { folios: [shortId] } },
-            fallback: (ready) =>
-              ready.manifest?.file
-                ? (ready.filename ?? `F${shortId}.md`)
-                : `F${shortId}.zip`,
-            // Refused before the file is written: a folio left out saves
-            // nothing.
-            accept: (ready) => {
-              if (ready.manifest?.counts.folios === 0) {
-                throw new CommandError(
-                  `F${shortId} was left out: ${ready.manifest.leftOut.map((it) => it.reason).join(", ") || "nothing to export"}`,
-                );
-              }
-            },
-          });
-          this.exporter.report(print, flags.output, result);
-          return;
-        }
-        const id = await this.idOf(args, flags.project, context);
-        const { csv } = await this.tableApi.exportFolioTable({
-          params: { id },
+      if (!!flags.csv === !!flags.md) {
+        throw new UsageError(
+          "Pass --csv to print a table, or --md to save a folio as Markdown.",
+        );
+      }
+      if (flags.md) {
+        const shortId = this.refs.folio(args);
+        const { projectId } = await this.projects.named(flags.project);
+        const result = await this.exporter.run({
+          projectId,
+          root,
+          out: flags.out,
+          body: { kinds: ["folios"], filters: { folios: [shortId] } },
+          fallback: (ready) =>
+            ready.manifest?.file
+              ? (ready.filename ?? `F${shortId}.md`)
+              : `F${shortId}.zip`,
+          // Refused before the file is written: a folio left out saves
+          // nothing.
+          accept: (ready) => {
+            if (ready.manifest?.counts.folios === 0) {
+              throw new CommandError(
+                `F${shortId} was left out: ${ready.manifest.leftOut.map((it) => it.reason).join(", ") || "nothing to export"}`,
+              );
+            }
+          },
         });
-        // `print` adds the line end the file already carries.
-        print(csv.replace(/\r\n$/, ""));
+        this.exporter.report(print, flags.output, result);
+        return;
+      }
+      const id = await this.idOf(args, flags.project);
+      const { csv } = await this.tableApi.exportFolioTable({
+        params: { id },
       });
+      // `print` adds the line end the file already carries.
+      print(csv.replace(/\r\n$/, ""));
     },
   });
 
@@ -1086,32 +1016,30 @@ export class FolioCommand {
     name: "list",
     description: "List a folio's attachments",
     args: FolioCommand.REF_ARG,
-    flags: z.object({ ...FolioCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const folioId = await this.idOf(args, flags.project, context);
+      const folioId = await this.idOf(args, flags.project);
 
-        const attachments = await this.attachmentApi.listAttachments({
-          params: { folioId },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, attachments);
-          return;
-        }
-
-        this.render.list(
-          print,
-          attachments.map((attachment) => ({
-            handle: `A${attachment.shortId}`,
-            title: attachment.name,
-            fields: [attachment.mimeType, `${attachment.size} bytes`],
-          })),
-          undefined,
-          "This folio has no attachments.",
-        );
+      const attachments = await this.attachmentApi.listAttachments({
+        params: { folioId },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, attachments);
+        return;
+      }
+
+      this.render.list(
+        print,
+        attachments.map((attachment) => ({
+          handle: `A${attachment.shortId}`,
+          title: attachment.name,
+          fields: [attachment.mimeType, `${attachment.size} bytes`],
+        })),
+        undefined,
+        "This folio has no attachments.",
+      );
     },
   });
 
@@ -1119,32 +1047,29 @@ export class FolioCommand {
     name: "rename",
     description: "Rename a folio's attachment; a name taken gets a suffix",
     args: FolioCommand.ATTACHMENT_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       name: z.text({ maxLength: 200, description: "The new name." }),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.attachment(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.attachment(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const attachment = await this.attachmentApi.getAttachmentByShortId({
-          params: { projectId, shortId },
-        });
-        const updated = await this.attachmentApi.renameAttachment({
-          params: { id: attachment.id },
-          body: { name: flags.name },
-        });
-
-        this.printWrite(
-          print,
-          flags.output,
-          updated,
-          `Renamed A${shortId} to ${updated.name}`,
-        );
+      const attachment = await this.attachmentApi.getAttachmentByShortId({
+        params: { projectId, shortId },
       });
+      const updated = await this.attachmentApi.renameAttachment({
+        params: { id: attachment.id },
+        body: { name: flags.name },
+      });
+
+      this.printWrite(
+        print,
+        flags.output,
+        updated,
+        `Renamed A${shortId} to ${updated.name}`,
+      );
     },
   });
 
@@ -1152,8 +1077,8 @@ export class FolioCommand {
     name: "delete",
     description: "Delete a folio's attachment and reclaim its storage",
     args: FolioCommand.ATTACHMENT_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FolioCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe("Required: a delete cannot be undone.")
@@ -1161,26 +1086,23 @@ export class FolioCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.attachment(args);
-        if (!flags.yes) {
-          throw new UsageError(
-            `Nothing deleted: A${shortId} would go for good. Pass --yes to delete it.`,
-          );
-        }
+      const shortId = this.refs.attachment(args);
+      if (!flags.yes) {
+        throw new UsageError(
+          `Nothing deleted: A${shortId} would go for good. Pass --yes to delete it.`,
+        );
+      }
 
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const attachment = await this.attachmentApi.getAttachmentByShortId({
-          params: { projectId, shortId },
-        });
-        const result = await this.attachmentApi.deleteAttachment({
-          params: { id: attachment.id },
-        });
-
-        this.printWrite(print, flags.output, result, `Deleted A${shortId}`);
+      const attachment = await this.attachmentApi.getAttachmentByShortId({
+        params: { projectId, shortId },
       });
+      const result = await this.attachmentApi.deleteAttachment({
+        params: { id: attachment.id },
+      });
+
+      this.printWrite(print, flags.output, result, `Deleted A${shortId}`);
     },
   });
 
@@ -1234,10 +1156,9 @@ export class FolioCommand {
   protected async idOf(
     ref: string,
     project: string | undefined,
-    context: LoreRefusalContext,
   ): Promise<string> {
     const shortId = this.refs.folio(ref);
-    const { projectId } = await this.projects.named(project, context);
+    const { projectId } = await this.projects.named(project);
     const folio = await this.folioApi.getByShortId({
       params: { projectId, shortId },
       query: {},

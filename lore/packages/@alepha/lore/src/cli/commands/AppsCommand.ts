@@ -6,6 +6,7 @@ import {
 } from "alepha/command";
 import { $logger } from "alepha/logger";
 
+import { $projectFlag, PROJECT_FLAG_SCHEMA } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreDeployer } from "../services/LoreDeployer.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
@@ -137,14 +138,12 @@ export class AppsCommand {
   public readonly build = $command({
     name: "build",
     description: "Build this app for one or more deploy targets",
+    use: [
+      $projectFlag(
+        "Lore project slug, overriding LORE_PROJECT. Only read when --env is given.",
+      ),
+    ],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description:
-            "Lore project slug, overriding LORE_PROJECT. Only read when --env is given.",
-        })
-        .optional(),
       app: z
         .text({
           description:
@@ -206,13 +205,8 @@ export class AppsCommand {
     name: "destroy",
     description:
       "Delete the Worker, queue and cache, or remove a Bay copy from its machine; the data is kept",
+    use: [$projectFlag()],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description: "Lore project slug, overriding LORE_PROJECT.",
-        })
-        .optional(),
       app: z
         .text({
           description:
@@ -323,12 +317,7 @@ export class AppsCommand {
    * field, so a field initializer may read this whatever its position.
    */
   protected static readonly DEPLOY_FLAGS = z.object({
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "Lore project slug, overriding LORE_PROJECT.",
-      })
-      .optional(),
+    project: PROJECT_FLAG_SCHEMA.shape.project,
     app: z
       .text({
         description:
@@ -451,13 +440,8 @@ export class AppsCommand {
     name: "redeploy",
     description:
       "Deploy a stored build onto every copy of this app whose env ends with --suffix",
+    use: [$projectFlag()],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description: "Lore project slug, overriding LORE_PROJECT.",
-        })
-        .optional(),
       app: z
         .text({
           description:

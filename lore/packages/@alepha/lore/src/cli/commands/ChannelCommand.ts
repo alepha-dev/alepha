@@ -3,13 +3,10 @@ import { $inject, AlephaError, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore channel` (#Q3914): a project's Discord and webhook channels, what
@@ -24,7 +21,6 @@ import {
 export class ChannelCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -34,15 +30,6 @@ export class ChannelCommand {
   protected readonly api = $client<ProjectChannelController>(
     this.client.scope(),
   );
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
 
   protected static readonly ID_ARG = z.text({
     title: "id",
@@ -62,37 +49,34 @@ export class ChannelCommand {
     name: "list",
     description:
       "The project's channels: Inbox and Email, then its Discord and webhook channels (never a Discord URL)",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ChannelCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const page = await this.api.listProjectChannels({
-          params: { projectId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, page);
-          return;
-        }
-        this.render.list(
-          print,
-          page.items.map((channel) => ({
-            handle: channel.id,
-            title: channel.name,
-            fields: [
-              channel.kind,
-              ...(channel.builtIn ? ["built in"] : []),
-              ...(channel.url ? [channel.url] : []),
-              ...(channel.status && channel.status !== "active"
-                ? [channel.status]
-                : []),
-            ],
-          })),
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const page = await this.api.listProjectChannels({
+        params: { projectId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, page);
+        return;
+      }
+      this.render.list(
+        print,
+        page.items.map((channel) => ({
+          handle: channel.id,
+          title: channel.name,
+          fields: [
+            channel.kind,
+            ...(channel.builtIn ? ["built in"] : []),
+            ...(channel.url ? [channel.url] : []),
+            ...(channel.status && channel.status !== "active"
+              ? [channel.status]
+              : []),
+          ],
+        })),
+      );
     },
   });
 
@@ -100,8 +84,8 @@ export class ChannelCommand {
     name: "add",
     description:
       "Add a Discord or webhook channel, its URL read from stdin (a webhook's signing secret is printed once), or a chat room by --room",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ChannelCommand.PROJECT_FLAG,
       kind: z
         .enum(["discord", "webhook", "chat"])
         .describe(
@@ -129,19 +113,16 @@ export class ChannelCommand {
       if (!chat && !flags.name)
         throw new UsageError("--name is needed, except for --kind chat");
       const url = chat ? undefined : await this.url(flags["url-stdin"], true);
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const channel = await this.api.createProjectChannel({
-          params: { projectId },
-          body: {
-            ...(flags.kind ? { kind: flags.kind } : {}),
-            ...(chat ? {} : { name: flags.name }),
-            ...(chat ? { roomId: flags.room } : { url: url! }),
-          },
-        });
-        this.created(print, flags.output, "Added", channel);
+      const { projectId } = await this.projects.named(flags.project);
+      const channel = await this.api.createProjectChannel({
+        params: { projectId },
+        body: {
+          ...(flags.kind ? { kind: flags.kind } : {}),
+          ...(chat ? {} : { name: flags.name }),
+          ...(chat ? { roomId: flags.room } : { url: url! }),
+        },
       });
+      this.created(print, flags.output, "Added", channel);
     },
   });
 
@@ -150,8 +131,8 @@ export class ChannelCommand {
     description:
       "Rename a channel, or replace its URL from stdin with --url-stdin",
     args: ChannelCommand.ID_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...ChannelCommand.PROJECT_FLAG,
       name: z.text({ description: "A new name." }).optional(),
       ...ChannelCommand.URL_STDIN,
       ...LoreOutput.FLAGS,
@@ -160,19 +141,16 @@ export class ChannelCommand {
       const url = await this.url(flags["url-stdin"], false);
       if (flags.name === undefined && url === undefined)
         throw new UsageError("Give --name, --url-stdin, or both");
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const channel = await this.api.updateProjectChannel({
-          params: { projectId, id: args },
-          body: {
-            ...(flags.name !== undefined ? { name: flags.name } : {}),
-            ...(url !== undefined ? { url } : {}),
-          },
-        });
-        if (flags.output === "json") this.render.json(print, channel);
-        else print(`Updated ${channel.name} (${channel.id})`);
+      const { projectId } = await this.projects.named(flags.project);
+      const channel = await this.api.updateProjectChannel({
+        params: { projectId, id: args },
+        body: {
+          ...(flags.name !== undefined ? { name: flags.name } : {}),
+          ...(url !== undefined ? { url } : {}),
+        },
       });
+      if (flags.output === "json") this.render.json(print, channel);
+      else print(`Updated ${channel.name} (${channel.id})`);
     },
   });
 
@@ -181,8 +159,8 @@ export class ChannelCommand {
     description:
       "Delete a channel and every notification sent to it; this cannot be undone",
     args: ChannelCommand.ID_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...ChannelCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe("Required: a delete cannot be undone.")
@@ -194,15 +172,12 @@ export class ChannelCommand {
         throw new UsageError(
           `Nothing deleted: ${args} and its notifications would go for good. Pass --yes to delete it.`,
         );
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        await this.api.deleteProjectChannel({
-          params: { projectId, id: args },
-        });
-        if (flags.output === "json") this.render.json(print, { ok: true });
-        else print(`Deleted ${args}`);
+      const { projectId } = await this.projects.named(flags.project);
+      await this.api.deleteProjectChannel({
+        params: { projectId, id: args },
       });
+      if (flags.output === "json") this.render.json(print, { ok: true });
+      else print(`Deleted ${args}`);
     },
   });
 
@@ -211,19 +186,16 @@ export class ChannelCommand {
     description:
       "Give a webhook channel a new signing secret, printed once; the old one keeps signing for 24 hours",
     args: ChannelCommand.ID_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...ChannelCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const channel = await this.api.rotateProjectChannelSecret({
-          params: { projectId, id: args },
-        });
-        this.created(print, flags.output, "Rotated", channel);
+      const { projectId } = await this.projects.named(flags.project);
+      const channel = await this.api.rotateProjectChannelSecret({
+        params: { projectId, id: args },
       });
+      this.created(print, flags.output, "Rotated", channel);
     },
   });
 

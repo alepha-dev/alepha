@@ -1,13 +1,10 @@
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 import { ProjectExporter } from "../services/ProjectExporter.ts";
 import { QuestCommand } from "./QuestCommand.ts";
 
@@ -30,20 +27,14 @@ import { QuestCommand } from "./QuestCommand.ts";
 export class ExportCommand {
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly exporter = $inject(ProjectExporter);
 
   public readonly export = $command({
     name: "export",
     description:
       "Export a project's quests, epics and folios as a zip of Markdown files, or its quests as CSV, and save it",
+    use: [$projectFlag()],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-        })
-        .optional(),
       quests: z.boolean().describe("Export the quests.").optional(),
       epics: z.boolean().describe("Export the epics.").optional(),
       folios: z.boolean().describe("Export the folios.").optional(),
@@ -86,45 +77,42 @@ export class ExportCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const kinds = (["quests", "epics", "folios"] as const).filter(
-          (kind) => flags[kind],
-        );
-        const since = flags.since
-          ? new Date(
-              /^\d{4}-\d{2}-\d{2}$/.test(flags.since)
-                ? `${flags.since}T00:00:00.000Z`
-                : flags.since,
-            )
-          : undefined;
-        if (since && Number.isNaN(since.valueOf())) {
-          throw new UsageError(`--since ${flags.since} is not a date`);
-        }
-        const result = await this.exporter.run({
-          projectId,
-          root,
-          out: flags.out,
-          body: {
-            ...(kinds.length ? { kinds: [...kinds] } : {}),
-            ...(flags.format ? { format: flags.format } : {}),
-            filters: {
-              ...(flags.epic ? { epic: this.refs.epic(flags.epic) } : {}),
-              ...(flags.status?.length ? { status: flags.status } : {}),
-              ...(flags.area?.length ? { area: flags.area } : {}),
-              ...(flags.tag ? { tag: flags.tag } : {}),
-              ...(since ? { since: since.toISOString() } : {}),
-            },
+      const { projectId } = await this.projects.named(flags.project);
+      const kinds = (["quests", "epics", "folios"] as const).filter(
+        (kind) => flags[kind],
+      );
+      const since = flags.since
+        ? new Date(
+            /^\d{4}-\d{2}-\d{2}$/.test(flags.since)
+              ? `${flags.since}T00:00:00.000Z`
+              : flags.since,
+          )
+        : undefined;
+      if (since && Number.isNaN(since.valueOf())) {
+        throw new UsageError(`--since ${flags.since} is not a date`);
+      }
+      const result = await this.exporter.run({
+        projectId,
+        root,
+        out: flags.out,
+        body: {
+          ...(kinds.length ? { kinds: [...kinds] } : {}),
+          ...(flags.format ? { format: flags.format } : {}),
+          filters: {
+            ...(flags.epic ? { epic: this.refs.epic(flags.epic) } : {}),
+            ...(flags.status?.length ? { status: flags.status } : {}),
+            ...(flags.area?.length ? { area: flags.area } : {}),
+            ...(flags.tag ? { tag: flags.tag } : {}),
+            ...(since ? { since: since.toISOString() } : {}),
           },
-          started: (started) => {
-            if (flags.output !== "json") {
-              print(`Exporting ${started.kinds.join(", ")}...`);
-            }
-          },
-        });
-        this.exporter.report(print, flags.output, result);
+        },
+        started: (started) => {
+          if (flags.output !== "json") {
+            print(`Exporting ${started.kinds.join(", ")}...`);
+          }
+        },
       });
+      this.exporter.report(print, flags.output, result);
     },
   });
 }

@@ -3,14 +3,11 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore directory list | create | rename | move | delete`: the folders of a
@@ -35,7 +32,6 @@ export class DirectoryCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -46,15 +42,6 @@ export class DirectoryCommand {
     this.client.scope(),
   );
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
-
   protected static readonly REF_ARG = z.text({
     title: "ref",
     description:
@@ -64,8 +51,8 @@ export class DirectoryCommand {
   public readonly list = $command({
     name: "list",
     description: "List what a directory holds, or the project's root",
+    use: [$projectFlag()],
     flags: z.object({
-      ...DirectoryCommand.PROJECT_FLAG,
       directory: z
         .text({
           description:
@@ -75,36 +62,33 @@ export class DirectoryCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const parentId = await this.idOf(projectId, flags.directory);
+      const { projectId } = await this.projects.named(flags.project);
+      const parentId = await this.idOf(projectId, flags.directory);
 
-        const contents = await this.directoryApi.listContents({
-          params: { projectId },
-          query: { parentId },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, contents);
-          return;
-        }
-
-        const path = contents.breadcrumb.map((crumb) => crumb.name).join(" / ");
-        if (path) {
-          print(path);
-        }
-        this.render.list(
-          print,
-          contents.entries.map((entry) => ({
-            handle: `${entry.kind === "folio" ? "F" : "D"}${entry.shortId}`,
-            title: entry.name,
-            fields: [entry.updatedAt.slice(0, 10)],
-          })),
-          undefined,
-          "This directory is empty.",
-        );
+      const contents = await this.directoryApi.listContents({
+        params: { projectId },
+        query: { parentId },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, contents);
+        return;
+      }
+
+      const path = contents.breadcrumb.map((crumb) => crumb.name).join(" / ");
+      if (path) {
+        print(path);
+      }
+      this.render.list(
+        print,
+        contents.entries.map((entry) => ({
+          handle: `${entry.kind === "folio" ? "F" : "D"}${entry.shortId}`,
+          title: entry.name,
+          fields: [entry.updatedAt.slice(0, 10)],
+        })),
+        undefined,
+        "This directory is empty.",
+      );
     },
   });
 
@@ -116,8 +100,8 @@ export class DirectoryCommand {
       maxLength: 200,
       description: "The directory's name.",
     }),
+    use: [$projectFlag()],
     flags: z.object({
-      ...DirectoryCommand.PROJECT_FLAG,
       parent: z
         .text({
           description:
@@ -127,25 +111,22 @@ export class DirectoryCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const created = await this.directoryApi.createDirectory({
-          params: { projectId },
-          body: {
-            name: args,
-            parentId: await this.idOf(projectId, flags.parent),
-          },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          created,
-          `Created D${created.shortId} ${created.name}`,
-        );
+      const created = await this.directoryApi.createDirectory({
+        params: { projectId },
+        body: {
+          name: args,
+          parentId: await this.idOf(projectId, flags.parent),
+        },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        created,
+        `Created D${created.shortId} ${created.name}`,
+      );
     },
   });
 
@@ -153,28 +134,25 @@ export class DirectoryCommand {
     name: "rename",
     description: "Rename a directory; a name already taken gets a suffix",
     args: DirectoryCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...DirectoryCommand.PROJECT_FLAG,
       name: z.text({ maxLength: 200, description: "The new name." }),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const updated = await this.directoryApi.renameDirectory({
-          params: { id: (await this.idOf(projectId, args))! },
-          body: { name: flags.name },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Renamed D${updated.shortId} to ${updated.name}`,
-        );
+      const updated = await this.directoryApi.renameDirectory({
+        params: { id: (await this.idOf(projectId, args))! },
+        body: { name: flags.name },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Renamed D${updated.shortId} to ${updated.name}`,
+      );
     },
   });
 
@@ -182,8 +160,8 @@ export class DirectoryCommand {
     name: "move",
     description: "Move a directory under another, or to the root",
     args: DirectoryCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...DirectoryCommand.PROJECT_FLAG,
       parent: z
         .text({
           description: "The new parent: 12 or D12. Defaults to the root.",
@@ -192,22 +170,19 @@ export class DirectoryCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const updated = await this.directoryApi.moveDirectory({
-          params: { id: (await this.idOf(projectId, args))! },
-          body: { parentId: await this.idOf(projectId, flags.parent) },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Moved D${updated.shortId} ${updated.name}`,
-        );
+      const updated = await this.directoryApi.moveDirectory({
+        params: { id: (await this.idOf(projectId, args))! },
+        body: { parentId: await this.idOf(projectId, flags.parent) },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Moved D${updated.shortId} ${updated.name}`,
+      );
     },
   });
 
@@ -215,8 +190,8 @@ export class DirectoryCommand {
     name: "delete",
     description: "Delete a directory; one that is not empty needs --cascade",
     args: DirectoryCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...DirectoryCommand.PROJECT_FLAG,
       cascade: z
         .boolean()
         .describe(
@@ -230,24 +205,21 @@ export class DirectoryCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.directory(args);
-        if (!flags.yes) {
-          throw new UsageError(
-            `Nothing deleted: D${shortId} would go for good. Pass --yes to delete it.`,
-          );
-        }
+      const shortId = this.refs.directory(args);
+      if (!flags.yes) {
+        throw new UsageError(
+          `Nothing deleted: D${shortId} would go for good. Pass --yes to delete it.`,
+        );
+      }
 
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const result = await this.directoryApi.deleteDirectory({
-          params: { id: (await this.idOf(projectId, args))! },
-          query: { cascade: flags.cascade },
-        });
-
-        this.render.written(print, flags.output, result, `Deleted D${shortId}`);
+      const result = await this.directoryApi.deleteDirectory({
+        params: { id: (await this.idOf(projectId, args))! },
+        query: { cascade: flags.cascade },
       });
+
+      this.render.written(print, flags.output, result, `Deleted D${shortId}`);
     },
   });
 

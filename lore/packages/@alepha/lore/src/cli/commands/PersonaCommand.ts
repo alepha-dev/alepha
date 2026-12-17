@@ -3,14 +3,11 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore persona list | get | create | update | delete | comment add`: the
@@ -29,7 +26,6 @@ export class PersonaCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -39,15 +35,6 @@ export class PersonaCommand {
   protected readonly personaApi = $client<PersonaController>(
     this.client.scope(),
   );
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
 
   protected static readonly REF_ARG = z.text({
     title: "ref",
@@ -186,36 +173,33 @@ export class PersonaCommand {
   public readonly list = $command({
     name: "list",
     description: "List a project's personas",
+    use: [$projectFlag()],
     flags: z.object({
-      ...PersonaCommand.PROJECT_FLAG,
       kind: PersonaCommand.KIND.describe(
         "Only personas of this kind.",
       ).optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const personas = await this.personaApi.getPersonas({
-          params: { projectId },
-          query: flags.kind ? { kind: flags.kind } : {},
-        });
-        if (flags.output === "json") {
-          this.render.json(print, personas);
-          return;
-        }
-        this.render.list(
-          print,
-          personas.map((it) => ({
-            handle: `A${it.number}`,
-            title: it.name,
-            fields: [it.kind, it.role],
-          })),
-          undefined,
-          "This project has no personas.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const personas = await this.personaApi.getPersonas({
+        params: { projectId },
+        query: flags.kind ? { kind: flags.kind } : {},
       });
+      if (flags.output === "json") {
+        this.render.json(print, personas);
+        return;
+      }
+      this.render.list(
+        print,
+        personas.map((it) => ({
+          handle: `A${it.number}`,
+          title: it.name,
+          fields: [it.kind, it.role],
+        })),
+        undefined,
+        "This project has no personas.",
+      );
     },
   });
 
@@ -224,54 +208,52 @@ export class PersonaCommand {
     description:
       "Show one persona: who they are, their goals, their demo account and their discussion",
     args: PersonaCommand.REF_ARG,
-    flags: z.object({ ...PersonaCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.persona(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const [persona, comments] = await Promise.all([
-          this.personaApi.getPersonaByNumber({ params: { projectId, number } }),
-          this.personaApi.getPersonaComments({ params: { projectId, number } }),
-        ]);
-        if (flags.output === "json") {
-          this.render.json(print, { ...persona, comments });
-          return;
-        }
-        this.render.entity(print, {
-          fields: [
-            ["persona", `A${persona.number} ${persona.name}`],
-            ["kind", persona.kind],
-            ["role", persona.role],
-            ["alepha role", persona.alephaRole],
-            ["realm", persona.realm],
-            ["signs in as", persona.signInEmail],
-            ["demo account", persona.demoAccount],
-            ["demo seed", persona.demoSeed],
-            [
-              "environment",
-              persona.environmentApp
-                ? `${persona.environmentApp}/${persona.environmentEnv ?? ""}`
-                : undefined,
-            ],
-            ["areas", persona.areas.join(", ")],
+      const number = this.refs.persona(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const [persona, comments] = await Promise.all([
+        this.personaApi.getPersonaByNumber({ params: { projectId, number } }),
+        this.personaApi.getPersonaComments({ params: { projectId, number } }),
+      ]);
+      if (flags.output === "json") {
+        this.render.json(print, { ...persona, comments });
+        return;
+      }
+      this.render.entity(print, {
+        fields: [
+          ["persona", `A${persona.number} ${persona.name}`],
+          ["kind", persona.kind],
+          ["role", persona.role],
+          ["alepha role", persona.alephaRole],
+          ["realm", persona.realm],
+          ["signs in as", persona.signInEmail],
+          ["demo account", persona.demoAccount],
+          ["demo seed", persona.demoSeed],
+          [
+            "environment",
+            persona.environmentApp
+              ? `${persona.environmentApp}/${persona.environmentEnv ?? ""}`
+              : undefined,
           ],
-          sections: [
-            { title: "Who", lines: persona.who ? [persona.who] : [] },
-            { title: "Goals", lines: persona.goals ? [persona.goals] : [] },
-            {
-              title: "Frustrations",
-              lines: persona.frustrations ? [persona.frustrations] : [],
-            },
-            {
-              title: "Discussion",
-              lines: comments.flatMap((it) => [
-                `${it.createdAt}${it.byAgent ? `  (agent${it.agentClient ? `: ${it.agentClient}` : ""})` : ""}`,
-                it.body,
-              ]),
-            },
-          ].filter((section) => section.lines.length > 0),
-        });
+          ["areas", persona.areas.join(", ")],
+        ],
+        sections: [
+          { title: "Who", lines: persona.who ? [persona.who] : [] },
+          { title: "Goals", lines: persona.goals ? [persona.goals] : [] },
+          {
+            title: "Frustrations",
+            lines: persona.frustrations ? [persona.frustrations] : [],
+          },
+          {
+            title: "Discussion",
+            lines: comments.flatMap((it) => [
+              `${it.createdAt}${it.byAgent ? `  (agent${it.agentClient ? `: ${it.agentClient}` : ""})` : ""}`,
+              it.body,
+            ]),
+          },
+        ].filter((section) => section.lines.length > 0),
       });
     },
   });
@@ -279,8 +261,8 @@ export class PersonaCommand {
   public readonly create = $command({
     name: "create",
     description: "Create a persona, numbered A<n> in its project",
+    use: [$projectFlag()],
     flags: z.object({
-      ...PersonaCommand.PROJECT_FLAG,
       name: z.text({
         minLength: 1,
         maxLength: 80,
@@ -290,20 +272,17 @@ export class PersonaCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const created = await this.personaApi.createPersona({
-          params: { projectId },
-          body: { ...this.bodyOf(flags), name: flags.name },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          created,
-          `Created A${created.number} ${created.name}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const created = await this.personaApi.createPersona({
+        params: { projectId },
+        body: { ...this.bodyOf(flags), name: flags.name },
       });
+      this.render.written(
+        print,
+        flags.output,
+        created,
+        `Created A${created.number} ${created.name}`,
+      );
     },
   });
 
@@ -311,8 +290,8 @@ export class PersonaCommand {
     name: "update",
     description: "Change a persona; omitted flags stay as they are",
     args: PersonaCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PersonaCommand.PROJECT_FLAG,
       name: z
         .text({ minLength: 1, maxLength: 80, description: "A new name." })
         .optional(),
@@ -320,24 +299,21 @@ export class PersonaCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.persona(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const persona = await this.personaApi.getPersonaByNumber({
-          params: { projectId, number },
-        });
-        const updated = await this.personaApi.updatePersona({
-          params: { id: persona.id },
-          body: this.bodyOf(flags),
-        });
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Updated A${updated.number} ${updated.name}`,
-        );
+      const number = this.refs.persona(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const persona = await this.personaApi.getPersonaByNumber({
+        params: { projectId, number },
       });
+      const updated = await this.personaApi.updatePersona({
+        params: { id: persona.id },
+        body: this.bodyOf(flags),
+      });
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Updated A${updated.number} ${updated.name}`,
+      );
     },
   });
 
@@ -345,8 +321,8 @@ export class PersonaCommand {
     name: "delete",
     description: "Delete a persona; its number is never reused",
     args: PersonaCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PersonaCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe("Required: deleting a persona cannot be undone from here.")
@@ -354,26 +330,23 @@ export class PersonaCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.persona(args);
-        if (!flags.yes) {
-          throw new UsageError(
-            `Deleting A${number} cannot be undone from here: pass --yes.`,
-          );
-        }
-        const { projectId } = await this.projects.named(flags.project, context);
-        const persona = await this.personaApi.getPersonaByNumber({
-          params: { projectId, number },
-        });
-        await this.personaApi.deletePersona({ params: { id: persona.id } });
-        this.render.written(
-          print,
-          flags.output,
-          { ok: true, number },
-          `Deleted A${number} ${persona.name}`,
+      const number = this.refs.persona(args);
+      if (!flags.yes) {
+        throw new UsageError(
+          `Deleting A${number} cannot be undone from here: pass --yes.`,
         );
+      }
+      const { projectId } = await this.projects.named(flags.project);
+      const persona = await this.personaApi.getPersonaByNumber({
+        params: { projectId, number },
       });
+      await this.personaApi.deletePersona({ params: { id: persona.id } });
+      this.render.written(
+        print,
+        flags.output,
+        { ok: true, number },
+        `Deleted A${number} ${persona.name}`,
+      );
     },
   });
 
@@ -381,8 +354,8 @@ export class PersonaCommand {
     name: "add",
     description: "Leave a comment on a persona",
     args: PersonaCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PersonaCommand.PROJECT_FLAG,
       body: z.text({
         size: "rich",
         atFile: true,
@@ -398,27 +371,24 @@ export class PersonaCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.persona(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const persona = await this.personaApi.getPersonaByNumber({
-          params: { projectId, number },
-        });
-        const comment = await this.personaApi.addPersonaComment({
-          params: { id: persona.id },
-          body: {
-            body: flags.body,
-            ...(flags.as ? { agent: true, agentClient: flags.as } : {}),
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          comment,
-          `Commented on A${persona.number}`,
-        );
+      const number = this.refs.persona(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const persona = await this.personaApi.getPersonaByNumber({
+        params: { projectId, number },
       });
+      const comment = await this.personaApi.addPersonaComment({
+        params: { id: persona.id },
+        body: {
+          body: flags.body,
+          ...(flags.as ? { agent: true, agentClient: flags.as } : {}),
+        },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        comment,
+        `Commented on A${persona.number}`,
+      );
     },
   });
 
@@ -432,8 +402,8 @@ export class PersonaCommand {
     description:
       "Print a URL that signs a persona in on its app copy, valid about 60 seconds, once",
     args: PersonaCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PersonaCommand.PROJECT_FLAG,
       app: z
         .text({
           description: "The app copy's app name. Default: the persona's own.",
@@ -451,25 +421,22 @@ export class PersonaCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.persona(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const ticket = await this.personaApi.signInAsPersona({
-          params: { projectId, number },
-          body: {
-            ...(flags.app ? { app: flags.app } : {}),
-            ...(flags.env ? { env: flags.env } : {}),
-            ...(flags.redirect ? { redirect: flags.redirect } : {}),
-          },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, ticket);
-          return;
-        }
-        // The URL alone on stdout, so `$(lore persona signin A3)` works.
-        print(ticket.url);
+      const number = this.refs.persona(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const ticket = await this.personaApi.signInAsPersona({
+        params: { projectId, number },
+        body: {
+          ...(flags.app ? { app: flags.app } : {}),
+          ...(flags.env ? { env: flags.env } : {}),
+          ...(flags.redirect ? { redirect: flags.redirect } : {}),
+        },
       });
+      if (flags.output === "json") {
+        this.render.json(print, ticket);
+        return;
+      }
+      // The URL alone on stdout, so `$(lore persona signin A3)` works.
+      print(ticket.url);
     },
   });
 

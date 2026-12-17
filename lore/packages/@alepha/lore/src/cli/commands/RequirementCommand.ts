@@ -8,14 +8,11 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore requirement list | get | create | update | delete | set release`,
@@ -34,7 +31,6 @@ export class RequirementCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   protected readonly requirementApi = $client<RequirementController>(
@@ -47,15 +43,6 @@ export class RequirementCommand {
   protected readonly coverageApi = $client<RequirementCoverageController>(
     this.client.scope(),
   );
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
 
   protected static readonly REF_ARG = z.text({
     title: "ref",
@@ -201,38 +188,35 @@ export class RequirementCommand {
   public readonly list = $command({
     name: "list",
     description: "List a project's requirements",
+    use: [$projectFlag()],
     flags: z.object({
-      ...RequirementCommand.PROJECT_FLAG,
       type: RequirementCommand.TYPE.optional(),
       priority: RequirementCommand.PRIORITY.optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const rows = await this.requirementApi.getRequirements({
-          params: { projectId },
-          query: {
-            ...(flags.type ? { type: flags.type } : {}),
-            ...(flags.priority ? { priority: flags.priority } : {}),
-          },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, rows);
-          return;
-        }
-        this.render.list(
-          print,
-          rows.map((it) => ({
-            handle: `S${it.number}`,
-            title: `${it.paragraph ? `§${it.paragraph} ` : ""}${it.statement}`,
-            fields: [it.priority, it.status],
-          })),
-          undefined,
-          "This project has no requirements.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const rows = await this.requirementApi.getRequirements({
+        params: { projectId },
+        query: {
+          ...(flags.type ? { type: flags.type } : {}),
+          ...(flags.priority ? { priority: flags.priority } : {}),
+        },
       });
+      if (flags.output === "json") {
+        this.render.json(print, rows);
+        return;
+      }
+      this.render.list(
+        print,
+        rows.map((it) => ({
+          handle: `S${it.number}`,
+          title: `${it.paragraph ? `§${it.paragraph} ` : ""}${it.statement}`,
+          fields: [it.priority, it.status],
+        })),
+        undefined,
+        "This project has no requirements.",
+      );
     },
   });
 
@@ -241,60 +225,57 @@ export class RequirementCommand {
     description:
       "Show one requirement: its criteria, covering epics, release and status",
     args: RequirementCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...RequirementCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.requirement(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const it = await this.requirementApi.getRequirementByNumber({
-          params: { projectId, number },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, it);
-          return;
-        }
-        this.render.entity(print, {
-          fields: [
-            ["requirement", `S${it.number} ${it.statement}`],
-            ["type", `${it.type} · ${it.priority}`],
-            ["paragraph", it.paragraph ? `§${it.paragraph}` : undefined],
-            ["chapter", it.chapter],
-            ["status", it.status],
-            [
-              "metric",
-              it.metric
-                ? `${it.metric.kind} ${it.metric.vital ?? it.metric.monitorId ?? ""} ${it.metric.kind === "availability" ? ">=" : "<="} ${it.metric.threshold}: ${it.metricValue ?? "no data"}${it.metricStatusSince ? ` since ${it.metricStatusSince}` : ""}`
-                : undefined,
-            ],
-            [
-              "release",
-              it.targetRelease
-                ? `${it.targetRelease.tag ?? it.targetRelease.number} (${it.targetRelease.mode === "auto" ? "auto" : "by hand"})`
-                : undefined,
-            ],
-            [
-              "covered by",
-              it.coveringEpics.map((e) => `E${e.number}`).join(", "),
-            ],
-            [
-              "personas",
-              it.personas.map((p) => `A${p.number} ${p.name}`).join(", "),
-            ],
+      const number = this.refs.requirement(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const it = await this.requirementApi.getRequirementByNumber({
+        params: { projectId, number },
+      });
+      if (flags.output === "json") {
+        this.render.json(print, it);
+        return;
+      }
+      this.render.entity(print, {
+        fields: [
+          ["requirement", `S${it.number} ${it.statement}`],
+          ["type", `${it.type} · ${it.priority}`],
+          ["paragraph", it.paragraph ? `§${it.paragraph}` : undefined],
+          ["chapter", it.chapter],
+          ["status", it.status],
+          [
+            "metric",
+            it.metric
+              ? `${it.metric.kind} ${it.metric.vital ?? it.metric.monitorId ?? ""} ${it.metric.kind === "availability" ? ">=" : "<="} ${it.metric.threshold}: ${it.metricValue ?? "no data"}${it.metricStatusSince ? ` since ${it.metricStatusSince}` : ""}`
+              : undefined,
           ],
-          body: it.description || undefined,
-          sections: [
-            {
-              title: "Verified by",
-              lines: it.criteria.map(
-                (c) => `U${c.useCaseNumber} ${c.key}  ${c.summary}`,
-              ),
-            },
-          ].filter((section) => section.lines.length > 0),
-        });
+          [
+            "release",
+            it.targetRelease
+              ? `${it.targetRelease.tag ?? it.targetRelease.number} (${it.targetRelease.mode === "auto" ? "auto" : "by hand"})`
+              : undefined,
+          ],
+          [
+            "covered by",
+            it.coveringEpics.map((e) => `E${e.number}`).join(", "),
+          ],
+          [
+            "personas",
+            it.personas.map((p) => `A${p.number} ${p.name}`).join(", "),
+          ],
+        ],
+        body: it.description || undefined,
+        sections: [
+          {
+            title: "Verified by",
+            lines: it.criteria.map(
+              (c) => `U${c.useCaseNumber} ${c.key}  ${c.summary}`,
+            ),
+          },
+        ].filter((section) => section.lines.length > 0),
       });
     },
   });
@@ -302,8 +283,8 @@ export class RequirementCommand {
   public readonly create = $command({
     name: "create",
     description: "Create a requirement, numbered S<n>",
+    use: [$projectFlag()],
     flags: z.object({
-      ...RequirementCommand.PROJECT_FLAG,
       statement: z.text({
         minLength: 3,
         maxLength: 240,
@@ -313,23 +294,20 @@ export class RequirementCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const created = await this.requirementApi.createRequirement({
-          params: { projectId },
-          body: {
-            ...(await this.bodyOf(projectId, flags)),
-            statement: flags.statement,
-          } as never,
-        });
-        this.render.written(
-          print,
-          flags.output,
-          created,
-          `Created S${created.number} ${created.statement}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const created = await this.requirementApi.createRequirement({
+        params: { projectId },
+        body: {
+          ...(await this.bodyOf(projectId, flags)),
+          statement: flags.statement,
+        } as never,
       });
+      this.render.written(
+        print,
+        flags.output,
+        created,
+        `Created S${created.number} ${created.statement}`,
+      );
     },
   });
 
@@ -337,8 +315,8 @@ export class RequirementCommand {
     name: "update",
     description: "Change a requirement; omitted flags stay as they are",
     args: RequirementCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...RequirementCommand.PROJECT_FLAG,
       statement: z
         .text({ minLength: 3, maxLength: 240, description: "A new statement." })
         .optional(),
@@ -346,30 +324,27 @@ export class RequirementCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.requirement(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const row = await this.requirementApi.getRequirementByNumber({
-          params: { projectId, number },
-        });
-        const body = await this.bodyOf(
-          projectId,
-          flags,
-          (row as { metric?: Record<string, unknown> }).metric,
-        );
-        if (flags.statement) body.statement = flags.statement;
-        const updated = await this.requirementApi.updateRequirement({
-          params: { id: row.id },
-          body: body as never,
-        });
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Updated S${updated.number} ${updated.statement}`,
-        );
+      const number = this.refs.requirement(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const row = await this.requirementApi.getRequirementByNumber({
+        params: { projectId, number },
       });
+      const body = await this.bodyOf(
+        projectId,
+        flags,
+        (row as { metric?: Record<string, unknown> }).metric,
+      );
+      if (flags.statement) body.statement = flags.statement;
+      const updated = await this.requirementApi.updateRequirement({
+        params: { id: row.id },
+        body: body as never,
+      });
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Updated S${updated.number} ${updated.statement}`,
+      );
     },
   });
 
@@ -377,8 +352,8 @@ export class RequirementCommand {
     name: "delete",
     description: "Delete a requirement; its number is never reused",
     args: RequirementCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...RequirementCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe(
@@ -388,26 +363,23 @@ export class RequirementCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.requirement(args);
-        if (!flags.yes) {
-          throw new UsageError(
-            `Deleting S${number} cannot be undone from here: pass --yes.`,
-          );
-        }
-        const { projectId } = await this.projects.named(flags.project, context);
-        const row = await this.requirementApi.getRequirementByNumber({
-          params: { projectId, number },
-        });
-        await this.requirementApi.deleteRequirement({ params: { id: row.id } });
-        this.render.written(
-          print,
-          flags.output,
-          { ok: true, number },
-          `Deleted S${number} ${row.statement}`,
+      const number = this.refs.requirement(args);
+      if (!flags.yes) {
+        throw new UsageError(
+          `Deleting S${number} cannot be undone from here: pass --yes.`,
         );
+      }
+      const { projectId } = await this.projects.named(flags.project);
+      const row = await this.requirementApi.getRequirementByNumber({
+        params: { projectId, number },
       });
+      await this.requirementApi.deleteRequirement({ params: { id: row.id } });
+      this.render.written(
+        print,
+        flags.output,
+        { ok: true, number },
+        `Deleted S${number} ${row.statement}`,
+      );
     },
   });
 
@@ -416,8 +388,8 @@ export class RequirementCommand {
     description:
       "Set the release a requirement ships in; with covering epics, every one of them moves (pass --confirm when Lore asks)",
     args: RequirementCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...RequirementCommand.PROJECT_FLAG,
       release: z.text({
         description:
           "The release's tag: 2.4.0. An empty string clears a release set by hand.",
@@ -431,46 +403,43 @@ export class RequirementCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.requirement(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const row = await this.requirementApi.getRequirementByNumber({
-          params: { projectId, number },
-        });
-        let releaseId: number | null = null;
-        if (flags.release) {
-          const found = (
-            await this.releaseApi.getReleases({ params: { projectId } })
-          ).find((it) => it.tag === flags.release);
-          if (!found)
-            throw new UsageError(
-              `No release '${flags.release}' in this project.`,
-            );
-          releaseId = found.id;
-        }
-        const result = await this.requirementApi.setRequirementRelease({
-          params: { id: row.id },
-          body: { releaseId, confirm: flags.confirm },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, result);
-          return;
-        }
-        if (!result.applied) {
-          print(`Nothing changed. Setting it moves:`);
-          for (const move of result.moves) {
-            print(
-              `  E${move.epicNumber} ${move.epicTitle}${move.alsoCovers.length ? ` (also covers ${move.alsoCovers.map((n) => `S${n}`).join(", ")})` : ""}`,
-            );
-          }
-          print("Run it again with --confirm to move them.");
-          return;
-        }
-        print(
-          `S${number} ships in ${flags.release || "no release"}${result.moves.length ? `; moved ${result.moves.map((m) => `E${m.epicNumber}`).join(", ")}` : ""}`,
-        );
+      const number = this.refs.requirement(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const row = await this.requirementApi.getRequirementByNumber({
+        params: { projectId, number },
       });
+      let releaseId: number | null = null;
+      if (flags.release) {
+        const found = (
+          await this.releaseApi.getReleases({ params: { projectId } })
+        ).find((it) => it.tag === flags.release);
+        if (!found)
+          throw new UsageError(
+            `No release '${flags.release}' in this project.`,
+          );
+        releaseId = found.id;
+      }
+      const result = await this.requirementApi.setRequirementRelease({
+        params: { id: row.id },
+        body: { releaseId, confirm: flags.confirm },
+      });
+      if (flags.output === "json") {
+        this.render.json(print, result);
+        return;
+      }
+      if (!result.applied) {
+        print(`Nothing changed. Setting it moves:`);
+        for (const move of result.moves) {
+          print(
+            `  E${move.epicNumber} ${move.epicTitle}${move.alsoCovers.length ? ` (also covers ${move.alsoCovers.map((n) => `S${n}`).join(", ")})` : ""}`,
+          );
+        }
+        print("Run it again with --confirm to move them.");
+        return;
+      }
+      print(
+        `S${number} ships in ${flags.release || "no release"}${result.moves.length ? `; moved ${result.moves.map((m) => `E${m.epicNumber}`).join(", ")}` : ""}`,
+      );
     },
   });
 
@@ -478,73 +447,70 @@ export class RequirementCommand {
     name: "coverage",
     description:
       "A release's readiness (Must and Should verified, failing Musts) and the coverage gaps, or the whole project's",
+    use: [$projectFlag()],
     flags: z.object({
-      ...RequirementCommand.PROJECT_FLAG,
       release: z
         .text({ description: "A release's tag, 2.4.0. Omitted, all." })
         .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        let releaseId: number | undefined;
-        if (flags.release) {
-          const release = (
-            await this.releaseApi.getReleases({ params: { projectId } })
-          ).find((it) => it.tag === flags.release);
-          if (!release) {
-            throw new UsageError(`Release '${flags.release}' not found`);
-          }
-          releaseId = release.id;
+      const { projectId } = await this.projects.named(flags.project);
+      let releaseId: number | undefined;
+      if (flags.release) {
+        const release = (
+          await this.releaseApi.getReleases({ params: { projectId } })
+        ).find((it) => it.tag === flags.release);
+        if (!release) {
+          throw new UsageError(`Release '${flags.release}' not found`);
         }
-        const it = await this.coverageApi.getRequirementCoverage({
-          params: { projectId },
-          query: releaseId ? { releaseId } : {},
-        });
-        if (flags.output === "json") {
-          this.render.json(print, it);
-          return;
-        }
-        this.render.entity(print, {
-          fields: [
-            ["release", it.release?.tag ?? it.release?.title ?? "all"],
-            ["must", `${it.must.verified} / ${it.must.total} verified`],
-            ["should", `${it.should.verified} / ${it.should.total} verified`],
-            [
-              "failing must",
-              it.failingMust.map((s) => `S${s.number}`).join(", ") || undefined,
-            ],
-            ["blocks publish", it.blocking ? "yes" : "no"],
+        releaseId = release.id;
+      }
+      const it = await this.coverageApi.getRequirementCoverage({
+        params: { projectId },
+        query: releaseId ? { releaseId } : {},
+      });
+      if (flags.output === "json") {
+        this.render.json(print, it);
+        return;
+      }
+      this.render.entity(print, {
+        fields: [
+          ["release", it.release?.tag ?? it.release?.title ?? "all"],
+          ["must", `${it.must.verified} / ${it.must.total} verified`],
+          ["should", `${it.should.verified} / ${it.should.total} verified`],
+          [
+            "failing must",
+            it.failingMust.map((s) => `S${s.number}`).join(", ") || undefined,
           ],
-          sections: [
-            {
-              title: "Requirements not verified",
-              lines: it.gaps.requirementsNotVerified.map(
-                (s) => `S${s.number} ${s.statement}  (${s.status})`,
-              ),
-            },
-            {
-              title: "Use cases without a requirement",
-              lines: it.gaps.useCasesWithoutRequirement.map(
-                (u) => `U${u.number} ${u.title}`,
-              ),
-            },
-            {
-              title: "Personas without a passing use case",
-              lines: it.gaps.personasWithoutPassingUseCase.map(
-                (a) => `A${a.number} ${a.name}`,
-              ),
-            },
-            {
-              title: "Epics without a use case",
-              lines: it.gaps.epicsWithoutUseCase.map(
-                (e) => `E${e.number} ${e.title}`,
-              ),
-            },
-          ].filter((section) => section.lines.length > 0),
-        });
+          ["blocks publish", it.blocking ? "yes" : "no"],
+        ],
+        sections: [
+          {
+            title: "Requirements not verified",
+            lines: it.gaps.requirementsNotVerified.map(
+              (s) => `S${s.number} ${s.statement}  (${s.status})`,
+            ),
+          },
+          {
+            title: "Use cases without a requirement",
+            lines: it.gaps.useCasesWithoutRequirement.map(
+              (u) => `U${u.number} ${u.title}`,
+            ),
+          },
+          {
+            title: "Personas without a passing use case",
+            lines: it.gaps.personasWithoutPassingUseCase.map(
+              (a) => `A${a.number} ${a.name}`,
+            ),
+          },
+          {
+            title: "Epics without a use case",
+            lines: it.gaps.epicsWithoutUseCase.map(
+              (e) => `E${e.number} ${e.title}`,
+            ),
+          },
+        ].filter((section) => section.lines.length > 0),
       });
     },
   });
@@ -584,8 +550,8 @@ export class RequirementCommand {
     name: "link",
     description:
       "Say which requirement a use case's criterion verifies, or none with --requirement ''",
+    use: [$projectFlag()],
     flags: z.object({
-      ...RequirementCommand.PROJECT_FLAG,
       usecase: z.text({ description: "The use case: 7 or U7." }),
       key: z.text({ description: "The criterion's key: C2." }),
       requirement: z.text({
@@ -594,26 +560,23 @@ export class RequirementCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const useCaseNumber = this.refs.useCase(flags.usecase);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const requirementNumber = flags.requirement
-          ? this.refs.requirement(flags.requirement)
-          : null;
-        const result = await this.requirementApi.linkCriterion({
-          params: { projectId },
-          body: { useCaseNumber, criterionKey: flags.key, requirementNumber },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          requirementNumber
-            ? `U${useCaseNumber} ${flags.key} verifies S${requirementNumber}`
-            : `U${useCaseNumber} ${flags.key} verifies nothing`,
-        );
+      const useCaseNumber = this.refs.useCase(flags.usecase);
+      const { projectId } = await this.projects.named(flags.project);
+      const requirementNumber = flags.requirement
+        ? this.refs.requirement(flags.requirement)
+        : null;
+      const result = await this.requirementApi.linkCriterion({
+        params: { projectId },
+        body: { useCaseNumber, criterionKey: flags.key, requirementNumber },
       });
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        requirementNumber
+          ? `U${useCaseNumber} ${flags.key} verifies S${requirementNumber}`
+          : `U${useCaseNumber} ${flags.key} verifies nothing`,
+      );
     },
   });
 

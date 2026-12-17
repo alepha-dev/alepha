@@ -3,13 +3,10 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 type MonitorApi = ReturnType<typeof $client<MonitorController>>;
 type Monitor = Awaited<ReturnType<MonitorApi["setMonitorActive"]>>;
@@ -53,7 +50,6 @@ type MonitorConfig = Pick<
 export class MonitorCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -77,15 +73,6 @@ export class MonitorCommand {
       aliases: ["e"],
       description: "Which copy of it, such as production.",
     }),
-  };
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
   };
 
   protected static readonly WINDOW_FLAG = {
@@ -172,37 +159,34 @@ export class MonitorCommand {
     name: "list",
     description:
       "Every uptime monitor of the project, down first, with its status and uptime over --window",
+    use: [$projectFlag()],
     flags: z.object({
-      ...MonitorCommand.PROJECT_FLAG,
       ...MonitorCommand.WINDOW_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const listed = await this.monitorApi.listMonitors({
-          params: { projectId },
-          query: { window: flags.window ?? "24h" },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, listed);
-          return;
-        }
-
-        this.render.list(
-          print,
-          listed.items.map((monitor) => ({
-            handle: monitor.id,
-            title: `${monitor.name} (${monitor.kind}${monitor.target ? ` ${monitor.target}` : ""})`,
-            fields: [monitor.status, this.percent(monitor.uptimePct)],
-          })),
-          undefined,
-          "This project has no monitors.",
-        );
+      const listed = await this.monitorApi.listMonitors({
+        params: { projectId },
+        query: { window: flags.window ?? "24h" },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, listed);
+        return;
+      }
+
+      this.render.list(
+        print,
+        listed.items.map((monitor) => ({
+          handle: monitor.id,
+          title: `${monitor.name} (${monitor.kind}${monitor.target ? ` ${monitor.target}` : ""})`,
+          fields: [monitor.status, this.percent(monitor.uptimePct)],
+        })),
+        undefined,
+        "This project has no monitors.",
+      );
     },
   });
 
@@ -213,68 +197,65 @@ export class MonitorCommand {
     args: MonitorCommand.ID_ARG,
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const detail = await this.monitorApi.getMonitorDetail({
-          params: { monitorId: args },
-          query: { window: "24h" },
-        });
+      const detail = await this.monitorApi.getMonitorDetail({
+        params: { monitorId: args },
+        query: { window: "24h" },
+      });
 
-        if (flags.output === "json") {
-          this.render.json(print, detail);
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, detail);
+        return;
+      }
 
-        const { monitor } = detail;
-        this.render.entity(print, {
-          fields: [
-            ["Id", monitor.id],
-            ["Name", monitor.name],
-            ["Kind", monitor.kind],
-            ["Target", monitor.target || undefined],
-            ["Status", `${monitor.status} since ${monitor.statusSince}`],
-            ["Every", `${monitor.intervalSecs}s`],
-            ["Timeout", `${monitor.timeoutSecs}s`],
-            ["Down after", `${monitor.confirmations} failed checks`],
-            [
-              "Held while",
-              monitor.graceHost && monitor.graceUnit
-                ? `${monitor.graceUnit} on ${monitor.graceHost} starts, up to ${monitor.graceSecs} s`
-                : undefined,
-            ],
-            ["Last check", monitor.lastCheckedAt],
-            ["Last error", monitor.lastError],
-            ["Certificate expires", monitor.certExpiresAt],
+      const { monitor } = detail;
+      this.render.entity(print, {
+        fields: [
+          ["Id", monitor.id],
+          ["Name", monitor.name],
+          ["Kind", monitor.kind],
+          ["Target", monitor.target || undefined],
+          ["Status", `${monitor.status} since ${monitor.statusSince}`],
+          ["Every", `${monitor.intervalSecs}s`],
+          ["Timeout", `${monitor.timeoutSecs}s`],
+          ["Down after", `${monitor.confirmations} failed checks`],
+          [
+            "Held while",
+            monitor.graceHost && monitor.graceUnit
+              ? `${monitor.graceUnit} on ${monitor.graceHost} starts, up to ${monitor.graceSecs} s`
+              : undefined,
           ],
-          sections: [
-            {
-              title: "Uptime",
-              lines: detail.uptime.map(
-                (card) => `${card.window}  ${this.percent(card.uptimePct)}`,
-              ),
-            },
-            {
-              title: "Incidents",
-              lines: detail.incidents.length
-                ? detail.incidents.map(
-                    (incident) =>
-                      `${incident.startedAt}  ${incident.endedAt ? `${Math.round(incident.durationSecs)}s` : "open"}  ${incident.cause}${incident.lastError ? `: ${incident.lastError}` : ""}`,
+          ["Last check", monitor.lastCheckedAt],
+          ["Last error", monitor.lastError],
+          ["Certificate expires", monitor.certExpiresAt],
+        ],
+        sections: [
+          {
+            title: "Uptime",
+            lines: detail.uptime.map(
+              (card) => `${card.window}  ${this.percent(card.uptimePct)}`,
+            ),
+          },
+          {
+            title: "Incidents",
+            lines: detail.incidents.length
+              ? detail.incidents.map(
+                  (incident) =>
+                    `${incident.startedAt}  ${incident.endedAt ? `${Math.round(incident.durationSecs)}s` : "open"}  ${incident.cause}${incident.lastError ? `: ${incident.lastError}` : ""}`,
+                )
+              : ["None."],
+          },
+          {
+            title: "Last checks",
+            lines: detail.beats.length
+              ? detail.beats
+                  .slice(-10)
+                  .map(
+                    (beat) =>
+                      `${beat.at}  ${beat.ok ? "ok" : "failed"}  ${beat.latencyMs}ms${beat.error ? `  ${beat.error}` : ""}`,
                   )
-                : ["None."],
-            },
-            {
-              title: "Last checks",
-              lines: detail.beats.length
-                ? detail.beats
-                    .slice(-10)
-                    .map(
-                      (beat) =>
-                        `${beat.at}  ${beat.ok ? "ok" : "failed"}  ${beat.latencyMs}ms${beat.error ? `  ${beat.error}` : ""}`,
-                    )
-                : ["None yet."],
-            },
-          ],
-        });
+              : ["None yet."],
+          },
+        ],
       });
     },
   });
@@ -283,62 +264,59 @@ export class MonitorCommand {
     name: "create",
     description:
       "Add a monitor to an app copy (--app, --env). An http monitor checks the copy's address unless --target says otherwise. A push monitor's token is printed once, and nothing can show it again",
+    use: [$projectFlag()],
     flags: z.object({
-      ...MonitorCommand.PROJECT_FLAG,
       ...MonitorCommand.APP_FLAGS,
       ...MonitorCommand.SETTINGS_FLAGS,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const kind = flags.kind;
-        if (!flags.name || !kind) {
-          throw new UsageError(
-            "A monitor needs --name and --kind (http, tcp, cert or push).",
-          );
-        }
-        if (kind !== "push" && kind !== "http" && !flags.target) {
-          throw new UsageError(`A ${kind} monitor needs --target: host:port.`);
-        }
-
-        const { projectId } = await this.projects.named(flags.project, context);
-        const copy = await this.appApi.getApp({
-          params: { projectId, app: flags.app, env: flags.env },
-        });
-        const address =
-          copy.url ??
-          (copy.sigil?.lastSeenHostname
-            ? `https://${copy.sigil.lastSeenHostname}`
-            : undefined);
-        const target = flags.target ?? (kind === "http" ? address : "");
-        if (kind === "http" && !target) {
-          throw new UsageError(
-            `${copy.app}/${copy.env} has no address: pass --target with an http(s) URL.`,
-          );
-        }
-
-        const created = await this.monitorApi.createMonitor({
-          params: { projectId },
-          body: {
-            ...this.config(flags, {
-              name: flags.name,
-              kind,
-              target: target ?? "",
-            }),
-            appInstanceId: copy.id,
-          },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          created,
-          created.token
-            ? `Created ${created.monitor.name} (${created.monitor.id}). Its push token, shown once: ${created.token}`
-            : `Created ${created.monitor.name} (${created.monitor.id})`,
+      const kind = flags.kind;
+      if (!flags.name || !kind) {
+        throw new UsageError(
+          "A monitor needs --name and --kind (http, tcp, cert or push).",
         );
+      }
+      if (kind !== "push" && kind !== "http" && !flags.target) {
+        throw new UsageError(`A ${kind} monitor needs --target: host:port.`);
+      }
+
+      const { projectId } = await this.projects.named(flags.project);
+      const copy = await this.appApi.getApp({
+        params: { projectId, app: flags.app, env: flags.env },
       });
+      const address =
+        copy.url ??
+        (copy.sigil?.lastSeenHostname
+          ? `https://${copy.sigil.lastSeenHostname}`
+          : undefined);
+      const target = flags.target ?? (kind === "http" ? address : "");
+      if (kind === "http" && !target) {
+        throw new UsageError(
+          `${copy.app}/${copy.env} has no address: pass --target with an http(s) URL.`,
+        );
+      }
+
+      const created = await this.monitorApi.createMonitor({
+        params: { projectId },
+        body: {
+          ...this.config(flags, {
+            name: flags.name,
+            kind,
+            target: target ?? "",
+          }),
+          appInstanceId: copy.id,
+        },
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        created,
+        created.token
+          ? `Created ${created.monitor.name} (${created.monitor.id}). Its push token, shown once: ${created.token}`
+          : `Created ${created.monitor.name} (${created.monitor.id})`,
+      );
     },
   });
 
@@ -351,25 +329,22 @@ export class MonitorCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { monitor } = await this.monitorApi.getMonitorDetail({
-          params: { monitorId: args },
-          query: { window: "24h" },
-        });
-
-        const updated = await this.monitorApi.updateMonitor({
-          params: { monitorId: args },
-          body: this.config(flags, monitor),
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Updated ${updated.name} (${updated.id})`,
-        );
+      const { monitor } = await this.monitorApi.getMonitorDetail({
+        params: { monitorId: args },
+        query: { window: "24h" },
       });
+
+      const updated = await this.monitorApi.updateMonitor({
+        params: { monitorId: args },
+        body: this.config(flags, monitor),
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Updated ${updated.name} (${updated.id})`,
+      );
     },
   });
 
@@ -380,19 +355,16 @@ export class MonitorCommand {
     args: MonitorCommand.ID_ARG,
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const paused = await this.monitorApi.setMonitorActive({
-          params: { monitorId: args },
-          body: { active: false },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          paused,
-          `Paused ${paused.name} (${paused.id})`,
-        );
+      const paused = await this.monitorApi.setMonitorActive({
+        params: { monitorId: args },
+        body: { active: false },
       });
+      this.render.written(
+        print,
+        flags.output,
+        paused,
+        `Paused ${paused.name} (${paused.id})`,
+      );
     },
   });
 
@@ -402,19 +374,16 @@ export class MonitorCommand {
     args: MonitorCommand.ID_ARG,
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const resumed = await this.monitorApi.setMonitorActive({
-          params: { monitorId: args },
-          body: { active: true },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          resumed,
-          `Resumed ${resumed.name} (${resumed.id}), now ${resumed.status}`,
-        );
+      const resumed = await this.monitorApi.setMonitorActive({
+        params: { monitorId: args },
+        body: { active: true },
       });
+      this.render.written(
+        print,
+        flags.output,
+        resumed,
+        `Resumed ${resumed.name} (${resumed.id}), now ${resumed.status}`,
+      );
     },
   });
 
@@ -433,25 +402,22 @@ export class MonitorCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (!flags.yes) {
-          throw new UsageError(
-            "Nothing deleted: this monitor's checks and incidents would go for good, and lore monitor pause stops it without that. Pass --yes to delete it.",
-          );
-        }
-
-        const result = await this.monitorApi.deleteMonitor({
-          params: { monitorId: args },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Deleted monitor ${args}`,
+      if (!flags.yes) {
+        throw new UsageError(
+          "Nothing deleted: this monitor's checks and incidents would go for good, and lore monitor pause stops it without that. Pass --yes to delete it.",
         );
+      }
+
+      const result = await this.monitorApi.deleteMonitor({
+        params: { monitorId: args },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        `Deleted monitor ${args}`,
+      );
     },
   });
 

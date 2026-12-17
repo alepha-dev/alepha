@@ -4,6 +4,7 @@ import { Asker } from "./helpers/Asker.ts";
 import { EnvUtils } from "./helpers/EnvUtils.ts";
 import { Runner } from "./helpers/Runner.ts";
 import { $command } from "./primitives/$command.ts";
+import { $commandMiddleware } from "./primitives/$commandMiddleware.ts";
 import { CliProvider } from "./providers/CliProvider.ts";
 import { ConsoleInputProvider } from "./providers/ConsoleInputProvider.ts";
 import { ConsoleOutputProvider } from "./providers/ConsoleOutputProvider.ts";
@@ -16,9 +17,11 @@ export * from "./errors/CommandError.ts";
 export * from "./errors/NoInputError.ts";
 export * from "./errors/UsageError.ts";
 export * from "./helpers/Asker.ts";
+export * from "./helpers/commandMiddleware.ts";
 export * from "./helpers/EnvUtils.ts";
 export * from "./helpers/Runner.ts";
 export * from "./primitives/$command.ts";
+export * from "./primitives/$commandMiddleware.ts";
 export * from "./providers/CliProvider.ts";
 export * from "./providers/ConsoleInputProvider.ts";
 export * from "./providers/ConsoleOutputProvider.ts";
@@ -42,7 +45,7 @@ export * from "./providers/MemoryOutputProvider.ts";
  */
 export const AlephaCommand = $module({
   name: "alepha.command",
-  primitives: [$command],
+  primitives: [$command, $commandMiddleware],
   services: [
     CliProvider,
     ConsoleInputProvider,

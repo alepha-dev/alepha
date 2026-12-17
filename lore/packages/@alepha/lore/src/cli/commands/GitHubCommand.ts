@@ -6,13 +6,10 @@ import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore github` (epic #E177): the instance's GitHub App, and the
@@ -29,7 +26,6 @@ import {
  */
 export class GitHubCommand {
   protected readonly client = $inject(LoreClientService);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
   protected readonly projects = $inject(LoreProjectResolver);
 
@@ -45,53 +41,40 @@ export class GitHubCommand {
     this.client.scope(),
   );
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
-
   public readonly status = $command({
     name: "status",
     description:
       "Whether the instance offers GitHub, and the repository the project is connected to",
-    flags: z.object({ ...GitHubCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const status = await this.api.getProjectGitHub({
-          params: { projectId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, status);
-          return;
-        }
-        this.show(print, status);
+      const { projectId } = await this.projects.named(flags.project);
+      const status = await this.api.getProjectGitHub({
+        params: { projectId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, status);
+        return;
+      }
+      this.show(print, status);
     },
   });
 
   public readonly disconnect = $command({
     name: "disconnect",
     description: "Disconnect the project's GitHub repository (project:update)",
-    flags: z.object({ ...GitHubCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const status = await this.api.disconnectProjectGitHub({
-          params: { projectId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, status);
-          return;
-        }
-        print("Disconnected");
+      const { projectId } = await this.projects.named(flags.project);
+      const status = await this.api.disconnectProjectGitHub({
+        params: { projectId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, status);
+        return;
+      }
+      print("Disconnected");
     },
   });
 
@@ -101,32 +84,29 @@ export class GitHubCommand {
       "The instance's GitHub App: its source, slug, install link and webhook (an instance admin's key)",
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const status = await this.admin.getGitHubApp({});
-        if (flags.output === "json") {
-          this.render.json(print, status);
-          return;
+      const status = await this.admin.getGitHubApp({});
+      if (flags.output === "json") {
+        this.render.json(print, status);
+        return;
+      }
+      if (!status.configured) {
+        print("No GitHub App on this instance.");
+        if (status.missing?.length) {
+          print(`Missing environment: ${status.missing.join(", ")}`);
         }
-        if (!status.configured) {
-          print("No GitHub App on this instance.");
-          if (status.missing?.length) {
-            print(`Missing environment: ${status.missing.join(", ")}`);
-          }
-          print(`Webhook URL: ${status.webhookUrl ?? "PUBLIC_URL is not set"}`);
-          return;
-        }
-        print(
-          `App: ${status.name ?? status.slug} (${status.slug}, id ${status.appId})`,
-        );
-        print(`Source: ${status.source}`);
-        if (status.ownerLogin) print(`Owner: ${status.ownerLogin}`);
-        if (status.installUrl) print(`Install: ${status.installUrl}`);
         print(`Webhook URL: ${status.webhookUrl ?? "PUBLIC_URL is not set"}`);
-        print(
-          `Webhook: ${status.webhookPingAt ? `reached ${status.webhookPingAt}` : "not reached yet"}`,
-        );
-      });
+        return;
+      }
+      print(
+        `App: ${status.name ?? status.slug} (${status.slug}, id ${status.appId})`,
+      );
+      print(`Source: ${status.source}`);
+      if (status.ownerLogin) print(`Owner: ${status.ownerLogin}`);
+      if (status.installUrl) print(`Install: ${status.installUrl}`);
+      print(`Webhook URL: ${status.webhookUrl ?? "PUBLIC_URL is not set"}`);
+      print(
+        `Webhook: ${status.webhookPingAt ? `reached ${status.webhookPingAt}` : "not reached yet"}`,
+      );
     },
   });
 
@@ -178,15 +158,12 @@ export class GitHubCommand {
           "Give --private-key @key.pem, --webhook-secret @- or --client-secret @-",
         );
       }
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const status = await this.admin.rotateGitHubApp({ body });
-        if (flags.output === "json") {
-          this.render.json(print, status);
-          return;
-        }
-        print(`Rotated: ${Object.keys(body).join(", ")}`);
-      });
+      const status = await this.admin.rotateGitHubApp({ body });
+      if (flags.output === "json") {
+        this.render.json(print, status);
+        return;
+      }
+      print(`Rotated: ${Object.keys(body).join(", ")}`);
     },
   });
 

@@ -2,6 +2,7 @@ import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 import { $logger } from "alepha/logger";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { AttachmentDownloader } from "../services/AttachmentDownloader.ts";
 import { AttachmentUploader } from "../services/AttachmentUploader.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
@@ -58,14 +59,12 @@ export class AttachmentCommand {
     name: "push",
     description: "Attach a file to a quest, a folio, or a use case run",
     args: z.text({ title: "file", description: "Path to the file to attach" }),
+    use: [
+      $projectFlag(
+        "Lore project slug, overriding LORE_PROJECT for this invocation",
+      ),
+    ],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description:
-            "Lore project slug, overriding LORE_PROJECT for this invocation",
-        })
-        .optional(),
       quest: z
         .number()
         .describe(
@@ -170,14 +169,12 @@ export class AttachmentCommand {
       description:
         "The attachment's name, or on a folio its shortId (folio_attachment_list), on a quest its file id (quest_get attachments[].id)",
     }),
+    use: [
+      $projectFlag(
+        "Lore project slug, overriding LORE_PROJECT for this invocation",
+      ),
+    ],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description:
-            "Lore project slug, overriding LORE_PROJECT for this invocation",
-        })
-        .optional(),
       quest: z
         .number()
         .describe("The quest's shortId. Mutually exclusive with --folio.")

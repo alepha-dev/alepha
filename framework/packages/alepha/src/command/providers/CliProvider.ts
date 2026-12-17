@@ -11,6 +11,8 @@ import {
   Alepha,
   AlephaError,
   type Infer,
+  type Middleware,
+  PipelineHandler,
   SchemaValidationError,
   type ZObject,
   type ZType,
@@ -105,6 +107,14 @@ export interface FlagFileReads {
   resolved: Map<number, string>;
 }
 
+/**
+ * A CLI-wide command middleware registration.
+ */
+export interface CommandMiddlewareEntry {
+  use: readonly Middleware[];
+  exclude?: string[];
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -150,6 +160,63 @@ export class CliProvider {
   protected readonly exclusive = $inject(ExclusiveProvider);
   protected readonly envUtils = $inject(EnvUtils);
   protected readonly options = $store(cliOptions);
+  protected readonly commandMiddlewares: CommandMiddlewareEntry[] = [];
+
+  /**
+   * Register CLI-wide middleware wrapping every command execution (both
+   * through the CLI entry point and through {@link run}).
+   */
+  public use(...middleware: Middleware[]): this {
+    this.pushMiddleware({ use: middleware });
+    return this;
+  }
+
+  /**
+   * Register a CLI-wide middleware entry, optionally excluding specific
+   * command names or paths.
+   */
+  public pushMiddleware(entry: CommandMiddlewareEntry): void {
+    this.commandMiddlewares.push(entry);
+  }
+
+  /**
+   * Run a command's pipeline wrapped by all matching CLI-wide middlewares.
+   */
+  protected async invokeCommand(
+    command: CommandPrimitive<any, any, any>,
+    args: CommandHandlerArgs<any, any, any>,
+  ): Promise<void> {
+    const middlewares = this.matchingMiddlewares(command);
+    if (middlewares.length === 0) {
+      await command.handler.run(args);
+      return;
+    }
+    const pipeline = new PipelineHandler(
+      (input: CommandHandlerArgs<any, any, any>) => command.handler.run(input),
+      middlewares,
+    );
+    await pipeline.run(args);
+  }
+
+  protected matchingMiddlewares(
+    command: CommandPrimitive<any, any, any>,
+  ): Middleware[] {
+    if (this.commandMiddlewares.length === 0) {
+      return [];
+    }
+    const path = this.getCommandPath(command);
+    const out: Middleware[] = [];
+    for (const entry of this.commandMiddlewares) {
+      if (
+        entry.exclude &&
+        (entry.exclude.includes(path) || entry.exclude.includes(command.name))
+      ) {
+        continue;
+      }
+      out.push(...entry.use);
+    }
+    return out;
+  }
 
   // ─────────────────────────────────────────────────────────────────────────────
   // Configuration
@@ -555,17 +622,20 @@ export class CliProvider {
             const preHooks = this.findPreHooks(command.name);
             for (const hook of preHooks) {
               this.log.debug(`Executing pre-hook for '${command.name}'...`);
-              await hook.options.handler(args as CommandHandlerArgs<ZObject>);
+              await hook.handler.run(args as CommandHandlerArgs<ZObject>);
             }
 
             // Execute main command
-            await command.options.handler(args as CommandHandlerArgs<ZObject>);
+            await this.invokeCommand(
+              command,
+              args as CommandHandlerArgs<ZObject>,
+            );
 
             // Execute post-hooks
             const postHooks = this.findPostHooks(command.name);
             for (const hook of postHooks) {
               this.log.debug(`Executing post-hook for '${command.name}'...`);
-              await hook.options.handler(args as CommandHandlerArgs<ZObject>);
+              await hook.handler.run(args as CommandHandlerArgs<ZObject>);
             }
 
             runner.end();
@@ -920,7 +990,7 @@ export class CliProvider {
       }
     }
 
-    await command.options.handler({
+    await this.invokeCommand(command, {
       flags: commandFlags,
       args: commandArgs,
       env: commandEnv,

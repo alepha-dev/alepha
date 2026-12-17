@@ -10,13 +10,10 @@ import { isHttpError } from "alepha/server";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 import { LoreStackBundler } from "../services/LoreStackBundler.ts";
 import { LoreStackService } from "../services/LoreStackService.ts";
 
@@ -32,7 +29,6 @@ import { LoreStackService } from "../services/LoreStackService.ts";
 export class StackCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
   protected readonly stacks = $inject(LoreStackService);
   protected readonly bundler = $inject(LoreStackBundler);
@@ -66,13 +62,6 @@ export class StackCommand {
     })
     .optional();
 
-  protected readonly projectFlag = z
-    .text({
-      aliases: ["p"],
-      description:
-        "The project, by slug or id. Defaults to LORE_PROJECT, then .alepha/lore.json.",
-    })
-    .optional();
   protected readonly nameFlag = z
     .text({ description: "The stack's name. Defaults to the project slug." })
     .optional();
@@ -81,8 +70,8 @@ export class StackCommand {
     name: "create",
     description:
       "Create a stack, with its default machine, and upload its first revision",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       file: z
         .text({
@@ -98,40 +87,30 @@ export class StackCommand {
         .optional(),
     }),
     handler: async ({ flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
-        );
-        const name = await this.stacks.stackName(
-          project,
-          projectId,
-          flags.name,
-        );
-        const machineId = flags.machine
-          ? await this.stacks.machineId(projectId, flags.machine)
-          : undefined;
-        const bundle = flags.file
-          ? await this.bundler.bundle(flags.file, root)
-          : undefined;
-        const stack = await this.stackApi.createStack({
-          params: { projectId },
-          body: { name, ...(machineId ? { machineId } : {}) },
+      const { project, projectId } = await this.projects.named(flags.project);
+      const name = await this.stacks.stackName(project, projectId, flags.name);
+      const machineId = flags.machine
+        ? await this.stacks.machineId(projectId, flags.machine)
+        : undefined;
+      const bundle = flags.file
+        ? await this.bundler.bundle(flags.file, root)
+        : undefined;
+      const stack = await this.stackApi.createStack({
+        params: { projectId },
+        body: { name, ...(machineId ? { machineId } : {}) },
+      });
+      print(
+        `Created stack ${stack.name}${flags.machine ? `, deploying to ${flags.machine}` : ""}.`,
+      );
+      if (bundle) {
+        const revision = await this.stackApi.uploadStackRevision({
+          params: { projectId, stackId: stack.id },
+          body: { file: bundle.file },
         });
         print(
-          `Created stack ${stack.name}${flags.machine ? `, deploying to ${flags.machine}` : ""}.`,
+          `Uploaded revision ${revision.number} (${bundle.paths.join(", ")}).`,
         );
-        if (bundle) {
-          const revision = await this.stackApi.uploadStackRevision({
-            params: { projectId, stackId: stack.id },
-            body: { file: bundle.file },
-          });
-          print(
-            `Uploaded revision ${revision.number} (${bundle.paths.join(", ")}).`,
-          );
-        }
-      });
+      }
     },
   });
 
@@ -139,8 +118,8 @@ export class StackCommand {
     name: "deploy",
     description:
       "Deploy the stack to an environment (production by default), uploading --file as a new revision first",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: z
         .text({
@@ -190,112 +169,102 @@ export class StackCommand {
         .optional(),
     }),
     handler: async ({ flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
-        );
-        const name = await this.stacks.stackName(
-          project,
-          projectId,
-          flags.name,
-        );
-        const env = (flags.env ?? "production").trim().toLowerCase();
-        let stack = await this.stacks.getStack(projectId, name);
+      const { project, projectId } = await this.projects.named(flags.project);
+      const name = await this.stacks.stackName(project, projectId, flags.name);
+      const env = (flags.env ?? "production").trim().toLowerCase();
+      let stack = await this.stacks.getStack(projectId, name);
 
-        if (flags.app) {
-          const environment = this.stacks.environmentOf(stack, env);
-          const member = environment.members.find((m) => m.app === flags.app);
-          if (!member) {
-            throw new UsageError(
-              `${flags.app} is not a member app of ${stack.name}/${env}`,
-            );
-          }
-          const tag = flags.tag ?? "latest";
-          if (flags["dry-run"]) {
-            print(`Would deploy ${flags.app}@${tag} on ${stack.name}/${env}.`);
-            return;
-          }
-          const started = await this.appDeployApi.startDeploy({
-            params: { projectId, instanceId: member.id },
-            body: { tag },
-          });
-          print(
-            `Deploying ${flags.app}@${tag} on ${stack.name}/${env}: ${started.id}. Follow it with lore deploy status`,
-          );
-          return;
-        }
-
-        // The compose file beside the command, as `docker compose up` would
-        // read it, unless a revision already uploaded is named.
-        const file =
-          flags.file ??
-          (flags.revision ? undefined : await this.bundler.findDefault(root));
-        const bundle = file ? await this.bundler.bundle(file, root) : undefined;
-        const existing = stack.environments.find((e) => e.env === env);
-
-        if (flags["dry-run"]) {
-          print(
-            `Would deploy ${stack.name}/${env}${existing ? "" : " (a new environment)"}:`,
-          );
-          print(
-            bundle
-              ? `  upload ${bundle.paths.join(", ")} as revision ${(stack.latestRevision ?? 0) + 1}`
-              : `  revision ${flags.revision ?? stack.latestRevision ?? "(none uploaded yet)"}`,
-          );
-          return;
-        }
-
-        if (bundle) {
-          const revision = await this.stackApi.uploadStackRevision({
-            params: { projectId, stackId: stack.id },
-            body: { file: bundle.file },
-          });
-          print(`Uploaded revision ${revision.number}.`);
-        }
-        if (!existing) {
-          const machineId = flags.machine
-            ? await this.stacks.machineId(projectId, flags.machine)
-            : undefined;
-          await this.stackApi.createStackEnvironment({
-            params: { projectId, stackId: stack.id },
-            body: { env, ...(machineId ? { machineId } : {}) },
-          });
-          print(`Created environment ${stack.name}/${env}.`);
-          stack = await this.stacks.getStack(projectId, name);
-        }
+      if (flags.app) {
         const environment = this.stacks.environmentOf(stack, env);
-        const target = {
-          projectId,
-          stackId: stack.id,
-          environmentId: environment.id,
-        };
-        if (flags["test-hostname"]) {
-          // Before the deploy: the routes travel in its frame (#Q3137).
-          const routed = await this.stackApi.addStackTestRoute({
-            params: target,
-            body: { service: flags["test-hostname"] },
-          });
-          const test = routed.routes.find((route) =>
-            route.domain.endsWith(".sslip.io"),
+        const member = environment.members.find((m) => m.app === flags.app);
+        if (!member) {
+          throw new UsageError(
+            `${flags.app} is not a member app of ${stack.name}/${env}`,
           );
-          if (test) {
-            print(`Routing https://${test.domain}/ to ${test.service}.`);
-          }
         }
-        const queued = await this.deployApi.deployStackEnvironment({
-          params: target,
-          body: flags.revision ? { revision: flags.revision } : {},
+        const tag = flags.tag ?? "latest";
+        if (flags["dry-run"]) {
+          print(`Would deploy ${flags.app}@${tag} on ${stack.name}/${env}.`);
+          return;
+        }
+        const started = await this.appDeployApi.startDeploy({
+          params: { projectId, instanceId: member.id },
+          body: { tag },
         });
-        await this.finish(
-          target,
-          queued.id,
-          queued.revision,
-          `${stack.name}/${env}`,
-          print,
+        print(
+          `Deploying ${flags.app}@${tag} on ${stack.name}/${env}: ${started.id}. Follow it with lore deploy status`,
         );
+        return;
+      }
+
+      // The compose file beside the command, as `docker compose up` would
+      // read it, unless a revision already uploaded is named.
+      const file =
+        flags.file ??
+        (flags.revision ? undefined : await this.bundler.findDefault(root));
+      const bundle = file ? await this.bundler.bundle(file, root) : undefined;
+      const existing = stack.environments.find((e) => e.env === env);
+
+      if (flags["dry-run"]) {
+        print(
+          `Would deploy ${stack.name}/${env}${existing ? "" : " (a new environment)"}:`,
+        );
+        print(
+          bundle
+            ? `  upload ${bundle.paths.join(", ")} as revision ${(stack.latestRevision ?? 0) + 1}`
+            : `  revision ${flags.revision ?? stack.latestRevision ?? "(none uploaded yet)"}`,
+        );
+        return;
+      }
+
+      if (bundle) {
+        const revision = await this.stackApi.uploadStackRevision({
+          params: { projectId, stackId: stack.id },
+          body: { file: bundle.file },
+        });
+        print(`Uploaded revision ${revision.number}.`);
+      }
+      if (!existing) {
+        const machineId = flags.machine
+          ? await this.stacks.machineId(projectId, flags.machine)
+          : undefined;
+        await this.stackApi.createStackEnvironment({
+          params: { projectId, stackId: stack.id },
+          body: { env, ...(machineId ? { machineId } : {}) },
+        });
+        print(`Created environment ${stack.name}/${env}.`);
+        stack = await this.stacks.getStack(projectId, name);
+      }
+      const environment = this.stacks.environmentOf(stack, env);
+      const target = {
+        projectId,
+        stackId: stack.id,
+        environmentId: environment.id,
+      };
+      if (flags["test-hostname"]) {
+        // Before the deploy: the routes travel in its frame (#Q3137).
+        const routed = await this.stackApi.addStackTestRoute({
+          params: target,
+          body: { service: flags["test-hostname"] },
+        });
+        const test = routed.routes.find((route) =>
+          route.domain.endsWith(".sslip.io"),
+        );
+        if (test) {
+          print(`Routing https://${test.domain}/ to ${test.service}.`);
+        }
+      }
+      const queued = await this.deployApi.deployStackEnvironment({
+        params: target,
+        body: flags.revision ? { revision: flags.revision } : {},
       });
+      await this.finish(
+        target,
+        queued.id,
+        queued.revision,
+        `${stack.name}/${env}`,
+        print,
+      );
     },
   });
 
@@ -303,8 +272,8 @@ export class StackCommand {
     name: "rollback",
     description:
       "Deploy an earlier revision to an environment again. Volumes and their data are untouched.",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: z.text({
         aliases: ["e"],
@@ -313,34 +282,28 @@ export class StackCommand {
       to: z.integer().describe("The revision to deploy again"),
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
-        );
-        const stack = await this.stacks.getStack(
-          projectId,
-          await this.stacks.stackName(project, projectId, flags.name),
-        );
-        const environment = this.stacks.environmentOf(stack, flags.env);
-        const target = {
-          projectId,
-          stackId: stack.id,
-          environmentId: environment.id,
-        };
-        const queued = await this.deployApi.rollbackStackEnvironment({
-          params: target,
-          body: { revision: flags.to },
-        });
-        await this.finish(
-          target,
-          queued.id,
-          queued.revision,
-          `${stack.name}/${environment.env}`,
-          print,
-        );
+      const { project, projectId } = await this.projects.named(flags.project);
+      const stack = await this.stacks.getStack(
+        projectId,
+        await this.stacks.stackName(project, projectId, flags.name),
+      );
+      const environment = this.stacks.environmentOf(stack, flags.env);
+      const target = {
+        projectId,
+        stackId: stack.id,
+        environmentId: environment.id,
+      };
+      const queued = await this.deployApi.rollbackStackEnvironment({
+        params: target,
+        body: { revision: flags.to },
       });
+      await this.finish(
+        target,
+        queued.id,
+        queued.revision,
+        `${stack.name}/${environment.env}`,
+        print,
+      );
     },
   });
 
@@ -348,8 +311,8 @@ export class StackCommand {
     name: "destroy",
     description:
       "Remove an environment from its Bay, its volumes kept, then forget it in Lore",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: z.text({
         aliases: ["e"],
@@ -364,94 +327,86 @@ export class StackCommand {
       yes: z.boolean().describe("Do not ask for confirmation (CI)").optional(),
     }),
     handler: async ({ flags, print, ask }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
+      const { project, projectId } = await this.projects.named(flags.project);
+      const stack = await this.stacks.getStack(
+        projectId,
+        await this.stacks.stackName(project, projectId, flags.name),
+      );
+      const environment = this.stacks.environmentOf(stack, flags.env);
+      const where = `${stack.name}/${environment.env}`;
+      const params = {
+        projectId,
+        stackId: stack.id,
+        environmentId: environment.id,
+      };
+      if (!flags.yes) {
+        const confirmed = await ask.confirm(
+          flags.purge
+            ? `Forget ${where} in Lore, its routes and variables included? Its volumes go only when you run the printed command on the machine.`
+            : `Remove ${where} from its machine (volumes kept) and forget it in Lore, its routes and variables included?`,
         );
-        const stack = await this.stacks.getStack(
-          projectId,
-          await this.stacks.stackName(project, projectId, flags.name),
-        );
-        const environment = this.stacks.environmentOf(stack, flags.env);
-        const where = `${stack.name}/${environment.env}`;
-        const params = {
-          projectId,
-          stackId: stack.id,
-          environmentId: environment.id,
-        };
-        if (!flags.yes) {
-          const confirmed = await ask.confirm(
-            flags.purge
-              ? `Forget ${where} in Lore, its routes and variables included? Its volumes go only when you run the printed command on the machine.`
-              : `Remove ${where} from its machine (volumes kept) and forget it in Lore, its routes and variables included?`,
-          );
-          if (!confirmed) {
-            throw new AlephaError("Not confirmed; nothing was changed.");
-          }
+        if (!confirmed) {
+          throw new AlephaError("Not confirmed; nothing was changed.");
         }
+      }
 
-        // ⚠️ `--purge` asks the machine for nothing (folio #F1455): deleting
-        // volumes is a command run there. It also has to run BEFORE any
-        // removal, since a machine that forgot the environment no longer
-        // knows which volumes were its.
-        let machine: "removed" | "untouched" = "untouched";
-        let refusal: string | undefined;
-        if (!flags.purge) {
-          try {
-            const queued = await this.deployApi.removeStackEnvironment({
+      // ⚠️ `--purge` asks the machine for nothing (folio #F1455): deleting
+      // volumes is a command run there. It also has to run BEFORE any
+      // removal, since a machine that forgot the environment no longer
+      // knows which volumes were its.
+      let machine: "removed" | "untouched" = "untouched";
+      let refusal: string | undefined;
+      if (!flags.purge) {
+        try {
+          const queued = await this.deployApi.removeStackEnvironment({
+            params,
+          });
+          if (queued.command) {
+            print(`Removing ${where} from ${queued.host}...`);
+            const outcome = await this.stacks.awaitRemoval(
               params,
-            });
-            if (queued.command) {
-              print(`Removing ${where} from ${queued.host}...`);
-              const outcome = await this.stacks.awaitRemoval(
-                params,
-                queued.command.id,
+              queued.command.id,
+            );
+            if (outcome.status === "failed") {
+              throw new CommandError(
+                `The machine did not remove ${where}: ${outcome.reason ?? "it gave no reason"}. Lore still records it.`,
               );
-              if (outcome.status === "failed") {
-                throw new CommandError(
-                  `The machine did not remove ${where}: ${outcome.reason ?? "it gave no reason"}. Lore still records it.`,
-                );
-              }
-              if (outcome.status !== "done") {
-                throw new CommandError(
-                  `The removal of ${where} is queued on ${queued.host} but has not run yet (${outcome.status}); it runs when the machine connects. Lore still records ${where}: run this again once it is done.`,
-                );
-              }
-              if (outcome.reason) {
-                print(`  ${outcome.reason}`);
-              }
-              machine = "removed";
             }
-          } catch (error) {
-            if (!isHttpError(error)) {
-              throw error;
+            if (outcome.status !== "done") {
+              throw new CommandError(
+                `The removal of ${where} is queued on ${queued.host} but has not run yet (${outcome.status}); it runs when the machine connects. Lore still records ${where}: run this again once it is done.`,
+              );
             }
-            // Refused before anything was queued: a machine that does not
-            // accept deploys, or one no longer lent. Lore can still forget
-            // the environment, and the machine command is printed below.
-            refusal = error.message;
+            if (outcome.reason) {
+              print(`  ${outcome.reason}`);
+            }
+            machine = "removed";
           }
+        } catch (error) {
+          if (!isHttpError(error)) {
+            throw error;
+          }
+          // Refused before anything was queued: a machine that does not
+          // accept deploys, or one no longer lent. Lore can still forget
+          // the environment, and the machine command is printed below.
+          refusal = error.message;
         }
+      }
 
-        await this.stackApi.deleteStackEnvironment({ params });
-        print(`Forgot ${where} in Lore.`);
-        if (machine === "removed") {
-          return;
-        }
-        if (refusal) {
-          print(`Lore could not ask the machine: ${refusal}`);
-        }
-        if (flags.purge || refusal) {
-          print("");
-          print("On the machine, run:");
-          print("");
-          print(
-            `  bay stacks destroy ${where}${flags.purge ? " --purge" : ""}`,
-          );
-        }
-      });
+      await this.stackApi.deleteStackEnvironment({ params });
+      print(`Forgot ${where} in Lore.`);
+      if (machine === "removed") {
+        return;
+      }
+      if (refusal) {
+        print(`Lore could not ask the machine: ${refusal}`);
+      }
+      if (flags.purge || refusal) {
+        print("");
+        print("On the machine, run:");
+        print("");
+        print(`  bay stacks destroy ${where}${flags.purge ? " --purge" : ""}`);
+      }
     },
   });
 
@@ -465,77 +420,69 @@ export class StackCommand {
         description: "The stack's name. Defaults to the project slug.",
       })
       .optional(),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       yes: z.boolean().describe("Do not ask for confirmation (CI)").optional(),
     }),
     handler: async ({ args, flags, print, ask }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
+      const { project, projectId } = await this.projects.named(flags.project);
+      const stack = await this.stacks.getStack(
+        projectId,
+        await this.stacks.stackName(project, projectId, args),
+      );
+      if (!flags.yes) {
+        const confirmed = await ask.confirm(
+          `Delete stack ${stack.name}, its routes and its revisions? It must have no environment left.`,
         );
-        const stack = await this.stacks.getStack(
-          projectId,
-          await this.stacks.stackName(project, projectId, args),
-        );
-        if (!flags.yes) {
-          const confirmed = await ask.confirm(
-            `Delete stack ${stack.name}, its routes and its revisions? It must have no environment left.`,
-          );
-          if (!confirmed) {
-            throw new AlephaError("Not confirmed; nothing was changed.");
-          }
+        if (!confirmed) {
+          throw new AlephaError("Not confirmed; nothing was changed.");
         }
-        // The server refuses while an environment remains, naming each and
-        // the `lore stack destroy` that forgets it (#Q3136).
-        await this.stackApi.deleteStack({
-          params: { projectId, stackId: stack.id },
-        });
-        print(`Deleted stack ${stack.name}.`);
+      }
+      // The server refuses while an environment remains, naming each and
+      // the `lore stack destroy` that forgets it (#Q3136).
+      await this.stackApi.deleteStack({
+        params: { projectId, stackId: stack.id },
       });
+      print(`Deleted stack ${stack.name}.`);
     },
   });
 
   public readonly list = $command({
     name: "list",
     description: "The project's stacks and their environments",
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { items } = await this.stackApi.listStacks({
-          params: { projectId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, items);
-          return;
-        }
-        this.render.list(
-          print,
-          items.flatMap((stack) =>
-            stack.environments.length === 0
-              ? [
-                  {
-                    handle: stack.name,
-                    title: "(no environment)",
-                    fields: [`revision ${stack.latestRevision ?? "-"}`],
-                  },
-                ]
-              : stack.environments.map((e) => ({
-                  handle: `${stack.name}/${e.env}`,
-                  title: e.revision
-                    ? `runs revision ${e.revision}`
-                    : "never deployed",
-                  fields: [e.routes.map((r) => r.domain).join(", ")],
-                })),
-          ),
-          undefined,
-          "No stack yet. Create one with `lore stack create --file compose.yml --machine <machine>`.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const { items } = await this.stackApi.listStacks({
+        params: { projectId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, items);
+        return;
+      }
+      this.render.list(
+        print,
+        items.flatMap((stack) =>
+          stack.environments.length === 0
+            ? [
+                {
+                  handle: stack.name,
+                  title: "(no environment)",
+                  fields: [`revision ${stack.latestRevision ?? "-"}`],
+                },
+              ]
+            : stack.environments.map((e) => ({
+                handle: `${stack.name}/${e.env}`,
+                title: e.revision
+                  ? `runs revision ${e.revision}`
+                  : "never deployed",
+                fields: [e.routes.map((r) => r.domain).join(", ")],
+              })),
+        ),
+        undefined,
+        "No stack yet. Create one with `lore stack create --file compose.yml --machine <machine>`.",
+      );
     },
   });
 
@@ -543,8 +490,8 @@ export class StackCommand {
     name: "get",
     description:
       "One stack: each environment with its routes, members, services and newest deploys. Never a value",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: z
         .text({ aliases: ["e"], description: "Only this environment." })
@@ -552,75 +499,65 @@ export class StackCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
-        );
-        const name = await this.stacks.stackName(
-          project,
-          projectId,
-          flags.name,
-        );
-        const { items } = await this.stackApi.listStacks({
-          params: { projectId },
-        });
-        const stack = items.find((it) => it.name === name);
-        if (!stack) {
-          throw new UsageError(`This project has no stack named ${name}.`);
-        }
-        const env = flags.env?.trim().toLowerCase();
-        const environments = stack.environments.filter(
-          (e) => !env || e.env === env,
-        );
-        if (env && environments.length === 0) {
-          throw new UsageError(`Stack ${stack.name} has no environment ${env}`);
-        }
+      const { project, projectId } = await this.projects.named(flags.project);
+      const name = await this.stacks.stackName(project, projectId, flags.name);
+      const { items } = await this.stackApi.listStacks({
+        params: { projectId },
+      });
+      const stack = items.find((it) => it.name === name);
+      if (!stack) {
+        throw new UsageError(`This project has no stack named ${name}.`);
+      }
+      const env = flags.env?.trim().toLowerCase();
+      const environments = stack.environments.filter(
+        (e) => !env || e.env === env,
+      );
+      if (env && environments.length === 0) {
+        throw new UsageError(`Stack ${stack.name} has no environment ${env}`);
+      }
 
-        const revisions = (
-          await this.stackApi.listStackRevisions({
-            params: { projectId, stackId: stack.id },
-          })
-        ).items;
-        const detailed = await Promise.all(
-          environments.map(async (e) => {
-            const applied = revisions.find((r) => r.number === e.revision);
-            const model = applied
-              ? (JSON.parse(applied.model) as {
-                  services?: Array<{ name: string; kind: string }>;
-                })
-              : undefined;
-            const deploys = (
-              await this.deployApi.listStackDeployments({
-                params: { projectId, stackId: stack.id, environmentId: e.id },
+      const revisions = (
+        await this.stackApi.listStackRevisions({
+          params: { projectId, stackId: stack.id },
+        })
+      ).items;
+      const detailed = await Promise.all(
+        environments.map(async (e) => {
+          const applied = revisions.find((r) => r.number === e.revision);
+          const model = applied
+            ? (JSON.parse(applied.model) as {
+                services?: Array<{ name: string; kind: string }>;
               })
-            ).items.slice(0, 10);
-            return { ...e, services: model?.services ?? [], deploys };
-          }),
-        );
+            : undefined;
+          const deploys = (
+            await this.deployApi.listStackDeployments({
+              params: { projectId, stackId: stack.id, environmentId: e.id },
+            })
+          ).items.slice(0, 10);
+          return { ...e, services: model?.services ?? [], deploys };
+        }),
+      );
 
-        if (flags.output === "json") {
-          this.render.json(print, { ...stack, environments: detailed });
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, { ...stack, environments: detailed });
+        return;
+      }
 
-        this.render.entity(print, {
-          fields: [
-            ["Stack", stack.name],
-            ["Latest revision", stack.latestRevision ?? undefined],
+      this.render.entity(print, {
+        fields: [
+          ["Stack", stack.name],
+          ["Latest revision", stack.latestRevision ?? undefined],
+        ],
+        sections: detailed.map((e) => ({
+          title: e.env,
+          lines: [
+            `revision ${e.revision ?? "-"}, routes ${e.routes.map((r) => r.domain).join(", ") || "-"}`,
+            ...e.services.map((s) => `${s.name}  ${s.kind}`),
+            ...e.deploys.map(
+              (d) => `${d.createdAt}  revision ${d.revision}  ${d.status}`,
+            ),
           ],
-          sections: detailed.map((e) => ({
-            title: e.env,
-            lines: [
-              `revision ${e.revision ?? "-"}, routes ${e.routes.map((r) => r.domain).join(", ") || "-"}`,
-              ...e.services.map((s) => `${s.name}  ${s.kind}`),
-              ...e.deploys.map(
-                (d) => `${d.createdAt}  revision ${d.revision}  ${d.status}`,
-              ),
-            ],
-          })),
-        });
+        })),
       });
     },
   });
@@ -628,43 +565,37 @@ export class StackCommand {
   public readonly revisions = $command({
     name: "revisions",
     description: "A stack's revisions, newest first",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projects.named(
-          flags.project,
-          context,
-        );
-        const stack = await this.stacks.getStack(
-          projectId,
-          await this.stacks.stackName(project, projectId, flags.name),
-        );
-        const { items } = await this.stackApi.listStackRevisions({
-          params: { projectId, stackId: stack.id },
-        });
-        if (flags.output === "json") {
-          this.render.json(
-            print,
-            items.map(({ compose: _compose, model: _model, ...rest }) => rest),
-          );
-          return;
-        }
-        this.render.list(
-          print,
-          items.map((r) => ({
-            handle: String(r.number),
-            title: r.createdAt,
-            fields: [r.sha256.slice(0, 12)],
-          })),
-          undefined,
-          "No revision yet. Upload one with `lore stack deploy --file compose.yml`.",
-        );
+      const { project, projectId } = await this.projects.named(flags.project);
+      const stack = await this.stacks.getStack(
+        projectId,
+        await this.stacks.stackName(project, projectId, flags.name),
+      );
+      const { items } = await this.stackApi.listStackRevisions({
+        params: { projectId, stackId: stack.id },
       });
+      if (flags.output === "json") {
+        this.render.json(
+          print,
+          items.map(({ compose: _compose, model: _model, ...rest }) => rest),
+        );
+        return;
+      }
+      this.render.list(
+        print,
+        items.map((r) => ({
+          handle: String(r.number),
+          title: r.createdAt,
+          fields: [r.sha256.slice(0, 12)],
+        })),
+        undefined,
+        "No revision yet. Upload one with `lore stack deploy --file compose.yml`.",
+      );
     },
   });
 
@@ -683,8 +614,8 @@ export class StackCommand {
           "KEY=VALUE, KEY alone (reads $KEY), or with --generate the key to generate. One per call; --file sets many.",
       })
       .optional(),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: this.requiredEnv,
       file: z
@@ -703,34 +634,31 @@ export class StackCommand {
         .optional(),
     }),
     handler: async ({ args, flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const words = args ? [args] : [];
-        if (!words.length === !flags.file) {
-          throw new AlephaError(
-            "Pass KEY=VALUE (or KEY, or keys with --generate), or --file with a dotenv file. Not both, and not neither.",
-          );
-        }
-        const target = await this.environmentTarget(flags, true);
-        const sets: Array<{ key: string; value?: string; generate?: number }> =
-          flags.file
-            ? await this.readDotenv(root, flags.file)
-            : words.map((word) =>
-                flags.generate
-                  ? { key: word, generate: flags.length ?? 64 }
-                  : this.readPair(word),
-              );
-        for (const set of sets) {
-          await this.variableApi.setStackVariable({
-            params: target.params,
-            body: set,
-          });
-          print(
-            `Set ${set.key} on ${target.where}${set.generate ? " (generated)" : ""}.`,
-          );
-        }
-        print("They apply on the environment's next deploy.");
-      });
+      const words = args ? [args] : [];
+      if (!words.length === !flags.file) {
+        throw new AlephaError(
+          "Pass KEY=VALUE (or KEY, or keys with --generate), or --file with a dotenv file. Not both, and not neither.",
+        );
+      }
+      const target = await this.environmentTarget(flags, true);
+      const sets: Array<{ key: string; value?: string; generate?: number }> =
+        flags.file
+          ? await this.readDotenv(root, flags.file)
+          : words.map((word) =>
+              flags.generate
+                ? { key: word, generate: flags.length ?? 64 }
+                : this.readPair(word),
+            );
+      for (const set of sets) {
+        await this.variableApi.setStackVariable({
+          params: target.params,
+          body: set,
+        });
+        print(
+          `Set ${set.key} on ${target.where}${set.generate ? " (generated)" : ""}.`,
+        );
+      }
+      print("They apply on the environment's next deploy.");
     },
   });
 
@@ -738,28 +666,25 @@ export class StackCommand {
     name: "list",
     description:
       "A stack environment's variables: names and masks, never a value",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: this.requiredEnv,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const target = await this.environmentTarget(flags);
-        const { items } = await this.variableApi.listStackVariables({
-          params: target.params,
-        });
-        if (items.length === 0) {
-          print(`${target.where} has no variable.`);
-          return;
-        }
-        for (const item of items) {
-          print(
-            `${item.key}  ${item.generated ? "(generated)" : item.valuePrefix ? `${item.valuePrefix}…` : "…"}`,
-          );
-        }
+      const target = await this.environmentTarget(flags);
+      const { items } = await this.variableApi.listStackVariables({
+        params: target.params,
       });
+      if (items.length === 0) {
+        print(`${target.where} has no variable.`);
+        return;
+      }
+      for (const item of items) {
+        print(
+          `${item.key}  ${item.generated ? "(generated)" : item.valuePrefix ? `${item.valuePrefix}…` : "…"}`,
+        );
+      }
     },
   });
 
@@ -767,21 +692,18 @@ export class StackCommand {
     name: "unset",
     description: "Remove one variable from a stack environment",
     args: z.text({ title: "KEY", description: "The variable to remove" }),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: this.requiredEnv,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const target = await this.environmentTarget(flags);
-        await this.variableApi.removeStackVariable({
-          params: target.params,
-          query: { key: args },
-        });
-        print(`Removed ${args} from ${target.where}.`);
+      const target = await this.environmentTarget(flags);
+      await this.variableApi.removeStackVariable({
+        params: target.params,
+        query: { key: args },
       });
+      print(`Removed ${args} from ${target.where}.`);
     },
   });
 
@@ -798,8 +720,8 @@ export class StackCommand {
     name: "add",
     description: "Serve a full domain from one service of a stack environment",
     args: z.text({ title: "service", description: "The service that answers" }),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: this.requiredEnv,
       domain: z.text({
@@ -808,46 +730,40 @@ export class StackCommand {
       }),
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const service = args;
-        const domain = flags.domain;
-        const target = await this.environmentTarget(flags, true);
-        await this.stackApi.addStackRoute({
-          params: target.params,
-          body: { service, domain },
-        });
-        print(
-          `${target.where} serves ${domain} from ${service}. It applies on the next deploy.`,
-        );
+      const service = args;
+      const domain = flags.domain;
+      const target = await this.environmentTarget(flags, true);
+      await this.stackApi.addStackRoute({
+        params: target.params,
+        body: { service, domain },
       });
+      print(
+        `${target.where} serves ${domain} from ${service}. It applies on the next deploy.`,
+      );
     },
   });
 
   public readonly routeList = $command({
     name: "list",
     description: "A stack environment's full-domain routes",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: this.optionalEnv,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const target = await this.environmentTarget({
-          ...flags,
-          env: flags.env ?? "production",
-        });
-        const environment = target.environment;
-        if (environment.routes.length === 0) {
-          print(`${target.where} has no route.`);
-          return;
-        }
-        for (const route of environment.routes) {
-          print(`${route.domain}  ${route.service}`);
-        }
+      const target = await this.environmentTarget({
+        ...flags,
+        env: flags.env ?? "production",
       });
+      const environment = target.environment;
+      if (environment.routes.length === 0) {
+        print(`${target.where} has no route.`);
+        return;
+      }
+      for (const route of environment.routes) {
+        print(`${route.domain}  ${route.service}`);
+      }
     },
   });
 
@@ -858,23 +774,20 @@ export class StackCommand {
       title: "DOMAIN",
       description: "The domain to stop serving",
     }),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: this.requiredEnv,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const target = await this.environmentTarget(flags);
-        await this.stackApi.removeStackRoute({
-          params: target.params,
-          query: { domain: args },
-        });
-        print(
-          `${target.where} no longer serves ${args}. It applies on the next deploy.`,
-        );
+      const target = await this.environmentTarget(flags);
+      await this.stackApi.removeStackRoute({
+        params: target.params,
+        query: { domain: args },
       });
+      print(
+        `${target.where} no longer serves ${args}. It applies on the next deploy.`,
+      );
     },
   });
 
@@ -891,42 +804,39 @@ export class StackCommand {
     name: "ps",
     description:
       "A stack environment's services: state, memory, restarts and the image digest it runs",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: this.optionalEnv,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const target = await this.environmentTarget({
-          ...flags,
-          env: flags.env ?? "production",
-        });
-        const view = await this.deployApi.listStackServices({
-          params: target.params,
-        });
-        if (flags.output === "json") {
-          this.render.json(print, view);
-          return;
-        }
-        print(
-          `${target.where}  ${view.revision ? `revision ${view.revision}` : "never deployed"}${view.stopped ? "  (stopped)" : ""}`,
-        );
-        for (const service of view.services) {
-          const memory =
-            service.memoryBytes === undefined
-              ? ""
-              : `${Math.round(service.memoryBytes / 1048576)} MiB`;
-          print(
-            `  ${service.name.padEnd(16)} ${service.kind.padEnd(8)} ${(service.state ?? "unreported").padEnd(12)} ${memory.padEnd(9)} ${service.restarts ?? ""}  ${service.digest ?? service.image ?? ""}`,
-          );
-        }
-        for (const volume of view.volumes.filter((v) => v.backedUp === false)) {
-          print(`  not backed up: volume ${volume.name}`);
-        }
+      const target = await this.environmentTarget({
+        ...flags,
+        env: flags.env ?? "production",
       });
+      const view = await this.deployApi.listStackServices({
+        params: target.params,
+      });
+      if (flags.output === "json") {
+        this.render.json(print, view);
+        return;
+      }
+      print(
+        `${target.where}  ${view.revision ? `revision ${view.revision}` : "never deployed"}${view.stopped ? "  (stopped)" : ""}`,
+      );
+      for (const service of view.services) {
+        const memory =
+          service.memoryBytes === undefined
+            ? ""
+            : `${Math.round(service.memoryBytes / 1048576)} MiB`;
+        print(
+          `  ${service.name.padEnd(16)} ${service.kind.padEnd(8)} ${(service.state ?? "unreported").padEnd(12)} ${memory.padEnd(9)} ${service.restarts ?? ""}  ${service.digest ?? service.image ?? ""}`,
+        );
+      }
+      for (const volume of view.volumes.filter((v) => v.backedUp === false)) {
+        print(`  not backed up: volume ${volume.name}`);
+      }
     },
   });
 
@@ -934,8 +844,8 @@ export class StackCommand {
     name: "logs",
     description: "The tail of one service's logs, asked of the machine",
     args: z.text({ title: "SERVICE", description: "The service" }),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: this.optionalEnv,
       lines: z
@@ -960,39 +870,36 @@ export class StackCommand {
         .optional(),
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const target = await this.environmentTarget({
-          ...flags,
-          env: flags.env ?? "production",
-        });
-        const { request } = await this.deployApi.requestStackLogs({
-          params: target.params,
-          body: {
-            service: args,
-            lines: flags.lines ?? 200,
-            ...(flags.grep ? { grep: flags.grep } : {}),
-            ...(flags["since-seconds"] === undefined
-              ? {}
-              : { sinceSeconds: flags["since-seconds"] }),
-            ...(flags.replica === undefined ? {} : { replica: flags.replica }),
-          },
-        });
-        const answer = await this.stacks.awaitLogs(target.params, request);
-        if (answer.status !== "done") {
-          throw new CommandError(
-            `The machine could not answer: ${answer.reason ?? answer.status}`,
-          );
-        }
-        if (answer.truncated) {
-          print(
-            `(${answer.truncated} older line(s) dropped to fit the answer's 1 MiB)`,
-          );
-        }
-        for (const line of answer.lines ?? []) {
-          print(line.raw);
-        }
+      const target = await this.environmentTarget({
+        ...flags,
+        env: flags.env ?? "production",
       });
+      const { request } = await this.deployApi.requestStackLogs({
+        params: target.params,
+        body: {
+          service: args,
+          lines: flags.lines ?? 200,
+          ...(flags.grep ? { grep: flags.grep } : {}),
+          ...(flags["since-seconds"] === undefined
+            ? {}
+            : { sinceSeconds: flags["since-seconds"] }),
+          ...(flags.replica === undefined ? {} : { replica: flags.replica }),
+        },
+      });
+      const answer = await this.stacks.awaitLogs(target.params, request);
+      if (answer.status !== "done") {
+        throw new CommandError(
+          `The machine could not answer: ${answer.reason ?? answer.status}`,
+        );
+      }
+      if (answer.truncated) {
+        print(
+          `(${answer.truncated} older line(s) dropped to fit the answer's 1 MiB)`,
+        );
+      }
+      for (const line of answer.lines ?? []) {
+        print(line.raw);
+      }
     },
   });
 
@@ -1000,23 +907,20 @@ export class StackCommand {
     name: "restart",
     description: "Restart one service of a stack environment",
     args: z.text({ title: "SERVICE", description: "The service" }),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       name: this.nameFlag,
       env: this.optionalEnv,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const target = await this.environmentTarget({
-          ...flags,
-          env: flags.env ?? "production",
-        });
-        await this.deployApi.stackServiceAction({
-          params: { ...target.params, service: args, verb: "restart" },
-        });
-        print(`Asked ${target.where} to restart ${args}.`);
+      const target = await this.environmentTarget({
+        ...flags,
+        env: flags.env ?? "production",
       });
+      await this.deployApi.stackServiceAction({
+        params: { ...target.params, service: args, verb: "restart" },
+      });
+      print(`Asked ${target.where} to restart ${args}.`);
     },
   });
 
@@ -1056,11 +960,7 @@ export class StackCommand {
     },
     create = false,
   ) {
-    const context: LoreRefusalContext = {};
-    const { project, projectId } = await this.projects.named(
-      flags.project,
-      context,
-    );
+    const { project, projectId } = await this.projects.named(flags.project);
     const name = await this.stacks.stackName(project, projectId, flags.name);
     const env = flags.env.trim().toLowerCase();
     let stack = await this.stacks.getStack(projectId, name);
