@@ -28,7 +28,7 @@ import { EpicController, QuestController } from "@lore/plan/api";
 import { EpicTools, QuestTools } from "@lore/plan/mcp";
 import { quests } from "@lore/plan/schemas";
 import { JobPullRequestAttention } from "@lore/prompts/api";
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -2039,6 +2039,205 @@ describe("landing (#Q5099)", () => {
     expect(
       github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
     ).toHaveLength(1);
+  });
+
+  it("recovers a stuck open batch on the 5-minute sweep without waiting for the hourly reconcile (#Q5359)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { github, batches, batchId, landingRow } = await landingOf(ctx);
+    github.on("PATCH", /^\/repos\/acme\/web\/pulls\/118$/, {
+      json: { number: 118, state: "closed" },
+    });
+    await ctx.rows.pullRequests.updateById(landingRow!.id, {
+      state: "merged",
+    });
+    expect((await batches.get(batchId))?.batch.status).toBe("open");
+
+    await ctx.alepha.inject(JobPullRequestLander).sweep();
+    expect(await status(ctx, ctx.quest5.id)).toBe("completed");
+    expect((await batches.get(batchId))?.batch.status).toBe("merged");
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(1);
+    expect(
+      github.sent("POST", /^\/repos\/acme\/web\/issues\/118\/comments$/),
+    ).toHaveLength(1);
+  });
+
+  it("links and reconciles an open batch whose landingPullRequestId is null using a lore/land PR created at or after batch.createdAt (#Q5359)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { github, batches, batchId, landingRow } = await landingOf(ctx);
+    github.on("PATCH", /^\/repos\/acme\/web\/pulls\/118$/, {
+      json: { number: 118, state: "closed" },
+    });
+    // Historical lore/land PR created before batch.createdAt (even with a
+    // higher number) must never match an unlinked open batch.
+    const oldLanding = ctx.pr({
+      id: 9099,
+      number: 250,
+      title: "Old landing PR",
+      html_url: "https://github.com/acme/web/pull/250",
+      head: { ref: "lore/land", sha: "e".repeat(40) },
+      state: "closed",
+      merged: true,
+      merged_at: "2026-01-01T10:00:00Z",
+    });
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: oldLanding,
+    });
+    const [oldRow] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 250 } },
+    });
+    await ctx.rows.pullRequests.updateById(oldRow!.id, {
+      createdAt: "2026-01-01T09:00:00.000Z" as never,
+    });
+
+    await batches.setLandingPullRequest(batchId, null as never);
+    await ctx.rows.pullRequests.updateById(landingRow!.id, {
+      state: "merged",
+    });
+
+    await ctx.alepha.inject(JobPullRequestLander).sweep();
+    const after = await batches.get(batchId);
+    expect(after?.batch.status).toBe("merged");
+    expect(after?.batch.landingPullRequestId).toBe(landingRow!.id);
+    expect(await status(ctx, ctx.quest5.id)).toBe("completed");
+    const comments = github.sent(
+      "POST",
+      /^\/repos\/acme\/web\/issues\/118\/comments$/,
+    );
+    expect(comments).toHaveLength(1);
+    expect(String(comments[0]!.body)).toContain("Landed in #200");
+  });
+
+  it("reconciles an open batch in the same reconcile() pass when reconcileProject discovers the landing PR merged (#Q5359)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { github, batches, batchId, landing } = await landingOf(ctx);
+    github.on("PATCH", /^\/repos\/acme\/web\/pulls\/118$/, {
+      json: { number: 118, state: "closed" },
+    });
+    github.on("GET", /^\/repos\/acme\/web\/pulls$/, { json: [] });
+    github.on("GET", /^\/repos\/acme\/web\/pulls\/200$/, {
+      json: { ...landing, ...merged },
+    });
+    // First merge handler fails so the row flips to merged during
+    // reconcileProject while the batch stays open; reconcileOpenBatches
+    // running afterward repairs it in the same pass.
+    const originalEnd = batches.end.bind(batches);
+    let failOnce = true;
+    batches.end = async (...args) => {
+      if (failOnce) {
+        failOnce = false;
+        throw new AlephaError("transient post-merge failure");
+      }
+      return await originalEnd(...args);
+    };
+    try {
+      expect(await ctx.alepha.inject(JobPullRequestLander).reconcile()).toBe(2);
+      expect((await batches.get(batchId))?.batch.status).toBe("merged");
+      expect(await status(ctx, ctx.quest5.id)).toBe("completed");
+    } finally {
+      batches.end = originalEnd;
+    }
+  });
+
+  it("retries closing a landed source PR still open in the 5-minute sweep (#Q5359)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { github, batches, batchId, landing } = await landingOf(ctx);
+    let closes = 0;
+    github.on("PATCH", /^\/repos\/acme\/web\/pulls\/118$/, () =>
+      closes++ === 0
+        ? { status: 502, json: { message: "Server Error" } }
+        : { json: { number: 118, state: "closed" } },
+    );
+    github.on("GET", /^\/repos\/acme\/web\/pulls\/118$/, () => ({
+      json:
+        closes < 2
+          ? ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } })
+          : {
+              ...ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } }),
+              state: "closed",
+            },
+    }));
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: { ...landing, ...merged },
+    });
+    expect((await batches.get(batchId))?.batch.status).toBe("merged");
+    expect((await ctx.row())?.state).toBe("open");
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(1);
+
+    const lander = ctx.alepha.inject(JobPullRequestLander);
+    await lander.sweep();
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(1);
+
+    await ctx.alepha
+      .inject(DateTimeProvider)
+      .travel(JobPullRequestLander.LANDED_SETTLE_MINUTES + 1, "minutes");
+    await lander.sweep();
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(2);
+    expect(
+      github.sent("POST", /^\/repos\/acme\/web\/issues\/118\/comments$/),
+    ).toHaveLength(1);
+    expect((await ctx.row())?.state).toBe("closed");
+
+    // Second sweep does nothing because the source row is now closed.
+    await lander.sweep();
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(2);
+  });
+
+  it("leaves a landed source open in the 5-minute sweep when its head moved on GitHub (#Q5359)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { github, batches, batchId, landing } = await landingOf(ctx);
+    github.on("PATCH", /^\/repos\/acme\/web\/pulls\/118$/, {
+      status: 502,
+      json: { message: "Server Error" },
+    });
+    github.on("GET", /^\/repos\/acme\/web\/pulls\/118$/, {
+      json: ctx.pr({ head: { ref: "lore/q5", sha: "d".repeat(40) } }),
+    });
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: { ...landing, ...merged },
+    });
+    expect((await batches.get(batchId))?.batch.status).toBe("merged");
+    await ctx.alepha
+      .inject(DateTimeProvider)
+      .travel(JobPullRequestLander.LANDED_SETTLE_MINUTES + 1, "minutes");
+    const lander = ctx.alepha.inject(JobPullRequestLander);
+    await lander.sweep();
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(1);
+    const readsAfterFirstSweep = github.sent(
+      "GET",
+      /^\/repos\/acme\/web\/pulls\/118$/,
+    ).length;
+    expect(readsAfterFirstSweep).toBe(1);
+    // Once the DB row records the moved headSha, subsequent sweeps do not
+    // re-poll GitHub for it.
+    await lander.sweep();
+    expect(
+      github.sent("GET", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(readsAfterFirstSweep);
   });
 
   it("marks landed by hand for a member, never for an agent job's key", async ({

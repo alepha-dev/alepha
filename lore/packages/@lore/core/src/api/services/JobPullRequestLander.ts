@@ -536,9 +536,10 @@ export class JobPullRequestLander {
   }
 
   /**
-   * Every five minutes: a wait whose job was lost, and the landing pull
-   * request of every open batch, whose mergeable state no delivery
-   * announces. Arms nothing: {@link rearm} does, once a day.
+   * Every five minutes: reconcile stuck open batches and left-open landed
+   * sources (#Q5359), land due waits whose delayed job was lost, and check
+   * the landing pull request of every open batch, whose mergeable state no
+   * delivery announces. Arms nothing: {@link rearm} does, once a day.
    */
   async sweep(): Promise<Record<JobPullRequestLanding, number>> {
     const counts: Record<JobPullRequestLanding, number> = {
@@ -548,6 +549,16 @@ export class JobPullRequestLander {
       waiting: 0,
       nothing: 0,
     };
+    try {
+      await this.reconcileOpenBatches();
+    } catch (error) {
+      this.log.warn("Open landing batches not reconciled", { error });
+    }
+    try {
+      await this.closeLeftOpenSourcesInSweep();
+    } catch (error) {
+      this.log.warn("Left-open landed sources not closed", { error });
+    }
     const now = this.dateTime.nowISOString();
     const due = await this.projects.findMany({
       where: { landingDueAt: { lte: now } },
@@ -620,11 +631,6 @@ export class JobPullRequestLander {
    */
   async reconcile(): Promise<number> {
     let fixed = 0;
-    try {
-      fixed += await this.reconcileOpenBatches();
-    } catch (error) {
-      this.log.warn("Open landing batches not reconciled", { error });
-    }
     const rows = await this.rows.findMany({
       where: { state: { inArray: ["open", "draft"] } },
       limit: 1000,
@@ -645,6 +651,13 @@ export class JobPullRequestLander {
         });
       }
     }
+    // Runs after reconcileProject so freshly discovered merges/closes are
+    // repaired in the same pass (#Q5359).
+    try {
+      fixed += await this.reconcileOpenBatches();
+    } catch (error) {
+      this.log.warn("Open landing batches not reconciled", { error });
+    }
     return fixed;
   }
 
@@ -654,19 +667,32 @@ export class JobPullRequestLander {
    * (Plan's landing: clear the quests, end the batch, close the sources)
    * never ran, or failed. The batch would hold the project's landing for
    * good, since only that transition ends it. The listeners are told again.
+   *
+   * When `landingPullRequestId` was never stored on the batch (#Q5359), a
+   * `lore/land` pull request created at or after `batch.createdAt` (and not
+   * owned by another batch) is linked first so an unlinked batch cannot
+   * wedge landing permanently.
    */
   protected async reconcileOpenBatches(): Promise<number> {
     let fixed = 0;
     for (const batch of await this.batches.openAll()) {
-      if (!batch.landingPullRequestId) continue;
-      const row = await this.rows.findOne({
-        where: { id: { eq: batch.landingPullRequestId } },
-      });
+      const connection = await this.repositories.connectionOf(batch.projectId);
+      if (!connection) continue;
+      let row: PullRequestRow | undefined;
+      if (batch.landingPullRequestId) {
+        row =
+          (await this.rows.findOne({
+            where: { id: { eq: batch.landingPullRequestId } },
+          })) ?? undefined;
+      } else {
+        row = await this.findUnlinkedLandingPullRequest(batch, connection);
+        if (row) {
+          await this.batches.setLandingPullRequest(batch.id, row.id);
+        }
+      }
       if (!row || (row.state !== "merged" && row.state !== "closed")) {
         continue;
       }
-      const connection = await this.repositories.connectionOf(batch.projectId);
-      if (!connection) continue;
       this.log.warn(
         "Landing batch still open after its landing pull request ended: told again",
         {
@@ -689,6 +715,120 @@ export class JobPullRequestLander {
       if (!(await this.batches.openOf(batch.projectId))) fixed++;
     }
     return fixed;
+  }
+
+  protected async findUnlinkedLandingPullRequest(
+    batch: LandingBatch,
+    connection: ProjectRepository,
+  ): Promise<PullRequestRow | undefined> {
+    const candidates = await this.rows.findMany({
+      where: {
+        projectId: { eq: batch.projectId },
+        headRef: { eq: JobPullRequestLander.LANDING_BRANCH },
+        createdAt: { gte: batch.createdAt },
+      },
+      orderBy: [{ column: "number", direction: "desc" }],
+      limit: 10,
+    });
+    for (const candidate of candidates) {
+      if (!this.repositories.sameRepository(candidate, connection)) continue;
+      const owner = await this.batches.ofLandingPullRequest(candidate.id);
+      if (owner && owner.id !== batch.id) continue;
+      return candidate;
+    }
+    return undefined;
+  }
+
+  /**
+   * Five-minute retry for landed source PRs of recent merged batches whose DB
+   * row still reads `open` (#Q5359): re-reads each candidate from GitHub so a
+   * source already closed (missed webhook) or pushed to since the batch took
+   * it is never closed or commented on twice.
+   */
+  protected async closeLeftOpenSourcesInSweep(): Promise<number> {
+    const now = this.dateTime.now();
+    const since = now
+      .subtract(JobPullRequestLander.LANDED_REPAIR_DAYS, "day")
+      .toISOString();
+    const settled = now
+      .subtract(JobPullRequestLander.LANDED_SETTLE_MINUTES, "minute")
+      .toISOString();
+    const merged = await this.batches.recentMerged(since, settled);
+    if (merged.length === 0) return 0;
+
+    const sourcesByBatch = await this.batches.sourcesOfMany(
+      merged.map((it) => it.id),
+    );
+    const landedSourcePrIds: string[] = [];
+    for (const batch of merged) {
+      for (const source of sourcesByBatch.get(batch.id) ?? []) {
+        if (source.outcome === "landed") {
+          landedSourcePrIds.push(source.pullRequestId);
+        }
+      }
+    }
+    if (landedSourcePrIds.length === 0) return 0;
+
+    const openRows = await this.rows.findMany({
+      where: {
+        id: { inArray: [...new Set(landedSourcePrIds)] },
+        state: { eq: "open" },
+      },
+    });
+    if (openRows.length === 0) return 0;
+
+    const openById = new Map(openRows.map((it) => [it.id, it]));
+    const landingIds = [
+      ...new Set(
+        merged
+          .map((it) => it.landingPullRequestId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    const landingRows = landingIds.length
+      ? await this.rows.findMany({ where: { id: { inArray: landingIds } } })
+      : [];
+    const landingById = new Map(landingRows.map((it) => [it.id, it]));
+    const connections = new Map<number, ProjectRepository | undefined>();
+
+    let closed = 0;
+    for (const batch of merged) {
+      const landingRow = batch.landingPullRequestId
+        ? landingById.get(batch.landingPullRequestId)
+        : undefined;
+      if (!landingRow) continue;
+      for (const source of sourcesByBatch.get(batch.id) ?? []) {
+        if (source.outcome !== "landed") continue;
+        const row = openById.get(source.pullRequestId);
+        if (!row) continue;
+        // Skip before calling GitHub when the stored head already moved past
+        // the SHA the batch landed so moved-head PRs are not re-polled every
+        // 5 minutes.
+        if (row.headSha !== source.headSha) continue;
+        if (!connections.has(batch.projectId)) {
+          connections.set(
+            batch.projectId,
+            await this.repositories.connectionOf(batch.projectId),
+          );
+        }
+        const connection = connections.get(batch.projectId);
+        if (!connection || connection.codeProvider !== "github") continue;
+        if (!this.repositories.sameRepository(row, connection)) continue;
+        if (await this.batches.holding(row.id)) continue;
+        const fresh = await this.states.reread(connection, row);
+        if (!fresh || fresh.state !== "open") continue;
+        if (fresh.headSha !== source.headSha) continue;
+        this.log.warn("Landed source left open: closed by the sweep", {
+          projectId: batch.projectId,
+          batchId: batch.id,
+          number: fresh.number,
+        });
+        if (await this.closeLandedSource(batch.projectId, fresh, landingRow)) {
+          closed++;
+        }
+      }
+    }
+    return closed;
   }
 
   /**
@@ -769,6 +909,18 @@ export class JobPullRequestLander {
       });
       return false;
     }
+    await this.rows
+      .updateMany(
+        { id: { eq: row.id }, state: { eq: "open" } },
+        { state: "closed", closedAt: this.dateTime.nowISOString() },
+      )
+      .catch((error) =>
+        this.log.warn("Landed source row not marked closed", {
+          projectId,
+          number: row.number,
+          error,
+        }),
+      );
     try {
       await this.app.comment(
         projectId,

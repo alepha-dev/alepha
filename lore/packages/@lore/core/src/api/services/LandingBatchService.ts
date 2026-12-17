@@ -12,6 +12,7 @@ import {
   type LandingBatchSource,
   landingBatchSources,
 } from "../entities/landingBatchSources.ts";
+import { BoundParameters } from "./BoundParameters.ts";
 
 /**
  * A source as the lander hands it to {@link LandingBatchService.open}.
@@ -85,6 +86,7 @@ export class LandingBatchService {
   protected readonly batches = $repository(landingBatches);
   protected readonly sources = $repository(landingBatchSources);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly bound = $inject(BoundParameters);
 
   /**
    * Heard after a batch ended, once: the lander re-arms its wait, Plan
@@ -154,6 +156,30 @@ export class LandingBatchService {
       orderBy: [{ column: "createdAt", direction: "asc" }],
       limit: 200,
     });
+  }
+
+  /**
+   * Sources for several batches at once, in the order they were taken.
+   */
+  async sourcesOfMany(
+    batchIds: string[],
+  ): Promise<Map<string, LandingBatchSource[]>> {
+    const out = new Map<string, LandingBatchSource[]>();
+    const unique = [...new Set(batchIds)];
+    if (unique.length === 0) return out;
+    const rows = await this.bound.collect(unique, (batch) =>
+      this.sources.findMany({
+        where: { batchId: { inArray: batch } },
+        orderBy: [{ column: "createdAt", direction: "asc" }],
+        limit: 1000,
+      }),
+    );
+    for (const row of rows) {
+      const list = out.get(row.batchId) ?? [];
+      list.push(row);
+      out.set(row.batchId, list);
+    }
+    return out;
   }
 
   /**
@@ -429,6 +455,26 @@ export class LandingBatchService {
     return await this.batches.findMany({
       where: { projectId: { eq: projectId } },
       orderBy: [{ column: "createdAt", direction: "desc" }],
+      limit,
+    });
+  }
+
+  /**
+   * Recently merged batches across all projects whose `endedAt` falls in
+   * `(since, settled)` and that recorded a landing pull request (#Q5359).
+   */
+  async recentMerged(
+    since: string,
+    settled: string,
+    limit = 50,
+  ): Promise<LandingBatch[]> {
+    return await this.batches.findMany({
+      where: {
+        status: { eq: "merged" },
+        landingPullRequestId: { isNotNull: true },
+        endedAt: { gt: since, lt: settled },
+      },
+      orderBy: [{ column: "endedAt", direction: "desc" }],
       limit,
     });
   }
