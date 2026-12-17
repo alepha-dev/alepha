@@ -365,8 +365,8 @@ export class AnalyticsPrimitive extends Primitive<AnalyticsPrimitiveOptions> {
     }
   }
 
-  public query(query: AnalyticsQuery): Promise<AnalyticsResult> {
-    return this.provider.query(this.dataset, query);
+  public async query(query: AnalyticsQuery): Promise<AnalyticsResult> {
+    return await this.provider.query(this.dataset, query);
   }
 }
 

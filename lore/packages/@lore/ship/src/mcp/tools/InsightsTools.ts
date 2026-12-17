@@ -31,8 +31,8 @@ import {
  *
  * Reads through {@link InsightsController.getInsights}, the same action the
  * Insights page calls, so the answer here and the answer on screen cannot
- * disagree. It computes every segment regardless; `segments` narrows what
- * crosses into the conversation, which is where the cost actually is.
+ * disagree. Forwards `segments` so unrequested segments neither run SQL
+ * queries nor cross into the conversation (#Q5429).
  */
 export class InsightsTools {
   protected readonly insights = $inject(InsightsController);
@@ -86,6 +86,7 @@ export class InsightsTools {
           sigilId,
           traffic: params.traffic,
           limit: params.limit,
+          ...(params.segments ? { segments: params.segments } : {}),
           ...Object.fromEntries(
             INSIGHTS_FILTER_KEYS.filter((key) => params[key]).map((key) => [
               key,

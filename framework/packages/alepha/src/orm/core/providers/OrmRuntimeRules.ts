@@ -114,9 +114,6 @@ export class OrmRuntimeRules {
     "runTransaction",
     "runExclusiveNativeTransaction",
     "countForPage",
-    "readOne",
-    "holdsAny",
-    "readEventLog",
   ]);
 
   /**
@@ -125,6 +122,9 @@ export class OrmRuntimeRules {
    */
   protected static readonly OWN_METHODS = new Set([
     ...OrmRuntimeRules.OWN_INTERNAL_METHODS,
+    "readOne",
+    "holdsAny",
+    "readEventLog",
     "execute",
     "run",
     "query",
@@ -167,6 +167,28 @@ export class OrmRuntimeRules {
     "runIsolated",
     "fn",
     "<anonymous>",
+  ]);
+
+  /**
+   * ORM/analytics frames that directly precede `OrmEventLogProvider.query` or
+   * `OrmAnalyticsProvider.query` in a Bun classless bundle (#Q5429).
+   */
+  protected static readonly ANALYTICS_QUERY_ENTRIES = new Set([
+    "readEventLog",
+    "readOne",
+    "holdsAny",
+    "run",
+    "execute",
+  ]);
+
+  /**
+   * Internal analytics helper frames whose caller is `Orm*Provider.query`
+   * followed by `*Primitive.query` (which may live in a different chunk).
+   */
+  protected static readonly ANALYTICS_PROVIDER_HELPERS = new Set([
+    "readEventLog",
+    "readOne",
+    "holdsAny",
   ]);
 
   /**
@@ -480,6 +502,7 @@ export class OrmRuntimeRules {
       ownFiles.add(firstFile);
     }
     let index = 0;
+    let analyticsWrapperSkipped = false;
     while (index < frames.length - 1) {
       if (this.isOwnFrame(frames[index], ownFiles)) {
         index += 1;
@@ -489,6 +512,14 @@ export class OrmRuntimeRules {
       if (bridgeEnd !== undefined) {
         index = bridgeEnd;
         continue;
+      }
+      if (!analyticsWrapperSkipped) {
+        const analyticsEnd = this.analyticsQueryWrapperEnd(frames, index);
+        if (analyticsEnd !== undefined) {
+          analyticsWrapperSkipped = true;
+          index = analyticsEnd;
+          continue;
+        }
       }
       break;
     }
@@ -564,6 +595,14 @@ export class OrmRuntimeRules {
       }
       return true;
     }
+    // Analytics/event-log internal helpers (`readEventLog`, `readOne`,
+    // `holdsAny`) may be bundled into the main app chunk in Bun. Skip them
+    // without adding their chunk to `ownFiles` so app methods sharing names
+    // with `OWN_METHODS` (`query`, `clear`, `count`, ...) in the same bundle
+    // are never skipped (#Q5429).
+    if (OrmRuntimeRules.ANALYTICS_PROVIDER_HELPERS.has(parsed.method)) {
+      return true;
+    }
     if (ownFiles && OrmRuntimeRules.OWN_METHODS.has(parsed.method)) {
       const file = this.frameFile(frame);
       return file !== undefined && ownFiles.has(file);
@@ -599,6 +638,69 @@ export class OrmRuntimeRules {
         continue;
       }
       return undefined;
+    }
+    return undefined;
+  }
+
+  /**
+   * Skips classless Bun `at query` wrapper frames belonging to
+   * `OrmEventLogProvider.query` / `EventLogPrimitive.query` (or their
+   * `$analytics` equivalents) when they live in a different chunk from the ORM
+   * or when JavaScriptCore tail-call-eliminated `readEventLog` (#Q5429).
+   *
+   * Does not add the chunk to `ownFiles`, so application methods in a single
+   * app bundle (such as `clear` or an app method named `query`) are never
+   * confused with ORM frames.
+   */
+  protected analyticsQueryWrapperEnd(
+    frames: string[],
+    index: number,
+  ): number | undefined {
+    const current = this.frameMethod(frames[index]);
+    if (!current || current.className || current.method !== "query") {
+      return undefined;
+    }
+    const prev = index > 0 ? this.frameMethod(frames[index - 1]) : undefined;
+    const prev2 = index > 1 ? this.frameMethod(frames[index - 2]) : undefined;
+    // Case 1: `readEventLog`/`readOne`/`holdsAny` -> `Provider.query` were
+    // already skipped via `ownFiles`, leaving `Primitive.query` in another
+    // chunk directly above `Provider.query`.
+    if (
+      prev &&
+      !prev.className &&
+      prev.method === "query" &&
+      prev2 &&
+      !prev2.className &&
+      OrmRuntimeRules.ANALYTICS_PROVIDER_HELPERS.has(prev2.method)
+    ) {
+      return Math.min(index + 1, frames.length - 1);
+    }
+    // Case 2: Both `Provider.query` and `Primitive.query` sit outside
+    // `ownFiles` directly above `run`/`execute`/`readEventLog`/`readOne`/
+    // `holdsAny` (e.g. `readEventLog` omitted or inlined in a Bun bundle, or
+    // `readEventLog` skipped without adding the app chunk to `ownFiles`).
+    const next =
+      index + 1 < frames.length
+        ? this.frameMethod(frames[index + 1])
+        : undefined;
+    if (
+      prev &&
+      !prev.className &&
+      OrmRuntimeRules.ANALYTICS_QUERY_ENTRIES.has(prev.method) &&
+      next &&
+      !next.className &&
+      next.method === "query"
+    ) {
+      return Math.min(index + 2, frames.length - 1);
+    }
+    // Case 3: Single `Provider.query` directly above `readEventLog`/`readOne`/
+    // `holdsAny` (direct provider call or tail-call-eliminated primitive).
+    if (
+      prev &&
+      !prev.className &&
+      OrmRuntimeRules.ANALYTICS_PROVIDER_HELPERS.has(prev.method)
+    ) {
+      return Math.min(index + 1, frames.length - 1);
     }
     return undefined;
   }

@@ -169,7 +169,7 @@ export class EventLogPrimitive extends Primitive<EventLogPrimitiveOptions> {
 
   public async query(query: EventLogQuery): Promise<EventLogResult> {
     EventLogPlan.selections(this.eventLog, query);
-    return this.provider.query(this.eventLog, query);
+    return await this.provider.query(this.eventLog, query);
   }
 }
 
