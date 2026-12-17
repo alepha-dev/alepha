@@ -1746,9 +1746,6 @@ export default {
   "reports.team.mcp.error": "Erreurs",
   "reports.team.mcp.empty":
     "Aucun appel MCP n'a atteint ce projet sur la période.",
-  "reports.team.explorer.title": "Explorer",
-  "reports.team.explorer.definition":
-    "Interrogez vous-même l'activité et les appels MCP de ce projet : grouper, filtrer, tracer.",
   "reports.team.day.0": "lun.",
   "reports.team.day.1": "mar.",
   "reports.team.day.2": "mer.",

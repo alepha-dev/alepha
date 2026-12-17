@@ -10,8 +10,6 @@ import {
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
-import ReportsTeamExplorer from "./ReportsTeamExplorer.tsx";
-
 export interface ReportsTeamProps {
   team: ReportsTeamData;
 }
@@ -276,13 +274,6 @@ const ReportsTeam = (props: ReportsTeamProps) => {
             {tr("reports.team.mcp.empty")}
           </p>
         )}
-      </ReportsSection>
-
-      <ReportsSection
-        title={tr("reports.team.explorer.title")}
-        definition={tr("reports.team.explorer.definition")}
-      >
-        <ReportsTeamExplorer />
       </ReportsSection>
     </>
   );
