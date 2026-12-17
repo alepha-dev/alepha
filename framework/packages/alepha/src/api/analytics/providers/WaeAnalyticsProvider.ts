@@ -1,4 +1,12 @@
-import { $env, $hook, $inject, Alepha, AlephaError, z } from "alepha";
+import {
+  $env,
+  $hook,
+  $inject,
+  Alepha,
+  AlephaError,
+  RuntimeRulesProvider,
+  z,
+} from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -227,6 +235,8 @@ export class WaeAnalyticsProvider extends AnalyticsProvider {
    * Duplicated rather than imported: this package must not depend on the CLI.
    */
   public static readonly BINDING = "ANALYTICS";
+
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
 
   /**
    * Analytics Engine keeps roughly three months.
@@ -1244,7 +1254,10 @@ export class WaeAnalyticsProvider extends AnalyticsProvider {
       // `preconnect` static and all, while a bound instance method can only
       // ever satisfy the call signature. `httpFetch` itself keeps the plain,
       // overridable call signature, which is what test subclasses replace.
-      fetch: ((input, init) => this.httpFetch(input, init)) as typeof fetch,
+      fetch: ((input, init) => {
+        this.runtimeRules.recordSubrequest("wae");
+        return this.httpFetch(input, init);
+      }) as typeof fetch,
     });
     return this.sqlClient;
   }

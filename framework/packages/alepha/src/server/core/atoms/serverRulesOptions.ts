@@ -20,12 +20,33 @@ export const serverRulesOptions = $atom({
     "loop.blocked": runtimeRuleSchema.describe(
       "Synchronous work that held the event loop, in ms, measured by how late a timer fired. Attributed to the request in flight, or to the requests in flight as suspects. Node and Bun only, never under test. The default, 200, leaves room for a large page's server render, which holds the loop for its synchronous part (100 to 130 ms with React's development build).",
     ),
+    "http.repeated-call": runtimeRuleSchema.describe(
+      "Maximum outbound HttpClient calls to the same `<METHOD host/path-template>` from one call site within a single runtime unit (N+1 outbound HTTP detection).",
+    ),
+    "http.slow-upstream": runtimeRuleSchema.describe(
+      "Maximum duration in ms of a single outbound HttpClient call, timed with performance.now().",
+    ),
+    "cf.subrequest-budget": runtimeRuleSchema
+      .extend({
+        cap: z
+          .integer()
+          .min(1)
+          .describe(
+            "Cloudflare Workers per-unit subrequest cap (50 on free tier, 1000 on paid tier).",
+          ),
+      })
+      .describe(
+        "Percentage of the Cloudflare Workers subrequest cap consumed by one runtime unit (HttpClient + KV, R2, D1, Queue, AI, Email, and WAE SQL reads). Active on workerd only, never under test.",
+      ),
   }),
   default: {
     "request.slow-action": { enabled: true, limit: 1000, coldStartLimit: 5000 },
     "request.slow-page": { enabled: true, limit: 2000, coldStartLimit: 8000 },
     "response.too-large": { enabled: true, limit: 5_000_000 },
     "loop.blocked": { enabled: true, limit: 200, coldStartLimit: 1000 },
+    "http.repeated-call": { enabled: true, limit: 10 },
+    "http.slow-upstream": { enabled: true, limit: 3000, coldStartLimit: 5000 },
+    "cf.subrequest-budget": { enabled: true, limit: 70, cap: 50 },
   },
   serverOnly: true,
 });
@@ -42,5 +63,8 @@ declare module "alepha" {
     "request.slow-page": true;
     "response.too-large": true;
     "loop.blocked": true;
+    "http.repeated-call": true;
+    "http.slow-upstream": true;
+    "cf.subrequest-budget": true;
   }
 }

@@ -1,4 +1,11 @@
-import { $env, $hook, $inject, AlephaError, z } from "alepha";
+import {
+  $env,
+  $hook,
+  $inject,
+  AlephaError,
+  RuntimeRulesProvider,
+  z,
+} from "alepha";
 import { sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import type { PgAsyncDatabase } from "drizzle-orm/pg-core";
@@ -6,6 +13,7 @@ import type { PgAsyncDatabase } from "drizzle-orm/pg-core";
 import { DbTimeoutError } from "../../errors/DbTimeoutError.ts";
 import type {
   D1Database,
+  D1PreparedStatement,
   D1SessionBookmark,
 } from "../../interfaces/D1Database.ts";
 import { DatabaseUrlParser } from "../../services/DatabaseUrlParser.ts";
@@ -45,6 +53,7 @@ export class CloudflareD1Provider extends DatabaseProvider {
   protected readonly builder = $inject(SqliteModelBuilder);
   protected readonly timeouts = $inject(D1TimeoutProvider);
   protected readonly errorParser = $inject(DbErrorParser);
+  protected readonly coreRules = $inject(RuntimeRulesProvider);
 
   /**
    * Probed on `lore-production`: 100 placeholders run, 101 fail with `too
@@ -319,6 +328,77 @@ export class CloudflareD1Provider extends DatabaseProvider {
   }
 
   /**
+   * Wrap a D1 binding (and any session opened via `withSession`) so every
+   * statement execution, batch, exec, and dump records one `"d1"` subrequest
+   * on the active `RuntimeUnit`.
+   */
+  protected wrapSubrequestCounting(db: D1Database): D1Database {
+    const unwrapMap = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
+    const record = () => this.coreRules.recordSubrequest("d1");
+
+    const wrapStatement = (
+      statement: D1PreparedStatement,
+    ): D1PreparedStatement => {
+      const wrapped: D1PreparedStatement = {
+        bind: (...values) => wrapStatement(statement.bind(...values)),
+        first: <T = unknown>(colName?: string) => {
+          record();
+          return statement.first<T>(colName);
+        },
+        run: () => {
+          record();
+          return statement.run();
+        },
+        all: <T = unknown>() => {
+          record();
+          return statement.all<T>();
+        },
+        raw: <T = unknown>() => {
+          record();
+          return statement.raw<T>();
+        },
+      };
+      unwrapMap.set(wrapped, statement);
+      return wrapped;
+    };
+
+    const wrapQueries = (source: Pick<D1Database, "prepare" | "batch">) => ({
+      prepare: (query: string) => wrapStatement(source.prepare(query)),
+      batch: <T = unknown>(statements: D1PreparedStatement[]) => {
+        record();
+        return source.batch<T>(
+          statements.map((stmt) => unwrapMap.get(stmt) ?? stmt),
+        );
+      },
+    });
+
+    const wrapped: D1Database = {
+      ...wrapQueries(db),
+      exec: (query: string) => {
+        record();
+        return db.exec(query);
+      },
+      dump: () => {
+        record();
+        return db.dump();
+      },
+    };
+
+    if (db.withSession) {
+      const open = db.withSession.bind(db);
+      wrapped.withSession = (constraintOrBookmark) => {
+        const session = open(constraintOrBookmark);
+        return {
+          ...wrapQueries(session),
+          getBookmark: () => session.getBookmark(),
+        };
+      };
+    }
+
+    return wrapped;
+  }
+
+  /**
    * A `$transactional()` block is refused on D1 unless it declares
    * `allowNonAtomic`: running it in place would look like a guarantee and
    * roll nothing back.
@@ -359,12 +439,15 @@ export class CloudflareD1Provider extends DatabaseProvider {
         // every query the app can issue without touching the twenty-odd
         // places `Repository` resolves a `db`.
         const budget = this.timeoutBudget();
-        this.d1 =
+        const timed =
           budget > 0
             ? this.timeouts.wrap(binding, budget, {
                 applyTo: super.defaultStatementTimeout().scope,
               })
             : binding;
+        // Count every D1 subrequest unconditionally, even when
+        // `DATABASE_TIMEOUT=0` skips `D1TimeoutProvider.wrap()` (#Q5380).
+        this.d1 = this.wrapSubrequestCounting(timed);
 
         if (budget > 0) {
           this.log.debug("D1 queries are time-boxed", { budget });
@@ -441,7 +524,9 @@ export class CloudflareD1Provider extends DatabaseProvider {
           : String(error);
       throw new AlephaError(
         `D1 migration failed from '${migrationsFolder}': ${errorMessage}`,
-        { cause: error },
+        {
+          cause: error,
+        },
       );
     }
   }

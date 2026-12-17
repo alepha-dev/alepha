@@ -1,4 +1,10 @@
-import { $hook, $inject, Alepha, AlephaError } from "alepha";
+import {
+  $hook,
+  $inject,
+  Alepha,
+  AlephaError,
+  RuntimeRulesProvider,
+} from "alepha";
 import { $logger } from "alepha/logger";
 
 import type { CachePrimitive } from "../primitives/$cache.ts";
@@ -82,6 +88,7 @@ export const KV_MIN_EXPIRATION_TTL = 60;
  */
 export class CloudflareKVProvider extends CacheProvider {
   protected readonly alepha = $inject(Alepha);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly log = $logger();
 
   protected kv?: KVNamespace;
@@ -160,6 +167,7 @@ export class CloudflareKVProvider extends CacheProvider {
     }
 
     const kvKey = this.prefix(name, this.escapeKey(key));
+    this.runtimeRules.recordSubrequest("kv");
     const buffer = await this.getKV().get(kvKey, "arrayBuffer");
     if (!buffer) {
       return;
@@ -191,6 +199,7 @@ export class CloudflareKVProvider extends CacheProvider {
       options.expirationTtl = this.expirationTtl(ttl, name);
     }
 
+    this.runtimeRules.recordSubrequest("kv");
     await this.getKV().put(
       kvKey,
       value.buffer.slice(
@@ -210,6 +219,7 @@ export class CloudflareKVProvider extends CacheProvider {
       const prefix = `${this.prefix(name)}:`;
       const allKeys = this.ownKeys(prefix, await this.listAllKeys(prefix));
       for (const k of allKeys) {
+        this.runtimeRules.recordSubrequest("kv");
         await kv.delete(k);
       }
       return;
@@ -217,12 +227,14 @@ export class CloudflareKVProvider extends CacheProvider {
 
     // Caller-side keys, always - see the same change in RedisCacheProvider.
     for (const key of keys) {
+      this.runtimeRules.recordSubrequest("kv");
       await kv.delete(this.prefix(name, this.escapeKey(key)));
     }
   }
 
   public async has(name: string, key: string): Promise<boolean> {
     const kvKey = this.prefix(name, this.escapeKey(key));
+    this.runtimeRules.recordSubrequest("kv");
     const value = await this.getKV().get(kvKey, "text");
     return value !== null;
   }
@@ -239,6 +251,7 @@ export class CloudflareKVProvider extends CacheProvider {
     const kv = this.getKV();
     const allKeys = await this.listAllKeys(`${this.prefix()}:`);
     for (const key of allKeys) {
+      this.runtimeRules.recordSubrequest("kv");
       await kv.delete(key);
     }
   }
@@ -261,6 +274,7 @@ export class CloudflareKVProvider extends CacheProvider {
     const kvKey = this.prefix(name, this.escapeKey(key));
     const kv = this.getKV();
 
+    this.runtimeRules.recordSubrequest("kv");
     const existing = await kv.get(kvKey, "text");
     let current = 0;
 
@@ -271,6 +285,7 @@ export class CloudflareKVProvider extends CacheProvider {
     const newValue = current + amount;
     // NOTE: sliding here (each put resets the TTL): KV cannot express "keep
     // the original expiry" without another read.
+    this.runtimeRules.recordSubrequest("kv");
     await kv.put(
       kvKey,
       String(newValue),
@@ -334,6 +349,7 @@ export class CloudflareKVProvider extends CacheProvider {
     let cursor: string | undefined;
 
     do {
+      this.runtimeRules.recordSubrequest("kv");
       const result = await kv.list({
         prefix,
         cursor,
