@@ -427,9 +427,12 @@ export class PromptService {
     values: Record<string, string | number>;
     items: Array<{ arg: PromptArg; value: string; item: PromptArgItem }>;
   }> {
-    const project = await this.projects.getOne({
-      where: { id: { eq: projectId } },
-    });
+    // Through the project cache (#Q5352): a triggered run reads it beside
+    // the gate and the agent's resolution.
+    const project = await this.projects.getOne(
+      { where: { id: { eq: projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
     const projectUrl = this.projectUrlOf(project);
     const values: Record<string, string | number> = {
       project: project.title,
