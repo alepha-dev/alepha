@@ -27,7 +27,7 @@ export const assistantSessionResourceSchema = z.object({
   skills: z.array(
     z.object({
       name: z.text(),
-      description: z.text(),
+      description: z.string().max(2000),
       args: z.array(
         z.object({
           name: z.text(),

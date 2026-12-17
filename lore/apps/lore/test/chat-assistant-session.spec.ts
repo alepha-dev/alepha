@@ -429,4 +429,33 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
       summary: "#Q1",
     });
   });
+
+  it("returns chat skills whose prompt description exceeds 255 characters (#Q5496)", async ({
+    expect,
+  }) => {
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const longDescription =
+      "Every week: read the memory folio, audit recent changes and the next rotating slice across the repository for real architectural, convention, duplication or reliability problems, file Todo quests (or a Ready epic when big), update the memory folio, and email the owner what is new.";
+    expect(longDescription.length).toBeGreaterThan(255);
+
+    await w.controller.createPrompt.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          name: "weekly-quality-audit",
+          title: "Weekly quality audit",
+          description: longDescription,
+          text: "Audit the next slice.",
+        },
+      },
+      { user: w.owner },
+    );
+
+    const session = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    const skill = session.skills.find((s) => s.name === "weekly-quality-audit");
+    expect(skill?.description).toBe(longDescription);
+  });
 });
