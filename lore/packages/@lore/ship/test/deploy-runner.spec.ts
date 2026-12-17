@@ -462,6 +462,47 @@ describe("deploying an artifact from inside the Worker", () => {
     expect(await files().exists("/deploy/index.workerd.js")).toBe(true);
   });
 
+  it("leaves a migration's snapshot.json out of the isolate, and still applies its SQL (#Q5319)", async ({
+    expect,
+  }) => {
+    const { runner, calls, files, uploaded } = await withFakeCloudflare(
+      await packed(
+        {},
+        {
+          // What an archive packed before #Q5318 carries beside each SQL.
+          "migrations/sqlite/0001_init/snapshot.json": JSON.stringify({
+            tables: "x".repeat(10_000),
+          }),
+          // The pre-v1 layout's snapshots go too; its journal stays.
+          "migrations/sqlite/meta/0000_snapshot.json": "{}",
+          "migrations/sqlite/meta/_journal.json": "{}",
+          // A site file of the same name is an asset, never a migration's.
+          "public/": { typeflag: "5" as const },
+          "public/migrations/0001/snapshot.json": "{}",
+        },
+      ),
+    );
+
+    await runner.run(request() as never);
+
+    expect(
+      await files().exists("/deploy/migrations/sqlite/0001_init/snapshot.json"),
+    ).toBe(false);
+    expect(
+      await files().exists("/deploy/migrations/sqlite/0001_init/migration.sql"),
+    ).toBe(true);
+    expect(
+      await files().exists("/deploy/migrations/sqlite/meta/0000_snapshot.json"),
+    ).toBe(false);
+    expect(
+      await files().exists("/deploy/migrations/sqlite/meta/_journal.json"),
+    ).toBe(true);
+    expect(calls).toContain("migrate:CREATE TABLE t (id i");
+    expect(Object.keys(uploaded().assets!.manifest)).toContain(
+      "/migrations/0001/snapshot.json",
+    );
+  });
+
   describe("the asset list pushed with the build (#Q3381)", () => {
     const site = {
       "public/": { typeflag: "5" as const },
