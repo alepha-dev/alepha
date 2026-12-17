@@ -34,6 +34,7 @@ import { InfraInspector } from "./services/InfraInspector.ts";
 import { InfraOrchestrator } from "./services/InfraOrchestrator.ts";
 import { NamingService } from "./services/NamingService.ts";
 import { PostgresMigrationsService } from "./services/PostgresMigrationsService.ts";
+import { WranglerBundleAssembler } from "./services/WranglerBundleAssembler.ts";
 
 export * from "./adapters/InfraAdapter.ts";
 export * from "./adapters/WorkerCloudflareAdapter.ts";
@@ -42,6 +43,7 @@ export * from "./schemas/environmentOptions.ts";
 export * from "./schemas/cloudflare.ts";
 export * from "./schemas/infra.ts";
 export * from "./secretKeys.ts";
+export * from "./services/CloudflareApiClient.ts";
 export * from "./services/CloudflareAssetManifest.ts";
 export * from "./services/CloudflareProvisionClient.ts";
 export * from "./services/CloudflareDeployClient.ts";
@@ -50,6 +52,7 @@ export * from "./services/PostgresMigrationsService.ts";
 export * from "./services/NamingService.ts";
 export * from "./services/InfraInspector.ts";
 export * from "./services/InfraOrchestrator.ts";
+export * from "./services/WranglerBundleAssembler.ts";
 
 export const AlephaInfraLibPlugin = $module({
   name: "alepha.cli.infra-lib",
@@ -60,5 +63,6 @@ export const AlephaInfraLibPlugin = $module({
     NamingService,
     InfraInspector,
     InfraOrchestrator,
+    WranglerBundleAssembler,
   ],
 });
