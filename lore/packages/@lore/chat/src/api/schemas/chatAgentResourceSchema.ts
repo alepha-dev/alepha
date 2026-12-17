@@ -35,6 +35,11 @@ export const chatAgentResourceSchema = z.object({
   agentAccountId: z.uuid().optional(),
   agentAccountName: z.text().optional(),
   /**
+   * Host-signed-in agent CLI (`antigravity`, etc.) used without an agent
+   * account (#Q5418). Mutually exclusive with `agentAccountId`.
+   */
+  agent: z.text({ maxLength: 32 }).optional(),
+  /**
    * Its model id; none means the account agent's default.
    */
   model: z.text().optional(),
@@ -81,9 +86,14 @@ export const chatAgentBodySchema = z.object({
   host: z.text({ maxLength: 64 }).nullable().optional(),
   /**
    * Agent account name or uuid (#Q4891); empty or `null` uses the project's
-   * default agent account.
+   * default agent account. Mutually exclusive with `agent`.
    */
   agentAccount: z.text({ maxLength: 64 }).nullable().optional(),
+  /**
+   * Host-signed-in agent CLI (`antigravity`, `claude`, `copilot`, #Q5418);
+   * empty or `null` clears it. Mutually exclusive with `agentAccount`.
+   */
+  agent: z.text({ maxLength: 32 }).nullable().optional(),
   /**
    * A model id; empty or `null` uses the account agent's default.
    */

@@ -261,7 +261,7 @@ describe("chat agent engine (#Q4891)", () => {
     // Antigravity and unknown agents are refused.
     expect(agentSupportsChat("claude")).toBe(true);
     expect(agentSupportsChat("copilot")).toBe(true);
-    expect(agentSupportsChat("antigravity")).toBe(false);
+    expect(agentSupportsChat("antigravity")).toBe(true);
     expect(agentSupportsChat("unknown")).toBe(false);
   });
 

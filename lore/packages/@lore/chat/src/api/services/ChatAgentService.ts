@@ -91,7 +91,18 @@ export class ChatAgentService {
       projectId: { eq: projectId },
     });
     if (!machines) return false;
-    return (await this.agentAccounts.list(projectId)).length > 0;
+    if ((await this.agentAccounts.list(projectId)).length > 0) return true;
+    const defaultAgent = await this.agentAccounts.defaultAgentOf(projectId);
+    if (defaultAgent && agentSupportsChat(defaultAgent)) return true;
+    const hosts = await this.hostJobs.agentHosts(projectId);
+    return hosts.some((host) =>
+      (host.hostAgents ?? []).some(
+        (cli) =>
+          agentSupportsChat(cli) &&
+          (!host.messageAgents || host.messageAgents.includes(cli)) &&
+          !host.signedOutAgents?.includes(cli),
+      ),
+    );
   }
 
   /**
@@ -218,16 +229,35 @@ export class ChatAgentService {
         projectId,
         project?.defaultMachineId,
       ));
-    const account = body.agentAccount?.trim()
-      ? await this.assertAccount(
-          projectId,
-          body.agentAccount.trim(),
-          effectiveHost,
-        )
+    const rawAccount = body.agentAccount?.trim() || undefined;
+    const hostFromAccount = rawAccount?.startsWith("host:")
+      ? rawAccount.slice("host:".length).trim()
+      : undefined;
+    const hostAgentRaw = body.agent?.trim() || hostFromAccount || undefined;
+    const accountRaw = hostFromAccount ? undefined : rawAccount;
+    if (hostAgentRaw && accountRaw) {
+      const message =
+        "Pick either an agent account or a host-signed-in agent, not both";
+      throw new ValidationError(
+        { part: "body", issues: [{ path: "/agent", message }] },
+        { message },
+      );
+    }
+    const hostAgent = hostAgentRaw
+      ? this.assertHostAgent(hostAgentRaw, effectiveHost)
+      : undefined;
+    const account = accountRaw
+      ? await this.assertAccount(projectId, accountRaw, effectiveHost)
       : undefined;
     const model = body.model?.trim() || undefined;
     if (model) {
-      await this.assertModel(projectId, model, account, effectiveHost);
+      await this.assertModel(
+        projectId,
+        model,
+        account,
+        effectiveHost,
+        hostAgent,
+      );
     }
     const source = this.assertSource(
       body.source ?? undefined,
@@ -242,6 +272,7 @@ export class ChatAgentService {
       ...(body.avatar ? { avatar: body.avatar } : {}),
       ...(host ? { hostId: host.id } : {}),
       ...(account ? { agentAccountId: account.id } : {}),
+      ...(hostAgent ? { agent: hostAgent } : {}),
       ...(model ? { model } : {}),
       ...(source ? { source } : {}),
       ...(tools.length ? { tools } : {}),
@@ -301,19 +332,67 @@ export class ChatAgentService {
         project?.defaultMachineId,
       ));
 
+    const rawAccountPatch =
+      body.agentAccount !== undefined
+        ? body.agentAccount?.trim() || ""
+        : undefined;
+    const hostFromAccountPatch = rawAccountPatch?.startsWith("host:")
+      ? rawAccountPatch.slice("host:".length).trim()
+      : undefined;
+    const effectiveBodyAgent =
+      body.agent !== undefined
+        ? body.agent
+        : hostFromAccountPatch !== undefined
+          ? hostFromAccountPatch
+          : rawAccountPatch !== undefined
+            ? null
+            : undefined;
+    const effectiveBodyAccount =
+      hostFromAccountPatch !== undefined ? null : body.agentAccount;
+
+    if (effectiveBodyAgent?.trim() && effectiveBodyAccount?.trim()) {
+      const message =
+        "Pick either an agent account or a host-signed-in agent, not both";
+      throw new ValidationError(
+        { part: "body", issues: [{ path: "/agent", message }] },
+        { message },
+      );
+    }
+
     let nextAccount: AgentAccount | undefined;
-    if (body.agentAccount !== undefined) {
-      if (body.agentAccount?.trim()) {
+    let nextHostAgent: string | undefined;
+
+    if (effectiveBodyAgent !== undefined) {
+      if (effectiveBodyAgent?.trim()) {
+        nextHostAgent = this.assertHostAgent(
+          effectiveBodyAgent.trim(),
+          effectiveHost,
+        );
+        patch.agent = nextHostAgent;
+        patch.agentAccountId = null;
+      } else {
+        patch.agent = null;
+      }
+    } else if (agent.agent && !effectiveBodyAccount?.trim()) {
+      nextHostAgent =
+        body.host !== undefined
+          ? this.assertHostAgent(agent.agent, effectiveHost)
+          : agent.agent;
+    }
+
+    if (effectiveBodyAccount !== undefined) {
+      if (effectiveBodyAccount?.trim()) {
         nextAccount = await this.assertAccount(
           projectId,
-          body.agentAccount.trim(),
+          effectiveBodyAccount.trim(),
           effectiveHost,
         );
         patch.agentAccountId = nextAccount.id;
+        patch.agent = null;
       } else {
         patch.agentAccountId = null;
       }
-    } else if (agent.agentAccountId) {
+    } else if (agent.agentAccountId && !nextHostAgent) {
       nextAccount =
         body.host !== undefined
           ? await this.assertAccount(
@@ -329,19 +408,28 @@ export class ChatAgentService {
     if (body.model !== undefined) {
       const model = body.model?.trim() || null;
       if (model) {
-        await this.assertModel(projectId, model, nextAccount, effectiveHost);
+        await this.assertModel(
+          projectId,
+          model,
+          nextAccount,
+          effectiveHost,
+          nextHostAgent,
+        );
       }
       patch.model = model;
     } else if (
-      (body.agentAccount !== undefined || body.host !== undefined) &&
+      (body.agentAccount !== undefined ||
+        body.agent !== undefined ||
+        body.host !== undefined) &&
       agent.model?.trim()
     ) {
-      // Switching hosts or accounts must not leave an incompatible model behind.
+      // Switching hosts, accounts or host agents must not leave an incompatible model behind.
       await this.assertModel(
         projectId,
         agent.model.trim(),
         nextAccount,
         effectiveHost,
+        nextHostAgent,
       );
     }
 
@@ -419,6 +507,7 @@ export class ChatAgentService {
       ...(hostSlug ? { hostSlug } : {}),
       ...(agent.agentAccountId ? { agentAccountId: agent.agentAccountId } : {}),
       ...(accountName ? { agentAccountName: accountName } : {}),
+      ...(agent.agent ? { agent: agent.agent } : {}),
       ...(agent.model ? { model: agent.model } : {}),
       ...(source ? { source } : {}),
       ...(agent.tools?.length ? { tools: agent.tools } : {}),
@@ -521,17 +610,57 @@ export class ChatAgentService {
   }
 
   /**
-   * Validates a model id against the agent CLI the chat agent will run (#Q4891).
+   * Validates an explicit host-signed-in agent CLI (`antigravity`, etc.) for
+   * chat (#Q5418).
+   */
+  protected assertHostAgent(cli: string, host?: AgentHostRef): string {
+    const refuse = (message: string) =>
+      new ValidationError(
+        { part: "body", issues: [{ path: "/agent", message }] },
+        { message },
+      );
+    const spec = agentSpecOf(cli);
+    if (!spec || !agentSupportsChat(cli)) {
+      throw refuse(
+        `${spec?.name ?? cli} cannot hold a chat session: chat requires ${ChatAgentEngine.supportedAgentNames()}`,
+      );
+    }
+    if (host?.agents && !host.agents.includes(cli)) {
+      throw refuse(`Agent host "${host.slug}" does not have ${cli} installed`);
+    }
+    if (host?.messageAgents && !host.messageAgents.includes(cli)) {
+      throw refuse(
+        `${cli} on host "${host.slug}" does not support chat messages`,
+      );
+    }
+    if (host?.signedOutAgents?.includes(cli)) {
+      throw refuse(
+        `${spec.name} is signed out on "${host.slug}"${spec.signInCommand ? `: run ${spec.signInCommand}` : ""}`,
+      );
+    }
+    return cli;
+  }
+
+  /**
+   * Validates a model id against the agent CLI the chat agent will run (#Q4891, #Q5418).
    */
   protected async assertModel(
     projectId: number,
     model: string,
     explicitAccount?: AgentAccount,
     host?: AgentHostRef,
+    explicitHostAgent?: string,
   ): Promise<void> {
-    const account =
-      explicitAccount ?? (await this.agentAccounts.defaultFor(projectId));
-    const agent = account?.agent ?? DEFAULT_AGENT;
+    let agent = explicitHostAgent ?? explicitAccount?.agent;
+    if (!agent) {
+      const defaultAgent = await this.agentAccounts.defaultAgentOf(projectId);
+      if (defaultAgent && agentSupportsChat(defaultAgent)) {
+        agent = defaultAgent;
+      } else {
+        const account = await this.agentAccounts.defaultFor(projectId);
+        agent = account?.agent ?? DEFAULT_AGENT;
+      }
+    }
     const hostModels = host?.hostAgentModels?.[agent];
     if (!modelBelongsTo(agent, model, hostModels)) {
       const message = `The model "${model}" is not a ${agent} model: pick one of its models, or clear it for the default`;

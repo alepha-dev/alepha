@@ -951,7 +951,9 @@ export class ChatHostSessions {
     session: ChatSession,
     resolved: {
       host: { id: string };
-      account: { id: string };
+      account?: { id: string };
+      hostLogin?: boolean;
+      agent: string;
       model?: string;
       source: "read" | "none";
     },
@@ -963,7 +965,9 @@ export class ChatHostSessions {
     return this.agentJobs.start({
       projectId: session.projectId,
       host: resolved.host.id,
-      agentAccount: resolved.account.id,
+      ...(resolved.hostLogin || !resolved.account
+        ? { agent: resolved.agent }
+        : { agentAccount: resolved.account.id }),
       ...(resolved.model ? { model: resolved.model } : {}),
       prompt,
       workspace: session.workspace,
