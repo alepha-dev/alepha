@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -34,6 +34,7 @@ describe("ModelPriceService", () => {
     alepha.with(AlephaApiUsers);
     alepha.with(LorePlanApi);
     alepha.inject(WorkTestEntities);
+    alepha.inject(RuntimeViolationRecorder);
     await alepha.start();
   });
 
@@ -136,5 +137,45 @@ describe("ModelPriceService", () => {
     await expect(
       prices.create({ ...OPUS, model: "other", aliases: ["claude-opus-5.5"] }),
     ).rejects.toThrow(/already priced/);
+  });
+
+  it("adds quest usage entries inside a request without tripping db.unbounded-read (#Q5360)", async ({
+    expect,
+  }) => {
+    const { add, prices } = await setup();
+    const row = await prices.create(OPUS);
+
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    const rules = alepha.inject(RuntimeRulesProvider);
+    violations.clear();
+
+    const exact = await rules.runUnit(
+      { kind: "request", route: "POST /api/addQuestUsage/:id" },
+      () => add({ model: "claude-opus-5-5", outputTokens: 50_000 }),
+    );
+    expect(exact).toMatchObject({
+      costUsd: 1,
+      costKind: "api-equivalent",
+      priceRef: row.id,
+    });
+
+    const alias = await rules.runUnit(
+      { kind: "request", route: "POST /api/addQuestUsage/:id" },
+      () => add({ model: "claude-opus-5.5", outputTokens: 50_000 }),
+    );
+    expect(alias).toMatchObject({
+      costUsd: 1,
+      costKind: "api-equivalent",
+      priceRef: row.id,
+    });
+
+    const unknown = await rules.runUnit(
+      { kind: "request", route: "POST /api/addQuestUsage/:id" },
+      () => add({ model: "unlisted-model", outputTokens: 50_000 }),
+    );
+    expect(unknown.costKind).toBe("unknown");
+    expect(unknown.costUsd ?? undefined).toBeUndefined();
+
+    violations.expectNone();
   });
 });
