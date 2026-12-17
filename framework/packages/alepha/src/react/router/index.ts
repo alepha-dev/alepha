@@ -27,11 +27,15 @@ import { ReactServerProvider } from "./providers/ReactServerProvider.ts";
 import { ReactServerTemplateProvider } from "./providers/ReactServerTemplateProvider.ts";
 import { RouterLocaleProvider } from "./providers/RouterLocaleProvider.ts";
 import { SSRManifestProvider } from "./providers/SSRManifestProvider.ts";
+import { ReactAnonymousCacheService } from "./services/ReactAnonymousCacheService.ts";
 import { ReactDeferred } from "./services/ReactDeferred.ts";
 import { ReactPageServerService } from "./services/ReactPageServerService.ts";
 import { ReactPageService } from "./services/ReactPageService.ts";
 import { ReactPrefetchCache } from "./services/ReactPrefetchCache.ts";
 import { ReactRouter } from "./services/ReactRouter.ts";
+import { ReactSsrRenderer } from "./services/ReactSsrRenderer.ts";
+import { ReactSsrRequestHandler } from "./services/ReactSsrRequestHandler.ts";
+import { ReactSsrTestRenderer } from "./services/ReactSsrTestRenderer.ts";
 import { ReactViewTransition } from "./services/ReactViewTransition.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -272,6 +276,10 @@ export const AlephaReactRouter = $module({
     ReactPrefetchCache,
     ReactDeferred,
     ReactServerErrorProvider,
+    ReactSsrRenderer,
+    ReactAnonymousCacheService,
+    ReactSsrRequestHandler,
+    ReactSsrTestRenderer,
     ReactServerProvider,
     ReactServerTemplateProvider,
     ReactPageCacheProvider,
@@ -298,6 +306,10 @@ export const AlephaReactRouter = $module({
       .with(ReactPageCacheProvider)
       .with(ReactServerTemplateProvider)
       .with(ReactPreloadProvider)
+      .with(ReactSsrRenderer)
+      .with(ReactAnonymousCacheService)
+      .with(ReactSsrRequestHandler)
+      .with(ReactSsrTestRenderer)
       .with(ReactServerProvider)
       .with(ReactServerErrorProvider)
       .with(RouterLocaleProvider)
