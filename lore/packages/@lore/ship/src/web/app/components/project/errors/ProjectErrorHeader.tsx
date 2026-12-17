@@ -22,6 +22,7 @@ import { errorPromptItem } from "./errorPromptItem.ts";
 import ErrorTrustIcon from "./ErrorTrustIcon.tsx";
 import ProjectErrorOriginBadge from "./ProjectErrorOriginBadge.tsx";
 import ProjectErrorStatusBadge from "./ProjectErrorStatusBadge.tsx";
+import ProjectErrorViolationBadge from "./ProjectErrorViolationBadge.tsx";
 import type { ProjectErrorVerbs } from "./useProjectErrorVerbs.ts";
 
 export interface ProjectErrorHeaderProps {
@@ -66,6 +67,9 @@ const ProjectErrorHeader = (props: ProjectErrorHeaderProps) => {
         </span>
         <ProjectErrorStatusBadge status={error.status} showOpen />
         <ProjectErrorOriginBadge origin={error.origin} kind={kind} />
+        {error.violation && (
+          <ProjectErrorViolationBadge rule={error.violation.rule} />
+        )}
         {(error.trustedAt || open) && (
           <ErrorTrustIcon
             trusted={!!error.trustedAt}

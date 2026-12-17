@@ -194,6 +194,7 @@ export class SigilServerErrors {
   protected readonly onViolation = $hook({
     on: "runtime:rule:violated",
     handler: async (violation) => {
+      if (this.alepha.isBrowser()) return;
       const route = violation.route
         ? `${violation.method ? `${violation.method} ` : ""}${violation.route}`
         : "";

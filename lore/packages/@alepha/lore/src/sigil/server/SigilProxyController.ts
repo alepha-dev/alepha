@@ -11,6 +11,7 @@ import { $action } from "alepha/server";
 
 import { sigilEnvelope } from "../shared/schemas/sigilEnvelope.ts";
 import { sigilBrowserName } from "../shared/sigilBrowserName.ts";
+import { sanitizeClientViolation } from "../shared/sigilBrowserViolations.ts";
 import { sigilClientAtom } from "../shared/sigilClientAtom.ts";
 import { sigilDeviceClass } from "../shared/sigilDeviceClass.ts";
 import { sigilHost } from "../shared/sigilHost.ts";
@@ -45,6 +46,67 @@ export class SigilProxyController {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected env = $env(sigilEnv);
 
+  /**
+   * Bounded in-memory cookieless rate limiter for client-origin runtime
+   * violations, keyed by `(visitor, rule, route)` (#Q5384). Best-effort per
+   * isolate on serverless.
+   */
+  protected readonly violationRateLimit = new Map<
+    string,
+    { count: number; resetAt: number }
+  >();
+
+  protected static readonly VIOLATION_RATE_LIMIT = 5;
+  protected static readonly VIOLATION_RATE_WINDOW_MS = 60_000;
+  protected static readonly VIOLATION_RATE_MAX_KEYS = 2_000;
+
+  /**
+   * Whether one more client violation for `(visitor, rule, route)` fits in
+   * the current rate-limit window.
+   */
+  protected allowClientViolation(
+    visitor: string,
+    rule: string,
+    route: string,
+  ): boolean {
+    const now = this.dateTime.nowMillis();
+    const key = `${visitor}:${rule}:${route}`;
+    const existing = this.violationRateLimit.get(key);
+    if (existing && now < existing.resetAt) {
+      if (existing.count >= SigilProxyController.VIOLATION_RATE_LIMIT) {
+        return false;
+      }
+      existing.count += 1;
+      return true;
+    }
+
+    if (
+      this.violationRateLimit.size >=
+      SigilProxyController.VIOLATION_RATE_MAX_KEYS
+    ) {
+      for (const [k, entry] of this.violationRateLimit) {
+        if (now >= entry.resetAt) {
+          this.violationRateLimit.delete(k);
+        }
+      }
+      if (
+        this.violationRateLimit.size >=
+        SigilProxyController.VIOLATION_RATE_MAX_KEYS
+      ) {
+        const oldest = this.violationRateLimit.keys().next().value;
+        if (oldest !== undefined) {
+          this.violationRateLimit.delete(oldest);
+        }
+      }
+    }
+
+    this.violationRateLimit.set(key, {
+      count: 1,
+      resetAt: now + SigilProxyController.VIOLATION_RATE_WINDOW_MS,
+    });
+    return true;
+  }
+
   ingest = $action({
     method: "POST",
     path: "/sigil/ingest",
@@ -65,6 +127,11 @@ export class SigilProxyController {
       "db.too-many-queries": {
         enabled: false,
         reason: "the sigil's own intake",
+      },
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "same-origin browser telemetry proxy is unauthenticated by design; client reports stay awaitingTrust",
       },
     } as RuntimeRuleOverrides,
     schema: {
@@ -228,14 +295,51 @@ export class SigilProxyController {
       const body = request.body.errors
         ? {
             ...request.body,
-            // And a context is a server's (#Q4748): a browser naming a job
-            // or a project would only be claiming one. So is a violation: a
-            // runtime rule judges the server.
-            errors: request.body.errors.map(
-              ({ context: _, violation: __, ...error }) => ({
-                ...error,
-                origin: "client" as const,
-              }),
+            // Context stays server-only (#Q4748). Client-origin violations are
+            // accepted ONLY for allowlisted browser rules with strict bounds
+            // and cookieless per-visitor rate limiting (#Q5384).
+            errors: request.body.errors.flatMap(
+              ({ context: _, violation, ...error }) => {
+                const route =
+                  typeof error.route === "string"
+                    ? error.route.slice(0, 600)
+                    : undefined;
+                const action =
+                  typeof error.action === "string"
+                    ? error.action.slice(0, 200)
+                    : undefined;
+                if (violation !== undefined) {
+                  const clean = sanitizeClientViolation(violation);
+                  if (clean) {
+                    if (
+                      !this.allowClientViolation(
+                        visitor,
+                        clean.rule,
+                        route ?? "",
+                      )
+                    ) {
+                      return [];
+                    }
+                    return [
+                      {
+                        ...error,
+                        ...(route !== undefined ? { route } : {}),
+                        ...(action !== undefined ? { action } : {}),
+                        origin: "client" as const,
+                        violation: clean,
+                      },
+                    ];
+                  }
+                }
+                return [
+                  {
+                    ...error,
+                    ...(route !== undefined ? { route } : {}),
+                    ...(action !== undefined ? { action } : {}),
+                    origin: "client" as const,
+                  },
+                ];
+              },
             ),
           }
         : request.body;
