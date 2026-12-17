@@ -259,6 +259,7 @@ export {
   type ChatInputDictation,
   type ChatInputMention,
   type ChatInputProps,
+  type ChatInputReference,
   type ChatInputTestIds,
 } from "./app/components/shared/chat-input/ChatInput.tsx";
 export { useChatInputDictation } from "./app/components/shared/chat-input/useChatInputDictation.ts";
