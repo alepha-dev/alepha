@@ -2048,6 +2048,26 @@ describe("landing (#Q5099)", () => {
     return { github, batches, batchId: opened!.batch.id, landing, landingRow };
   };
 
+  /**
+   * Moves a merged batch's `endedAt` past {@link JobPullRequestLander.LANDED_SETTLE_MINUTES}
+   * without calling `DateTimeProvider.travel()`, which also fires every `$job`
+   * cron in the container (`pull-requests.land-job-prs` every 5 min and
+   * `pull-requests.reconcile` whenever a travel crosses `:00`, #Q5412).
+   */
+  const settleBatch = async (
+    ctx: Awaited<ReturnType<typeof setup>>,
+    batchId: string,
+  ) => {
+    const settledEndedAt = ctx.alepha
+      .inject(DateTimeProvider)
+      .now()
+      .subtract(JobPullRequestLander.LANDED_SETTLE_MINUTES + 1, "minute")
+      .toISOString();
+    await ctx.rows.batches.updateById(batchId, {
+      endedAt: settledEndedAt,
+    });
+  };
+
   it("lands a batch the merge left open on the hourly reconcile: its landing pull request's row reads merged, nothing acted on it (#Q5338)", async ({
     expect,
   }) => {
@@ -2120,9 +2140,7 @@ describe("landing (#Q5099)", () => {
       github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
     ).toHaveLength(1);
 
-    await ctx.alepha
-      .inject(DateTimeProvider)
-      .travel(JobPullRequestLander.LANDED_SETTLE_MINUTES + 1, "minutes");
+    await settleBatch(ctx, batchId);
     await lander.reconcile();
     expect(
       github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
@@ -2156,9 +2174,7 @@ describe("landing (#Q5099)", () => {
       pull_request: { ...landing, ...merged },
     });
     expect((await batches.get(batchId))?.batch.status).toBe("merged");
-    await ctx.alepha
-      .inject(DateTimeProvider)
-      .travel(JobPullRequestLander.LANDED_SETTLE_MINUTES + 1, "minutes");
+    await settleBatch(ctx, batchId);
     await ctx.alepha.inject(JobPullRequestLander).reconcile();
     expect(
       github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
@@ -2307,9 +2323,7 @@ describe("landing (#Q5099)", () => {
       github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
     ).toHaveLength(1);
 
-    await ctx.alepha
-      .inject(DateTimeProvider)
-      .travel(JobPullRequestLander.LANDED_SETTLE_MINUTES + 1, "minutes");
+    await settleBatch(ctx, batchId);
     await lander.sweep();
     expect(
       github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
@@ -2343,14 +2357,14 @@ describe("landing (#Q5099)", () => {
       pull_request: { ...landing, ...merged },
     });
     expect((await batches.get(batchId))?.batch.status).toBe("merged");
-    await ctx.alepha
-      .inject(DateTimeProvider)
-      .travel(JobPullRequestLander.LANDED_SETTLE_MINUTES + 1, "minutes");
+    await settleBatch(ctx, batchId);
     const lander = ctx.alepha.inject(JobPullRequestLander);
     await lander.sweep();
     expect(
       github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
     ).toHaveLength(1);
+    expect((await ctx.row())?.state).toBe("open");
+    expect((await ctx.row())?.headSha).toBe("d".repeat(40));
     const readsAfterFirstSweep = github.sent(
       "GET",
       /^\/repos\/acme\/web\/pulls\/118$/,
