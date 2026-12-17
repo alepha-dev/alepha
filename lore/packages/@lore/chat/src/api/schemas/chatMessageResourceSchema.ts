@@ -1,3 +1,4 @@
+import { TRACE_STEP_KINDS } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
@@ -55,15 +56,24 @@ export const chatMessageResourceSchema = z.object({
       jobId: z.uuid().optional(),
       tool: z.text().optional(),
       input: z.record(z.text(), z.any()).optional(),
+      startedAt: z.datetime().optional(),
+      finishedAt: z.datetime().optional(),
       tools: z
         .array(
           z.object({
+            id: z.text({ maxLength: 64 }).optional(),
             name: z.text(),
             state: z.enum(["running", "done", "failed"]),
             /**
              * What a write that ran wrote, as a reference (#Q4611).
              */
             summary: z.text({ maxLength: 500 }).optional(),
+            kind: z.enum(TRACE_STEP_KINDS).optional(),
+            target: z.text({ maxLength: 200 }).optional(),
+            startedAt: z.datetime().optional(),
+            durationMs: z.integer().min(0).optional(),
+            preview: z.text({ maxLength: 1000 }).optional(),
+            previewTruncated: z.boolean().optional(),
           }),
         )
         .optional(),

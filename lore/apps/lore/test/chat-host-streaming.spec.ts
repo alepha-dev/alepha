@@ -204,9 +204,21 @@ describe("host-backed chat streaming (#Q4894)", () => {
 
     offset = await pushRaw(jobId, `${toolUseLine.slice(half)}\n`, offset);
     const afterToolStart = await w.repos.chatMessages.getById(answerId);
-    expect(afterToolStart.agentRun?.tools).toEqual([
-      { name: "Read", state: "running", summary: "src/auth.ts" },
-      { name: "quest_create", state: "running" },
+    expect(afterToolStart.agentRun?.tools).toMatchObject([
+      {
+        id: "tu_read",
+        name: "Read",
+        kind: "read",
+        state: "running",
+        summary: "src/auth.ts",
+        target: "src/auth.ts",
+      },
+      {
+        id: "tu_quest",
+        name: "quest_create",
+        kind: "mcp",
+        state: "running",
+      },
     ]);
 
     // 3. Tool results arrive inside a `type: "user"` event -> tools transition to done + `#Q42` summary!
@@ -235,9 +247,23 @@ describe("host-backed chat streaming (#Q4894)", () => {
     })}\n`;
     offset = await pushRaw(jobId, toolResultsLine, offset);
     const afterToolDone = await w.repos.chatMessages.getById(answerId);
-    expect(afterToolDone.agentRun?.tools).toEqual([
-      { name: "Read", state: "done", summary: "src/auth.ts" },
-      { name: "quest_create", state: "done", summary: "#Q42" },
+    expect(afterToolDone.agentRun?.tools).toMatchObject([
+      {
+        id: "tu_read",
+        name: "Read",
+        kind: "read",
+        state: "done",
+        summary: "src/auth.ts",
+        target: "src/auth.ts",
+        preview: "export const ok = true;",
+      },
+      {
+        id: "tu_quest",
+        name: "quest_create",
+        kind: "mcp",
+        state: "done",
+        summary: "#Q42",
+      },
     ]);
 
     // 4. First text delta flushes immediately over ChatLive + persists to DB (reload mid-answer sees it!).

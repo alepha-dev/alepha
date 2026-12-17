@@ -82,6 +82,7 @@ export class ChatHostPreamble {
     firstTurn: boolean;
     prevLastMessageId?: string;
     pageContext?: ChatPageContext;
+    sourceChanged?: "read" | "none";
   }): Promise<string> {
     const turnBody = await this.buildTurnInput({
       room: input.room,
@@ -90,6 +91,13 @@ export class ChatHostPreamble {
       pageContext: input.pageContext,
     });
     if (!input.firstTurn) {
+      if (input.sourceChanged) {
+        const note =
+          input.sourceChanged === "none"
+            ? "Note: `./src` is no longer mounted in this workspace; work from Lore's MCP tools alone."
+            : "Note: `./src` is now mounted read-only in this workspace again.";
+        return `${note}\n\n${turnBody}`;
+      }
       return turnBody;
     }
     const preamble = await this.buildFirstTurnPreamble({
@@ -328,6 +336,39 @@ export class ChatHostPreamble {
   }
 
   /**
+   * Lists the project's chat-enabled skills filtered by the `prompts`
+   * capability and the agent's `prompt_get` allowlist (#Q4901, #Q5417).
+   */
+  public async availableSkills(
+    projectId: number,
+    allowedTools?: string[],
+  ): Promise<
+    Array<{
+      name: string;
+      description: string;
+      args: Array<{ name: string; type: string }>;
+    }>
+  > {
+    const capabilities = await this.security.capabilitiesOf(projectId);
+    if (!this.security.hasCapability(capabilities, "prompts")) {
+      return [];
+    }
+    const allowSet =
+      allowedTools && allowedTools.length > 0
+        ? new Set(allowedTools)
+        : undefined;
+    if (allowSet && !allowSet.has("prompt_get")) {
+      return [];
+    }
+    const skills = await this.chatSkills.list(projectId);
+    return skills.map((skill) => ({
+      name: skill.name,
+      description: skill.description,
+      args: skill.args.map((a) => ({ name: a.name, type: a.type })),
+    }));
+  }
+
+  /**
    * Lists the project's chat-enabled prompts as skills via `ChatSkillDirectory`
    * when the `prompts` capability is on, and adds the `prompt_create` proposal
    * rule when the member holds `prompt:manage` (#Q4901).
@@ -346,10 +387,9 @@ export class ChatHostPreamble {
       allowedTools && allowedTools.length > 0
         ? new Set(allowedTools)
         : undefined;
-    const canGetPrompt = !allowSet || allowSet.has("prompt_get");
     const canCreatePrompt = !allowSet || allowSet.has("prompt_create");
     const [skills, canManagePrompts] = await Promise.all([
-      canGetPrompt ? this.chatSkills.list(projectId) : Promise.resolve([]),
+      this.availableSkills(projectId, allowedTools),
       canCreatePrompt && organizationId
         ? this.ranks.can(organizationId, "prompt:manage", user)
         : Promise.resolve(false),

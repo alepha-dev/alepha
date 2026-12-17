@@ -88,6 +88,42 @@ export const chatSessions = $entity({
      */
     pendingMessage: z.text({ size: "rich" }).optional(),
     lastSpokeAt: z.datetime().optional(),
+    /**
+     * Last model reported by the CLI for this session (#E223, #Q5417).
+     */
+    model: z.text({ maxLength: 128 }).optional(),
+    /**
+     * Per-conversation model override set from the composer (#E223, #Q5417).
+     */
+    modelOverride: z.text({ maxLength: 128 }).optional(),
+    /**
+     * Per-conversation narrow-only source override (`"none"` when base is `"read"`).
+     */
+    sourceOverride: z.enum(["none"]).optional(),
+    /**
+     * Last turn's context input tokens (fresh + cache).
+     */
+    contextTokens: z.integer().optional(),
+    /**
+     * Last turn's reported context window size (absent when CLI omits it).
+     */
+    contextWindow: z.integer().optional(),
+    /**
+     * Completed turns in this session.
+     */
+    turns: z.integer().optional(),
+    /**
+     * Duration of the last completed turn in milliseconds.
+     */
+    lastTurnMs: z.integer().optional(),
+    /**
+     * Resolved source commit SHA reported by Bay while running or on job end.
+     */
+    commit: z.text({ maxLength: 40 }).optional(),
+    /**
+     * Resolved source branch/ref name reported by Bay while running.
+     */
+    ref: z.text({ maxLength: 200 }).optional(),
   }),
   indexes: [
     { columns: ["roomId", "userId", "agentKey"], unique: true },

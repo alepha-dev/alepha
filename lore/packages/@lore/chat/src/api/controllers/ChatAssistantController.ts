@@ -2,6 +2,7 @@ import { $ownsProject } from "@lore/core/api";
 import { $inject, z } from "alepha";
 import { $action, okSchema } from "alepha/server";
 
+import { assistantSessionResourceSchema } from "../schemas/assistantSessionResourceSchema.ts";
 import { chatMessageBodySchema } from "../schemas/chatMessageBodySchema.ts";
 import { chatMessageResourceSchema } from "../schemas/chatMessageResourceSchema.ts";
 import { ChatPersonalRoomService } from "../services/ChatPersonalRoomService.ts";
@@ -55,6 +56,8 @@ export class ChatAssistantController {
             title: z.text().optional(),
             updatedAt: z.datetime(),
             agent: z.text(),
+            status: z.enum(["running", "paused", "idle"]),
+            warm: z.boolean(),
           }),
         ),
       }),
@@ -90,6 +93,8 @@ export class ChatAssistantController {
             data: z.record(z.text(), z.any()).optional(),
           })
           .optional(),
+        modelOverride: z.text({ maxLength: 128 }).nullable().optional(),
+        sourceOverride: z.enum(["read", "none"]).nullable().optional(),
       }),
       response: z.object({
         roomId: z.uuid(),
@@ -124,6 +129,64 @@ export class ChatAssistantController {
         user!,
         body.decision,
       );
+      return { ok: true };
+    },
+  });
+
+  public readonly getAssistantSession = $action({
+    method: "GET",
+    path: "/projects/:projectId/chat/assistant/session",
+    use: [this.ownsProject("chat:read")],
+    description:
+      "Caller-scoped session metadata, overrides, available models and chat skills for the expanded assistant harness.",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({
+        roomId: z.uuid().optional(),
+        agentId: z.uuid().optional(),
+      }),
+      response: assistantSessionResourceSchema,
+    },
+    handler: async ({ params, query, user }) =>
+      this.service.getSession(params.projectId, user!, query),
+  });
+
+  public readonly updateAssistantSession = $action({
+    method: "PATCH",
+    path: "/projects/:projectId/chat/assistant/conversations/:roomId/session",
+    use: [this.ownsProject("chat:read")],
+    description:
+      "Update per-conversation narrow-only model/source overrides and recycle any warm live job.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        roomId: z.uuid(),
+      }),
+      body: z.object({
+        modelOverride: z.text({ maxLength: 128 }).nullable().optional(),
+        sourceOverride: z.enum(["read", "none"]).nullable().optional(),
+      }),
+      response: assistantSessionResourceSchema,
+    },
+    handler: async ({ params, body, user }) =>
+      this.service.updateSession(params.projectId, params.roomId, user!, body),
+  });
+
+  public readonly restartAssistantSession = $action({
+    method: "POST",
+    path: "/projects/:projectId/chat/assistant/conversations/:roomId/restart",
+    use: [this.ownsProject("chat:read")],
+    description:
+      "Restart the warm Bay job for a personal conversation while preserving session history.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        roomId: z.uuid(),
+      }),
+      response: okSchema,
+    },
+    handler: async ({ params, user }) => {
+      await this.service.restartSession(params.projectId, params.roomId, user!);
       return { ok: true };
     },
   });

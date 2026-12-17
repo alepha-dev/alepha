@@ -9,6 +9,8 @@ import {
 } from "@lore/core/api";
 import {
   AgentTranscript,
+  applyTracePreviewBudget,
+  modelBelongsTo,
   normalizeTraceStep,
   stripMcpLorePrefix,
   summarizeChatToolCall,
@@ -20,7 +22,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
-import { ConflictError } from "alepha/server";
+import { BadRequestError, ConflictError } from "alepha/server";
 
 import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -152,6 +154,12 @@ export class ChatHostSessions {
    */
   protected readonly turns = new Map<string, TurnStreamState>();
 
+  /**
+   * Tracks the last effective source mode launched for each `sessionId` so
+   * resumed turns know when `./src` was unmounted or mounted again (#Q5417).
+   */
+  protected readonly lastLaunchedSource = new Map<string, "read" | "none">();
+
   constructor() {
     this.hostJobs.registerVisibilityGuard({
       canRead: (job, userId) => this.canReadChatJob(job, userId),
@@ -225,6 +233,8 @@ export class ChatHostSessions {
     target: ChatHostTarget,
     options?: {
       pageContext?: ChatPageContext;
+      modelOverride?: string | null;
+      sourceOverride?: "read" | "none" | null;
     },
   ): Promise<ChatHostStartResult> {
     if (
@@ -280,6 +290,8 @@ export class ChatHostSessions {
         }
       }
 
+      const now = this.dateTime.nowISOString();
+
       // Create the running answer message immediately so the room sees it.
       const answer = await this.messages.create({
         roomId: room.id,
@@ -287,11 +299,10 @@ export class ChatHostSessions {
         ...(agentId ? { agentId } : {}),
         body: "",
         references: [],
-        agentRun: { status: "running", mentionerId: user.id },
+        agentRun: { status: "running", mentionerId: user.id, startedAt: now },
       });
       await this.publish(room, answer, "message.created");
 
-      const now = this.dateTime.nowISOString();
       let session: ChatSession;
       const needsReset =
         !existing ||
@@ -300,6 +311,14 @@ export class ChatHostSessions {
       const prevLastMessageId = needsReset
         ? undefined
         : existing?.lastMessageId;
+
+      const initialModelOverride =
+        typeof options?.modelOverride === "string" &&
+        options.modelOverride.trim()
+          ? options.modelOverride.trim()
+          : undefined;
+      const initialSourceOverride =
+        options?.sourceOverride === "none" ? ("none" as const) : undefined;
 
       if (!existing) {
         const sessionId = randomUUID();
@@ -317,6 +336,12 @@ export class ChatHostSessions {
           lastMessageId: trigger.id,
           logOffset: 0,
           lastSpokeAt: now,
+          ...(initialModelOverride
+            ? { modelOverride: initialModelOverride }
+            : {}),
+          ...(initialSourceOverride
+            ? { sourceOverride: initialSourceOverride }
+            : {}),
         });
       } else if (needsReset) {
         // Sessions live on the original host's disk and belong to one CLI.
@@ -334,24 +359,54 @@ export class ChatHostSessions {
           pendingCommandId: null as never,
           pendingMessage: null as never,
           lastSpokeAt: now,
+          model: null as never,
+          modelOverride: (initialModelOverride ?? null) as never,
+          ...(options?.sourceOverride !== undefined
+            ? { sourceOverride: (initialSourceOverride ?? null) as never }
+            : {}),
+          contextTokens: null as never,
+          contextWindow: null as never,
+          turns: null as never,
+          lastTurnMs: null as never,
+          commit: null as never,
+          ref: null as never,
         });
       } else {
         session = await this.sessions.updateById(existing.id, {
           activeAnswerId: answer.id,
           lastMessageId: trigger.id,
           lastSpokeAt: now,
+          ...(!existing.started && options?.modelOverride !== undefined
+            ? { modelOverride: (initialModelOverride ?? null) as never }
+            : {}),
+          ...(!existing.started && options?.sourceOverride !== undefined
+            ? { sourceOverride: (initialSourceOverride ?? null) as never }
+            : {}),
         });
       }
+
+      const effective = this.resolveEffectiveLaunch(session, resolved);
+      const prevSource = session.started
+        ? (this.lastLaunchedSource.get(session.sessionId) ??
+          (session.commit ? "read" : undefined))
+        : undefined;
+      const sourceChanged =
+        session.started &&
+        prevSource !== undefined &&
+        prevSource !== effective.source
+          ? effective.source
+          : undefined;
 
       const turnPrompt = await this.preamble.buildTurn({
         room,
         trigger,
         user,
         agent: target.agent,
-        source: resolved.source,
+        source: effective.source,
         firstTurn: !session.started,
         prevLastMessageId,
         pageContext: options?.pageContext,
+        ...(sourceChanged ? { sourceChanged } : {}),
       });
 
       // Case 1: live running job -> enqueue `job-message` with async fallback.
@@ -374,6 +429,7 @@ export class ChatHostSessions {
                 status: "running",
                 mentionerId: user.id,
                 jobId: liveJob.id,
+                startedAt: now,
               },
             });
             await this.publish(room, linked, "message.updated");
@@ -396,12 +452,13 @@ export class ChatHostSessions {
       try {
         const job = await this.launchJob(
           session,
-          resolved,
+          { ...resolved, model: effective.model, source: effective.source },
           turnPrompt,
           user.id,
           session.started,
           target.agent,
         );
+        this.lastLaunchedSource.set(session.sessionId, effective.source);
         await this.sessions.updateById(session.id, {
           started: true,
           jobId: job.id,
@@ -416,6 +473,7 @@ export class ChatHostSessions {
             status: "running",
             mentionerId: user.id,
             jobId: job.id,
+            startedAt: now,
           },
         });
         await this.publish(room, linked, "message.updated");
@@ -631,14 +689,16 @@ export class ChatHostSessions {
     }
 
     try {
+      const effective = this.resolveEffectiveLaunch(session, resolved);
       const job = await this.launchJob(
         session,
-        resolved,
+        { ...resolved, model: effective.model, source: effective.source },
         note,
         userId,
         session.started,
         agentRow,
       );
+      this.lastLaunchedSource.set(session.sessionId, effective.source);
       await this.sessions.updateById(session.id, {
         started: true,
         jobId: job.id,
@@ -790,7 +850,38 @@ export class ChatHostSessions {
    */
   protected readonly onCommandProgressed = $hook({
     on: "machine:command:progressed",
-    handler: async ({ command }) => {
+    handler: async ({ command, commit, ref }) => {
+      if (
+        command.kind === "job-run" &&
+        command.status === "running" &&
+        (commit || ref)
+      ) {
+        const jobId =
+          typeof command.payload?.jobId === "string"
+            ? command.payload.jobId
+            : undefined;
+        if (!jobId) return;
+        const session = await this.sessions.findOne({
+          where: { jobId: { eq: jobId } },
+        });
+        if (!session) return;
+        const lockKey = ChatHostSessions.lockKeyOf(
+          session.roomId,
+          session.userId,
+          session.agentKey,
+        );
+        await this.serialize(lockKey, async () => {
+          const fresh = await this.sessions.findOne({
+            where: { id: { eq: session.id } },
+          });
+          if (!fresh) return;
+          await this.sessions.updateById(fresh.id, {
+            ...(commit ? { commit } : {}),
+            ...(ref ? { ref } : {}),
+          });
+        });
+        return;
+      }
       if (command.kind !== "job-message" || command.status !== "failed") return;
       const direct = await this.sessions.findOne({
         where: { pendingCommandId: { eq: command.id } },
@@ -949,6 +1040,12 @@ export class ChatHostSessions {
       const latestAnswer =
         (await this.messages.findOne({ where: { id: { eq: answer.id } } })) ??
         answer;
+      const finishedAt = state.finishedAt ?? now;
+      const startedAt = answer.agentRun?.startedAt ?? state.startedAt;
+      const lastTurnMs =
+        startedAt !== undefined
+          ? Math.max(0, Date.parse(finishedAt) - Date.parse(startedAt))
+          : undefined;
       if (parsed.failed) {
         await this.failAnswer(
           room,
@@ -972,6 +1069,7 @@ export class ChatHostSessions {
             status: "running",
             mentionerId: session.userId,
             jobId,
+            ...(startedAt ? { startedAt } : {}),
             ...(storedTools.length ? { tools: storedTools } : {}),
           },
         });
@@ -980,6 +1078,7 @@ export class ChatHostSessions {
           pendingCommandId: null as never,
           pendingMessage: null as never,
           lastSpokeAt: now,
+          ...(parsed.telemetry?.model ? { model: parsed.telemetry.model } : {}),
         });
         await this.deliverDecisionUnlocked(
           advanced,
@@ -995,6 +1094,7 @@ export class ChatHostSessions {
           agentRun: {
             ...latestAnswer.agentRun,
             jobId,
+            ...(startedAt ? { startedAt } : {}),
             ...(storedTools.length ? { tools: storedTools } : {}),
           },
         });
@@ -1024,6 +1124,8 @@ export class ChatHostSessions {
             }),
             status: "done",
             jobId,
+            ...(startedAt ? { startedAt } : {}),
+            finishedAt,
             ...(storedTools.length ? { tools: storedTools } : {}),
           },
         });
@@ -1036,6 +1138,17 @@ export class ChatHostSessions {
         pendingCommandId: null as never,
         pendingMessage: null as never,
         lastSpokeAt: now,
+        turns: (session.turns ?? 0) + 1,
+        ...(lastTurnMs !== undefined && Number.isFinite(lastTurnMs)
+          ? { lastTurnMs }
+          : {}),
+        ...(parsed.telemetry?.model ? { model: parsed.telemetry.model } : {}),
+        ...(parsed.telemetry?.contextTokens !== undefined
+          ? { contextTokens: parsed.telemetry.contextTokens }
+          : {}),
+        ...(parsed.telemetry?.contextWindow !== undefined
+          ? { contextWindow: parsed.telemetry.contextWindow }
+          : {}),
       });
       return;
     }
@@ -1044,6 +1157,9 @@ export class ChatHostSessions {
     // throttled live updates over `ChatLive` (#Q4894).
     await this.sessions.updateById(session.id, {
       logOffset: nextOffset,
+      ...(parsed.telemetry?.model && parsed.telemetry.model !== session.model
+        ? { model: parsed.telemetry.model }
+        : {}),
     });
     const nowMs = this.dateTime.nowMillis();
     const shouldFlush =
@@ -1057,6 +1173,7 @@ export class ChatHostSessions {
         (await this.messages.findOne({ where: { id: { eq: answer.id } } })) ??
         answer;
       const isPaused = latestAnswer.agentRun?.status === "paused";
+      const startedAt = latestAnswer.agentRun?.startedAt ?? state.startedAt;
       const stored = await this.messages.updateById(answer.id, {
         body: state.text,
         agentRun: {
@@ -1067,6 +1184,7 @@ export class ChatHostSessions {
           status: isPaused ? "paused" : "running",
           mentionerId: session.userId,
           jobId,
+          ...(startedAt ? { startedAt } : {}),
           ...(storedTools.length ? { tools: storedTools } : {}),
         },
       });
@@ -1082,11 +1200,26 @@ export class ChatHostSessions {
         baseText: "",
         assistantFallback: "",
         sawStreamDelta: false,
+        startedAt: answer.agentRun?.startedAt,
+        finishedAt: answer.agentRun?.finishedAt,
         tools: (answer.agentRun?.tools ?? []).map((tool, index) => ({
-          id: `restored-${index}`,
+          id: tool.id ?? `restored-${index}`,
           name: stripMcpLorePrefix(tool.name),
           state: tool.state,
           ...(tool.summary ? { summary: tool.summary } : {}),
+          ...(tool.kind ? { kind: tool.kind } : {}),
+          ...(tool.target ? { target: tool.target } : {}),
+          ...(tool.startedAt
+            ? {
+                startedAt: tool.startedAt,
+                startedAtMs: Date.parse(tool.startedAt),
+              }
+            : {}),
+          ...(tool.durationMs !== undefined
+            ? { durationMs: tool.durationMs }
+            : {}),
+          ...(tool.preview !== undefined ? { preview: tool.preview } : {}),
+          ...(tool.previewTruncated ? { previewTruncated: true } : {}),
         })),
         lastTextFlushedAt: 0,
       };
@@ -1098,11 +1231,21 @@ export class ChatHostSessions {
   protected toStoredTools(
     tools: TurnToolStep[],
   ): NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]> {
-    return tools.map((tool) => ({
+    const mapped = tools.map((tool) => ({
+      ...(tool.id ? { id: tool.id.slice(0, 64) } : {}),
       name: tool.name,
       state: tool.state,
       ...(tool.summary ? { summary: tool.summary.slice(0, 500) } : {}),
+      ...(tool.kind ? { kind: tool.kind } : {}),
+      ...(tool.target ? { target: tool.target.slice(0, 200) } : {}),
+      ...(tool.startedAt ? { startedAt: tool.startedAt } : {}),
+      ...(tool.durationMs !== undefined ? { durationMs: tool.durationMs } : {}),
+      ...(tool.preview !== undefined
+        ? { preview: tool.preview.slice(0, 1000) }
+        : {}),
+      ...(tool.previewTruncated ? { previewTruncated: true } : {}),
     }));
+    return applyTracePreviewBudget(mapped);
   }
 
   /**
@@ -1693,19 +1836,29 @@ export class ChatHostSessions {
         hostId: resolved.host.id,
         agentCli: resolved.agent,
         workspace: ChatHostSessions.workspaceOf(sessionId),
+        model: null as never,
+        modelOverride: null as never,
+        contextTokens: null as never,
+        contextWindow: null as never,
+        turns: null as never,
+        lastTurnMs: null as never,
+        commit: null as never,
+        ref: null as never,
       });
       resume = false;
     }
 
     try {
+      const effective = this.resolveEffectiveLaunch(nextSession, resolved);
       const job = await this.launchJob(
         nextSession,
-        resolved,
+        { ...resolved, model: effective.model, source: effective.source },
         prompt,
         session.userId,
         resume,
         agentRow,
       );
+      this.lastLaunchedSource.set(nextSession.sessionId, effective.source);
       await this.sessions.updateById(nextSession.id, {
         started: true,
         jobId: job.id,
@@ -1804,6 +1957,205 @@ export class ChatHostSessions {
       logOffset: 0,
       pendingCommandId: null as never,
       pendingMessage: null as never,
+      ...(job.commit && session.commit !== job.commit
+        ? { commit: job.commit }
+        : {}),
+    });
+  }
+
+  /**
+   * Resolves effective model and narrow-only source for a job launch, falling
+   * back cleanly if a saved model override became stale after a host change
+   * (#Q5417).
+   */
+  protected resolveEffectiveLaunch(
+    session: Pick<ChatSession, "modelOverride" | "sourceOverride">,
+    resolved: {
+      agent: string;
+      model?: string;
+      source: "read" | "none";
+      host: { hostAgentModels?: Record<string, Array<{ id: string }>> };
+    },
+  ): { model?: string; source: "read" | "none" } {
+    const hostModels = resolved.host.hostAgentModels?.[resolved.agent];
+    const override = session.modelOverride?.trim();
+    const model =
+      override && modelBelongsTo(resolved.agent, override, hostModels)
+        ? override
+        : resolved.model;
+    const source: "read" | "none" =
+      resolved.source === "none" ? "none" : (session.sourceOverride ?? "read");
+    return { ...(model ? { model } : {}), source };
+  }
+
+  /**
+   * Cancels the session's live warm job and clears `jobId`, keeping `sessionId`
+   * so the next turn resumes history (`--resume` / `session/load`). Refused
+   * with 409 while a turn is running or paused on a confirmation (#Q5417).
+   */
+  public async restartWarmSession(
+    room: ChatRoom,
+    userId: string,
+    agentKey: string,
+  ): Promise<void> {
+    const lockKey = ChatHostSessions.lockKeyOf(room.id, userId, agentKey);
+    await this.serialize(lockKey, async () => {
+      const session = await this.sessions.findOne({
+        where: {
+          roomId: { eq: room.id },
+          userId: { eq: userId },
+          agentKey: { eq: agentKey },
+        },
+      });
+      if (!session) return;
+      if (session.activeAnswerId) {
+        const active = await this.messages.findOne({
+          where: { id: { eq: session.activeAnswerId } },
+        });
+        if (
+          active?.agentRun?.status === "running" ||
+          active?.agentRun?.status === "paused"
+        ) {
+          throw new ConflictError(
+            "Cannot restart the warm session while a turn is running or waiting on a confirmation.",
+          );
+        }
+      }
+      const jobId = session.jobId;
+      await this.sessions.updateById(session.id, {
+        jobId: null as never,
+        pendingCommandId: null as never,
+        pendingMessage: null as never,
+      });
+      if (jobId) {
+        await this.hostJobs.cancel(jobId, userId).catch(() => undefined);
+      }
+    });
+  }
+
+  /**
+   * Saves per-conversation narrow-only overrides on `chat_sessions` (creating
+   * an unstarted row if none exists yet) and recycles any warm live job so the
+   * next turn launches under the new model/source (#Q5417).
+   */
+  public async updateSessionOverrides(
+    room: ChatRoom,
+    user: UserAccountToken,
+    target: ChatHostTarget,
+    patch: {
+      modelOverride?: string | null;
+      sourceOverride?: "read" | "none" | null;
+    },
+  ): Promise<ChatSession> {
+    const agentKey = ChatHostSessions.agentKeyOf(target);
+    const lockKey = ChatHostSessions.lockKeyOf(room.id, user.id, agentKey);
+    return this.serialize(lockKey, async () => {
+      const resolved = await this.engine.of(room.projectId, target.agent);
+      if (!resolved.ok) {
+        throw new BadRequestError(resolved.reason);
+      }
+
+      if (patch.sourceOverride === "read") {
+        throw new BadRequestError(
+          "Source override can only narrow read to none; it cannot widen source mode.",
+        );
+      }
+
+      const trimmedModel =
+        typeof patch.modelOverride === "string"
+          ? patch.modelOverride.trim()
+          : patch.modelOverride;
+      if (typeof trimmedModel === "string" && trimmedModel.length > 0) {
+        const hostModels = resolved.host.hostAgentModels?.[resolved.agent];
+        if (!modelBelongsTo(resolved.agent, trimmedModel, hostModels)) {
+          throw new BadRequestError(
+            `The model "${trimmedModel}" does not belong to ${resolved.agent}.`,
+          );
+        }
+      }
+
+      const existing = await this.sessions.findOne({
+        where: {
+          roomId: { eq: room.id },
+          userId: { eq: user.id },
+          agentKey: { eq: agentKey },
+        },
+      });
+
+      if (existing?.activeAnswerId) {
+        const active = await this.messages.findOne({
+          where: { id: { eq: existing.activeAnswerId } },
+        });
+        if (
+          active?.agentRun?.status === "running" ||
+          active?.agentRun?.status === "paused"
+        ) {
+          throw new ConflictError(
+            "Cannot change session overrides while a turn is running or waiting on a confirmation.",
+          );
+        }
+      }
+
+      const nextModelOverride =
+        patch.modelOverride === undefined
+          ? undefined
+          : trimmedModel && trimmedModel.length > 0
+            ? trimmedModel
+            : null;
+      const nextSourceOverride =
+        patch.sourceOverride === undefined
+          ? undefined
+          : resolved.source === "none"
+            ? null
+            : patch.sourceOverride;
+
+      let updated: ChatSession;
+      if (!existing) {
+        const sessionId = randomUUID();
+        updated = await this.sessions.create({
+          projectId: room.projectId,
+          roomId: room.id,
+          userId: user.id,
+          agentKey,
+          sessionId,
+          started: false,
+          hostId: resolved.host.id,
+          agentCli: resolved.agent,
+          workspace: ChatHostSessions.workspaceOf(sessionId),
+          logOffset: 0,
+          ...(nextModelOverride ? { modelOverride: nextModelOverride } : {}),
+          ...(nextSourceOverride ? { sourceOverride: nextSourceOverride } : {}),
+        });
+      } else {
+        const prevJobId = existing.jobId;
+        updated = await this.sessions.updateById(existing.id, {
+          ...(nextModelOverride !== undefined
+            ? {
+                modelOverride: nextModelOverride as never,
+                model: null as never,
+              }
+            : {}),
+          ...(nextSourceOverride !== undefined
+            ? {
+                sourceOverride: nextSourceOverride as never,
+                ...(nextSourceOverride === "none"
+                  ? { commit: null as never, ref: null as never }
+                  : {}),
+              }
+            : {}),
+          ...(prevJobId
+            ? {
+                jobId: null as never,
+                pendingCommandId: null as never,
+                pendingMessage: null as never,
+              }
+            : {}),
+        });
+        if (prevJobId) {
+          await this.hostJobs.cancel(prevJobId, user.id).catch(() => undefined);
+        }
+      }
+      return updated;
     });
   }
 
@@ -1860,6 +2212,10 @@ export class ChatHostSessions {
             status: "done",
             mentionerId: answer.agentRun.mentionerId,
             ...(answer.agentRun.jobId ? { jobId: answer.agentRun.jobId } : {}),
+            ...(answer.agentRun.startedAt
+              ? { startedAt: answer.agentRun.startedAt }
+              : {}),
+            finishedAt: this.dateTime.nowISOString(),
             ...(tools?.length ? { tools } : {}),
           },
         });
@@ -1894,6 +2250,10 @@ export class ChatHostSessions {
         status: "failed",
         mentionerId,
         ...(jobId ? { jobId } : {}),
+        ...((answer.agentRun?.startedAt ?? state?.startedAt)
+          ? { startedAt: answer.agentRun?.startedAt ?? state?.startedAt }
+          : {}),
+        finishedAt: this.dateTime.nowISOString(),
         ...(resolvedTools?.length ? { tools: resolvedTools } : {}),
       },
     });

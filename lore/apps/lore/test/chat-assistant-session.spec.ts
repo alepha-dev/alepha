@@ -1,0 +1,432 @@
+import {
+  ChatAssistantController,
+  ChatHostSessions,
+  ChatMessageController,
+} from "@lore/chat/api";
+import {
+  AgentAccountService,
+  HostJobService,
+  MachineCommandService,
+  ProjectCapabilityController,
+  ProjectController,
+} from "@lore/core/api";
+import { createTestMemberByProjectId } from "@lore/core/testing";
+import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
+import { type UserAccountToken } from "alepha/security";
+import { afterEach, beforeEach, describe, it } from "vitest";
+
+import {
+  type AutomationWorld,
+  automationWorld,
+} from "./fixtures/automationWorld.ts";
+
+describe("assistant session metadata, overrides, and rich trace (#Q5417)", () => {
+  let w: AutomationWorld;
+
+  beforeEach(async () => {
+    w = await automationWorld({
+      APP_SECRET: "test-secret-for-sealing-chat-assistant-session-0123456789",
+    });
+    await w.alepha.inject(ProjectCapabilityController).setCapability.run(
+      {
+        params: { projectId: w.projectId, key: "chat" },
+        body: { enabled: true },
+      },
+      { user: w.owner },
+    );
+    await w.alepha.inject(ProjectController).updateProjectById.run(
+      {
+        params: { id: w.projectId },
+        body: { repositoryUrl: "https://github.com/acme/app" },
+      },
+      { user: w.owner },
+    );
+    await setTestRunners(w.alepha, w.machineId, {
+      lanes: { write: 1, read: 1, chat: 4 },
+      tools: [
+        {
+          name: "claude",
+          kind: "agent",
+          found: true,
+          version: "2",
+          messages: true,
+          models: [
+            { id: "claude-sonnet-5-5", label: "Sonnet" },
+            { id: "claude-haiku-5-5", label: "Haiku" },
+          ],
+        },
+      ],
+    });
+    await w.alepha.inject(AgentAccountService).create(
+      w.projectId,
+      {
+        agent: "claude",
+        kind: "subscription",
+        name: "Work Claude",
+        secret: "sk-ant-oat01-test-key-0123456789",
+      },
+      w.owner,
+    );
+  });
+
+  afterEach(async () => {
+    await w.alepha.stop();
+  });
+
+  it("streams and persists rich trace steps, session telemetry, commit/ref, and machine:read-gated jobId", async ({
+    expect,
+  }) => {
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const messages = w.alepha.inject(ChatMessageController);
+    const hostJobs = w.alepha.inject(HostJobService);
+    const commands = w.alepha.inject(MachineCommandService);
+    const hostSessions = w.alepha.inject(ChatHostSessions);
+
+    // Before turn 1: getAssistantSession works without roomId.
+    const preTurn = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    expect(preTurn.runner).toBe("claude");
+    expect(preTurn.accountName).toBe("Work Claude");
+    expect(preTurn.defaultSource).toBe("read");
+    expect(preTurn.source).toBe("read");
+    expect(preTurn.warm).toBe(false);
+    expect(preTurn.availableModels.map((m) => m.id)).toEqual([
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+    ]);
+
+    // Send turn 1 with pre-turn-1 model & narrow source overrides.
+    const sent = await assistant.sendAssistantMessage.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          body: "Check src/app.ts",
+          modelOverride: "claude-haiku-5-5",
+          sourceOverride: "none",
+        },
+      },
+      { user: w.owner },
+    );
+    expect(sent.answer?.agentRun?.status).toBe("running");
+    expect(sent.answer?.agentRun?.startedAt).toBeTruthy();
+
+    const jobId = sent.answer!.agentRun!.jobId!;
+    const job = await w.repos.jobs.getById(jobId);
+    expect(job.input.model).toBe("claude-haiku-5-5");
+    expect(job.input.source?.mode).toBe("none");
+
+    // Conversation list reports running status while active.
+    const convRunning = await assistant.listAssistantConversations.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    expect(convRunning.items[0]).toMatchObject({
+      id: sent.roomId,
+      status: "running",
+    });
+
+    // Running ack with commit & ref persists on both host_jobs and chat_sessions.
+    const sha = "a".repeat(40);
+    await commands.ack(w.machineId, {
+      type: "ack",
+      id: job!.commandId!,
+      status: "running",
+      step: "running",
+      commit: sha,
+      ref: "main",
+    });
+    const updatedJob = await w.repos.jobs.getById(jobId);
+    expect(updatedJob.commit).toBe(sha);
+
+    // Stream Claude stdout lines with tool_use, tool_result, and result telemetry.
+    const lines = [
+      JSON.stringify({
+        type: "system",
+        subtype: "init",
+        model: "claude-haiku-5-5",
+      }),
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "tu_read_1",
+              name: "Read",
+              input: { file_path: "src/app.ts", offset: 1, limit: 10 },
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "tu_read_1",
+              content: "export const app = true;\n",
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: "result",
+        result: "Checked src/app.ts.",
+        usage: {
+          input_tokens: 1000,
+          cache_creation_input_tokens: 200,
+          cache_read_input_tokens: 300,
+          output_tokens: 50,
+        },
+        modelUsage: {
+          "claude-haiku-5-5": { contextWindow: 200000 },
+        },
+      }),
+    ];
+    await hostJobs.appendLog(
+      { id: w.machineId },
+      {
+        type: "log",
+        id: job.commandId!,
+        stream: "stdout",
+        offset: 0,
+        data: `${lines.join("\n")}\n`,
+      },
+    );
+    await hostSessions.settled();
+
+    // Hydrated message preserves step id, kind, target, preview, startedAt, finishedAt.
+    const list = await messages.listChatMessages.run(
+      {
+        params: { projectId: w.projectId, roomId: sent.roomId },
+        query: {},
+      },
+      { user: w.owner },
+    );
+    const answerMsg = list.items.find((m) => m.id === sent.answer!.id)!;
+    expect(answerMsg.agentRun?.status).toBe("done");
+    expect(answerMsg.agentRun?.startedAt).toBeTruthy();
+    expect(answerMsg.agentRun?.finishedAt).toBeTruthy();
+    expect(answerMsg.agentRun?.tools?.[0]).toMatchObject({
+      id: "tu_read_1",
+      name: "Read",
+      kind: "read",
+      target: "src/app.ts#L1-10",
+      preview: "export const app = true;",
+      state: "done",
+    });
+
+    // Session GET returns persisted telemetry, commit/ref, warm=true, and jobId (owner has machine:read).
+    const afterTurn = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: { roomId: sent.roomId } },
+      { user: w.owner },
+    );
+    expect(afterTurn).toMatchObject({
+      runner: "claude",
+      model: "claude-haiku-5-5",
+      modelOverride: "claude-haiku-5-5",
+      source: "none",
+      defaultSource: "read",
+      sourceOverride: "none",
+      commit: sha,
+      ref: "main",
+      warm: true,
+      contextTokens: 1500,
+      contextWindow: 200000,
+      turns: 1,
+      jobId,
+      activeStatus: "idle",
+    });
+
+    // Member with chat:read (and no active session yet) gets session without jobId,
+    // and cannot read the owner's personal room session (404).
+    const guestUser = await w.alepha
+      .inject((await import("alepha/api/users")).UserService)
+      .createUser({
+        email: "member-session@example.com",
+        username: "membersession",
+        roles: ["user"],
+      });
+    await createTestMemberByProjectId(w.alepha, w.projectId, guestUser.id, {
+      rank: "member",
+    });
+    const memberToken: UserAccountToken = {
+      id: guestUser.id,
+      email: guestUser.email,
+      username: guestUser.username,
+      roles: ["user"],
+    };
+    const memberSession = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: memberToken },
+    );
+    expect(memberSession.runner).toBe("claude");
+    expect(memberSession.jobId).toBeUndefined();
+    expect(memberSession.availableModels.length).toBeGreaterThan(0);
+
+    // Another member cannot access owner's personal room session (404).
+    await expect(
+      assistant.getAssistantSession.run(
+        { params: { projectId: w.projectId }, query: { roomId: sent.roomId } },
+        { user: memberToken },
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("enforces override validation, recycles warm job on PATCH and restart, and refuses while running", async ({
+    expect,
+  }) => {
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const hostJobs = w.alepha.inject(HostJobService);
+    const hostSessions = w.alepha.inject(ChatHostSessions);
+    const sessionRepo = w.repos.chatSessions;
+
+    const sent = await assistant.sendAssistantMessage.run(
+      {
+        params: { projectId: w.projectId },
+        body: { body: "First turn" },
+      },
+      { user: w.owner },
+    );
+    const jobId = sent.answer!.agentRun!.jobId!;
+    const job = await w.repos.jobs.getById(jobId);
+    await ackMachineCommand(w.alepha, w.machineId, {
+      id: job.commandId!,
+      status: "running",
+      step: "running",
+    });
+
+    // While running: PATCH overrides and restart are refused with 409.
+    await expect(
+      assistant.updateAssistantSession.run(
+        {
+          params: { projectId: w.projectId, roomId: sent.roomId },
+          body: { modelOverride: "claude-haiku-5-5" },
+        },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow(/running/);
+
+    await expect(
+      assistant.restartAssistantSession.run(
+        { params: { projectId: w.projectId, roomId: sent.roomId } },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow(/running/);
+
+    // Finish turn 1 so session is idle & warm.
+    await hostJobs.appendLog(
+      { id: w.machineId },
+      {
+        type: "log",
+        id: job.commandId!,
+        stream: "stdout",
+        offset: 0,
+        data: `${JSON.stringify({ type: "result", result: "Done." })}\n`,
+      },
+    );
+    await hostSessions.settled();
+
+    const beforeRow = await sessionRepo.findOne({
+      where: { roomId: { eq: sent.roomId } },
+    });
+    const originalSessionId = beforeRow!.sessionId;
+
+    // Widening sourceOverride to "read" is refused (400).
+    await expect(
+      assistant.updateAssistantSession.run(
+        {
+          params: { projectId: w.projectId, roomId: sent.roomId },
+          body: { sourceOverride: "read" },
+        },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow(/narrow/);
+
+    // Invalid model is refused (400).
+    await expect(
+      assistant.updateAssistantSession.run(
+        {
+          params: { projectId: w.projectId, roomId: sent.roomId },
+          body: { modelOverride: "not-a-claude-model" },
+        },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow(/does not belong/);
+
+    // Valid PATCH saves overrides and recycles the warm job while keeping sessionId.
+    const patched = await assistant.updateAssistantSession.run(
+      {
+        params: { projectId: w.projectId, roomId: sent.roomId },
+        body: { modelOverride: "claude-haiku-5-5", sourceOverride: "none" },
+      },
+      { user: w.owner },
+    );
+    expect(patched.modelOverride).toBe("claude-haiku-5-5");
+    expect(patched.sourceOverride).toBe("none");
+    expect(patched.source).toBe("none");
+    expect(patched.warm).toBe(false);
+
+    const afterRow = await sessionRepo.findOne({
+      where: { roomId: { eq: sent.roomId } },
+    });
+    expect(afterRow?.sessionId).toBe(originalSessionId);
+    expect(afterRow?.jobId).toBeUndefined();
+
+    // Restart warm session on an already-idle session succeeds cleanly and preserves sessionId.
+    const restarted = await assistant.restartAssistantSession.run(
+      { params: { projectId: w.projectId, roomId: sent.roomId } },
+      { user: w.owner },
+    );
+    expect(restarted).toEqual({ ok: true });
+    const afterRestart = await sessionRepo.findOne({
+      where: { roomId: { eq: sent.roomId } },
+    });
+    expect(afterRestart?.sessionId).toBe(originalSessionId);
+  });
+
+  it("reads legacy agentRun rows without new step fields cleanly", async ({
+    expect,
+  }) => {
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const messages = w.alepha.inject(ChatMessageController);
+    const msgRepo = w.repos.chatMessages;
+
+    const sent = await assistant.sendAssistantMessage.run(
+      {
+        params: { projectId: w.projectId },
+        body: { body: "Legacy check" },
+      },
+      { user: w.owner },
+    );
+
+    const legacy = await msgRepo.create({
+      roomId: sent.roomId,
+      agent: "lore",
+      body: "Legacy answer",
+      references: [],
+      agentRun: {
+        status: "done",
+        mentionerId: w.owner.id,
+        tools: [{ name: "quest_get", state: "done", summary: "#Q1" }],
+      },
+    });
+
+    const listed = await messages.listChatMessages.run(
+      {
+        params: { projectId: w.projectId, roomId: sent.roomId },
+        query: {},
+      },
+      { user: w.owner },
+    );
+    const found = listed.items.find((m) => m.id === legacy.id);
+    expect(found?.agentRun?.tools?.[0]).toEqual({
+      name: "quest_get",
+      state: "done",
+      summary: "#Q1",
+    });
+  });
+});

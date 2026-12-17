@@ -1,3 +1,4 @@
+import { TRACE_STEP_KINDS } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
@@ -69,17 +70,30 @@ export const chatMessages = $entity({
         tool: z.text().optional(),
         input: z.record(z.text(), z.any()).optional(),
         /**
+         * Turn start and end timestamps for the live elapsed timer and total
+         * duration (#E223, #F1611).
+         */
+        startedAt: z.datetime().optional(),
+        finishedAt: z.datetime().optional(),
+        /**
          * The tools the run used, in order: the answer's trace line.
          */
         tools: z
           .array(
             z.object({
+              id: z.text({ maxLength: 64 }).optional(),
               name: z.text(),
               state: z.enum(["running", "done", "failed"]),
               /**
                * What a write that ran wrote, as a reference (#Q4611).
                */
               summary: z.text({ maxLength: 500 }).optional(),
+              kind: z.enum(TRACE_STEP_KINDS).optional(),
+              target: z.text({ maxLength: 200 }).optional(),
+              startedAt: z.datetime().optional(),
+              durationMs: z.integer().min(0).optional(),
+              preview: z.text({ maxLength: 1000 }).optional(),
+              previewTruncated: z.boolean().optional(),
             }),
           )
           .optional(),
