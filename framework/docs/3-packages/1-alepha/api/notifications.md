@@ -54,6 +54,7 @@ messages that have been READ.
 
 ### Providers
 
+- [`NotificationEmailShellProvider`](/docs/reference-providers-notificationemailshellprovider) - The seam through which an app wraps every fragment-based notification email
 - [`NotificationInboxRecipientProvider`](/docs/reference-providers-notificationinboxrecipientprovider) - The seam through which an app turns a contact into one of its users.
 - [`NotificationPreferenceProvider`](/docs/reference-providers-notificationpreferenceprovider) - The seam through which an app answers "does this contact accept this
 - [`NotificationChannel`](/docs/reference-providers-notificationchannel) - One delivery channel, and the extension point of the whole module.
