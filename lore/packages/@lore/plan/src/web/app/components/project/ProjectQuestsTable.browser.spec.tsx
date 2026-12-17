@@ -31,7 +31,9 @@ import { currentAreasAtom } from "../../atoms/currentAreasAtom.ts";
 import { currentEpicsAtom } from "../../atoms/currentEpicsAtom.ts";
 import { currentReleasesAtom } from "../../atoms/currentReleasesAtom.ts";
 import { WorkShell } from "../../shell/WorkShell.ts";
+import { STATUS_TONE } from "./epics/epicStatus.ts";
 import ProjectQuestsTable from "./ProjectQuestsTable.tsx";
+import { QUEST_STATUS_TONE } from "./quest/questChips.ts";
 
 const questOf = (
   id: number,
@@ -751,6 +753,30 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       expect(dot.getAttribute("data-slot")).toBe("tooltip-trigger");
       expect(dot.hasAttribute("title")).toBe(false);
       expect(view.getByRole("img", { name: "To do" })).toBe(dot);
+    });
+
+    it("renders landing with its own cyan tone distinct from To do / Ready (#Q5488)", async () => {
+      expect(STATUS_TONE.landing).toBe("cyan");
+      expect(STATUS_TONE.landing).not.toBe(STATUS_TONE.ready);
+      expect(QUEST_STATUS_TONE.landing).toBe("cyan");
+      expect(QUEST_STATUS_TONE.landing).not.toBe(QUEST_STATUS_TONE.todo);
+
+      const landing = {
+        ...questOf(2, "Waiting to merge"),
+        completedAt: "2026-09-02T10:00:00.000Z",
+        landingAt: "2026-09-02T10:00:00.000Z",
+        metadata: {
+          ...questOf(2, "Waiting to merge").metadata,
+          status: "landing",
+        },
+      } as QuestResource;
+      const { view } = await mount([questOf(1, "Ready work"), landing]);
+
+      const todoDot = await view.findByTestId("quest-status-dot-1");
+      const landingDot = await view.findByTestId("quest-status-dot-2");
+      expect(landingDot.getAttribute("aria-label")).toBe("Landing");
+      expect(landingDot.className).toContain("border-cyan-500");
+      expect(todoDot.className).toContain("bg-blue-500");
     });
 
     const draftOf = (

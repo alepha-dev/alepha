@@ -51,7 +51,9 @@ export const STATUS_LABEL_KEYS: Record<EpicStatus, EpicStatusLabelKey> = {
  * was `neutral` like a shelved quest (`questChips.ts`), and beside a draft
  * the two chips differed only by their glyph. Violet is a hue no other epic
  * status uses, so a plan set aside reads apart from one being specified at a
- * glance, and it is never the `success` of a completed one.
+ * glance, and it is never the `success` of a completed one. `landing` is
+ * `cyan` (#Q5488): distinct from `ready` (`info`) and `completed` (`success`),
+ * so an epic waiting on its pull request reads apart from one not yet started.
  *
  * This replaced a `variant` map (`outline` / `default` / `secondary`),
  * where the in-flight status was a solid primary chip: the loudest thing in
@@ -61,7 +63,7 @@ export const STATUS_TONE: Record<EpicStatus, BadgeTone> = {
   draft: "neutral",
   ready: "info",
   in_progress: "warning",
-  landing: "info",
+  landing: "cyan",
   completed: "success",
   shelved: "violet",
 };
@@ -84,9 +86,9 @@ export const STATUS_ICONS: Record<EpicStatus, LucideIcon> = {
 };
 
 /**
- * An epic's status chip as drawn. A `landing` epic (#Q5099) reads
- * "Landing", `info` with the pull request glyph, rather than the green
- * tick: its work is done, its pull request has not merged.
+ * An epic's status chip as drawn. A `landing` epic (#Q5099, #Q5488) reads
+ * "Landing", `cyan` with the pull request glyph, rather than `info` (Ready)
+ * or the green tick: its work is done, its pull request has not merged.
  */
 export const epicStatusChip = (
   epic: Pick<EpicResource, "status">,
