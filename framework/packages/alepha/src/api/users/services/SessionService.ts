@@ -1,5 +1,3 @@
-import { randomInt } from "node:crypto";
-
 import { $inject, Alepha } from "alepha";
 import type { FileController } from "alepha/api/files";
 import { ApiKeyService } from "alepha/api/keys";
@@ -202,7 +200,7 @@ export class SessionService {
     const seed =
       profile.email ??
       profile.name ??
-      `user-${Math.random().toString(36).slice(2, 8)}`;
+      `user-${this.cryptoProvider.randomText(6)}`;
     const base = this.usernameSlugger.slug(seed);
     return this.usernameSlugger.pickAvailable(realmName, base);
   }
@@ -212,7 +210,9 @@ export class SessionService {
    * Uses cryptographically secure random number generation
    */
   protected randomDelay(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, randomInt(50, 201)));
+    return new Promise((resolve) =>
+      setTimeout(resolve, 50 + this.cryptoProvider.randomInt(151)),
+    );
   }
 
   /**
@@ -834,15 +834,7 @@ export class SessionService {
     const settings = await realm.getSettings();
     const { name } = realm;
     const { loginRateLimit } = settings;
-    const isEmail = username.includes("@");
-    // Phone numbers are E.164 (`users.phoneNumber` is `z.e164()`), so they
-    // start with "+". Matching any digit string here classified an all-digit
-    // username as a phone number, and that user could never log in.
-    const isPhone =
-      settings.phoneNumber !== "none" && /^\+[\d\s()-]+$/.test(username);
-    const isUsername = !isEmail && !isPhone;
     const identities = this.identities(userRealmName);
-    const users = this.users(userRealmName);
 
     // IP budget (global, cross-realm), taken before any DB work.
     const request = this.alepha.store.get("alepha.http.request");
@@ -874,116 +866,14 @@ export class SessionService {
     }
 
     try {
-      const where = users.createQueryWhere();
-
-      where.realm = name;
-
-      if (settings.username !== "none" && isUsername) {
-        // validate username format if regex is provided
-        if (settings.usernameRegExp) {
-          const regex = new RegExp(settings.usernameRegExp);
-          if (!regex.test(username)) {
-            this.log.warn("Username does not match required format", {
-              provider,
-              username,
-              realm: name,
-            });
-
-            await this.sessionAudits(userRealmName)?.auth.log("login", {
-              userRealm: name,
-              success: false,
-              description: "Username does not match required format",
-              metadata: { provider, username },
-            });
-            await this.auditIpLock(
-              ip,
-              loginRateLimit.ipMaxAttempts,
-              name,
-              userRealmName,
-            );
-
-            throw new InvalidCredentialsError();
-          }
-        }
-        // Case-insensitive EQUALITY, not a LIKE pattern. `ilike` on the raw
-        // identifier made `_` and `%` wildcards, so `admi_` matched `admin`
-        // and `findOne` picked one arbitrarily, wrong semantics on the auth
-        // hot path. Mirrors the `(realm, username COLLATE NOCASE)` unique index.
-        where.username = { eqInsensitive: username };
-      } else if (settings.email !== "none" && isEmail) {
-        where.email = username;
-      } else if (settings.phoneNumber !== "none" && isPhone) {
-        where.phoneNumber = username;
-      } else {
-        this.log.warn("Invalid login identifier format", {
-          provider,
-          username,
-          realm: name,
-        });
-
-        await this.sessionAudits(userRealmName)?.auth.log("login", {
-          userRealm: name,
-          success: false,
-          description: "Invalid login identifier format",
-          metadata: { provider, username },
-        });
-        await this.auditIpLock(
-          ip,
-          loginRateLimit.ipMaxAttempts,
-          name,
-          userRealmName,
-        );
-
-        throw new InvalidCredentialsError();
-      }
-
-      const user = await users.findOne({ where });
-      if (!user) {
-        this.log.warn("User not found during login attempt", {
-          provider,
-          username,
-          realm: name,
-        });
-
-        await this.sessionAudits(userRealmName)?.auth.log("login", {
-          userRealm: name,
-          success: false,
-          description: "User not found",
-          metadata: { provider, username },
-        });
-        await this.auditIpLock(
-          ip,
-          loginRateLimit.ipMaxAttempts,
-          name,
-          userRealmName,
-        );
-
-        throw new InvalidCredentialsError();
-      }
-
-      // Check if user account is enabled
-      if (!user.enabled) {
-        this.log.warn("Login attempt for disabled account", {
-          userId: user.id,
-          realm: name,
-        });
-
-        await this.sessionAudits(userRealmName)?.auth.log("login", {
-          userRealm: name,
-          success: false,
-          resourceId: user.id,
-          description: "Login attempt for disabled account",
-          metadata: { provider, username },
-        });
-        await this.auditIpLock(
-          ip,
-          loginRateLimit.ipMaxAttempts,
-          name,
-          userRealmName,
-        );
-
-        throw new InvalidCredentialsError();
-      }
+      const user = await this.resolveLoginUser({
+        provider,
+        username,
+        realmName: name,
+        settings,
+        ip,
+        userRealmName,
+      });
 
       const identity = await identities.getOne({
         where: {
@@ -1012,7 +902,7 @@ export class SessionService {
       }
 
       // Account budget (per realm), taken just before the compare so
-      // concurrent guesses cannot all slip under the cap (#Q2529). A refusal
+      // concurrent guesses cannot all slip under the cap. A refusal
       // keeps the IP slot and writes nothing.
       const account = await this.loginAccount.consume({
         key: `${name}:${user.id}`,
@@ -1034,58 +924,27 @@ export class SessionService {
       );
 
       if (!valid) {
-        this.log.warn("Invalid password during login attempt", {
+        await this.failLogin({
+          logMessage: "Invalid password during login attempt",
+          auditDescription: "Invalid password",
           provider,
           username,
-          realm: name,
-        });
-
-        await this.sessionAudits(userRealmName)?.auth.log("login", {
-          userRealm: name,
-          success: false,
+          realmName: name,
           resourceId: user.id,
-          description: "Invalid password",
-          metadata: { provider, username },
-        });
-        await this.auditIpLock(
           ip,
-          loginRateLimit.ipMaxAttempts,
-          name,
+          ipMaxAttempts: loginRateLimit.ipMaxAttempts,
           userRealmName,
-        );
-
-        // This failure filling the counter is what "just locked" means.
-        if (account.count === loginRateLimit.accountMaxAttempts) {
-          await this.sessionAudits(userRealmName)?.security.log(
-            "rate_limited",
-            {
-              userRealm: name,
-              resourceId: user.id,
-              success: false,
-              description:
-                "Account temporarily locked due to too many failed login attempts",
-              metadata: { userId: user.id },
-            },
-          );
-
-          // Notify user about account lockout.
-          //
-          // Deliberately NOT `inline`, and it is not an oversight. This mail
-          // goes to the account owner, who at this point is very likely not
-          // the person driving the request: the whole reason we are here is
-          // repeated failed passwords. Blocking the login response on it
-          // turns response time into an account-enumeration oracle for the
-          // attacker, and hands them a way to slow the endpoint down.
-          if (user.email) {
-            const lockoutMinutes = Math.round(loginRateLimit.windowMs / 60_000);
-            await this.userNotifications(userRealmName)?.accountLockout.push({
-              contact: user.email,
-              variables: { email: user.email, lockoutMinutes },
-            });
-          }
-        }
-
-        throw new InvalidCredentialsError();
+          onBeforeThrow: async () => {
+            if (account.count === loginRateLimit.accountMaxAttempts) {
+              await this.handleAccountLockout(
+                user,
+                name,
+                loginRateLimit.windowMs,
+                userRealmName,
+              );
+            }
+          },
+        });
       }
 
       if (this.cryptoProvider.needsRehash(storedPassword)) {
@@ -1107,7 +966,6 @@ export class SessionService {
         metadata: { provider, username },
       });
 
-      // Auto-promote to admin if configured
       await this.ensureAdminRole(user, userRealmName);
 
       return user;
@@ -1119,6 +977,173 @@ export class SessionService {
       this.log.warn("Error during login attempt", error);
 
       throw new InvalidCredentialsError();
+    }
+  }
+
+  /**
+   * Look up and validate the user targeted by a password login identifier
+   * (username, email, or phone number), failing with audit + IP lock tracking
+   * on bad format, unknown user, or disabled account.
+   */
+  protected async resolveLoginUser(params: {
+    provider: string;
+    username: string;
+    realmName: string;
+    settings: Awaited<
+      ReturnType<ReturnType<RealmProvider["getRealm"]>["getSettings"]>
+    >;
+    ip: RateLimitResult | undefined;
+    userRealmName?: string;
+  }): Promise<UserEntity> {
+    const { provider, username, realmName, settings, ip, userRealmName } =
+      params;
+    const { loginRateLimit } = settings;
+    const isEmail = username.includes("@");
+    const isPhone =
+      settings.phoneNumber !== "none" && /^\+[\d\s()-]+$/.test(username);
+    const isUsername = !isEmail && !isPhone;
+    const users = this.users(userRealmName);
+
+    const where = users.createQueryWhere();
+    where.realm = realmName;
+
+    if (settings.username !== "none" && isUsername) {
+      if (settings.usernameRegExp) {
+        const regex = new RegExp(settings.usernameRegExp);
+        if (!regex.test(username)) {
+          return await this.failLogin({
+            logMessage: "Username does not match required format",
+            auditDescription: "Username does not match required format",
+            provider,
+            username,
+            realmName,
+            ip,
+            ipMaxAttempts: loginRateLimit.ipMaxAttempts,
+            userRealmName,
+          });
+        }
+      }
+      where.username = { eqInsensitive: username };
+    } else if (settings.email !== "none" && isEmail) {
+      where.email = username;
+    } else if (settings.phoneNumber !== "none" && isPhone) {
+      where.phoneNumber = username;
+    } else {
+      return await this.failLogin({
+        logMessage: "Invalid login identifier format",
+        auditDescription: "Invalid login identifier format",
+        provider,
+        username,
+        realmName,
+        ip,
+        ipMaxAttempts: loginRateLimit.ipMaxAttempts,
+        userRealmName,
+      });
+    }
+
+    const user = await users.findOne({ where });
+    if (!user) {
+      return await this.failLogin({
+        logMessage: "User not found during login attempt",
+        auditDescription: "User not found",
+        provider,
+        username,
+        realmName,
+        ip,
+        ipMaxAttempts: loginRateLimit.ipMaxAttempts,
+        userRealmName,
+      });
+    }
+
+    if (!user.enabled) {
+      return await this.failLogin({
+        logMessage: "Login attempt for disabled account",
+        auditDescription: "Login attempt for disabled account",
+        provider,
+        username,
+        realmName,
+        resourceId: user.id,
+        logContext: { userId: user.id, realm: realmName },
+        ip,
+        ipMaxAttempts: loginRateLimit.ipMaxAttempts,
+        userRealmName,
+      });
+    }
+
+    return user;
+  }
+
+  /**
+   * Log, audit, and check IP lockout before refusing a password login attempt.
+   */
+  protected async failLogin(params: {
+    logMessage: string;
+    auditDescription: string;
+    provider: string;
+    username: string;
+    realmName: string;
+    resourceId?: string;
+    logContext?: Record<string, unknown>;
+    ip: RateLimitResult | undefined;
+    ipMaxAttempts: number;
+    userRealmName?: string;
+    onBeforeThrow?: () => Promise<void>;
+  }): Promise<never> {
+    this.log.warn(
+      params.logMessage,
+      params.logContext ?? {
+        provider: params.provider,
+        username: params.username,
+        realm: params.realmName,
+      },
+    );
+
+    await this.sessionAudits(params.userRealmName)?.auth.log("login", {
+      userRealm: params.realmName,
+      success: false,
+      ...(params.resourceId ? { resourceId: params.resourceId } : {}),
+      description: params.auditDescription,
+      metadata: { provider: params.provider, username: params.username },
+    });
+    await this.auditIpLock(
+      params.ip,
+      params.ipMaxAttempts,
+      params.realmName,
+      params.userRealmName,
+    );
+
+    if (params.onBeforeThrow) {
+      await params.onBeforeThrow();
+    }
+
+    throw new InvalidCredentialsError();
+  }
+
+  /**
+   * Audit and queue an asynchronous lockout notification when an account fills
+   * its failed-login attempt budget.
+   */
+  protected async handleAccountLockout(
+    user: UserEntity,
+    realmName: string,
+    windowMs: number,
+    userRealmName?: string,
+  ): Promise<void> {
+    await this.sessionAudits(userRealmName)?.security.log("rate_limited", {
+      userRealm: realmName,
+      resourceId: user.id,
+      success: false,
+      description:
+        "Account temporarily locked due to too many failed login attempts",
+      metadata: { userId: user.id },
+    });
+
+    if (user.email) {
+      const lockoutMinutes = Math.round(windowMs / 60_000);
+      await this.userNotifications(userRealmName)?.accountLockout.push({
+        contact: user.email,
+        variables: { email: user.email, lockoutMinutes },
+      });
     }
   }
 
@@ -1321,73 +1346,17 @@ export class SessionService {
       },
     });
 
-    // existing identity found, return associated user
     if (identity) {
-      this.log.debug("Existing identity found", {
+      return this.linkExistingIdentity(
         provider,
-        identityId: identity.id,
-        userId: identity.userId,
-      });
-
-      // The tables are shared between realms and an identity carries none:
-      // the owner must belong to the realm being signed into, as
-      // `refreshSession()` and `PasskeyService.authenticate()` require. A
-      // provider account already bound to another realm's user answers what
-      // a closed realm answers, and creates nothing.
-      const user = await users.findOne({
-        where: { id: { eq: identity.userId }, realm: { eq: realm.name } },
-      });
-      if (!user) {
-        this.log.warn("OAuth2 login across realms refused", {
-          provider,
-          identityId: identity.id,
-          realm: realm.name,
-        });
-        await this.sessionAudits(userRealmName)?.auth.log("login", {
-          userRealm: realm.name,
-          success: false,
-          description: `OAuth2 login refused: identity of another realm (${provider})`,
-          metadata: { provider },
-        });
-        throw new BadRequestError("Account doesn't exist");
-      }
-
-      // `login()` and `refreshSession()` refuse a disabled account; this
-      // path used to let one back in through its OAuth identity.
-      if (!user.enabled) {
-        this.log.warn("OAuth2 login refused for disabled account", {
-          provider,
-          userId: user.id,
-        });
-        await this.sessionAudits(userRealmName)?.auth.log("login", {
-          userId: user.id,
-          userRealm: realm.name,
-          success: false,
-          description: `OAuth2 login refused: account disabled (${provider})`,
-          metadata: { provider },
-        });
-        throw new BadRequestError("Account disabled");
-      }
-
-      await this.sessionAudits(userRealmName)?.auth.log("login", {
-        userId: user.id,
-        userEmail: user.email ?? undefined,
-        userRealm: realm.name,
-        resourceId: user.id,
-        description: `User logged in via OAuth2 (${provider})`,
-        metadata: { provider, providerUserId: profile.sub },
-      });
-
-      // Auto-promote to admin if configured
-      await this.ensureAdminRole(user, userRealmName);
-
-      return user;
+        profile,
+        identity,
+        realm.name,
+        userRealmName,
+      );
     }
 
     if (!profile.email) {
-      // Returning the bare profile used to send `profile.sub` down the
-      // session path as a user id, which ended in a foreign-key error (or,
-      // without FK enforcement, a token for a user row that does not exist).
       this.log.warn("OAuth2 profile has no email, refusing login", {
         provider,
         profileSub: profile.sub,
@@ -1405,75 +1374,155 @@ export class SessionService {
     });
 
     if (existing) {
-      if (!existing.enabled) {
-        this.log.warn("OAuth2 auto-link refused for disabled account", {
-          provider,
-          userId: existing.id,
-        });
-        throw new BadRequestError("Account disabled");
-      }
-
-      // Auto-linking by email requires positive proof of ownership: a provider
-      // that omits `email_verified` has NOT asserted the email is verified, and
-      // linking on it would let an attacker who registered the victim's email
-      // at that provider take over the local account.
-      if (profile.email_verified !== true) {
-        this.log.warn(
-          "OAuth2 profile email not verified by provider, refusing auto-link",
-          { provider, email: profile.email, userId: existing.id },
-        );
-        throw new BadRequestError(
-          "Cannot link account: email not verified by provider",
-        );
-      }
-
-      this.log.debug("Linking OAuth2 profile to existing user by email", {
+      return this.linkByVerifiedEmail(
         provider,
-        profileSub: profile.sub,
-        userId: existing.id,
-        email: profile.email,
-      });
-      await identities.create({
-        provider,
-        providerUserId: profile.sub,
-        userId: existing.id,
-      });
-
-      await this.sessionAudits(userRealmName)?.auth.log("login", {
-        userId: existing.id,
-        userEmail: existing.email ?? undefined,
-        userRealm: realm.name,
-        resourceId: existing.id,
-        description: `OAuth2 identity linked to existing user (${provider})`,
-        metadata: { provider, providerUserId: profile.sub, linked: true },
-      });
-
-      // Auto-promote to admin if configured
-      await this.ensureAdminRole(existing, userRealmName);
-
-      return existing;
+        profile,
+        existing,
+        realm.name,
+        userRealmName,
+      );
     }
 
+    return this.createAccountFromOAuth(provider, profile, realm, userRealmName);
+  }
+
+  /**
+   * Resolve and authorize an existing OAuth2 identity in the target realm.
+   */
+  protected async linkExistingIdentity(
+    provider: string,
+    profile: OAuth2Profile,
+    identity: { id: string; userId: string },
+    realmName: string,
+    userRealmName?: string,
+  ): Promise<UserEntity> {
+    this.log.debug("Existing identity found", {
+      provider,
+      identityId: identity.id,
+      userId: identity.userId,
+    });
+
+    const user = await this.users(userRealmName).findOne({
+      where: { id: { eq: identity.userId }, realm: { eq: realmName } },
+    });
+    if (!user) {
+      this.log.warn("OAuth2 login across realms refused", {
+        provider,
+        identityId: identity.id,
+        realm: realmName,
+      });
+      await this.sessionAudits(userRealmName)?.auth.log("login", {
+        userRealm: realmName,
+        success: false,
+        description: `OAuth2 login refused: identity of another realm (${provider})`,
+        metadata: { provider },
+      });
+      throw new BadRequestError("Account doesn't exist");
+    }
+
+    if (!user.enabled) {
+      this.log.warn("OAuth2 login refused for disabled account", {
+        provider,
+        userId: user.id,
+      });
+      await this.sessionAudits(userRealmName)?.auth.log("login", {
+        userId: user.id,
+        userRealm: realmName,
+        success: false,
+        description: `OAuth2 login refused: account disabled (${provider})`,
+        metadata: { provider },
+      });
+      throw new BadRequestError("Account disabled");
+    }
+
+    await this.sessionAudits(userRealmName)?.auth.log("login", {
+      userId: user.id,
+      userEmail: user.email ?? undefined,
+      userRealm: realmName,
+      resourceId: user.id,
+      description: `User logged in via OAuth2 (${provider})`,
+      metadata: { provider, providerUserId: profile.sub },
+    });
+
+    await this.ensureAdminRole(user, userRealmName);
+
+    return user;
+  }
+
+  /**
+   * Link a new OAuth2 identity to an existing account matched by a
+   * provider-verified email address.
+   */
+  protected async linkByVerifiedEmail(
+    provider: string,
+    profile: OAuth2Profile,
+    existing: UserEntity,
+    realmName: string,
+    userRealmName?: string,
+  ): Promise<UserEntity> {
+    if (!existing.enabled) {
+      this.log.warn("OAuth2 auto-link refused for disabled account", {
+        provider,
+        userId: existing.id,
+      });
+      throw new BadRequestError("Account disabled");
+    }
+
+    if (profile.email_verified !== true) {
+      this.log.warn(
+        "OAuth2 profile email not verified by provider, refusing auto-link",
+        {
+          provider,
+          email: profile.email,
+          userId: existing.id,
+        },
+      );
+      throw new BadRequestError(
+        "Cannot link account: email not verified by provider",
+      );
+    }
+
+    this.log.debug("Linking OAuth2 profile to existing user by email", {
+      provider,
+      profileSub: profile.sub,
+      userId: existing.id,
+      email: profile.email,
+    });
+    await this.identities(userRealmName).create({
+      provider,
+      providerUserId: profile.sub,
+      userId: existing.id,
+    });
+
+    await this.sessionAudits(userRealmName)?.auth.log("login", {
+      userId: existing.id,
+      userEmail: existing.email ?? undefined,
+      userRealm: realmName,
+      resourceId: existing.id,
+      description: `OAuth2 identity linked to existing user (${provider})`,
+      metadata: { provider, providerUserId: profile.sub, linked: true },
+    });
+
+    await this.ensureAdminRole(existing, userRealmName);
+
+    return existing;
+  }
+
+  /**
+   * Provision a brand-new user account and OAuth2 identity after verifying
+   * realm registration rules.
+   */
+  protected async createAccountFromOAuth(
+    provider: string,
+    profile: OAuth2Profile,
+    realm: ReturnType<RealmProvider["getRealm"]>,
+    userRealmName?: string,
+  ): Promise<UserEntity> {
     const realmSettings = await realm.getSettings();
     const allowed = await this.mayCreateAccount(
       {
-        email: profile.email,
-        // An `adminEmails` address opens a closed realm. Where the realm
-        // verifies addresses (`verifyEmailRequired`), only when the provider
-        // itself says the address is verified: a profile that says `false`,
-        // or says nothing, gets no bypass, whatever `trustProviderEmail` is.
+        email: profile.email!,
         adminProven: profile.email_verified === true,
-        // Same seam as the credentials path, so a closed realm is not open
-        // on one entry point and shut on the other. `profile.email_verified`
-        // goes with it: an app may well want to refuse a provider that has
-        // asserted nothing, and only the app can weigh that against what it
-        // knows.
-        //
-        // The answer's `emailVerified` hint is deliberately NOT read here. On
-        // this path the provider is the authority, and `trustProviderEmail`
-        // below already decides what an unverified profile is worth; letting
-        // the closure override it would hand out verified accounts on the
-        // word of an address the provider itself would not vouch for.
         preAuthorization: {
           method: "oauth",
           provider,
@@ -1487,22 +1536,15 @@ export class SessionService {
         provider,
         userRealmName,
       });
-      // Unchanged message. A pre-authorized address that fails must be
-      // indistinguishable from one that was never invited.
       throw new BadRequestError("Account doesn't exist");
     }
 
-    // A provider that sends `email_verified` is believed either way. One that
-    // omits it has asserted nothing, and the account used to be created
-    // verified regardless: anyone able to register the victim's address at
-    // such a provider got a verified local account for it, which is the
-    // credential every "sign in with your email" flow downstream trusts.
     const emailVerified =
       profile.email_verified ?? realmSettings.trustProviderEmail !== false;
 
     const user = await this.createAccount(
       {
-        email: profile.email,
+        email: profile.email!,
         firstName: profile.given_name,
         lastName: profile.family_name,
         emailVerified,
@@ -1522,29 +1564,12 @@ export class SessionService {
     }
 
     if (profile.picture) {
-      this.log.debug("Fetching user profile picture from OAuth2 provider", {
+      await this.syncOAuthProfilePicture(
         provider,
-        url: profile.picture,
-      });
-      try {
-        const response = await fetch(profile.picture);
-        const file = this.fsp.createFile({
-          response,
-        });
-        if (response.ok && response.body) {
-          const fileEntity = await this.fileController.uploadFile(
-            {
-              body: { file },
-            },
-            {
-              user,
-            },
-          );
-          await users.updateById(user.id, { picture: fileEntity.id });
-        }
-      } catch (error) {
-        this.log.warn("Failed to fetch user profile picture", error);
-      }
+        profile.picture,
+        user,
+        userRealmName,
+      );
     }
 
     await this.identities(userRealmName).create({
@@ -1560,7 +1585,6 @@ export class SessionService {
       username: user.username,
     });
 
-    // Audit: user created via OAuth
     await this.userAudits(userRealmName)?.user.log("create", {
       resourceType: "user",
       userId: user.id,
@@ -1576,7 +1600,6 @@ export class SessionService {
       },
     });
 
-    // Audit: login event
     await this.sessionAudits(userRealmName)?.auth.log("login", {
       userId: user.id,
       userEmail: user.email ?? undefined,
@@ -1589,6 +1612,36 @@ export class SessionService {
     await this.promoteNewAccount(user, userRealmName);
 
     return user;
+  }
+
+  /**
+   * Best-effort download and upload of an OAuth2 provider avatar image.
+   */
+  protected async syncOAuthProfilePicture(
+    provider: string,
+    pictureUrl: string,
+    user: UserEntity,
+    userRealmName?: string,
+  ): Promise<void> {
+    this.log.debug("Fetching user profile picture from OAuth2 provider", {
+      provider,
+      url: pictureUrl,
+    });
+    try {
+      const response = await fetch(pictureUrl);
+      const file = this.fsp.createFile({ response });
+      if (response.ok && response.body) {
+        const fileEntity = await this.fileController.uploadFile(
+          { body: { file } },
+          { user },
+        );
+        await this.users(userRealmName).updateById(user.id, {
+          picture: fileEntity.id,
+        });
+      }
+    } catch (error) {
+      this.log.warn("Failed to fetch user profile picture", error);
+    }
   }
 
   /**
@@ -1644,7 +1697,10 @@ export class SessionService {
 
     const preAuthorized = await this.realmProvider.preAuthorizeRegistration(
       userRealmName,
-      { ...request.preAuthorization, email: request.email },
+      {
+        ...request.preAuthorization,
+        email: request.email,
+      },
     );
     if (preAuthorized) {
       this.log.debug("First sign-in pre-authorized for a closed realm", {
