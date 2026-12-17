@@ -1,4 +1,9 @@
-import { Alepha, z } from "alepha";
+import {
+  Alepha,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+  z,
+} from "alepha";
 import { describe, it } from "vitest";
 
 import { WebSocketRoom } from "../providers/WebSocketRoom.ts";
@@ -214,6 +219,84 @@ describe("WebSocketRoom", () => {
       const room = new WebSocketRoom(ctx, {}) as any;
 
       expect(() => room.assertReplyRoom("room-a", "room-a")).not.toThrow();
+    });
+  });
+
+  describe("runtime rules unit", () => {
+    it("wraps handleRawMessage in a message RuntimeUnit and honors endpoint.rules overrides", async ({
+      expect,
+    }) => {
+      const alepha = Alepha.create();
+      const rules = alepha.inject(RuntimeRulesProvider);
+      const recorder = alepha.inject(RuntimeViolationRecorder);
+      await alepha.start();
+
+      const ws = new FakeWs({
+        connectionId: "c1",
+        userId: "u1",
+        roomId: "r1",
+        channelPath: "/ws/chat",
+      });
+      const ctx = { acceptWebSocket: () => {}, getWebSockets: () => [ws] };
+      const room = new WebSocketRoom(ctx, {});
+      let seenRoute: string | undefined;
+      let seenKind: string | undefined;
+
+      const endpoint = {
+        channel: {
+          options: {
+            path: "/ws/chat",
+            schema: { out: z.object({ text: z.text() }) },
+          },
+        },
+        rules: {
+          "test.disabled": { enabled: false, reason: "exempt in test" },
+        },
+        handler: async () => {
+          const unit = rules.currentUnit();
+          seenRoute = unit?.route;
+          seenKind = unit?.kind;
+          rules.judge({
+            rule: "test.disabled",
+            options: { enabled: true, limit: 1 },
+            measured: 10,
+            unit: "calls",
+          });
+          rules.judge({
+            rule: "test.active",
+            options: { enabled: true, limit: 1 },
+            measured: 5,
+            unit: "calls",
+          });
+        },
+      };
+
+      const probe = room as any;
+      probe.withEndpoint = async (_path: string, fn: any) => fn(endpoint);
+      probe.getAlepha = () => alepha;
+
+      await probe.handleRawMessage(
+        ws,
+        {
+          connectionId: "c1",
+          userId: "u1",
+          roomId: "r1",
+          channelPath: "/ws/chat",
+        },
+        JSON.stringify({ text: "hello" }),
+      );
+
+      expect(seenKind).toBe("message");
+      expect(seenRoute).toBe("/ws/chat");
+      recorder.expectNone("test.disabled");
+      const active = recorder.expectOne("test.active");
+      expect(active).toMatchObject({
+        rule: "test.active",
+        route: "/ws/chat",
+        measured: 5,
+      });
+
+      await alepha.stop();
     });
   });
 });

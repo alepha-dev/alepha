@@ -3,6 +3,7 @@ import { AlephaError } from "../errors/AlephaError.ts";
 import type {
   RuntimeRuleOverride,
   RuntimeRuleOverrides,
+  RuntimeSubrequestCounts,
   RuntimeUnit,
   RuntimeViolation,
 } from "../interfaces/RuntimeRules.ts";
@@ -44,6 +45,12 @@ export class RuntimeRulesProvider {
    */
   public static readonly UNIT_KEY = "alepha.runtime.unit";
 
+  /**
+   * Key inside `RuntimeUnit.state` holding subrequest counts recorded via
+   * {@link recordSubrequest}.
+   */
+  public static readonly SUBREQUESTS_KEY = "subrequests";
+
   protected readonly alepha = $inject(Alepha);
 
   public options = {
@@ -83,6 +90,8 @@ export class RuntimeRulesProvider {
   protected endedRuns: RuntimeUnit[] = [];
   protected readonly warmed = new Set<string>();
   protected readonly logged = new Map<string, number>();
+  protected readonly endedUnits = new WeakSet<RuntimeUnit>();
+  protected readonly unitEndListeners = new Set<(unit: RuntimeUnit) => void>();
 
   protected readonly onReady = $hook({
     on: "ready",
@@ -118,6 +127,7 @@ export class RuntimeRulesProvider {
           limit: violation.limit,
           unit: violation.unit,
           coldStart: violation.coldStart,
+          ...(violation.below ? { below: true } : {}),
           ...violation.context,
           ...(violation.stack ? { stack: violation.stack } : {}),
         },
@@ -138,7 +148,10 @@ export class RuntimeRulesProvider {
     ) {
       return `full-table read without where or limit (${violation.measured} ${violation.unit})${suffix}`;
     }
-    return `${violation.measured} ${violation.unit} over the limit of ${violation.limit}${suffix}`;
+    const relation = violation.below
+      ? "under the minimum of"
+      : "over the limit of";
+    return `${violation.measured} ${violation.unit} ${relation} ${violation.limit}${suffix}`;
   }
 
   /**
@@ -230,13 +243,75 @@ export class RuntimeRulesProvider {
   }
 
   /**
-   * End `unit`: run its `ended` callbacks, once. A callback that throws is
-   * logged, never thrown: judging must not break what it judges.
+   * Record one or more outbound subrequests against the active
+   * {@link RuntimeUnit} (HTTP calls, Cloudflare KV/R2/D1/Queue/AI/Email/WAE).
+   * Safe to call from any submodule without importing server or runtime-rule
+   * implementations. No-op outside an active unit.
+   */
+  public recordSubrequest(kind: string, count = 1): void {
+    if (count <= 0) {
+      return;
+    }
+    const unit = this.currentUnit();
+    if (!unit) {
+      return;
+    }
+    let counts = unit.state[RuntimeRulesProvider.SUBREQUESTS_KEY] as
+      | RuntimeSubrequestCounts
+      | undefined;
+    if (!counts) {
+      counts = { total: 0, byKind: {} };
+      unit.state[RuntimeRulesProvider.SUBREQUESTS_KEY] = counts;
+    }
+    counts.total += count;
+    counts.byKind[kind] = (counts.byKind[kind] ?? 0) + count;
+  }
+
+  /**
+   * Read the subrequest counts accumulated on `unit` (or the current unit).
+   */
+  public getSubrequests(
+    unit?: RuntimeUnit,
+  ): RuntimeSubrequestCounts | undefined {
+    const target = unit ?? this.currentUnit();
+    return target?.state[RuntimeRulesProvider.SUBREQUESTS_KEY] as
+      | RuntimeSubrequestCounts
+      | undefined;
+  }
+
+  /**
+   * Subscribe to every {@link RuntimeUnit} ending (requests, jobs, messages,
+   * pages). Returns an unsubscribe function.
+   */
+  public onUnitEnd(listener: (unit: RuntimeUnit) => void): () => void {
+    this.unitEndListeners.add(listener);
+    return () => {
+      this.unitEndListeners.delete(listener);
+    };
+  }
+
+  /**
+   * End `unit`: run its `ended` callbacks and global unit-end listeners, once.
+   * A callback that throws is logged, never thrown: judging must not break
+   * what it judges.
    */
   public endUnit(unit: RuntimeUnit): void {
+    if (this.endedUnits.has(unit)) {
+      return;
+    }
+    this.endedUnits.add(unit);
     for (const callback of unit.ended.splice(0)) {
       try {
         callback(unit);
+      } catch (error) {
+        this.alepha.log?.error("A runtime rule failed to judge a unit", {
+          error,
+        });
+      }
+    }
+    for (const listener of this.unitEndListeners) {
+      try {
+        listener(unit);
       } catch (error) {
         this.alepha.log?.error("A runtime rule failed to judge a unit", {
           error,
@@ -317,6 +392,7 @@ export class RuntimeRulesProvider {
     rule: string,
     options: RuntimeRuleOptions | undefined,
     unit?: RuntimeUnit,
+    opts?: { ignoreColdStart?: boolean },
   ): number | undefined {
     if (!options?.enabled) {
       return undefined;
@@ -335,7 +411,7 @@ export class RuntimeRulesProvider {
         return undefined;
       }
       if (
-        unit.kind === "request" &&
+        (unit.kind === "request" || unit.kind === "page") &&
         options.exclude?.some((pattern) => this.matches(unit.route, pattern))
       ) {
         return undefined;
@@ -343,6 +419,9 @@ export class RuntimeRulesProvider {
     }
     if (override?.limit !== undefined) {
       return override.limit;
+    }
+    if (opts?.ignoreColdStart) {
+      return options.limit;
     }
     const cold = unit ? unit.coldStart : this.isWarmingUp();
     if (cold && this.alepha.isViteDev()) {
@@ -354,8 +433,9 @@ export class RuntimeRulesProvider {
   }
 
   /**
-   * Judge one measure against `rule`, and report a violation when it is over
-   * the limit. Returns the violation, or `undefined`.
+   * Judge one measure against `rule`, and report a violation when it crosses
+   * the limit (above by default, or below when `below: true`). Returns the
+   * violation, or `undefined`.
    */
   public judge(input: {
     rule: string;
@@ -365,28 +445,44 @@ export class RuntimeRulesProvider {
     runtimeUnit?: RuntimeUnit;
     stack?: string;
     context?: RuntimeViolation["context"];
+    below?: boolean;
+    ignoreColdStart?: boolean;
   }): RuntimeViolation | undefined {
     const runtimeUnit = input.runtimeUnit ?? this.currentUnit();
-    const limit = this.limitOf(input.rule, input.options, runtimeUnit);
-    if (limit === undefined || !(input.measured > limit)) {
+    const limit = this.limitOf(input.rule, input.options, runtimeUnit, {
+      ignoreColdStart: input.ignoreColdStart,
+    });
+    if (limit === undefined) {
+      return undefined;
+    }
+    const crossed = input.below
+      ? input.measured < limit
+      : input.measured > limit;
+    if (!crossed) {
       return undefined;
     }
     const override = (
       runtimeUnit?.overrides as Record<string, RuntimeRuleOverride | undefined>
     )?.[input.rule];
-    const cold = runtimeUnit ? runtimeUnit.coldStart : this.isWarmingUp();
+    const cold = input.ignoreColdStart
+      ? false
+      : runtimeUnit
+        ? runtimeUnit.coldStart
+        : this.isWarmingUp();
     const coldStart =
       cold &&
       override?.limit === undefined &&
       input.options?.coldStartLimit !== undefined;
+    const scale = Math.abs(input.measured) < 10 ? 1000 : 10;
     const violation: RuntimeViolation = {
       rule: input.rule,
       route: runtimeUnit?.route,
       method: runtimeUnit?.method,
-      measured: Math.round(input.measured * 10) / 10,
+      measured: Math.round(input.measured * scale) / scale,
       limit,
       unit: input.unit,
       coldStart,
+      ...(input.below ? { below: true } : {}),
       stack: input.stack,
       context: input.context ?? {},
     };

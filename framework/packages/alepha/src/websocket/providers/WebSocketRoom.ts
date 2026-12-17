@@ -1,4 +1,9 @@
-import { type Alepha, AlephaError, SchemaValidator } from "alepha";
+import {
+  type Alepha,
+  AlephaError,
+  RuntimeRulesProvider,
+  SchemaValidator,
+} from "alepha";
 import { ActorHostRuntime } from "alepha/actor";
 
 import type {
@@ -428,13 +433,22 @@ export class WebSocketRoom {
           );
         };
 
-        await endpoint.handler({
-          connectionId: att.connectionId,
-          userId: att.userId,
-          roomId: att.roomId,
-          message,
-          reply,
-        });
+        const runtimeRules = this.getAlepha().inject(RuntimeRulesProvider);
+        await runtimeRules.runUnit(
+          {
+            kind: "message",
+            route: endpoint.channel.options.path ?? att.channelPath,
+            overrides: endpoint.rules,
+          },
+          () =>
+            endpoint.handler({
+              connectionId: att.connectionId,
+              userId: att.userId,
+              roomId: att.roomId,
+              message,
+              reply,
+            }),
+        );
       } catch (error) {
         this.safeLog(
           "error",
