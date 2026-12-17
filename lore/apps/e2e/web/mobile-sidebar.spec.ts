@@ -211,4 +211,68 @@ test.describe("Mobile topbar and sidebar", () => {
 
     await expect(rail).toHaveAttribute("data-state", "expanded");
   });
+
+  test("collapsing the desktop sidebar centers every icon tile without clipping (#Q5513)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const ts = Date.now();
+    await registerAndVerify(page, `col${ts}@example.com`, "GoodPassw0rd");
+    const { slug } = await createProjectViaWizard(
+      page,
+      `Col${ts}`.slice(0, 20),
+      {
+        capabilities: ["plan", "remember", "ship", "chat"],
+        options: {
+          plan: ["epics", "releases", "feedback"],
+          ship: ["deploy", "stacks"],
+        },
+      },
+    );
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/${slug}`);
+    await page.waitForLoadState("networkidle");
+
+    // Dark mode to visually match the reported screenshot too.
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+
+    await page.getByRole("button", { name: /Collapse sidebar/ }).click();
+    const rail = page.locator('[data-slot="sidebar"][data-state]').first();
+    await expect(rail).toHaveAttribute("data-collapsible", "icon");
+    // Wait for the 200ms width transition to settle before measuring boxes.
+    await page.waitForTimeout(300);
+
+    const measurements = await page.evaluate(() => {
+      const tiles = Array.from(
+        document.querySelectorAll('[data-slot="sidebar-nav-tile"]'),
+      );
+      return tiles.map((tile) => {
+        const tr = tile.getBoundingClientRect();
+        const btn = tile.closest('[data-sidebar="menu-button"]')!;
+        const br = btn.getBoundingClientRect();
+        return {
+          width: Math.round(tr.width),
+          height: Math.round(tr.height),
+          centerX: Math.round(tr.left + tr.width / 2),
+          btnCenterX: Math.round(br.left + br.width / 2),
+          clipped:
+            tr.left < br.left - 0.5 ||
+            tr.right > br.right + 0.5 ||
+            tr.top < br.top - 0.5 ||
+            tr.bottom > br.bottom + 0.5,
+        };
+      });
+    });
+
+    expect(measurements.length).toBeGreaterThanOrEqual(8);
+    const centers = measurements.map((m) => m.centerX);
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
+    for (const m of measurements) {
+      expect(m.width).toBeGreaterThanOrEqual(27);
+      expect(m.height).toBeGreaterThanOrEqual(27);
+      expect(Math.abs(m.centerX - m.btnCenterX)).toBeLessThanOrEqual(1);
+      expect(m.clipped).toBe(false);
+    }
+  });
 });

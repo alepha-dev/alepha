@@ -239,7 +239,7 @@ export const AppShellSidebarNavItem = (props: AppShellSidebarNavItemProps) => {
             aria-hidden
             data-slot="sidebar-nav-dot"
             data-badge-tone={badgeTone}
-            className="ring-sidebar pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full ring-2"
+            className="ring-sidebar pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full ring-2"
           />
         )}
         {action && (
