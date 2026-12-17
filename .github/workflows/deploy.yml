@@ -46,7 +46,7 @@ permissions:
 # request carries no secret either.
 #
 # ⚠️ **No job is ever cancelled.** A deploy halfway through has already run
-# its migrations; cancelling it leaves the database ahead of the Worker. Each
+# its migrations; cancelling it leaves the database ahead of the running app. Each
 # app has its own concurrency group, so a deploy waits for the one before it.
 # GitHub keeps one waiting per group: a third deploy of the same app replaces
 # the waiting one, which leaves `main` deployed by the newest.
@@ -224,9 +224,9 @@ jobs:
           # one path segment: `/acme/request` only.
           SIGIL_CONFIG: '{"feedbackButtonExcludedPaths":["/*/request"]}'
 
-      # One universal archive (#Q5007): node, workerd and bun slices, node
-      # first. Bay runs node unless a deploy asks for bun.
-      - name: Build lore (node + workerd + bun)
+      # One universal archive (#Q5007): bun and node slices, bun first
+      # (#Q5323). Bay runs bun by default, with node as fallback.
+      - name: Build lore (bun + node)
         working-directory: lore/apps/lore
         run: yarn alepha build
 
