@@ -1526,6 +1526,117 @@ describe("an agent job's pull requests", () => {
     expect(branches.length).toBeGreaterThan(1);
     for (const count of branches) expect(Number(count)).toBeLessThanOrEqual(90);
   });
+
+  it("matches landing_batch jobs by their batch's landingPullRequestId and orders multi-PR branch matches newest-first (#Q5358)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const batches = ctx.alepha.inject(LandingBatchService);
+
+    // Two historical lore/land PRs (#567 closed, #643 merged) plus two PRs on one feature branch (#118 closed, #140 open).
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: ctx.pr({
+        id: 9567,
+        number: 567,
+        title: "Old landing PR",
+        html_url: "https://github.com/acme/web/pull/567",
+        head: { ref: "lore/land", sha: "1".repeat(40) },
+        state: "closed",
+        merged: false,
+      }),
+    });
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: ctx.pr({
+        id: 9643,
+        number: 643,
+        title: "Current landing PR",
+        html_url: "https://github.com/acme/web/pull/643",
+        head: { ref: "lore/land", sha: "2".repeat(40) },
+        state: "closed",
+        merged: true,
+        merged_at: "2026-12-17T10:00:00Z",
+      }),
+    });
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: ctx.pr({
+        id: 9118,
+        number: 118,
+        title: "First attempt on lore/q5",
+        html_url: "https://github.com/acme/web/pull/118",
+        head: { ref: "lore/q5", sha: "3".repeat(40) },
+        state: "closed",
+        merged: false,
+      }),
+    });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: ctx.pr({
+        id: 9140,
+        number: 140,
+        title: "Second attempt on lore/q5",
+        html_url: "https://github.com/acme/web/pull/140",
+        head: { ref: "lore/q5", sha: "4".repeat(40) },
+      }),
+    });
+
+    const [pr567] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 567 } },
+    });
+    const [pr643] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 643 } },
+    });
+
+    const oldBatch = (await batches.open(ctx.project.id, []))!;
+    await batches.setLandingPullRequest(oldBatch.batch.id, pr567!.id);
+    await batches.end(oldBatch.batch.id, "closed");
+
+    const currentBatch = (await batches.open(ctx.project.id, []))!;
+    await batches.setLandingPullRequest(currentBatch.batch.id, pr643!.id);
+    await batches.end(currentBatch.batch.id, "merged");
+
+    const pendingBatch = (await batches.open(ctx.project.id, []))!;
+
+    const linked = await ctx.states.ofJobs([
+      {
+        id: "land-old",
+        projectId: ctx.project.id,
+        subjectType: "landing_batch",
+        subjectId: oldBatch.batch.id,
+        input: { source: { mode: "write", branch: "lore/land" } },
+      },
+      {
+        id: "land-current",
+        projectId: ctx.project.id,
+        subjectType: "landing_batch",
+        subjectId: currentBatch.batch.id,
+        input: { source: { mode: "write", branch: "lore/land" } },
+      },
+      {
+        id: "land-pending",
+        projectId: ctx.project.id,
+        subjectType: "landing_batch",
+        subjectId: pendingBatch.batch.id,
+        input: { source: { mode: "write", branch: "lore/land" } },
+      },
+      {
+        id: "write-q5",
+        projectId: ctx.project.id,
+        input: { source: { mode: "write", branch: "lore/q5" } },
+      },
+    ]);
+
+    expect(linked.get("land-old")?.map((it) => [it.number, it.state])).toEqual([
+      [567, "closed"],
+    ]);
+    expect(
+      linked.get("land-current")?.map((it) => [it.number, it.state]),
+    ).toEqual([[643, "merged"]]);
+    expect(linked.has("land-pending")).toBe(false);
+    expect(linked.get("write-q5")?.map((it) => it.number)).toEqual([140, 118]);
+  });
 });
 
 describe("landing (#Q5099)", () => {
