@@ -25,6 +25,7 @@ import {
 } from "alepha/server/multipart";
 
 import { HttpError } from "../errors/HttpError.ts";
+import { PayloadTooLargeError } from "../errors/PayloadTooLargeError.ts";
 import { isMultipart } from "../helpers/isMultipart.ts";
 import type {
   ServerRequest,
@@ -151,11 +152,8 @@ export class ServerMultipartProvider {
           this.log.warn(
             `Multipart request size limit exceeded: ${size} > ${caps.maxTotalBytes}`,
           );
-          throw new HttpError(
-            { status: 413 },
-            {
-              message: `This upload is too large. The limit is ${this.megabytes(caps.maxTotalBytes)}.`,
-            },
+          throw new PayloadTooLargeError(
+            `This upload is too large. The limit is ${this.megabytes(caps.maxTotalBytes)}.`,
           );
         }
       }
@@ -436,7 +434,7 @@ export class ServerMultipartProvider {
       // The caller's upload was too large: a 413, not a fault.
       this.log.warn(error.message);
       const message = this.limitMessage(error, field, filename);
-      return new HttpError({ status: 413 }, { message, cause: error });
+      return new PayloadTooLargeError(message, { cause: error });
     }
 
     return new HttpError(

@@ -69,6 +69,7 @@ export const AlephaLoreClient = $module({
 
 // ---------------------------------------------------------------------------
 
+export * from "./errors/ProjectForbiddenError.ts";
 export * from "./loreUrl.ts";
 export * from "./services/LoreApiClient.ts";
 export * from "./services/LoreDeployService.ts";

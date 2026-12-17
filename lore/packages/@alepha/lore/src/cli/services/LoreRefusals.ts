@@ -1,7 +1,13 @@
-import { $inject, AlephaError } from "alepha";
+import { $inject } from "alepha";
 import { CommandError } from "alepha/command";
-import { ForbiddenError, isHttpError, UnauthorizedError } from "alepha/server";
+import { isHttpError } from "alepha/server";
+import {
+  ActionForbiddenError,
+  ActionNotFoundError,
+  ActionRegistryError,
+} from "alepha/server/links";
 
+import { ProjectForbiddenError } from "../../client/errors/ProjectForbiddenError.ts";
 import { LoreClientService } from "./LoreClientService.ts";
 
 /**
@@ -23,10 +29,10 @@ export interface LoreRefusalContext {
  * | Cause | What arrives | Exit |
  * | --- | --- | --- |
  * | No credential | `CommandError` from {@link LoreClientService.authorization} | 3 |
- * | Credential not accepted | `UnauthorizedError` from the registry | 3 |
- * | App-scope permission missing | `ForbiddenError` from the registry | 4 |
- * | Project rank missing | `HttpError` 403 from the call | 4 |
- * | Unreachable remote | `AlephaError` from the registry fetch | 1 |
+ * | Credential not accepted | `ActionNotFoundError` from the registry | 3 |
+ * | App-scope permission missing | `ActionForbiddenError` from the registry | 4 |
+ * | Project rank missing | `HttpError` 403 / `ProjectForbiddenError` from the call | 4 |
+ * | Unreachable remote | `ActionRegistryError` from the registry fetch | 1 |
  * | Any other refusal with a sentence | `HttpError` 4xx from the call | 1 |
  *
  * ## ⚠️ Why every one of them needs translating
@@ -49,13 +55,13 @@ export interface LoreRefusalContext {
  * this is what that looks like. A self-hosted Lore older than the action says
  * the same thing, so the sentence names both.
  *
- * ## Registry refusals are told apart by their missing `requestId`
+ * ## Registry refusals carry typed `$error` classes
  *
- * `LinkProvider` throws `ForbiddenError` and `UnauthorizedError` itself,
- * before the action's request leaves. A refused request rebuilds as the same
- * classes (`HttpClient` rebuilds every registered error from the response
- * body), but a response always carries the `requestId` the router stamped in
- * `data`, and the registry's own refusals never do.
+ * `LinkProvider` throws `ActionForbiddenError` and `ActionNotFoundError`
+ * before the action's request leaves (carrying `data.action`), and
+ * `ActionRegistryError` when `/api/_links` cannot be reached. A project-scoped
+ * refusal that already names its project arrives as `ProjectForbiddenError`,
+ * rebuilt from the response body by `HttpError.fromJSON`.
  *
  * ⚠️ Not re-exported from `index.ts`: it is part of how the `lore` binary
  * behaves, not an API. The nine verbs older than epic #45 are not guarded by
@@ -66,13 +72,6 @@ export class LoreRefusals {
   public static readonly EXIT_FAILURE = 1;
   public static readonly EXIT_NOT_AUTHENTICATED = 3;
   public static readonly EXIT_FORBIDDEN = 4;
-
-  /**
-   * A server sentence that names its project already, as
-   * `ProjectSecurityService.assertRankIn` writes it: `Project <slug>, the
-   * borrower: ...`, or `Project #<id>, ...` to a stranger.
-   */
-  public static readonly NAMES_PROJECT = /^Project [^\s,:]+, [^:]+: /;
 
   protected readonly client = $inject(LoreClientService);
 
@@ -109,22 +108,21 @@ export class LoreRefusals {
 
     const host = this.client.hostname();
 
-    if (error instanceof ForbiddenError && !error.data.requestId) {
+    if (error instanceof ActionForbiddenError) {
       return new CommandError(
         { exitCode: LoreRefusals.EXIT_FORBIDDEN },
         {
-          message: `${error.message} The role of this account on ${host}, or the permission scope of LORE_API_KEY, does not grant ${this.actionOf(error)}.`,
+          message: `${error.message} The role of this account on ${host}, or the permission scope of LORE_API_KEY, does not grant ${error.data.action}.`,
           cause: error,
         },
       );
     }
 
-    if (error instanceof UnauthorizedError && !error.data.requestId) {
-      const action = this.actionOf(error);
+    if (error instanceof ActionNotFoundError) {
       return new CommandError(
         { exitCode: LoreRefusals.EXIT_NOT_AUTHENTICATED },
         {
-          message: `${error.message} Either the credential for ${host} was not accepted (it expired or was revoked: run \`lore login\` again, or check LORE_API_KEY), or this Lore does not have ${action}.`,
+          message: `${error.message} Either the credential for ${host} was not accepted (it expired or was revoked: run \`lore login\` again, or check LORE_API_KEY), or this Lore does not have ${error.data.action}.`,
           cause: error,
         },
       );
@@ -151,7 +149,7 @@ export class LoreRefusals {
         { exitCode: LoreRefusals.EXIT_FORBIDDEN },
         {
           message:
-            context.project && !LoreRefusals.NAMES_PROJECT.test(error.message)
+            context.project && !(error instanceof ProjectForbiddenError)
               ? `Project ${context.project}: ${error.message}`
               : error.message,
           cause: error,
@@ -188,23 +186,13 @@ export class LoreRefusals {
   }
 
   /**
-   * The action a registry refusal names, from `LinkProvider`'s own sentence.
-   */
-  protected actionOf(error: Error): string {
-    return /^Action (\S+) /.exec(error.message)?.[1] ?? "this action";
-  }
-
-  /**
    * The registry fetch failed, or a call never got an answer.
    *
    * Never exit 4, whatever the fetch's cause looked like: an unreachable
    * host is the failure most easily misread as a permission problem.
    */
   protected isUnreachable(error: unknown): boolean {
-    if (
-      error instanceof AlephaError &&
-      error.message.startsWith("Could not fetch the action registry")
-    ) {
+    if (error instanceof ActionRegistryError) {
       return true;
     }
     return error instanceof TypeError && error.message === "fetch failed";

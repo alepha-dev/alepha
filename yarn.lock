@@ -2403,6 +2403,7 @@ __metadata:
   resolution: "@lore/core@workspace:lore/packages/@lore/core"
   dependencies:
     "@alepha/discord": "workspace:*"
+    "@alepha/lore": "workspace:*"
     "@alepha/ui": "workspace:*"
     "@codemirror/autocomplete": "npm:^6.20.4"
     "@codemirror/commands": "npm:^6.11.2"

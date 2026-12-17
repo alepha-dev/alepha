@@ -17,7 +17,6 @@ import {
   type ClientRequestOptions,
   type ClientRequestResponse,
   type FetchResponse,
-  ForbiddenError,
   HttpClient,
   type HttpError,
   isHttpError,
@@ -31,10 +30,12 @@ import {
   SseFetchResponse,
   type SsePrimitive,
   type SseRequestEntry,
-  UnauthorizedError,
 } from "alepha/server";
 
 import { linkOptionsAtom } from "../atoms/linkOptionsAtom.ts";
+import { ActionForbiddenError } from "../errors/ActionForbiddenError.ts";
+import { ActionNotFoundError } from "../errors/ActionNotFoundError.ts";
+import { ActionRegistryError } from "../errors/ActionRegistryError.ts";
 import {
   type ApiRegistryResponse,
   apiRegistryResponseSchema,
@@ -590,8 +591,8 @@ export class LinkProvider {
       // back to an empty registry would turn a reachability problem into
       // `Action not found` on every call, which reads as a permission or
       // routing bug and sends the reader looking in the wrong place.
-      throw new AlephaError(
-        `Could not fetch the action registry of ${host}${LinkProvider.path.apiLinks}.`,
+      throw new ActionRegistryError(
+        { host, url: `${host}${LinkProvider.path.apiLinks}` },
         { cause },
       );
     }
@@ -1216,8 +1217,8 @@ export class LinkProvider {
       // authenticated callers, so anonymous requests still get 401 and
       // still redirect to login.
       const error = this.restricted.has(name)
-        ? new ForbiddenError(`Action ${name} is not allowed for this user.`)
-        : new UnauthorizedError(`Action ${name} not found.`);
+        ? new ActionForbiddenError({ action: name })
+        : new ActionNotFoundError({ action: name });
       // mimic http error handling
       await this.alepha.events.emit("client:request:error", {
         route: link,
@@ -1258,8 +1259,8 @@ export class LinkProvider {
       // answer: `restricted` is what that server said exists but is not yours
       // to call, and it is only populated for authenticated callers.
       const error = registry.restricted.has(name)
-        ? new ForbiddenError(`Action ${name} is not allowed for this user.`)
-        : new UnauthorizedError(`Action ${name} not found.`);
+        ? new ActionForbiddenError({ action: name })
+        : new ActionNotFoundError({ action: name });
       await this.alepha.events.emit("client:request:error", {
         route: link,
         error,

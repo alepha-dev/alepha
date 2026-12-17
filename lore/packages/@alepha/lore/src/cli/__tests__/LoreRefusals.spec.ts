@@ -9,11 +9,15 @@ import {
 import { $action, ForbiddenError, ServerProvider } from "alepha/server";
 import {
   $client,
+  ActionForbiddenError,
+  ActionNotFoundError,
+  ActionRegistryError,
   AlephaServerLinks,
   AlephaServerLinksClient,
 } from "alepha/server/links";
 import { describe, it } from "vitest";
 
+import { ProjectForbiddenError } from "../../client/errors/ProjectForbiddenError.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import {
   type LoreRefusalContext,
@@ -59,8 +63,12 @@ class Board {
     use: [$secure()],
     schema: { response: z.text() },
     handler: (): string => {
-      throw new ForbiddenError(
-        "Project s3-reader, the borrower: Your rank (Member) does not grant account:lend. Ask its owner (alice).",
+      throw new ProjectForbiddenError(
+        { project: "s3-reader", role: "the borrower" },
+        {
+          message:
+            "Project s3-reader, the borrower: Your rank (Member) does not grant account:lend. Ask its owner (alice).",
+        },
       );
     },
   });
@@ -161,6 +169,7 @@ describe("LoreRefusals", () => {
     const error = await refusal(commands, () => commands.api.listCards());
 
     expect(error.data.exitCode).toBe(3);
+    expect(error.cause).toBeInstanceOf(ActionNotFoundError);
     expect(error.message).toContain("Action listCards not found.");
     expect(error.message).toContain(
       `the credential for ${hostname} was not accepted`,
@@ -179,6 +188,7 @@ describe("LoreRefusals", () => {
     const error = await refusal(commands, () => commands.api.archiveBoard());
 
     expect(error.data.exitCode).toBe(4);
+    expect(error.cause).toBeInstanceOf(ActionForbiddenError);
     expect(error.message).toContain(
       "Action archiveBoard is not allowed for this user.",
     );
@@ -208,6 +218,7 @@ describe("LoreRefusals", () => {
     const error = await refusal(commands, () => commands.api.lendAccount());
 
     expect(error.data.exitCode).toBe(4);
+    expect(error.cause).toBeInstanceOf(ProjectForbiddenError);
     expect(error.message).toBe(
       "Project s3-reader, the borrower: Your rank (Member) does not grant account:lend. Ask its owner (alice).",
     );
@@ -224,6 +235,24 @@ describe("LoreRefusals", () => {
     const error = await refusal(commands, () => commands.api.listCards());
 
     expect(error.data.exitCode).toBe(1);
+    expect(error.cause).toBeInstanceOf(ActionRegistryError);
+    expect(error.message).toContain(
+      "Could not reach Lore at http://127.0.0.1:1",
+    );
+  });
+
+  it("exits 1 on a native fetch network TypeError", async ({ expect }) => {
+    const commands = await cli({
+      LORE_URL: "http://127.0.0.1:1",
+      LORE_API_KEY: "any",
+    });
+
+    const error = await refusal(commands, async () => {
+      throw new TypeError("fetch failed");
+    });
+
+    expect(error.data.exitCode).toBe(1);
+    expect(error.cause).toBeInstanceOf(TypeError);
     expect(error.message).toContain(
       "Could not reach Lore at http://127.0.0.1:1",
     );
