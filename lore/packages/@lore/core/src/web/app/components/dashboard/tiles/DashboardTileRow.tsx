@@ -120,7 +120,7 @@ const DashboardTileRow = (props: DashboardTileRowProps) => {
     <li data-testid="tile-row">
       <button
         type="button"
-        className="hover:bg-muted/60 -mx-1 block w-full rounded px-1"
+        className="hover:bg-hover-weak block w-full rounded px-1"
         onClick={() =>
           void router.push(link.route, {
             params: link.params,

@@ -52,6 +52,7 @@ describe("DashboardTileBody", () => {
       metric?: string;
     } = {},
   ) => {
+    await alepha?.stop();
     alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
     alepha.inject(I18n);
     await alepha.start();
@@ -368,6 +369,78 @@ describe("DashboardTileBody", () => {
     }) => {
       await mount("note", undefined, { filters: { markdown: "**Read me**" } });
       expect(screen.getByTestId("tile-note").textContent).toContain("Read me");
+    });
+  });
+
+  describe("vertical scrolling on multi-row tiles (#Q5511)", () => {
+    it("makes list and feed rows vertically scrollable without horizontal overflow and omits an empty footer", async ({
+      expect,
+    }) => {
+      const rows = Array.from({ length: 8 }, (_, index) => ({
+        id: `job-${index + 1}`,
+        title: `Job ${index + 1}`,
+        link: {
+          route: "projectJob",
+          params: { projectSlug: "acme", jobId: `job-${index + 1}` },
+        },
+      }));
+
+      for (const presentation of ["list", "feed"] as const) {
+        const { container } = await mount(presentation, value({ rows }));
+        const list = screen.getByTestId("tile-rows");
+        expect(list.className).toContain("min-h-0");
+        expect(list.className).toContain("flex-1");
+        expect(list.className).toContain("overflow-y-auto");
+        expect(list.className).toContain("overflow-x-hidden");
+        // Empty footer wrapper is omitted so it never takes a gap slot.
+        expect(container.children).toHaveLength(1);
+        const firstRowButton = list.querySelector("button");
+        expect(firstRowButton?.className).not.toContain("-mx-1");
+        cleanup();
+      }
+    });
+
+    it("makes table and status tiles vertically scrollable without horizontal overflow", async ({
+      expect,
+    }) => {
+      await mount(
+        "table",
+        value({
+          detail: {
+            columns: ["Name", "State"],
+            cells: [
+              ["Alpha", "open"],
+              ["Beta", "done"],
+            ],
+          },
+          rows: [
+            { id: "1", title: "Alpha" },
+            { id: "2", title: "Beta" },
+          ],
+        }),
+      );
+      const table = screen.getByTestId("tile-table");
+      expect(table.className).toContain("min-h-0");
+      expect(table.className).toContain("flex-1");
+      expect(table.className).toContain("overflow-y-auto");
+      expect(table.className).toContain("overflow-x-hidden");
+
+      cleanup();
+
+      await mount(
+        "status",
+        value({
+          rows: [
+            { id: "acme/prod", title: "acme", state: "ok" },
+            { id: "acme/stage", title: "acme", state: "bad" },
+          ],
+        }),
+      );
+      const status = screen.getByTestId("tile-status");
+      expect(status.className).toContain("min-h-0");
+      expect(status.className).toContain("flex-1");
+      expect(status.className).toContain("overflow-y-auto");
+      expect(status.className).toContain("overflow-x-hidden");
     });
   });
 });
