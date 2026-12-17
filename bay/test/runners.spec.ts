@@ -746,6 +746,7 @@ describe.skipIf(asRoot)("workspaces", () => {
         ctx.log,
       );
       expect(first.commit).toMatch(/^[0-9a-f]{40}$/);
+      expect(first.ref).toBe("main");
       expect(await Bun.file(join(first.dir, "src", "README.md")).text()).toBe(
         "hello\n",
       );
@@ -765,6 +766,19 @@ describe.skipIf(asRoot)("workspaces", () => {
         .map((w) => w.kind)
         .sort();
       expect(kinds).toEqual(["mirror", "tree", "workspace"]);
+
+      // Narrowing the same workspace to no-source unlinks the stale ./src symlink (#Q5416).
+      const noSource = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        { ...agent() } as JobSpec,
+        ctx.log,
+      );
+      expect(noSource.commit).toBeUndefined();
+      expect(noSource.ref).toBeUndefined();
+      expect(
+        await Bun.file(join(noSource.dir, "src", "README.md")).exists(),
+      ).toBe(false);
+      await noSource.release();
     } finally {
       delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
       await ctx.cleanup();

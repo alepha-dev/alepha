@@ -34,10 +34,11 @@ export const SRC_LINK = "src";
 export class BusyError extends Error {}
 export const STEP_BUSY = "busy";
 
-/** What was prepared for a job: the commit resolved, and its release. */
+/** What was prepared for a job: the commit and ref resolved, and its release. */
 export interface PreparedSource {
   dir: string;
   commit?: string;
+  ref?: string;
   /** Ends the job's hold; a write job answers the warning of a kept worktree. */
   release: () => Promise<string | undefined>;
 }
@@ -157,6 +158,11 @@ export class Workspaces {
     }
     try {
       const dir = await this.workspaceDir(ctx.user, project, workspace);
+      const link = join(dir, SRC_LINK);
+      if (readLink(link) !== undefined) {
+        await this.runner.asJobsUser(ctx.user, "rm", "-f", "--", link);
+        await this.cleanTrees(ctx, project).catch(() => {});
+      }
       log.step(`workspace ${project}/${workspace} ready`);
       return { dir, release: async () => void release() };
     } catch (error) {
@@ -321,6 +327,32 @@ export class Workspaces {
   }
 
   /**
+   * The branch or ref name for a read source: explicit `source.ref`, or the
+   * mirror's default branch resolved from `refs/remotes/origin/HEAD` with
+   * `origin/` stripped (#Q5416).
+   */
+  public async resolveRefName(
+    ctx: GitContext,
+    dir: string,
+    ref?: string,
+  ): Promise<string | undefined> {
+    if (ref) return ref;
+    const raw = await this.git(
+      ctx,
+      dir,
+      "symbolic-ref",
+      "--quiet",
+      "--short",
+      "refs/remotes/origin/HEAD",
+    ).catch(() => "");
+    if (!raw) return undefined;
+    const cleaned = raw.startsWith("origin/")
+      ? raw.slice("origin/".length)
+      : raw;
+    return cleaned || undefined;
+  }
+
+  /**
    * A read job: the commit's tree made once (a detached worktree of the
    * mirror, made read-only by the jobs user), held, and the workspace held
    * shared with `./src` on it.
@@ -334,6 +366,11 @@ export class Workspaces {
     const workspace = spec.workspace!;
     const dir = await this.workspaceDir(ctx.user, project, workspace);
     const sha = await this.prepareMirror(ctx, spec, log);
+    const ref = await this.resolveRefName(
+      ctx,
+      this.mirrorDir(ctx.user, project),
+      spec.source?.ref,
+    );
     const { tree, release: releaseTree } = await this.ensureTree(
       ctx,
       project,
@@ -374,6 +411,7 @@ export class Workspaces {
     return {
       dir,
       commit: sha,
+      ...(ref ? { ref } : {}),
       release: async () => {
         releaseWorkspace();
         releaseTree();

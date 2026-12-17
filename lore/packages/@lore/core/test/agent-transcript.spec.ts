@@ -677,6 +677,7 @@ describe("AgentTranscript", () => {
     expect(tcEntry?.kind === "tools" && tcEntry.tools[0]).toEqual({
       id: "tc-1",
       name: "touch done",
+      kind: "other",
       input: "{}",
       state: "done",
     });

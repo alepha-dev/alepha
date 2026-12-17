@@ -1871,7 +1871,7 @@ export class HostJobService {
    */
   protected readonly onCommandProgressed = $hook({
     on: "machine:command:progressed",
-    handler: async ({ command, killedBy }) => {
+    handler: async ({ command, killedBy, commit }) => {
       if (
         (HostJobService.STOPPING_KINDS as readonly string[]).includes(
           command.kind,
@@ -1896,7 +1896,7 @@ export class HostJobService {
         });
         return;
       }
-      await this.follow(job, command, killedBy);
+      await this.follow(job, command, killedBy, commit);
     },
   });
 
@@ -1935,6 +1935,7 @@ export class HostJobService {
     job: HostJob,
     command: MachineCommand,
     killedBy?: "memory",
+    commit?: string,
   ): Promise<void> {
     if (HOST_JOB_TERMINAL.includes(job.status)) return;
     if (command.status === "failed" && command.step === "busy") {
@@ -1982,9 +1983,16 @@ export class HostJobService {
       return;
     }
     if (command.status === "running") {
+      const patch: { startedAt?: string; commit?: string } = {};
       if (!job.startedAt) {
         // Still `running`, told again: a page shows when it started.
-        await this.transition(job, { startedAt: this.now() });
+        patch.startedAt = this.now();
+      }
+      if (commit && job.commit !== commit) {
+        patch.commit = commit;
+      }
+      if (patch.startedAt || patch.commit) {
+        await this.transition(job, patch);
       }
       return;
     }
