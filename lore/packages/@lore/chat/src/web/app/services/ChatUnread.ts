@@ -12,9 +12,50 @@ export class ChatUnread {
   protected readonly alepha = $inject(Alepha);
   protected readonly api = $client<ChatMessageController>();
   protected timer?: ReturnType<typeof setTimeout>;
+  protected held = 0;
+
+  /**
+   * Hold background badge refreshes while `ChatPage` is mounted and already
+   * owns the `getChatUnreadCounts` query. Returns a release callback.
+   */
+  public hold(): () => void {
+    this.held += 1;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.pending = undefined;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.held = Math.max(0, this.held - 1);
+    };
+  }
+
+  /**
+   * Update the sidebar badge atom from an already-fetched unread counts list
+   * so `ChatPage` does not issue a second `getChatUnreadCounts` call.
+   */
+  public setFromItems(
+    projectId: number,
+    items: ReadonlyArray<{
+      notifyLevel: string;
+      unread: number;
+      mentions: number;
+    }>,
+  ): void {
+    const heard = items.filter((row) => row.notifyLevel !== "muted");
+    this.alepha.store.set(chatUnreadAtom, {
+      projectId,
+      total: heard.reduce((sum, row) => sum + row.unread, 0),
+      mentions: heard.reduce((sum, row) => sum + row.mentions, 0),
+    });
+  }
 
   public refresh(projectId: number): void {
     clearTimeout(this.timer);
+    if (this.held > 0) {
+      return;
+    }
     // A hidden tab never reads because of a frame (#Q4759): the read waits
     // for the tab to be visible again.
     if (typeof document !== "undefined" && document.hidden) {

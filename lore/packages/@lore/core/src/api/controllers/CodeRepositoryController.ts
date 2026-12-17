@@ -101,6 +101,13 @@ export class CodeRepositoryController {
     group: "code",
     description:
       "GitLab webhook deliveries for one connected repository, carrying its secret in X-Gitlab-Token",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Verified by per-repository X-Gitlab-Token secret before reading the body in GitLabDeliveryService",
+      },
+    },
     schema: {
       params: z.object({ hookId: z.string().max(64) }),
       headers: z.object({

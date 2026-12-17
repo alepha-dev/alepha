@@ -45,6 +45,13 @@ export class SigilIngestController {
   push = $route({
     method: "POST",
     path: SIGIL_INGEST_PATH,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Authenticated by per-app sigil bearer token verified in resolve(), deliberately isolated from user session auth",
+      },
+    },
     schema: {
       body: sigilForwarded,
       headers: z.object({ authorization: z.string().optional() }),

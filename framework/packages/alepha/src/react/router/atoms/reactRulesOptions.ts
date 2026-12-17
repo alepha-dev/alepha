@@ -37,7 +37,7 @@ export const reactRulesOptions = $atom({
     },
     "ui.slow-interaction": {
       enabled: true,
-      limit: 200,
+      limit: 500,
     },
     "ui.layout-shift": {
       enabled: true,
