@@ -39,8 +39,10 @@ If you do not need a bind mount, a named volume is the simpler answer.
 
 None of this is a malfunction:
 
-- **The database is created and migrated** at `/data/lore.db`. A self-hosted
-  Lore runs on SQLite, so there is no separate database to run.
+- **The database is created and migrated** at `/data/lore.db`. By default, a
+  self-hosted Lore runs on Bun with SQLite, so there is no separate database to
+  run. To run against Postgres instead, pass a `postgres://` URL in
+  `DATABASE_URL` — migrations run on boot either way.
 - **A unique `APP_SECRET` is generated** into `/data/.app_secret`, mode `0600`.
   It signs sessions and tokens, and every install gets its own: a secret baked
   into a public image would be shared by all of them. It is generated again
@@ -208,7 +210,7 @@ widget. Without the secret key every submission is refused.
 | Variable               | Default                   | Description                                                                                                                                                                                                           |
 | ---------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_SECRET`           | generated into `/data`    | Signing secret. Set it to manage the key yourself                                                                                                                                                                     |
-| `DATABASE_URL`         | `sqlite:///data/lore.db`  | Database location                                                                                                                                                                                                     |
+| `DATABASE_URL`         | `sqlite:///data/lore.db`  | Database connection (`sqlite:///path` or `postgres://...`)                                                                                                                                                            |
 | `SERVER_PORT`          | `3000`                    | Port inside the container                                                                                                                                                                                             |
 | `ADMIN_EMAIL`          | -                         | An address granted admin, once verified if email is on                                                                                                                                                                |
 | `PUBLIC_URL`           | -                         | This Lore's public address, e.g. `https://lore.example.com`. Links in emails, GitHub webhooks, the `lore login` hints and the `SIGIL_SINK` of every app it deploys are built from it: set it before you deploy an app |

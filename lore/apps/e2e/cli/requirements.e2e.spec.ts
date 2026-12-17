@@ -116,7 +116,7 @@ describe("requirements from the CLI", () => {
     const port = await freePort();
     url = `http://127.0.0.1:${port}`;
     dataDir = mkdtempSync(join(tmpdir(), "lore-requirements-e2e-"));
-    child = spawn("node", ["dist"], {
+    child = spawn("bun", ["dist"], {
       cwd: LORE_DIR,
       env: {
         ...process.env,
@@ -138,7 +138,9 @@ describe("requirements from the CLI", () => {
       if (child.exitCode !== null) {
         throw new Error(`Lore exited ${child.exitCode}:\n${output}`);
       }
-      const up = await fetch(`${url}/version`).then(
+      // `/readyz` checks `alepha.isReady()` directly and answers 503 until
+      // migrations finish, even under Vitest where `ServerNotReadyProvider` is off.
+      const up = await fetch(`${url}/readyz`).then(
         (res) => res.ok,
         () => false,
       );

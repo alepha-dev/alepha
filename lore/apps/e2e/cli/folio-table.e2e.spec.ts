@@ -144,7 +144,7 @@ describe("a table folio from the CLI and over MCP", () => {
     const port = await freePort();
     url = `http://127.0.0.1:${port}`;
     dataDir = mkdtempSync(join(tmpdir(), "lore-folio-table-e2e-"));
-    child = spawn("node", ["dist"], {
+    child = spawn("bun", ["dist"], {
       cwd: LORE_DIR,
       env: {
         ...process.env,
@@ -166,7 +166,10 @@ describe("a table folio from the CLI and over MCP", () => {
       if (child.exitCode !== null) {
         throw new Error(`Lore exited ${child.exitCode}:\n${output}`);
       }
-      const up = await fetch(`${url}/version`).then(
+      // `/readyz` checks `alepha.isReady()` directly and answers 503 until
+      // migrations finish, even when spawned from Vitest (`isTest()` skips
+      // `ServerNotReadyProvider`, so `/health` and `/version` answer 200 early).
+      const up = await fetch(`${url}/readyz`).then(
         (res) => res.ok,
         () => false,
       );

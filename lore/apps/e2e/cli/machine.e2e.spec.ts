@@ -181,7 +181,7 @@ const bootLore = async (): Promise<Lore> => {
   }
   const port = await freePort();
   const dataDir = mkdtempSync(join(tmpdir(), "lore-machine-e2e-"));
-  const child = spawn("node", ["dist"], {
+  const child = spawn("bun", ["dist"], {
     cwd: LORE_DIR,
     env: {
       ...process.env,
@@ -203,7 +203,9 @@ const bootLore = async (): Promise<Lore> => {
     if (child.exitCode !== null) {
       throw new Error(`Lore exited ${child.exitCode}:\n${output.slice(-3000)}`);
     }
-    const res = await fetch(`${url}/version`, {
+    // `/readyz` checks `alepha.isReady()` directly and answers 503 until
+    // migrations finish, even under Vitest where `ServerNotReadyProvider` is off.
+    const res = await fetch(`${url}/readyz`, {
       signal: AbortSignal.timeout(1_000),
     });
     return res.ok ? true : undefined;
