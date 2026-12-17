@@ -906,7 +906,10 @@ export class LinkProvider {
     const copy = Object.assign(
       Object.create(Object.getPrototypeOf(error)),
       error,
-      { message: error.message, stack: error.stack },
+      {
+        message: error.message,
+        stack: error.stack,
+      },
     ) as HttpError;
     copy.action = action;
     throw copy;

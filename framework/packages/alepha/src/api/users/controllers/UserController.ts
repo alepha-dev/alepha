@@ -30,6 +30,12 @@ export class UserController {
     group: this.group,
     method: "POST",
     path: `${this.url}/register`,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "Public user registration flow initiates before authentication",
+      },
+    },
     schema: {
       body: registerRequestSchema,
       query: registerQuerySchema,
@@ -50,6 +56,13 @@ export class UserController {
     group: this.group,
     method: "POST",
     path: `${this.url}/register/complete`,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Public user registration completion verified by intent and verification code",
+      },
+    },
     schema: {
       body: completeRegistrationRequestSchema,
       response: userResourceSchema,
@@ -65,6 +78,12 @@ export class UserController {
     group: this.group,
     method: "POST",
     path: `${this.url}/password-reset`,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "Public password reset flow for unauthenticated users",
+      },
+    },
     schema: {
       query: z.object({
         userRealmName: z.string().optional(),
@@ -98,6 +117,13 @@ export class UserController {
     group: this.group,
     method: "POST",
     path: `${this.url}/password-reset/complete`,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Public password reset completion verified by reset intent and verification code",
+      },
+    },
     schema: {
       body: completePasswordResetRequestSchema,
       response: okSchema,
@@ -117,6 +143,12 @@ export class UserController {
     method: "POST",
     path: "/users/email-verification/request",
     group: this.group,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "Public email verification request before sign-in",
+      },
+    },
     schema: {
       query: z.object({
         userRealmName: z.string().optional(),
@@ -163,6 +195,13 @@ export class UserController {
     method: "POST",
     path: "/users/email-verification/verify",
     group: this.group,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Public email verification endpoint authenticated by signed verification token",
+      },
+    },
     schema: {
       query: z.object({
         userRealmName: z.string().optional(),

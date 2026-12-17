@@ -53,6 +53,12 @@ export class NotificationUnsubscribeController {
   public readonly unsubscribe = $route({
     method: "POST",
     path: `${this.url}/:token`,
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason: "RFC 8058 one-click unsubscribe authenticated by signed token",
+      },
+    },
     schema: {
       params: z.object({ token: z.text() }),
       // No body schema on purpose. Everything this handler needs is in the

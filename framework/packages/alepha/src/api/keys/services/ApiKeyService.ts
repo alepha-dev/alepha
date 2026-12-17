@@ -18,6 +18,7 @@ import {
   SecurityProvider,
   type UserAccount,
   type UserInfo,
+  withAuthorizedContext,
 } from "alepha/security";
 import {
   BadRequestError,
@@ -1362,11 +1363,13 @@ export class ApiKeyService {
   protected async updateUsage(id: string, ip?: string): Promise<void> {
     const ipFits = apiKeyEntity.schema.shape.lastUsedIp.safeParse(ip).success;
 
-    await this.repo.updateById(id, {
-      lastUsedAt: this.dateTimeProvider.now().toISOString(),
-      lastUsedIp: ipFits ? ip : undefined,
-      usageCount: sql`${this.repo.table.usageCount} + 1`,
-    });
+    await withAuthorizedContext(this.alepha, () =>
+      this.repo.updateById(id, {
+        lastUsedAt: this.dateTimeProvider.now().toISOString(),
+        lastUsedIp: ipFits ? ip : undefined,
+        usageCount: sql`${this.repo.table.usageCount} + 1`,
+      }),
+    );
   }
 
   /**
