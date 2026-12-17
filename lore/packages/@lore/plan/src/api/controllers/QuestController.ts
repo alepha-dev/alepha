@@ -1,6 +1,5 @@
 import {
   BestEffort,
-  BoundParameters,
   CommentService,
   HostJobs,
   LoreAudits,
@@ -271,7 +270,6 @@ export class QuestController {
   areaService = $inject(AreaService);
   releaseAttachment = $inject(ReleaseAttachmentService);
   linkService = $inject(ResourceLinkService);
-  bound = $inject(BoundParameters);
   bestEffort = $inject(BestEffort);
   hostJobs = $inject(HostJobs);
   protected readonly usage = $inject(QuestUsageService);
@@ -2055,19 +2053,17 @@ export class QuestController {
         shortId: r.shortId,
         title: r.title,
       });
-      const rows = await this.bound.collect(
-        numbers(byId ? (query.ids ?? "") : (query.shortIds ?? "")),
-        (batch) =>
-          this.quests.findMany({
-            where: {
-              projectId: { eq: params.projectId },
-              ...(byId
-                ? { id: { inArray: batch } }
-                : { shortId: { inArray: batch } }),
-            },
-            columns: byId ? [...columns] : ["shortId", "title"],
-          }),
-      );
+      const parsed = numbers(byId ? (query.ids ?? "") : (query.shortIds ?? ""));
+      if (parsed.length === 0) return [];
+      const rows = await this.quests.findMany({
+        where: {
+          projectId: { eq: params.projectId },
+          ...(byId
+            ? { id: { inArray: parsed } }
+            : { shortId: { inArray: parsed } }),
+        },
+        columns: byId ? [...columns] : ["shortId", "title"],
+      });
       return byId ? rows.map((r) => ref(r as Quest)) : rows.map(two);
     },
   });

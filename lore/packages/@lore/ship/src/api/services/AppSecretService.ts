@@ -1,5 +1,5 @@
 import { sigilConfig } from "@alepha/lore/sigil";
-import { BoundParameters, CredentialSealService } from "@lore/core/api";
+import { CredentialSealService } from "@lore/core/api";
 import { machines } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import {
@@ -46,7 +46,6 @@ export class AppSecretService {
   protected readonly artifacts = $repository(artifacts);
   protected readonly deployments = $repository(deployments);
   protected readonly seal = $inject(CredentialSealService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly crypto = $inject(CryptoProvider);
 
   /**
@@ -370,14 +369,12 @@ export class AppSecretService {
       return out;
     }
     const managedKeys = [...LORE_MANAGED_SECRET_KEYS.keys()];
-    const rows = await this.bound.collect(unique, (batch) =>
-      this.rows.findMany({
-        where: {
-          instanceId: { inArray: batch },
-          key: { inArray: managedKeys },
-        },
-      }),
-    );
+    const rows = await this.rows.findMany({
+      where: {
+        instanceId: { inArray: unique },
+        key: { inArray: managedKeys },
+      },
+    });
     for (const row of rows) {
       let opened: string;
       try {

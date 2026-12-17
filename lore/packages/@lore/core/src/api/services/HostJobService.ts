@@ -21,6 +21,7 @@ import {
   type MachineJobOutcome,
   machineJobOutcomeSchema,
 } from "../../machine/schemas/machineFrameSchemas.ts";
+import { chunkList } from "../chunkList.ts";
 import { hostJobLogs } from "../entities/hostJobLogs.ts";
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
 import {
@@ -61,7 +62,6 @@ import {
 } from "./AgentJobGitHub.ts";
 import { type AgentJobStepsJob, AgentJobSteps } from "./AgentJobSteps.ts";
 import { BestEffort } from "./BestEffort.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 import type { CodeForgeGitToken } from "./CodeForgeRegistry.ts";
 import { CoreBuckets } from "./CoreBuckets.ts";
 import {
@@ -148,7 +148,6 @@ export class HostJobService {
   protected readonly inventories = $repository(machineInventories);
   protected readonly projects = $repository(projects);
   protected readonly commands = $inject(MachineCommandService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly files = $inject(FileService);
   protected readonly port = $inject(HostJobs);
   protected readonly stepsPort = $inject(AgentJobSteps);
@@ -2064,16 +2063,12 @@ export class HostJobService {
       where: { status: { eq: "running" }, commandId: { isNotNull: true } },
     });
     if (running.length === 0) return 0;
-    const ended = await this.bound.collect(
-      running.map((job) => job.commandId as string),
-      (batch) =>
-        this.commandRows.findMany({
-          where: {
-            id: { inArray: batch },
-            status: { inArray: ["done", "failed"] },
-          },
-        }),
-    );
+    const ended = await this.commandRows.findMany({
+      where: {
+        id: { inArray: running.map((job) => job.commandId as string) },
+        status: { inArray: ["done", "failed"] },
+      },
+    });
     const byId = new Map(ended.map((command) => [command.id, command]));
     let count = 0;
     for (const job of running) {
@@ -2622,7 +2617,7 @@ export class HostJobService {
       // snapshot), and reading those again would grow with the project.
       else if (row.status === "running") live.push(row);
     }
-    for (const batch of this.bound.chunk(live)) {
+    for (const batch of chunkList(live)) {
       const read = await this.stepsPort.read(
         batch.map((row) => this.stepsJobOf(row)),
       );

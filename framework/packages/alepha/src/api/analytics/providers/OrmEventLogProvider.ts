@@ -144,14 +144,10 @@ export class OrmEventLogProvider extends EventLogProvider {
         if (filter.inArray.length === 0) {
           return { rows: [], estimated: false };
         }
-        conditions.push(
-          this.database.dialect === "postgresql"
-            ? sql`${column} IN (${sql.join(
-                filter.inArray.map((value) => sql`${value}`),
-                sql`, `,
-              )})`
-            : sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(filter.inArray)}))`,
-        );
+        const clause = repository.whereSql({
+          [name]: { inArray: filter.inArray },
+        });
+        if (clause) conditions.push(clause);
       } else {
         conditions.push(sql`${column} = ${this.bindable(filter)}`);
       }

@@ -45,6 +45,15 @@ import type {
 } from "../interfaces/PgQueryWhere.ts";
 
 export class QueryManager {
+  /**
+   * Lists larger than this switch from `IN ($1, $2, ...)` to a single bound
+   * parameter (`json_each` on SQLite/D1, `= ANY` / `<> ALL` on PostgreSQL) so
+   * large lists never hit driver parameter ceilings (`100` on D1, `32766` on
+   * SQLite, `65535` on PostgreSQL) while small lists and partial indexes keep
+   * plain `IN (...)`.
+   */
+  public static readonly LARGE_IN_ARRAY_THRESHOLD = 32;
+
   protected readonly alepha = $inject(Alepha);
 
   /**
@@ -57,6 +66,7 @@ export class QueryManager {
       col: (key: string) => PgColumn;
       joins?: PgJoin[];
       dialect: "postgresql" | "sqlite";
+      forceInlineInArray?: boolean;
     },
   ): SQL | undefined {
     const { schema, col, joins } = options;
@@ -137,6 +147,7 @@ export class QueryManager {
               col: join.col,
               joins: recursiveJoins.length > 0 ? recursiveJoins : undefined,
               dialect: options.dialect,
+              forceInlineInArray: options.forceInlineInArray,
             });
             if (sql) {
               conditions.push(sql);
@@ -162,6 +173,7 @@ export class QueryManager {
                 col,
                 joins, // Pass joins through recursively
                 dialect: options.dialect,
+                forceInlineInArray: options.forceInlineInArray,
               });
             })
             .filter((it) => it != null);
@@ -183,6 +195,7 @@ export class QueryManager {
             col,
             joins, // Pass joins through recursively
             dialect: options.dialect,
+            forceInlineInArray: options.forceInlineInArray,
           });
           const negated = not(where);
           if (negated) {
@@ -209,6 +222,7 @@ export class QueryManager {
             schema,
             key,
             options.dialect,
+            options.forceInlineInArray,
           );
           if (sql) {
             conditions.push(sql);
@@ -382,6 +396,7 @@ export class QueryManager {
     columnSchema?: ZObject,
     columnName?: string,
     dialect: "postgresql" | "sqlite" = "postgresql",
+    forceInlineInArray?: boolean,
   ): SQL | undefined {
     // Encode a VALUE for this column through the `drizzle` codec, when one
     // is registered. No error is swallowed: this used to wrap the call in a
@@ -501,14 +516,24 @@ export class QueryManager {
     }
 
     // A subquery (`repository.subquery(where, "id")`) is a list the database
-    // computes: the non-empty guard is for literal arrays only.
+    // computes. For literal arrays, an empty `inArray` matches no rows (`1 = 0`),
+    // composing cleanly with AND, OR, NOT, aggregates, subqueries, and writes;
+    // `notInArray: []` still throws to prevent accidental unfiltered writes.
     if (operator?.inArray != null && isSQLWrapper(operator.inArray)) {
       conditions.push(inArray(column, operator.inArray));
     } else if (operator?.inArray != null) {
-      if (!Array.isArray(operator.inArray) || operator.inArray.length === 0) {
-        throw new AlephaError("inArray operator requires at least one value");
+      if (!Array.isArray(operator.inArray)) {
+        throw new AlephaError("inArray operator requires an array of values");
       }
-      conditions.push(inArray(column, encodeArray(operator.inArray)));
+      if (operator.inArray.length === 0) {
+        conditions.push(sql`1 = 0`);
+      } else {
+        conditions.push(
+          this.inArraySql(column, encodeArray(operator.inArray), dialect, {
+            forceInline: forceInlineInArray,
+          }),
+        );
+      }
     }
 
     if (operator?.notInArray != null && isSQLWrapper(operator.notInArray)) {
@@ -522,7 +547,12 @@ export class QueryManager {
           "notInArray operator requires at least one value",
         );
       }
-      conditions.push(notInArray(column, encodeArray(operator.notInArray)));
+      conditions.push(
+        this.inArraySql(column, encodeArray(operator.notInArray), dialect, {
+          negated: true,
+          forceInline: forceInlineInArray,
+        }),
+      );
     }
 
     // Presence is NOT the signal: the VALUE is. `!= null` made
@@ -745,6 +775,193 @@ export class QueryManager {
     }
 
     return and(...conditions);
+  }
+
+  /**
+   * Compile a non-empty `inArray` or `notInArray` predicate.
+   *
+   * Small lists emit plain `IN ($1, ...)` / `NOT IN ($1, ...)`. Lists larger
+   * than {@link LARGE_IN_ARRAY_THRESHOLD} use a single bound parameter so a
+   * large query never hits driver parameter limits (`100` on Cloudflare D1,
+   * `32766` on SQLite, `65535` on PostgreSQL) while preserving exact single-
+   * statement semantics for `NOT IN`, `OR`, `ORDER BY` + `LIMIT`, aggregates,
+   * subqueries, and writes.
+   */
+  public inArraySql(
+    column: PgColumn,
+    values: unknown[],
+    dialect: "postgresql" | "sqlite",
+    options?: {
+      negated?: boolean;
+      forceInline?: boolean;
+    },
+  ): SQL {
+    const negated = options?.negated ?? false;
+
+    if (
+      !options?.forceInline &&
+      values.length > QueryManager.LARGE_IN_ARRAY_THRESHOLD &&
+      !values.some((value) => isSQLWrapper(value))
+    ) {
+      const meta = column as {
+        mapToDriverValue?: (value: unknown) => unknown;
+        getSQLType?: () => string;
+      };
+      const mapValue =
+        typeof meta.mapToDriverValue === "function"
+          ? (value: unknown) =>
+              value == null ? value : meta.mapToDriverValue!(value)
+          : (value: unknown) => value;
+
+      if (dialect === "sqlite") {
+        const sqlType =
+          typeof meta.getSQLType === "function"
+            ? meta.getSQLType().toLowerCase().trim()
+            : "";
+        if (sqlType !== "blob") {
+          let canEncodeJson = true;
+          const mapped: unknown[] = [];
+          for (let i = 0; i < values.length; i++) {
+            const v = mapValue(values[i]);
+            if (v instanceof Uint8Array) {
+              canEncodeJson = false;
+              break;
+            }
+            if (typeof v === "bigint") {
+              if (sqlType === "integer") {
+                const asNum = Number(v);
+                if (!Number.isSafeInteger(asNum)) {
+                  canEncodeJson = false;
+                  break;
+                }
+                mapped.push(asNum);
+              } else {
+                mapped.push(v.toString());
+              }
+            } else {
+              mapped.push(v);
+            }
+          }
+          if (canEncodeJson) {
+            const payload = JSON.stringify(mapped);
+            return negated
+              ? sql`${column} NOT IN (SELECT value FROM json_each(${payload}))`
+              : sql`${column} IN (SELECT value FROM json_each(${payload}))`;
+          }
+        }
+      } else {
+        const pgArrayType = this.resolvePgArrayType(column);
+        if (pgArrayType) {
+          const mapped = values.map((v) => mapValue(v));
+          return negated
+            ? sql`${column} <> ALL(${sql.param(mapped)}::${sql.raw(pgArrayType)})`
+            : sql`${column} = ANY(${sql.param(mapped)}::${sql.raw(pgArrayType)})`;
+        }
+      }
+    }
+
+    return negated ? notInArray(column, values) : inArray(column, values);
+  }
+
+  /**
+   * Resolve the PostgreSQL array type cast (e.g. `integer[]`, `text[]`,
+   * `"schema"."my_enum"[]`) for a scalar column, or `undefined` when the column
+   * should fall back to standard `IN (...)`.
+   */
+  protected resolvePgArrayType(column: PgColumn): string | undefined {
+    const meta = column as {
+      getSQLType?: () => string;
+      dimensions?: number;
+      columnType?: string;
+      enum?: { enumName?: string; schema?: string };
+    };
+    if ((meta.dimensions ?? 0) > 0) {
+      return undefined;
+    }
+    if (
+      meta.columnType === "PgEnumColumn" ||
+      meta.columnType === "PgEnumObjectColumn"
+    ) {
+      const enumName =
+        meta.enum?.enumName ??
+        (typeof meta.getSQLType === "function" ? meta.getSQLType() : undefined);
+      if (!enumName) {
+        return undefined;
+      }
+      const quote = (id: string) => `"${id.replace(/"/g, '""')}"`;
+      const schema = meta.enum?.schema;
+      return schema
+        ? `${quote(schema)}.${quote(enumName)}[]`
+        : `${quote(enumName)}[]`;
+    }
+    const raw =
+      typeof meta.getSQLType === "function"
+        ? meta.getSQLType().toLowerCase().trim()
+        : "";
+    if (
+      raw === "integer" ||
+      raw === "int" ||
+      raw === "int4" ||
+      raw === "serial"
+    ) {
+      return "integer[]";
+    }
+    if (raw === "bigint" || raw === "int8" || raw === "bigserial") {
+      return "bigint[]";
+    }
+    if (raw === "smallint" || raw === "int2" || raw === "smallserial") {
+      return "smallint[]";
+    }
+    if (raw === "double precision" || raw === "float8") {
+      return "double precision[]";
+    }
+    if (raw === "real" || raw === "float4") {
+      return "real[]";
+    }
+    if (
+      raw === "numeric" ||
+      raw.startsWith("numeric(") ||
+      raw === "decimal" ||
+      raw.startsWith("decimal(")
+    ) {
+      return "numeric[]";
+    }
+    if (
+      raw === "text" ||
+      raw === "varchar" ||
+      raw.startsWith("varchar(") ||
+      raw === "character varying" ||
+      raw.startsWith("character varying(") ||
+      raw === "char" ||
+      raw.startsWith("char(") ||
+      raw === "character" ||
+      raw.startsWith("character(")
+    ) {
+      return "text[]";
+    }
+    if (raw === "uuid") {
+      return "uuid[]";
+    }
+    if (raw === "boolean" || raw === "bool") {
+      return "boolean[]";
+    }
+    if (
+      raw === "timestamptz" ||
+      (raw.startsWith("timestamp") && raw.includes("with time zone"))
+    ) {
+      return "timestamptz[]";
+    }
+    if (
+      raw === "timestamp" ||
+      raw.startsWith("timestamp(") ||
+      (raw.startsWith("timestamp") && raw.includes("without time zone"))
+    ) {
+      return "timestamp[]";
+    }
+    if (raw === "date") {
+      return "date[]";
+    }
+    return undefined;
   }
 
   /**

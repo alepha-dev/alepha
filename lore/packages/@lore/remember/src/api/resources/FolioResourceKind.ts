@@ -1,8 +1,4 @@
-import {
-  BoundParameters,
-  ResourceRegistry,
-  SearchPreview,
-} from "@lore/core/api";
+import { ResourceRegistry, SearchPreview } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -17,7 +13,6 @@ import { FolioTableService } from "../services/FolioTableService.ts";
 export class FolioResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly folios = $repository(folios);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly search = $inject(SearchPreview);
   protected readonly tables = $inject(FolioTableService);
   protected readonly searchTerms = $inject(FolioSearchTerms);
@@ -41,19 +36,11 @@ export class FolioResourceKind {
       },
       // Scoped to the project: a folio id from elsewhere describes nothing.
       describe: async (projectId, ids) => {
-        const rows = await this.bound.collect([...ids], (batch) =>
-          this.folios.findMany({
-            where: { id: { inArray: batch }, projectId: { eq: projectId } },
-            columns: [
-              "id",
-              "shortId",
-              "title",
-              "summary",
-              "updatedAt",
-              "pinned",
-            ],
-          }),
-        );
+        if (ids.length === 0) return [];
+        const rows = await this.folios.findMany({
+          where: { id: { inArray: [...ids] }, projectId: { eq: projectId } },
+          columns: ["id", "shortId", "title", "summary", "updatedAt", "pinned"],
+        });
         return rows.map((r) => ({
           id: r.id,
           shortId: r.shortId,
@@ -77,9 +64,9 @@ export class FolioResourceKind {
             .map((hit) => hit.folioId)
             .filter((id) => !known.has(id));
           const extra = missing.length
-            ? await this.bound.collect(missing, (batch) =>
-                this.folios.findMany({ where: { id: { inArray: batch } } }),
-              )
+            ? await this.folios.findMany({
+                where: { id: { inArray: missing } },
+              })
             : [];
           return [...rows, ...extra].slice(0, limit).map((f) => {
             const hit = rowOf.get(f.id);

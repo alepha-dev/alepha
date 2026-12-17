@@ -1,4 +1,4 @@
-import { BoundParameters, ResourceRegistry } from "@lore/core/api";
+import { ResourceRegistry } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -13,7 +13,6 @@ import { epics } from "../entities/epics.ts";
 export class EpicResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly epics = $repository(epics);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly alepha = $inject(Alepha);
 
   /**
@@ -45,16 +44,14 @@ export class EpicResourceKind {
         return new Map(rows.map((r) => [r.number, String(r.id)]));
       },
       describe: async (_projectId, ids) => {
-        const rows = await this.bound.collect(
-          ids
-            .map((id) => Number.parseInt(id, 10))
-            .filter((n) => Number.isFinite(n)),
-          (batch) =>
-            this.epics.findMany({
-              where: { id: { inArray: batch } },
-              columns: ["id", "number", "title", "status"],
-            }),
-        );
+        const numericIds = ids
+          .map((id) => Number.parseInt(id, 10))
+          .filter((n) => Number.isFinite(n));
+        if (numericIds.length === 0) return [];
+        const rows = await this.epics.findMany({
+          where: { id: { inArray: numericIds } },
+          columns: ["id", "number", "title", "status"],
+        });
         return rows.map((r) => ({
           id: String(r.id),
           shortId: r.number,

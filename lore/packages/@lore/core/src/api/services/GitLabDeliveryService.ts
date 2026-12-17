@@ -16,7 +16,6 @@ import {
   type ProjectRepository,
   projectRepositories,
 } from "../entities/projectRepositories.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 import { CodeForgeRegistry } from "./CodeForgeRegistry.ts";
 import { GitHubText } from "./GitHubText.ts";
 import { GitLabClient } from "./GitLabClient.ts";
@@ -68,9 +67,9 @@ export class GitLabDeliveryService {
   public static readonly PENDING_GRACE_MS = 60_000;
   public static readonly SWEEP_BATCH_SIZE = 50;
   public static readonly PRUNE_MAX_PER_TICK = 900;
+  public static readonly PRUNE_BATCH_SIZE = 1_000;
 
   protected readonly log = $logger();
-  protected readonly bound = $inject(BoundParameters);
   protected readonly rows = $repository(codeDeliveries);
   protected readonly connections = $repository(projectRepositories);
   protected readonly forges = $inject(CodeForgeRegistry);
@@ -285,7 +284,7 @@ export class GitLabDeliveryService {
     let pruned = 0;
     while (pruned < GitLabDeliveryService.PRUNE_MAX_PER_TICK) {
       const chunk = Math.min(
-        this.bound.limit,
+        GitLabDeliveryService.PRUNE_BATCH_SIZE,
         GitLabDeliveryService.PRUNE_MAX_PER_TICK - pruned,
       );
       const old = await this.rows.findMany({

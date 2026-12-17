@@ -1,7 +1,6 @@
 import {
   $ownsProject,
   BestEffort,
-  BoundParameters,
   LoreAudits,
   ResourceLinkService,
   ResourceRegistry,
@@ -53,7 +52,6 @@ export class UseCaseController {
   protected readonly alepha = $inject(Alepha);
   protected readonly useCaseEvents = $inject(UseCaseProjectEvents);
   protected readonly dt = $inject(DateTimeProvider);
-  protected readonly bound = $inject(BoundParameters);
 
   /**
    * ⚠️ `$sequence` keys its counter on this PROPERTY NAME.
@@ -404,19 +402,14 @@ export class UseCaseController {
         ) ?? [];
       if (covered.length === 0) return [];
       const numberOf = new Map(covered.map((epic) => [epic.id, epic.number]));
-      // Batched through `BoundParameters`, then sorted whole.
       const rows = (
-        await this.bound.collect(
-          covered.map((epic) => epic.id),
-          (batch) =>
-            this.quests.findMany({
-              where: {
-                projectId: { eq: params.projectId },
-                epicId: { inArray: batch },
-                shelvedAt: { isNull: true },
-              },
-            }),
-        )
+        await this.quests.findMany({
+          where: {
+            projectId: { eq: params.projectId },
+            epicId: { inArray: covered.map((epic) => epic.id) },
+            shelvedAt: { isNull: true },
+          },
+        })
       ).sort((a, b) => a.shortId - b.shortId);
       return rows.map((quest) => ({
         shortId: quest.shortId,

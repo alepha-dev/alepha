@@ -18,7 +18,6 @@ import {
 import type { LandingBatchSummary } from "../schemas/landingBatchSummarySchema.ts";
 import type { LandingBatchView } from "../schemas/landingBatchViewSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 import {
   type CodeForgeProvider,
   type CodeForgePullRequest,
@@ -257,7 +256,6 @@ export class JobPullRequestLander {
   protected readonly batches = $inject(LandingBatchService);
   protected readonly app = $inject(JobPullRequestApp);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly bound = $inject(BoundParameters);
 
   /**
    * The wait running out: one push per edge, keyed by the due time it
@@ -713,9 +711,7 @@ export class JobPullRequestLander {
       ),
     ];
     const prRows = prIds.length
-      ? await this.bound.collect(prIds, (batch) =>
-          this.rows.findMany({ where: { id: { inArray: batch } } }),
-        )
+      ? await this.rows.findMany({ where: { id: { inArray: prIds } } })
       : [];
     const prById = new Map(prRows.map((row) => [row.id, row]));
 
@@ -839,13 +835,12 @@ export class JobPullRequestLander {
     }
     if (landedSourcePrIds.length === 0) return 0;
 
-    const openRows = await this.bound.collect(
-      [...new Set(landedSourcePrIds)],
-      (batch) =>
-        this.rows.findMany({
-          where: { id: { inArray: batch }, state: { eq: "open" } },
-        }),
-    );
+    const openRows = await this.rows.findMany({
+      where: {
+        id: { inArray: [...new Set(landedSourcePrIds)] },
+        state: { eq: "open" },
+      },
+    });
     if (openRows.length === 0) return 0;
 
     const openById = new Map(openRows.map((it) => [it.id, it]));
@@ -857,9 +852,7 @@ export class JobPullRequestLander {
       ),
     ];
     const landingRows = landingIds.length
-      ? await this.bound.collect(landingIds, (batch) =>
-          this.rows.findMany({ where: { id: { inArray: batch } } }),
-        )
+      ? await this.rows.findMany({ where: { id: { inArray: landingIds } } })
       : [];
     const landingById = new Map(landingRows.map((it) => [it.id, it]));
     const connections = await this.repositories.connectionsOf(
@@ -959,9 +952,9 @@ export class JobPullRequestLander {
     }
     if (landedByBatch.size === 0) return 0;
 
-    const prRows = await this.bound.collect([...new Set(prIds)], (batch) =>
-      this.rows.findMany({ where: { id: { inArray: batch } } }),
-    );
+    const prRows = await this.rows.findMany({
+      where: { id: { inArray: [...new Set(prIds)] } },
+    });
     const prById = new Map(prRows.map((it) => [it.id, it]));
 
     const openBatches = await this.batches.openAll();

@@ -1,5 +1,3 @@
-import { BoundParameters } from "@lore/core/api";
-import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { ConflictError, NotFoundError } from "alepha/server";
@@ -28,7 +26,6 @@ export class ModelPriceService {
   protected readonly log = $logger();
   protected readonly rows = $repository(modelPrices);
   protected readonly usage = $repository(questUsage);
-  protected readonly bound = $inject(BoundParameters);
 
   public async list(): Promise<ModelPriceResource[]> {
     const rows = await this.rows.findMany({
@@ -144,15 +141,13 @@ export class ModelPriceService {
    */
   public async priceUnknown(row: ModelPrice): Promise<number> {
     const ids = [row.model, ...(row.aliases ?? [])];
-    const entries: QuestUsage[] = await this.bound.collect(ids, (batch) =>
-      this.usage.findMany({
-        where: {
-          model: { inArray: batch },
-          costKind: { eq: "unknown" },
-          priceRef: { isNull: true },
-        },
-      }),
-    );
+    const entries: QuestUsage[] = await this.usage.findMany({
+      where: {
+        model: { inArray: ids },
+        costKind: { eq: "unknown" },
+        priceRef: { isNull: true },
+      },
+    });
     let priced = 0;
     for (const entry of entries) {
       const cost = this.costOf(entry as PriceableUsage, row);

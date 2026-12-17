@@ -1,5 +1,4 @@
 import {
-  BoundParameters,
   DashboardMetricRegistry,
   type DashboardMetricResolver,
   type DashboardResolvable,
@@ -62,7 +61,6 @@ export class RecentDeploymentsMetric implements DashboardMetricResolver {
   };
 
   protected readonly dashboard = $inject(DashboardMetricRegistry);
-  protected readonly bound = $inject(BoundParameters);
 
   constructor() {
     this.dashboard.register(this);
@@ -195,32 +193,24 @@ export class RecentDeploymentsMetric implements DashboardMetricResolver {
     projectId: number,
     limit: number,
   ): Promise<RunRow[]> {
-    const reads = await Promise.all(
-      this.bound.chunk(instanceIds).map((ids) =>
-        this.deployments.findMany({
-          columns: [
-            "id",
-            "instanceId",
-            "tag",
-            "status",
-            "versionId",
-            "createdBy",
-            "createdAt",
-            "startedAt",
-          ],
-          where: {
-            projectId: { eq: projectId },
-            instanceId: { inArray: ids },
-          },
-          orderBy: [{ column: "createdAt", direction: "desc" }],
-          limit,
-        }),
-      ),
-    );
-    return reads
-      .flat()
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, limit);
+    return this.deployments.findMany({
+      columns: [
+        "id",
+        "instanceId",
+        "tag",
+        "status",
+        "versionId",
+        "createdBy",
+        "createdAt",
+        "startedAt",
+      ],
+      where: {
+        projectId: { eq: projectId },
+        instanceId: { inArray: instanceIds },
+      },
+      orderBy: [{ column: "createdAt", direction: "desc" }],
+      limit,
+    });
   }
 
   /**

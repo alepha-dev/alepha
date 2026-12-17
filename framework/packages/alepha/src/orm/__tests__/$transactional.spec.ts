@@ -12,6 +12,8 @@ import {
   testComposeWithMiddleware,
   testConcurrentTransactionals,
   testDatabaseProviderTransactional,
+  testDrainAfterCommitRunsAllCallbacksOnError,
+  testInTransactionAndBestEffortAfterCommit,
   testNesting,
   testRepositoryTransactionAsyncRollback,
   testRawQueryRollsBack,
@@ -206,6 +208,28 @@ describe("$transactional", () => {
   });
   it("afterCommit runs immediately outside a transaction (postgres)", async () => {
     await testAfterCommitWithoutTransaction(
+      Alepha.create().with(AlephaOrmTestPostgres),
+    );
+  });
+
+  it("inTransaction and bestEffort afterCommit work inside and outside tx (sqlite)", async () => {
+    await testInTransactionAndBestEffortAfterCommit(
+      Alepha.create({ env: { DATABASE_URL: "sqlite://:memory:" } }),
+    );
+  });
+  it("inTransaction and bestEffort afterCommit work inside and outside tx (postgres)", async () => {
+    await testInTransactionAndBestEffortAfterCommit(
+      Alepha.create().with(AlephaOrmTestPostgres),
+    );
+  });
+
+  it("drainAfterCommit runs all callbacks and cache invalidation even when one throws (sqlite)", async () => {
+    await testDrainAfterCommitRunsAllCallbacksOnError(
+      Alepha.create({ env: { DATABASE_URL: "sqlite://:memory:" } }),
+    );
+  });
+  it("drainAfterCommit runs all callbacks and cache invalidation even when one throws (postgres)", async () => {
+    await testDrainAfterCommitRunsAllCallbacksOnError(
       Alepha.create().with(AlephaOrmTestPostgres),
     );
   });

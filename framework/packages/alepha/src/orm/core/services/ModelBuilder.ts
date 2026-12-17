@@ -162,6 +162,7 @@ export abstract class ModelBuilder {
       schema: entity.schema,
       col: (key) => this.resolveConfigColumn(self, entity, key, "index"),
       dialect: this.dialect,
+      forceInlineInArray: true,
     });
     return compiled?.inlineParams();
   }

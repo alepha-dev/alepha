@@ -1,4 +1,4 @@
-import { BoundParameters } from "@lore/core/api";
+import { chunkList } from "@lore/core/api";
 import { $inject, type Infer } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, sql } from "alepha/orm";
@@ -20,7 +20,6 @@ export class UptimeReadService {
   protected readonly beats = $repository(monitorHeartbeats);
   protected readonly analytics = $inject(DeployAnalytics);
   protected readonly clock = $inject(DateTimeProvider);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly statusRank = { down: 0, pending: 2, up: 3, paused: 4 };
 
   public hours(window: MonitorWindow): number {
@@ -170,14 +169,15 @@ export class UptimeReadService {
     )
       .toISOString()
       .slice(0, 13);
-    for (const ids of this.bound.chunk(rows.map((row) => row.id))) {
+    const monitorIds = rows.map((row) => row.id);
+    if (monitorIds.length > 0) {
       const history = await this.analytics.probes.query({
         since: cutoff.slice(0, 10),
-        where: { monitorId: { inArray: ids } },
+        where: { monitorId: { inArray: monitorIds } },
         groupBy: ["monitorId", "hour"],
         select: { count: "sum", up: "sum" },
       });
-      estimated ||= history.estimated;
+      estimated = history.estimated;
       for (const point of history.rows) {
         if (String(point.hour) < cutoff) continue;
         const id = String(point.monitorId);
@@ -187,8 +187,9 @@ export class UptimeReadService {
         totals.set(id, sum);
       }
       const table = this.beats.table;
-      const recent = await this.beats.query(
-        sql`
+      for (const ids of chunkList(monitorIds)) {
+        const recent = await this.beats.query(
+          sql`
         SELECT * FROM (
           SELECT *, ROW_NUMBER() OVER (PARTITION BY monitor_id ORDER BY at DESC, id DESC) AS position
           FROM ${table} WHERE ${table.monitorId} IN (${sql.join(
@@ -197,12 +198,13 @@ export class UptimeReadService {
           )})
         ) ranked WHERE position <= 50 ORDER BY at ASC, id ASC
       `,
-        monitorHeartbeatStoredSchema,
-      );
-      for (const beat of recent) {
-        const group = beats.get(beat.monitorId) ?? [];
-        group.push(beat);
-        beats.set(beat.monitorId, group);
+          monitorHeartbeatStoredSchema,
+        );
+        for (const beat of recent) {
+          const group = beats.get(beat.monitorId) ?? [];
+          group.push(beat);
+          beats.set(beat.monitorId, group);
+        }
       }
     }
     const rank = (row: Monitor) =>

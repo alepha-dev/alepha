@@ -1,5 +1,4 @@
 import {
-  BoundParameters,
   CommentService,
   ResourceRegistry,
   SearchPreview,
@@ -27,7 +26,6 @@ export class QuestResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly quests = $repository(quests);
   protected readonly questService = $inject(QuestService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly search = $inject(SearchPreview);
   protected readonly mapper = $inject(QuestResourceMapper);
   protected readonly comments = $inject(CommentService);
@@ -50,22 +48,22 @@ export class QuestResourceKind {
         return new Map(rows.map((r) => [r.shortId, String(r.id)]));
       },
       describe: async (_projectId, ids) => {
-        const rows = await this.bound.collect(this.integers(ids), (batch) =>
-          this.quests.findMany({
-            where: { id: { inArray: batch } },
-            columns: [
-              "id",
-              "shortId",
-              "title",
-              "acceptedAt",
-              "completedAt",
-              "landingAt",
-              "shelvedAt",
-              "heldAt",
-              "draftAt",
-            ],
-          }),
-        );
+        const numericIds = this.integers(ids);
+        if (numericIds.length === 0) return [];
+        const rows = await this.quests.findMany({
+          where: { id: { inArray: numericIds } },
+          columns: [
+            "id",
+            "shortId",
+            "title",
+            "acceptedAt",
+            "completedAt",
+            "landingAt",
+            "shelvedAt",
+            "heldAt",
+            "draftAt",
+          ],
+        });
         return rows.map((r) => ({
           id: String(r.id),
           shortId: r.shortId,

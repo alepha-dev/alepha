@@ -956,7 +956,9 @@ describe("pull requests from GitHub", () => {
     ctx.github.on(
       "GET",
       new RegExp(`^/repos/acme/web/commits/${next}/statuses$`),
-      { json: [{ context: "ci/legacy", state: "failure" }] },
+      {
+        json: [{ context: "ci/legacy", state: "failure" }],
+      },
     );
     await ctx.deliver("check_suite", {
       action: "completed",
@@ -1386,7 +1388,7 @@ describe("an agent job's pull requests", () => {
     });
   });
 
-  it("reads the Jobs tab's branches in bounded batches (#Q4798, #Q5328)", async ({
+  it("reads the Jobs tab's 1,050 branches in one bounded-parameter query (#Q4798, #Q5328, #Q5453)", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -1394,11 +1396,11 @@ describe("an agent job's pull requests", () => {
       action: "opened",
       pull_request: ctx.pr({ head: { ref: "lore/q5", sha: "a".repeat(40) } }),
     });
-    const branches: string[] = [];
+    const queries: number[] = [];
     ctx.alepha.events.on("repository:read:before", ({ tableName, query }) => {
       if (tableName !== "pull_requests") return;
       const bound = JSON.stringify(query).match(/lore\/job-\d+|lore\/q5/g);
-      branches.push(String(bound?.length ?? 0));
+      queries.push(bound?.length ?? 0);
     });
     const jobs = Array.from({ length: 1_050 }, (_, index) => ({
       id: `job-${index}`,
@@ -1412,11 +1414,9 @@ describe("an agent job's pull requests", () => {
     }));
     const linked = await ctx.states.ofJobs(jobs);
     expect([...linked.keys()]).toEqual(["job-0"]);
-    // Every branch is read once, and no statement binds more than a batch.
-    expect(branches.map(Number).reduce((a, b) => a + b, 0)).toBe(1_050);
-    expect(branches.length).toBeGreaterThan(1);
-    for (const count of branches)
-      expect(Number(count)).toBeLessThanOrEqual(1_000);
+    // All 1,050 branches resolve in a single O(1)-parameter `inArray` query
+    // (json_each on SQLite, = ANY on Postgres) without hitting driver limits.
+    expect(queries).toEqual([1_050]);
   });
 
   it("matches landing_batch jobs by their batch's landingPullRequestId and orders multi-PR branch matches newest-first (#Q5358)", async ({
@@ -2454,12 +2454,17 @@ describe("landing (#Q5099)", () => {
     ctx.github.on(
       "PATCH",
       new RegExp(`^/repos/acme/web/pulls/${targetSourceNumber}$`),
-      { json: { number: targetSourceNumber, state: "closed" } },
+      {
+        json: { number: targetSourceNumber, state: "closed" },
+      },
     );
     ctx.github.on(
       "POST",
       new RegExp(`^/repos/acme/web/issues/${targetSourceNumber}/comments$`),
-      { status: 201, json: { id: 1 } },
+      {
+        status: 201,
+        json: { id: 1 },
+      },
     );
     ctx.github.on(
       "DELETE",

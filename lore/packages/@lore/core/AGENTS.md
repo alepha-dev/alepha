@@ -81,7 +81,7 @@ The browser side follows the same rule: core's web code (`ProjectView`, the edit
 
 - **A package registers its subject at start**: `CommentService.registerSubject({ type, load })`. `load(projectId, subjectId)` answers the subject of that project or throws the 404: it is the cross-project guard, and `add` calls it before writing.
 - **Core has no comment route.** Each package keeps its endpoints, permissions, mention rules and resource schemas.
-- **Nothing cascades from a subject.** Every delete path of a subject calls `deleteForSubjects(type, ids)`, chunked through `BoundParameters`. A project's hard delete cascades through `projectId`.
+- **Nothing cascades from a subject.** Every delete path of a subject calls `deleteForSubjects(type, ids)`. A project's hard delete cascades through `projectId`.
 - **One machine mark**: `source` (`commentSourceSchema`, `{ kind: "mcp" | "cli", client? }`). Absent means a person typed it.
 - **A subject's events are not comments**: a triage or history vocabulary stays in its package, and its page merges the two reads.
 - **Project merge**: `CoreProjectMerge` moves the rows by `projectId`; Plan's `WorkProjectMerge` rewrites the `[[#Q12]]` references of every body, whatever the subject.
@@ -564,8 +564,8 @@ Lore runs on **SQLite and Postgres**, both of which have real transactions (`dat
 
 Once an action's main write has committed, what follows it (the audit row, a link sync, a mention, a revision) must never fail the action: a 500 for a change that happened invites a retry that repeats it.
 
-- **Audits are best effort and transaction-safe**: `LoreAuditService.record` catches a failed insert, logs it at error level and answers success. When called inside an open transaction (`alepha.orm.tx`), it defers to `DatabaseProvider.afterCommit()` so an audit failure never aborts a Postgres transaction and a rolled-back transaction records no audit. Never wrap a `logSuccess` in your own try/catch. `AuditService.create` (the admin API) still throws.
-- **`BestEffort.run(label, step)` refuses to run inside an open transaction** (`api/services/BestEffort.ts`): calling it while `alepha.orm.tx` is set throws an `AlephaError` so a Postgres `25P02` trap fails loudly in tests too. Place best-effort steps outside `database.transactional(...)` or defer them through `DatabaseProvider.afterCommit()`.
+- **Audits are best effort and transaction-safe**: `LoreAuditService.record` catches a failed insert, logs it at error level and answers success. When called inside an open transaction (`DatabaseProvider.inTransaction`), it defers to `DatabaseProvider.afterCommit()` so an audit failure never aborts a Postgres transaction and a rolled-back transaction records no audit. Never wrap a `logSuccess` in your own try/catch. `AuditService.create` (the admin API) still throws.
+- **`BestEffort.run(label, step)` refuses to run inside an open transaction** (`api/services/BestEffort.ts`): calling it while `DatabaseProvider.inTransaction` is `true` throws an `AlephaError` so a Postgres `25P02` trap fails loudly in tests too. Place best-effort steps outside `database.transactional(...)` or defer them through `DatabaseProvider.afterCommit()`.
 - **An error-level log is an error**: the sigil reports every `log.error` (#Q2557). So a swallowed failure still reaches the errors inbox, and an expected condition logs at `warn`.
 
 ## Inventory

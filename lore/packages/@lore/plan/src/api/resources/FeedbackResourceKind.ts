@@ -1,4 +1,4 @@
-import { BoundParameters, ResourceRegistry } from "@lore/core/api";
+import { ResourceRegistry } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -11,7 +11,6 @@ import { feedback } from "../entities/feedback.ts";
 export class FeedbackResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly feedback = $repository(feedback);
-  protected readonly bound = $inject(BoundParameters);
 
   constructor() {
     this.resources.register({
@@ -32,16 +31,14 @@ export class FeedbackResourceKind {
         return new Map(rows.map((r) => [r.shortId, String(r.id)]));
       },
       describe: async (_projectId, ids) => {
-        const rows = await this.bound.collect(
-          ids
-            .map((id) => Number.parseInt(id, 10))
-            .filter((n) => Number.isFinite(n)),
-          (batch) =>
-            this.feedback.findMany({
-              where: { id: { inArray: batch } },
-              columns: ["id", "shortId", "title"],
-            }),
-        );
+        const numericIds = ids
+          .map((id) => Number.parseInt(id, 10))
+          .filter((n) => Number.isFinite(n));
+        if (numericIds.length === 0) return [];
+        const rows = await this.feedback.findMany({
+          where: { id: { inArray: numericIds } },
+          columns: ["id", "shortId", "title"],
+        });
         return rows.map((r) => ({
           id: String(r.id),
           shortId: r.shortId,

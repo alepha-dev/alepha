@@ -3,7 +3,7 @@ import {
   VITALS_THRESHOLDS,
   type VitalMetric,
 } from "@alepha/lore/sigil";
-import { $ownsProject, BoundParameters } from "@lore/core/api";
+import { $ownsProject } from "@lore/core/api";
 import { $inject, type Infer, z } from "alepha";
 import type { AnalyticsDataset, AnalyticsFilter } from "alepha/api/analytics";
 import { DateTimeProvider } from "alepha/datetime";
@@ -167,7 +167,6 @@ export class InsightsController {
    */
   protected readonly VITALS_PATH_MIN_SAMPLES = 30;
 
-  protected bound = $inject(BoundParameters);
   protected datasets = $inject(DeployAnalytics);
   protected dateTime = $inject(DateTimeProvider);
   protected sigils = $repository(sigils);
@@ -876,36 +875,17 @@ export class InsightsController {
     since: string,
     until: string,
   ): Promise<InsightsResource["errorGroups"]> {
-    // Chunked via `BoundParameters` so large app sets stay bounded.
-    // The merge is where a chunked leaderboard goes wrong, so it is done
-    // BEFORE the slice: each chunk returns its own top twenty, and the top
-    // twenty overall are then taken from the union. Taking twenty per chunk is
-    // what makes that sound — a row in the global top twenty has at most
-    // nineteen rows above it anywhere, so it cannot be pushed out of its own
-    // chunk's twenty. Slicing each chunk to a share of twenty would drop real
-    // rows the moment a project's errors clustered in one app.
-    //
-    // With one chunk this is the query it has always been, in the order the
-    // database returned it: `sort` is stable, so equal counts keep it.
-    const pages = await Promise.all(
-      this.bound.chunk(sigilIds).map((ids) =>
-        this.errorGroups.findMany({
-          where: {
-            sigilId: { inArray: ids },
-            lastSeenAt: {
-              gte: since,
-              lt: this.dateTime.utc(until).add(1, "day").format("YYYY-MM-DD"),
-            },
-          },
-          orderBy: [{ column: "count", direction: "desc" }],
-          limit: this.TOP_ERROR_GROUPS,
-        }),
-      ),
-    );
-    const rows = pages
-      .flat()
-      .sort((left, right) => (right.count ?? 1) - (left.count ?? 1))
-      .slice(0, this.TOP_ERROR_GROUPS);
+    const rows = await this.errorGroups.findMany({
+      where: {
+        sigilId: { inArray: sigilIds },
+        lastSeenAt: {
+          gte: since,
+          lt: this.dateTime.utc(until).add(1, "day").format("YYYY-MM-DD"),
+        },
+      },
+      orderBy: [{ column: "count", direction: "desc" }],
+      limit: this.TOP_ERROR_GROUPS,
+    });
 
     // The project's error each group belongs to (#E185), so a row opens its
     // page: one statement for the whole list, bounded by `TOP_ERROR_GROUPS`,

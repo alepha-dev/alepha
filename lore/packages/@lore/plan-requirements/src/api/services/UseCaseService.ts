@@ -1,6 +1,6 @@
 import {
   BestEffort,
-  BoundParameters,
+  collectKeysetPages,
   ResourceLinkService,
   ResourceRegistry,
 } from "@lore/core/api";
@@ -44,7 +44,6 @@ export class UseCaseService {
   protected readonly links = $inject(ResourceLinkService);
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly bestEffort = $inject(BestEffort);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly epicProgress = $inject(EpicProgressService);
   protected readonly runService = $inject(RunService);
 
@@ -270,12 +269,10 @@ export class UseCaseService {
     const [latest, development, actors] = await Promise.all([
       this.runService.latestOf(ids),
       this.runService.developmentOf(ids, covers),
-      this.bound.collect(ids, (batch) =>
-        this.actors.findMany({
-          where: { useCaseId: { inArray: batch } },
-          columns: ["useCaseId", "personaId"],
-        }),
-      ),
+      this.actors.findMany({
+        where: { useCaseId: { inArray: ids } },
+        columns: ["useCaseId", "personaId"],
+      }),
     ]);
     const actorsByCase = new Map<number, number[]>();
     for (const row of actors) {
@@ -327,44 +324,43 @@ export class UseCaseService {
       this.runService.latestOf(ids),
       this.runService.developmentOf(ids, covers),
     ]);
-    // Paged through `BoundParameters.collectPaged` (#Q5441) so 1-to-many child
-    // tables past 1,000 rows stay within `db.unbounded-read`, then sorted by
-    // `position` in memory.
+    // Keyset-paged (#Q5441) so 1-to-many child tables past 1,000 rows stay
+    // within `db.unbounded-read`, then sorted by `position` in memory.
     const [actors, steps, alternatives, criteria, covered] = await Promise.all([
-      this.bound.collectPaged(ids, (batch, limit, afterId) =>
+      collectKeysetPages((limit, afterId) =>
         this.actors.findMany({
           where: {
-            useCaseId: { inArray: batch },
+            useCaseId: { inArray: ids },
             ...(afterId === undefined ? {} : { id: { gt: afterId } }),
           },
           orderBy: [{ column: "id", direction: "asc" }],
           limit,
         }),
       ),
-      this.bound.collectPaged(ids, (batch, limit, afterId) =>
+      collectKeysetPages((limit, afterId) =>
         this.steps.findMany({
           where: {
-            useCaseId: { inArray: batch },
+            useCaseId: { inArray: ids },
             ...(afterId === undefined ? {} : { id: { gt: afterId } }),
           },
           orderBy: [{ column: "id", direction: "asc" }],
           limit,
         }),
       ),
-      this.bound.collectPaged(ids, (batch, limit, afterId) =>
+      collectKeysetPages((limit, afterId) =>
         this.alternatives.findMany({
           where: {
-            useCaseId: { inArray: batch },
+            useCaseId: { inArray: ids },
             ...(afterId === undefined ? {} : { id: { gt: afterId } }),
           },
           orderBy: [{ column: "id", direction: "asc" }],
           limit,
         }),
       ),
-      this.bound.collectPaged(ids, (batch, limit, afterId) =>
+      collectKeysetPages((limit, afterId) =>
         this.criteria.findMany({
           where: {
-            useCaseId: { inArray: batch },
+            useCaseId: { inArray: ids },
             ...(afterId === undefined ? {} : { id: { gt: afterId } }),
           },
           orderBy: [{ column: "id", direction: "asc" }],
@@ -376,29 +372,28 @@ export class UseCaseService {
     steps.sort((a, b) => a.position - b.position);
     alternatives.sort((a, b) => a.position - b.position);
     criteria.sort((a, b) => a.position - b.position);
-    const people = await this.bound.collect(
-      [...new Set(actors.map((it) => it.personaId))],
-      (batch) =>
-        this.personas.findMany(
+    const personaIds = [...new Set(actors.map((it) => it.personaId))];
+    const people = personaIds.length
+      ? await this.personas.findMany(
           {
-            where: { id: { inArray: batch } },
+            where: { id: { inArray: personaIds } },
             columns: ["id", "number", "name", "alephaRole"],
           },
           { force: true },
-        ),
-    );
+        )
+      : [];
     const person = new Map(people.map((it) => [it.id, it]));
     const requirementIds = [
       ...new Set(
         criteria.flatMap((it) => (it.requirementId ? [it.requirementId] : [])),
       ),
     ];
-    const verified = await this.bound.collect(requirementIds, (batch) =>
-      this.requirements.findMany({
-        where: { id: { inArray: batch } },
-        columns: ["id", "number"],
-      }),
-    );
+    const verified = requirementIds.length
+      ? await this.requirements.findMany({
+          where: { id: { inArray: requirementIds } },
+          columns: ["id", "number"],
+        })
+      : [];
     const numberOf = new Map(verified.map((it) => [it.id, it.number]));
     return rows.map((row) => {
       const { deletedAt: _deleted, ...rest } = row;
