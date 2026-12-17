@@ -353,7 +353,7 @@ describe("The App's pull request verbs (#Q5106)", () => {
     const { alepha, app } = await setup();
     const other = await createTestProject(alepha, { title: "Unplugged" });
     await expect(app.comment(other.id, 1, "hi")).rejects.toThrow(
-      /not connected to GitHub/,
+      /not connected to a repository/,
     );
   });
 });

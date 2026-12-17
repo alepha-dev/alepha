@@ -100,6 +100,72 @@ export interface CodeForgeProvider {
    * parses the body before this answers true.
    */
   verifyWebhook: (input: CodeForgeWebhookInput) => Promise<boolean>;
+  /**
+   * Whether the pull request lander runs on this forge (#Q5369). Forges that
+   * do not implement landing yet leave this false or unset so hourly
+   * reconciliation and sweeps skip them cleanly while direct lander calls
+   * refuse.
+   */
+  supportsLanding?: boolean;
+  /**
+   * Lists pull requests of the connected repository.
+   */
+  listPullRequests?: (
+    row: ProjectRepository,
+    options?: { state?: "open" | "closed" | "all"; limit?: number },
+  ) => Promise<CodeForgePullRequest[]>;
+  /**
+   * Compares `head` against `base` (commits ahead and behind).
+   */
+  compareCommits?: (
+    row: ProjectRepository,
+    base: string,
+    head: string,
+  ) => Promise<CodeForgeCompareResult>;
+  /**
+   * Merges a pull request at `sha` (rebase by default). Returns `{ status:
+   * "queue" }` when a repository's merge queue refuses a direct merge, and
+   * `{ status: "refused" }` on other merge refusals.
+   */
+  mergePullRequest?: (
+    row: ProjectRepository,
+    number: number,
+    options: { sha: string; method?: "rebase" | "squash" | "merge" },
+  ) => Promise<CodeForgeMergeResult>;
+  /**
+   * Posts a comment on a pull request.
+   */
+  commentOnPullRequest?: (
+    row: ProjectRepository,
+    number: number,
+    body: string,
+  ) => Promise<void>;
+  /**
+   * Closes a pull request without merging it.
+   */
+  closePullRequest?: (row: ProjectRepository, number: number) => Promise<void>;
+  /**
+   * Deletes a branch on the connected repository. Callers guard the branch
+   * pattern (`lore/*`, never `lore/land`). Already-deleted branches succeed.
+   */
+  deleteBranch?: (row: ProjectRepository, branch: string) => Promise<void>;
+  /**
+   * Turns on the forge's native auto-merge (rebase) for a pull request.
+   * Omitted on forges without auto-merge.
+   */
+  enableAutoMerge?: (
+    row: ProjectRepository,
+    number: number,
+  ) => Promise<CodeForgeAutoMergeResult>;
+  /**
+   * Reads a commit's checks as a normalized snapshot for
+   * `PullRequestStateService.refreshChecks`. Omitted on forges whose checks
+   * are pushed or native. Returns undefined when nothing was readable.
+   */
+  refreshChecks?: (
+    row: ProjectRepository,
+    headSha: string,
+  ) => Promise<CodeForgeChecksSnapshot | undefined>;
 }
 
 export interface CodeForgeRepository {
@@ -144,6 +210,38 @@ export interface CodeForgePullRequest {
   headSha: string;
   baseRef: string;
   authorLogin?: string;
+  authorExternalId?: number;
+  mergeableState?: string;
+  autoMerge?: boolean;
+  fork?: boolean;
+  updatedAt?: string;
+  mergedAt?: string;
+  closedAt?: string;
+  body?: string;
+}
+
+export interface CodeForgeCompareResult {
+  aheadBy: number;
+  behindBy: number;
+}
+
+export type CodeForgeMergeResult =
+  | { status: "merged"; sha?: string }
+  | { status: "queue" }
+  | { status: "refused"; reason?: string };
+
+export type CodeForgeAutoMergeResult =
+  | { enabled: true }
+  | { enabled: false; refusal: string };
+
+export interface CodeForgeChecksSnapshot {
+  suites: Record<string, string>;
+  statuses: Record<string, string>;
+  failingChecks: Array<{
+    id: number;
+    name: string;
+    url?: string;
+  }>;
 }
 
 export interface CodeForgeWebhookInput {
