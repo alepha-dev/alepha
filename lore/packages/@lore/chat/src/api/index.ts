@@ -28,6 +28,7 @@ import { ChatPersonalRoomService } from "./services/ChatPersonalRoomService.ts";
 import { ChatPromptBridge } from "./services/ChatPromptBridge.ts";
 import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
+import { ChatStreamParser } from "./services/ChatStreamParser.ts";
 import { ChatTyping } from "./services/ChatTyping.ts";
 
 /**
@@ -66,6 +67,7 @@ export const LoreChatApi = $module({
     ChatAgentMemoryService,
     ChatAgentEngine,
     ChatHostPreamble,
+    ChatStreamParser,
     ChatHostSessions,
     ChatPendingCallService,
     ChatAgentService,
@@ -103,6 +105,12 @@ export {
   ChatHostPreamble,
   type ChatPageContext,
 } from "./services/ChatHostPreamble.ts";
+export {
+  ChatStreamParser,
+  type TurnParseResult,
+  type TurnStreamState,
+  type TurnToolStep,
+} from "./services/ChatStreamParser.ts";
 export {
   ChatHostSessions,
   type ChatHostStartResult,

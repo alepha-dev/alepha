@@ -3,13 +3,9 @@ import { DateTimeProvider } from "alepha/datetime";
 import { describe, expect, it } from "vitest";
 
 import {
-  ChatHostSessions,
+  ChatStreamParser,
   type TurnStreamState,
-} from "../src/api/services/ChatHostSessions.ts";
-
-class TestChatHostSessions extends ChatHostSessions {
-  public testParseTurnLines = this.parseTurnLines.bind(this);
-}
+} from "../src/api/services/ChatStreamParser.ts";
 
 const toEntries = (lines: string[]) =>
   lines.map((line) => ({
@@ -31,7 +27,7 @@ describe("ChatHostSessions.parseTurnLines (#Q5416)", () => {
     const alepha = Alepha.create();
     const dt = alepha.inject(DateTimeProvider);
     dt.pause();
-    const sessions = alepha.inject(TestChatHostSessions);
+    const parser = alepha.inject(ChatStreamParser);
     const state = emptyState();
 
     const startLines = [
@@ -55,11 +51,7 @@ describe("ChatHostSessions.parseTurnLines (#Q5416)", () => {
       }),
     ];
 
-    const step1 = sessions.testParseTurnLines(
-      "claude",
-      toEntries(startLines),
-      state,
-    );
+    const step1 = parser.parseTurnLines("claude", toEntries(startLines), state);
     expect(step1.toolChanged).toBe(true);
     expect(step1.telemetry?.model).toBe("claude-sonnet-4-5");
     expect(state.tools).toHaveLength(1);
@@ -102,11 +94,7 @@ describe("ChatHostSessions.parseTurnLines (#Q5416)", () => {
       }),
     ];
 
-    const step2 = sessions.testParseTurnLines(
-      "claude",
-      toEntries(endLines),
-      state,
-    );
+    const step2 = parser.parseTurnLines("claude", toEntries(endLines), state);
     expect(step2.finished).toBe(true);
     expect(state.startedAt).toBeTruthy();
     expect(state.finishedAt).toBeTruthy();
@@ -124,7 +112,7 @@ describe("ChatHostSessions.parseTurnLines (#Q5416)", () => {
     const alepha = Alepha.create();
     const dt = alepha.inject(DateTimeProvider);
     dt.pause();
-    const sessions = alepha.inject(TestChatHostSessions);
+    const parser = alepha.inject(ChatStreamParser);
     const state = emptyState();
 
     const lines = [
@@ -150,7 +138,7 @@ describe("ChatHostSessions.parseTurnLines (#Q5416)", () => {
       }),
     ];
 
-    sessions.testParseTurnLines("copilot", toEntries(lines), state);
+    parser.parseTurnLines("copilot", toEntries(lines), state);
     expect(state.model).toBe("gpt-5.4");
     expect(state.tools[0]).toMatchObject({
       id: "call_1",
@@ -194,11 +182,7 @@ describe("ChatHostSessions.parseTurnLines (#Q5416)", () => {
       }),
     ];
 
-    const res = sessions.testParseTurnLines(
-      "copilot",
-      toEntries(finishLines),
-      state,
-    );
+    const res = parser.parseTurnLines("copilot", toEntries(finishLines), state);
     expect(res.finished).toBe(true);
     expect(state.tools[0]!.state).toBe("done");
     expect(state.tools[0]!.durationMs).toBe(800);
