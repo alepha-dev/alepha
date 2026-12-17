@@ -2,7 +2,13 @@ import { DialogProvider } from "@alepha/ui";
 import type { PromptResource } from "@lore/core/schemas";
 import { projectFixture } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -176,5 +182,89 @@ describe("PromptPinsMenu on a blocked item", () => {
     expect(
       FakeLinks.asked.filter((name) => name === "listPromptHosts"),
     ).toHaveLength(1);
+  });
+
+  it("shows Land pull requests instead of Work on epic on a landing epic view (#Q5401)", async ({
+    expect,
+  }) => {
+    const workEpic = {
+      ...INVESTIGATE,
+      name: "work-epic",
+      title: "Work on epic",
+      args: [
+        {
+          name: "epic",
+          type: "epic",
+          accepts: ["ready", "in_progress", "landing"],
+        },
+      ],
+      pins: ["epic"],
+      pinStatuses: { epic: ["ready", "in_progress"] },
+    } as unknown as PromptResource;
+    const landPullRequests = {
+      ...INVESTIGATE,
+      name: "land-pull-requests",
+      title: "Land pull requests",
+      args: [],
+      pins: ["epic"],
+      pinStatuses: { epic: ["landing"] },
+    } as unknown as PromptResource;
+    FakeLinks.prompts = [workEpic, landPullRequests];
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinks })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(I18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(currentProjectAtom, {
+      ...projectFixture(),
+      slug: "acme",
+    } as never);
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <PromptPinsMenu
+            page="epic"
+            item={{ type: "epic", value: "7", status: "landing" }}
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    const button = await screen.findByTestId("pinned-prompts");
+    fireEvent.click(button);
+    await waitFor(() => {
+      const items = [...document.querySelectorAll('[role="menuitem"]')].map(
+        (it) => (it.textContent ?? "").trim(),
+      );
+      expect(items).toContain("Land pull requests");
+      expect(items).not.toContain("Work on epic");
+    });
+
+    cleanup();
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <PromptPinsMenu
+            page="epic"
+            item={{ type: "epic", value: "7", status: "ready" }}
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    const readyButton = await screen.findByTestId("pinned-prompts");
+    fireEvent.click(readyButton);
+    await waitFor(() => {
+      const items = [...document.querySelectorAll('[role="menuitem"]')].map(
+        (it) => (it.textContent ?? "").trim(),
+      );
+      expect(items).toContain("Work on epic");
+      expect(items).not.toContain("Land pull requests");
+    });
   });
 });

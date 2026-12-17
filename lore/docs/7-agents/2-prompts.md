@@ -215,17 +215,17 @@ row's item filled in.
 
 The built-ins come pinned to their pages, until you change where they show:
 
-| Built-in                          | Pinned on     |
-| --------------------------------- | ------------- |
-| Review Epic, Work on epic         | Epic view     |
-| Work on quest                     | Quest view    |
-| Work on feedback                  | Feedback view |
-| Triage feedback and errors        | Feedback list |
-| Work on loose quests              | Quest list    |
-| Investigate error                 | Error view    |
-| Weekly status, Review PR          | nowhere       |
-| Security check, Dependency update | nowhere       |
-| Land pull requests                | nowhere       |
+| Built-in                          | Pinned on           |
+| --------------------------------- | ------------------- |
+| Review Epic, Work on epic         | Epic view           |
+| Land pull requests                | Epic view (landing) |
+| Work on quest                     | Quest view          |
+| Work on feedback                  | Feedback view       |
+| Triage feedback and errors        | Feedback list       |
+| Work on loose quests              | Quest list          |
+| Investigate error                 | Error view          |
+| Weekly status, Review PR          | nowhere             |
+| Security check, Dependency update | nowhere             |
 
 Requirements' built-ins, with that option on, come pinned the same way: **Test
 a use case**, **Write the end-to-end spec** and **Prepare a demo** on the Use

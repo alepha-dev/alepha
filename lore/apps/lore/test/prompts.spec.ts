@@ -90,6 +90,7 @@ describe("prompts", () => {
           title,
           args,
           pins,
+          pinStatuses,
           permission,
           host,
           agent,
@@ -99,6 +100,7 @@ describe("prompts", () => {
           title,
           args,
           pins,
+          ...(pinStatuses ? { pinStatuses } : {}),
           permission,
           ...(host ? { host } : {}),
           ...(agent ? { agent } : {}),
@@ -171,6 +173,7 @@ describe("prompts", () => {
     expect(pinsOf(answer.items)).toMatchObject({
       "review-epic": ["epic"],
       "work-epic": ["epic"],
+      "land-pull-requests": ["epic"],
       "work-quest": ["quest"],
       "work-feedback": ["feedback-item"],
       triage: ["feedback"],
@@ -180,7 +183,18 @@ describe("prompts", () => {
       "security-check": [],
       "dependency-update": [],
     });
-    // Each default is a registered page, and a view's item fills the arg.
+    const titles = await controller.listPromptTitles.run(
+      { params: { projectId: project.id } },
+      { user: owner },
+    );
+    expect(
+      titles.items.find((it) => it.name === "work-epic")?.pinStatuses,
+    ).toEqual({ epic: ["ready", "in_progress"] });
+    expect(
+      titles.items.find((it) => it.name === "land-pull-requests")?.pinStatuses,
+    ).toEqual({ epic: ["landing"] });
+    // Each default is a registered page, and a view's item fills the arg
+    // or scopes the pin by status (#Q5401).
     // The registry's pages, not the project's: Requirements' views are left
     // out of a project with that option off (#Q4412).
     const pages = new Map(registry.pages().map((it) => [it.key, it]));
@@ -189,7 +203,11 @@ describe("prompts", () => {
         const page = pages.get(pin);
         expect(page, `${builtin.name} on ${pin}`).toBeDefined();
         if (page?.gives) {
-          expect(builtin.args.map((it) => it.type)).toContain(page.gives);
+          const hasArg = builtin.args.some((it) => it.type === page.gives);
+          const hasPinStatuses = (builtin.pinStatuses?.[pin]?.length ?? 0) > 0;
+          expect(hasArg || hasPinStatuses, `${builtin.name} on ${pin}`).toBe(
+            true,
+          );
         } else {
           // A list gives no item: a prompt pinned to it takes no arg, or
           // only args no page gives, which its run dialog asks

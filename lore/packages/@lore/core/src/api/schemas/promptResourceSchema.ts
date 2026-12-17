@@ -74,6 +74,13 @@ export const promptResourceSchema = z.object({
    */
   pins: z.array(z.text({ maxLength: 32 })),
   /**
+   * Per-page item statuses where this prompt is offered when pinned (#Q5401),
+   * absent when every status accepted by its arg applies.
+   */
+  pinStatuses: z
+    .record(z.text({ maxLength: 32 }), z.array(z.text({ maxLength: 32 })))
+    .optional(),
+  /**
    * The chat agent handle that posts this prompt's reply into a `room` arg
    * (#Q4900); absent means `lore`.
    */

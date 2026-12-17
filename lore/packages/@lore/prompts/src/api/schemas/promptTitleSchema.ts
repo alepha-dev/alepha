@@ -12,6 +12,9 @@ export const promptTitleSchema = z.object({
   title: z.text({ maxLength: 120 }),
   args: z.array(promptArgSchema),
   pins: z.array(z.text({ maxLength: 32 })),
+  pinStatuses: z
+    .record(z.text({ maxLength: 32 }), z.array(z.text({ maxLength: 32 })))
+    .optional(),
   permission: z.text({ maxLength: 64 }),
   host: z.text({ maxLength: 64 }).optional(),
   agent: z.text({ maxLength: 32 }).optional(),

@@ -197,6 +197,15 @@ export interface BuiltinPrompt {
    */
   pins?: string[];
   /**
+   * Optional per-page item status filter for pinned menus (#Q5401): maps a
+   * page key (for example `"epic"`) to the item statuses on which this
+   * prompt is offered when pinned to that page. Lets a prompt with no arg of
+   * the page's type (`land-pull-requests`) show only on matching statuses,
+   * and lets a prompt whose arg accepts wider statuses (`work-epic`) narrow
+   * its pinned menu without restricting manual or triggered runs.
+   */
+  pinStatuses?: Record<string, string[]>;
+  /**
    * The capability and option a project needs to use it: a built-in the
    * project cannot use is absent from its list and refused by render.
    */

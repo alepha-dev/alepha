@@ -28,7 +28,13 @@ const WORK_EPIC = {
   builtin: true,
   title: "Work on epic",
   description: "",
-  args: [{ name: "epic", type: "epic", accepts: ["ready", "in_progress"] }],
+  args: [
+    {
+      name: "epic",
+      type: "epic",
+      accepts: ["ready", "in_progress", "landing"],
+    },
+  ],
   text: "Work on {{epic.reference}}",
   source: "write",
   enabled: true,
@@ -40,6 +46,27 @@ const WORK_EPIC = {
   concurrency: "queue",
   settleSeconds: 0,
   pins: ["epic"],
+  pinStatuses: { epic: ["ready", "in_progress"] },
+} as unknown as PromptResource;
+
+const LAND_PULL_REQUESTS = {
+  name: "land-pull-requests",
+  builtin: true,
+  title: "Land pull requests",
+  description: "",
+  args: [],
+  text: "Land the open batch",
+  source: "write",
+  enabled: true,
+  permission: "quest:update",
+  timeoutSeconds: 600,
+  on: "manual",
+  maxRunsPerHour: 6,
+  maxRunsPerDay: 48,
+  concurrency: "queue",
+  settleSeconds: 0,
+  pins: ["epic"],
+  pinStatuses: { epic: ["landing"] },
 } as unknown as PromptResource;
 
 class FakeLinks extends LinkProvider {
@@ -53,9 +80,11 @@ class FakeLinks extends LinkProvider {
    */
   public static run: Promise<unknown> = Promise.resolve({ skipped: [] });
 
+  public static prompts: PromptResource[] = [WORK_EPIC];
+
   override client(): any {
     const answers: Record<string, () => unknown> = {
-      listPromptTitles: () => ({ items: [WORK_EPIC] }),
+      listPromptTitles: () => ({ items: FakeLinks.prompts }),
       listPromptHosts: () => ({ hosts: FakeLinks.hosts, agents: [] }),
       runPrompt: () => FakeLinks.run,
       // The project's default agent account (#Q4637): with none, the
@@ -91,23 +120,31 @@ class FakeLinks extends LinkProvider {
 interface Row {
   number: number;
   title: string;
+  status: string;
+}
+
+interface EpicRowsProps {
+  rows?: Row[];
 }
 
 /**
  * A list's rows, with what is pinned on the Epic view in their menu.
  */
-const EpicRows = () => {
+const EpicRows = (props: EpicRowsProps) => {
   const pins = usePromptPins();
+  const rows = props.rows ?? [
+    { number: 2, title: "Ready epic", status: "ready" },
+  ];
   return (
     <>
       <DataTable<Row>
-        data={[{ number: 2, title: "Ready epic" }]}
+        data={rows}
         columns={{ title: { label: "Title", cell: (row) => row.title } }}
         rowActions={(row) =>
           pins.rowGroup<Row>("epic", {
             type: "epic",
             value: String(row.number),
-            status: "ready",
+            status: row.status,
           })
         }
       />
@@ -132,10 +169,11 @@ describe("usePromptPins rowGroup", () => {
     await alepha?.stop();
     alepha = undefined;
     FakeLinks.hosts = ["desktop"];
+    FakeLinks.prompts = [WORK_EPIC];
     FakeLinks.run = Promise.resolve({ skipped: [] });
   });
 
-  const mount = async () => {
+  const mount = async (rows?: Row[]) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -153,7 +191,7 @@ describe("usePromptPins rowGroup", () => {
     render(
       <AlephaContext.Provider value={alepha}>
         <DialogProvider>
-          <EpicRows />
+          <EpicRows rows={rows} />
         </DialogProvider>
       </AlephaContext.Provider>,
     );
@@ -235,5 +273,75 @@ describe("usePromptPins rowGroup", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("prompt-run-dialog")).toBeNull(),
     );
+  });
+
+  it("offers Land pull requests instead of Work on epic for a landing epic, and hides it on every other status (#Q5401)", async ({
+    expect,
+  }) => {
+    FakeLinks.prompts = [WORK_EPIC, LAND_PULL_REQUESTS];
+    await mount([{ number: 1, title: "Landing epic", status: "landing" }]);
+    await screen.findByText("Landing epic");
+    await waitFor(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open row actions" }));
+      await menuItem("Prompts");
+    });
+    fireEvent.click(await menuItem("Prompts"));
+    const land = await menuItem("Land pull requests");
+    expect(land).toBeTruthy();
+    const visibleLabels = [
+      ...document.querySelectorAll('[role="menuitem"]'),
+    ].map((it) => (it.textContent ?? "").trim());
+    expect(visibleLabels).not.toContain("Work on epic");
+    fireEvent.click(land);
+    expect(await menuItem("Copy prompt")).toBeTruthy();
+    expect(await menuItem("Run job")).toBeTruthy();
+
+    for (const status of [
+      "draft",
+      "ready",
+      "in_progress",
+      "completed",
+      "shelved",
+    ]) {
+      cleanup();
+      await alepha?.stop();
+      alepha = undefined;
+      if (status === "ready" || status === "in_progress") {
+        await mount([{ number: 2, title: `${status} epic`, status }]);
+        await screen.findByText(`${status} epic`);
+        await waitFor(async () => {
+          fireEvent.click(
+            screen.getByRole("button", { name: "Open row actions" }),
+          );
+          await menuItem("Prompts");
+        });
+        fireEvent.click(await menuItem("Prompts"));
+        expect(await menuItem("Work on epic")).toBeTruthy();
+        const labels = [...document.querySelectorAll('[role="menuitem"]')].map(
+          (it) => (it.textContent ?? "").trim(),
+        );
+        expect(labels).not.toContain("Land pull requests");
+      } else {
+        await mount([
+          { number: 2, title: `${status} epic`, status },
+          { number: 99, title: "Control ready epic", status: "ready" },
+        ]);
+        await screen.findByText(`${status} epic`);
+        // Wait for the control row's actions button so we prove `listPromptTitles`
+        // resolved before asserting the non-matching status row has none.
+        const buttons = await waitFor(() => {
+          const found = screen.getAllByRole("button", {
+            name: "Open row actions",
+          });
+          if (found.length === 0) throw new Error("prompts not loaded yet");
+          return found;
+        });
+        expect(buttons).toHaveLength(1);
+        const statusRow = screen.getByText(`${status} epic`).closest("tr")!;
+        expect(
+          within(statusRow).queryByRole("button", { name: "Open row actions" }),
+        ).toBeNull();
+      }
+    }
   });
 });
