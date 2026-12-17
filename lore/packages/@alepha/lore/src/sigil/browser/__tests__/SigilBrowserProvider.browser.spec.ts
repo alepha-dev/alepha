@@ -251,6 +251,31 @@ describe("SigilBrowserProvider", () => {
     });
 
     /**
+     * #Q5334. A page whose `$client` call reaches a server still starting
+     * during a deploy gets the lifecycle's 503, `SERVER_NOT_READY`: the
+     * server restarting, not a fault of the page. Any other 503 is one.
+     */
+    it("drops the lifecycle's not-ready 503, and keeps any other 503", async () => {
+      const { alepha, provider } = await startedProvider();
+      await (alepha.events as any).emit("react:action:error", {
+        type: "query",
+        error: Object.assign(new Error("Server is not ready yet"), {
+          name: "SERVER_NOT_READY",
+          status: 503,
+        }),
+      });
+      expect(provider.debugPendingErrors()).toEqual([]);
+      await (alepha.events as any).emit("react:action:error", {
+        type: "query",
+        error: Object.assign(new Error("Service Unavailable"), {
+          name: "SERVICE_UNAVAILABLE",
+          status: 503,
+        }),
+      });
+      expect(provider.debugPendingErrors()).toEqual(["Service Unavailable"]);
+    });
+
+    /**
      * #Q4404. A failed `$client` call said only "Internal Server Error":
      * the report now names the action the client stamped on the error, its
      * route, and the response's request id.
