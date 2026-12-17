@@ -154,8 +154,6 @@ the member table is the share of that member's writes that came over MCP.
 - **MCP tools**: calls per tool that reached this project. A call refused
   before a permission check names no project, so a stranger's probing shows
   nowhere.
-- **Explore**: a query builder over the project's activity and MCP calls, for
-  the questions nobody anticipated.
 
 ## A weekly report
 

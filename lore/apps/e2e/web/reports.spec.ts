@@ -296,9 +296,7 @@ test.describe("Reports", () => {
     await expect(table.getByRole("row")).toHaveCount(2, { timeout: 20_000 });
     await expect(page.getByText("How work arrives")).toBeVisible();
     await expect(page.getByTestId("reports-heatmap")).toBeVisible();
-    await expect(
-      page.getByTestId("reports-team-explorer").getByText("project_activity"),
-    ).toBeVisible();
+    await expect(page.getByTestId("reports-team-explorer")).toHaveCount(0);
 
     await page
       .getByTestId("reports-team-sort")
