@@ -282,4 +282,20 @@ describe("JobSidePanel", () => {
     expect(world.reads).toBe(reads);
     expect(app.store.get(jobPanelAtom)).toEqual({});
   });
+
+  it("shows landing batch PR count and skipped count in the panel title without a stepper (#Q5393)", async ({
+    expect,
+  }) => {
+    world.job = job({
+      prompt: "land-pull-requests",
+      args: undefined,
+      subjectType: "landing_batch",
+      subjectId: "batch-1",
+      landingBatchSummary: { total: 3, skipped: 1, numbers: [142, 145, 148] },
+    });
+    await show();
+    const title = await screen.findByTestId("job-panel-title");
+    expect(title.textContent).toContain("3 PRs (#142, #145, #148 · 1 skipped)");
+    expect(screen.queryByTestId("job-steps")).toBeNull();
+  });
 });

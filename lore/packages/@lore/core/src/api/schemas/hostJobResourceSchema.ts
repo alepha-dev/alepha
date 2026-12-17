@@ -9,6 +9,7 @@ import { hostJobInputSchema } from "./hostJobInputSchema.ts";
 import { hostJobPokeSchema } from "./hostJobPokeSchema.ts";
 import { hostJobUsualSchema } from "./hostJobUsualSchema.ts";
 import { HOST_JOB_KINDS, HOST_JOB_STATUSES } from "./hostJobValues.ts";
+import { landingBatchSummarySchema } from "./landingBatchSummarySchema.ts";
 import { landingBatchViewSchema } from "./landingBatchViewSchema.ts";
 import { promptJobArgSchema } from "./promptJobArgSchema.ts";
 import { promptJobCauseSchema } from "./promptJobCauseSchema.ts";
@@ -113,6 +114,11 @@ export const hostJobResourceSchema = z.object({
    * job's read, never by a list.
    */
   landingBatch: landingBatchViewSchema.optional(),
+  /**
+   * Lightweight PR count and numbers of a landing batch (#Q5393): answered
+   * on both lists and single-job reads for `landing_batch` jobs.
+   */
+  landingBatchSummary: landingBatchSummarySchema.optional(),
   pokes: z.array(hostJobPokeSchema).optional(),
   /**
    * The job's steps (#Q4433): the quests its key accepted, done of total,

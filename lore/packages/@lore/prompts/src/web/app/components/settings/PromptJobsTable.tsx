@@ -29,7 +29,11 @@ import type { PromptController } from "../../../../api/controllers/PromptControl
 import JobPullRequestState from "../host-jobs/JobPullRequestState.tsx";
 import JobStatusBadge from "../host-jobs/JobStatusBadge.tsx";
 import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
-import { argsText, durationText } from "../host-jobs/jobText.ts";
+import {
+  argsText,
+  durationText,
+  landingBatchSummaryText,
+} from "../host-jobs/jobText.ts";
 import { useCancelJob } from "../host-jobs/useCancelJob.ts";
 import { useJobChanged } from "../host-jobs/useJobChanged.ts";
 import { PROMPT_LIST_STALE_TIME } from "../promptQueryOptions.ts";
@@ -315,8 +319,12 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
             const title = job.prompt
               ? (titleOf.get(job.prompt) ?? job.prompt)
               : job.kind;
+            const batchSummary = landingBatchSummaryText(
+              job.landingBatchSummary,
+              tr,
+            );
             const args =
-              argsText(job) ||
+              [argsText(job), batchSummary].filter(Boolean).join(" · ") ||
               (job.subjectType
                 ? `${job.subjectType} ${job.subjectId ?? ""}`
                 : "");
