@@ -24,10 +24,7 @@ export interface MachineLoadCellProps {
  * (or the load per core where the machine reports no CPU percent) and
  * memory, and the disk (#Q5302); greyed with its age once the machine is
  * offline. Hovered, the last 24 hours' CPU, hour by hour, read from the
- * metrics only then: an hour is the finest bucket the series keeps, sum only
- * while Lore runs on Workers (Analytics Engine samples); min, max and last,
- * and minute buckets, come back with #Q5311.
- * Empty without the metrics module.
+ * metrics only then. Empty without the metrics module.
  */
 const MachineLoadCell = (props: MachineLoadCellProps) => {
   const { tr } = useI18n<I18n, "en">();

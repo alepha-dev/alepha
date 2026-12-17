@@ -89,9 +89,7 @@ export class MachineMetrics {
 
   /**
    * One gauge's daily means since `since`, oldest first, from the
-   * `machine_gauges` series (#Q5310), and whether they are estimated. Means
-   * only: sum only while Lore runs on Workers (Analytics Engine samples);
-   * min, max and last come back with #Q5311.
+   * `machine_gauges` series (#Q5310, #Q5311).
    */
   dailyMeans(
     machineId: string,

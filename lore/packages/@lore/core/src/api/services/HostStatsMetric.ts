@@ -89,7 +89,6 @@ export class HostStatsMetric implements DashboardMetricResolver {
         : { value: Math.round(current * 100) / 100 }),
       ...(measure === "load" ? {} : { unit: "percent" as const }),
       series,
-      // The chart's means come from a sample on Analytics Engine (#Q5310).
       ...(estimated ? { estimated: true } : {}),
       detail: {
         host: machine.slug,

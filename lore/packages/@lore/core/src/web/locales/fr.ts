@@ -6089,9 +6089,8 @@ export default {
   "machine.metrics.cpus": "$1 processeurs",
   "machine.metrics.used": "$1 sur $2",
   "machine.metrics.retention":
-    "Les moyennes horaires sont gardées 30 jours, les moyennes quotidiennes 400 jours.",
+    "Les relevés par minute sont gardés 48 heures, par heure 30 jours et par jour 400 jours.",
   "machine.metrics.mean": "moy. $1",
-  "machine.metrics.estimated": "Estimé sur un échantillon",
   "machine.chart.title.cpu": "Processeur",
   "machine.chart.title.memory": "Mémoire",
   "machine.chart.title.disk": "Disque",

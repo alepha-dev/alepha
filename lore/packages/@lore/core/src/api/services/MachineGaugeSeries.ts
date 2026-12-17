@@ -1,4 +1,5 @@
 import { $inject } from "alepha";
+import type { AnalyticsFold } from "alepha/api/analytics";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -10,26 +11,25 @@ import type {
   MachineMetricsResource,
 } from "../schemas/machineResourceSchema.ts";
 
-type Folded = { sum: number; count: number };
+type Folded = { sum: number; count: number; min?: number; max?: number };
 
 type Row = Record<string, string | number | null>;
 
 /**
- * A machine's gauges over time (#Q5310), on the `machine_gauges`
+ * A machine's gauges over time (#Q5310, #Q5311), on the `machine_gauges`
  * `$analytics` dataset (`ProjectAnalytics.machineGauges`): what a `stats`
  * frame records, and what the Metrics tab and the `hostStats` tile read.
  *
- * Sum only while Lore runs on Workers (Analytics Engine samples); min, max
- * and last come back with #Q5311. Every reading is therefore a mean,
- * `sum / samples`, and every answer says whether it was `estimated` from a
- * sample.
+ * Each gauge folds `sum`, `min`, and `max` on Postgres and SQLite, so every
+ * bucket and summary carries `min`, `avg` (`sum / samples`), and `max`.
  */
 export class MachineGaugeSeries {
   /**
    * The gauges the dataset holds, by group: each gauge's measure, and the
    * one sample count the group shares. A group is recorded only from a
-   * frame carrying every one of its gauges, so a mean is never dragged
-   * towards zero by a frame that lacked one.
+   * frame carrying every one of its gauges, and absent groups are omitted
+   * (stored as `null`, never `0`), so neither `min` nor `avg` is dragged
+   * towards zero by a frame that lacked a group.
    */
   public static readonly GROUPS: ReadonlyArray<{
     samples: string;
@@ -64,18 +64,14 @@ export class MachineGaugeSeries {
 
   /**
    * Each range: how far back, how wide a bucket, and the dataset's bucket
-   * it groups by. Hours are the finest bucket Analytics Engine keeps, so the
-   * last hour is two buckets, the one before and the one under way, which
-   * together hold the last sixty minutes: sum only while Lore runs on
-   * Workers (Analytics Engine samples); min, max and last, and minute
-   * buckets, come back with #Q5311. Thirty days reach past the hot tier's
-   * hours, so they read days.
+   * it groups by. The last hour reads minute buckets (kept 48h), 24h and 7d
+   * read hour buckets (kept 30d), and 30d reads day buckets (kept 400d).
    */
   public static readonly RANGES: Record<
     MachineMetricsRange,
-    { seconds: number; bucketSeconds: number; grain: "hour" | "day" }
+    { seconds: number; bucketSeconds: number; grain: "minute" | "hour" | "day" }
   > = {
-    "1h": { seconds: 2 * 3_600, bucketSeconds: 3_600, grain: "hour" },
+    "1h": { seconds: 3_600, bucketSeconds: 60, grain: "minute" },
     "24h": { seconds: 86_400, bucketSeconds: 3_600, grain: "hour" },
     "7d": { seconds: 7 * 86_400, bucketSeconds: 3_600, grain: "hour" },
     "30d": { seconds: 30 * 86_400, bucketSeconds: 86_400, grain: "day" },
@@ -87,15 +83,17 @@ export class MachineGaugeSeries {
 
   /**
    * One frame into the dataset: each group the frame carries whole, as its
-   * gauges and one sample, in the hour the machine took it. A time ahead of
-   * Lore's clock is clamped by `$analytics`; one that is no time at all is
-   * placed now.
+   * gauges and one sample, in the minute the machine took it. Absent or
+   * partial groups are omitted rather than written as `0`, so `min` folds
+   * are never poisoned by missing gauges. A time ahead of Lore's clock is
+   * clamped by `$analytics`; one that is no time at all is placed now.
    */
   public async record(
     machineId: string,
     frame: MachineStatsFrame,
   ): Promise<void> {
     const row: Record<string, number> = {};
+    let recorded = false;
     for (const group of MachineGaugeSeries.GROUPS) {
       const values = Object.entries(group.gauges).map(
         ([gauge, measure]) => [measure, frame.gauges[gauge]] as const,
@@ -103,12 +101,14 @@ export class MachineGaugeSeries {
       const whole = values.every(
         ([, value]) => typeof value === "number" && Number.isFinite(value),
       );
+      if (!whole) continue;
+      recorded = true;
       for (const [measure, value] of values) {
-        row[measure] = whole ? (value as number) : 0;
+        row[measure] = value as number;
       }
-      row[group.samples] = whole ? 1 : 0;
+      row[group.samples] = 1;
     }
-    if (!Object.values(row).some((it) => it !== 0)) return;
+    if (!recorded) return;
     const at = Date.parse(frame.at);
     await this.analytics.machineGauges.record({
       machineId,
@@ -119,11 +119,9 @@ export class MachineGaugeSeries {
 
   /**
    * The machine's gauges over `range`, bucketed: every bucket of the range,
-   * an empty one with no gauge, and each gauge's mean over the range. The
-   * current reading is the caller's, from the `machines` row.
-   *
-   * A read the dataset refuses (Analytics Engine unreachable) answers an
-   * empty range rather than failing the tab.
+   * an empty one with no gauge, and each gauge's spread (`min`, `avg`, `max`)
+   * over the range. The current reading is the caller's, from the `machines`
+   * row.
    */
   public async series(
     machineId: string,
@@ -178,7 +176,7 @@ export class MachineGaugeSeries {
 
   /**
    * One gauge's daily means since `since`, oldest first, for the
-   * `hostStats` tile, and whether they are estimated from a sample.
+   * `hostStats` tile.
    */
   public async dailyMeans(
     machineId: string,
@@ -209,40 +207,44 @@ export class MachineGaugeSeries {
   }
 
   /**
-   * Whether figures read from the dataset are an estimate worth saying so:
-   * Analytics Engine marks every read `estimated`, and a `sampleInterval`
-   * of 1 means nothing was sampled after all.
+   * Whether figures read from the dataset are an estimate from a sample.
    */
   public static sampled(estimated: boolean, sampleInterval?: number): boolean {
     return estimated && sampleInterval !== 1;
   }
 
-  /** A bucket key, `2026-12-16T14` or `2026-12-16`, as millis. */
+  /**
+   * A bucket key (`2026-12-16T14:05`, `2026-12-16T14`, or `2026-12-16`) as
+   * epoch milliseconds.
+   */
   public static millisOf(key: string): number | undefined {
     const iso =
-      key.length === 13
-        ? `${key}:00:00.000Z`
-        : key.length === 10
-          ? `${key}T00:00:00.000Z`
-          : key;
+      key.length === 16
+        ? `${key}:00.000Z`
+        : key.length === 13
+          ? `${key}:00:00.000Z`
+          : key.length === 10
+            ? `${key}T00:00:00.000Z`
+            : key;
     const millis = Date.parse(iso);
     return Number.isFinite(millis) ? millis : undefined;
   }
 
   /**
-   * The dataset's sums for one machine, by `grain`: from an instant
-   * (`from`, an ISO time with its offset) or a whole UTC day (`since`).
+   * The dataset's folds (`sum`, `min`, `max`) for one machine, by `grain`:
+   * from an instant (`from`, an ISO time with its offset) or a whole UTC day
+   * (`since`).
    */
   protected async query(
     machineId: string,
     window: { from: string } | { since: string },
-    grain: "hour" | "day",
+    grain: "minute" | "hour" | "day",
   ): Promise<{ rows: Row[]; estimated: boolean; sampleInterval?: number }> {
-    const select: Record<string, "sum"> = {};
+    const select: Record<string, AnalyticsFold | AnalyticsFold[]> = {};
     for (const group of MachineGaugeSeries.GROUPS) {
       select[group.samples] = "sum";
       for (const measure of Object.values(group.gauges)) {
-        select[measure] = "sum";
+        select[measure] = ["sum", "min", "max"];
       }
     }
     try {
@@ -268,23 +270,55 @@ export class MachineGaugeSeries {
     }
   }
 
-  /** A row's gauges, each its sum and samples; none with no sample. */
+  /**
+   * A row's gauges, each with its sum, sample count, min, and max; none with
+   * no sample.
+   */
   protected fold(row: Row): Record<string, Folded> {
     const out: Record<string, Folded> = {};
     for (const group of MachineGaugeSeries.GROUPS) {
       const count = Number(row[group.samples] ?? 0);
       if (!(count > 0)) continue;
       for (const [gauge, measure] of Object.entries(group.gauges)) {
-        out[gauge] = { sum: Number(row[measure] ?? 0), count };
+        const rawSum = row[`${measure}_sum`];
+        if (rawSum === null || rawSum === undefined) continue;
+        const rawMin = row[`${measure}_min`];
+        const rawMax = row[`${measure}_max`];
+        out[gauge] = {
+          sum: Number(rawSum),
+          count,
+          ...(rawMin !== null && rawMin !== undefined
+            ? { min: Number(rawMin) }
+            : {}),
+          ...(rawMax !== null && rawMax !== undefined
+            ? { max: Number(rawMax) }
+            : {}),
+        };
       }
     }
     return out;
   }
 
   protected merge(into: Folded | undefined, it: Folded): Folded {
-    return into
-      ? { sum: into.sum + it.sum, count: into.count + it.count }
-      : { ...it };
+    if (!into) return { ...it };
+    const min =
+      into.min === undefined
+        ? it.min
+        : it.min === undefined
+          ? into.min
+          : Math.min(into.min, it.min);
+    const max =
+      into.max === undefined
+        ? it.max
+        : it.max === undefined
+          ? into.max
+          : Math.max(into.max, it.max);
+    return {
+      sum: into.sum + it.sum,
+      count: into.count + it.count,
+      ...(min !== undefined ? { min } : {}),
+      ...(max !== undefined ? { max } : {}),
+    };
   }
 
   protected round(value: number): number {
@@ -292,8 +326,7 @@ export class MachineGaugeSeries {
   }
 
   /**
-   * Means only: sum only while Lore runs on Workers (Analytics Engine
-   * samples); min, max and last come back with #Q5311.
+   * Each gauge's spread: `avg` plus `min` and `max` when present.
    */
   protected spreadOf(
     folded: Record<string, Folded>,
@@ -301,7 +334,11 @@ export class MachineGaugeSeries {
     return Object.fromEntries(
       Object.entries(folded).map(([gauge, it]) => [
         gauge,
-        { avg: this.round(it.sum / it.count) },
+        {
+          ...(it.min !== undefined ? { min: this.round(it.min) } : {}),
+          avg: this.round(it.sum / it.count),
+          ...(it.max !== undefined ? { max: this.round(it.max) } : {}),
+        },
       ]),
     );
   }
