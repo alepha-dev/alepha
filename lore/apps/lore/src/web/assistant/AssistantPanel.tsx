@@ -13,10 +13,12 @@ import type {
   ChatMessageController,
 } from "@lore/chat/api";
 import { ChatAgentAvatar, useChatToolSummary } from "@lore/chat/web";
+import type { SearchController } from "@lore/core/api";
 import {
   assistantAskAtom,
   AssistantSuggestionRegistry,
   canInProject,
+  type ChatInputReference,
   currentProjectAtom,
   DiscussionAttachments,
   type I18n,
@@ -130,6 +132,10 @@ const AssistantPanel = () => {
   const [railOpen, setRailOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(() => readInspectorOpen());
   const [focusedStepId, setFocusedStepId] = useState<string | undefined>();
+  const [draftOverrides, setDraftOverrides] = useState<{
+    modelOverride?: string | null;
+    sourceOverride?: "none" | null;
+  }>({});
   const [closing, setClosing] = useState(false);
   const [panelKey, setPanelKey] = useState(0);
 
@@ -142,6 +148,31 @@ const AssistantPanel = () => {
   };
 
   const assistantApi = useClient<ChatAssistantController>();
+  const searchApi = useClient<SearchController>();
+  const updateSessionAction = useAction<
+    [
+      body: {
+        modelOverride?: string | null;
+        sourceOverride?: "none" | null;
+      },
+    ],
+    void
+  >(
+    {
+      handler: async (_ctx, body) => {
+        if (!projectId || !chat.conversationId) return;
+        await assistantApi.updateAssistantSession({
+          params: { projectId, roomId: chat.conversationId },
+          body,
+        });
+      },
+      invalidates: [
+        ["assistant-session", projectId, chat.conversationId, agent?.id],
+        ["assistant-conversations", projectId, agent?.id],
+      ],
+    },
+    [assistantApi, projectId, chat.conversationId, agent?.id],
+  );
   const restartAction = useAction(
     {
       handler: async () => {
@@ -201,6 +232,7 @@ const AssistantPanel = () => {
   if (shownAgentId !== agent?.id || shownScopeId !== projectId) {
     setShownAgentId(agent?.id);
     setShownScopeId(projectId);
+    setDraftOverrides({});
     setPanelKey((key) => key + 1);
   }
 
@@ -376,6 +408,47 @@ const AssistantPanel = () => {
     />
   );
 
+  // Direct `useClient()` call (no `useQuery`): `ChatInput` owns the debounce
+  // timer and cancellation lifecycle for its `#` reference combobox.
+  const searchReferences = async (
+    query: string,
+  ): Promise<ChatInputReference[]> => {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+    const q = /^[QFE]\d+$/i.test(trimmed) ? `#${trimmed}` : trimmed;
+    const result = await searchApi.search({
+      params: { projectId: project.id },
+      query: { q, limit: 8 },
+    });
+    const out: ChatInputReference[] = [];
+    for (const hit of result.hits) {
+      if (hit.kind === "quest") {
+        out.push({ ref: `Q${hit.shortId}`, kind: "quest", title: hit.title });
+      } else if (hit.kind === "folio") {
+        out.push({ ref: `F${hit.shortId}`, kind: "folio", title: hit.title });
+      } else if (hit.kind === "epic") {
+        out.push({ ref: `E${hit.shortId}`, kind: "epic", title: hit.title });
+      }
+    }
+    return out;
+  };
+
+  const handleSelectModel = (modelOverride: string | null) => {
+    if (!chat.conversationId) {
+      setDraftOverrides((current) => ({ ...current, modelOverride }));
+      return;
+    }
+    void updateSessionAction.run({ modelOverride });
+  };
+
+  const handleSelectSource = (sourceOverride: "none" | null) => {
+    if (!chat.conversationId) {
+      setDraftOverrides((current) => ({ ...current, sourceOverride }));
+      return;
+    }
+    void updateSessionAction.run({ sourceOverride });
+  };
+
   const panelProps = {
     chat,
     history: false as const,
@@ -400,8 +473,8 @@ const AssistantPanel = () => {
     ),
     onClose: () => setOpen(false),
     onMaximize: () => setMaximized((current) => !current),
-    // Lore's one chat input (#Q5088), with `/clear`: a new conversation,
-    // the current one kept in the history (never offered while a turn runs).
+    // Lore's one chat input (#Q5088), with `/clear`, project skills, `#`
+    // references, narrow-only session pills and queued follow-up (#Q5422).
     // Sent files as Lore Chat draws them: tiles, an image zooms (#Q5160).
     renderFiles: (files: AiChatFile[]) => (
       <DiscussionAttachments items={files} />
@@ -409,7 +482,18 @@ const AssistantPanel = () => {
     renderComposer: (composer: AiChatComposerProps) => (
       <AssistantComposer
         {...composer}
-        onClear={() => void chat.open()}
+        conversationId={chat.conversationId}
+        agentId={agent?.id}
+        session={sessionQuery.data}
+        draftOverrides={draftOverrides}
+        sessionUpdating={updateSessionAction.loading}
+        onSelectModel={handleSelectModel}
+        onSelectSource={handleSelectSource}
+        onSearchReferences={searchReferences}
+        onClear={() => {
+          setDraftOverrides({});
+          void chat.open();
+        }}
         // Uploading needs `chat:write`, the panel `chat:read`: a rank that
         // only reads gets no `+` it would be refused.
         {...(canInProject(project, "chat:write")
@@ -420,9 +504,16 @@ const AssistantPanel = () => {
               },
             }
           : {})}
-        onSendWithFiles={(message, files) =>
-          void chat.sendWithFiles(message, files)
-        }
+        onSendWithFiles={(message, files) => {
+          const initialOverrides =
+            !chat.conversationId &&
+            (draftOverrides.modelOverride !== undefined ||
+              draftOverrides.sourceOverride !== undefined)
+              ? { ...draftOverrides }
+              : undefined;
+          if (initialOverrides) setDraftOverrides({});
+          void chat.sendWithFiles(message, files, initialOverrides);
+        }}
       />
     ),
   };
@@ -442,13 +533,45 @@ const AssistantPanel = () => {
       ?.trim()
       .slice(0, 80);
 
+    const effectiveSource: "read" | "none" =
+      sessionQuery.data?.defaultSource === "none"
+        ? "none"
+        : !chat.conversationId && draftOverrides.sourceOverride !== undefined
+          ? draftOverrides.sourceOverride === "none"
+            ? "none"
+            : "read"
+          : sessionQuery.data?.sourceOverride === "none"
+            ? "none"
+            : (sessionQuery.data?.source ?? "none");
+
+    const effectiveSession =
+      sessionQuery.data && !chat.conversationId
+        ? {
+            ...sessionQuery.data,
+            ...(draftOverrides.modelOverride !== undefined
+              ? {
+                  modelOverride: draftOverrides.modelOverride,
+                  model:
+                    draftOverrides.modelOverride ??
+                    sessionQuery.data.defaultModel ??
+                    sessionQuery.data.model,
+                }
+              : {}),
+            ...(draftOverrides.sourceOverride !== undefined
+              ? {
+                  sourceOverride: draftOverrides.sourceOverride,
+                  source: effectiveSource,
+                }
+              : {}),
+          }
+        : sessionQuery.data;
     return (
       <AssistantHarnessShell
         icon={icon}
         agentName={title}
         conversationTitle={conversationTitle}
         projectTitle={project.title}
-        session={sessionQuery.data}
+        session={effectiveSession}
         railOpen={railOpen}
         inspectorOpen={inspectorOpen}
         onToggleRail={() => setRailOpen((v) => !v)}
@@ -466,10 +589,12 @@ const AssistantPanel = () => {
             onSelectAgent={select}
             onNewSession={() => {
               setFocusedStepId(undefined);
+              setDraftOverrides({});
               void chat.open();
             }}
             onOpenConversation={(id) => {
               setFocusedStepId(undefined);
+              setDraftOverrides({});
               void chat.open(id);
             }}
             onNavigateChatRooms={() => setOpen(false)}
@@ -489,7 +614,7 @@ const AssistantPanel = () => {
           <AssistantHarnessInspector
             projectSlug={project.slug}
             messages={chat.messages}
-            session={sessionQuery.data}
+            session={effectiveSession}
             restarting={restartAction.loading}
             onFocusStep={(stepId) => {
               setFocusedStepId(undefined);
