@@ -19,7 +19,7 @@
     "@fontsource/space-grotesk": "^5.3.1",
     "@fontsource/spectral": "^5.3.1",
     "alepha": "workspace:^",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.92.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -29,7 +29,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "wrangler": "^4.173.1"
   }
 }

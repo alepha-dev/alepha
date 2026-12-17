@@ -58,7 +58,7 @@
     "build:check": "node ../../alepha/scripts/build.ts --check"
   },
   "dependencies": {
-    "mqtt": "^5.17.0",
+    "mqtt": "^5.18.0",
     "mqtt-packet": "^10.0.0"
   },
   "devDependencies": {
@@ -66,7 +66,7 @@
     "@types/node": "^26.6.12",
     "alepha": "0.37.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "peerDependencies": {
