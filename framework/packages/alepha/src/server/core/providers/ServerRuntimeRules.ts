@@ -25,6 +25,13 @@ export class ServerRuntimeRules {
   protected readonly onResponseEnd = $hook({
     on: "server:response:end",
     handler: ({ unit, bytes, file, metrics }) => {
+      // `POST /api/_batch` judges `request.slow-action` and `response.too-large`
+      // per local entry (plus an aggregate response-size check with top action
+      // attribution) inside `ServerLinksProvider.batch` (#Q5484).
+      if (unit.state.batch === true) {
+        return;
+      }
+
       const options = this.options;
       if (unit.state.page === true) {
         const pageReadyMs = unit.state.pageReadyMs;

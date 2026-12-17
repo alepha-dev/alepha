@@ -1295,6 +1295,11 @@ export interface HttpClientLink {
    * entry calling it runs in.
    */
   rules?: RuntimeRuleOverrides;
+  /**
+   * Whether the action is excluded from every runtime rule (`silent: true`),
+   * for the unit a batch entry calling it runs in.
+   */
+  silent?: boolean;
   schema?: RequestConfigSchema;
   handler?: (
     request: ServerRequest,

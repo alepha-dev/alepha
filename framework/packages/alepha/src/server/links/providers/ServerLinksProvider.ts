@@ -7,7 +7,9 @@ import {
   type AppSurfaceAction,
   MIDDLEWARE_PROTECTED,
   type MiddlewareMetadata,
+  type RequestMetrics,
   RuntimeRulesProvider,
+  type RuntimeUnit,
   TimeoutError,
   z,
 } from "alepha";
@@ -32,6 +34,7 @@ import {
   ServerSurfaceProvider,
   ServerTimingProvider,
   serverApiOptions,
+  serverRulesOptions,
   UnauthorizedError,
 } from "alepha/server";
 
@@ -48,6 +51,7 @@ export class ServerLinksProvider {
   public static readonly id: string = "alepha.server.links.ServerLinksProvider";
 
   protected readonly serverApi = $store(serverApiOptions);
+  protected readonly serverRules = $store(serverRulesOptions);
   protected readonly alepha = $inject(Alepha);
   protected readonly linkProvider = $inject(LinkProvider);
   protected readonly remoteProvider = $inject(RemotePrimitiveProvider);
@@ -229,6 +233,7 @@ export class ServerLinksProvider {
         prefix: action.prefix,
         path: action.path,
         rules: action.options.rules,
+        silent: action.options.silent,
         // by local, we mean that it can be called directly via the handler
         handler: (
           config: ClientRequestEntry<RequestConfigSchema>,
@@ -290,6 +295,10 @@ export class ServerLinksProvider {
       Object.defineProperty(link, "rules", {
         enumerable: true,
         get: () => surface.resolveAction(row)?.options.rules,
+      });
+      Object.defineProperty(link, "silent", {
+        enumerable: true,
+        get: () => surface.resolveAction(row)?.options.silent,
       });
       links.push(link);
     }
@@ -497,8 +506,19 @@ export class ServerLinksProvider {
         );
       }
 
+      const outerUnit = this.runtimeRules.currentUnit();
+      if (outerUnit) {
+        // Each local entry is judged against its own RuntimeUnit below, and
+        // multi-entry response size is judged with top-action attribution once
+        // all entries settle, so ServerRuntimeRules skips outer judging (#Q5484).
+        outerUnit.state.batch = true;
+      }
+
       const durations: number[] = Array.from({ length: body.length }, () => 0);
       const results: PromiseSettledResult<unknown>[] = Array.from({
+        length: body.length,
+      });
+      const sizeRecords: Array<BatchEntrySizeRecord | undefined> = Array.from({
         length: body.length,
       });
 
@@ -508,10 +528,11 @@ export class ServerLinksProvider {
       ): Promise<void> => {
         const start = performance.now();
         try {
-          const value = await this.inEntryUnit(entry.action, () =>
+          const outcome = await this.inEntryUnit(entry.action, () =>
             this.followEntry(request, entry),
           );
-          results[i] = { status: "fulfilled", value };
+          results[i] = { status: "fulfilled", value: outcome.value };
+          sizeRecords[i] = outcome.sizeRecord;
         } catch (reason) {
           results[i] = { status: "rejected", reason };
         } finally {
@@ -559,6 +580,8 @@ export class ServerLinksProvider {
         body.map((entry) => entry.action),
         durations,
       );
+
+      this.judgeBatchAggregateResponseSize(outerUnit, body.length, sizeRecords);
 
       const entries: Array<{
         action: string;
@@ -660,36 +683,248 @@ export class ServerLinksProvider {
 
   /**
    * Run a batch entry as a runtime unit of its own: a request to
-   * the entry's action, with that action's rule overrides. What the entry
-   * runs is judged against it, and a violation names the action, never
+   * the entry's action, with that action's rule overrides and its own
+   * `alepha.request.metrics` carrier.
+   *
+   * ORM rules, `request.slow-action`, and `response.too-large` are judged
+   * against the entry's unit so a violation names the action, never
    * `/api/_batch`: twelve entries of one list action, each counting its
-   * page, are not a query in a loop. A remote entry runs nothing here and
-   * stays in the batch's unit.
+   * page, are not a query in a loop, and a slow or oversized entry blames
+   * that action while honoring its `rules` overrides (#Q5484). A remote
+   * entry runs nothing here and stays in the batch's unit; its serialized
+   * size still feeds the outer aggregate check.
    */
   protected async inEntryUnit<T>(
     action: string,
     fn: () => Promise<T>,
-  ): Promise<T> {
+  ): Promise<{ value: T; sizeRecord?: BatchEntrySizeRecord }> {
     const link = this.linkProvider
       .getServerLinks()
       .find((it) => it.name === action);
+    const responseSizeOptions = this.serverRules["response.too-large"];
     if (!link || link.host) {
-      return fn();
+      const value = await fn();
+      return {
+        value,
+        sizeRecord: responseSizeOptions?.enabled
+          ? {
+              action,
+              bytes: this.serializedBytes(value),
+              local: false,
+              excludedFromAggregate: false,
+            }
+          : undefined,
+      };
     }
+
     const unit = this.runtimeRules.createUnit({
       kind: "request",
       route: `${link.prefix ?? ""}/${link.path}`.replace(/\/+/g, "/"),
       method: link.method ?? "GET",
       overrides: link.rules,
+      silent: link.silent,
     });
+    const entryMetrics: RequestMetrics = {};
+    const outerMetrics = this.alepha.store.getUntracked(
+      "alepha.request.metrics",
+    );
+    const start = performance.now();
+    let fulfilled = false;
+    let value!: T;
+    let sizeRecord: BatchEntrySizeRecord | undefined;
+
     try {
-      return await this.alepha.context.overlay(
+      value = await this.alepha.context.overlay(
         RuntimeRulesProvider.UNIT_KEY,
         unit,
-        fn,
+        () =>
+          this.alepha.context.overlay(
+            "alepha.request.metrics",
+            entryMetrics,
+            fn,
+          ),
       );
+      fulfilled = true;
     } finally {
+      const durationMs = performance.now() - start;
+      if (unit.overrides === undefined && link.rules !== undefined) {
+        unit.overrides = link.rules;
+      }
+      if (unit.silent === undefined && link.silent !== undefined) {
+        unit.silent = link.silent;
+      }
+      if (outerMetrics) {
+        this.mergeRequestMetrics(outerMetrics, entryMetrics);
+      }
+
+      this.runtimeRules.judge({
+        rule: "request.slow-action",
+        options: this.serverRules["request.slow-action"],
+        measured: durationMs,
+        unit: "ms",
+        runtimeUnit: unit,
+        context: entryMetrics.db
+          ? {
+              dbQueries: entryMetrics.db.count,
+              dbMs: Math.round(entryMetrics.db.durationMs),
+            }
+          : { dbQueries: 0, dbMs: 0 },
+      });
+
+      if (fulfilled && responseSizeOptions?.enabled) {
+        const bytes = this.serializedBytes(value);
+        const violation = this.runtimeRules.judge({
+          rule: "response.too-large",
+          options: responseSizeOptions,
+          measured: bytes,
+          unit: "bytes",
+          runtimeUnit: unit,
+        });
+        sizeRecord = {
+          action,
+          bytes,
+          local: true,
+          excludedFromAggregate:
+            Boolean(violation) || this.isExcludedFromAggregateSize(unit),
+        };
+      }
+
       this.runtimeRules.endUnit(unit);
+    }
+
+    return { value, sizeRecord };
+  }
+
+  /**
+   * Merge a child entry's `alepha.request.metrics` back into the outer
+   * batch request's carrier so `Server-Timing` still reports the batch's
+   * total database queries and time.
+   */
+  protected mergeRequestMetrics(
+    target: RequestMetrics,
+    source: RequestMetrics,
+  ): void {
+    for (const [name, metric] of Object.entries(source)) {
+      if (!metric) {
+        continue;
+      }
+      const existing = target[name];
+      if (existing) {
+        existing.count += metric.count;
+        existing.durationMs += metric.durationMs;
+      } else {
+        target[name] = {
+          count: metric.count,
+          durationMs: metric.durationMs,
+        };
+      }
+    }
+  }
+
+  /**
+   * Whether a local entry's bytes should be excluded from the outer
+   * `POST /api/_batch` aggregate `response.too-large` sum because the action
+   * opted out, raised its limit, or is excluded from the rule.
+   */
+  protected isExcludedFromAggregateSize(unit: RuntimeUnit): boolean {
+    const options = this.serverRules["response.too-large"];
+    const entryLimit = this.runtimeRules.limitOf(
+      "response.too-large",
+      options,
+      unit,
+    );
+    if (entryLimit === undefined) {
+      return true;
+    }
+    const override = unit.overrides?.["response.too-large"];
+    if (!override) {
+      return false;
+    }
+    if (override.enabled === false) {
+      return true;
+    }
+    const outerLimit = this.runtimeRules.limitOf(
+      "response.too-large",
+      options,
+      this.runtimeRules.currentUnit(),
+    );
+    return (
+      override.limit !== undefined &&
+      (outerLimit === undefined || override.limit > outerLimit)
+    );
+  }
+
+  /**
+   * Judge the combined size of a batch when multiple non-opted-out entries
+   * (or a remote entry) cross `response.too-large` together without any single
+   * local entry crossing it on its own.
+   *
+   * Entries that already violated `response.too-large` individually, or that
+   * opted out / raised their limit via `rules`, are excluded so an opted-out
+   * action never triggers a violation on `POST /api/_batch`.
+   */
+  protected judgeBatchAggregateResponseSize(
+    outerUnit: RuntimeUnit | undefined,
+    entryCount: number,
+    records: Array<BatchEntrySizeRecord | undefined>,
+  ): void {
+    const options = this.serverRules["response.too-large"];
+    if (!options?.enabled) {
+      return;
+    }
+    const candidates = records.filter(
+      (it): it is BatchEntrySizeRecord =>
+        it !== undefined && !it.excludedFromAggregate,
+    );
+    if (
+      candidates.length === 0 ||
+      (candidates.length === 1 && candidates[0].local)
+    ) {
+      return;
+    }
+    let totalBytes = 0;
+    const byAction = new Map<string, number>();
+    for (const item of candidates) {
+      totalBytes += item.bytes;
+      byAction.set(item.action, (byAction.get(item.action) ?? 0) + item.bytes);
+    }
+    const topActions = [...byAction.entries()]
+      .filter(([, bytes]) => bytes > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([action, bytes]) => `${action}:${bytes}`)
+      .join(", ");
+    this.runtimeRules.judge({
+      rule: "response.too-large",
+      options,
+      measured: totalBytes,
+      unit: "bytes",
+      runtimeUnit: outerUnit,
+      context: {
+        entries: entryCount,
+        ...(topActions ? { topActions } : {}),
+      },
+    });
+  }
+
+  /**
+   * UTF-8 byte length of an entry's JSON-serialized payload, or 0 when absent
+   * or unserializable (judging never breaks the response).
+   */
+  protected serializedBytes(value: unknown): number {
+    if (value === undefined) {
+      return 0;
+    }
+    try {
+      const json = JSON.stringify(value);
+      if (!json) {
+        return 0;
+      }
+      return typeof Buffer !== "undefined"
+        ? Buffer.byteLength(json, "utf8")
+        : new TextEncoder().encode(json).byteLength;
+    } catch {
+      return 0;
     }
   }
 
@@ -1167,4 +1402,11 @@ interface RegistryCacheEntry {
   response: ApiRegistryResponse;
   json: string;
   etag: string;
+}
+
+interface BatchEntrySizeRecord {
+  action: string;
+  bytes: number;
+  local: boolean;
+  excludedFromAggregate: boolean;
 }
