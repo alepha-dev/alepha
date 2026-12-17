@@ -9,6 +9,7 @@ import type {
   Async,
   FileSchema,
   PipelineHandler,
+  RuntimeRuleOverrides,
   SchemaOutput,
   StreamLike,
   StreamSchema,
@@ -219,6 +220,20 @@ export interface ServerRoute<
    * @see ServerLoggerProvider
    */
   silent?: boolean;
+
+  /**
+   * This route's exceptions to the runtime rules, by rule: a wider limit, or
+   * the rule turned off, each with the reason it is needed.
+   *
+   * ```ts
+   * rules: {
+   *   "db.repeated-query": { limit: 50, reason: "one query per selected id, at most 50" },
+   * }
+   * ```
+   *
+   * A `silent` route is judged by no rule, unless it names one here.
+   */
+  rules?: RuntimeRuleOverrides;
 
   /**
    * Whether a file reply (`z.file()`) answers a `Range` request with

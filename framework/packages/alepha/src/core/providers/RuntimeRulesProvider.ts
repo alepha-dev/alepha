@@ -1,0 +1,334 @@
+import { Alepha } from "../Alepha.ts";
+import { AlephaError } from "../errors/AlephaError.ts";
+import type {
+  RuntimeRuleOverride,
+  RuntimeRuleOverrides,
+  RuntimeUnit,
+  RuntimeViolation,
+} from "../interfaces/RuntimeRules.ts";
+import { $hook } from "../primitives/$hook.ts";
+import { $inject } from "../primitives/$inject.ts";
+import type { runtimeRuleSchema } from "../schemas/runtimeRuleSchema.ts";
+import type { Infer } from "./ZodProvider.ts";
+
+/**
+ * One runtime rule's settings, as a module's rules atom holds them.
+ */
+export type RuntimeRuleOptions = Infer<typeof runtimeRuleSchema>;
+
+/**
+ * The machinery every runtime rule plugs into: a linter for the running app.
+ *
+ * A rule is a fixed limit (a statement's duration, the statements of one
+ * request, a response's size). Crossing it is a violation, reported as a
+ * `runtime:rule:violated` event with what was measured, the limit, and a
+ * stack when a call site is known. Nothing is thrown and the request goes on
+ * unchanged: this reports what breaks a rule, the way an error is reported,
+ * and is not monitoring (no metrics, no baselines).
+ *
+ * - **Units.** A request, a job run or a websocket message is a
+ *   {@link RuntimeUnit}, seeded in the async context by its owner, so a rule
+ *   judged several calls below (a query) knows which route it served, its
+ *   overrides, and whether it is a cold start.
+ * - **Cold start.** The first hit of a route on this instance, and any hit
+ *   within `coldStartWindowMs` of `ready`, are judged against the wider
+ *   `coldStartLimit`: a first request pays for lazy imports, JIT and empty
+ *   caches.
+ * - **Default reaction.** One `warn` log per rule and route every
+ *   `dedupWindowMs`, timed with `performance.now()`, as every rule is: a
+ *   spec's `DateTimeProvider.travel()` never fakes a violation.
+ */
+export class RuntimeRulesProvider {
+  /**
+   * Context key holding the {@link RuntimeUnit} being served.
+   */
+  public static readonly UNIT_KEY = "alepha.runtime.unit";
+
+  protected readonly alepha = $inject(Alepha);
+
+  public options = {
+    /**
+     * Whether a cold start is judged against the cold-start limits.
+     */
+    coldStart: true,
+
+    /**
+     * How long after `ready` every hit counts as a cold start. 0 in tests,
+     * where every spec starts an app: only the first hit of a route is cold
+     * there.
+     */
+    coldStartWindowMs: this.alepha.isTest() ? 0 : 30_000,
+
+    /**
+     * How long the default listener stays quiet about a rule and route it
+     * has logged.
+     */
+    dedupWindowMs: 10 * 60_000,
+
+    /**
+     * Whether the default listener logs violations.
+     */
+    log: true,
+  };
+
+  protected readyAt?: number;
+  protected readonly warmed = new Set<string>();
+  protected readonly logged = new Map<string, number>();
+
+  protected readonly onReady = $hook({
+    on: "ready",
+    handler: () => {
+      this.readyAt = this.now();
+    },
+  });
+
+  /**
+   * The default reaction: a `warn` log, once per rule and route per
+   * `dedupWindowMs`. Every occurrence still fires the event.
+   */
+  protected readonly onViolation = $hook({
+    on: "runtime:rule:violated",
+    handler: (violation) => {
+      if (!this.options.log) {
+        return;
+      }
+      const key = `${violation.rule} ${violation.method ?? ""} ${violation.route ?? ""}`;
+      const now = this.now();
+      const last = this.logged.get(key);
+      if (last !== undefined && now - last < this.options.dedupWindowMs) {
+        return;
+      }
+      this.logged.set(key, now);
+      this.alepha.log?.warn(
+        `Runtime rule ${violation.rule}: ${violation.measured} ${violation.unit} over the limit of ${violation.limit}${violation.coldStart ? " (cold start)" : ""}`,
+        {
+          rule: violation.rule,
+          route: violation.route,
+          method: violation.method,
+          measured: violation.measured,
+          limit: violation.limit,
+          unit: violation.unit,
+          coldStart: violation.coldStart,
+          ...violation.context,
+          ...(violation.stack ? { stack: violation.stack } : {}),
+        },
+      );
+    },
+  });
+
+  /**
+   * The clock every rule times with: monotonic and real, never the
+   * `DateTimeProvider`'s, which a spec can travel.
+   */
+  public now(): number {
+    return performance.now();
+  }
+
+  /**
+   * Whether a hit on `key` (`GET /api/users`, `job:sync`) is a cold start:
+   * its first on this instance, or one within `coldStartWindowMs` of
+   * `ready`. Marks the key as seen.
+   */
+  public isColdStart(key: string): boolean {
+    let cold = false;
+    if (!this.warmed.has(key)) {
+      this.warmed.add(key);
+      cold = true;
+    }
+    if (
+      this.readyAt === undefined ||
+      this.now() - this.readyAt < this.options.coldStartWindowMs
+    ) {
+      cold = true;
+    }
+    return this.options.coldStart && cold;
+  }
+
+  /**
+   * Refuse an override without a reason: the reason is what lets a reader
+   * remove the exception once its cause is gone.
+   */
+  public assertOverrides(owner: string, rules?: RuntimeRuleOverrides): void {
+    if (!rules) {
+      return;
+    }
+    for (const [rule, override] of Object.entries(
+      rules as Record<string, RuntimeRuleOverride | undefined>,
+    )) {
+      if (
+        !override ||
+        typeof override.reason !== "string" ||
+        !override.reason.trim()
+      ) {
+        throw new AlephaError(
+          `Runtime rule override '${rule}' on ${owner} has no reason: say why this primitive breaks the rule.`,
+        );
+      }
+    }
+  }
+
+  /**
+   * A new unit of work, its cold start decided now.
+   */
+  public createUnit(
+    init: Pick<
+      RuntimeUnit,
+      "kind" | "route" | "method" | "overrides" | "silent"
+    >,
+  ): RuntimeUnit {
+    return {
+      ...init,
+      coldStart: this.isColdStart(
+        init.method
+          ? `${init.method} ${init.route}`
+          : `${init.kind}:${init.route}`,
+      ),
+      startedAt: this.now(),
+      state: {},
+      ended: [],
+    };
+  }
+
+  /**
+   * The unit being served, or `undefined` outside one.
+   */
+  public currentUnit(): RuntimeUnit | undefined {
+    return this.alepha.context.get<RuntimeUnit>(RuntimeRulesProvider.UNIT_KEY);
+  }
+
+  /**
+   * End `unit`: run its `ended` callbacks, once. A callback that throws is
+   * logged, never thrown: judging must not break what it judges.
+   */
+  public endUnit(unit: RuntimeUnit): void {
+    for (const callback of unit.ended.splice(0)) {
+      try {
+        callback(unit);
+      } catch (error) {
+        this.alepha.log?.error("A runtime rule failed to judge a unit", {
+          error,
+        });
+      }
+    }
+  }
+
+  /**
+   * Run `fn` as a unit of its own (a job run, a websocket message), ended
+   * when it settles.
+   */
+  public async runUnit<R>(
+    init: Pick<RuntimeUnit, "kind" | "route" | "overrides">,
+    fn: () => Promise<R> | R,
+  ): Promise<R> {
+    const unit = this.createUnit(init);
+    try {
+      return await this.alepha.context.overlay(
+        RuntimeRulesProvider.UNIT_KEY,
+        unit,
+        fn,
+      );
+    } finally {
+      this.endUnit(unit);
+    }
+  }
+
+  /**
+   * The limit `rule` applies to `unit`, or `undefined` when the rule does
+   * not judge it: off, overridden off, a `silent` route, an excluded route
+   * pattern or method. A unit's override replaces both limits.
+   */
+  public limitOf(
+    rule: string,
+    options: RuntimeRuleOptions | undefined,
+    unit?: RuntimeUnit,
+  ): number | undefined {
+    if (!options?.enabled) {
+      return undefined;
+    }
+    const override = (
+      unit?.overrides as Record<string, RuntimeRuleOverride | undefined>
+    )?.[rule];
+    if (override?.enabled === false) {
+      return undefined;
+    }
+    if (unit && !override) {
+      if (unit.silent) {
+        return undefined;
+      }
+      if (unit.method && options.excludeMethods?.includes(unit.method)) {
+        return undefined;
+      }
+      if (
+        unit.kind === "request" &&
+        options.exclude?.some((pattern) => this.matches(unit.route, pattern))
+      ) {
+        return undefined;
+      }
+    }
+    if (override?.limit !== undefined) {
+      return override.limit;
+    }
+    return unit?.coldStart
+      ? (options.coldStartLimit ?? options.limit)
+      : options.limit;
+  }
+
+  /**
+   * Judge one measure against `rule`, and report a violation when it is over
+   * the limit. Returns the violation, or `undefined`.
+   */
+  public judge(input: {
+    rule: string;
+    options: RuntimeRuleOptions | undefined;
+    measured: number;
+    unit: string;
+    runtimeUnit?: RuntimeUnit;
+    stack?: string;
+    context?: RuntimeViolation["context"];
+  }): RuntimeViolation | undefined {
+    const runtimeUnit = input.runtimeUnit ?? this.currentUnit();
+    const limit = this.limitOf(input.rule, input.options, runtimeUnit);
+    if (limit === undefined || !(input.measured > limit)) {
+      return undefined;
+    }
+    const violation: RuntimeViolation = {
+      rule: input.rule,
+      route: runtimeUnit?.route,
+      method: runtimeUnit?.method,
+      measured: Math.round(input.measured * 10) / 10,
+      limit,
+      unit: input.unit,
+      coldStart: runtimeUnit?.coldStart ?? false,
+      stack: input.stack,
+      context: input.context ?? {},
+    };
+    this.report(violation);
+    return violation;
+  }
+
+  /**
+   * Fire `runtime:rule:violated`. A listener's failure is caught and logged.
+   */
+  public report(violation: RuntimeViolation): void {
+    const done = this.alepha.events.dispatch(
+      "runtime:rule:violated",
+      violation,
+      true,
+    );
+    if (done) {
+      done.catch(() => undefined);
+    }
+  }
+
+  /**
+   * Whether a route pattern matches `pattern`: equal, or under a prefix
+   * written `/api/admin/*`.
+   */
+  protected matches(route: string, pattern: string): boolean {
+    if (pattern.endsWith("*")) {
+      const prefix = pattern.slice(0, -1).replace(/\/$/, "");
+      return route === prefix || route.startsWith(`${prefix}/`);
+    }
+    return route === pattern;
+  }
+}
