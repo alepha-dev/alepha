@@ -227,10 +227,8 @@ export const machineMetricsRangeSchema = z.enum(["1h", "24h", "7d", "30d"]);
 export type MachineMetricsRange = Infer<typeof machineMetricsRangeSchema>;
 
 /**
- * One gauge over a bucket or a range: its mean, and its lowest and highest
- * value where the store keeps them. Sum only while Lore runs on Workers
- * (Analytics Engine samples); min, max and last come back with #Q5311, so
- * `min` and `max` are absent until then.
+ * One gauge over a bucket or a range: its mean, lowest, and highest value
+ * (#Q5311).
  */
 export const machineGaugeSpreadSchema = z.object({
   min: z.number().optional(),
@@ -241,10 +239,9 @@ export const machineGaugeSpreadSchema = z.object({
 export type MachineGaugeSpread = Infer<typeof machineGaugeSpreadSchema>;
 
 /**
- * A machine's gauges over a range, in buckets (#Q5212, #Q5310): one point
- * per bucket, each gauge's spread in it, and each gauge's spread over the
- * whole range, beside the machine's current reading. `estimated` says the
- * figures come from a sample (Analytics Engine), `sampleInterval` how wide.
+ * A machine's gauges over a range, in buckets (#Q5212, #Q5310, #Q5311): one
+ * point per bucket, each gauge's spread in it, and each gauge's spread over
+ * the whole range, beside the machine's current reading.
  */
 export const machineMetricsSchema = z.object({
   range: machineMetricsRangeSchema,

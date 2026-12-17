@@ -230,8 +230,8 @@ export class ProjectAnalytics {
     retention: { hot: "30d", rollup: "day", cold: "400d" },
   });
   /**
-   * A machine's gauges over time (#Q5310): the series its Metrics tab and
-   * the dashboard's `hostStats` tile draw. Replaces the hand-made
+   * A machine's gauges over time (#Q5310, #Q5311): the series its Metrics tab
+   * and the dashboard's `hostStats` tile draw. Replaces the hand-made
    * `machine_stats` and `machine_stat_hours`, as `host_stats` served the
    * legacy hosts before #Q4968.
    *
@@ -239,13 +239,12 @@ export class ProjectAnalytics {
    * `machines` row (`gauges`, `gaugesAt`), upserted on every frame and never
    * read back from here; "CPU over 30 days" is this dataset.
    *
-   * Sum only while Lore runs on Workers (Analytics Engine samples); min, max
-   * and last come back with #Q5311. Each group of gauges is a sum per gauge
-   * and one sample count, so a mean is `sum / samples` on the way out
+   * Each gauge folds `sum`, `min`, and `max`, paired with one sum-only sample
+   * count per group so a mean is `sum / samples` on the way out
    * (`MachineGaugeSeries`), never a stored average of averages. A group is
-   * recorded only from a frame carrying every gauge of it, so a Bay that
-   * sends no disk, or a first frame with no CPU percent yet, never drags a
-   * mean towards zero. See `MachineGaugeSeries.GROUPS`.
+   * recorded only from a frame carrying every gauge of it, and absent groups
+   * are omitted (`null`, never `0`) so `min` and `avg` are never dragged
+   * towards zero. See `MachineGaugeSeries.GROUPS`.
    *
    * Not series: `cpu.count`, `uptime.seconds` and the network counters
    * (`net.rx.bytes`, cumulative, whose mean means nothing). They are read
@@ -261,6 +260,7 @@ export class ProjectAnalytics {
   public readonly machineGauges = $analytics({
     name: "machine_gauges",
     index: "machineId",
+    resolution: "1m",
     dimensions: z.object({
       machineId: db.ref(z.uuid(), () => machines.cols.id, {
         onDelete: "cascade",
@@ -285,6 +285,20 @@ export class ProjectAnalytics {
       swapTotal: z.number(),
       swapSamples: z.number(),
     }),
+    folds: {
+      cpu: ["sum", "min", "max"],
+      memory: ["sum", "min", "max"],
+      memoryUsed: ["sum", "min", "max"],
+      memoryTotal: ["sum", "min", "max"],
+      disk: ["sum", "min", "max"],
+      diskUsed: ["sum", "min", "max"],
+      diskTotal: ["sum", "min", "max"],
+      load1: ["sum", "min", "max"],
+      load5: ["sum", "min", "max"],
+      load15: ["sum", "min", "max"],
+      swapUsed: ["sum", "min", "max"],
+      swapTotal: ["sum", "min", "max"],
+    },
     slots: {
       dimensions: ["machineId"],
       measures: [
@@ -308,12 +322,13 @@ export class ProjectAnalytics {
       ],
     },
     /**
-     * Hours for 30 days, which the 1h, 24h and 7d ranges read, then days
-     * for 400. Hours are the finest Analytics Engine records, so the 1h
-     * range draws hour buckets: sum only while Lore runs on Workers
-     * (Analytics Engine samples); min, max and last, and a finer
-     * resolution, come back with #Q5311.
+     * Minutes for 48 hours (1h range), hours for 30 days (24h and 7d ranges),
+     * and days for 400 days (30d range and hostStats history).
      */
-    retention: { hot: "30d", rollup: "day", cold: "400d" },
+    retention: [
+      { resolution: "1m", keep: "48h" },
+      { resolution: "1h", keep: "30d" },
+      { resolution: "1d", keep: "400d" },
+    ],
   });
 }
