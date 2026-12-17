@@ -25,6 +25,12 @@ import type { QuestUsageCostKind } from "../schemas/questUsageCostKindSchema.ts"
  *   work do not stay unknown for ever.
  */
 export class ModelPriceService {
+  /**
+   * Maximum rows returned by {@link list}: bounds the admin table query so
+   * `GET /api/admin/model-prices` never runs a full-table scan (#Q5520).
+   */
+  protected static readonly LIST_LIMIT = 500;
+
   protected readonly log = $logger();
   protected readonly rows = $repository(modelPrices);
   protected readonly usage = $repository(questUsage);
@@ -33,6 +39,7 @@ export class ModelPriceService {
   public async list(): Promise<ModelPriceResource[]> {
     const rows = await this.rows.findMany({
       orderBy: [{ column: "model", direction: "asc" }],
+      limit: ModelPriceService.LIST_LIMIT,
     });
     return rows.map((row) => this.resourceOf(row));
   }
@@ -247,8 +254,28 @@ export class ModelPriceService {
     values: { model: string; aliases: string[] },
     self: string | undefined,
   ): Promise<void> {
-    const others = (await this.rows.findMany()).filter((it) => it.id !== self);
-    for (const id of [values.model, ...values.aliases]) {
+    const ids = [values.model, ...values.aliases];
+    const selfFilter = self ? { id: { ne: self } } : {};
+    const [exact, aliased] = await Promise.all([
+      this.bound.collect(ids, (batch) =>
+        this.rows.findMany({
+          where: {
+            ...selfFilter,
+            model: { inArray: batch },
+          },
+        }),
+      ),
+      this.bound.collect(ids, (batch) =>
+        this.rows.findMany({
+          where: {
+            ...selfFilter,
+            or: batch.map((id) => ({ aliases: { arrayContains: [id] } })),
+          },
+        }),
+      ),
+    ]);
+    const others = [...exact, ...aliased];
+    for (const id of ids) {
       const holder = this.rowFor(others, id);
       if (holder) {
         throw new ConflictError(
