@@ -14,6 +14,7 @@ import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
+import { useRouter } from "alepha/react/router";
 import {
   BellOff,
   BellRing,
@@ -55,6 +56,7 @@ import type { NotificationTableRow } from "./notificationTableRow.ts";
 const ProjectSettingsNotificationsPage = () => {
   const { tr } = useI18n<I18n, "en">();
   const auth = useAuth();
+  const router = useRouter();
   const dialog = useDialog();
   const events = useClient<ProjectEventController>();
   const subscriptions = useClient<SubscriptionController>();
@@ -66,6 +68,7 @@ const ProjectSettingsNotificationsPage = () => {
   const manage = !!project && canInProject(project, "subscription:manage");
   const key = ["subscriptions", projectId];
   const me = auth.user?.id;
+  const mineOnly = (router.query as { mine?: string }).mine === "1";
 
   const catalog = useQuery(
     {
@@ -294,12 +297,15 @@ const ProjectSettingsNotificationsPage = () => {
           .map((it) => ({ value: `channel:${it.id}`, label: it.name }))
       : []),
   ];
-  // The Who filter offers whoever has a row, plus the reader.
-  const recipients = [
-    ...new Map(
-      all.map((row) => [row.recipient, row.recipientLabel] as const),
-    ).entries(),
-  ]
+  // The Who filter offers whoever has a row, plus the reader when `?mine=1`
+  // seeds their own recipient value before rows load or when they have none.
+  const recipientMap = new Map(
+    all.map((row) => [row.recipient, row.recipientLabel] as const),
+  );
+  if (mineOnly && me && !recipientMap.has(`member:${me}`)) {
+    recipientMap.set(`member:${me}`, tr("notifications.target.me"));
+  }
+  const recipients = [...recipientMap.entries()]
     .map(([value, label]) => ({ value, label }))
     .sort((a, b) =>
       a.value === `member:${me}`
@@ -503,7 +509,7 @@ const ProjectSettingsNotificationsPage = () => {
       data-testid="notifications-settings"
     >
       <DataTable<NotificationTableRow, typeof fields>
-        key={project.id}
+        key={`${project.id}:${me ?? ""}:${mineOnly ? "mine" : "all"}`}
         className="min-h-0 flex-1"
         flat
         persistenceKey={persistenceKey}
@@ -511,7 +517,20 @@ const ProjectSettingsNotificationsPage = () => {
         loading={rows === undefined}
         pagination={false}
         rowKey={(row) => row.id}
-        filters={{ fields }}
+        filters={{
+          fields,
+          ...(mineOnly && me
+            ? {
+                seedValues: {
+                  recipient: `member:${me}`,
+                  search: undefined,
+                  resource: undefined,
+                  how: undefined,
+                  status: undefined,
+                },
+              }
+            : {}),
+        }}
         filter={(row, values) => matches(row, values)}
         summary={{ cards }}
         groupBy={

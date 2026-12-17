@@ -160,6 +160,107 @@ test.describe("Notifications", () => {
       await member.ctx.close();
     }
   });
+
+  test("?mine=1 filters to the signed-in manager's own subscriptions without replacing stored filters", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+    await registerAndVerify(
+      page,
+      `notify-mine-owner-${crypto.randomUUID()}@example.com`,
+      "GoodPassw0rd",
+    );
+    const { id, slug } = await createProjectViaWizard(page, "Notify mine", {
+      capabilities: ["plan"],
+    });
+    const member = await newUserContext(browser, baseURL!, "notify-mine-other");
+    try {
+      await inviteAndAccept(page, member, slug);
+
+      const users = (await (
+        await page.request.get(`/api/getProjectUsers/${id}`)
+      ).json()) as Array<{ id: string; email?: string }>;
+      const ownerId = users.find((it) => it.email !== member.email)!.id;
+      const memberId = users.find((it) => it.email === member.email)!.id;
+
+      // Subscribe the manager to quest.created and the teammate to quest.completed.
+      const ownSub = await page.request.post(
+        `/api/projects/${id}/subscriptions`,
+        {
+          data: {
+            event: "quest.created",
+            memberId: ownerId,
+            channels: ["inapp"],
+          },
+        },
+      );
+      expect(ownSub.ok(), await ownSub.text()).toBe(true);
+      const otherSub = await page.request.post(
+        `/api/projects/${id}/subscriptions`,
+        {
+          data: {
+            event: "quest.completed",
+            memberId,
+            channels: ["email"],
+          },
+        },
+      );
+      expect(otherSub.ok(), await otherSub.text()).toBe(true);
+
+      // Without ?mine=1, the manager sees both subscriptions.
+      await page.goto(`/${slug}/settings/notifications`);
+      await expect(page.getByTestId("notifications-settings")).toBeVisible();
+      await expect(
+        page.getByTestId("notification-event-quest.created"),
+      ).toHaveCount(1);
+      await expect(
+        page.getByTestId("notification-event-quest.completed"),
+      ).toHaveCount(1);
+
+      // Persist filters pointing at the teammate and another delivery channel
+      // (`how: ["email"]`), then land with ?mine=1: the seed outranks every
+      // stored filter (including `how`) without overwriting localStorage.
+      const storageKey = `lore.notifications.${id}.filters`;
+      const persisted = JSON.stringify({
+        recipient: `member:${memberId}`,
+        how: ["email"],
+      });
+      await page.evaluate(
+        ([key, value]) => window.localStorage.setItem(key, value),
+        [storageKey, persisted] as const,
+      );
+
+      await page.goto(`/${slug}/settings/notifications?mine=1`);
+      await expect(page.getByTestId("notifications-settings")).toBeVisible();
+      await expect(
+        page.getByTestId("notification-event-quest.created"),
+      ).toHaveCount(1);
+      await expect(
+        page.getByTestId("notification-event-quest.completed"),
+      ).toHaveCount(0);
+
+      // Stored filter was never overwritten by the transient seed.
+      const storedAfterSeed = await page.evaluate(
+        (key) => window.localStorage.getItem(key),
+        storageKey,
+      );
+      expect(storedAfterSeed).toBe(persisted);
+
+      // Reloading without ?mine=1 shows the stored filter (teammate), not the seed.
+      await page.goto(`/${slug}/settings/notifications`);
+      await expect(page.getByTestId("notifications-settings")).toBeVisible();
+      await expect(
+        page.getByTestId("notification-event-quest.completed"),
+      ).toHaveCount(1);
+      await expect(
+        page.getByTestId("notification-event-quest.created"),
+      ).toHaveCount(0);
+    } finally {
+      await member.ctx.close();
+    }
+  });
 });
 
 const inbox = async (viewer: Page, slug: string, text: string) => {
