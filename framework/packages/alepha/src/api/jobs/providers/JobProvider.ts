@@ -468,6 +468,30 @@ export class JobProvider {
   ): Promise<void> {
     if (this.stopping) return;
 
+    // Detach from CronProvider's tick signal (#Q5527): CronProvider.stop runs
+    // at priority "first" alongside JobProvider.onStop and aborts `cron.tick`
+    // immediately. `$job({ cron })` manages its own drain, `abortController`,
+    // and `underRunSignal`, so lock acquisition/release, terminal row writes,
+    // and `job:*` lifecycle hooks must run under `appSignal` while draining
+    // rather than failing with CronProvider's AbortedError.
+    const run = this.alepha.context.detachSignal(() =>
+      this.executeCronLocked(registration, ctx, instant),
+    );
+    this.inFlight.add(run);
+    try {
+      await run;
+    } finally {
+      this.inFlight.delete(run);
+    }
+  }
+
+  protected async executeCronLocked(
+    registration: JobRuntimeRegistration,
+    ctx: { triggeredBy?: string; triggeredByName?: string },
+    instant?: DateTime,
+  ): Promise<void> {
+    if (this.stopping) return;
+
     const useLock = registration.options.lock !== false;
 
     if (useLock && instant) {
@@ -478,6 +502,7 @@ export class JobProvider {
         );
         return;
       }
+      if (this.stopping) return;
     }
 
     // Checked and taken with no `await` in between, so two callers in this
@@ -505,24 +530,20 @@ export class JobProvider {
       }
 
       try {
+        if (this.stopping) return;
+
         if (registration.options.retry) {
           await this.enqueueCronExecution(registration, ctx);
           return;
         }
 
         const executionId = this.crypto.randomUUID();
-        const promise = this.executeInline(registration, executionId, {
+        await this.executeInline(registration, executionId, {
           payload: undefined,
           attempt: 1,
           triggeredBy: ctx.triggeredBy,
           triggeredByName: ctx.triggeredByName,
         });
-        this.inFlight.add(promise);
-        try {
-          await promise;
-        } finally {
-          this.inFlight.delete(promise);
-        }
       } finally {
         if (useLock) {
           await this.releaseCronLock(registration);
@@ -3573,6 +3594,7 @@ export class JobProvider {
   protected readonly onStart = $hook({
     on: "start",
     handler: async () => {
+      this.stopping = false;
       // Summarize effective modes once at start so operators can see at a
       // glance what each job will do. No validation is needed here: queue
       // jobs gracefully fall back to direct mode when AlephaApiJobsQueue
@@ -3599,9 +3621,10 @@ export class JobProvider {
       }
 
       // Sweep + trim cron registrations live in the constructor, see
-      // the note there. CronProvider's `start` hook (which runs before
-      // ours via DI order) has already booted them by the time we get
-      // here.
+      // the note there. CronProvider's `start` hook runs with
+      // `priority: "last"`, so timers arm only after database drivers
+      // connect/migrate and normal `start` hooks (including our initial
+      // sweep above) have finished.
     },
   });
 
