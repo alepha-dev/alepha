@@ -23,7 +23,7 @@ import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { AppDeployer } from "./AppDeployer.ts";
 import { AppLogReader } from "./AppLogReader.ts";
 import { Apps, type DeployInput } from "./Apps.ts";
-import { AppStore } from "./AppStore.ts";
+import { type AppVolume, AppStore } from "./AppStore.ts";
 
 /**
  * Control-socket routes (`/v1/apps*`) and Lore link command handlers
@@ -231,6 +231,7 @@ export class AppCommands {
           image?: string;
           port?: number;
           healthPath?: string;
+          volumes?: Array<string | AppVolume>;
         };
         const secrets = input.secretsText
           ? parseAssignments(input.secretsText)
@@ -247,6 +248,7 @@ export class AppCommands {
               image: input.image,
               containerPort: Number(input.port),
               healthPath: input.healthPath,
+              volumes: input.volumes,
               secrets,
               replicas: input.replicas,
             });

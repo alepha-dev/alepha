@@ -13,7 +13,7 @@ import {
 import { ContainerSpecBuilder } from "./ContainerSpecBuilder.ts";
 import { type ContainerSpec, DockerClient } from "./DockerClient.ts";
 import { ReplicaHealth } from "./ReplicaHealth.ts";
-import { RollbackWatchdog } from "./RollbackWatchdog.ts";
+import { type RollbackTarget, RollbackWatchdog } from "./RollbackWatchdog.ts";
 
 /** One replica as `bay apps status` shows it. */
 export interface ReplicaStatus {
@@ -556,27 +556,51 @@ export class AppSupervisor {
   }
 
   /**
-   * Put an app back on `release`: on disk, in the store, and running, in
-   * that order, so a failure leaves it pointing wholly at one release.
+   * Put an app back on `target`. An archive app swaps `current` on disk,
+   * then the store, then restarts, in that order, so a failure leaves it
+   * pointing wholly at one release. An image app has no release folder: its
+   * previous image, port, health path and volumes go back in the store,
+   * then it restarts.
    */
-  public async rollbackTo(app: AppRecord, release: string): Promise<void> {
+  public async rollbackTo(
+    app: AppRecord,
+    target: RollbackTarget,
+  ): Promise<void> {
     const key = AppStore.appKey(app.name, app.env);
-    try {
-      AppDeployer.swapRelease(this.instance(app), release);
-    } catch (error) {
-      throw new AlephaError(
-        `could not point current at ${release}, the app is still on ${app.release}: ${(error as Error).message}`,
-      );
+    let back: AppRecord;
+    let label: string;
+    if (typeof target === "string") {
+      label = target;
+      try {
+        AppDeployer.swapRelease(this.instance(app), target);
+      } catch (error) {
+        throw new AlephaError(
+          `could not point current at ${target}, the app is still on ${app.release}: ${(error as Error).message}`,
+        );
+      }
+      back = await this.store.patch(key, (a) => {
+        a.release = target;
+      });
+    } else {
+      label = target.release;
+      back = await this.store.patch(key, (a) => {
+        a.image = target.image;
+        a.release = target.release;
+        if (target.containerPort === undefined) delete a.containerPort;
+        else a.containerPort = target.containerPort;
+        if (target.healthPath === undefined) delete a.healthPath;
+        else a.healthPath = target.healthPath;
+        if (target.volumes?.length) a.volumes = target.volumes;
+        else delete a.volumes;
+      });
+      await this.prepareRuntime(back);
     }
-    const back = await this.store.patch(key, (a) => {
-      a.release = release;
-    });
     try {
       if (await this.running(back)) await this.replace(back);
       else await this.start(back);
     } catch (error) {
       throw new AlephaError(
-        `${release} is current again but did not start: ${(error as Error).message}`,
+        `${label} is current again but did not start: ${(error as Error).message}`,
       );
     }
   }
@@ -598,7 +622,7 @@ export class AppSupervisor {
    */
   public watchAndRollback(
     app: AppRecord,
-    previous: string,
+    previous: RollbackTarget,
   ): Promise<"held" | "rolled-back" | "cancelled" | "failed"> {
     return this.watchdog.watch(app, previous, {
       claim: (key, what) => this.claim(key, what),

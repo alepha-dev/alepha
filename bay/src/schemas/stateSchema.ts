@@ -130,6 +130,16 @@ export const appRecordSchema = z
     static: z.boolean(),
     image: z.string().optional(),
     containerPort: z.number().optional(),
+    /** Persistent Docker named volumes mounted into an image app across replicas. */
+    volumes: z
+      .array(
+        z.object({
+          name: z.string(),
+          target: z.string(),
+          readOnly: z.boolean().optional(),
+        }),
+      )
+      .optional(),
     healthCheck: z.string().optional(),
     stopped: z.boolean().optional(),
     memoryBytes: z.number().optional(),

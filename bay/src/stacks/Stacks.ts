@@ -774,7 +774,7 @@ export class Stacks {
       a.service = service;
       a.serviceKind = "app";
       a.stackApp = x.app;
-      if (x.runtime) a.runtimeImage = x.runtime;
+      if (x.runtime && a.runtime !== "image") a.runtimeImage = x.runtime;
       if (x.replicas) a.stackReplicas = x.replicas;
       else delete a.stackReplicas;
     });

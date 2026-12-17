@@ -121,7 +121,7 @@ outcome (release, previous release, URL, image, warnings) for a script.
 | `--secrets-file <path>`    | `KEY=VALUE` lines merged into its `.env` before it starts           |
 | `--backup-policy <json>`   | the backup policy the app declares                                  |
 | `--replicas <1..32>`       | how many replicas it runs; kept until changed                       |
-| `--image`, `--port`, `--health` | an [image app](#image-apps) instead of an artifact             |
+| `--image`, `--port`, `--health`, `--volume` | an [image app](#image-apps) instead of an artifact |
 | `--json`                   | the outcome as JSON                                                 |
 | `--user`                   | the user-mode Bay, even as root                                     |
 
@@ -175,17 +175,25 @@ Bay also runs an app that is a container image rather than an Alepha
 artifact, by digest only:
 
 ```bash
-bay apps deploy --image ghcr.io/acme/tool@sha256:... --port 8080 --name tool --health /healthz
+bay apps deploy --image ghcr.io/acme/tool@sha256:... --port 8080 --name tool --health /healthz --volume /data
 ```
 
 It is ready when `--health` answers below `500`; without `--health`, by the
 image's own `HEALTHCHECK`; without one, when `/` answers. It runs as its image
 defines it, including its user, with Docker's default capabilities and a
 writable root filesystem; `no-new-privileges` and the memory, process and CPU
-ceilings still apply. Bay mounts no host path for it, so what it writes is lost
-with its container. The two-minute watch does not cover it: a redeploy that
-fails its readiness check never switches, and nothing rolls it back after
-that. An image app and an artifact app cannot share a name: remove one first.
+ceilings still apply. Pass repeatable `--volume /data` (auto-named
+`bay-<name>-<env>-data`) or `--volume <name>:/data` to mount persistent Docker
+named volumes shared across every replica; omitting `--volume` on a redeploy
+keeps the volumes already configured. Host bind paths are refused.
+
+An image app can also be deployed into a stack's `x-lore.app` service,
+transitioning from an archive member when needed while keeping its stack
+network, routes, `APP_SECRET`, and user-set variables. When an image app is
+replaced by a new digest, the two-minute health watch rolls back to the
+previous digest, port, health path, and volumes if three consecutive probes
+fail. A standalone archive app and a standalone image app still cannot share a
+name: remove one first.
 
 Bay sends registry credentials only for a stack member, so a standalone image
 has to be public. A private image runs in a stack, with
