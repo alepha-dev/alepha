@@ -546,7 +546,7 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       "cannot land a pull request",
     );
     expect(landed.result?.content?.[0]?.text).toContain(
-      "This project is not connected to GitHub",
+      "This project is not connected to a repository",
     );
     expect(
       await w.repos.chatPendingCalls.findMany({

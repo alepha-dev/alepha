@@ -31,12 +31,13 @@ import { GitLabCodeAccounts } from "./GitLabCodeAccounts.ts";
  *   repository was connected; Lore keeps only its SHA-256
  *   (`webhookSecretHash`) and compares in constant time.
  *
- * Workflows and the pull request lander stay GitHub's in v1: they refuse a
- * GitLab connection (`ProjectRepositoryService.installationOf`).
+ * Workflows stay GitHub's (`ProjectRepositoryService.installationOf`), and the
+ * pull request lander is not implemented for GitLab yet (`supportsLanding:
+ * false`, explicit refusal on direct lander operations).
  */
 export class GitLabCodeForgeProvider {
   /**
-   * GitLab's Developer: may push, so may be trusted with a job.
+   * GitLab's Developer: may push and approve merge requests.
    */
   public static readonly DEVELOPER = 30;
 
@@ -57,6 +58,7 @@ export class GitLabCodeForgeProvider {
     this.registry.register({
       id: "gitlab",
       label: "GitLab",
+      supportsLanding: false,
       listRepositories: (account, options) =>
         this.listRepositories(account, options),
       getRepository: (account, ref) => this.getRepository(account, ref),
@@ -64,6 +66,12 @@ export class GitLabCodeForgeProvider {
       getPullRequest: (row, number) => this.getPullRequest(row, number),
       pullRequestRef: (number) => `merge-requests/${number}/head`,
       verifyWebhook: (input) => this.verifyWebhook(input),
+      listPullRequests: () => this.refuseLanding(),
+      compareCommits: () => this.refuseLanding(),
+      mergePullRequest: () => this.refuseLanding(),
+      commentOnPullRequest: () => this.refuseLanding(),
+      closePullRequest: () => this.refuseLanding(),
+      deleteBranch: () => this.refuseLanding(),
     });
   }
 
@@ -156,6 +164,9 @@ export class GitLabCodeForgeProvider {
       number,
     );
     if (!mr) return undefined;
+    const fork =
+      mr.sourceProjectId !== undefined &&
+      mr.sourceProjectId !== row.repositoryId;
     return {
       externalId: mr.id,
       number: mr.iid,
@@ -169,11 +180,30 @@ export class GitLabCodeForgeProvider {
             : mr.draft
               ? "draft"
               : "open",
-      headRef: mr.sourceBranch,
+      headRef: fork ? `fork:${mr.sourceBranch}`.slice(0, 255) : mr.sourceBranch,
       headSha: mr.sha,
       baseRef: mr.targetBranch,
       ...(mr.authorUsername ? { authorLogin: mr.authorUsername } : {}),
+      ...(mr.authorId !== undefined ? { authorExternalId: mr.authorId } : {}),
+      ...(fork ? { fork: true } : {}),
+      ...(mr.updatedAt ? { updatedAt: mr.updatedAt } : {}),
+      ...(mr.mergedAt ? { mergedAt: mr.mergedAt } : {}),
+      ...(mr.closedAt ? { closedAt: mr.closedAt } : {}),
+      ...(mr.description ? { body: mr.description } : {}),
     };
+  }
+
+  /**
+   * GitLab does not implement lander operations yet (#Q5369): direct calls
+   * refuse cleanly, while reconciliation skips forges with
+   * `supportsLanding: false`.
+   */
+  protected refuseLanding(): Promise<never> {
+    return Promise.reject(
+      new BadRequestError(
+        "The pull request lander is not supported for GitLab yet",
+      ),
+    );
   }
 
   /**
