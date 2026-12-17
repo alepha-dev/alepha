@@ -146,9 +146,15 @@ describe("getProjectError and the quest an error was forwarded to", () => {
     );
     const quest = await w.probe.quests.getById(forwarded.questId);
 
+    // Sorted by key, whatever order the dialect's JSON column keeps: in the
+    // description and in the error's read alike.
     expect(quest.description).toContain(
-      "Context: ` projectSlug=myapp `, ` id=42 `",
+      "Context: ` id=42 `, ` projectSlug=myapp `",
     );
+    expect(Object.keys((await read(w)).error.context ?? {})).toEqual([
+      "id",
+      "projectSlug",
+    ]);
   });
 
   it("leaves the quest out once Plan is off, and keeps the rest of the read", async ({

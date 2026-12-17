@@ -719,7 +719,7 @@ export class ProjectErrorController {
         9_000,
       );
       const contextEntries = projectError.context
-        ? Object.entries(projectError.context)
+        ? Object.entries(this.sortedContext(projectError.context))
         : [];
       const description = [
         `Forwarded from error #${projectError.id} (${projectError.fingerprint.slice(0, 12)}…).`,
@@ -1340,7 +1340,7 @@ export class ProjectErrorController {
       ...(b.route ? { route: b.route } : {}),
       ...(b.requestId ? { requestId: b.requestId } : {}),
       ...(b.context && Object.keys(b.context).length > 0
-        ? { context: b.context }
+        ? { context: this.sortedContext(b.context) }
         : {}),
       ...(b.useCaseRunId != null ? { useCaseRunId: b.useCaseRunId } : {}),
       ...(b.criterionKey ? { criterionKey: b.criterionKey } : {}),
@@ -1371,6 +1371,20 @@ export class ProjectErrorController {
    * than it contains in a row, and padded so a leading or trailing backtick
    * cannot merge with the delimiter.
    */
+  /**
+   * An error's context pairs, by key. A Postgres jsonb column does not keep
+   * the keys' insertion order (it sorts them by length, then bytes), so the
+   * error page, `error_get` and a forwarded quest's description read the
+   * pairs in one order on both dialects.
+   */
+  protected sortedContext(
+    context: Record<string, string>,
+  ): Record<string, string> {
+    return Object.fromEntries(
+      Object.entries(context).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
+  }
+
   protected codeSpan(text: string): string {
     const line = text.replace(/[\r\n]+/g, " ");
     const ticks = "`".repeat(this.longestBacktickRun(line) + 1);
