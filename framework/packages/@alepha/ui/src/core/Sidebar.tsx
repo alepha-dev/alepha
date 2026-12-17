@@ -574,6 +574,10 @@ const SidebarMenuButton = (props: SidebarMenuButtonProps) => {
     ...rest
   } = props;
   const { isMobile, state } = useSidebar();
+  // Only mount the tooltip in collapsed desktop icon mode: an active hidden
+  // tooltip in an expanded sidebar still opens on focus/hover and puts the
+  // shared TooltipProvider into its instant-open phase for other controls.
+  const showTooltip = Boolean(tooltip) && state === "collapsed" && !isMobile;
   const comp = useRender({
     defaultTagName: "button",
     props: mergeProps<"button">(
@@ -582,7 +586,7 @@ const SidebarMenuButton = (props: SidebarMenuButtonProps) => {
       },
       rest,
     ),
-    render: !tooltip ? render : <TooltipTrigger render={render} />,
+    render: showTooltip ? <TooltipTrigger render={render} /> : render,
     state: {
       slot: "sidebar-menu-button",
       sidebar: "menu-button",
@@ -591,7 +595,7 @@ const SidebarMenuButton = (props: SidebarMenuButtonProps) => {
     },
   });
 
-  if (!tooltip) {
+  if (!showTooltip || !tooltip) {
     return comp;
   }
 
@@ -604,12 +608,7 @@ const SidebarMenuButton = (props: SidebarMenuButtonProps) => {
   return (
     <Tooltip>
       {comp}
-      <TooltipContent
-        side="inline-end"
-        align="center"
-        hidden={state !== "collapsed" || isMobile}
-        {...tooltip}
-      />
+      <TooltipContent side="inline-end" align="center" {...tooltip} />
     </Tooltip>
   );
 };
