@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 /**
  * The operations a daemon part has in flight, so its stop can wait for them
  * (#Q5258): the state store closes after every module, and a write a module
@@ -40,7 +41,7 @@ export class InFlight {
 
   /** Throws {@link STOPPING} once closed: a new command or call checks it first. */
   public refuseIfClosed(): void {
-    if (this.closed) throw new Error(InFlight.STOPPING);
+    if (this.closed) throw new AlephaError(InFlight.STOPPING);
   }
 
   /** Keep `work` until it settles; answers it unchanged. */

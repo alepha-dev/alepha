@@ -1,5 +1,5 @@
 import { machineUpgradePayloadSchema } from "@lore/core/machine";
-import { $hook, $inject } from "alepha";
+import { AlephaError, $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -104,9 +104,9 @@ export class Upgrader {
           return { outcome: await this.upgrade(version) };
         } catch (error) {
           if (error instanceof LedgerBusy) {
-            throw new ControlRefusal(error.message, 503);
+            throw error;
           }
-          throw new ControlRefusal((error as Error).message, 400);
+          throw new ControlRefusal((error as Error).message);
         }
       });
     },
@@ -121,17 +121,17 @@ export class Upgrader {
     // own start has run (a fresh boot, or right after a handoff).
     const paths = this.paths ?? this.daemon.pathSet;
     if (!paths) {
-      throw new Error("Bay is not running");
+      throw new AlephaError("Bay is not running");
     }
     if (!EXACT_VERSION.test(version)) {
-      throw new Error(`"${version}" is not an exact x.y.z version`);
+      throw new AlephaError(`"${version}" is not an exact x.y.z version`);
     }
     const order = Bun.semver.order(version, this.info.version);
     if (order === 0) {
       return "current";
     }
     if (order < 0) {
-      throw new Error(
+      throw new AlephaError(
         `Bay ${this.info.version} does not downgrade to ${version}`,
       );
     }

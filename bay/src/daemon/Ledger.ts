@@ -1,18 +1,6 @@
-import { ControlRefusal } from "../control/ControlServer.ts";
+import { LedgerBusy } from "../errors/BayErrors.ts";
 
-/**
- * A refusal to start work, or to upgrade, that says to try again. A
- * {@link ControlRefusal} (503), so a control route answers it as such, and a
- * scheduled backup it refuses waits for its next turn rather than counting a
- * failure.
- */
-export class LedgerBusy extends ControlRefusal {
-  public readonly retryable = true;
-
-  constructor(message: string) {
-    super(message, 503);
-  }
-}
+export { LedgerBusy };
 
 /**
  * Work in flight that a handoff to a new Bay must not cut, and the freeze

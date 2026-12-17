@@ -8,7 +8,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 
-import { $env, $inject, z } from "alepha";
+import { AlephaError, $env, $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
 import { ShellProvider } from "alepha/system";
 
@@ -42,7 +42,7 @@ export const insecureRegistry = (
     // Not a URL: not loopback.
   }
   if (["127.0.0.1", "localhost", "[::1]", "::1"].includes(host)) return true;
-  throw new Error(
+  throw new AlephaError(
     `BAY_INSECURE_REGISTRY skips the provenance check for a registry on this machine's loopback only, and ${registry} is not one: unset it`,
   );
 };
@@ -101,7 +101,7 @@ export class VersionInstaller {
     version: string,
   ): Promise<InstalledVersion> {
     if (!EXACT_VERSION.test(version)) {
-      throw new Error(`"${version}" is not an exact x.y.z version`);
+      throw new AlephaError(`"${version}" is not an exact x.y.z version`);
     }
     const dir = this.layout.versionDir(paths, version);
     const ready = await this.installed(dir, version);
@@ -146,7 +146,7 @@ export class VersionInstaller {
         version,
       );
       if (locked !== meta.integrity) {
-        throw new Error(
+        throw new AlephaError(
           `bun installed ${BAY_PACKAGE}@${version} with integrity ${locked ?? "(none)"}, not the ${meta.integrity} its provenance covers`,
         );
       }
@@ -155,20 +155,20 @@ export class VersionInstaller {
         await readFile(this.layout.manifest(work), "utf8"),
       ) as { version?: string; bay?: { bun?: string } };
       if (manifest.version !== version) {
-        throw new Error(
+        throw new AlephaError(
           `the registry served ${BAY_PACKAGE}@${manifest.version}, not ${version}`,
         );
       }
       const bunVersion = manifest.bay?.bun;
       if (!bunVersion || !EXACT_VERSION.test(bunVersion)) {
-        throw new Error(
+        throw new AlephaError(
           `${BAY_PACKAGE}@${version} names no exact Bun in bay.bun`,
         );
       }
       const bun = await this.bun.ensure(paths, bunVersion);
       const answered = await this.reportedVersion(bun, this.layout.entry(work));
       if (answered !== version) {
-        throw new Error(
+        throw new AlephaError(
           `${BAY_PACKAGE}@${version} answers "bay version" with ${answered ?? "nothing"}`,
         );
       }
@@ -210,17 +210,17 @@ export class VersionInstaller {
       headers: { accept: "application/json" },
     });
     if (response.status === 404) {
-      throw new Error(`${BAY_PACKAGE}@${version} is not on ${registry}`);
+      throw new AlephaError(`${BAY_PACKAGE}@${version} is not on ${registry}`);
     }
     if (!response.ok) {
-      throw new Error(`GET ${url} answered ${response.status}`);
+      throw new AlephaError(`GET ${url} answered ${response.status}`);
     }
     const body = (await response.json()) as {
       version?: string;
       dist?: { integrity?: string; attestations?: { url?: string } };
     };
     if (body.version !== version || !body.dist?.integrity) {
-      throw new Error(
+      throw new AlephaError(
         `${registry} has no integrity for ${BAY_PACKAGE}@${version}`,
       );
     }
@@ -242,7 +242,7 @@ export class VersionInstaller {
       return {};
     }
     if (!response.ok) {
-      throw new Error(`GET ${url} answered ${response.status}`);
+      throw new AlephaError(`GET ${url} answered ${response.status}`);
     }
     return (await response.json()) as AttestationList;
   }
@@ -280,7 +280,7 @@ export class VersionInstaller {
       env: { BUN_BE_BUN: "1" },
     });
     if (result.exitCode !== 0) {
-      throw new Error(
+      throw new AlephaError(
         `${cmd.slice(1).join(" ")} failed (${result.exitCode}): ${(result.stderr || result.stdout).trim().slice(-2000)}`,
       );
     }

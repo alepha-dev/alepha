@@ -1,3 +1,5 @@
+import { AlephaError } from "alepha";
+
 import { seeDocs } from "./BayDocs.ts";
 import type { BayPathSet } from "./BayPaths.ts";
 
@@ -76,7 +78,7 @@ export class BayDoctor {
 
   public register(check: DoctorCheck): void {
     if (this.checks.some((it) => it.name === check.name)) {
-      throw new Error(`doctor check "${check.name}" is registered twice`);
+      throw new AlephaError(`doctor check "${check.name}" is registered twice`);
     }
     this.checks.push(check);
   }

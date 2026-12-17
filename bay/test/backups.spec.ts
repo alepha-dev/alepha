@@ -1102,6 +1102,42 @@ describe("StorageMigrator", () => {
     expect(store.get("crm/production")!.storageBackend).toBe("s3");
     expect(migrator.migrate("crm/production")).rejects.toThrow(/already live/);
   });
+
+  it("retries transient multipart part failures before failing (#Q5449)", async () => {
+    const { alepha } = await setup();
+    const migrator = alepha.inject(StorageMigrator) as unknown as {
+      uploadPartWithRetry: (
+        client: {
+          uploadPart: (
+            key: string,
+            uploadId: string,
+            chunk: Uint8Array,
+            partNumber: number,
+          ) => Promise<{ partNumber: number; etag: string }>;
+        },
+        key: string,
+        uploadId: string,
+        chunk: Uint8Array,
+        partNumber: number,
+      ) => Promise<{ partNumber: number; etag: string }>;
+    };
+    let attempts = 0;
+    const part = await migrator.uploadPartWithRetry(
+      {
+        uploadPart: async (_k, _id, _c, n) => {
+          attempts += 1;
+          if (attempts < 3) throw new Error("transient 503");
+          return { partNumber: n, etag: '"etag-1"' };
+        },
+      },
+      "uploads/k",
+      "uid-1",
+      new Uint8Array([1, 2, 3]),
+      1,
+    );
+    expect(attempts).toBe(3);
+    expect(part).toEqual({ partNumber: 1, etag: '"etag-1"' });
+  });
 });
 
 describe("Lore's restore payload", () => {

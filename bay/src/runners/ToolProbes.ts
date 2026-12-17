@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { $inject } from "alepha";
+import { AlephaError, $inject } from "alepha";
 
 import { seeDocs } from "../core/BayDocs.ts";
 import {
@@ -119,11 +119,11 @@ export class ToolProbes {
         const version = await this.runner.tool(user, binary, args);
         const text = (version.stdout || version.stderr).trim();
         if (version.code !== 0)
-          throw new Error(
+          throw new AlephaError(
             cut(text || `exited with status ${version.code}`, 500),
           );
         if (name === "cf" && !cfIsCloudflares(text))
-          throw new Error("this cf is not Cloudflare's");
+          throw new AlephaError("this cf is not Cloudflare's");
         tool.version = cut(text.split("\n")[0] ?? "", 200);
         Object.assign(tool, await this.probe(user, name));
       } catch (error) {
@@ -246,7 +246,7 @@ export class ToolProbes {
         continue;
       }
       if ((await this.probe(user, name)).signedIn === false) {
-        throw new Error(
+        throw new AlephaError(
           `the jobs user's ${name} CLI is signed out: ${signInCommand(name, user.name, !user.asSelf)}; ${seeDocs(name === "gh" ? "lore-connector#repositories-and-git-credentials" : "lore-connector#agents")}`,
         );
       }

@@ -19,7 +19,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 
-import { $inject } from "alepha";
+import { AlephaError, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -178,8 +178,11 @@ export class StackBackups {
     const store = this.backups.target();
     if (!store)
       throw new ControlRefusal(
-        "backups have nowhere to go: set apps:backup:endpoint, :bucket, :accessKeyId and :secretAccessKey (bay set)",
-        412,
+        { status: 412 },
+        {
+          message:
+            "backups have nowhere to go: set apps:backup:endpoint, :bucket, :accessKeyId and :secretAccessKey (bay set)",
+        },
       );
     return store.target;
   }
@@ -190,8 +193,8 @@ export class StackBackups {
       .find((m) => m.service === service);
     if (!member)
       throw new ControlRefusal(
-        `${stackKey(stack, env)} has no service ${service}`,
-        404,
+        { status: 404 },
+        { message: `${stackKey(stack, env)} has no service ${service}` },
       );
     if (member.serviceKind === "app")
       throw new ControlRefusal(
@@ -268,7 +271,7 @@ export class StackBackups {
       await this.dump(container, hook, raw);
       const bytes = statSync(raw).size;
       if (!bytes)
-        throw new Error(
+        throw new AlephaError(
           `the backup of ${service} wrote nothing: check its x-lore.backup`,
         );
       const sha256 = createHash("sha256");
@@ -933,7 +936,10 @@ export class StackBackups {
     const target = this.target();
     const chosen = key ?? (await this.list(stack, env, service))[0]?.key;
     if (!chosen)
-      throw new ControlRefusal(`service ${service} has no backup yet`, 404);
+      throw new ControlRefusal(
+        { status: 404 },
+        { message: `service ${service} has no backup yet` },
+      );
     if (!chosen.startsWith(this.prefix(stack, env, service)))
       throw new ControlRefusal(
         `${chosen} is not a backup of ${stackKey(stack, env)} ${service}`,
@@ -969,7 +975,7 @@ export class StackBackups {
         createWriteStream(raw, { mode: 0o600 }),
       );
       if (sha256.digest("hex") !== manifest.sha256)
-        throw new Error(
+        throw new AlephaError(
           `${chosen} does not match its manifest: it was changed after it was taken`,
         );
       const container = containerName(appKey(member.name, env));

@@ -1,11 +1,4 @@
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -15,16 +8,18 @@ import {
   machineJobMessagePayloadSchema,
   machineJobWorkspaceRemovePayloadSchema,
 } from "@lore/core/machine";
-import { $env, $hook, $inject, z } from "alepha";
+import { AlephaError, $env, $hook, $inject, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
+import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
 import { seeDocs } from "../core/BayDocs.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { Ledger, LedgerBusy } from "../daemon/Ledger.ts";
+import { LoreCommands } from "../link/LoreCommands.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { AgentRunner, type RunJob, type RunOutcome } from "./AgentRunner.ts";
@@ -113,9 +108,11 @@ export class Runners {
   protected readonly daemon = $inject(BayDaemon);
   protected readonly ledger = $inject(Ledger);
   protected readonly link = $inject(MachineLink);
+  protected readonly lore = $inject(LoreCommands);
   protected readonly control = $inject(ControlServer);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly state = $inject(StateStore);
+  protected readonly files = $inject(AtomicFileWriter);
   protected readonly runner = $inject(ProcessRunner);
   protected readonly workspaces = $inject(Workspaces);
   protected readonly agents = $inject(AgentRunner);
@@ -221,8 +218,8 @@ export class Runners {
             };
           } catch (error) {
             throw new ControlRefusal(
-              (error as Error).message,
-              error instanceof BusyError ? 409 : 400,
+              { status: error instanceof BusyError ? 409 : 400 },
+              { message: (error as Error).message },
             );
           }
         },
@@ -275,7 +272,8 @@ export class Runners {
   }
 
   protected get root(): string {
-    if (!this.dataDir) throw new Error("the runners module has not started");
+    if (!this.dataDir)
+      throw new AlephaError("the runners module has not started");
     return this.dataDir;
   }
 
@@ -399,7 +397,7 @@ export class Runners {
         d.kinds.includes(spec.kind),
       );
       if (!dispatcher)
-        throw new Error(
+        throw new AlephaError(
           `this bay runs no ${spec.kind} job; ${seeDocs("lore-connector#turning-jobs-on")}`,
         );
       outcome = await dispatcher.run({
@@ -461,18 +459,7 @@ export class Runners {
       log.note(result.reason);
     }
     this.record(id, result);
-    try {
-      await api.machineResult({
-        params: { id },
-        body: {
-          file: new File([JSON.stringify(result)], "outcome.json", {
-            type: "application/json",
-          }),
-        },
-      });
-    } catch (error) {
-      this.log.warn("Could not upload a job's outcome", { id, error });
-    }
+    await this.lore.uploadOutcome(api, id, result, "a job's outcome");
     await this.drain(id, 5_000, log);
     this.settle(id, result);
   }
@@ -640,8 +627,7 @@ export class Runners {
 
   protected record(id: string, outcome: MachineJobOutcome): void {
     const dir = this.outcomesDir();
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(join(dir, `${id}.json`), JSON.stringify(outcome), {
+    this.files.writeJsonSync(join(dir, `${id}.json`), outcome, {
       mode: 0o600,
     });
     const files = readdirSync(dir)

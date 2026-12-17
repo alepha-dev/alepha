@@ -11,7 +11,7 @@ import {
   type MachineConfigFrame,
   machineServerFrameSchema,
 } from "@lore/core/machine";
-import { $hook, $inject } from "alepha";
+import { AlephaError, $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { LinkProvider, type RemoteVirtualClient } from "alepha/server/links";
@@ -161,7 +161,7 @@ export class MachineLink {
    */
   public handle(kind: string, handler: CommandHandler): void {
     if (this.handlers.has(kind)) {
-      throw new Error(`A handler for "${kind}" is registered twice`);
+      throw new AlephaError(`A handler for "${kind}" is registered twice`);
     }
     this.handlers.set(kind, handler);
   }
@@ -259,7 +259,7 @@ export class MachineLink {
   public api(): RemoteVirtualClient<MachineApi> {
     const { url } = this.config.current.lore;
     if (!url) {
-      throw new Error("lore:url is not set");
+      throw new AlephaError("lore:url is not set");
     }
     return this.links.client<MachineApi>({
       hostname: url,

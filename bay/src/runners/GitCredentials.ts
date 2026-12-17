@@ -1,15 +1,8 @@
-import {
-  closeSync,
-  constants,
-  fchmodSync,
-  fchownSync,
-  openSync,
-  renameSync,
-  rmSync,
-  writeSync,
-} from "node:fs";
 import { join } from "node:path";
 
+import { AlephaError } from "alepha";
+
+import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
 import type { JobLog } from "./JobLog.ts";
 import type { JobGitHub } from "./jobSpec.ts";
 import { validateGitHub } from "./jobSpec.ts";
@@ -190,31 +183,19 @@ export class GitCredentials {
    * open file, then renamed over the old one.
    */
   protected write(path: string, content: string, mode: number): void {
-    const tmp = `${path}.tmp`;
-    rmSync(tmp, { force: true });
-    const fd = openSync(
-      tmp,
-      constants.O_WRONLY |
-        constants.O_CREAT |
-        constants.O_EXCL |
-        constants.O_NOFOLLOW,
-      0o600,
-    );
     try {
-      writeSync(fd, content);
-      fchmodSync(fd, mode);
-      if (this.switchUser && !this.user.asSelf) {
-        fchownSync(fd, this.user.uid, this.user.gid);
-      }
+      AtomicFileWriter.writeSync(path, content, {
+        mode,
+        chown:
+          this.switchUser && !this.user.asSelf
+            ? { uid: this.user.uid, gid: this.user.gid }
+            : undefined,
+      });
     } catch (error) {
-      closeSync(fd);
-      rmSync(tmp, { force: true });
-      throw new Error(
+      throw new AlephaError(
         `could not write the job's credential: ${(error as Error).message}`,
       );
     }
-    closeSync(fd);
-    renameSync(tmp, path);
   }
 }
 

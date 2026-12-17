@@ -9,6 +9,8 @@ import {
 } from "node:fs";
 import { extname, join, resolve } from "node:path";
 
+import { AlephaError } from "alepha";
+
 /**
  * What a look inside one SQLite file found: its integrity, its shape, and
  * the row counts a later backup is compared with.
@@ -199,11 +201,11 @@ export const inspect = (
  */
 export const snapshot = (src: string, dest: string): Inspection => {
   if (resolve(src) === resolve(dest))
-    throw new Error(
+    throw new AlephaError(
       `snapshot source and destination are the same file: ${src}`,
     );
   if (existsSync(dest))
-    throw new Error(`snapshot destination already exists: ${dest}`);
+    throw new AlephaError(`snapshot destination already exists: ${dest}`);
   const db = open(src);
   let journalMode: string;
   try {
@@ -216,7 +218,7 @@ export const snapshot = (src: string, dest: string): Inspection => {
   }
   const got = inspect(dest, true, journalMode);
   if (!inspectionOk(got))
-    throw new Error(
+    throw new AlephaError(
       `the snapshot of ${src} failed its integrity check: ${got.integrity}`,
     );
   return got;

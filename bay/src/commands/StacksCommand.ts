@@ -10,11 +10,8 @@ import { parseAssignments } from "../apps/appEnv.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
+import { userFlag } from "../helpers/flags.ts";
 
-const userFlag = z
-  .boolean()
-  .describe("The user-mode Bay, even as root")
-  .optional();
 const keyArg = z.text({ title: "stack", description: "<stack>/<env>" });
 
 interface StackStatus {
@@ -101,7 +98,10 @@ export class StacksCommand {
   public readonly list = $command({
     name: "list",
     description: "The stack environments this machine runs",
-    flags: z.object({ user: userFlag, json: z.boolean().optional() }),
+    flags: z.object({
+      user: userFlag("The user-mode Bay, even as root"),
+      json: z.boolean().optional(),
+    }),
     handler: async ({ flags }) => {
       const { stacks } = await this.call<{ stacks: StackStatus[] }>(
         flags.user,
@@ -132,7 +132,7 @@ export class StacksCommand {
         .optional(),
     ]),
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       dryRun: z
         .boolean()
         .describe("Validate and show the plan; change nothing")
@@ -188,7 +188,7 @@ export class StacksCommand {
       "Run an earlier revision again, on the image digests it recorded",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       revision: z
         .number()
         .int()
@@ -216,7 +216,7 @@ export class StacksCommand {
           ? "Stop every service, durably"
           : "Start a stopped stack",
       args: keyArg,
-      flags: z.object({ user: userFlag }),
+      flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
       handler: async ({ args, flags }) => {
         await this.call(flags.user, `/v1/stacks/${name}`, { key: args });
         this.out.line(`${args}: ${name === "stop" ? "stopped" : "started"}`);
@@ -233,7 +233,7 @@ export class StacksCommand {
       "Take a stack environment down and forget it; its volumes and variables stay unless --purge",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       purge: z
         .boolean()
         .describe("Delete its volumes and variables too: no backup undoes it")
@@ -258,7 +258,10 @@ export class StacksCommand {
     name: "logs",
     description: "The last lines of a stack's services, or of one",
     args: z.tuple([keyArg, z.text({ title: "service" }).optional()]),
-    flags: z.object({ user: userFlag, lines: z.number().int().optional() }),
+    flags: z.object({
+      user: userFlag("The user-mode Bay, even as root"),
+      lines: z.number().int().optional(),
+    }),
     handler: async ({ args, flags }) => {
       const { text } = await this.call<{ text: string }>(
         flags.user,
@@ -284,7 +287,7 @@ export class StacksCommand {
         .optional(),
     ]),
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       set: z.array(z.text()).describe("KEY=VALUE (repeatable)").optional(),
       unset: z
         .array(z.text())
@@ -326,7 +329,7 @@ export class StacksCommand {
       "A stack environment's full-domain routes (--route service=domain, replacing them all) and base domain",
     args: keyArg,
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       route: z
         .array(z.text())
         .describe(
@@ -368,7 +371,7 @@ export class StacksCommand {
       "Back up one service now by its x-lore.backup, restore-test the newest dump (--verify), or set its operator backup policy",
     args: z.tuple([keyArg, z.text({ title: "service" })]),
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       json: z.boolean().optional(),
       tag: z
         .text({ description: "Tag the backup taken (e.g. pre-deploy)" })
@@ -462,7 +465,7 @@ export class StacksCommand {
     description: "One service's backups and policy, newest first",
     args: z.tuple([keyArg, z.text({ title: "service" })]),
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       json: z.boolean().optional(),
       plan: z
         .boolean()
@@ -564,7 +567,7 @@ export class StacksCommand {
       "Put one service's backup back in place of its live data (default: the newest)",
     args: z.tuple([keyArg, z.text({ title: "service" })]),
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       backup: z
         .text({ description: "The backup key (bay stacks backups)" })
         .optional(),
@@ -588,7 +591,7 @@ export class StacksCommand {
       z.text({ title: "service" }),
       z.number().int().min(1).max(32).meta({ title: "replicas" }),
     ]),
-    flags: z.object({ user: userFlag }),
+    flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
     handler: async ({ args, flags }) => {
       const result = await this.call<{
         key: string;

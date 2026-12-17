@@ -21,6 +21,8 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 
+import { AlephaError } from "alepha";
+
 import { type BackupTarget, deleteBackupObjects } from "./BackupTarget.ts";
 import {
   type BackupEntry,
@@ -44,7 +46,6 @@ export const MANIFEST_FORMAT = 1;
 const MANIFEST = "manifest.json";
 const FILES = "files/";
 const APP_SECRET = "app-secret";
-const MAX_APP_SECRET_BYTES = 4096;
 
 export interface ManifestFile extends Inspection {
   path: string;
@@ -102,21 +103,13 @@ export interface Fetched {
 }
 
 /** A restore that failed after setting the live files aside, and could not put them back. */
-export class NotRolledBackError extends Error {}
+import { checkAppSecret } from "../apps/appEnv.ts";
+import { NotRolledBackError } from "../errors/BayErrors.ts";
+
+export { NotRolledBackError };
 
 export const sha256Hex = (value: string | Uint8Array): string =>
   createHash("sha256").update(value).digest("hex");
-
-export const checkAppSecretValue = (key: string): void => {
-  if (!key) throw new Error("the key is empty");
-  if (Buffer.byteLength(key) > MAX_APP_SECRET_BYTES)
-    throw new Error(`the key is over ${MAX_APP_SECRET_BYTES} bytes`);
-  for (let i = 0; i < key.length; i++) {
-    const c = key.charCodeAt(i);
-    if (c <= 0x20 || c === 0x7f)
-      throw new Error("the key holds a space or a control character");
-  }
-};
 
 const safeRelPath = (p: string): boolean =>
   !!p &&
@@ -163,7 +156,7 @@ export class BackupStore {
     const expected = Buffer.from(this.sign(manifest), "hex");
     const given = Buffer.from(manifest.signature ?? "", "hex");
     if (given.length !== expected.length || !timingSafeEqual(given, expected))
-      throw new Error(
+      throw new AlephaError(
         `${key} is not signed by this backup target's credentials: it was not written by a Bay holding them, so it is not restored`,
       );
   }
@@ -180,8 +173,10 @@ export class BackupStore {
     checkTag(meta.tag);
     const { files, skipped } = discoverSqlite(dataDir);
     if (!files.length)
-      throw new Error(`no database to back up: no SQLite file in ${dataDir}`);
-    if (meta.appSecret) checkAppSecretValue(meta.appSecret);
+      throw new AlephaError(
+        `no database to back up: no SQLite file in ${dataDir}`,
+      );
+    if (meta.appSecret) checkAppSecret(meta.appSecret);
     const now = this.nowDate();
     const stamp = formatStamp(now) + (meta.tag ? `-${meta.tag}` : "");
     const prefix = `${BackupStore.dbPrefix(instance)}${stamp}/`;
@@ -321,12 +316,12 @@ export class BackupStore {
     let k = given.replace(/\/+$/, "");
     if (!k.includes("/")) k = `${prefix}${k}`;
     if (!k.startsWith(prefix))
-      throw new Error(
+      throw new AlephaError(
         `${given} is not a backup of ${instance} (its backups are under ${prefix})`,
       );
     const dir = k.slice(prefix.length).replace(new RegExp(`/${MANIFEST}$`), "");
     if (dir.includes("/") || !parseStamp(dir))
-      throw new Error(`${given} is not a backup key`);
+      throw new AlephaError(`${given} is not a backup key`);
     return `${prefix}${dir}/${MANIFEST}`;
   }
 
@@ -334,15 +329,17 @@ export class BackupStore {
 
   public async manifest(key: string): Promise<Manifest> {
     const body = await this.target.get(key);
-    if (!body) throw new Error(`${key} does not exist`);
+    if (!body) throw new AlephaError(`${key} does not exist`);
     let man: Manifest;
     try {
       man = JSON.parse(Buffer.from(body).toString("utf8"));
     } catch (error) {
-      throw new Error(`${key} is not a manifest: ${(error as Error).message}`);
+      throw new AlephaError(
+        `${key} is not a manifest: ${(error as Error).message}`,
+      );
     }
     if (man.format !== MANIFEST_FORMAT)
-      throw new Error(
+      throw new AlephaError(
         `${key} has manifest format ${man.format}, this Bay reads ${MANIFEST_FORMAT}`,
       );
     this.checkSignature(key, man);
@@ -359,7 +356,8 @@ export class BackupStore {
   ): Promise<{ fetched: Fetched; cleanup: () => void }> {
     const manifest = await this.manifest(key);
     const prefix = key.slice(0, -MANIFEST.length);
-    if (!manifest.files?.length) throw new Error(`${key} lists no database`);
+    if (!manifest.files?.length)
+      throw new AlephaError(`${key} lists no database`);
     const dir = mkdtempSync(join(tmpdir(), "bay-restore-"));
     const cleanup = () => rmSync(dir, { recursive: true, force: true });
     try {
@@ -371,19 +369,21 @@ export class BackupStore {
       const seen = new Set<string>();
       for (const [i, f] of manifest.files.entries()) {
         if (!safeRelPath(f.path) || seen.has(f.path))
-          throw new Error(`${key}: refusing file path "${f.path}"`);
+          throw new AlephaError(`${key}: refusing file path "${f.path}"`);
         seen.add(f.path);
         if (f.key !== `${prefix}${FILES}${f.path}.gz`)
-          throw new Error(`${key}: refusing key "${f.key}" for ${f.path}`);
+          throw new AlephaError(
+            `${key}: refusing key "${f.key}" for ${f.path}`,
+          );
         const local = join(dir, `${i}.sqlite`);
         const sum = await gunzipTo(await this.target.stream(f.key), local);
         if (sum !== f.sha256)
-          throw new Error(
+          throw new AlephaError(
             `${f.key}: checksum mismatch (manifest ${f.sha256}, got ${sum})`,
           );
         const inspection = verify(local);
         if (!inspectionOk(inspection))
-          throw new Error(`${f.key} is corrupt: ${inspection.integrity}`);
+          throw new AlephaError(`${f.key} is corrupt: ${inspection.integrity}`);
         fetched.files.push({ path: f.path, local, inspection });
       }
       if (manifest.appSecretSha256) {
@@ -391,9 +391,9 @@ export class BackupStore {
         if (!body) fetched.appSecretStatus = "missing";
         else {
           const value = Buffer.from(body).toString("utf8");
-          checkAppSecretValue(value);
+          checkAppSecret(value);
           if (sha256Hex(value) !== manifest.appSecretSha256)
-            throw new Error(
+            throw new AlephaError(
               `${prefix}${APP_SECRET} does not match the checksum its manifest records`,
             );
           fetched.appSecret = value;
@@ -467,13 +467,15 @@ const copySynced = (src: string, dest: string) => {
 const noSymlinkBetween = (root: string, dir: string) => {
   const rel = relative(root, dir);
   if (rel === ".." || rel.startsWith(`..${sep}`))
-    throw new Error(`${dir} is outside ${root}`);
+    throw new AlephaError(`${dir} is outside ${root}`);
   let p = root;
   for (const part of rel ? rel.split(sep) : []) {
     p = join(p, part);
     if (!existsSync(p)) return;
     if (lstatSync(p).isSymbolicLink())
-      throw new Error(`${p} is a symlink: a restore never writes through one`);
+      throw new AlephaError(
+        `${p} is a symlink: a restore never writes through one`,
+      );
   }
 };
 
@@ -562,7 +564,7 @@ export const installBundle = (
         throw new NotRolledBackError(
           `${file.path}: ${(error as Error).message}${failures.length ? `; and putting back the databases already restored failed: ${failures.join("; ")}` : ""}`,
         );
-      throw new Error(`${file.path}: ${(error as Error).message}`);
+      throw new AlephaError(`${file.path}: ${(error as Error).message}`);
     }
   }
   const inBundle = new Set(fetched.files.map((f) => f.path));

@@ -9,6 +9,8 @@ import {
 import { isAbsolute, join, normalize, sep } from "node:path";
 import { createGunzip, createZstdDecompress } from "node:zlib";
 
+import { AlephaError } from "alepha";
+
 /**
  * Extract an `alepha pack` artifact (`.tar.zst`, or `.tar.gz` from before
  * the change) into `dest`, hardened: no absolute path and no `..`, only
@@ -44,7 +46,7 @@ const decompressor = (head: Buffer) => {
     head[3] === 0xfd
   )
     return createZstdDecompress();
-  throw new Error(
+  throw new AlephaError(
     `artifact is neither a gzip nor a zstd archive (first bytes ${head.toString("hex")}); \`alepha pack\` produces .tar.zst`,
   );
 };
@@ -61,13 +63,15 @@ const sizeOf = (block: Buffer): number => {
   if (field[0]! & 0x80) {
     // Bit 6 (0x40) marks a negative two's-complement GNU base-256 value.
     if (field[0]! & 0x40) {
-      throw new Error("archive entry has a negative size");
+      throw new AlephaError("archive entry has a negative size");
     }
     let n = field[0]! & 0x3f;
     for (let i = 1; i < field.length; i++) {
       n = n * 256 + field[i]!;
       if (!Number.isSafeInteger(n)) {
-        throw new Error("archive entry size overflows safe integer range");
+        throw new AlephaError(
+          "archive entry size overflows safe integer range",
+        );
       }
     }
     return n;
@@ -75,11 +79,11 @@ const sizeOf = (block: Buffer): number => {
   const text = cstring(block, 124, 12).trim();
   if (!text) return 0;
   if (!/^[0-7]+$/.test(text)) {
-    throw new Error(`archive entry has invalid size: ${text}`);
+    throw new AlephaError(`archive entry has invalid size: ${text}`);
   }
   const n = Number.parseInt(text, 8);
   if (!Number.isSafeInteger(n) || n < 0) {
-    throw new Error(`archive entry has invalid size: ${text}`);
+    throw new AlephaError(`archive entry has invalid size: ${text}`);
   }
   return n;
 };
@@ -114,11 +118,11 @@ const targetOf = (root: string, name: string): string => {
     clean.startsWith(`..${sep}`) ||
     clean.startsWith("../")
   ) {
-    throw new Error(`archive entry escapes destination: ${name}`);
+    throw new AlephaError(`archive entry escapes destination: ${name}`);
   }
   const target = join(root, clean);
   if (target !== root && !target.startsWith(root + sep)) {
-    throw new Error(`archive entry escapes destination: ${name}`);
+    throw new AlephaError(`archive entry escapes destination: ${name}`);
   }
   return target;
 };
@@ -177,7 +181,7 @@ export const untar = async (
     const name = longName ?? (prefix ? `${prefix}/${short}` : short);
     if (type === "x" || type === "L") {
       if (size > MAX_META_BYTES) {
-        throw new Error(
+        throw new AlephaError(
           `archive metadata entry is ${size} bytes, over the ${MAX_META_BYTES} limit`,
         );
       }
@@ -192,20 +196,20 @@ export const untar = async (
         mkdirSync(target, { recursive: true, mode: 0o755 });
       } else if (type === "0" || type === "\0") {
         if (size > maxEntry) {
-          throw new Error(
+          throw new AlephaError(
             `archive entry ${name} is ${size} bytes, over the ${maxEntry} limit`,
           );
         }
         totalExtracted += size;
         if (maxTotal !== undefined && totalExtracted > maxTotal) {
-          throw new Error(
+          throw new AlephaError(
             `archive unpacked size exceeds the ${maxTotal} byte limit`,
           );
         }
         mkdirSync(join(target, ".."), { recursive: true, mode: 0o755 });
         fd = openSync(target, "w", 0o644);
       } else {
-        throw new Error(
+        throw new AlephaError(
           `archive entry ${name} has unsupported type "${type}"; an app bundle must contain only regular files and directories`,
         );
       }
@@ -245,7 +249,7 @@ export const untar = async (
       if (ended) break;
     }
     if (remaining > 0)
-      throw new Error("read archive: unexpected end of the archive");
+      throw new AlephaError("read archive: unexpected end of the archive");
   } finally {
     if (fd !== undefined) closeSync(fd);
     source.destroy();

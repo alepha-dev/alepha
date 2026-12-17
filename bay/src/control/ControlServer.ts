@@ -1,26 +1,16 @@
 import { chmod, chown, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { $inject } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
 import type { BayPathSet } from "../core/BayPaths.ts";
+import { ControlRefusal } from "../errors/BayErrors.ts";
 import { ControlClient } from "./ControlClient.ts";
 
+export { ControlRefusal };
+
 export type ControlHandler = (request: { body: unknown; url: URL }) => unknown;
-
-/**
- * A refusal a control route answers with its status and message, rather
- * than a 500.
- */
-export class ControlRefusal extends Error {
-  public readonly status: number;
-
-  constructor(message: string, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
 
 /**
  * The control socket: how `bay` commands reach the running daemon (`set`
@@ -51,7 +41,7 @@ export class ControlServer {
   ): void {
     const key = `${method} ${path}`;
     if (this.routes.has(key)) {
-      throw new Error(`control route ${key} is registered twice`);
+      throw new AlephaError(`control route ${key} is registered twice`);
     }
     this.routes.set(key, handler);
   }
@@ -59,7 +49,7 @@ export class ControlServer {
   public async start(paths: BayPathSet): Promise<void> {
     const socket = paths.socket;
     if (await this.client.alive(socket)) {
-      throw new Error(
+      throw new AlephaError(
         `another Bay already answers on ${socket}: stop it first (bay stop${paths.mode === "user" ? " --user" : ""})`,
       );
     }
@@ -117,7 +107,7 @@ export class ControlServer {
       const result = await handler({ body, url });
       return Response.json(result ?? { ok: true });
     } catch (error) {
-      const status = error instanceof ControlRefusal ? error.status : 500;
+      const status = error instanceof ControlRefusal ? error.data.status : 500;
       const message = error instanceof Error ? error.message : String(error);
       if (status >= 500) {
         this.log.error(

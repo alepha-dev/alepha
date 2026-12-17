@@ -1,7 +1,7 @@
 import { chmod, mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { $env, $inject, z } from "alepha";
+import { AlephaError, $env, $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
 import { ShellProvider } from "alepha/system";
 
@@ -68,14 +68,14 @@ export class BunInstaller {
       .map((line) => line.trim().split(/\s+/))
       .find(([, name]) => name === `${asset}.zip`)?.[0];
     if (!expected) {
-      throw new Error(
+      throw new AlephaError(
         `Bun ${version}'s SHASUMS256.txt has no line for ${asset}.zip`,
       );
     }
     const zip = await download(`${base}/${asset}.zip`);
     const actual = new Bun.CryptoHasher("sha256").update(zip).digest("hex");
     if (actual !== expected.toLowerCase()) {
-      throw new Error(
+      throw new AlephaError(
         `Bun ${version}'s ${asset}.zip does not match its SHASUMS256.txt (got ${actual}, expected ${expected}): refusing it`,
       );
     }
@@ -95,7 +95,7 @@ export class BunInstaller {
         work,
       ]);
       if (unzip.exitCode !== 0) {
-        throw new Error(`unzip failed on ${asset}.zip: ${unzip.stderr}`);
+        throw new AlephaError(`unzip failed on ${asset}.zip: ${unzip.stderr}`);
       }
       const unpacked = join(work, asset, "bun");
       await chmod(unpacked, 0o755);
@@ -103,7 +103,7 @@ export class BunInstaller {
         await this.shell.capture([unpacked, "--version"])
       ).stdout.trim();
       if (reported !== version) {
-        throw new Error(
+        throw new AlephaError(
           `the Bun in ${asset}.zip says ${reported}, not ${version}: refusing it`,
         );
       }
@@ -125,7 +125,7 @@ export const bunAsset = (platform: string, arch: string): string => {
   if (platform === "linux" && arch === "arm64") return "bun-linux-aarch64";
   if (platform === "darwin" && arch === "arm64") return "bun-darwin-aarch64";
   if (platform === "darwin" && arch === "x64") return "bun-darwin-x64";
-  throw new Error(
+  throw new AlephaError(
     `Bun has no build for ${platform}-${arch}${arch === "arm" ? " (32-bit ARM)" : ""}: Bay runs on linux x64, linux arm64 and macOS only`,
   );
 };
@@ -143,7 +143,7 @@ export const bunVersionOf = async (binary: string): Promise<string> => {
 const download = async (url: string): Promise<Uint8Array> => {
   const response = await fetch(url, { redirect: "follow" });
   if (!response.ok) {
-    throw new Error(`GET ${url} answered ${response.status}`);
+    throw new AlephaError(`GET ${url} answered ${response.status}`);
   }
   return new Uint8Array(await response.arrayBuffer());
 };

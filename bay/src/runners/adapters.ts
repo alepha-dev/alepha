@@ -1,3 +1,5 @@
+import { AlephaError } from "alepha";
+
 import type { ResultReader } from "./results.ts";
 import { AcpResult, ClaudeResult } from "./results.ts";
 
@@ -172,7 +174,7 @@ export const adapterNames = (): string[] => Object.keys(AGENT_ADAPTERS).sort();
 export const adapterFor = (name: string): AgentAdapter => {
   const adapter = AGENT_ADAPTERS[name];
   if (!adapter) {
-    throw new Error(
+    throw new AlephaError(
       `unknown agent "${name}": this bay runs ${adapterNames().join(", ")}`,
     );
   }

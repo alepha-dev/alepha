@@ -1,4 +1,5 @@
 import { backupPolicySchema } from "@lore/core/machine";
+import { AlephaError } from "alepha";
 import type { Infer } from "alepha";
 import { parseCronExpression } from "cron-schedule";
 
@@ -82,14 +83,14 @@ export const checkPolicy = (p: BackupPolicy): void => {
     if (ms === undefined || ms < MIN_VERIFY)
       problems.push("verify: `off` or a duration of at least 1h, such as 7d");
   }
-  if (problems.length) throw new Error(problems.join("; "));
+  if (problems.length) throw new AlephaError(problems.join("; "));
 };
 
 /** Parse and check a policy a person or Lore wrote. */
 export const readPolicy = (raw: unknown): BackupPolicy => {
   const parsed = strictBackupPolicySchema.safeParse(raw);
   if (!parsed.success)
-    throw new Error(
+    throw new AlephaError(
       parsed.error.issues
         .map((i) => `${i.path.join(".") || "(policy)"}: ${i.message}`)
         .join("; "),

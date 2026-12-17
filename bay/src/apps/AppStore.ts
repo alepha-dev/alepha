@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { AlephaError, $inject } from "alepha";
 
 import { StateStore } from "../config/StateStore.ts";
 import { containerName } from "./DockerClient.ts";
@@ -183,7 +183,7 @@ export const checkReplicaCount = (n: unknown, what = "replicas"): number => {
     n < 1 ||
     n > MAX_REPLICAS
   )
-    throw new Error(
+    throw new AlephaError(
       `${what} must be an integer from 1 to ${MAX_REPLICAS}, not ${String(n)}`,
     );
   return n;
@@ -265,7 +265,7 @@ export class AppStore {
       change(app);
       next = { ...app };
     });
-    if (!next) throw new Error(`no app ${key} on this Bay`);
+    if (!next) throw new AlephaError(`no app ${key} on this Bay`);
     this.emit();
     return next;
   }
@@ -323,7 +323,7 @@ export class AppStore {
         changed = true;
       });
       if (missing || uid === undefined) {
-        throw new Error(`no app ${key} on this Bay`);
+        throw new AlephaError(`no app ${key} on this Bay`);
       }
       if (changed) this.emit();
       return uid;

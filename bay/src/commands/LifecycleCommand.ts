@@ -9,12 +9,8 @@ import { BayPaths } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
 import { AlephaBayDaemon } from "../daemon/AlephaBayDaemon.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { userFlag } from "../helpers/flags.ts";
 import { Handoff } from "../upgrade/Handoff.ts";
-
-const userFlag = z
-  .boolean()
-  .describe("The user-mode Bay, even as root")
-  .optional();
 
 /**
  * `bay start`, `stop` and `restart`.
@@ -37,7 +33,7 @@ export class LifecycleCommand {
     description:
       "Start Bay (as a service, or in this process with --foreground)",
     flags: z.object({
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
       foreground: z
         .boolean()
         .describe("Run the daemon in this process until stopped")
@@ -85,7 +81,7 @@ export class LifecycleCommand {
   public readonly stop = $command({
     name: "stop",
     description: "Stop the Bay service (or a Bay started with --foreground)",
-    flags: z.object({ user: userFlag }),
+    flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
     handler: async ({ flags }) => {
       const paths = this.paths.resolve(flags.user);
       if (
@@ -103,7 +99,7 @@ export class LifecycleCommand {
   public readonly restart = $command({
     name: "restart",
     description: "Restart the Bay service",
-    flags: z.object({ user: userFlag }),
+    flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
     handler: async ({ flags }) => {
       await this.service("restart", flags.user);
     },

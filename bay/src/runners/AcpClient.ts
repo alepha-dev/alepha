@@ -32,13 +32,9 @@ export const acpMcpRefusal = (
   );
 };
 
-export class JobInputClosed extends Error {
-  constructor() {
-    super(
-      "the job is finishing: its agent has ended its last turn and reads no more messages",
-    );
-  }
-}
+import { JobInputClosed } from "../errors/BayErrors.ts";
+
+export { JobInputClosed };
 
 /**
  * A run's session on an ACP agent: Lore's id names it, and the agent's own

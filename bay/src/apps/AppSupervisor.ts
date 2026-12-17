@@ -10,7 +10,7 @@ import {
 import { availableParallelism, freemem, platform } from "node:os";
 import { join } from "node:path";
 
-import { $env, $inject, z } from "alepha";
+import { AlephaError, $env, $inject, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { HttpClient } from "alepha/server";
@@ -122,10 +122,12 @@ export const parseMemory = (raw: string): number | undefined => {
   const unit = { k: 1024, m: 1024 ** 2, g: 1024 ** 3 }[text.at(-1)!];
   const n = Number(text.slice(0, -1));
   if (!unit || !Number.isFinite(n) || n <= 0)
-    throw new Error(`memory "${raw}": give a size like 768m or 2g, or default`);
+    throw new AlephaError(
+      `memory "${raw}": give a size like 768m or 2g, or default`,
+    );
   const bytes = Math.round(n * unit);
   if (bytes < 64 * 1024 ** 2 || bytes > 64 * 1024 ** 3)
-    throw new Error(`memory "${raw}" is outside 64m..64g`);
+    throw new AlephaError(`memory "${raw}" is outside 64m..64g`);
   return bytes;
 };
 
@@ -135,7 +137,9 @@ export const parsePids = (raw: string): number | undefined => {
   if (!text || text === "default") return undefined;
   const n = Number(text);
   if (!Number.isInteger(n) || n < 64 || n > 32768)
-    throw new Error(`pids "${raw}": give a count from 64 to 32768, or default`);
+    throw new AlephaError(
+      `pids "${raw}": give a count from 64 to 32768, or default`,
+    );
   return n;
 };
 
@@ -212,7 +216,9 @@ export const waitHealthy = async (
     );
     if (!problem) return;
     if (now() >= deadline)
-      throw new Error(`not ready within ${timeoutMs / 1000}s: ${problem}`);
+      throw new AlephaError(
+        `not ready within ${timeoutMs / 1000}s: ${problem}`,
+      );
     await Bun.sleep(200);
   }
 };
@@ -284,8 +290,8 @@ export class AppSupervisor {
     const holder = this.claims.get(key);
     if (holder)
       throw new ControlRefusal(
-        `${key} is busy (${holder}): try again once it is done`,
-        409,
+        { status: 409 },
+        { message: `${key} is busy (${holder}): try again once it is done` },
       );
     this.claims.set(key, what);
     return () => this.claims.delete(key);
@@ -356,8 +362,8 @@ export class AppSupervisor {
     }
     if (n > 1 && this.managesDatabase(app))
       throw new ControlRefusal(
-        sqliteRefusal(appKey(app.name, app.env), n),
-        409,
+        { status: 409 },
+        { message: sqliteRefusal(appKey(app.name, app.env), n) },
       );
   }
 
@@ -369,7 +375,8 @@ export class AppSupervisor {
       app.memoryBytes || DEFAULT_MEMORY,
       this.availableMemory(),
     );
-    if (refusal) throw new ControlRefusal(refusal, 507);
+    if (refusal)
+      throw new ControlRefusal({ status: 507 }, { message: refusal });
   }
 
   /** The uid:gid the container runs as: the app's own when Bay is root, Bay's otherwise. */
@@ -523,7 +530,7 @@ export class AppSupervisor {
       this.readyTimeoutMillis,
     );
     if (declared) {
-      if (error) throw new Error(error);
+      if (error) throw new AlephaError(error);
       await this.noteCheck(app, "image healthcheck");
       return;
     }
@@ -618,7 +625,9 @@ export class AppSupervisor {
         try {
           await this.waitReady(app, r.container, r.port);
         } catch (error) {
-          throw new Error(`replica #${r.index}: ${(error as Error).message}`);
+          throw new AlephaError(
+            `replica #${r.index}: ${(error as Error).message}`,
+          );
         }
       }),
     );
@@ -693,7 +702,7 @@ export class AppSupervisor {
       });
       spec = await this.launch(app, replicas, count);
     } catch (error) {
-      throw new Error(
+      throw new AlephaError(
         `${key} did not become ready: ${(error as Error).message}`,
       );
     } finally {
@@ -735,7 +744,7 @@ export class AppSupervisor {
           this.docker.removeContainer(r.container).catch(() => {}),
         ),
       );
-      throw new Error(
+      throw new AlephaError(
         `${key} never became ready (the previous container is still serving): ${(error as Error).message}`,
       );
     }
@@ -771,8 +780,10 @@ export class AppSupervisor {
     const key = appKey(app.name, app.env);
     if (app.static)
       throw new ControlRefusal(
-        `${key} is a static site: there is no process to replicate`,
-        409,
+        { status: 409 },
+        {
+          message: `${key} is a static site: there is no process to replicate`,
+        },
       );
     this.checkReplicas(app, n);
     const from = app.replicas?.length || replicaCountOf(app);
@@ -800,7 +811,7 @@ export class AppSupervisor {
             this.docker.removeContainer(r.container).catch(() => {}),
           ),
         );
-        throw new Error(
+        throw new AlephaError(
           `${key} stays at ${current.length}: ${(error as Error).message}`,
         );
       }
@@ -867,7 +878,7 @@ export class AppSupervisor {
     try {
       swapRelease(this.instance(app), release);
     } catch (error) {
-      throw new Error(
+      throw new AlephaError(
         `could not point current at ${release}, the app is still on ${app.release}: ${(error as Error).message}`,
       );
     }
@@ -878,7 +889,7 @@ export class AppSupervisor {
       if (await this.running(back)) await this.replace(back);
       else await this.start(back);
     } catch (error) {
-      throw new Error(
+      throw new AlephaError(
         `${release} is current again but did not start: ${(error as Error).message}`,
       );
     }
@@ -931,7 +942,7 @@ export class AppSupervisor {
             }),
           );
           const problem = problems.find(Boolean);
-          if (problem) throw new Error(problem);
+          if (problem) throw new AlephaError(problem);
           failures = 0;
         } catch (error) {
           failures++;

@@ -13,7 +13,7 @@ import {
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 
-import { $inject } from "alepha";
+import { AlephaError, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { HeadersFileReader } from "alepha/server/static";
 
@@ -132,7 +132,7 @@ export const allocatePort = async (used: Set<number>): Promise<number> => {
     });
     if (port && !used.has(port)) return port;
   }
-  throw new Error("no free port found");
+  throw new AlephaError("no free port found");
 };
 
 const releaseName = (instance: string, iso: string): string => {
@@ -168,7 +168,7 @@ const checkHeaders = (release: string): void => {
       `${PUBLIC_DIR}/_headers`,
     );
   } catch (error) {
-    throw new Error(`refusing the release: ${(error as Error).message}`);
+    throw new AlephaError(`refusing the release: ${(error as Error).message}`);
   }
 };
 
@@ -210,14 +210,14 @@ export class AppDeployer {
       try {
         await untar(opts.artifact, staging);
       } catch (error) {
-        throw new Error(`unpack: ${(error as Error).message}`);
+        throw new AlephaError(`unpack: ${(error as Error).message}`);
       }
       const manifest = loadManifest(staging, opts.slice);
       checkHeaders(staging);
 
       const name = opts.name || manifest.name;
       if (!name)
-        throw new Error(
+        throw new AlephaError(
           "the artifact declares no project name and no name was given",
         );
       for (const [what, value] of [
@@ -225,7 +225,7 @@ export class AppDeployer {
         ["env", opts.env],
       ] as const) {
         if (!this.usableName(what, value, opts.env)) {
-          throw new Error(
+          throw new AlephaError(
             `the ${what} "${value}" is not one Bay can use: lowercase letters, digits and inner dashes, 63 at most`,
           );
         }
@@ -233,7 +233,7 @@ export class AppDeployer {
       const key = appKey(name, opts.env);
       const existing = this.store.get(key);
       if (existing?.runtime === "image") {
-        throw new Error(
+        throw new AlephaError(
           `${key} runs an image; remove it before deploying an archive under the same name`,
         );
       }
@@ -244,16 +244,18 @@ export class AppDeployer {
       // A stack's app service is routed by its stack: none is fine.
       if (!domains.length && !existing?.stack) {
         if (!opts.baseDomain)
-          throw new Error("no domain given and no apps:baseDomain configured");
+          throw new AlephaError(
+            "no domain given and no apps:baseDomain configured",
+          );
         domains = [`${subdomain(name, opts.env)}.${opts.baseDomain}`];
       }
       domains = domains.map((d) => d.toLowerCase());
       if (new Set(domains).size !== domains.length)
-        throw new Error("a domain was given twice");
+        throw new AlephaError("a domain was given twice");
       for (const host of domains) {
         const owner = this.store.claimedBy(host);
         if (owner && owner !== key) {
-          throw new Error(
+          throw new AlephaError(
             `domain ${host} is already served by ${owner}; pass another domain, or remove that app first`,
           );
         }
@@ -266,7 +268,7 @@ export class AppDeployer {
             namesCollide(appKey(a.name, a.env), key),
         );
       if (clash) {
-        throw new Error(
+        throw new AlephaError(
           `${key} would share its container name with ${appKey(clash.name, clash.env)}; rename one of them`,
         );
       }
@@ -275,7 +277,7 @@ export class AppDeployer {
         opts.secrets &&
         Object.keys(opts.secrets).length
       ) {
-        throw new Error(
+        throw new AlephaError(
           `${key} is a static site: it has no process, so it has no environment for the ${Object.keys(opts.secrets).length} value(s) in its secret set`,
         );
       }
@@ -314,9 +316,9 @@ export class AppDeployer {
             )
           )
         )
-          throw new Error(sqliteRefusal(key, replicas!));
+          throw new AlephaError(sqliteRefusal(key, replicas!));
       } else if ((replicas ?? 1) > 1) {
-        throw new Error(
+        throw new AlephaError(
           `${key} is a static site: there is no process to replicate`,
         );
       }
@@ -364,7 +366,7 @@ export class AppDeployer {
    */
   public async runImage(opts: ImageDeployOptions): Promise<ImageDeployResult> {
     if (!opts.image.includes("@sha256:")) {
-      throw new Error(
+      throw new AlephaError(
         `image "${opts.image}" has no digest: an image app deploys by digest (ref@sha256:...), so a rollback can return to exactly what it replaced`,
       );
     }
@@ -373,18 +375,20 @@ export class AppDeployer {
       opts.containerPort <= 0 ||
       opts.containerPort > 65535
     ) {
-      throw new Error(
+      throw new AlephaError(
         "an image app needs the port it listens on inside the image (--port)",
       );
     }
     if (opts.healthPath && !opts.healthPath.startsWith("/"))
-      throw new Error(`health path "${opts.healthPath}" must start with /`);
+      throw new AlephaError(
+        `health path "${opts.healthPath}" must start with /`,
+      );
     for (const [what, value] of [
       ["name", opts.name],
       ["env", opts.env],
     ] as const) {
       if (!this.usableName(what, value, opts.env)) {
-        throw new Error(
+        throw new AlephaError(
           `the ${what} "${value}" is not one Bay can use: lowercase letters, digits and inner dashes, 63 at most`,
         );
       }
@@ -392,7 +396,7 @@ export class AppDeployer {
     const key = appKey(opts.name, opts.env);
     const existing = this.store.get(key);
     if (existing && existing.runtime !== "image") {
-      throw new Error(
+      throw new AlephaError(
         `${key} runs an archive; remove it before deploying an image under the same name`,
       );
     }
@@ -402,14 +406,16 @@ export class AppDeployer {
     // A stack's app service is routed by its stack: none is fine.
     if (!domains.length && !existing?.stack) {
       if (!opts.baseDomain)
-        throw new Error("no domain given and no apps:baseDomain configured");
+        throw new AlephaError(
+          "no domain given and no apps:baseDomain configured",
+        );
       domains = [`${subdomain(opts.name, opts.env)}.${opts.baseDomain}`];
     }
     domains = domains.map((d) => d.toLowerCase());
     for (const host of domains) {
       const owner = this.store.claimedBy(host);
       if (owner && owner !== key)
-        throw new Error(`domain ${host} is already served by ${owner}`);
+        throw new AlephaError(`domain ${host} is already served by ${owner}`);
     }
     const clash = this.store
       .list()
@@ -419,7 +425,7 @@ export class AppDeployer {
           namesCollide(appKey(a.name, a.env), key),
       );
     if (clash)
-      throw new Error(
+      throw new AlephaError(
         `${key} would share its container name with ${appKey(clash.name, clash.env)}; rename one of them`,
       );
     if (opts.secrets) refuseBayOwned(opts.secrets);

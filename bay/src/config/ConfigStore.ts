@@ -46,7 +46,7 @@ export class ConfigStore {
 
   public get current(): BayConfig {
     if (!this.config) {
-      throw new Error("config.json is not loaded");
+      throw new AlephaError("config.json is not loaded");
     }
     return this.config;
   }
@@ -81,7 +81,7 @@ export class ConfigStore {
    */
   public async reload(): Promise<BayConfig> {
     if (!this.path) {
-      throw new Error("config.json is not loaded");
+      throw new AlephaError("config.json is not loaded");
     }
     const previous = this.config;
     const next = this.parse(await this.readRaw(this.path));
