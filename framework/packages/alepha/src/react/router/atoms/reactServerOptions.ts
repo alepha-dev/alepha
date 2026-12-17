@@ -1,7 +1,15 @@
 import { $atom, type Infer, z } from "alepha";
 
 /**
- * React server provider configuration atom
+ * One page render's deadline: no `signal` when `renderTimeout` is off.
+ */
+export interface RenderDeadline {
+  signal?: AbortSignal;
+  clear: () => void;
+}
+
+/**
+ * React server provider configuration atom.
  */
 export const reactServerOptions = $atom({
   name: "alepha.react.server.options",
