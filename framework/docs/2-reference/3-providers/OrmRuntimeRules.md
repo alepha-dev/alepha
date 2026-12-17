@@ -15,7 +15,13 @@ The database's runtime rules (`alepha.orm.rules.options`):
   once the response is over (a streamed page's loaders count);
 - `db.repeated-query`: the same shape from the same call site more often
   than the limit in one unit (a request, a job run, a websocket message):
-  a query in a loop.
+  a query in a loop;
+- `sse.queries-per-event`: statements an `$sse` stream runs between two
+  emitted events (or after the last emit on close), replacing
+  `db.too-many-queries` on `$sse` endpoints;
+- `sse.repeated-query`: the same shape from the same call site within one
+  stream window (`windowMs`) of an `$sse` endpoint, replacing
+  `db.repeated-query` on `$sse` endpoints.
 
 A statement is described by its shape, `<op> <table>`, never its SQL.
 
