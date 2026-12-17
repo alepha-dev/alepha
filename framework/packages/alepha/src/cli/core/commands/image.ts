@@ -162,11 +162,16 @@ export class ImageCommand {
         );
       }
       const platforms = this.resolvePlatforms(flags.platform, !!flags.compile);
+      // Enforce compile + image.run refusal unconditionally before compileFirst(),
+      // even when --dockerfile skips the rest of preflight.
+      this.builder.assertRunAllowed(!!flags.compile, this.options.run);
       // Before the compile, which can take minutes.
       if (!flags.dockerfile) {
         await this.builder.preflight({
           root,
           distDir,
+          compile: !!flags.compile,
+          run: this.options.run,
           sbom,
           provenance,
           push,

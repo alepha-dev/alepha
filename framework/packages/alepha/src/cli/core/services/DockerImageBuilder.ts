@@ -177,9 +177,33 @@ export class DockerImageBuilder {
   public static readonly EMPTY_DIR = ".alepha-empty";
 
   /**
+   * Refuse `image.run` when compiling a minimal distroless image: distroless
+   * carries no shell, so ignoring explicit OS commands silently would produce
+   * an image missing the tools the app expects at runtime.
+   */
+  public assertRunAllowed(compile?: boolean, run?: string[]): void {
+    if (compile && run && run.length > 0) {
+      throw new AlephaError(
+        "`image.run` cannot be used with `--compile`: the compiled distroless " +
+          "base carries no shell to execute `RUN` instructions. Drop `--compile` " +
+          "or remove `image.run` from alepha.config.ts.",
+      );
+    }
+    for (const cmd of run ?? []) {
+      const trimmed = cmd.trim();
+      if (!trimmed || /[\r\n]/.test(trimmed)) {
+        throw new AlephaError(
+          "`image.run` entries must be non-empty single-line shell commands.",
+        );
+      }
+    }
+  }
+
+  /**
    * Refuse, before anything is compiled or built, what the build would
    * refuse or silently drop after minutes of work.
    *
+   * - `image.run` in `compile` mode: distroless has no shell.
    * - `sbom` with no `dist/sbom.cdx.json`: an SBOM attestation scanned from
    *   the image lists the base and none of the bundled packages.
    * - An attestation without `--push`, on a daemon whose image store cannot
@@ -193,11 +217,14 @@ export class DockerImageBuilder {
   public async preflight(ctx: {
     root: string;
     distDir: string;
+    compile?: boolean;
+    run?: string[];
     sbom?: boolean;
     provenance?: boolean;
     push?: boolean;
     platforms?: string[];
   }): Promise<void> {
+    this.assertRunAllowed(ctx.compile, ctx.run);
     if (
       ctx.sbom &&
       !(await this.fs.exists(
@@ -258,6 +285,7 @@ export class DockerImageBuilder {
   public async run(ctx: ImageContext): Promise<void> {
     const distDir = ctx.distDir;
     const compile = this.resolveCompile(ctx);
+    this.assertRunAllowed(!!compile, ctx.image.run);
 
     const dockerFrom =
       ctx.image.from ??
@@ -277,7 +305,9 @@ export class DockerImageBuilder {
       // references it just the same.
       await this.fs.mkdir(
         this.fs.join(ctx.root, distDir, DockerImageBuilder.EMPTY_DIR),
-        { recursive: true },
+        {
+          recursive: true,
+        },
       );
     }
 
@@ -312,6 +342,7 @@ export class DockerImageBuilder {
             this.fs.join(ctx.root, distDir, SbomBuilder.FILE),
           ),
           hasDeps: await this.hasRuntimeDeps(ctx.root, distDir),
+          run: ctx.image.run ?? [],
           install: ctx.image.install ?? [],
           env: ctx.image.env ?? {},
           volumes: ctx.image.volumes ?? [],
@@ -590,6 +621,7 @@ export class DockerImageBuilder {
        */
       hasSbom: boolean;
       hasDeps: boolean;
+      run: string[];
       install: string[];
       env: Record<string, string>;
       volumes: string[];
@@ -675,6 +707,7 @@ ENTRYPOINT ["/app/${opts.compile.name}"]
 `;
     } else {
       const { image, command, entry } = opts.standard;
+      const runLines = opts.run.map((cmd) => `RUN ${cmd.trim()}\n`).join("");
       // The default `DATA_DIR` sits inside `/app`, so a non-root process
       // needs to own what was copied there.
       const chownFlag = this.isRootUser(opts.user)
@@ -700,7 +733,7 @@ ENTRYPOINT ["/app/${opts.compile.name}"]
       const userLine = opts.user ? `USER ${opts.user}\n\n` : "";
       dockerfile = `${header}FROM ${image}
 WORKDIR /app
-${labelLines ? `\n${labelLines}` : ""}
+${runLines ? `\n${runLines}` : ""}${labelLines ? `\n${labelLines}` : ""}
 COPY${chownFlag} . .
 
 ${baseInstallLine}${extraInstallLine}${volumePrepLine}

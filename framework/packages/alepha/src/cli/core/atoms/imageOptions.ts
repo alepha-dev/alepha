@@ -39,6 +39,31 @@ export const imageOptions = $atom({
     command: z.string().optional(),
 
     /**
+     * Shell commands to run as root early in the generated Dockerfile,
+     * right after `FROM` and `WORKDIR /app`, before `LABEL`, `COPY`, and `USER`.
+     *
+     * Each entry becomes its own `RUN <command>` instruction so OS package
+     * layers (such as `apk add --no-cache git`) stay cached across app rebuilds.
+     *
+     * Refused in `compile` mode: the distroless base has no shell, so
+     * silently ignoring explicit OS commands would ship a broken image.
+     *
+     * @example run: ["apk add --no-cache git"]
+     */
+    run: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1)
+          .refine(
+            (cmd) => !/[\r\n]/.test(cmd),
+            "image.run entries must be single-line commands",
+          ),
+      )
+      .optional(),
+
+    /**
      * Extra packages to install in the generated image.
      *
      * All of them go on one `RUN npm install --no-save --no-fund --no-audit

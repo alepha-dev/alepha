@@ -117,6 +117,47 @@ describe("alepha image, choosing a Bun triple for a base", () => {
     expect(await fs.exists("/app/dist/index.bun.js")).toBe(true);
   });
 
+  it("refuses --compile with image.run even when --dockerfile is passed, before compiling anything", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create()
+      .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+      .with({ provide: ShellProvider, use: MemoryShellProvider });
+    alepha.set(imageOptions, { run: ["apk add --no-cache git"] });
+    const fs = alepha.inject(MemoryFileSystemProvider);
+    await fs.writeFile(
+      "/app/dist/manifest.json",
+      JSON.stringify({
+        manifestVersion: 2,
+        project: "fixture",
+        runtimes: [{ runtime: "bun", entry: "index.bun.js" }],
+        resources: {
+          hasDatabase: false,
+          hasBucket: false,
+          hasAnalytics: false,
+          hasKV: false,
+          hasQueue: false,
+          hasCron: false,
+          hasWebSocket: false,
+        },
+        crons: [],
+        secrets: [],
+        variables: [],
+      }),
+    );
+    await fs.writeFile("/app/dist/index.bun.js", "// app");
+
+    await expect(
+      alepha.inject(CliProvider).run(alepha.inject(ImageCommand).image, {
+        root: "/app",
+        argv: "--compile --dockerfile",
+      }),
+    ).rejects.toThrow(/image\.run.*--compile/s);
+
+    expect(alepha.inject(MemoryShellProvider).calls).toEqual([]);
+    expect(fs.wasWritten("/app/Dockerfile")).toBe(false);
+  });
+
   const command = () => Alepha.create().inject(TestImageCommand);
 
   describe("platforms", () => {

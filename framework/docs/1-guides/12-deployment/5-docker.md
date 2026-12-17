@@ -61,6 +61,7 @@ export default defineConfig({
 | ------------------ | -------------------------------------------------------- |
 | `image.from`       | Base image (default `node:26-alpine`, `oven/bun:alpine`) |
 | `image.command`    | Server command (default `node` or `bun`)                 |
+| `image.run`        | Shell commands (`RUN`) executed as root after `WORKDIR`  |
 | `image.install`    | Extra packages for the generated standard image          |
 | `image.env`        | Baked defaults, overridden by runtime environment values |
 | `image.volumes`    | Volume mount points                                      |
@@ -117,7 +118,7 @@ alepha build --runtime bun
 alepha image --compile --tag
 ```
 
-This compiles the Bun slice first, then packages the binary on `gcr.io/distroless/cc-debian12` by default. `--compile my-app` names the binary. The base determines the Linux Bun target triple: a Bun binary needs libc and supporting libraries, so `scratch` and `distroless/static` are refused. A compiled image runs as `65532:65532` by default, owns `/app` and every `image.volumes` path, and needs no shell to do it; `image.user: "root"` opts back. It boots with a read-only root file system when `DATA_DIR` points at a declared volume (see [Non-root by default](/docs/cli-commands-image#non-root-by-default)). A compiled Dockerfile generated before this ran as root: regenerate it, and check the app writes nowhere else. Runtime dependencies must be bundled, and `image.install` is ignored in this mode.
+This compiles the Bun slice first, then packages the binary on `gcr.io/distroless/cc-debian12` by default. `--compile my-app` names the binary. The base determines the Linux Bun target triple: a Bun binary needs libc and supporting libraries, so `scratch` and `distroless/static` are refused. A compiled image runs as `65532:65532` by default, owns `/app` and every `image.volumes` path, and needs no shell to do it; `image.user: "root"` opts back. It boots with a read-only root file system when `DATA_DIR` points at a declared volume (see [Non-root by default](/docs/cli-commands-image#non-root-by-default)). A compiled Dockerfile generated before this ran as root: regenerate it, and check the app writes nowhere else. Runtime dependencies must be bundled, `image.install` is ignored, and `image.run` is refused in this mode (distroless carries no shell).
 
 For a binary without an image, use [alepha compile](/docs/cli-commands-compile). For the complete image contract, see [alepha image](/docs/cli-commands-image).
 
