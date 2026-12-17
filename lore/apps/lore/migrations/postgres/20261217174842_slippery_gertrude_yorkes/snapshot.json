@@ -1,0 +1,293 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "29522298-d4af-4c19-a30a-8deea9aa309f",
+  "prevIds": ["0107dc36-e055-4fd2-af1c-c6352981b46f"],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "chat_sessions_source_override_enum"
+      ],
+      "writes": [
+        "s|enum|public.chat_sessions_source_override_enum",
+        "n|enum|public.chat_sessions_source_override_enum",
+        "e|enum|public.chat_sessions_source_override_enum",
+        "n|type|public.chat_sessions_source_override_enum"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_sessions", "model"],
+      "writes": [
+        "s|col|public.chat_sessions.model",
+        "n|col|public.chat_sessions.model",
+        "e|col|public.chat_sessions.model"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_sessions",
+        "model_override"
+      ],
+      "writes": [
+        "s|col|public.chat_sessions.model_override",
+        "n|col|public.chat_sessions.model_override",
+        "e|col|public.chat_sessions.model_override"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_sessions",
+        "source_override"
+      ],
+      "writes": [
+        "s|col|public.chat_sessions.source_override",
+        "n|col|public.chat_sessions.source_override",
+        "e|col|public.chat_sessions.source_override"
+      ],
+      "reads": [
+        "n|tbl|public.chat_sessions",
+        "n|sch|public",
+        "n|enum|public.chat_sessions_source_override_enum"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_sessions",
+        "context_tokens"
+      ],
+      "writes": [
+        "s|col|public.chat_sessions.context_tokens",
+        "n|col|public.chat_sessions.context_tokens",
+        "e|col|public.chat_sessions.context_tokens"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_sessions",
+        "context_window"
+      ],
+      "writes": [
+        "s|col|public.chat_sessions.context_window",
+        "n|col|public.chat_sessions.context_window",
+        "e|col|public.chat_sessions.context_window"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_sessions", "turns"],
+      "writes": [
+        "s|col|public.chat_sessions.turns",
+        "n|col|public.chat_sessions.turns",
+        "e|col|public.chat_sessions.turns"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_sessions", "last_turn_ms"],
+      "writes": [
+        "s|col|public.chat_sessions.last_turn_ms",
+        "n|col|public.chat_sessions.last_turn_ms",
+        "e|col|public.chat_sessions.last_turn_ms"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_sessions", "commit"],
+      "writes": [
+        "s|col|public.chat_sessions.commit",
+        "n|col|public.chat_sessions.commit",
+        "e|col|public.chat_sessions.commit"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_sessions", "ref"],
+      "writes": [
+        "s|col|public.chat_sessions.ref",
+        "n|col|public.chat_sessions.ref",
+        "e|col|public.chat_sessions.ref"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "chat_sessions_source_override_enum",
+        "values": ["none"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "model",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "model_override",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "source_override",
+        "type": "chat_sessions_source_override_enum",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "context_tokens",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "context_window",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "turns",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "last_turn_ms",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "commit",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
