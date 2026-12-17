@@ -28,7 +28,7 @@ import {
 } from "@lore/core/testing/machines";
 import { LoreShipApi } from "@lore/ship/api";
 import { DeployTestEntities } from "@lore/ship/testing";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { FileService } from "alepha/api/files";
 import { AlephaApiUsers } from "alepha/api/users";
 import { BackgroundTaskProvider } from "alepha/background";
@@ -151,6 +151,7 @@ const setup = async (env: Record<string, string> = {}) => {
   alepha.with(LoreShipApi);
   const entities = alepha.inject(DeployTestEntities);
   const repos = alepha.inject(Repos);
+  alepha.inject(RuntimeViolationRecorder);
   await registerTestMachines(alepha);
   await alepha.start();
   const service = alepha.inject(HostJobService);
@@ -914,6 +915,120 @@ describe("HostJobService", () => {
     ).toHaveLength(0);
     expect((await w.service.readLog(job.id)).stdout).toBe("one\ntwo\nthree\n");
     expect((await w.service.readTail(job.id, 10)).stdout).toBe("two\nthree\n");
+  });
+
+  it("pages host_job_logs past 1000 rows on readLog and archive with no db.unbounded-read (#Q5371)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    const rules = w.alepha.inject(RuntimeRulesProvider);
+    const violations = w.alepha.inject(RuntimeViolationRecorder);
+    rules.options.coldStart = false;
+
+    // 1,150 stdout rows (~230 KB total, past both the 1,000-row limit and the
+    // 196 KB overlap lookback) plus 50 stderr rows.
+    const pad = "x".repeat(180);
+    const stdoutRows: Array<{
+      jobId: string;
+      stream: "stdout";
+      offset: number;
+      data: string;
+    }> = [];
+    let expectedStdout = "";
+    let offset = 0;
+    let overlapStart = 0;
+    let afterOffset = 0;
+    for (let i = 0; i < 1150; i += 1) {
+      const line = `line-${String(i).padStart(4, "0")}-${pad}\n`;
+      if (i === 1135) {
+        overlapStart = offset;
+      }
+      if (i === 1136) {
+        afterOffset = offset + 5;
+      }
+      stdoutRows.push({ jobId: job.id, stream: "stdout", offset, data: line });
+      expectedStdout += line;
+      offset += Buffer.byteLength(line);
+    }
+    // Replace row 1135 with a replay spanning rows 1135..1137 to verify an
+    // overlapping frame starting before `after.stdout` is still kept.
+    const merged =
+      stdoutRows[1135]!.data + stdoutRows[1136]!.data + stdoutRows[1137]!.data;
+    stdoutRows[1135] = {
+      jobId: job.id,
+      stream: "stdout",
+      offset: overlapStart,
+      data: merged,
+    };
+
+    const stderrRows: Array<{
+      jobId: string;
+      stream: "stderr";
+      offset: number;
+      data: string;
+    }> = [];
+    let expectedStderr = "";
+    let errOffset = 0;
+    for (let i = 0; i < 50; i += 1) {
+      const line = `err-${String(i).padStart(2, "0")}\n`;
+      stderrRows.push({
+        jobId: job.id,
+        stream: "stderr",
+        offset: errOffset,
+        data: line,
+      });
+      expectedStderr += line;
+      errOffset += Buffer.byteLength(line);
+    }
+
+    for (let i = 0; i < stdoutRows.length; i += 250) {
+      await w.repos.logs.createMany(stdoutRows.slice(i, i + 250));
+    }
+    await w.repos.logs.createMany(stderrRows);
+
+    violations.clear();
+    const live = await rules.runUnit(
+      { kind: "request", route: "GET /api/jobs/:id/log" },
+      () => w.service.readLog(job.id),
+    );
+    violations.expectNone();
+    expect(live.stdout).toBe(expectedStdout);
+    expect(live.stderr).toBe(expectedStderr);
+    expect(live.next).toEqual({
+      stdout: Buffer.byteLength(expectedStdout),
+      stderr: Buffer.byteLength(expectedStderr),
+    });
+
+    violations.clear();
+    const errAfter = Buffer.byteLength("err-00\nerr-01\n");
+    const tail = await rules.runUnit(
+      { kind: "request", route: "GET /api/jobs/:id/log" },
+      () =>
+        w.service.readLog(job.id, { stdout: afterOffset, stderr: errAfter }),
+    );
+    violations.expectNone();
+    expect(tail.stdout).toBe(expectedStdout.slice(afterOffset));
+    expect(tail.stderr).toBe(expectedStderr.slice(errAfter));
+
+    violations.clear();
+    await rules.runUnit({ kind: "message", route: "/ws/machines" }, () =>
+      ack(w, { id: command.id, status: "done" }),
+    );
+    violations.expectNone();
+
+    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(ended.logFileId).toBeDefined();
+    expect(ended.logBytes).toBe(
+      Buffer.byteLength(expectedStdout) + Buffer.byteLength(expectedStderr),
+    );
+    expect(
+      await w.repos.logs.findMany({ where: { jobId: { eq: job.id } } }),
+    ).toHaveLength(0);
+
+    const archived = await w.service.readLog(job.id);
+    expect(archived.stdout).toBe(expectedStdout);
+    expect(archived.stderr).toBe(expectedStderr);
   });
 
   it("stores an ended log gzipped, counts its text's bytes, and still reads a log stored plain before (#Q4559)", async ({
