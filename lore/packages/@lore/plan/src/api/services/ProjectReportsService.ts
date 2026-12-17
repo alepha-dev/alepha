@@ -373,62 +373,66 @@ export class ProjectReportsService {
       ...(window.from ? { gte: window.from } : {}),
       ...(window.to ? { lte: window.to } : {}),
     };
-    const [members, touched, commented] = await Promise.all([
-      this.members.findMany({
-        where: { organizationId: { eq: organizationId } },
-        columns: ["userId"],
-      }),
-      this.quests.findMany({
-        where: {
-          projectId: { eq: projectId },
-          or: [
-            { createdAt: within },
-            { acceptedAt: within },
-            { completedAt: within },
-          ],
-        },
-        columns: [
-          "createdAt",
-          "createdBy",
-          "acceptedAt",
-          "acceptedBy",
-          "completedAt",
-          "completedBy",
-        ],
-      }),
-      // Core's `comments` carries its project (#E185): the window scan is
-      // `(projectId, createdAt)`, with no join to `quests`. Quest comments
-      // only, as before the tables were one.
-      this.comments.findMany({
-        where: {
-          projectId: { eq: projectId },
-          createdAt: within,
-          subjectType: { eq: PlanCommentSubjects.QUEST },
-        },
-        columns: ["authorId"],
-      }),
-    ]);
+    const bounded = !!window.from || !!window.to;
+    const [members, creators, accepters, completers, commented] =
+      await Promise.all([
+        this.members.findMany({
+          where: { organizationId: { eq: organizationId } },
+          columns: ["userId"],
+        }),
+        this.quests.aggregate({
+          select: { createdBy: true },
+          where: {
+            projectId: { eq: projectId },
+            ...(bounded ? { createdAt: within } : {}),
+          },
+          groupBy: ["createdBy"],
+        }),
+        this.quests.aggregate({
+          select: { acceptedBy: true },
+          where: {
+            projectId: { eq: projectId },
+            acceptedBy: { isNotNull: true },
+            acceptedAt: { isNotNull: true, ...within },
+          },
+          groupBy: ["acceptedBy"],
+        }),
+        this.quests.aggregate({
+          select: { completedBy: true },
+          where: {
+            projectId: { eq: projectId },
+            completedBy: { isNotNull: true },
+            completedAt: { isNotNull: true, ...within },
+          },
+          groupBy: ["completedBy"],
+        }),
+        // Core's `comments` carries its project (#E185): the window scan is
+        // `(projectId, createdAt)`, with no join to `quests`. Quest comments
+        // only, as before the tables were one.
+        this.comments.aggregate({
+          select: { authorId: true },
+          where: {
+            projectId: { eq: projectId },
+            ...(bounded ? { createdAt: within } : {}),
+            subjectType: { eq: PlanCommentSubjects.QUEST },
+            authorId: { isNotNull: true },
+          },
+          groupBy: ["authorId"],
+        }),
+      ]);
 
     const active = new Set<string>();
-    for (const quest of touched) {
-      if (this.inWindow(quest.createdAt, window)) active.add(quest.createdBy);
-      if (
-        quest.acceptedBy &&
-        quest.acceptedAt &&
-        this.inWindow(quest.acceptedAt, window)
-      ) {
-        active.add(quest.acceptedBy);
-      }
-      if (
-        quest.completedBy &&
-        quest.completedAt &&
-        this.inWindow(quest.completedAt, window)
-      ) {
-        active.add(quest.completedBy);
-      }
+    for (const row of creators) {
+      if (row.createdBy) active.add(row.createdBy);
     }
-    for (const comment of commented) {
-      if (comment.authorId) active.add(comment.authorId);
+    for (const row of accepters) {
+      if (row.acceptedBy) active.add(row.acceptedBy);
+    }
+    for (const row of completers) {
+      if (row.completedBy) active.add(row.completedBy);
+    }
+    for (const row of commented) {
+      if (row.authorId) active.add(row.authorId);
     }
     return members.filter((member) => active.has(member.userId)).length;
   }

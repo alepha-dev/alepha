@@ -21,6 +21,12 @@ import { ProjectReliabilityReportService } from "./ProjectReliabilityReportServi
  * which `latest` does all day, is not one.
  */
 export class ProjectDeliveryReportService {
+  /**
+   * Rows per statement on paged reads: matches the `db.unbounded-read` limit
+   * (#Q5489).
+   */
+  protected static readonly PAGE = 1000;
+
   protected readonly deployments = $repository(deployments);
   protected readonly instances = $repository(appInstances);
   protected readonly artifacts = $repository(artifacts);
@@ -40,27 +46,9 @@ export class ProjectDeliveryReportService {
     const [rows, instances, built, changes] = await Promise.all([
       // Every run, not the period's: what an instance ran BEFORE the period is
       // what tells a rollback inside it.
-      this.deployments.findMany({
-        where: { projectId: { eq: projectId } },
-        columns: [
-          "instanceId",
-          "tag",
-          "status",
-          "artifactId",
-          "createdAt",
-          "startedAt",
-          "finishedAt",
-        ],
-        orderBy: { column: "createdAt", direction: "asc" },
-      }),
-      this.instances.findMany({
-        where: { projectId: { eq: projectId } },
-        columns: ["id", "app", "env"],
-      }),
-      this.artifacts.findMany({
-        where: { projectId: { eq: projectId } },
-        columns: ["id", "commitSha"],
-      }),
+      this.readDeployments(projectId),
+      this.readInstances(projectId),
+      this.readArtifacts(projectId),
       this.changes.changes(projectId, { from, to }),
     ]);
 
@@ -101,7 +89,13 @@ export class ProjectDeliveryReportService {
       },
       apps: this.perApp(finished, nameOf, rollbacks),
       timeline: this.timeline(finished, from, to, query),
-      reliability: await this.reliability.report(projectId, query, from, to),
+      reliability: await this.reliability.report(
+        projectId,
+        query,
+        from,
+        to,
+        succeeded.map((row) => row.createdAt),
+      ),
     };
   }
 
@@ -191,20 +185,134 @@ export class ProjectDeliveryReportService {
     if (watched.length === 0) {
       return [];
     }
-    const rows = await this.incidents.findMany({
-      where: {
-        monitorId: { inArray: watched.map((row) => row.id) },
-        endedAt: { isNotNull: true },
-        startedAt: { gte: from, lte: to },
-      },
-      columns: ["startedAt", "endedAt"],
-    });
+    const rows = await this.readIncidents(
+      watched.map((row) => row.id),
+      from,
+      to,
+    );
     return rows.map(
       (row) =>
         (this.dt.of(row.endedAt as string).valueOf() -
           this.dt.of(row.startedAt).valueOf()) /
         60_000,
     );
+  }
+
+  /**
+   * Pages deployments by primary key so large deploy histories stay under
+   * `db.unbounded-read`, then restores chronological order for rollback and
+   * lead-time matching (#Q5489).
+   */
+  protected async readDeployments(projectId: number) {
+    const out = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.deployments.findMany({
+        where: {
+          projectId: { eq: projectId },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: [
+          "id",
+          "instanceId",
+          "tag",
+          "status",
+          "artifactId",
+          "createdAt",
+          "startedAt",
+          "finishedAt",
+        ],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectDeliveryReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectDeliveryReportService.PAGE) {
+        return out.toSorted(
+          (a, b) =>
+            a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+        );
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages app instances by primary key (#Q5489).
+   */
+  protected async readInstances(projectId: number) {
+    const out = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.instances.findMany({
+        where: {
+          projectId: { eq: projectId },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: ["id", "app", "env"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectDeliveryReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectDeliveryReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages project artifacts by primary key so long build histories stay under
+   * `db.unbounded-read` (#Q5489).
+   */
+  protected async readArtifacts(projectId: number) {
+    const out = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.artifacts.findMany({
+        where: {
+          projectId: { eq: projectId },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: ["id", "commitSha"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectDeliveryReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectDeliveryReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages resolved monitor incidents in the window by primary key (#Q5489).
+   */
+  protected async readIncidents(
+    monitorIds: string[],
+    from: string,
+    to: string,
+  ) {
+    const out = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.incidents.findMany({
+        where: {
+          monitorId: { inArray: monitorIds },
+          endedAt: { isNotNull: true },
+          startedAt: { gte: from, lte: to },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: ["id", "startedAt", "endedAt"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectDeliveryReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectDeliveryReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
   }
 
   protected duration(row: {

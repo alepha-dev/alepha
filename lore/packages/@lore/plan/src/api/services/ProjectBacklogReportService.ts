@@ -1,7 +1,7 @@
 import type { ReportsBacklog, ReportsQuery } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository } from "alepha/orm";
+import { $repository, type PgQueryWhere } from "alepha/orm";
 
 import { quests } from "../entities/quests.ts";
 import { ProjectReportsService } from "./ProjectReportsService.ts";
@@ -15,6 +15,12 @@ import { ProjectReportsService } from "./ProjectReportsService.ts";
  * inside the open quests, their compositions or their age.
  */
 export class ProjectBacklogReportService {
+  /**
+   * Rows per statement on paged reads: matches the `db.unbounded-read` limit
+   * (#Q5489).
+   */
+  protected static readonly PAGE = 1000;
+
   protected readonly quests = $repository(quests);
   protected readonly reports = $inject(ProjectReportsService);
   protected readonly dt = $inject(DateTimeProvider);
@@ -37,48 +43,20 @@ export class ProjectBacklogReportService {
   ): Promise<ReportsBacklog> {
     const scope = await this.reports.scopeOf(projectId, query);
     const { draftAt: _notDraft, ...withDrafts } = scope;
-    const [open, completed, shelved, total, drafts] = await Promise.all([
-      this.quests.findMany({
-        where: { ...scope, completedAt: { isNull: true } },
-        columns: [
-          "id",
-          "shortId",
-          "title",
-          "area",
-          "tags",
-          "priority",
-          "size",
-          "createdAt",
-          "acceptedAt",
-          "heldAt",
-          "heldBy",
-          "dueAt",
-          "dependsOn",
-          "objectives",
-          "description",
-        ],
-      }),
-      this.quests.findMany({
-        where: {
-          ...scope,
-          completedAt: {
-            isNotNull: true,
-            ...(query.from ? { gte: query.from } : {}),
-            ...(query.to ? { lte: query.to } : {}),
-          },
-        },
-        columns: ["objectives"],
-      }),
-      this.quests.count({
-        projectId: { eq: projectId },
-        shelvedAt: { isNotNull: true },
-      }),
-      this.quests.count({ projectId: { eq: projectId } }),
-      this.quests.count({
-        ...withDrafts,
-        draftAt: { isNotNull: true },
-      }),
-    ]);
+    const [open, completedObjectives, shelved, total, drafts] =
+      await Promise.all([
+        this.readOpen(scope),
+        this.countCompletedObjectives(scope, query),
+        this.quests.count({
+          projectId: { eq: projectId },
+          shelvedAt: { isNotNull: true },
+        }),
+        this.quests.count({ projectId: { eq: projectId } }),
+        this.quests.count({
+          ...withDrafts,
+          draftAt: { isNotNull: true },
+        }),
+      ]);
 
     const now = this.dt.nowMillis();
     const days = (at: string) => (now - this.dt.of(at).valueOf()) / 86_400_000;
@@ -111,8 +89,6 @@ export class ProjectBacklogReportService {
         (a, b) => size(b) - size(a) || a.value.localeCompare(b.value),
       );
     };
-
-    const objectives = completed.flatMap((quest) => quest.objectives);
 
     return {
       open: open.length,
@@ -161,11 +137,89 @@ export class ProjectBacklogReportService {
           noObjectives: quest.objectives.length === 0,
           noDescription: !quest.description.trim(),
         })),
-      objectives: {
-        completed: objectives.filter((it) => it.completed).length,
-        waived: objectives.filter((it) => it.waivedReason).length,
-      },
+      objectives: completedObjectives,
     };
+  }
+
+  /**
+   * Reads open quests in scope in bounded keyset pages so large backlogs stay
+   * under `db.unbounded-read` (#Q5489).
+   */
+  protected async readOpen(scope: PgQueryWhere<typeof quests.schema>) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          ...scope,
+          completedAt: { isNull: true },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: [
+          "id",
+          "shortId",
+          "title",
+          "area",
+          "tags",
+          "priority",
+          "size",
+          "createdAt",
+          "acceptedAt",
+          "heldAt",
+          "heldBy",
+          "dueAt",
+          "dependsOn",
+          "objectives",
+          "description",
+        ],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectBacklogReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectBacklogReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Counts completed and waived objectives across completed quests in scope,
+   * paged by primary key so no query exceeds `db.unbounded-read` (#Q5489).
+   */
+  protected async countCompletedObjectives(
+    scope: PgQueryWhere<typeof quests.schema>,
+    query: ReportsQuery,
+  ): Promise<{ completed: number; waived: number }> {
+    let completed = 0;
+    let waived = 0;
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          ...scope,
+          completedAt: {
+            isNotNull: true,
+            ...(query.from ? { gte: query.from } : {}),
+            ...(query.to ? { lte: query.to } : {}),
+          },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: ["id", "objectives"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectBacklogReportService.PAGE,
+      });
+      for (const quest of page) {
+        for (const objective of quest.objectives) {
+          if (objective.completed) completed += 1;
+          if (objective.waivedReason) waived += 1;
+        }
+      }
+      if (page.length < ProjectBacklogReportService.PAGE) {
+        return { completed, waived };
+      }
+      after = page[page.length - 1]!.id;
+    }
   }
 
   /**
