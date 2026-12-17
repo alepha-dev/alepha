@@ -52,6 +52,8 @@ Each has a name, a status and a default message:
 | `InternalServerError`     | `INTERNAL_SERVER_ERROR` | 500    | "Internal Server Error"                 |
 | `ServiceUnavailableError` | `SERVICE_UNAVAILABLE`   | 503    | "Service Unavailable"                   |
 
+The server raises one more on its own: `ServerNotReadyError` (`SERVER_NOT_READY`, a `ServiceUnavailableError`), the 503 with `Retry-After: 5` it answers to every request before the app is ready, and to `/readyz` while it stops. It is an expected answer, not a fault, so the server logs it at `warn` without a stack (at `debug` on a `silent` route such as `/health`), never at `error`. An error reporter hooked on `server:request:error` can skip it with `error instanceof ServerNotReadyError`, while `!alepha.isReady() || alepha.isStopping()`: an upstream server's not-ready 503, rebuilt by `HttpClient` and re-thrown by a ready server, is the same class and a real failure. A 503 your own code throws stays an error.
+
 ## Your Own Errors
 
 Derive an error from any of them with `.extend`, adding a schema for the data the client needs:

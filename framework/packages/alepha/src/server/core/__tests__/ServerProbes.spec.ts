@@ -1,8 +1,16 @@
 import { $hook, Alepha, AlephaError } from "alepha";
 import {
+  LogDestinationProvider,
+  MemoryDestinationProvider,
+} from "alepha/logger";
+import {
+  $action,
   AlephaServer,
+  ServerLoggerProvider,
+  ServerNotReadyError,
   ServerNotReadyProvider,
   ServerProvider,
+  ServiceUnavailableError,
 } from "alepha/server";
 import { describe, it } from "vitest";
 
@@ -130,5 +138,188 @@ describe("liveness and readiness probes", () => {
       await stopped;
     }
     expect(alepha.isStopping()).toBe(false);
+  });
+});
+
+/**
+ * The lifecycle's 503 is expected, not a fault (#Q5330): a probe polling a
+ * starting app met it at every deploy, and each one was logged at `error`
+ * with a stack, which an error reporter then counted as a crash.
+ */
+describe("the lifecycle's 503 is not a crash", () => {
+  class Errors {
+    public readonly seen: Error[] = [];
+    public readonly onError = $hook({
+      on: "server:request:error",
+      handler: ({ error }) => {
+        this.seen.push(error);
+      },
+    });
+  }
+
+  class Api {
+    public readonly ping = $action({
+      method: "GET",
+      path: "/ping",
+      handler: () => "pong",
+    });
+    public readonly upstream = $action({
+      method: "GET",
+      path: "/upstream",
+      handler: () => {
+        // What `HttpClient` rebuilds from an upstream server that is starting.
+        throw new ServerNotReadyError();
+      },
+    });
+    public readonly down = $action({
+      method: "GET",
+      path: "/down",
+      handler: () => {
+        throw new ServiceUnavailableError("upstream down");
+      },
+    });
+  }
+
+  // `ServerLoggerProvider` too is left out under test, so registered by hand.
+  const make = (...services: any[]) => {
+    const alepha = Alepha.create({ env: { LOG_LEVEL: "info" } })
+      .with({ provide: LogDestinationProvider, use: MemoryDestinationProvider })
+      .with(AlephaServer)
+      .with(ServerNotReadyProvider)
+      .with(ServerLoggerProvider)
+      .with(Errors)
+      .with(Api);
+    for (const service of services) alepha.with(service);
+    return alepha;
+  };
+
+  it("raises a ServerNotReadyError before ready, logged at warn on a route and below info on a probe, never at error", async ({
+    expect,
+  }) => {
+    const starting = gate();
+    class SlowStart {
+      public readonly start = $hook({
+        on: "start",
+        handler: () => starting.closed,
+      });
+    }
+
+    const alepha = make(SlowStart);
+    const server = alepha.inject(ServerProvider);
+    const log = alepha.inject(MemoryDestinationProvider);
+    const started = alepha.start();
+
+    try {
+      await firstAnswer(() => `${server.hostname}/livez`);
+      expect((await fetch(`${server.hostname}/health`)).status).toBe(503);
+      expect((await fetch(`${server.hostname}/readyz`)).status).toBe(503);
+      const ping = await fetch(`${server.hostname}/api/ping`);
+      expect(ping.status).toBe(503);
+      expect(ping.headers.get("retry-after")).toBe("5");
+      expect((await ping.json()).name).toBe("SERVER_NOT_READY");
+
+      const seen = alepha.inject(Errors).seen;
+      expect(seen).toHaveLength(3);
+      for (const error of seen) {
+        expect(error).toBeInstanceOf(ServerNotReadyError);
+        // Still a 503 to anything that handles every 503 alike.
+        expect(error).toBeInstanceOf(ServiceUnavailableError);
+      }
+
+      expect(log.logs.some((l) => l.level === "ERROR")).toBe(false);
+      // The probes (`silent`) log below `info`; the app route logs at warn.
+      const refused = log.logs.filter(
+        (l) => l.message === "Request refused, server not ready",
+      );
+      expect(refused).toHaveLength(1);
+      expect(refused[0].level).toBe("WARN");
+      expect(refused[0].data).toMatchObject({
+        status: 503,
+        error: "SERVER_NOT_READY",
+      });
+    } finally {
+      starting.open();
+      await started.catch(() => undefined);
+      await alepha.stop();
+    }
+  });
+
+  it("raises a ServerNotReadyError on /readyz while stopping, not logged at error", async ({
+    expect,
+  }) => {
+    const stopping = gate();
+    let stopReached!: () => void;
+    const reached = new Promise<void>((resolve) => {
+      stopReached = resolve;
+    });
+    class SlowDrain {
+      public readonly stop = $hook({
+        on: "stop",
+        priority: "first",
+        handler: async () => {
+          stopReached();
+          await stopping.closed;
+        },
+      });
+    }
+
+    const alepha = make(SlowDrain);
+    const server = alepha.inject(ServerProvider);
+    const log = alepha.inject(MemoryDestinationProvider);
+    await alepha.start();
+    const base = server.hostname;
+
+    const stopped = alepha.stop();
+    try {
+      await reached;
+      const ready = await fetch(`${base}/readyz`);
+      expect(ready.status).toBe(503);
+      expect((await ready.json()).message).toBe("Server is stopping.");
+
+      const seen = alepha.inject(Errors).seen;
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toBeInstanceOf(ServerNotReadyError);
+      expect(log.logs.some((l) => l.level === "ERROR")).toBe(false);
+    } finally {
+      stopping.open();
+      await stopped;
+    }
+  });
+
+  it("still logs a 503 the app throws itself at error", async ({ expect }) => {
+    const alepha = make();
+    const server = alepha.inject(ServerProvider);
+    const log = alepha.inject(MemoryDestinationProvider);
+    await alepha.start();
+
+    try {
+      const down = await fetch(`${server.hostname}/api/down`);
+      expect(down.status).toBe(503);
+
+      const seen = alepha.inject(Errors).seen;
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).not.toBeInstanceOf(ServerNotReadyError);
+      const failed = log.logs.find((l) => l.message === "Request has failed");
+      expect(failed?.level).toBe("ERROR");
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("logs at error an upstream server's not-ready 503 re-thrown by a ready server", async ({
+    expect,
+  }) => {
+    const alepha = make();
+    const server = alepha.inject(ServerProvider);
+    const log = alepha.inject(MemoryDestinationProvider);
+    await alepha.start();
+
+    try {
+      expect((await fetch(`${server.hostname}/api/upstream`)).status).toBe(503);
+      const failed = log.logs.find((l) => l.message === "Request has failed");
+      expect(failed?.level).toBe("ERROR");
+    } finally {
+      await alepha.stop();
+    }
   });
 });

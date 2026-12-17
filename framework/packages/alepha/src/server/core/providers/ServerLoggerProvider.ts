@@ -3,6 +3,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { isHttpError } from "../errors/HttpError.ts";
+import { ServerNotReadyError } from "../errors/ServerNotReadyError.ts";
 import type { ServerRequest } from "../interfaces/ServerRequest.ts";
 import { LogRedaction } from "../services/LogRedaction.ts";
 
@@ -100,7 +101,7 @@ export class ServerLoggerProvider {
   public readonly onError = $hook({
     on: "server:request:error",
     priority: "last",
-    handler: ({ error }) => {
+    handler: ({ route, error }) => {
       // An expected 4xx is the server working correctly: a missing
       // session, a role the caller lacks, a malformed body. Logging
       // those at `error` with a stack buries genuine faults: on a
@@ -135,6 +136,31 @@ export class ServerLoggerProvider {
           error: error.name,
           message: error.message,
         });
+        return;
+      }
+
+      // The 503 the lifecycle answers on purpose (before ready, `/readyz`
+      // while stopping) is a probe meeting a starting app, not a fault: at
+      // `error` every deploy filled the error channel with stacks (#Q5330).
+      // `warn` with no stack keeps it visible in production; on a `silent`
+      // route (the probes) it drops to `debug`, since the probe polling a
+      // starting app is the whole point of the route.
+      //
+      // ⚠️ Only while this server is in fact not ready or stopping: the class
+      // is registered, so `HttpClient` rebuilds an upstream server's not-ready
+      // 503 as one, and a ready server re-throwing it has really failed.
+      if (
+        error instanceof ServerNotReadyError &&
+        (!this.alepha.isReady() || this.alepha.isStopping())
+      ) {
+        this.log[route?.silent ? "debug" : "warn"](
+          "Request refused, server not ready",
+          {
+            status: error.status,
+            error: error.name,
+            message: error.message,
+          },
+        );
         return;
       }
 
