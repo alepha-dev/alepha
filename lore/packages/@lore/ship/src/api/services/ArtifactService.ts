@@ -89,25 +89,33 @@ export class ArtifactService {
       : undefined;
     const result = await this.storeArchive(input);
     // ⚠️ After the row, and on every path, the idempotent re-push included:
-    // the list is keyed by the archive's digest and this project, so storing
-    // it again for the same bytes is harmless and repairs a missing one.
+    // the asset list and schema are keyed by the archive's digest and this
+    // project, independent of each other, so they write in parallel (#Q5397).
+    const auxWrites: Promise<unknown>[] = [];
     if (assets) {
-      await this.assetCache.storePushed(
-        ArtifactService.BUCKET,
-        input.projectId,
-        result.artifact.sha256,
-        assets,
+      auxWrites.push(
+        this.assetCache.storePushed(
+          ArtifactService.BUCKET,
+          input.projectId,
+          result.artifact.sha256,
+          assets,
+        ),
       );
     }
     // The schema the build expects (#Q3542), for a later rollback to compare
     // with the live one. Same keying as the asset list, and never a refusal.
     if (input.schema) {
-      await this.schemas.storePushed(
-        ArtifactService.BUCKET,
-        input.projectId,
-        result.artifact.sha256,
-        input.schema,
+      auxWrites.push(
+        this.schemas.storePushed(
+          ArtifactService.BUCKET,
+          input.projectId,
+          result.artifact.sha256,
+          input.schema,
+        ),
       );
+    }
+    if (auxWrites.length > 0) {
+      await Promise.all(auxWrites);
     }
     return result;
   }
@@ -669,18 +677,23 @@ export class ArtifactService {
       throw error;
     }
 
-    // Replacing `latest` IS the retention policy: the previous bytes go now.
+    // Replacing `latest` IS the retention policy: the previous bytes, cached
+    // asset list and unused schema are independent and go in parallel (#Q5397).
+    const cleanup: Promise<unknown>[] = [];
     if (existing.fileId) {
-      await this.files.deleteFile(existing.fileId);
+      cleanup.push(this.files.deleteFile(existing.fileId));
     }
-    await this.assetCache.remove(
-      ArtifactService.BUCKET,
-      existing.sha256,
-      existing.projectId,
+    cleanup.push(
+      this.assetCache.remove(
+        ArtifactService.BUCKET,
+        existing.sha256,
+        existing.projectId,
+      ),
     );
     if (existing.sha256 !== next.sha256) {
-      await this.dropSchemaUnlessDeployed(existing);
+      cleanup.push(this.dropSchemaUnlessDeployed(existing));
     }
+    await Promise.all(cleanup);
     return updated;
   }
 
