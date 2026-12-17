@@ -1,4 +1,4 @@
-import { $inject, AlephaError } from "alepha";
+import { $inject, AlephaError, RuntimeRulesProvider } from "alepha";
 import { ActorHostRuntime, type ActorNamespace } from "alepha/actor";
 import { $logger } from "alepha/logger";
 
@@ -44,6 +44,7 @@ interface WebSocketHostStub {
 export class CloudflareDurableObjectWebSocketServerProvider extends WebSocketServerProvider {
   protected readonly log = $logger();
   protected readonly hostRuntime = $inject(ActorHostRuntime);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly endpoints = new Map<
     string,
     WebSocketPrimitiveOptions<any, any>
@@ -53,6 +54,12 @@ export class CloudflareDurableObjectWebSocketServerProvider extends WebSocketSer
     config: WebSocketPrimitiveOptions<TClient, TServer>,
   ): void {
     this.assertAdmissionOptions(config, config.channel.options.path);
+    // Refused here too, though the messages run in the Durable Object: an
+    // override without its reason is refused wherever it is declared.
+    this.runtimeRules.assertOverrides(
+      `websocket ${config.channel.options.path}`,
+      config.rules,
+    );
     this.endpoints.set(config.channel.options.path, config);
   }
 

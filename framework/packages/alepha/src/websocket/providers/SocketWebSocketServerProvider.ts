@@ -202,6 +202,7 @@ export abstract class SocketWebSocketServerProvider extends WebSocketServerProvi
   ): void {
     const path = config.channel.options.path;
     this.assertAdmissionOptions(config, path);
+    this.runtimeRules.assertOverrides(`websocket ${path}`, config.rules);
     this.endpoints.set(path, config);
   }
 
@@ -698,8 +699,9 @@ export abstract class SocketWebSocketServerProvider extends WebSocketServerProvi
       // Each message is a unit of work the runtime rules judge on its own,
       // like a request: a query in a loop in a handler is an N+1 there too.
       this.runtimeRules
-        .runUnit({ kind: "message", route: path }, () =>
-          connection.handleMessage(text),
+        .runUnit(
+          { kind: "message", route: path, overrides: endpoint.rules },
+          () => connection.handleMessage(text),
         )
         .catch((error) => {
           this.log.error(

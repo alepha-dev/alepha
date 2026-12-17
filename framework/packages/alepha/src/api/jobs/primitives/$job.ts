@@ -1,4 +1,4 @@
-import type { PrimitiveSide } from "alepha";
+import type { PrimitiveSide, RuntimeRuleOverrides } from "alepha";
 import {
   $inject,
   type Async,
@@ -419,6 +419,19 @@ export interface JobPrimitiveOptions<
    * entries), whatever its outcome.
    */
   retention?: JobRetentionOptions;
+
+  /**
+   * This job's exceptions to the runtime rules, by rule: a wider limit, or
+   * the rule turned off, each with the reason it is needed. Each run is a
+   * unit of its own, judged with these.
+   *
+   * ```ts
+   * rules: {
+   *   "db.repeated-query": { limit: 200, reason: "one write per due reminder, 200 at most" },
+   * }
+   * ```
+   */
+  rules?: RuntimeRuleOverrides;
 
   /**
    * Store the handler's return value in the execution's `result` column at

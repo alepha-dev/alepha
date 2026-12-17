@@ -127,7 +127,30 @@ class ReportController {
 }
 ```
 
-`$page` takes the same `rules` option.
+`$page` takes the same `rules` option, and so do `$job` and `$websocket`,
+whose runs and messages are units of their own. A job that writes one row per
+item by design says so:
+
+```typescript
+import { $job } from "alepha/api/jobs";
+
+class Reminders {
+  send = $job({
+    name: "reminders.send",
+    description: "Sends the reminders that are due.",
+    cron: "*/5 * * * *",
+    rules: {
+      "db.repeated-query": {
+        limit: 200,
+        reason: "one write per due reminder, 200 at most",
+      },
+    },
+    handler: async () => {
+      // ...
+    },
+  });
+}
+```
 
 A browser batch (`POST /api/_batch`) runs each of its entries as a request of
 its own: what an entry runs is judged against its action, with that action's
