@@ -25,6 +25,13 @@ export class GitHubWebhookController {
     path: "/github/webhook",
     group: "github",
     description: "GitHub App webhook deliveries, signed with the App's secret",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Verified by HMAC-SHA256 X-Hub-Signature-256 over the raw body in GitHubWebhookReceiver",
+      },
+    },
     schema: {
       headers: z.object({
         "x-hub-signature-256": z.string().optional(),

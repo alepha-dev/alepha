@@ -109,6 +109,12 @@ const ChatPage = () => {
     },
     [messagesApi, projectId],
   );
+  useEffect(() => unreadBadge.hold(), [unreadBadge]);
+  useEffect(() => {
+    if (unreadPage && projectId > 0) {
+      unreadBadge.setFromItems(projectId, unreadPage.items);
+    }
+  }, [unreadBadge, projectId, unreadPage]);
   const rooms = roomPage?.items ?? [];
   // Nothing read yet (#Q4912): the list draws skeleton rows and the pane
   // says nothing, rather than "No rooms yet." for the first second. A
@@ -241,7 +247,6 @@ const ChatPage = () => {
         // which counts them, reads again in this tab at once (#Q4191).
         queries.invalidate([DOCK_UNREAD_KEY]);
         queries.invalidate([DOCK_STATUS_KEY]);
-        unreadBadge.refresh(projectId);
       },
       // A read state that did not move is retried by the next message: it
       // is not worth a toast.

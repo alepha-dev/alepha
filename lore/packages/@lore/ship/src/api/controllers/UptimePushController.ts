@@ -15,6 +15,13 @@ export class UptimePushController {
   public readonly receiveUptimePush = $route({
     method: "GET",
     path: "/uptime/push/:token",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Authenticated by per-monitor high-entropy push token in the path",
+      },
+    },
     schema: { params: z.object({ token: z.string().max(256) }) },
     handler: async ({ params, reply }) => {
       reply.setHeader("cache-control", "no-store");

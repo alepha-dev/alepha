@@ -1,5 +1,5 @@
 import { Badge, useDialog } from "@alepha/ui";
-import { Control, type SelectOption } from "@alepha/ui/form";
+import { Control } from "@alepha/ui/form";
 import {
   DataTable,
   type BulkAction,
@@ -280,7 +280,7 @@ const ProjectSettingsNotificationsPage = () => {
 
   // Who may be notified: the reader alone, or, for a manager, every member
   // and every project channel.
-  const targets: SelectOption[] = [
+  const targets: Array<{ value: string; label: string }> = [
     { value: `member:${me ?? ""}`, label: tr("notifications.target.me") },
     ...(manage
       ? users
@@ -296,13 +296,16 @@ const ProjectSettingsNotificationsPage = () => {
           .map((it) => ({ value: `channel:${it.id}`, label: it.name }))
       : []),
   ];
-  // The Who filter offers whoever has a row, plus the reader when `?mine=1`
-  // seeds their own recipient value before rows load or when they have none.
+  // The Who filter offers every known project recipient from frame 0 (so
+  // persisted filters resolve labels without width/layout shifts while rows
+  // load) plus any recipient present on an existing subscription row.
   const recipientMap = new Map(
-    all.map((row) => [row.recipient, row.recipientLabel] as const),
+    targets.map((target) => [target.value, target.label] as const),
   );
-  if (mineOnly && me && !recipientMap.has(`member:${me}`)) {
-    recipientMap.set(`member:${me}`, tr("notifications.target.me"));
+  for (const row of all) {
+    if (!recipientMap.has(row.recipient)) {
+      recipientMap.set(row.recipient, row.recipientLabel);
+    }
   }
   const recipients = [...recipientMap.entries()]
     .map(([value, label]) => ({ value, label }))
@@ -343,7 +346,7 @@ const ProjectSettingsNotificationsPage = () => {
       mode: "default",
       column: "recipient",
       items: recipients,
-      hidden: recipients.length < 2,
+      hidden: !manage,
       control: { clearLabel: tr("notifications.filter.anyRecipient") },
     },
     how: {

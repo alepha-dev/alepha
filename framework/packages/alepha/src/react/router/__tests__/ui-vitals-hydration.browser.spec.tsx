@@ -89,7 +89,7 @@ describe("ui.slow-interaction, ui.layout-shift, and ui.hydration-mismatch", () =
     (globalThis as any).PerformanceObserver = originalPO;
   });
 
-  it("emits ui.slow-interaction (>200ms) with route pattern and safe target metadata only (zero PII), deduped per page load", async ({
+  it("emits ui.slow-interaction (>500ms) with route pattern and safe target metadata only (zero PII), deduped per page load", async ({
     expect,
   }) => {
     const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } });
@@ -116,25 +116,25 @@ describe("ui.slow-interaction, ui.layout-shift, and ui.hydration-mismatch", () =
       input.value = "sensitive-user-input@example.com";
       input.textContent = "Private text content";
 
-      // Fast interaction (<= 200ms) does not fire.
+      // Fast/moderate interaction (<= 500ms) does not fire.
       FakePerformanceObserver.emit("event", [
-        { name: "click", duration: 120, interactionId: 1, target: input },
+        { name: "click", duration: 240, interactionId: 1, target: input },
       ]);
       expect(recorder.of("ui.slow-interaction")).toHaveLength(0);
 
-      // Slow interaction (> 200ms) fires immediately with safe metadata only.
+      // Slow interaction (> 500ms) fires immediately with safe metadata only.
       FakePerformanceObserver.emit("event", [
-        { name: "click", duration: 340, interactionId: 2, target: input },
+        { name: "click", duration: 640, interactionId: 2, target: input },
       ]);
       // Second slow interaction on the same route pattern is deduped per page load.
       FakePerformanceObserver.emit("event", [
-        { name: "keydown", duration: 480, interactionId: 3, target: input },
+        { name: "keydown", duration: 780, interactionId: 3, target: input },
       ]);
 
       const violations = recorder.of("ui.slow-interaction");
       expect(violations).toHaveLength(1);
-      expect(violations[0]?.measured).toBe(340);
-      expect(violations[0]?.limit).toBe(200);
+      expect(violations[0]?.measured).toBe(640);
+      expect(violations[0]?.limit).toBe(500);
       expect(violations[0]?.unit).toBe("ms");
       expect(violations[0]?.route).toBe("/projects/:slug/issues");
       expect(violations[0]?.context?.target).toBe(
@@ -159,7 +159,7 @@ describe("ui.slow-interaction, ui.layout-shift, and ui.hydration-mismatch", () =
       tab.setAttribute("role", "tab");
       tab.textContent = "Secret Tab Text";
       FakePerformanceObserver.emit("event", [
-        { name: "pointerdown", duration: 260, interactionId: 4, target: tab },
+        { name: "pointerdown", duration: 560, interactionId: 4, target: tab },
       ]);
       expect(recorder.of("ui.slow-interaction")).toHaveLength(2);
       expect(recorder.of("ui.slow-interaction")[1]?.context?.target).toBe(

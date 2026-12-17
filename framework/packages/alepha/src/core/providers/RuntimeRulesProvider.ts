@@ -51,6 +51,13 @@ export class RuntimeRulesProvider {
    */
   public static readonly SUBREQUESTS_KEY = "subrequests";
 
+  /**
+   * DOM CustomEvent name dispatched on `window` whenever a runtime rule
+   * violation is reported in a browser, so Playwright guards and devtools
+   * can observe violations without coupling to log formatting.
+   */
+  public static readonly BROWSER_EVENT = "alepha:runtime-violation";
+
   protected readonly alepha = $inject(Alepha);
 
   public options = {
@@ -492,6 +499,8 @@ export class RuntimeRulesProvider {
 
   /**
    * Fire `runtime:rule:violated`. A listener's failure is caught and logged.
+   * In a browser, also dispatches a DOM `CustomEvent` on `window` under
+   * {@link BROWSER_EVENT}.
    */
   public report(violation: RuntimeViolation): void {
     const done = this.alepha.events.dispatch(
@@ -501,6 +510,17 @@ export class RuntimeRulesProvider {
     );
     if (done) {
       done.catch(() => undefined);
+    }
+    if (typeof window !== "undefined" && typeof CustomEvent !== "undefined") {
+      try {
+        window.dispatchEvent(
+          new CustomEvent(RuntimeRulesProvider.BROWSER_EVENT, {
+            detail: violation,
+          }),
+        );
+      } catch {
+        // Never break the app over a browser observability event.
+      }
     }
   }
 

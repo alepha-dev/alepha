@@ -240,7 +240,7 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
         // against 36px actions, 4px under the midline.
         <form
           {...form.props}
-          className="flex flex-1 flex-wrap items-end gap-2 self-stretch"
+          className="flex min-w-[13.2rem] flex-1 flex-wrap items-end gap-2 self-stretch"
         >
           {filterControls("bar")}
         </form>
