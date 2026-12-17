@@ -146,7 +146,73 @@ describe("ClientModulesPlugin", () => {
     expect(vite.isClientModule("/app/src/client.tsx")).toBe(false);
     expect(vite.isClientModule("/app/src/client.spec.tsx")).toBe(false);
     expect(
+      vite.isClientModule(
+        "/app/node_modules/@alepha/ui/dist/markdown-editor/MarkdownEditorInner.client.js",
+      ),
+    ).toBe(true);
+    expect(
+      vite.isClientModule(
+        "/app/node_modules/@alepha/ui/node_modules/some-lib/index.client.js",
+      ),
+    ).toBe(false);
+    expect(
       vite.isClientModule("/app/node_modules/some-lib/index.client.js"),
     ).toBe(false);
+  });
+
+  it("stubs @alepha/* .client modules under node_modules in server builds", async ({
+    expect,
+  }) => {
+    const { mkdir } = await import("node:fs/promises");
+    const pkgDir = join(root, "node_modules", "@alepha", "fixture");
+    await mkdir(pkgDir, { recursive: true });
+    await writeFile(
+      join(pkgDir, "package.json"),
+      JSON.stringify({
+        name: "@alepha/fixture",
+        type: "module",
+        exports: { ".": "./index.js" },
+      }),
+    );
+    await writeFile(
+      join(pkgDir, "heavy.js"),
+      `export const pkgMarker = "ALEPHA_PKG_BROWSER_ONLY_MARKER";\n`,
+    );
+    await writeFile(
+      join(pkgDir, "Inner.client.js"),
+      'import { pkgMarker } from "./heavy.js";\nexport default function Inner() { return pkgMarker; }\n',
+    );
+    await writeFile(
+      join(pkgDir, "index.js"),
+      'export const loadPkg = () => import("./Inner.client.js");\n',
+    );
+    await writeFile(
+      join(root, "pkg-entry.ts"),
+      'import { loadPkg } from "@alepha/fixture";\n(globalThis as any).loadPkg = loadPkg;\n',
+    );
+
+    const serverOutput = await build({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [plugin()],
+      ssr: { noExternal: ["@alepha/fixture"] },
+      build: { ssr: join(root, "pkg-entry.ts"), write: false },
+    });
+    expect(codeOf(serverOutput)).not.toContain(
+      "ALEPHA_PKG_BROWSER_ONLY_MARKER",
+    );
+
+    const browserOutput = await build({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [plugin()],
+      build: {
+        write: false,
+        rolldownOptions: { input: join(root, "pkg-entry.ts") },
+      },
+    });
+    expect(codeOf(browserOutput)).toContain("ALEPHA_PKG_BROWSER_ONLY_MARKER");
   });
 });

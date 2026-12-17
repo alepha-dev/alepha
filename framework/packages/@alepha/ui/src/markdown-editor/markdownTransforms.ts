@@ -1,25 +1,10 @@
 import type { EditorState, TransactionSpec } from "@codemirror/state";
 
 /**
- * The markdown edits the menubar and the selection popup both perform.
+ * Wrap or unwrap the selection with an inline markdown marker (`**`, `*`, `` ` ``, `||`).
  *
- * Pure `(state) => TransactionSpec` rather than CodeMirror `Command`s so
- * they can be tested against a bare `EditorState` — a `Command` needs a
- * live view, and a view needs layout jsdom cannot supply. The thin
- * `Command` wrappers live in `markdownCommands.ts`.
- *
- * Every one of these is a STRING edit. That is the whole point of the raw
- * editor: what you see is what is stored, so "make this bold" is literally
- * "put `**` around it" and nothing reinterprets the document afterwards.
- */
-
-/**
- * Wrap or unwrap the selection with an inline marker (`**`, `*`, `` ` ``).
- *
- * Toggling looks OUTSIDE the selection as well as inside it, so it works
- * whether the user selected `word` inside `**word**` or the whole `**word**`
- * — double-clicking a word selects the word, not its markers, and that is
- * the commonest way this gets invoked.
+ * Looks outside the selection as well as inside it so double-clicking a word
+ * inside `**word**` toggles the surrounding markers cleanly.
  */
 export const toggleInlineMarker = (
   state: EditorState,
@@ -31,17 +16,10 @@ export const toggleInlineMarker = (
   const len = marker.length;
   const char = marker[0];
 
-  // ⚠️ `*` is a prefix of `**`. Without this guard, asking for ITALIC on
-  // text that is already BOLD sees a `*` on each side, decides the text is
-  // already italic, and strips one asterisk per side — turning `**bold**`
-  // into `*bold*`, i.e. silently demoting bold to italic instead of
-  // nesting. Both toggles below therefore refuse to treat a marker as
-  // "mine" when it is part of a longer run of the same character.
   const isExactRun = (start: number, end: number): boolean =>
     doc.sliceString(Math.max(0, start - 1), start) !== char &&
     doc.sliceString(end, Math.min(doc.length, end + 1)) !== char;
 
-  // Already wrapped, markers inside the selection: `**word**` selected.
   if (
     selected.length >= len * 2 &&
     selected.startsWith(marker) &&
@@ -56,8 +34,6 @@ export const toggleInlineMarker = (
     };
   }
 
-  // Already wrapped, markers OUTSIDE the selection: `word` selected within
-  // `**word**`. Widen the replacement to swallow the markers.
   const before = doc.sliceString(Math.max(0, range.from - len), range.from);
   const after = doc.sliceString(range.to, Math.min(doc.length, range.to + len));
   if (
@@ -78,8 +54,6 @@ export const toggleInlineMarker = (
     };
   }
 
-  // Not wrapped — wrap it. With an empty selection this leaves the caret
-  // between the markers so the next keystroke lands inside them.
   const insert = `${marker}${selected}${marker}`;
   return {
     changes: { from: range.from, to: range.to, insert },
@@ -90,13 +64,8 @@ export const toggleInlineMarker = (
 };
 
 /**
- * Toggle a line prefix (`# `, `> `, `- `) on every line the selection
- * touches.
- *
- * Heading levels REPLACE each other rather than stacking: applying `##` to
- * a line that is already `# ` gives `## `, not `## # `. Any existing prefix
- * from the same family is stripped first, which is what makes the menu
- * entries behave like a level picker instead of an accumulator.
+ * Toggle a line prefix (`# `, `> `, `- `) across every line the selection
+ * touches. Heading levels replace each other rather than stacking.
  */
 export const toggleLinePrefix = (
   state: EditorState,
@@ -107,7 +76,6 @@ export const toggleLinePrefix = (
   const firstLine = doc.lineAt(range.from);
   const lastLine = doc.lineAt(range.to);
 
-  // Headings are a family: `#`, `##`, `###`… all occupy the same slot.
   const family = /^#+ /.test(prefix)
     ? /^#+ /
     : new RegExp(`^${escapeRegExp(prefix)}`);
@@ -116,7 +84,6 @@ export const toggleLinePrefix = (
     lines.push(doc.line(n).text);
   }
 
-  // Remove when every touched line already has exactly this prefix.
   const allHave = lines.every((text) => text.startsWith(prefix));
   const next = lines
     .map((text) =>
@@ -133,11 +100,8 @@ export const toggleLinePrefix = (
 };
 
 /**
- * Insert a block on lines of its own, leaving the caret after it.
- *
- * Blank lines are added only where the surrounding text needs them, so
- * inserting a table into an empty document does not open with a stray
- * newline.
+ * Insert a block on lines of its own, adding separating blank lines only where
+ * surrounding text needs them, and leave the caret after it.
  */
 export const insertBlock = (
   state: EditorState,
@@ -146,8 +110,6 @@ export const insertBlock = (
   const range = state.selection.main;
   const doc = state.doc;
   const line = doc.lineAt(range.from);
-  // Anchor at the end of the current line unless it is empty — inserting
-  // mid-word would split the word around the block.
   const at = line.text.trim() ? line.to : line.from;
   const needsLeading = at > 0;
   const needsTrailing = at < doc.length;
@@ -160,30 +122,13 @@ export const insertBlock = (
 };
 
 /**
- * Wrap the selected lines in a fenced code block, or unwrap them if they
- * already are one.
- *
- * Replaces `insertBlock(state, "```\n\n```")` for the Code block action.
- * That call ignored the selection completely: it anchored at the end of the
- * line the selection STARTED on and pasted an empty fence after it, so
- * selecting ten lines and asking for a code block left all ten untouched
- * and dropped an empty fence next to them.
- *
- * Whole lines, always. A fence marker is only a fence at the start of a
- * line, so a selection that begins mid-word has to be widened or the
- * backticks land inside the text and render as literal characters.
- *
- * Unwrapping accepts either shape, matching `toggleInlineMarker`: the
- * fence with its markers selected, or just the code inside it. Selecting
- * the content without its markers is the commonest way to ask, because
- * that is what a drag through the visible code produces.
+ * Wrap the selected lines in a fenced code block, or unwrap them if they are
+ * already fenced.
  */
 export const toggleFencedCode = (state: EditorState): TransactionSpec => {
   const range = state.selection.main;
   const doc = state.doc;
 
-  // Empty selection keeps the old behaviour: an empty fence with the caret
-  // parked between the markers, ready to type into.
   if (range.empty) {
     const line = doc.lineAt(range.from);
     const at = line.text.trim() ? line.to : line.from;
@@ -191,7 +136,6 @@ export const toggleFencedCode = (state: EditorState): TransactionSpec => {
     const insert = `${lead}\`\`\`\n\n\`\`\``;
     return {
       changes: { from: at, to: at, insert },
-      // Past the leading blanks and the opening "```\n".
       selection: { anchor: at + lead.length + 4 },
     };
   }
@@ -206,10 +150,6 @@ export const toggleFencedCode = (state: EditorState): TransactionSpec => {
     lines.push(doc.line(n).text);
   }
 
-  // Already a fence with its markers inside the selection. The opening
-  // marker may carry an info string (```tsx), which is dropped along with
-  // it - unwrapping returns the code, and the language was a property of
-  // the fence rather than of the code.
   if (
     lines.length >= 2 &&
     /^\s*```/.test(lines[0]) &&
@@ -222,8 +162,6 @@ export const toggleFencedCode = (state: EditorState): TransactionSpec => {
     };
   }
 
-  // Already a fence with the markers just OUTSIDE the selection: the user
-  // selected the code, not its backticks. Widen to swallow them.
   const above = firstLine.number > 1 ? doc.line(firstLine.number - 1) : null;
   const below =
     lastLine.number < doc.lines ? doc.line(lastLine.number + 1) : null;
@@ -240,8 +178,6 @@ export const toggleFencedCode = (state: EditorState): TransactionSpec => {
     };
   }
 
-  // Not fenced - fence it, and leave the CODE selected rather than the
-  // whole block, so a follow-up command acts on what the user chose.
   const body = lines.join("\n");
   const insert = `\`\`\`\n${body}\n\`\`\``;
   return {
@@ -251,8 +187,7 @@ export const toggleFencedCode = (state: EditorState): TransactionSpec => {
 };
 
 /**
- * A GitHub-flavoured table skeleton — the shape `remark-gfm` renders and the
- * one the reader already styles.
+ * A GitHub-flavoured markdown table skeleton.
  */
 export const TABLE_BLOCK = [
   "| Column | Column |",
@@ -261,15 +196,7 @@ export const TABLE_BLOCK = [
 ].join("\n");
 
 /**
- * A mermaid `flowchart` starter.
- *
- * Deliberately small and deliberately RENDERABLE: `MarkdownView` draws this
- * exact fence as a diagram, so the author who inserts it sees a picture
- * rather than a grey block and learns the syntax by editing it. A starter
- * that does not render would teach the opposite lesson.
- *
- * `markdownTransforms.browser.spec.ts` feeds it to the real parser, so a
- * change here that breaks it goes red instead of shipping.
+ * A minimal renderable mermaid flowchart starter.
  */
 export const DIAGRAM_BLOCK = [
   "```mermaid",
@@ -280,16 +207,12 @@ export const DIAGRAM_BLOCK = [
   "```",
 ].join("\n");
 
-/**
- * Escape a string for use inside a `RegExp`.
- */
 const escapeRegExp = (s: string): string =>
   s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Wrap the selection as a markdown link and leave the URL selected, so the
- * next thing typed replaces the placeholder. With nothing selected the
- * text is the placeholder instead, which is the part a reader fills first.
+ * Wrap the selection as a markdown link and select the URL placeholder (or the
+ * link text placeholder when nothing is selected).
  */
 export const wrapAsLink = (state: EditorState): TransactionSpec => {
   const range = state.selection.main;
@@ -297,7 +220,6 @@ export const wrapAsLink = (state: EditorState): TransactionSpec => {
   const text = selected || "text";
   const url = "https://";
   const insert = `[${text}](${url})`;
-  // `[` + text + `](` puts the caret at the start of the URL.
   const urlFrom = range.from + 1 + text.length + 2;
   return {
     changes: { from: range.from, to: range.to, insert },

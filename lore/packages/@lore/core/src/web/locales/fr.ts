@@ -443,11 +443,8 @@ export default {
   "folios.editor.action.code-block": "Bloc de code",
   "folios.editor.action.diagram": "Diagramme",
   "folios.editor.action.divider": "Séparateur",
-  "folios.editor.action.link": "Lien",
   "folios.editor.menu.insert": "Insérer",
   "folios.editor.action.toggle-mode": "Basculer l'aperçu",
-  "markdown-editor.tab-hint":
-    "Tab indente. Appuyez sur Échap, puis Tab, pour sortir de l'éditeur.",
   "folios.editor.action.new": "Nouveau folio",
   "folios.editor.action.new-directory": "Nouveau dossier",
   "folios.editor.action.save": "Enregistrer",
@@ -1406,6 +1403,9 @@ export default {
   "project.create.step.setup": "Configurez-le",
   "project.create.step.setup.helper":
     "Tout cela reste modifiable plus tard dans les paramètres.",
+  "project.create.stepper.name": "Nom",
+  "project.create.stepper.capabilities": "Capacités",
+  "project.create.stepper.setup": "Configuration",
   "project.create.soon": "Bientôt",
   "project.create.next": "Suivant",
   "project.create.back": "Retour",
@@ -1453,14 +1453,7 @@ export default {
   "quest.view.attachBusy": "Attendez la fin de l'envoi en cours",
   "quest.view.attachments": "Pièces jointes",
 
-  "attachments.position": "$1 sur $2",
-  "attachments.previewTooLarge":
-    "Trop volumineux pour un aperçu. Ouvrez le fichier.",
   "attachments.zoom": "Ouvrir $1 en taille réelle",
-  "attachments.maximize": "Agrandir",
-  "attachments.restore": "Taille d'origine",
-  "attachments.tab.preview": "Aperçu",
-  "attachments.tab.code": "Code",
 
   "quest.view.actions.accept": "Accepter la quête",
   "quest.view.actions.start": "Démarrer la quête",
@@ -2246,8 +2239,6 @@ export default {
 
   "project.menu.releases": "Versions",
 
-  "markdown.mode.edit": "Modifier",
-  "markdown.mode.preview": "Aperçu",
   "release.start": "Nouvelle version",
   "release.create.confirm": "Créer",
   "release.create.tag": "Version",
@@ -2652,8 +2643,6 @@ export default {
   "common.cancel": "Annuler",
   "common.none": "Aucune",
   "common.download": "Télécharger",
-  "common.next": "Suivant",
-  "common.previous": "Précédent",
   "common.noResults": "Aucun résultat",
 
   "project.menu.inbox": "Notifications",

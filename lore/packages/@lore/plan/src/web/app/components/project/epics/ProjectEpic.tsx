@@ -18,6 +18,8 @@ import {
   PinnedPromptsButton,
 } from "@lore/core/web";
 import {
+  isRefresh,
+  liveRefresh,
   useAction,
   useAlepha,
   useClient,
@@ -46,7 +48,6 @@ import type { EpicReviewAnswer } from "../../../../../api/schemas/epicReviewAnsw
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { currentEpicAtom } from "../../../atoms/currentEpicAtom.ts";
 import { currentEpicCountAtom } from "../../../atoms/currentEpicCountAtom.ts";
-import { isRefresh, liveRefresh } from "../../shared/liveRefresh.ts";
 import { useQuestMutations } from "../../shared/useQuestMutations.ts";
 import { epicPromptItem } from "../prompts/epicPromptItem.ts";
 import EpicBlockedIcon from "./EpicBlockedIcon.tsx";

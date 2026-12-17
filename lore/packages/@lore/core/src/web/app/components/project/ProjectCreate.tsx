@@ -1,4 +1,4 @@
-import { Button, Card, CardContent, useToast } from "@alepha/ui";
+import { Button, Card, CardContent, Stepper, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { useSettingsDialog } from "@alepha/ui/settings";
 import { z } from "alepha";
@@ -376,12 +376,24 @@ const ProjectCreate = () => {
     );
   }
 
+  const steps = [
+    { key: "name", label: tr("project.create.stepper.name") },
+    { key: "capabilities", label: tr("project.create.stepper.capabilities") },
+    ...(hasSetup
+      ? [{ key: "setup", label: tr("project.create.stepper.setup") }]
+      : []),
+  ];
+
   return (
-    <div className="bg-background relative isolate flex h-screen w-full flex-col items-center justify-center">
+    <div className="bg-background relative isolate flex h-full w-full flex-col overflow-y-auto">
       <ProjectCreateBackdrop />
       <PageHeader />
-      <div className="mx-auto w-full max-w-xl px-4">
-        <StepIndicator current={activeStep} total={totalSteps} />
+      <div className="mx-auto my-auto w-full max-w-xl px-4 py-16">
+        <Stepper
+          steps={steps}
+          current={activeStep - 1}
+          onStepClick={(index) => setStep(index + 1)}
+        />
         <Card className="mt-4 shadow-sm">
           <CardContent className="flex flex-col gap-6 pt-2">
             {/* A form-level key handler that stops Enter submitting from a text
@@ -522,30 +534,6 @@ const ProjectCreate = () => {
 };
 
 export default ProjectCreate;
-
-interface StepIndicatorProps {
-  current: number;
-  total: number;
-}
-
-const StepIndicator = (props: StepIndicatorProps) => {
-  return (
-    <div className="flex items-center justify-center gap-1.5">
-      {Array.from({ length: props.total }, (_, i) => i + 1).map((n) => (
-        <div
-          key={n}
-          className={`h-1.5 rounded-full transition-all duration-300 ${
-            n === props.current
-              ? "bg-primary w-8"
-              : n < props.current
-                ? "bg-primary/60 w-4"
-                : "bg-foreground/15 w-4"
-          }`}
-        />
-      ))}
-    </div>
-  );
-};
 
 interface StepNameProps {
   title: string;

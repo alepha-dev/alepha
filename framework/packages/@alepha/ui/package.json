@@ -33,6 +33,8 @@
     "./table": "./src/table/index.ts",
     "./tree": "./src/tree/index.ts",
     "./markdown": "./src/markdown/index.ts",
+    "./markdown-editor": "./src/markdown-editor/index.ts",
+    "./lightbox": "./src/lightbox/index.ts",
     "./shell": "./src/shell/index.ts",
     "./auth": "./src/auth/index.ts",
     "./account": "./src/account/index.ts",
@@ -76,6 +78,14 @@
       "./markdown": {
         "types": "./dist/markdown/index.d.ts",
         "default": "./dist/markdown/index.js"
+      },
+      "./markdown-editor": {
+        "types": "./dist/markdown-editor/index.d.ts",
+        "default": "./dist/markdown-editor/index.js"
+      },
+      "./lightbox": {
+        "types": "./dist/lightbox/index.d.ts",
+        "default": "./dist/lightbox/index.js"
       },
       "./shell": {
         "types": "./dist/shell/index.d.ts",
@@ -171,6 +181,15 @@
     "unist-util-visit": "^5.2.0"
   },
   "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
     "@playwright/test": "^1.66.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -185,6 +204,15 @@
     "typescript": "^7.0.2"
   },
   "peerDependencies": {
+    "@codemirror/autocomplete": "^6",
+    "@codemirror/commands": "^6",
+    "@codemirror/lang-markdown": "^6",
+    "@codemirror/language": "^6",
+    "@codemirror/language-data": "^6",
+    "@codemirror/search": "^6",
+    "@codemirror/state": "^6",
+    "@codemirror/view": "^6",
+    "@lezer/highlight": "^1",
     "alepha": "^0.37.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
@@ -192,6 +220,33 @@
     "tailwindcss": "^4"
   },
   "peerDependenciesMeta": {
+    "@codemirror/autocomplete": {
+      "optional": true
+    },
+    "@codemirror/commands": {
+      "optional": true
+    },
+    "@codemirror/lang-markdown": {
+      "optional": true
+    },
+    "@codemirror/language": {
+      "optional": true
+    },
+    "@codemirror/language-data": {
+      "optional": true
+    },
+    "@codemirror/search": {
+      "optional": true
+    },
+    "@codemirror/state": {
+      "optional": true
+    },
+    "@codemirror/view": {
+      "optional": true
+    },
+    "@lezer/highlight": {
+      "optional": true
+    },
     "recharts": {
       "optional": true
     },

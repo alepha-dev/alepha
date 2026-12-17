@@ -25,6 +25,15 @@ ignores:
   - "playwright-core"
   - "tailwindcss"
   - "@tailwindcss/vite"
+  # Provided by `@lore/core` to satisfy `@alepha/ui/markdown-editor`'s optional
+  # CodeMirror peer dependencies; Lore's own code only imports autocomplete,
+  # state and view directly.
+  - "@codemirror/commands"
+  - "@codemirror/lang-markdown"
+  - "@codemirror/language"
+  - "@codemirror/language-data"
+  - "@codemirror/search"
+  - "@lezer/highlight"
 
 ignore-patterns:
   - "dist"

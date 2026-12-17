@@ -1024,6 +1024,8 @@ const UI_LEAF_MODULES = [
 const UI_ALLOWED_IMPORTS: Record<string, ReadonlySet<string>> = {
   organizations: new Set(["core", "form", "table", "settings"]),
   ai: new Set(["core", "markdown", "form"]),
+  lightbox: new Set(["core", "markdown"]),
+  "markdown-editor": new Set(["core", "markdown"]),
 };
 const uiViolations: string[] = [];
 

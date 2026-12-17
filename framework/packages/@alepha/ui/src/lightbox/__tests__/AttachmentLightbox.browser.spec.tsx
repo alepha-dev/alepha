@@ -9,15 +9,15 @@ import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
-import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { AlephaReactI18n } from "alepha/react/i18n";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
-import { I18n } from "../../services/I18n.ts";
-import AttachmentLightbox, {
+import {
+  AttachmentLightbox,
   type PreviewableAttachment,
-} from "./AttachmentLightbox.tsx";
-import { attachmentPreview } from "./attachmentPreview.ts";
+} from "../AttachmentLightbox.tsx";
+import { attachmentPreview } from "../attachmentPreview.ts";
 
 const ITEMS: PreviewableAttachment[] = [
   { fileId: "a", name: "first.png", mimeType: "image/png" },
@@ -26,17 +26,11 @@ const ITEMS: PreviewableAttachment[] = [
   { fileId: "d", name: "clip.mp4", mimeType: "video/mp4" },
 ];
 
-/**
- * The viewer's maximize toggle (#Q3887): the dialog fills the viewport, the
- * image, the HTML frame and the code view follow it, and the choice holds
- * while paging through the carousel.
- */
 describe("AttachmentLightbox", () => {
   let alepha: Alepha | undefined;
   const realFetch = globalThis.fetch;
 
   beforeAll(() => {
-    // The Preview / Code switch is a `Segmented`, which measures its thumb.
     setupJsdomMocks();
   });
   afterEach(async () => {
@@ -52,9 +46,7 @@ describe("AttachmentLightbox", () => {
       .with(AlephaDateTime)
       .with(AlephaReact)
       .with(AlephaReactI18n);
-    alepha.inject(I18n);
     await alepha.start();
-    await alepha.inject(I18nProvider).setLang("en");
     const app = alepha;
     const view = (id: string | null) => (
       <AlephaContext.Provider value={app}>
@@ -100,8 +92,6 @@ describe("AttachmentLightbox", () => {
   it("stays maximized while paging, and the HTML frame fills the dialog", async ({
     expect,
   }) => {
-    // The viewer reads a text file's body with a bare `fetch`, which has no
-    // provider to substitute: the global is swapped and restored after.
     globalThis.fetch = Object.assign(
       async () =>
         new Response("<p>hello</p>", {
@@ -123,7 +113,6 @@ describe("AttachmentLightbox", () => {
     expect(frame.className).toContain("h-full");
     expect(frame.className).not.toContain("h-[70vh]");
 
-    // The Code tab fills it too: the `<pre>` carries the full height.
     fireEvent.click(screen.getByRole("radio", { name: "Code" }));
     const text = await screen.findByTestId("attachment-text-preview");
     await waitFor(() => expect(text.querySelector("pre")).toBeTruthy());
@@ -146,12 +135,7 @@ describe("AttachmentLightbox", () => {
     expect(toggle().getAttribute("aria-pressed")).toBe("false");
   });
 
-  /**
-   * A video plays in the viewer with the browser's own controls, where it
-   * used to be a plain file tile with nothing to show.
-   */
   it("plays a video with the browser's controls", async ({ expect }) => {
-    // Mounted closed and then opened on the video, as a tile click does.
     const ui = await show(null);
     ui.rerender("d");
     const video = await screen.findByTestId("attachment-video");
@@ -168,9 +152,7 @@ describe("AttachmentLightbox", () => {
     expect(attachmentPreview("notes.txt", "text/plain").kind).toBe("text");
   });
 
-  it("fetches current.src when provided instead of /api/files/:fileId", async ({
-    expect,
-  }) => {
+  it("fetches current.src or resolveUrl when provided", async ({ expect }) => {
     const requested: string[] = [];
     globalThis.fetch = Object.assign(
       async (input: RequestInfo | URL) => {
@@ -193,9 +175,7 @@ describe("AttachmentLightbox", () => {
       .with(AlephaDateTime)
       .with(AlephaReact)
       .with(AlephaReactI18n);
-    alepha.inject(I18n);
     await alepha.start();
-    await alepha.inject(I18nProvider).setLang("en");
 
     render(
       <AlephaContext.Provider value={alepha}>
@@ -219,6 +199,58 @@ describe("AttachmentLightbox", () => {
       expect(
         screen.getByTestId("attachment-text-preview").textContent,
       ).toContain("hello from custom src"),
+    );
+  });
+
+  it("uses resolveUrl when provided and item has no explicit src", async ({
+    expect,
+  }) => {
+    const requested: string[] = [];
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL) => {
+        requested.push(
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url,
+        );
+        return new Response("hello from resolveUrl", {
+          headers: { "content-type": "text/plain" },
+        });
+      },
+      { preconnect: realFetch.preconnect },
+    );
+
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactI18n);
+    await alepha.start();
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <AttachmentLightbox
+          items={[
+            {
+              fileId: "resolved-1",
+              name: "notes.txt",
+              mimeType: "text/plain",
+            },
+          ]}
+          openId="resolved-1"
+          resolveUrl={(item) => `/blobs/${item.fileId}`}
+          onOpenChange={() => {}}
+        />
+      </AlephaContext.Provider>,
+    );
+
+    await waitFor(() => expect(requested).toEqual(["/blobs/resolved-1"]));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("attachment-text-preview").textContent,
+      ).toContain("hello from resolveUrl"),
     );
   });
 });
