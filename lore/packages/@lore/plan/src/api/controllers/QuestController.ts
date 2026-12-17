@@ -17,7 +17,7 @@ import { RankService } from "alepha/api/organizations";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, db, pageQuerySchema } from "alepha/orm";
+import { $repository, db, pageQuerySchema, sql } from "alepha/orm";
 import {
   OwnedResourceProvider,
   $secure,
@@ -2241,15 +2241,16 @@ export class QuestController {
       response: z.array(z.string()),
     },
     handler: async ({ query }) => {
-      const rows = await this.quests.findMany({
-        where: { projectId: { eq: query.projectId } },
-        columns: ["tags"],
-      });
-      const tags = new Set<string>();
-      for (const row of rows) {
-        for (const tag of row.tags ?? []) tags.add(tag);
-      }
-      return [...tags].sort();
+      const t = this.quests.table;
+      const statement =
+        this.quests.provider.dialect === "sqlite"
+          ? sql`SELECT DISTINCT je.value AS tag FROM ${t}, json_each(${t.tags}) AS je WHERE ${t.projectId} = ${query.projectId} AND ${t.deletedAt} IS NULL AND je.type = 'text'`
+          : sql`SELECT DISTINCT tag_val.tag AS tag FROM ${t}, unnest(${t.tags}) AS tag_val(tag) WHERE ${t.projectId} = ${query.projectId} AND ${t.deletedAt} IS NULL AND tag_val.tag IS NOT NULL`;
+      const rows = await this.quests.query(
+        statement,
+        z.object({ tag: z.string() }),
+      );
+      return rows.map((row) => row.tag).sort();
     },
   });
 
