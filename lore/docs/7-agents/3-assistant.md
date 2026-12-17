@@ -7,11 +7,12 @@ project's codebase. It can also file a quest, write a folio, save a reusable
 prompt, or start a prompt run when you ask it to.
 
 Every chat conversation — in the assistant panel or in a chat room — runs on
-the project's **Agent host** using a session-capable agent
-account (**Claude Code** or **GitHub Copilot CLI**). There are no server-side
-model API keys to configure on Lore itself. When a project has **Chat** off or
-has no ready Agent host with a session-capable account, the assistant button is
-hidden and `@lore` mentions explain what is needed.
+the project's **Agent host** using a session-capable runner: an agent account
+(**Claude Code** or **GitHub Copilot CLI**) or a host-signed-in runner such as
+**Antigravity** (`agy acp`), which requires no agent account in Lore. There are
+no server-side model API keys to configure on Lore itself. When a project has
+**Chat** off or has no ready Agent host, the assistant button is hidden and
+`@lore` mentions explain what is needed.
 
 ## Opening it
 
@@ -19,23 +20,90 @@ Click the chat button, **Talk to Lore**, in a project's header. Lore opens in
 a card over the page's bottom corner, and the page under it stays usable, so a
 link in a reply opens the page beside the conversation. Drag the card by its
 header to move it out of the way (a double click puts it back in its corner), or
-expand it to full screen: the card grows to fill the screen, and shrinks back.
-Closing it fades it out without stopping the agent: an answer on its way keeps
-streaming, the button shows that the agent is still working, then that an
-answer is waiting, and reopening shows the conversation where it was.
+expand it to the full-screen **harness**. Closing it fades it out without
+stopping the agent: an answer on its way keeps streaming, the button shows that
+the agent is still working, then that an answer is waiting, and reopening shows
+the conversation where it was.
+
+### The expanded harness
+
+Expanding the assistant opens a three-pane workspace sized for longer sessions:
+
+- **Left rail**: lists `@lore` and the project's bots, a **New session** button,
+  your recent conversations with live status indicators (`running`, `paused`,
+  `warm`), and a link to the project's Chat rooms.
+- **Session strip**: runs across the top of the conversation and shows the
+  active runner, host, model, `./src` source mode, and a **warm** indicator when
+  a live runner process is ready on the host.
+- **Conversation column**: centered at a readable measure, with per-answer
+  **Copy** (raw Markdown) and **View job** (for members with `machine:read`)
+  actions under every completed reply.
+- **Right inspector** (toggleable from the top bar, remembered in the browser):
+  - **Touched**: every Lore entity (`#Q`, `#E`, `#F`) and `./src` file touched
+    in the conversation; clicking an item scrolls to and opens the step that
+    produced it.
+  - **Workspace**: the session's workspace directory, checked-out branch/ref,
+    short commit SHA, and source mode (`read` or `none`).
+  - **Session**: runner, account (or _signed in on the host_ for host-signed-in
+    runners), model, turn count, last turn duration, context usage meter, and a
+    **Restart warm session** action that recycles the host process while keeping
+    the conversation history.
+
+![The expanded Lore Bot harness with thread rail, session strip, conversation trace, and inspector](/screenshots/lore/assistant-harness-light.png)
+
+When a conversation is empty in the expanded harness, the starting surface
+shows the agent's portrait, a one-line Bay session summary (`Backed by <runner>
+on <machine> · <source mode>`), and up to six starter cards — up to four of the
+project's chat skills, route-aware starters for the current page, and **Explore
+the codebase** when `./src` is mounted read-only. Clicking a starter card fills
+the composer and focuses it without sending so you can add context first.
+
+### Composer, overrides, and queued follow-ups
 
 Each conversation in the assistant panel is stored as a private personal room
 visible only to you (hidden from the project's room list and unread counts).
-Reopen an earlier conversation from the history menu: it lists your
-conversations in this project with whoever answers now, `@lore` or the project
-agent you picked. Moving to another project closes the card.
+Reopen an earlier conversation from the history menu (or the left rail when
+expanded): it lists your conversations in this project with whoever answers now,
+`@lore` or the project agent you picked. Moving to another project closes the
+card.
 
 The box sends with **Enter**; **Shift+Enter** starts a new line, and the
 round button stops an answer while it runs. The microphone, where the
-browser offers speech recognition, types what you say. Type `/` for the
-commands: **`/clear`** starts a new conversation. The one you were in is not
-deleted: it stays in the history menu. While an answer is on its way,
-`/clear` is not offered: stop the answer first.
+browser offers speech recognition, types what you say.
+
+- **`/` commands and skills**: type `/` at the start of the box to open the
+  menu. **`/clear`** starts a new conversation (leaving the current one in
+  history; hidden while a turn is running). The project's chat-enabled prompts
+  are listed as skills too, even while a turn runs: picking one inserts
+  `/<name> ` so you can add arguments, and sending a message starting with
+  `/<name>` explicitly invokes that skill via `prompt_get`.
+- **`#` reference picker**: type `#` followed by a number or title fragment to
+  search quests, folios, and epics (`#E3`, `#Q12`, `#F7`). Picking a match
+  inserts its reference and highlights it inline.
+- **Model and `./src` pills**: sit beside **+** in the composer bar and apply
+  per-conversation overrides (held locally before turn 1, or saved to the
+  session after turn 1, which recycles any warm process). The **Model** pill
+  switches between **Default** and the runner's available models. The **`./src`**
+  pill only narrows: when the agent's base source is `read`, you can switch it
+  off (`none`) and back to `read`; when the agent's base source is `none`, it
+  stays read-only. Both pills lock while a turn is running or paused.
+- **Queued follow-up**: while a turn is running (and not paused on a
+  confirmation card), pressing **Enter** or clicking the queue button beside
+  **Stop** holds one follow-up message (with any attached files) in a strip
+  above the box with **Edit** and **Cancel**. When the active turn finishes
+  naturally, the queued message sends automatically; if you click **Stop** or
+  the turn pauses on a confirmation card, it stays held.
+
+### Tool trace
+
+Every answer carries a collapsible trace showing each typed step (tool calls,
+file reads, shell commands, searches, and MCP actions), its target, its
+duration, and a live elapsed timer while the turn runs. Click a step to open
+its preview drawer with inputs and outputs; outputs past the preview budget
+mark themselves truncated and link to the full job transcript when your rank
+holds `machine:read`.
+
+![An open tool trace in the assistant showing typed steps, durations, and the preview drawer](/screenshots/lore/assistant-trace-light.png)
 
 **Images and files.** The **+** in the box, a paste or a drop attaches files
 to your next message, 10 MB each at most, as in a chat room. They wait above
@@ -140,8 +208,9 @@ To enable chat agents on a project:
 1. Turn on the **Chat** capability in **Settings > General > Capabilities**.
 2. Set up a
    [machine for jobs](/lore/docs/agents-jobs#set-up-a-machine-for-jobs), which
-   makes it an Agent host, and add a session-capable account (**Claude Code** or
-   **GitHub Copilot CLI**) in **Settings ▸ Machines ▸ Accounts**.
+   makes it an Agent host, and either add a session-capable account (**Claude
+   Code** or **GitHub Copilot CLI**) in **Settings ▸ Machines ▸ Accounts** or
+   sign in on the host with a host-signed-in runner such as **Antigravity**.
 
 Every account may talk to the assistant: the **Talk to the assistant**
 (`ai:chat`) permission comes with the default `user` role, so there is nothing
