@@ -324,7 +324,7 @@ export class DeployRunner {
    *
    * ⚠️ Left out of the memory filesystem, not out of the walk: a
    * multi-runtime artifact carries a node slice of tens of megabytes beside
-   * the workerd one, and writing it into the isolate cost memory for files no
+   * the workerd one, and writing it into memory wastes RAM for files no
    * step reads. Only runtimes Cloudflare cannot run are named, so a slice
    * this list does not know is still written.
    */
@@ -558,11 +558,9 @@ export class DeployRunner {
    * ## ⚠️ Why the assets never reach the filesystem
    *
    * `extract` used to write every entry into the `MemoryFileSystemProvider`,
-   * so a site's whole `dist/public` was resident before the build read a byte.
-   * `apps/docs` is 49 MB of assets across 1629 files inside a 128 MB isolate,
-   * and it died with `Worker exceeded memory limit` while unpacking - leaving
-   * a row reading `running` for ever, because the timer meant to abandon it
-   * died with the isolate.
+   * so a site's whole `dist/public` was resident before the build read a byte
+   * (`apps/docs` alone is ~49 MB across 1629 files). Streaming keeps container
+   * memory flat under concurrent deploys.
    *
    * The first pass unpacks server files and hashes assets only when the
    * digest has no cached manifest. The second pass feeds

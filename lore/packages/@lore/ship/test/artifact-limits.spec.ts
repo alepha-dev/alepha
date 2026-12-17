@@ -161,11 +161,13 @@ describe("artifact limits", () => {
     });
 
   describe("the parameter", () => {
-    it("defaults to 100 artifacts, 25 MB each and 1000 MB in all", async ({
+    it("defaults to 100 artifacts, 64 MB each (96 MB ceiling) and 1000 MB in all", async ({
       expect,
     }) => {
       expect(await ctx.limits.maxArtifactsPerProject()).toBe(100);
-      expect(await ctx.limits.maxArtifactBytes()).toBe(25 * 1024 * 1024);
+      expect(await ctx.limits.maxArtifactBytes()).toBe(64 * 1024 * 1024);
+      expect(ArtifactLimits.MAX_ARTIFACT_BYTES).toBe(96 * 1024 * 1024);
+      expect(ctx.artifacts.artifactBucket.options.maxSize).toBe(96);
       expect(await ctx.limits.maxBytesPerProject()).toBe(1000 * 1024 * 1024);
     });
 
