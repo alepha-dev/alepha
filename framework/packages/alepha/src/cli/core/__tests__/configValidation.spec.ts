@@ -7,6 +7,7 @@ import { buildOptions } from "../atoms/buildOptions.ts";
 import { checkOptions } from "../atoms/checkOptions.ts";
 import { configuredDialects, dbOptions } from "../atoms/dbOptions.ts";
 import { fmtOptions } from "../atoms/fmtOptions.ts";
+import { imageOptions } from "../atoms/imageOptions.ts";
 import { lintOptions } from "../atoms/lintOptions.ts";
 import { testOptions } from "../atoms/testOptions.ts";
 import { viteOptions } from "../atoms/viteOptions.ts";
@@ -216,6 +217,36 @@ describe("CLI config validation", () => {
         globals: true,
         env: { FOO: "bar" },
       });
+    });
+  });
+
+  describe("image.run", () => {
+    it("accepts non-empty command strings and stores them in imageOptions", ({
+      expect,
+    }) => {
+      const alepha = Alepha.create();
+      defineConfig({
+        image: { run: ["apk add --no-cache git", "apk add --no-cache curl"] },
+      })(alepha);
+      expect(alepha.get(imageOptions).run).toEqual([
+        "apk add --no-cache git",
+        "apk add --no-cache curl",
+      ]);
+    });
+
+    it("refuses empty, whitespace-only, multiline, or non-array values", ({
+      expect,
+    }) => {
+      expect(() => defineConfig({ image: { run: [""] } })).toThrow(AlephaError);
+      expect(() => defineConfig({ image: { run: ["   "] } })).toThrow(
+        AlephaError,
+      );
+      expect(() =>
+        defineConfig({ image: { run: ["apk add git\nRUN echo oops"] } }),
+      ).toThrow(AlephaError);
+      expect(() =>
+        defineConfig({ image: { run: "apk add git" } as never }),
+      ).toThrow("image.run");
     });
   });
 

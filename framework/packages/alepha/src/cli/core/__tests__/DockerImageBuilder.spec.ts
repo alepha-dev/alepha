@@ -340,6 +340,54 @@ describe("DockerImageBuilder", () => {
       expect(dockerfile).not.toContain("chown");
     });
 
+    it("emits RUN lines from image.run as root after WORKDIR and before LABEL/COPY/USER", async () => {
+      const { fs, shell, task } = createTestEnv();
+      await fs.writeFile("/project/dist/index.bun.js", "// bundle");
+
+      await task.run(
+        createCtx(
+          fs,
+          shell,
+          {
+            run: [
+              "apk add --no-cache git",
+              "apk add --no-cache ca-certificates",
+            ],
+          },
+          { runtime: "bun" },
+        ),
+      );
+
+      const dockerfile = readDockerfile(fs);
+      expect(dockerfile).toContain(
+        "WORKDIR /app\n\nRUN apk add --no-cache git\nRUN apk add --no-cache ca-certificates\n\nLABEL ",
+      );
+      const workdir = dockerfile.indexOf("WORKDIR /app");
+      const firstRun = dockerfile.indexOf("RUN apk add --no-cache git");
+      const secondRun = dockerfile.indexOf(
+        "RUN apk add --no-cache ca-certificates",
+      );
+      const label = dockerfile.indexOf("LABEL ");
+      const copy = dockerfile.indexOf("COPY --chown=1000:1000 . .");
+      const user = dockerfile.indexOf("USER 1000");
+      expect(workdir).toBeLessThan(firstRun);
+      expect(firstRun).toBeLessThan(secondRun);
+      expect(secondRun).toBeLessThan(label);
+      expect(label).toBeLessThan(copy);
+      expect(copy).toBeLessThan(user);
+    });
+
+    it("emits no extra RUN lines when image.run is omitted or empty", async () => {
+      const { fs, shell, task } = createTestEnv();
+      await fs.writeFile("/project/dist/index.node.js", "// bundle");
+
+      await task.run(createCtx(fs, shell, { run: [] }));
+
+      const dockerfile = readDockerfile(fs);
+      expect(dockerfile).toContain("WORKDIR /app\n\nLABEL ");
+      expect(dockerfile).not.toMatch(/^RUN /m);
+    });
+
     it("copies migrations directory when present", async () => {
       const { fs, shell, task } = createTestEnv();
       await fs.mkdir("/project/migrations");
@@ -541,6 +589,31 @@ describe("DockerImageBuilder", () => {
           root: "/project",
           distDir: "dist",
           platforms: ["linux/amd64"],
+        });
+      });
+
+      it("refuses image.run in compile mode during preflight", async () => {
+        const { task } = createTestEnv();
+        await expect(
+          task.preflight({
+            root: "/project",
+            distDir: "dist",
+            compile: true,
+            run: ["apk add --no-cache git"],
+          }),
+        ).rejects.toThrow(/image\.run.*--compile/s);
+        // Empty run array or non-compile mode passes.
+        await task.preflight({
+          root: "/project",
+          distDir: "dist",
+          compile: true,
+          run: [],
+        });
+        await task.preflight({
+          root: "/project",
+          distDir: "dist",
+          compile: false,
+          run: ["apk add --no-cache git"],
         });
       });
 
