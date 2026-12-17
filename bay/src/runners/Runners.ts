@@ -133,6 +133,10 @@ export class Runners {
   protected dataDir?: string;
   protected lost: string[] = [];
   protected tools?: { at: number; path?: string; list: unknown[] };
+  protected gcTimer?: ReturnType<typeof setInterval>;
+  protected gcInFlight?: Promise<void>;
+  /** How often Bay reaps stale job workspaces and read trees (#Q5425). */
+  public gcIntervalMs = 60 * 60_000;
 
   constructor() {
     this.dispatchers.push({
@@ -145,6 +149,7 @@ export class Runners {
         this.dataDir = paths.dataDir;
         this.lost = this.recordLostJobs();
         this.cgroups.setup(this.config.current.runners.enabled);
+        this.gcTimer = setInterval(() => void this.runGc(), this.gcIntervalMs);
       },
       stop: () => this.stopAll(),
     });
@@ -672,6 +677,10 @@ export class Runners {
    * job: Lore read it running for hours.
    */
   protected async stopAll(): Promise<void> {
+    if (this.gcTimer) {
+      clearInterval(this.gcTimer);
+      this.gcTimer = undefined;
+    }
     const jobs = [...this.running.values()];
     for (const job of jobs) job.controller.abort(STOPPING);
     // The stop resolves once each job's note is in its spool (#Q5220), so
@@ -679,12 +688,42 @@ export class Runners {
     // for past STOP_MILLIS.
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
-      Promise.all(jobs.map((job) => job.stopped)),
+      Promise.all([
+        ...jobs.map((job) => job.stopped),
+        ...(this.gcInFlight ? [this.gcInFlight.catch(() => {})] : []),
+      ]),
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, Runners.STOP_MILLIS);
       }),
     ]);
     clearTimeout(timer);
+  }
+
+  /** Run one workspace garbage-collection pass; overlapping ticks skip. */
+  public runGc(): Promise<void> {
+    if (!this.config.current.runners.enabled || this.gcInFlight) {
+      return this.gcInFlight ?? Promise.resolve();
+    }
+    const pass = (async () => {
+      try {
+        const user = await this.runner.jobsUser();
+        const result = await this.workspaces.gc(user);
+        if (result.workspaces.length || result.trees.length) {
+          this.log.info("Pruned stale job workspaces", {
+            workspaces: result.workspaces.length,
+            trees: result.trees.length,
+          });
+        }
+      } catch (error) {
+        this.log.warn("Workspace garbage collection failed", {
+          error: (error as Error).message,
+        });
+      } finally {
+        this.gcInFlight = undefined;
+      }
+    })();
+    this.gcInFlight = pass;
+    return pass;
   }
 
   /** The runners' part of the inventory: who jobs run as, the lanes, the tools. */

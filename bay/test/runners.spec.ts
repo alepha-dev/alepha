@@ -9,6 +9,7 @@ import {
   readdir,
   readFile,
   rm,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -831,6 +832,302 @@ describe.skipIf(asRoot)("workspaces", () => {
       await next.release();
       expect(await ctx.workspaces.remove(ctx.user, "acme")).toBe(0);
       expect(ctx.workspaces.list(ctx.user)).toEqual([]);
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("removes finished one-shot job-* read workspaces and reaps unreferenced .trees snapshots (#Q5425)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      const oneShot = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        {
+          ...agent({ workspace: "job-1234abcd" }),
+          source: { mode: "read", repository: ctx.origin },
+        } as JobSpec,
+        ctx.log,
+      );
+      expect(
+        ctx.workspaces
+          .list(ctx.user)
+          .map((w) => w.kind)
+          .sort(),
+      ).toEqual(["mirror", "tree", "workspace"]);
+
+      await oneShot.release();
+      // The one-shot job-* dir is gone and cleanTrees reaped its .trees/<sha>.
+      expect(ctx.workspaces.list(ctx.user).map((w) => w.kind)).toEqual([
+        "mirror",
+      ]);
+
+      // An idle chat-* workspace keeps its tree warm within idleTimeout,
+      // and releases its hold once past idleTimeout.
+      const chat = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        {
+          ...agent({ workspace: "chat-0193a9c2" }),
+          source: { mode: "read", repository: ctx.origin },
+        } as JobSpec,
+        ctx.log,
+      );
+      await chat.release();
+      expect(
+        ctx.workspaces
+          .list(ctx.user)
+          .map((w) => w.kind)
+          .sort(),
+      ).toEqual(["mirror", "tree", "workspace"]);
+
+      const reaped = await ctx.workspaces.cleanTrees(
+        { user: ctx.user },
+        "acme",
+        { now: Date.now() + 60 * 60_000 },
+      );
+      expect(reaped).toHaveLength(1);
+      expect(
+        ctx.workspaces
+          .list(ctx.user)
+          .map((w) => w.kind)
+          .sort(),
+      ).toEqual(["mirror", "workspace"]);
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("removes a write worktree when the agent renamed the branch and pushed to origin (#Q5425)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      // Case 1: agent cuts a new branch and pushes it without pushing the prepared branch.
+      const first = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        {
+          ...agent({ workspace: "job-aaaa1111" }),
+          source: {
+            mode: "write",
+            repository: ctx.origin,
+            branch: "lore/job-aaaa1111",
+          },
+        } as JobSpec,
+        ctx.log,
+      );
+      git(first.dir, "checkout", "-b", "q99-renamed");
+      await writeFile(join(first.dir, "a.txt"), "one\n");
+      git(first.dir, "add", ".");
+      git(first.dir, "commit", "--quiet", "-m", "one");
+      git(first.dir, "push", "--quiet", "origin", "q99-renamed");
+      expect(await first.release()).toBeUndefined();
+      expect(
+        ctx.workspaces.list(ctx.user).some((w) => w.name === "job-aaaa1111"),
+      ).toBe(false);
+
+      // Case 2: original branch already exists on origin, then agent switches branch and pushes the renamed one.
+      const second = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        {
+          ...agent({ workspace: "job-bbbb2222" }),
+          source: {
+            mode: "write",
+            repository: ctx.origin,
+            branch: "lore/job-bbbb2222",
+          },
+        } as JobSpec,
+        ctx.log,
+      );
+      git(second.dir, "push", "--quiet", "origin", "lore/job-bbbb2222");
+      git(second.dir, "checkout", "-b", "q100-diverged");
+      await writeFile(join(second.dir, "b.txt"), "two\n");
+      git(second.dir, "add", ".");
+      git(second.dir, "commit", "--quiet", "-m", "two");
+      git(second.dir, "push", "--quiet", "origin", "q100-diverged");
+      expect(await second.release()).toBeUndefined();
+      expect(
+        ctx.workspaces.list(ctx.user).some((w) => w.name === "job-bbbb2222"),
+      ).toBe(false);
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("garbage-collects stale kept job-* worktrees (merged or past TTL) while keeping active, recent unmerged, and named ones (#Q5425)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      const writeSpec = (workspace: string, branch: string) =>
+        ({
+          ...agent({ workspace }),
+          source: { mode: "write", repository: ctx.origin, branch },
+        }) as JobSpec;
+
+      // 1. Merged job-* worktree kept only because of an untracked artifact.
+      const merged = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        writeSpec("job-merged01", "lore/job-merged01"),
+        ctx.log,
+      );
+      await writeFile(join(merged.dir, "merged.txt"), "ok\n");
+      git(merged.dir, "add", "merged.txt");
+      git(merged.dir, "commit", "--quiet", "-m", "merged work");
+      git(merged.dir, "push", "--quiet", "origin", "HEAD:main");
+      await writeFile(join(merged.dir, "artifact.tmp"), "leftover\n");
+      expect(await merged.release()).toContain("uncommitted change");
+
+      // Refresh mirror so origin/main includes the merged commit.
+      await ctx.workspaces.syncMirror(
+        { user: ctx.user },
+        "acme",
+        ctx.origin,
+        true,
+        ctx.log,
+      );
+
+      // 2. Recent unmerged job-* worktree with an unpushed commit -> must stay before TTL.
+      const unmerged = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        writeSpec("job-unmerged", "lore/job-unmerged"),
+        ctx.log,
+      );
+      await writeFile(join(unmerged.dir, "wip.txt"), "wip\n");
+      git(unmerged.dir, "add", "wip.txt");
+      git(unmerged.dir, "commit", "--quiet", "-m", "wip");
+      expect(await unmerged.release()).toContain("1 unpushed commit");
+
+      // 3. Killed mid-run job-* worktree on origin/main with tracked edits -> must stay before TTL.
+      const midRun = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        writeSpec("job-midrun01", "lore/job-midrun01"),
+        ctx.log,
+      );
+      await writeFile(join(midRun.dir, "README.md"), "edited\n");
+      expect(await midRun.release()).toContain("1 uncommitted change");
+
+      // 4. Named (non-job-*) kept worktree -> must stay even past TTL.
+      const named = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        writeSpec("q5425", "lore/q5425"),
+        ctx.log,
+      );
+      await writeFile(join(named.dir, "named.txt"), "wip\n");
+      git(named.dir, "add", "named.txt");
+      git(named.dir, "commit", "--quiet", "-m", "named wip");
+      expect(await named.release()).toContain("1 unpushed commit");
+
+      // 5. Active (held) job-* worktree -> must never be pruned even past TTL.
+      const active = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        writeSpec("job-active01", "lore/job-active01"),
+        ctx.log,
+      );
+
+      // First pass (now): only the merged job-* worktree is pruned.
+      const firstGc = await ctx.workspaces.gc(ctx.user, {
+        now: Date.now(),
+        ttlMs: 7 * 86_400_000,
+      });
+      expect(firstGc.workspaces).toEqual(["acme/job-merged01"]);
+      const remainingNow = ctx.workspaces
+        .list(ctx.user)
+        .filter((w) => w.kind === "kept" || w.kind === "worktree")
+        .map((w) => w.name)
+        .sort();
+      expect(remainingNow).toEqual([
+        "job-active01",
+        "job-midrun01",
+        "job-unmerged",
+        "q5425",
+      ]);
+
+      // Second pass (past TTL): unmerged and mid-run job-* worktrees are pruned;
+      // active job-* and named q5425 remain.
+      const secondGc = await ctx.workspaces.gc(ctx.user, {
+        now: Date.now() + 8 * 86_400_000,
+        ttlMs: 7 * 86_400_000,
+      });
+      expect(secondGc.workspaces.sort()).toEqual([
+        "acme/job-midrun01",
+        "acme/job-unmerged",
+      ]);
+      const remainingAfterTtl = ctx.workspaces
+        .list(ctx.user)
+        .filter((w) => w.kind === "kept" || w.kind === "worktree")
+        .map((w) => w.name)
+        .sort();
+      expect(remainingAfterTtl).toEqual(["job-active01", "q5425"]);
+
+      await active.release();
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("refreshes chat-* workspace mtime on reuse and runs Runners.runGc() across sequential passes (#Q5425)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      const chatSpec = {
+        ...agent({ workspace: "chat-session-1" }),
+        source: { repository: ctx.origin, mode: "read" as const },
+      } as JobSpec;
+      const first = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        chatSpec,
+        ctx.log,
+      );
+      await first.release();
+
+      // Age the chat workspace past TTL, then reuse it on the same commit.
+      const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000);
+      await utimes(first.dir, tenDaysAgo, tenDaysAgo);
+      const reused = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        chatSpec,
+        ctx.log,
+      );
+      await reused.release();
+
+      const afterReuseGc = await ctx.workspaces.gc(ctx.user, {
+        now: Date.now(),
+        ttlMs: 7 * 86_400_000,
+      });
+      expect(afterReuseGc.workspaces).toEqual([]);
+      expect(
+        ctx.workspaces.list(ctx.user).some((w) => w.name === "chat-session-1"),
+      ).toBe(true);
+
+      // Verify Runners.runGc() clears gcInFlight so subsequent ticks actually run.
+      const config = ctx.alepha.inject(ConfigStore);
+      await config.set(ctx.paths.config, "runners:enabled", true);
+      const runners = ctx.alepha.inject(Runners);
+
+      await runners.runGc();
+
+      // Create a merged kept job-* worktree after pass 1; pass 2 must prune it.
+      const kept = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        {
+          ...agent({ workspace: "job-secondpass" }),
+          source: {
+            repository: ctx.origin,
+            mode: "write",
+            branch: "lore/job-secondpass",
+          },
+        } as JobSpec,
+        ctx.log,
+      );
+      await writeFile(join(kept.dir, "artifact.tmp"), "leftover\n");
+      expect(await kept.release()).toContain("uncommitted change");
+
+      await runners.runGc();
+      expect(
+        ctx.workspaces.list(ctx.user).some((w) => w.name === "job-secondpass"),
+      ).toBe(false);
     } finally {
       delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
       await ctx.cleanup();
