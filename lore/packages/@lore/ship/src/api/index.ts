@@ -392,6 +392,7 @@ export { UptimeHttpProber } from "./services/UptimeHttpProber.ts";
 
 export { UptimeSocketProber } from "./services/UptimeSocketProber.ts";
 
+export { ProjectErrorJobs } from "./jobs/ProjectErrorJobs.ts";
 export { UptimeJobs } from "./jobs/UptimeJobs.ts";
 export { AppRedeployJobs } from "./jobs/AppRedeployJobs.ts";
 export { AppRedeployService } from "./services/AppRedeployService.ts";

@@ -94,7 +94,7 @@ export class CommentService {
     type: string;
     projectId: number;
     subjectId: number;
-    authorId: string;
+    authorId?: string;
     body: string;
     attachments?: string[];
     source?: CommentSource;
@@ -104,7 +104,7 @@ export class CommentService {
       projectId: options.projectId,
       subjectType: options.type,
       subjectId: options.subjectId,
-      authorId: options.authorId,
+      ...(options.authorId ? { authorId: options.authorId } : {}),
       body: options.body,
       ...(options.attachments?.length
         ? { attachments: options.attachments }

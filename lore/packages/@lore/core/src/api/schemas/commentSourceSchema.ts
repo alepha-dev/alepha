@@ -27,9 +27,11 @@ export const commentSourceSchema = z.object({
    * `QuestTools.quest_comment_add`, which by construction is only ever
    * reached over MCP. `cli` is `lore quest comment add --as <agent>`: a shell
    * has a person or an agent at it, so the CLI claims a machine only when
-   * told to.
+   * told to. `system` is stamped by Lore itself for automated comments (such
+   * as post-deploy error auto-resolve or regression notes) so they render as
+   * authored by Lore rather than a deleted member account.
    */
-  kind: z.enum(["mcp", "cli"]),
+  kind: z.enum(["mcp", "cli", "system"]),
   /**
    * Which agent wrote the comment, when it named itself.
    *

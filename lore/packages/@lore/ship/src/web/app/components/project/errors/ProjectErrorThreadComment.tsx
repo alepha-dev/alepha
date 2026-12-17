@@ -51,16 +51,23 @@ export interface ProjectErrorThreadCommentProps {
 const ProjectErrorThreadComment = (props: ProjectErrorThreadCommentProps) => {
   const { tr } = useI18n();
   const { entry } = props;
+  const isSystem = entry.source?.kind === "system";
   return (
     <DiscussionComment
       testId="error-thread-comment"
-      // A member can delete their account: the comment stays, under a
-      // tombstone.
-      author={entry.userName || tr("quest.discussion.author.unknown")}
+      // System comments are authored by Lore itself; otherwise a deleted
+      // member account falls back to the tombstone label.
+      author={
+        isSystem
+          ? "Lore"
+          : entry.userName || tr("quest.discussion.author.unknown")
+      }
       // Over MCP and the CLI the account is the key's owner: without this
       // mark an agent's finding reads as that member's own words.
       agent={
-        entry.source ? { title: entry.source.client ?? undefined } : undefined
+        entry.source && !isSystem
+          ? { title: entry.source.client ?? undefined }
+          : undefined
       }
       at={entry.at}
       edited={!!entry.editedAt}

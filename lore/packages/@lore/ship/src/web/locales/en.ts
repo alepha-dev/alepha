@@ -956,6 +956,14 @@ export default {
     "Lore reopened this error: a new outage started",
   "errors.thread.event.sigil_reopened":
     "Lore reopened this error: its app reported it again",
+  "errors.thread.event.deploy_resolved":
+    "Lore auto-resolved this error after deploy of",
+  "errors.thread.event.deploy_regressed":
+    "Lore reopened this error: recurred after deploy of",
+  "errors.autoResolve.title": "Auto-resolve quiet window (hours)",
+  "errors.autoResolve.description":
+    "Hours without recurrence across all reporting instances after a linked fix quest deploys before Lore auto-resolves the error. Leave empty for 24 hours, or set 0 to disable.",
+  "errors.autoResolve.save": "Save window",
   "errors.thread.untrusted": "No agent reads this error yet",
   "errors.thread.placeholder": "Write a comment",
   "errors.thread.submit": "Comment",

@@ -144,6 +144,15 @@ export const projects = $entity({
      */
     trustServerErrors: z.boolean().optional(),
     /**
+     * Hours of silence after a linked fix quest goes live across every
+     * reporting instance before Lore auto-resolves the error (#Q5388).
+     * `0` disables auto-resolve; `null`/absent uses the 24-hour default.
+     *
+     * Optional with no `db.default(...)`, for the D1 migration safety reason
+     * documented on `retentionDays` above.
+     */
+    errorAutoResolveHours: z.integer().min(0).max(720).optional(),
+    /**
      * How a pull request an agent job opened lands (#Q4690): `lore` merges
      * it once green, `github` leaves it to GitHub's auto-merge, `review`
      * merges nothing. Absent is `lore`, the default

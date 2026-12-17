@@ -1162,6 +1162,14 @@ export class ProjectController {
         coverageTarget: z.integer().min(0).max(100).nullable().optional(),
         // Server errors trusted on arrival (#Q4257). `null` clears it → on.
         trustServerErrors: z.boolean().nullable().optional(),
+        // Quiet hours after deploy before linked errors auto-resolve (#Q5388).
+        // `0` disables; `null` clears the override → 24h default.
+        errorAutoResolveHours: z
+          .integer()
+          .min(0)
+          .max(720)
+          .nullable()
+          .optional(),
         // How a job's pull request lands (#Q4690). `null` clears it → lore.
         jobMergePolicy: z.enum(JOB_MERGE_POLICIES).nullable().optional(),
         // Colour token per quest tag. Sent whole, not merged: the settings
@@ -1214,6 +1222,10 @@ export class ProjectController {
 
       if ("trustServerErrors" in body) {
         project.trustServerErrors = body.trustServerErrors ?? undefined;
+      }
+
+      if ("errorAutoResolveHours" in body) {
+        project.errorAutoResolveHours = body.errorAutoResolveHours ?? undefined;
       }
 
       if ("jobMergePolicy" in body) {

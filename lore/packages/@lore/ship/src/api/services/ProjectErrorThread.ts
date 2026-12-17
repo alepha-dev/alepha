@@ -85,6 +85,26 @@ export class ProjectErrorThread {
   }
 
   /**
+   * Record a system comment on an error thread (written by Lore itself with no
+   * author, #Q5388). Best effort, strictly after the state transition (#E185).
+   */
+  public async recordSystemComment(
+    projectId: number,
+    errorId: number,
+    body: string,
+  ): Promise<void> {
+    await this.bestEffort.run("Recording a system comment on an error", () =>
+      this.comments.add({
+        type: ProjectErrorThread.SUBJECT,
+        projectId,
+        subjectId: errorId,
+        body,
+        source: { kind: "system" },
+      }),
+    );
+  }
+
+  /**
    * The thread, oldest first: the error's comments and its events, two
    * statements issued together and merged by time, never one per entry.
    * The names and the quests they point at are one statement each.
