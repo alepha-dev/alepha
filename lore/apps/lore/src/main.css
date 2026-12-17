@@ -1524,3 +1524,31 @@ body::before {
   font-size: inherit;
   line-height: inherit;
 }
+
+/* ────────────────────────────────────────────────────────────────────────
+ * Desktop-only project status bar (#Q5518).
+ *
+ * Hidden on mobile (`< 768px`) and auto-hidden on desktop whenever zero
+ * segments render (`:has([data-status-bar-item])`), so sparse projects pay
+ * zero vertical chrome.
+ * ──────────────────────────────────────────────────────────────────────── */
+
+.lore-project-status-bar {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .lore-project-status-bar:has([data-status-bar-item]) {
+    display: flex;
+  }
+}
+
+.lore-project-status-bar-left > [data-status-bar-item] {
+  border-inline-end: 1px solid
+    color-mix(in oklch, var(--border) 65%, transparent);
+}
+
+.lore-project-status-bar-right > [data-status-bar-item] {
+  border-inline-start: 1px solid
+    color-mix(in oklch, var(--border) 65%, transparent);
+}

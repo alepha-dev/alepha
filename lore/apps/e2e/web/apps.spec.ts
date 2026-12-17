@@ -787,8 +787,12 @@ test.describe("Apps", () => {
       await page.goto(`/${projectSlug}`);
       await page.waitForLoadState("networkidle");
 
+      // Scoped to the sidebar: the desktop project status bar (#Q5518) carries
+      // its own "Apps" popover trigger button outside the sidebar.
       await expect(
-        page.getByRole("button", { name: "Apps", exact: true }),
+        page
+          .locator('[data-slot="sidebar"]')
+          .getByRole("button", { name: "Apps", exact: true }),
       ).toHaveCount(0);
       // By href: "Apps" also names the Apps section inside the Settings group
       // (#Q2565), which is `inert` while closed but still clipped into the

@@ -49,6 +49,7 @@ import {
 import { ProjectMergeController } from "./controllers/ProjectMergeController.ts";
 import { ProjectRankController } from "./controllers/ProjectRankController.ts";
 import { ProjectReportController } from "./controllers/ProjectReportController.ts";
+import { ProjectStatusBarController } from "./controllers/ProjectStatusBarController.ts";
 import { ProjectThresholdController } from "./controllers/ProjectThresholdController.ts";
 import { PullRequestController } from "./controllers/PullRequestController.ts";
 import { QualityController } from "./controllers/QualityController.ts";
@@ -204,6 +205,7 @@ import { ProjectReportRegistry } from "./services/ProjectReportRegistry.ts";
 import { ProjectRepositoryService } from "./services/ProjectRepositoryService.ts";
 import { ProjectRoster } from "./services/ProjectRoster.ts";
 import { ProjectSecurityService } from "./services/ProjectSecurityService.ts";
+import { ProjectStatusBarService } from "./services/ProjectStatusBarService.ts";
 import { ProjectThresholds } from "./services/ProjectThresholds.ts";
 import { PromptRegistry } from "./services/PromptRegistry.ts";
 import { PullRequestStateService } from "./services/PullRequestStateService.ts";
@@ -527,6 +529,10 @@ export const LoreCoreApi = $module({
     // the listeners Plan fills, and the read beside a quest's records.
     PullRequestStateService,
     PullRequestController,
+    // Desktop project status bar (#Q5518): PRs, default agent quota, machines
+    // and latest quality coverage in one lightweight permission-aware read.
+    ProjectStatusBarService,
+    ProjectStatusBarController,
     // Job keys (#Q3995): the credential a host job holds, its pins checked on
     // every MCP call and git request it makes. Registers the port's issuer.
     JobKeyService,
@@ -721,6 +727,8 @@ export {
   type CodeForgeWebhookInput,
 } from "./services/CodeForgeRegistry.ts";
 export { PullRequestController } from "./controllers/PullRequestController.ts";
+export { ProjectStatusBarController } from "./controllers/ProjectStatusBarController.ts";
+export { ProjectStatusBarService } from "./services/ProjectStatusBarService.ts";
 export {
   PullRequestStateService,
   type PullRequestChange,
