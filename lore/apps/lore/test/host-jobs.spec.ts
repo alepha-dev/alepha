@@ -2290,6 +2290,76 @@ describe("HostJobService", () => {
     });
     expect(claudeEnded.status).toBe("succeeded");
   });
+
+  it("archives a truncated agent log with a gapLine and mid-JSON boundary cuts without logging unparsable errors (#Q5428)", async ({
+    expect,
+  }) => {
+    const logged: Array<{ message: string; data: unknown }> = [];
+    w.alepha.events.on("log:entry", ({ entry }) => {
+      if (entry.level === "ERROR") {
+        logged.push({ message: String(entry.message), data: entry.data });
+      }
+    });
+
+    await setTestRunners(w.alepha, w.machineId, {
+      tools: [
+        { name: "antigravity", kind: "agent", found: true, signedIn: true },
+      ],
+    });
+    const job = await w.service.start({
+      projectId: w.projectId,
+      machineId: w.machineId,
+      kind: "agent",
+      input: { ...input, agent: "antigravity" },
+      startedBy: w.ownerId,
+    });
+    const command = await commandOf(w, job.id);
+    const headData = `${JSON.stringify({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: {
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "Started" },
+        },
+      },
+    })}\n{"jsonrpc":"2.0","method":"session/update","cut`;
+    const headBytes = Buffer.byteLength(headData);
+    await w.service.appendLog(w.machine, {
+      type: "log",
+      id: command.id,
+      stream: "stdout",
+      offset: 0,
+      data: headData,
+    });
+    const tailData = `ted":"fragment"}\n${JSON.stringify({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: {
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "Finished" },
+        },
+      },
+    })}\n`;
+    await w.service.appendLog(w.machine, {
+      type: "log",
+      id: command.id,
+      stream: "stdout",
+      offset: headBytes + 2 * 1024 * 1024,
+      data: tailData,
+      head: headBytes,
+      truncated: true,
+    });
+
+    await ack(w, { id: command.id, status: "running" });
+    await ack(w, { id: command.id, status: "done" });
+
+    expect(logged).toEqual([]);
+    const archived = await w.service.readLog(job.id);
+    expect(archived.stdout).toContain("MB left out:");
+    expect(archived.stdout).toContain("Finished");
+  });
 });
 
 describe("HostJobService.prunePrompts (#Q4930)", () => {
