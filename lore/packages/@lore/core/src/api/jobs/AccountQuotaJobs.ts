@@ -6,8 +6,7 @@ import { AccountService } from "../services/AccountService.ts";
 /**
  * The quarter-hour read of the quota of every account whose provider can
  * tell it (#Q5297): a Copilot account's month, from GitHub, with no job
- * and no machine needed. On the cadence the host job sweep already uses: a
- * shared cron trigger is free on Cloudflare, a new one is not.
+ * and no machine needed.
  */
 export class AccountQuotaJobs {
   protected readonly accounts = $inject(AccountService);

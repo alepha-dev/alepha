@@ -12,9 +12,6 @@ export class JobPullRequestJobs {
    * The lander's safety net (#Q5101): a wait whose delayed job was lost,
    * and each open batch's landing pull request, whose mergeable state no
    * delivery announces. It arms no wait: the daily {@link rearm} does.
-   *
-   * ⚠️ `*\/5 * * * *`, the expression Ship's deploy jobs already use, so it
-   * adds no Cloudflare cron trigger (#F1325).
    */
   public readonly land = $job({
     name: "pull-requests.land-job-prs",
@@ -35,9 +32,6 @@ export class JobPullRequestJobs {
    * set against GitHub's list, so a row a lost or misordered delivery left
    * wrong (a ready pull request read as a draft) is fixed within the hour,
    * and the lander sees it.
-   *
-   * ⚠️ `0 * * * *`, the expression the hourly project checks already use,
-   * so it adds no Cloudflare cron trigger (#F1325).
    */
   public readonly reconcile = $job({
     name: "pull-requests.reconcile",
@@ -55,9 +49,6 @@ export class JobPullRequestJobs {
    * wait armed and no batch open gets its wait, so a lost readiness edge
    * never strands a pull request. The count is logged, so a lost edge
    * shows instead of passing silently.
-   *
-   * ⚠️ `0 3 * * *`, the daily expression other jobs already use, so it
-   * adds no Cloudflare cron trigger (#F1325).
    */
   public readonly rearm = $job({
     name: "pull-requests.rearm-landing",

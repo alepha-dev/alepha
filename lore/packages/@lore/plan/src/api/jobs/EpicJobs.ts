@@ -13,16 +13,13 @@ export class EpicJobs {
   protected readonly dt = $inject(DateTimeProvider);
 
   /**
-   * Finish the epic transitions a failed write left undone (#Q2547).
+   * Safety net for epic transitions a failed follow-up write left undone
+   * (#Q2547).
    *
-   * An epic moves when a quest's own write has landed: the first accept
-   * starts it, the last completion or shelve completes it. Lore runs on D1,
-   * where the two writes cannot share a transaction, so the epic's can fail
-   * after the quest's succeeded, and nothing retries it: the quest action is
-   * already done. See `EpicWorkflowService.sweep` for what is healed.
-   *
-   * ⚠️ Hourly on `0 * * * *`, the expression Lore's other jobs already use,
-   * so it adds no Cloudflare cron trigger (#F1325).
+   * An epic moves after a quest's own write has landed: the first accept
+   * starts it, the last completion or shelve completes it. If that follow-up
+   * write fails after the quest action succeeded, the sweep heals it on the
+   * hourly pass. See `EpicWorkflowService.sweep` for what is healed.
    */
   public readonly sweep = $job({
     name: "epics.sweep-transitions",
@@ -45,11 +42,8 @@ export class EpicJobs {
   });
 
   /**
-   * The day that just ended, into `quest_flow_daily` (#Q2998).
-   *
-   * Here and not in a job class of its own for the cron: `0 0 * * *` is the
-   * expression Lore's nightly jobs already use, so it adds no Cloudflare cron
-   * trigger either (#F1325).
+   * The day that just ended, into `quest_flow_daily` (#Q2998), nightly at
+   * midnight.
    */
   public readonly snapshotFlow = $job({
     name: "quests.snapshot-flow",

@@ -40,8 +40,7 @@ export class ProjectErrorJobs {
    * (see folio #10 §Errors "Auto-purge").
    *
    * Retention is measured in days/weeks so the exact cadence isn't
-   * significant; runs on the shared `0 * * * *` slot to keep the Cloudflare
-   * cron-trigger count down.
+   * significant; runs hourly on `0 * * * *`.
    *
    * The window is per project but the statement is not: projects are grouped by
    * the window that applies to them, so this issues one `DELETE` per distinct
@@ -52,10 +51,8 @@ export class ProjectErrorJobs {
     description:
       "Deletes open errors with no new occurrence within their project's retention window (30 days by default).",
     cron: "0 * * * *",
-    // Two minutes. One DELETE per distinct retention window, so the cost
-    // grows with the number of windows rather than with the project count,
-    // and the hourly trigger it shares measures 39.4 s at p99 wall across
-    // all ten of its jobs, almost all of it D1 round-trip wait.
+    // Two minutes: one DELETE per distinct retention window, so the cost
+    // grows with the number of windows rather than with the project count.
     timeout: [2, "minutes"],
     handler: async () => {
       const nowMs = this.dt.nowMillis();
@@ -100,11 +97,9 @@ export class ProjectErrorJobs {
    * Project ids bucketed by the retention window that applies to them.
    *
    * The cutoff is the only thing that varied per project, so projects sharing a
-   * window share a statement. This used to be one `DELETE` per project issued
-   * in a serial loop — against D1 that is one network round-trip each, and
-   * production was paying ~27 of them every hour to delete nothing at all
-   * (`totalDeleted` is almost always zero). Virtually every project runs on the
-   * default window, so in practice this is now one statement.
+   * window share a statement instead of issuing one `DELETE` per project in a
+   * serial loop. Virtually every project runs on the default window, so in
+   * practice this is one statement.
    *
    * The trade is failure granularity: a statement that throws takes its whole
    * batch with it rather than one project, so the warning names the batch
