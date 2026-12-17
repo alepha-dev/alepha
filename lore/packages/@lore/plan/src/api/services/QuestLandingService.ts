@@ -2,7 +2,6 @@ import {
   BoundParameters,
   CommentService,
   JobKeyService,
-  JobPullRequestApp,
   JobPullRequestLander,
   type LandingBatchEnd,
   LandingBatchService,
@@ -78,7 +77,7 @@ export class QuestLandingService {
   protected readonly alepha = $inject(Alepha);
   protected readonly states = $inject(PullRequestStateService);
   protected readonly batches = $inject(LandingBatchService);
-  protected readonly app = $inject(JobPullRequestApp);
+  protected readonly lander = $inject(JobPullRequestLander);
   protected readonly comments = $inject(CommentService);
   protected readonly workflow = $inject(EpicWorkflowService);
   protected readonly bound = $inject(BoundParameters);
@@ -356,49 +355,9 @@ export class QuestLandingService {
     await this.clear([...carrying, ...extra], new Set(urls));
     const ended = await this.batches.end(batchId, "merged");
     if (!ended) return;
+    // The hourly reconcile closes a source left open here (#Q5338).
     for (const row of rows) {
-      await this.closeSource(projectId, row, landingRow);
-    }
-  }
-
-  protected async closeSource(
-    projectId: number,
-    row: PullRequestRow,
-    landingRow: PullRequestRow,
-  ): Promise<void> {
-    try {
-      await this.app.comment(
-        projectId,
-        row.number,
-        `Landed in #${landingRow.number} (${landingRow.url}), which Lore merged with the rest of its batch. Closing this one.`,
-      );
-    } catch (error) {
-      this.log.warn("Landed source not commented on", {
-        projectId,
-        number: row.number,
-        error,
-      });
-    }
-    try {
-      await this.app.close(projectId, row.number);
-    } catch (error) {
-      this.log.warn("Landed source not closed", {
-        projectId,
-        number: row.number,
-        error,
-      });
-      return;
-    }
-    // GitHub's "delete head branches" never deletes a closed pull request's
-    // branch, and a later write job on `lore/q<n>` would find the old shas.
-    if (row.headRef.startsWith("lore/") && !row.headRef.includes(":")) {
-      await this.app.deleteBranch(projectId, row.headRef).catch((error) =>
-        this.log.warn("Landed source's branch not deleted", {
-          projectId,
-          branch: row.headRef,
-          error,
-        }),
-      );
+      await this.lander.closeLandedSource(projectId, row, landingRow);
     }
   }
 

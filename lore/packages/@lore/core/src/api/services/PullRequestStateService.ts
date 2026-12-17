@@ -1541,6 +1541,27 @@ export class PullRequestStateService {
     return updated;
   }
 
+  /**
+   * Tells the listeners again of a transition they never acted on: a
+   * landing pull request whose merge is written on its row while its batch
+   * is still open (#Q5338). Silent, so the lander takes no new decision on
+   * it, and `reconciled`, so a reader can tell it from a delivery.
+   */
+  async retell(
+    connection: ProjectRepository,
+    row: PullRequestRow,
+    before: PullRequestRow,
+  ): Promise<void> {
+    await this.notify({
+      row,
+      before,
+      event: "pull_request",
+      action: "reconciled",
+      connection,
+      silent: true,
+    });
+  }
+
   protected async notify(change: PullRequestChange): Promise<void> {
     for (const listener of this.pullRequestListeners) await listener(change);
   }
