@@ -460,22 +460,39 @@ export class LandingBatchService {
   }
 
   /**
-   * Recently merged batches across all projects whose `endedAt` falls in
-   * `(since, settled)` and that recorded a landing pull request (#Q5359).
+   * Recently merged batches whose `endedAt` falls in `(since, settled)` and
+   * that recorded a landing pull request (#Q5359, #Q5364). When `projectIds`
+   * is given, queries are scoped and chunked to those projects so a busy
+   * project cannot starve quieter ones.
    */
   async recentMerged(
     since: string,
     settled: string,
-    limit = 50,
+    options: { limit?: number; projectIds?: number[] } = {},
   ): Promise<LandingBatch[]> {
+    const baseWhere = {
+      status: { eq: "merged" as const },
+      landingPullRequestId: { isNotNull: true },
+      endedAt: { gt: since, lt: settled },
+    };
+    if (options.projectIds) {
+      const unique = [...new Set(options.projectIds)];
+      if (unique.length === 0) return [];
+      const rows = await this.bound.collect(unique, (batch) =>
+        this.batches.findMany({
+          where: { ...baseWhere, projectId: { inArray: batch } },
+          orderBy: [{ column: "endedAt", direction: "desc" }],
+          limit: options.limit ?? 1000,
+        }),
+      );
+      return rows.sort((a, b) =>
+        String(b.endedAt ?? "").localeCompare(String(a.endedAt ?? "")),
+      );
+    }
     return await this.batches.findMany({
-      where: {
-        status: { eq: "merged" },
-        landingPullRequestId: { isNotNull: true },
-        endedAt: { gt: since, lt: settled },
-      },
+      where: baseWhere,
       orderBy: [{ column: "endedAt", direction: "desc" }],
-      limit,
+      limit: options.limit ?? 200,
     });
   }
 }
