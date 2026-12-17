@@ -28,6 +28,7 @@ import type {
 } from "../interfaces/ServerRequest.ts";
 import { ServerProvider } from "../providers/ServerProvider.ts";
 import { ServerRouterProvider } from "../providers/ServerRouterProvider.ts";
+import { HttpClient } from "../services/HttpClient.ts";
 
 // ----------------------------------------------------------------------------------------------------------
 
@@ -332,6 +333,7 @@ export class SsePrimitive<
   protected readonly serverProvider = $inject(ServerProvider);
   protected readonly serverRouterProvider = $inject(ServerRouterProvider);
   protected readonly runtimeRules = $inject(RuntimeRulesProvider);
+  protected readonly httpClient = $inject(HttpClient);
 
   protected onInit() {
     // Typed as required; this guards an untyped caller, whose endpoint would
@@ -525,7 +527,8 @@ export class SsePrimitive<
   public async fetch(
     config?: SseRequestEntry<TConfig>,
   ): Promise<SseFetchResponse<SseEventData<TConfig>>> {
-    const host = this.serverProvider.hostname;
+    const unix = this.serverProvider.unix;
+    const host = unix ? "http://localhost" : this.serverProvider.hostname;
     const url = this.buildFetchUrl(host, config);
     const { body, headers: configHeaders = {} } = (config ??
       {}) as SseRequestEntryContainer<SseConfigSchema>;
@@ -543,7 +546,11 @@ export class SsePrimitive<
       requestInit.body = JSON.stringify(body);
     }
 
-    const response = await fetch(url, requestInit);
+    const response = await this.httpClient.fetchRaw(url, {
+      ...requestInit,
+      ...(unix ? { unix } : {}),
+      timeout: false,
+    });
     return new SseFetchResponse<SseEventData<TConfig>>(response);
   }
 

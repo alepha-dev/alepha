@@ -1,7 +1,7 @@
 import { AlephaError } from "alepha";
 import type { DurationLike } from "alepha/datetime";
 
-import { HttpClient } from "./HttpClient.ts";
+import { HttpClient, type TransportRequestInit } from "./HttpClient.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -48,6 +48,8 @@ export class MemoryHttpClient extends HttpClient {
 
   protected readonly extraOrigins = new Set<string>();
 
+  protected readonly extraUnixSockets = new Set<string>();
+
   /**
    * Answer `method` requests whose URL matches `pattern`.
    *
@@ -81,23 +83,32 @@ export class MemoryHttpClient extends HttpClient {
 
   /**
    * The recorded calls, optionally only those of `method` matching
-   * `pattern` (the same syntax as {@link on}).
+   * `pattern` (the same syntax as {@link on}) and optional `unix` socket path.
    */
-  public calls(method?: string, pattern?: string): MemoryHttpCall[] {
+  public calls(
+    method?: string,
+    pattern?: string,
+    options?: { unix?: string },
+  ): MemoryHttpCall[] {
     const wanted = method?.toUpperCase();
     const matcher = pattern ? this.compile(pattern) : undefined;
     return this.recorded.filter(
       (call) =>
         (!wanted || wanted === "*" || call.method === wanted) &&
-        (!matcher || this.match(matcher, new URL(call.url)) !== undefined),
+        (!matcher || this.match(matcher, new URL(call.url)) !== undefined) &&
+        (options?.unix === undefined || call.unix === options.unix),
     );
   }
 
   /**
    * Whether a call of `method` matching `pattern` was made.
    */
-  public wasCalled(method: string, pattern: string): boolean {
-    return this.calls(method, pattern).length > 0;
+  public wasCalled(
+    method: string,
+    pattern: string,
+    options?: { unix?: string },
+  ): boolean {
+    return this.calls(method, pattern, options).length > 0;
   }
 
   /**
@@ -106,6 +117,15 @@ export class MemoryHttpClient extends HttpClient {
    */
   public passThrough(origin: string): this {
     this.extraOrigins.add(new URL(origin).origin);
+    return this;
+  }
+
+  /**
+   * Treat `socketPath` (`/tmp/app.sock`) as a socket that should reach the
+   * real Unix transport when no route matches it.
+   */
+  public passThroughUnix(socketPath: string): this {
+    this.extraUnixSockets.add(socketPath);
     return this;
   }
 
@@ -122,7 +142,7 @@ export class MemoryHttpClient extends HttpClient {
 
   protected override async transport(
     url: string,
-    request: RequestInit,
+    request: TransportRequestInit,
   ): Promise<Response> {
     const method = (request.method ?? "GET").toUpperCase();
     const absolute = this.absolute(url);
@@ -134,6 +154,9 @@ export class MemoryHttpClient extends HttpClient {
       if (route.method !== "*" && route.method !== method) {
         continue;
       }
+      if (!this.matchUnix(route.options.unix, request.unix)) {
+        continue;
+      }
       const params = absolute ? this.match(route.matcher, absolute) : undefined;
       if (params) {
         found = { route, params };
@@ -142,13 +165,22 @@ export class MemoryHttpClient extends HttpClient {
     }
 
     if (!found || !absolute) {
-      if (!absolute || this.isOwnOrigin(absolute)) {
+      if (request.unix) {
+        if (this.isOwnUnix(request.unix)) {
+          return super.transport(url, request);
+        }
+      } else if (!absolute || this.isOwnOrigin(absolute)) {
+        return super.transport(url, request);
+      }
+      if (!absolute) {
         return super.transport(url, request);
       }
       const call = await this.record(method, absolute, {}, request);
       call.matched = false;
       throw new AlephaError(
-        `MemoryHttpClient: no route for ${method} ${absolute.href}`,
+        request.unix
+          ? `MemoryHttpClient: no route for ${method} ${absolute.href} (unix: ${request.unix})`
+          : `MemoryHttpClient: no route for ${method} ${absolute.href}`,
       );
     }
 
@@ -205,7 +237,7 @@ export class MemoryHttpClient extends HttpClient {
     method: string,
     url: URL,
     params: Record<string, string>,
-    request: RequestInit,
+    request: TransportRequestInit,
   ): Promise<MemoryHttpCall> {
     const headers: Record<string, string> = {};
     new Headers(request.headers).forEach((value, key) => {
@@ -214,6 +246,7 @@ export class MemoryHttpClient extends HttpClient {
     const call: MemoryHttpCall = {
       method,
       url: url.href,
+      ...(request.unix ? { unix: request.unix } : {}),
       params,
       query: Object.fromEntries(url.searchParams.entries()),
       headers,
@@ -282,6 +315,42 @@ export class MemoryHttpClient extends HttpClient {
     "[::1]",
   ]);
 
+  protected matchUnix(
+    expected: string | undefined,
+    actual: string | undefined,
+  ): boolean {
+    if (expected === "*") {
+      return actual !== undefined;
+    }
+    return expected === actual;
+  }
+
+  /**
+   * Whether `socketPath` is the app's own Unix socket or one given to
+   * {@link passThroughUnix}.
+   */
+  protected isOwnUnix(socketPath: string): boolean {
+    if (this.extraUnixSockets.has(socketPath)) {
+      return true;
+    }
+    const own = this.ownUnix();
+    return own !== undefined && own === socketPath;
+  }
+
+  /**
+   * The Unix socket the app's own server listens on, when there is one.
+   */
+  protected ownUnix(): string | undefined {
+    const bound = this.alepha.store.get("alepha.server.unix" as any);
+    if (typeof bound === "string" && bound.length > 0) {
+      return bound;
+    }
+    const configured = this.alepha.env.SERVER_UNIX;
+    return typeof configured === "string" && configured.length > 0
+      ? configured
+      : undefined;
+  }
+
   /**
    * The port the app's own server listens on, when there is one.
    */
@@ -348,6 +417,10 @@ export interface MemoryHttpCall {
   method: string;
   url: string;
   /**
+   * Unix domain socket path when the call was made over a Unix socket.
+   */
+  unix?: string;
+  /**
    * The `:name` segments of the matching route.
    */
   params: Record<string, string>;
@@ -386,6 +459,11 @@ export interface MemoryHttpRouteOptions {
    * first.
    */
   delay?: DurationLike;
+  /**
+   * Match only calls sent to this Unix domain socket path, or `"*"` to match
+   * any Unix socket call. Omit to match regular TCP calls.
+   */
+  unix?: string;
 }
 
 interface MemoryHttpMatcher {

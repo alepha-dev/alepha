@@ -13,6 +13,7 @@ import { join } from "node:path";
 
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
+import { HttpClient } from "alepha/server";
 
 import { AppProxy } from "../apps/AppProxy.ts";
 import { appsRestartOn } from "../apps/appsRestartOn.ts";
@@ -99,6 +100,7 @@ export class IngressSupervisor {
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly host = $inject(HostCommands);
+  protected readonly http = $inject(HttpClient);
 
   protected root?: string;
   protected running = false;
@@ -417,13 +419,13 @@ export class IngressSupervisor {
       caddyDirs(this.root!).admin,
       ADMIN_SOCKET_MOUNT.split("/").pop()!,
     );
-    const response = await fetch("http://caddy/load", {
+    const response = await this.http.fetchRaw("http://caddy/load", {
       method: "POST",
       unix: socket,
       headers: { "content-type": "text/caddyfile" },
       body: text,
-      signal: AbortSignal.timeout(30_000),
-    } as RequestInit);
+      timeout: 30_000,
+    });
     if (!response.ok)
       throw new Error(`caddy reload: ${(await response.text()).trim()}`);
   }

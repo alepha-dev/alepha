@@ -247,6 +247,57 @@ the page's head or in `config.js` for a static site. A key without
 `browser: true` never leaves the server. See
 [Reading a variable in the browser](/docs/guides-core-configurations#reading-a-variable-in-the-browser).
 
+## Over a Unix socket
+
+Local daemons such as Docker or a reverse-proxy admin socket often expose HTTP
+over a Unix domain socket rather than TCP. Pass `unix` to `HttpClient.fetch` or
+`HttpClient.fetchRaw` (supported on Node.js and Bun):
+
+```typescript check
+import { $inject, z } from "alepha";
+import { HttpClient } from "alepha/server";
+
+const statusSchema = z.object({
+  ok: z.boolean(),
+});
+
+export class LocalDaemonApi {
+  protected readonly http = $inject(HttpClient);
+
+  async status(socket: string) {
+    const { data } = await this.http.fetch("http://localhost/v1/status", {
+      unix: socket,
+      schema: { response: statusSchema },
+    });
+    return data;
+  }
+
+  async streamLogs(socket: string) {
+    // `raw: true` leaves the Web Response unread (useful for NDJSON or binary streams)
+    // while still applying timeouts, cancellation, tracing and 4xx/5xx HttpError mapping.
+    // Use `fetchRaw()` when the caller needs to inspect non-2xx statuses itself.
+    const { data: response } = await this.http.fetch(
+      "http://localhost/v1/logs",
+      {
+        unix: socket,
+        raw: true,
+      },
+    );
+    return response;
+  }
+}
+```
+
+The URL host becomes the HTTP `Host` header, while the connection dials `unix`.
+`HttpClient` namespaces its cache and GET deduplication by socket path so two
+sockets sharing a placeholder host such as `http://localhost` never collide.
+
+To serve an Alepha app over a Unix domain socket instead of TCP, set
+`SERVER_UNIX=/path/to/app.sock` (and optionally `SERVER_UNIX_MODE=0660`;
+default `0600`). The server probes any pre-existing socket before binding,
+unlinks stale sockets on `ECONNREFUSED`, refuses a live socket with
+`EADDRINUSE`, and removes the socket file on shutdown.
+
 ## In tests
 
 `MemoryHttpClient` answers the API's routes in a spec, records every call and

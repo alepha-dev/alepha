@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 
+import { $inject } from "alepha";
 import { CommandError } from "alepha/command";
+import { HttpClient } from "alepha/server";
 
 /**
  * Bay's refusal, carried as a `CommandError` so the CLI prints its sentence
@@ -16,6 +18,8 @@ export class ControlError extends CommandError {
 }
 
 export class ControlClient {
+  protected readonly http = $inject(HttpClient);
+
   /** Whether a Bay answers on `socket`. */
   public async alive(socket: string): Promise<boolean> {
     if (!existsSync(socket)) {
@@ -36,18 +40,18 @@ export class ControlClient {
     body?: unknown,
     timeoutMs = 30_000,
   ): Promise<T> {
-    const init: RequestInit & { unix: string } = {
-      method,
-      unix: socket,
-      signal: AbortSignal.timeout(timeoutMs),
-    };
-    if (body !== undefined) {
-      init.headers = { "content-type": "application/json" };
-      init.body = JSON.stringify(body);
-    }
     let response: Response;
     try {
-      response = await fetch(`http://bay${path}`, init);
+      response = await this.http.fetchRaw(`http://bay${path}`, {
+        method,
+        unix: socket,
+        timeout: timeoutMs,
+        headers:
+          body === undefined
+            ? undefined
+            : { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
     } catch (error) {
       // The two a deploy user meets, said in words a person (and the
       // framework's Bay adapter) can act on, not a fetch stack.
