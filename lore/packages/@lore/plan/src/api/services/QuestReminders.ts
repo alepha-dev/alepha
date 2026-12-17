@@ -1,6 +1,4 @@
 import {
-  BatchRepository,
-  GuardedBatch,
   HourlyChecks,
   ProjectEvents,
   ProjectSecurityService,
@@ -12,7 +10,7 @@ import { users } from "alepha/api/users";
 import { $logger } from "alepha/logger";
 import {
   $repository,
-  DbCacheProvider,
+  DatabaseProvider,
   SqlExpressionProvider,
   sql,
 } from "alepha/orm";
@@ -36,11 +34,12 @@ import { WorkProjectEvents } from "./WorkProjectEvents.ts";
  * - Only then the projects' options: a project with Plan's `reminder`
  *   option off, or Plan off, sends nothing.
  * - **Once.** `reminderNextAt` advances by the quest's interval from the
- *   tick, never from the old due date, in the guarded batch that claims the
- *   reminder: its condition is the due date the tick read, so a second tick
- *   finds it moved and sends nothing, and a reminder thirty days stale fires
- *   once. The quest's history gets `reminder_sent` in the same write, and
- *   `quest.reminder_due` is recorded with it, so a channel can subscribe.
+ *   tick, never from the old due date, in the transaction that claims the
+ *   reminder with a guarded `UPDATE ... WHERE`: its predicate is the due date
+ *   the tick read, so a second tick finds it moved and sends nothing, and a
+ *   reminder thirty days stale fires once. The quest's history gets
+ *   `reminder_sent` in the same write, and `quest.reminder_due` is recorded
+ *   with it, so a channel can subscribe.
  * - The assignee is told directly, in the inbox and by email as their
  *   settings say, after the batch committed. This is the one push in Plan
  *   outside a subscription, and it is not unsolicited (#Q4802): only the
@@ -60,14 +59,13 @@ export class QuestReminders {
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly checks = $inject(HourlyChecks);
-  protected readonly batch = $inject(GuardedBatch);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly events = $inject(ProjectEvents);
   protected readonly definitions = $inject(WorkProjectEvents);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly sqlx = $inject(SqlExpressionProvider);
-  protected readonly cache = $inject(DbCacheProvider);
   protected readonly notifications = $inject(QuestReminderNotifications);
-  protected readonly quests = $inject(BatchRepository.of(quests));
+  protected readonly quests = $repository(quests);
   protected readonly projects = $repository(projects);
   protected readonly users = $repository(users);
 
@@ -126,48 +124,42 @@ export class QuestReminders {
     ).toISOString();
     const project = await this.projects.getById(quest.projectId);
     const path = `/${project.slug || `project-${project.id}`}/quests/${quest.shortId}`;
-    const recorded = await this.events.emit({
-      projectId: quest.projectId,
-      name: "quest.reminder_due",
-      subjectId: quest.shortId,
-      fields: {
-        project: project.title,
-        title: quest.title,
-        quest_id: quest.id,
-        shortId: quest.shortId,
-        area: quest.area,
-        assignee_id: assignee,
-        url: path,
-      },
+    const claimed = await this.database.transactional(async () => {
+      const updated = await this.quests.updateMany(
+        {
+          id: quest.id,
+          reminderNextAt: { eq: quest.reminderNextAt! },
+          acceptedBy: assignee,
+          completedAt: { isNull: true },
+        },
+        {
+          reminderNextAt: next,
+          history: this.sqlx.jsonArrayAppend(sql`history`, {
+            at: now,
+            by: assignee,
+            action: "reminder_sent",
+          }) as never,
+        },
+        { touch: false },
+      );
+      if (updated.length === 0) return false;
+      await this.events.emit({
+        projectId: quest.projectId,
+        name: "quest.reminder_due",
+        subjectId: quest.shortId,
+        fields: {
+          project: project.title,
+          title: quest.title,
+          quest_id: quest.id,
+          shortId: quest.shortId,
+          area: quest.area,
+          assignee_id: assignee,
+          url: path,
+        },
+      });
+      return true;
     });
-    const condition = sql`EXISTS ${this.quests.subquery({
-      id: quest.id,
-      reminderNextAt: { eq: quest.reminderNextAt! },
-      acceptedBy: assignee,
-      completedAt: { isNull: true },
-    })}`;
-    try {
-      await this.batch.guarded(condition, [
-        this.quests.updateStatement(
-          { id: quest.id },
-          {
-            reminderNextAt: next,
-            history: this.sqlx.jsonArrayAppend(sql`history`, {
-              at: now,
-              by: assignee,
-              action: "reminder_sent",
-            }) as never,
-          },
-          { now, force: true, returning: false },
-        ),
-        ...recorded.statements,
-      ]);
-    } catch {
-      // Another tick claimed it first, or the quest moved since the read.
-      return false;
-    }
-    await this.cache.invalidateTable("quests");
-    await recorded.committed();
+    if (!claimed) return false;
     const account = await this.users.findById(assignee);
     if (!account?.enabled) return true;
     const variables = {

@@ -1,9 +1,4 @@
-import {
-  LoreDatabase,
-  ProjectEvents,
-  projectEvents,
-  SourceRepository,
-} from "@lore/core/api";
+import { ProjectEvents, projectEvents, SourceRepository } from "@lore/core/api";
 import {
   projects,
   type Project,
@@ -12,7 +7,7 @@ import {
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 
 import { epics, type Epic } from "../entities/epics.ts";
 import {
@@ -45,7 +40,7 @@ export class WorkEventSources {
   protected readonly epics = $inject(SourceRepository.of(epics));
   protected readonly events = $repository(projectEvents);
   protected readonly projectEvents = $inject(ProjectEvents);
-  protected readonly database = $inject(LoreDatabase);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly drafts = $inject(QuestDraftService);
 
   /**
@@ -285,7 +280,7 @@ export class WorkEventSources {
       `/${project.slug || `project-${project.id}`}`,
       { shortId: item.shortId, description: "" },
     );
-    const recorded = await this.projectEvents.emit({
+    await this.projectEvents.emit({
       projectId: item.projectId,
       name: "feedback.commented",
       subjectId: item.shortId,
@@ -300,8 +295,6 @@ export class WorkEventSources {
         url: fields.url,
       },
     });
-    await this.database.batch(recorded.statements);
-    await recorded.committed();
   }
   public async publish(
     release: Release,
@@ -369,28 +362,26 @@ export class WorkEventSources {
     const id = epic.id;
     const project =
       knownProject ?? (await this.projects.getById(epic.projectId));
-    return this.epics.sourceUpdate(
-      where,
-      { status, completedAt },
-      {
-        projectId: epic.projectId,
-        name: "epic.completed",
-        subjectId: epic.number,
-        numbers: {
-          quest_count: this.quests.subquery({ epicId: id }, undefined, {
-            count: true,
-          }),
+    return this.database.transactional(async () => {
+      const questCount = await this.quests.count({ epicId: id });
+      return this.epics.sourceUpdate(
+        where,
+        { status, completedAt },
+        {
+          projectId: epic.projectId,
+          name: "epic.completed",
+          subjectId: epic.number,
+          resourceId: id,
+          fields: {
+            project: project.title,
+            title: epic.title,
+            epic_id: epic.id,
+            shortId: epic.number,
+            quest_count: questCount,
+            url: `/${project.slug || `project-${project.id}`}/epics/${epic.number}`,
+          },
         },
-        resourceId: id,
-        fields: {
-          project: project.title,
-          title: epic.title,
-          epic_id: epic.id,
-          shortId: epic.number,
-
-          url: `/${project.slug || `project-${project.id}`}/epics/${epic.number}`,
-        },
-      },
-    );
+      );
+    });
   }
 }

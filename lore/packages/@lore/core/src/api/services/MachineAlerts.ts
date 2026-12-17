@@ -9,7 +9,6 @@ import type {
 import { machineEvents } from "../entities/machineEvents.ts";
 import { type Machine, machines } from "../entities/machines.ts";
 import { projects } from "../entities/projects.ts";
-import { LoreDatabase } from "./LoreDatabase.ts";
 import { MachineProjectEvents } from "./MachineProjectEvents.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
 
@@ -33,7 +32,6 @@ export class MachineAlerts {
   public static readonly HYSTERESIS = 5;
   protected static readonly LOOKBACK = 100;
 
-  protected readonly database = $inject(LoreDatabase);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly projectEvents = $inject(ProjectEvents);
   protected readonly definitions = $inject(MachineProjectEvents);
@@ -148,13 +146,11 @@ export class MachineAlerts {
     extra: Record<string, unknown>,
   ): Promise<void> {
     const project = await this.projects.getById(machine.projectId);
-    const recorded = await this.projectEvents.emit({
+    await this.projectEvents.emit({
       projectId: project.id,
       name,
       subjectId: machine.id,
       fields: this.definitions.fields(project, machine, state, since, extra),
     });
-    await this.database.batch(recorded.statements);
-    await recorded.committed();
   }
 }

@@ -1,8 +1,4 @@
-import {
-  LoreDatabase,
-  ProjectEventCatalog,
-  ProjectEvents,
-} from "@lore/core/api";
+import { ProjectEventCatalog, ProjectEvents } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
 import { $inject } from "alepha";
@@ -21,7 +17,6 @@ export class UseCaseProjectEvents {
 
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly events = $inject(ProjectEvents);
-  protected readonly database = $inject(LoreDatabase);
 
   constructor() {
     this.catalog.register({
@@ -52,7 +47,7 @@ export class UseCaseProjectEvents {
     requesterId: string,
   ): Promise<void> {
     const slug = project.slug || `project-${project.id}`;
-    const recorded = await this.events.emit({
+    await this.events.emit({
       projectId: project.id,
       name: UseCaseProjectEvents.VALIDATION_REQUESTED,
       subjectId: useCase.number,
@@ -66,8 +61,6 @@ export class UseCaseProjectEvents {
         requester_id: requesterId,
       },
     });
-    await this.database.batch(recorded.statements);
-    await recorded.committed();
   }
 
   protected text(value: string | number | boolean | null | undefined): string {

@@ -5,7 +5,6 @@ import { $repository } from "alepha/orm";
 import { eventSubscriptions } from "../entities/eventSubscriptions.ts";
 import { projects } from "../entities/projects.ts";
 import type { ProjectEventFields } from "../schemas/projectEventFieldsSchema.ts";
-import { LoreDatabase } from "./LoreDatabase.ts";
 import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
 import { SubscriptionService } from "./SubscriptionService.ts";
@@ -71,7 +70,6 @@ export class MentionEvents {
   protected readonly log = $logger();
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly events = $inject(ProjectEvents);
-  protected readonly database = $inject(LoreDatabase);
   protected readonly subscriptions = $inject(SubscriptionService);
   protected readonly rows = $repository(eventSubscriptions);
   protected readonly projects = $repository(projects);
@@ -153,7 +151,7 @@ export class MentionEvents {
    * asks for it.
    */
   public async emit(input: MentionEventInput): Promise<void> {
-    const recorded = await this.events.emit({
+    await this.events.emit({
       projectId: input.projectId,
       name: MentionEvents.EVENT,
       subjectId: input.reference,
@@ -171,8 +169,6 @@ export class MentionEvents {
         excerpt: input.excerpt,
       },
     });
-    await this.database.batch(recorded.statements);
-    await recorded.committed();
   }
 
   /**

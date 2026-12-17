@@ -249,19 +249,23 @@ describe("Subscriptions", () => {
     expect,
   }) => {
     const events = alepha.inject(ProjectEvents);
-    const alone = await events.emit({
+    await events.emit({
       projectId: project.id,
       name: "quest.created",
       fields: {},
     });
-    expect(alone.statements).toHaveLength(1);
+    expect(await rows.jobs.count({ jobName: ProjectEventDelivery.JOB })).toBe(
+      0,
+    );
     await subscribe(member, { event: "quest.created", channels: ["inapp"] });
-    const watched = await events.emit({
+    await events.emit({
       projectId: project.id,
       name: "quest.created",
       fields: {},
     });
-    expect(watched.statements).toHaveLength(2);
+    expect(await rows.jobs.count({ jobName: ProjectEventDelivery.JOB })).toBe(
+      1,
+    );
   });
 
   it("writes the delivery job with the change, and tells the member in their inbox with the fixed message", async ({

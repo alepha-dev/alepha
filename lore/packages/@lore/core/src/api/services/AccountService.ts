@@ -2,7 +2,7 @@ import { $inject } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, sql } from "alepha/orm";
+import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -38,7 +38,6 @@ import {
 } from "./AccountUsageRegistry.ts";
 import { BestEffort } from "./BestEffort.ts";
 import { CredentialSealService } from "./CredentialSealService.ts";
-import { GuardedBatch } from "./GuardedBatch.ts";
 import { LoreAudits } from "./LoreAudits.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
@@ -85,7 +84,6 @@ export class AccountService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly eventDefinitions = $inject(AccountProjectEvents);
   protected readonly projectEvents = $inject(ProjectEvents);
-  protected readonly atomic = $inject(GuardedBatch);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly credit = $inject(AccountCreditService);
   protected readonly quotas = $inject(AccountQuotaService);
@@ -1259,12 +1257,11 @@ export class AccountService {
   ): Promise<void> {
     await this.bestEffort.run(name, async () => {
       const project = await this.projects.getById(projectId);
-      const event = await this.projectEvents.emit({
+      await this.projectEvents.emit({
         projectId,
         name,
         subjectId: account.name,
         ...(actorId ? { actorId } : {}),
-        ...(name === "account.deleted" ? {} : { resourceId: account.id }),
         fields: {
           project: project.title,
           title: account.name,
@@ -1275,8 +1272,6 @@ export class AccountService {
           url: `/${project.slug || `project-${project.id}`}/settings/accounts`,
         },
       });
-      await this.atomic.guarded(sql`1 = 1`, event.statements);
-      await event.committed();
     });
   }
 
