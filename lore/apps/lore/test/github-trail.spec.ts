@@ -5,6 +5,7 @@ import {
   GitHubTransport,
   GitHubWebhookHandlers,
   GitHubWebhookSignature,
+  JobPullRequestLander,
   LandingBatchService,
   ProjectEventCatalogService,
   projectEvents,
@@ -29,6 +30,7 @@ import { quests } from "@lore/plan/schemas";
 import { JobPullRequestAttention } from "@lore/prompts/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -1868,6 +1870,174 @@ describe("landing (#Q5099)", () => {
     ).toHaveLength(1);
     expect(
       github.sent("DELETE", /^\/repos\/acme\/web\/git\/refs\/heads\/lore\/q5$/),
+    ).toHaveLength(1);
+  });
+
+  /**
+   * A source taken into an open batch, and its landing pull request #200
+   * opened and recorded, as the landing job leaves them (#Q5338).
+   */
+  const landingOf = async (ctx: Awaited<ReturnType<typeof setup>>) => {
+    const job = ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: job });
+    await complete(ctx, ctx.quest5.id);
+    const source = await ctx.row();
+    const batches = ctx.alepha.inject(LandingBatchService);
+    const opened = await batches.open(ctx.project.id, [
+      {
+        pullRequestId: source!.id,
+        headSha: source!.headSha!,
+        questIds: [ctx.quest5.id],
+      },
+    ]);
+    const landing = ctx.pr({
+      id: 9100,
+      number: 200,
+      title: "Land 1 pull request",
+      html_url: "https://github.com/acme/web/pull/200",
+      head: { ref: "lore/land", sha: "c".repeat(40) },
+    });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: landing,
+    });
+    const [landingRow] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 200 } },
+    });
+    await batches.setLandingPullRequest(opened!.batch.id, landingRow!.id);
+    const github = ctx.alepha.inject(MemoryGitHubTransport);
+    // GitHub's open list: the source, until the App closed it.
+    github.on("GET", /^\/repos\/acme\/web\/pulls$/, () => ({
+      json:
+        github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/).length > 0
+          ? []
+          : [job],
+    }));
+    github
+      .on("POST", /^\/repos\/acme\/web\/issues\/118\/comments$/, {
+        status: 201,
+        json: { id: 1 },
+      })
+      .on("DELETE", /^\/repos\/acme\/web\/git\/refs\/heads\/lore\/q5$/, {
+        status: 204,
+      });
+    return { github, batches, batchId: opened!.batch.id, landing, landingRow };
+  };
+
+  it("lands a batch the merge left open on the hourly reconcile: its landing pull request's row reads merged, nothing acted on it (#Q5338)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { github, batches, batchId, landingRow } = await landingOf(ctx);
+    github.on("PATCH", /^\/repos\/acme\/web\/pulls\/118$/, {
+      json: { number: 118, state: "closed" },
+    });
+    // The merge written on the row, its listeners never run (a restart
+    // between the two, or a listener that threw).
+    await ctx.rows.pullRequests.updateById(landingRow!.id, {
+      state: "merged",
+    });
+    expect((await batches.get(batchId))?.batch.status).toBe("open");
+
+    await ctx.alepha.inject(JobPullRequestLander).reconcile();
+    expect(await status(ctx, ctx.quest5.id)).toBe("completed");
+    expect((await batches.get(batchId))?.batch.status).toBe("merged");
+    expect(
+      github.sent("POST", /^\/repos\/acme\/web\/issues\/118\/comments$/),
+    ).toHaveLength(1);
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(1);
+
+    // In step: a second pass closes nothing again.
+    await ctx.alepha.inject(JobPullRequestLander).reconcile();
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(1);
+  });
+
+  it("closes a merged batch's source left open, with its comment, on the hourly reconcile (#Q5338)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { github, batches, batchId, landing } = await landingOf(ctx);
+    // GitHub refuses the first close.
+    let closes = 0;
+    github.on("PATCH", /^\/repos\/acme\/web\/pulls\/118$/, () =>
+      closes++ === 0
+        ? { status: 502, json: { message: "Server Error" } }
+        : { json: { number: 118, state: "closed" } },
+    );
+    const open = () =>
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/).length < 2;
+    github.on("GET", /^\/repos\/acme\/web\/pulls$/, () => ({
+      json: open()
+        ? [ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } })]
+        : [],
+    }));
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: { ...landing, ...merged },
+    });
+    expect((await batches.get(batchId))?.batch.status).toBe("merged");
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(1);
+    expect((await ctx.row())?.state).toBe("open");
+    // No comment on a source GitHub did not close.
+    expect(
+      github.sent("POST", /^\/repos\/acme\/web\/issues\/118\/comments$/),
+    ).toHaveLength(0);
+
+    // A batch that just ended is left to close its own sources.
+    const lander = ctx.alepha.inject(JobPullRequestLander);
+    await lander.reconcile();
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(1);
+
+    await ctx.alepha
+      .inject(DateTimeProvider)
+      .travel(JobPullRequestLander.LANDED_SETTLE_MINUTES + 1, "minutes");
+    await lander.reconcile();
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(2);
+    const comments = github.sent(
+      "POST",
+      /^\/repos\/acme\/web\/issues\/118\/comments$/,
+    );
+    expect(comments).toHaveLength(1);
+    expect(String(comments[0]!.body)).toContain("Landed in #200");
+    await lander.reconcile();
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
+    ).toHaveLength(2);
+  });
+
+  it("leaves a landed source open on the reconcile when its head moved since its batch took it (#Q5338)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { github, batches, batchId, landing } = await landingOf(ctx);
+    github.on("PATCH", /^\/repos\/acme\/web\/pulls\/118$/, {
+      status: 502,
+      json: { message: "Server Error" },
+    });
+    github.on("GET", /^\/repos\/acme\/web\/pulls$/, {
+      json: [ctx.pr({ head: { ref: "lore/q5", sha: "d".repeat(40) } })],
+    });
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: { ...landing, ...merged },
+    });
+    expect((await batches.get(batchId))?.batch.status).toBe("merged");
+    await ctx.alepha
+      .inject(DateTimeProvider)
+      .travel(JobPullRequestLander.LANDED_SETTLE_MINUTES + 1, "minutes");
+    await ctx.alepha.inject(JobPullRequestLander).reconcile();
+    expect(
+      github.sent("PATCH", /^\/repos\/acme\/web\/pulls\/118$/),
     ).toHaveLength(1);
   });
 
