@@ -65,7 +65,9 @@ export class GitLabDeliveryService {
   public static readonly MAX_BYTES = 1_048_576;
   public static readonly KEEP_MS = 3 * 24 * 3_600_000;
   public static readonly PENDING_GRACE_MS = 60_000;
-  public static readonly PRUNE_CHUNK_SIZE = 90;
+  public static readonly SWEEP_BATCH_SIZE = 50;
+  public static readonly PRUNE_CHUNK_SIZE = 900;
+  public static readonly PRUNE_MAX_PER_TICK = 900;
 
   protected readonly log = $logger();
   protected readonly rows = $repository(codeDeliveries);
@@ -150,8 +152,35 @@ export class GitLabDeliveryService {
    */
   async handle(id: string): Promise<CodeDelivery["status"] | undefined> {
     const row = await this.rows.findById(id).catch(() => undefined);
-    if (!row || row.status === "handled" || row.status === "dropped") {
-      return row?.status;
+    if (!row) return undefined;
+    return await this.handleRow(row);
+  }
+
+  protected async connectionByHookId(
+    hookId: string,
+  ): Promise<ProjectRepository | undefined> {
+    const [connection] = await this.connections.findMany({
+      where: {
+        hookId: { eq: hookId },
+        codeProvider: { eq: "gitlab" },
+        disconnectedAt: { isNull: true },
+      },
+      limit: 1,
+    });
+    return connection;
+  }
+
+  /**
+   * Handles an already-loaded delivery row. {@link sweep} passes the rows it
+   * selected and a per-sweep connection memo keyed by `hookId` so it neither
+   * re-reads each row nor re-reads the same repository connection (#Q5351).
+   */
+  protected async handleRow(
+    row: CodeDelivery,
+    connections?: Map<string, ProjectRepository | undefined>,
+  ): Promise<CodeDelivery["status"]> {
+    if (row.status === "handled" || row.status === "dropped") {
+      return row.status;
     }
     const now = this.dateTime.nowMillis();
     if (
@@ -180,14 +209,13 @@ export class GitLabDeliveryService {
       throw error;
     }
     const payload = row.payload ? this.parse(row.payload) : undefined;
-    const [connection] = await this.connections.findMany({
-      where: {
-        hookId: { eq: row.hookId },
-        codeProvider: { eq: "gitlab" },
-        disconnectedAt: { isNull: true },
-      },
-      limit: 1,
-    });
+    let connection: ProjectRepository | undefined;
+    if (connections?.has(row.hookId)) {
+      connection = connections.get(row.hookId);
+    } else {
+      connection = await this.connectionByHookId(row.hookId);
+      connections?.set(row.hookId, connection);
+    }
     if (!payload || !connection) {
       await this.finish(
         row.id,
@@ -245,24 +273,29 @@ export class GitLabDeliveryService {
           },
         ],
       },
-      limit: 50,
+      limit: GitLabDeliveryService.SWEEP_BATCH_SIZE,
     });
+    const connections = new Map<string, ProjectRepository | undefined>();
     let handled = 0;
     for (const row of rows) {
-      if ((await this.handle(row.id)) === "handled") handled++;
+      if ((await this.handleRow(row, connections)) === "handled") handled++;
     }
     const cutoff = new Date(now - GitLabDeliveryService.KEEP_MS).toISOString();
     let pruned = 0;
-    for (let round = 0; round < 10; round++) {
+    while (pruned < GitLabDeliveryService.PRUNE_MAX_PER_TICK) {
+      const chunk = Math.min(
+        GitLabDeliveryService.PRUNE_CHUNK_SIZE,
+        GitLabDeliveryService.PRUNE_MAX_PER_TICK - pruned,
+      );
       const old = await this.rows.findMany({
         where: { receivedAt: { lt: cutoff } },
         columns: ["id"],
-        limit: GitLabDeliveryService.PRUNE_CHUNK_SIZE,
+        limit: chunk,
       });
       if (old.length === 0) break;
       await this.rows.deleteMany({ id: { inArray: old.map((it) => it.id) } });
       pruned += old.length;
-      if (old.length < GitLabDeliveryService.PRUNE_CHUNK_SIZE) break;
+      if (old.length < chunk) break;
     }
     return { handled, pruned };
   }

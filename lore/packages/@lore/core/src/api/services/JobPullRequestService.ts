@@ -3,6 +3,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
+import type { ProjectRepository } from "../entities/projectRepositories.ts";
 import { type PullRequestRow, pullRequests } from "../entities/pullRequests.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 
@@ -49,8 +50,12 @@ export class JobPullRequestService {
    * The project's job pull requests still open after their job ended, the
    * one whose job ended first first.
    */
-  async open(projectId: number): Promise<JobPullRequest[]> {
-    const connection = await this.repositories.connectionOf(projectId);
+  async open(
+    projectId: number,
+    preloaded?: ProjectRepository,
+  ): Promise<JobPullRequest[]> {
+    const connection =
+      preloaded ?? (await this.repositories.connectionOf(projectId));
     if (!connection) return [];
     const openRows = await this.rows.findMany({
       where: {

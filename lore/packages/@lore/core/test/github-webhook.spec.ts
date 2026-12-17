@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import { AlephaApiJobs } from "alepha/api/jobs";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -14,6 +15,7 @@ import { githubDeliveries } from "../src/api/entities/githubDeliveries.ts";
 import { githubRedeliveries } from "../src/api/entities/githubRedeliveries.ts";
 import { projectRepositories } from "../src/api/entities/projectRepositories.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
+import { GitHubDeliveryJobs } from "../src/api/jobs/GitHubDeliveryJobs.ts";
 import { GitHubDeliveryService } from "../src/api/services/GitHubDeliveryService.ts";
 import { GitHubTransport } from "../src/api/services/GitHubTransport.ts";
 import { GitHubWebhookHandlers } from "../src/api/services/GitHubWebhookHandlers.ts";
@@ -309,8 +311,11 @@ describe("the GitHub webhook endpoint", () => {
       })),
     );
 
-    // One statement binds a chunk of ids: under D1's 100-parameter ceiling.
-    expect(GitHubDeliveryService.PRUNE_CHUNK_SIZE).toBeLessThanOrEqual(90);
+    // Off D1 (#E217, #Q5351), the full tick budget prunes in one statement
+    // instead of ten 90-row chunks.
+    expect(GitHubDeliveryService.PRUNE_CHUNK_SIZE).toBe(
+      GitHubDeliveryService.PRUNE_MAX_PER_TICK,
+    );
     expect((await ctx.deliveries.sweep()).pruned).toBe(
       GitHubDeliveryService.PRUNE_MAX_PER_TICK,
     );
@@ -483,5 +488,132 @@ describe("the GitHub webhook endpoint", () => {
       attempts: 1,
     });
     expect("payload" in listed[0]).toBe(false);
+  });
+
+  it("sweeps 30 deliveries (pull requests included) with one connection lookup per repo and no db.repeated-query (#Q5351)", async ({
+    expect,
+  }) => {
+    class CountingRepositories extends ProjectRepositoryService {
+      public byRepoCalls = 0;
+      public override async byRepositoryId(
+        ...args: Parameters<ProjectRepositoryService["byRepositoryId"]>
+      ) {
+        this.byRepoCalls += 1;
+        return await super.byRepositoryId(...args);
+      }
+    }
+
+    const alepha = Alepha.create({
+      env: {
+        LOG_LEVEL: "error",
+        SERVER_PORT: 0,
+        DATABASE_URL: ":memory:",
+        APP_SECRET: "a-strong-unique-secret-for-the-github-sweep-spec",
+        GITHUB_APP_ID: "4242",
+        GITHUB_APP_SLUG: "lore-acme",
+        GITHUB_APP_CLIENT_ID: "Iv1.acme",
+        GITHUB_APP_CLIENT_SECRET: "client-secret",
+        GITHUB_APP_WEBHOOK_SECRET: SECRET,
+        GITHUB_APP_PRIVATE_KEY: pkcs1,
+      },
+    });
+    alepha.with({ provide: GitHubTransport, use: MemoryGitHubTransport });
+    alepha.with({
+      provide: ProjectRepositoryService,
+      use: CountingRepositories,
+    });
+    alepha.with(AlephaOrm);
+    alepha.with(AlephaServer);
+    alepha.with(AlephaSecurity);
+    alepha.with(AlephaEmail);
+    alepha.with(AlephaApiUsers);
+    alepha.with(AlephaApiJobs);
+    alepha.with(LoreCoreApi);
+    alepha.inject(CoreTestEntities);
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+    const rows = alepha.inject(Rows);
+    await alepha.start();
+
+    try {
+      const project = await createTestProject(alepha, { title: "Acme sweep" });
+      await rows.repositories.create({
+        id: crypto.randomUUID(),
+        projectId: project.id,
+        installationId: 7,
+        repositoryId: 101,
+        owner: "acme",
+        name: "web",
+        fullPath: "acme/web",
+        defaultBranch: "main",
+        connectedBy: project.createdBy,
+        connectedAt: "2026-11-28T10:00:00.000Z",
+      });
+
+      const github = alepha.inject(MemoryGitHubTransport);
+      github.on("POST", /^\/app\/installations\/7\/access_tokens$/, () => ({
+        status: 201,
+        json: { token: "ghs_test", expires_at: "2099-01-01T00:00:00Z" },
+      }));
+      github.on("GET", /\/collaborators\/[^/]+\/permission$/, () => ({
+        status: 200,
+        json: { permission: "write" },
+      }));
+
+      alepha.inject(GitHubWebhookHandlers).register("issues", async () => {});
+
+      const dateTime = alepha.inject(DateTimeProvider);
+      const staleAt = new Date(dateTime.nowMillis() - 5 * 60_000).toISOString();
+      await rows.deliveries.createMany(
+        Array.from({ length: 30 }, (_, i) => {
+          const isPr = i < 15;
+          return {
+            id: `d-sweep-${i}`,
+            event: isPr ? "pull_request" : "issues",
+            action: "opened",
+            installationId: 7,
+            repositoryId: 101,
+            repository: "acme/web",
+            status: "pending" as const,
+            attempts: 0,
+            payload: isPr
+              ? JSON.stringify({
+                  action: "opened",
+                  installation: { id: 7 },
+                  repository: { id: 101, full_name: "acme/web" },
+                  pull_request: {
+                    id: 1000 + i,
+                    number: i + 1,
+                    title: `PR ${i + 1}`,
+                    html_url: `https://github.com/acme/web/pull/${i + 1}`,
+                    state: "open",
+                    draft: false,
+                    user: { login: "alice" },
+                    head: {
+                      ref: `feat-${i + 1}`,
+                      sha: `${i}`.padStart(40, "a"),
+                    },
+                    base: { ref: "main" },
+                  },
+                })
+              : issue(),
+            receivedAt: staleAt,
+          };
+        }),
+      );
+
+      const counting = alepha.inject(CountingRepositories);
+      counting.byRepoCalls = 0;
+      violations.clear();
+
+      await alepha.inject(GitHubDeliveryJobs).sweepGitHubDeliveries.trigger();
+
+      violations.expectNone("db.repeated-query");
+      expect(counting.byRepoCalls).toBe(1);
+      const settled = await rows.deliveries.findMany({});
+      expect(settled.every((row) => row.status === "handled")).toBe(true);
+    } finally {
+      await alepha.stop();
+    }
   });
 });
