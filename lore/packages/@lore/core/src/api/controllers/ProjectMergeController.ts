@@ -39,6 +39,18 @@ export class ProjectMergeController {
     use: [$ownsProject({ param: "id", requires: "project:delete" })],
     description:
       "Merge a project into another, renumbering what collides (dry run unless dryRun is false)",
+    // A merge moves every row of a project, table by table and entity by
+    // entity: its statement count is the size of the project, on purpose.
+    rules: {
+      "db.too-many-queries": {
+        enabled: false,
+        reason: "a merge moves a whole project, one table at a time",
+      },
+      "db.repeated-query": {
+        enabled: false,
+        reason: "a merge renumbers what collides, one row at a time",
+      },
+    },
     schema: {
       params: z.object({ id: z.integer() }),
       body: z.object({

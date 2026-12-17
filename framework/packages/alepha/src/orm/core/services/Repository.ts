@@ -889,6 +889,8 @@ export abstract class Repository<T extends ZObject> {
         this.provider.rules.read(site, result.length, {
           where: query.where,
           limit: query.limit,
+          distinct: query.distinct,
+          groupBy: query.groupBy,
         });
 
         // Store in cache

@@ -89,6 +89,8 @@ The first hit of a route on an instance pays for what later hits do not: lazy
 imports, compilation, empty caches. So does every hit just after the app
 became ready. These are judged against the wider `coldStartLimit`, and the
 violation says `coldStart: true`. It works the same on Node, Bun and workerd.
+Under `alepha dev`, cold starts are not judged at all: they pay for compiling
+the modules they load, on demand.
 
 ## An exception on one primitive
 

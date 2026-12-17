@@ -144,13 +144,21 @@ export class RuntimeRulesProvider {
       this.warmed.add(key);
       cold = true;
     }
-    if (
-      this.readyAt === undefined ||
-      this.now() - this.readyAt < this.options.coldStartWindowMs
-    ) {
-      cold = true;
-    }
-    return this.options.coldStart && cold;
+    return (this.options.coldStart && cold) || this.isWarmingUp();
+  }
+
+  /**
+   * Whether the app is not ready yet, or became ready less than
+   * `coldStartWindowMs` ago: what is judged then, in a unit or out of one
+   * (a statement at boot, a blocked loop while modules load), is judged
+   * against the cold-start limit.
+   */
+  public isWarmingUp(): boolean {
+    return (
+      this.options.coldStart &&
+      (this.readyAt === undefined ||
+        this.now() - this.readyAt < this.options.coldStartWindowMs)
+    );
   }
 
   /**
@@ -266,7 +274,8 @@ export class RuntimeRulesProvider {
   /**
    * The limit `rule` applies to `unit`, or `undefined` when the rule does
    * not judge it: off, overridden off, a `silent` route, an excluded route
-   * pattern or method. A unit's override replaces both limits.
+   * pattern or method, or a cold start under `alepha dev`. A unit's override
+   * replaces both limits.
    */
   public limitOf(
     rule: string,
@@ -299,9 +308,13 @@ export class RuntimeRulesProvider {
     if (override?.limit !== undefined) {
       return override.limit;
     }
-    return unit?.coldStart
-      ? (options.coldStartLimit ?? options.limit)
-      : options.limit;
+    const cold = unit ? unit.coldStart : this.isWarmingUp();
+    if (cold && this.alepha.isViteDev()) {
+      // Under `alepha dev`, a cold start pays for compiling the modules it
+      // loads, on demand: seconds, which say nothing about the app.
+      return undefined;
+    }
+    return cold ? (options.coldStartLimit ?? options.limit) : options.limit;
   }
 
   /**
@@ -329,7 +342,7 @@ export class RuntimeRulesProvider {
       measured: Math.round(input.measured * 10) / 10,
       limit,
       unit: input.unit,
-      coldStart: runtimeUnit?.coldStart ?? false,
+      coldStart: runtimeUnit ? runtimeUnit.coldStart : this.isWarmingUp(),
       stack: input.stack,
       context: input.context ?? {},
     };
