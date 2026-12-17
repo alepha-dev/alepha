@@ -10,6 +10,7 @@ import {
   db,
   type OrmRulesOptions,
   ormRulesOptions,
+  sql,
 } from "alepha/orm";
 import { $action, ServerProvider } from "alepha/server";
 import { MemoryTraceProvider } from "alepha/tracing";
@@ -99,7 +100,11 @@ const boot = async (
   const violations = alepha.inject(RuntimeViolationRecorder);
   alepha.inject(RuntimeRulesProvider).options.coldStart = false;
   alepha.store.mut(ormRulesOptions, (current) => {
-    const next = { ...current };
+    // Off unless a spec asks: the other rules' specs read whole tables.
+    const next = {
+      ...current,
+      "db.unbounded-read": { ...current["db.unbounded-read"], enabled: false },
+    };
     for (const [key, value] of Object.entries(rules)) {
       (next as Record<string, object>)[key] = {
         ...(current as Record<string, object>)[key],
@@ -248,6 +253,71 @@ describe("database runtime rules", () => {
         expect(JSON.stringify(violation.context)).not.toContain("secret");
         expect(JSON.stringify(violation.context)).not.toContain("SELECT");
       }
+      await alepha.stop();
+    });
+  });
+
+  // #Q5308
+  describe("db.unbounded-read", () => {
+    const seed = async (api: Api, count: number) => {
+      for (let i = 0; i < count; i++) {
+        await api.notes.create({ title: "a" });
+      }
+    };
+
+    it("reports a read returning more rows than the limit", async ({
+      expect,
+    }) => {
+      const { alepha, api, violations } = await boot({
+        "db.unbounded-read": { enabled: true, limit: 3 },
+      });
+      await seed(api, 5);
+      await api.notes.findMany({ where: { title: { eq: "a" } } });
+      const violation = violations.expectOne("db.unbounded-read");
+      expect(violation).toMatchObject({
+        measured: 5,
+        limit: 3,
+        unit: "rows",
+        context: { op: "select", table: "runtime_rules_notes", kind: "rows" },
+      });
+      expect(violation.stack).toContain("runtime-rules.spec.ts");
+      await alepha.stop();
+    });
+
+    it("reports a read of the whole table, whatever it returns", async ({
+      expect,
+    }) => {
+      const { alepha, api, violations } = await boot({
+        "db.unbounded-read": { enabled: true, limit: 3 },
+      });
+      await api.notes.findMany({});
+      expect(violations.expectOne("db.unbounded-read")).toMatchObject({
+        measured: 0,
+        limit: 0,
+        context: { kind: "full-table" },
+      });
+      await alepha.stop();
+    });
+
+    it("leaves a child list, a bounded read and a raw query alone", async () => {
+      const { alepha, api, violations } = await boot({
+        "db.unbounded-read": { enabled: true, limit: 3 },
+      });
+      await seed(api, 2);
+      await api.notes.findMany({ where: { title: { eq: "a" } } });
+      await api.notes.findMany({ limit: 10 });
+      await api.notes.findMany({ where: { and: [{ title: { eq: "a" } }] } });
+      await api.notes.query(sql`select * from runtime_rules_notes`);
+      violations.expectNone("db.unbounded-read");
+      await alepha.stop();
+    });
+
+    it("can leave the whole-table shape alone", async () => {
+      const { alepha, api, violations } = await boot({
+        "db.unbounded-read": { enabled: true, limit: 3, fullTable: false },
+      });
+      await api.notes.findMany({});
+      violations.expectNone("db.unbounded-read");
       await alepha.stop();
     });
   });

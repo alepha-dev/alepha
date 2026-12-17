@@ -884,6 +884,13 @@ export abstract class Repository<T extends ZObject> {
 
         const result = rows as PgStatic<T, R>[];
 
+        // `db.unbounded-read` (`OrmRuntimeRules`): too many rows, or a read
+        // of the whole table.
+        this.provider.rules.read(site, result.length, {
+          where: query.where,
+          limit: query.limit,
+        });
+
         // Store in cache
         if (cache) {
           const cacheKey =
