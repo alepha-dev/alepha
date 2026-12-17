@@ -1,0 +1,31 @@
+# ServerEventLoopProbe
+
+## Import
+
+```typescript
+import { ServerEventLoopProbe } from "alepha/server";
+```
+
+## Overview
+
+The `loop.blocked` runtime rule: a handler that runs synchronous work (a
+large `JSON.parse`, a sort, a regex, a sync crypto call) freezes every
+other request of the process while it runs.
+
+Detected by a probe: an unref'd timer every `intervalMs`, whose lateness
+is how long the loop was held. `monitorEventLoopDelay` measures the same
+on Node and Bun, but as a histogram with no timestamp, which cannot say
+which request was being served.
+
+Attributed to the work in flight when the timer fired late: the router's
+requests, the job runs and websocket messages (`RuntimeRulesProvider`), and
+those that ended since the timer's last run, since the work that blocked
+is often already done: with one,
+the violation names its route; with several, it names none and lists them
+as suspects. It carries no stack:
+the blocking code has returned by the time the probe runs, and any stack
+taken here would be the probe's own.
+
+Off on workerd, whose clock does not move during synchronous work (and
+which enforces its own CPU limits), and under test, where timers are a
+spec's to control.

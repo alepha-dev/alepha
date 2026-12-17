@@ -72,6 +72,15 @@ export class RuntimeRulesProvider {
   };
 
   protected readyAt?: number;
+
+  /**
+   * The job runs and websocket messages running now ({@link runUnit}), and
+   * those that ended since the last {@link takeEndedRuns}: what a rule that
+   * cannot see the work it judges (a blocked event loop) attributes to,
+   * beside the requests in flight.
+   */
+  protected readonly running = new Set<RuntimeUnit>();
+  protected endedRuns: RuntimeUnit[] = [];
   protected readonly warmed = new Set<string>();
   protected readonly logged = new Map<string, number>();
 
@@ -221,6 +230,7 @@ export class RuntimeRulesProvider {
     fn: () => Promise<R> | R,
   ): Promise<R> {
     const unit = this.createUnit(init);
+    this.running.add(unit);
     try {
       return await this.alepha.context.overlay(
         RuntimeRulesProvider.UNIT_KEY,
@@ -228,8 +238,29 @@ export class RuntimeRulesProvider {
         fn,
       );
     } finally {
+      this.running.delete(unit);
+      if (this.endedRuns.length < 100) {
+        this.endedRuns.push(unit);
+      }
       this.endUnit(unit);
     }
+  }
+
+  /**
+   * The job runs and websocket messages running now.
+   */
+  public runningUnits(): ReadonlySet<RuntimeUnit> {
+    return this.running;
+  }
+
+  /**
+   * The job runs and websocket messages that ended since the last call (at
+   * most a hundred), and forget them.
+   */
+  public takeEndedRuns(): RuntimeUnit[] {
+    const ended = this.endedRuns;
+    this.endedRuns = [];
+    return ended;
   }
 
   /**
