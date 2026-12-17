@@ -499,7 +499,12 @@ export class SigilSinkProvider {
     batch: PendingBatch,
     error: NonNullable<SigilEnvelope["errors"]>[number],
   ) {
-    const key = sigilFingerprintSource(error.name, error.stack, error.action);
+    const key = sigilFingerprintSource(
+      error.name,
+      error.stack,
+      error.action,
+      error.origin === "server" ? error.route || error.sourceUrl : undefined,
+    );
     const existing = batch.errors.get(key);
     if (existing) {
       existing.count += error.count ?? 1;

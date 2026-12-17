@@ -1037,7 +1037,7 @@ export class ServerLinksProvider {
     try {
       await this.alepha.events.emit("server:request:error", {
         request,
-        route: { path: this.actionPath(action) } as any,
+        route: this.actionRoute(action) as any,
         error: error as Error,
       });
     } catch (hookError) {
@@ -1053,18 +1053,23 @@ export class ServerLinksProvider {
   }
 
   /**
-   * The path a direct HTTP call to `action` would have hit, prefix included,
-   * the same composition {@link LinkProvider.followRemote} performs.
+   * The route descriptor (`path` and HTTP `method`) a direct HTTP call to
+   * `action` would have hit, prefix included, the same composition
+   * {@link LinkProvider.followRemote} performs.
    *
-   * Reported rather than the bare link path so one failing action reads
-   * identically whether it failed inside a batch or as its own request.
-   * Falls back to the action name when the link is unknown, which is a
-   * poorer label but a truthful one.
+   * Reported rather than the bare link path (and carrying the action's own
+   * method instead of inheriting the outer batch's `POST`) so one failing
+   * action reads identically whether it failed inside a batch or as its own
+   * request (#Q5497). Falls back to the action name when the link is unknown,
+   * which is a poorer label but a truthful one.
    */
-  protected actionPath(action: string): string {
+  protected actionRoute(action: string): { path: string; method?: string } {
     const link = this.linkProvider.links.find((it) => it.name === action);
-    if (!link) return action;
-    return `${link.prefix ?? "/api"}${link.path}`;
+    if (!link) return { path: action };
+    return {
+      path: `${link.prefix ?? "/api"}${link.path}`,
+      method: link.method ?? "GET",
+    };
   }
 
   /**

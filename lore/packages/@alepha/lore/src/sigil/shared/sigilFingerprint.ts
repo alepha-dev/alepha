@@ -19,15 +19,39 @@
  * **A failed `$client` action is fingerprinted on its name** (`action`, #Q4404),
  * not on its stack: the stack of an HTTP error is the client's own code, the
  * same for every action, so every 5xx a page met used to land in one group.
+ *
+ * **Shared framework helper throw sites** (such as `SCHEMA_VALIDATION` thrown
+ * from `SchemaValidator.validate` / `CodecManager`, #Q5497) share an identical
+ * top frame across every route after chunk-hash normalization. When a stable
+ * server `source` (route pattern, `job:<name>`, or `log:<module> <route>`) is
+ * supplied, it is included so unrelated routes stay in separate groups while
+ * the same route keeps one fingerprint across deploys.
  */
 export const sigilFingerprintSource = (
   name: string,
   stack: string,
   action?: string,
-): string =>
-  action
-    ? `${name}:action:${action}`
-    : `${name}:${normalizeFrame(throwSiteFrame(stack))}`;
+  source?: string,
+): string => {
+  if (action) {
+    return `${name}:action:${action}`;
+  }
+  const frame = normalizeFrame(throwSiteFrame(stack));
+  if (source && isSharedHelperThrow(name, frame)) {
+    return `${name}:${frame}@${source}`;
+  }
+  return `${name}:${frame}`;
+};
+
+/**
+ * Throw sites inside shared schema/codec helpers where unrelated routes share
+ * the exact same first stack frame after chunk-hash normalization (#Q5497).
+ */
+const SHARED_HELPER_FRAME =
+  /\bat\s+(?:async\s+)?(?:(?:SchemaValidator|CodecManager|ServerRouterProvider)\.)?(?:validate|validateRequest|validateResponse|decode|encode)\s+\(/;
+
+const isSharedHelperThrow = (name: string, frame: string): boolean =>
+  name === "SCHEMA_VALIDATION" || SHARED_HELPER_FRAME.test(frame);
 
 /**
  * The frame the error was thrown from: the first `at …` line, or failing that
