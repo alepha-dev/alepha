@@ -1031,6 +1031,129 @@ describe("HostJobService", () => {
     expect(archived.stderr).toBe(expectedStderr);
   });
 
+  it("archives a multi-MB agent log without blocking the event loop, keeping exact output, bytes and unknown reports (#Q5373)", async ({
+    expect,
+  }) => {
+    const files = w.alepha.inject(FileService);
+    const rules = w.alepha.inject(RuntimeRulesProvider);
+    const violations = w.alepha.inject(RuntimeViolationRecorder);
+    rules.options.coldStart = false;
+
+    const logged: Array<{ message: string; data: Record<string, unknown> }> =
+      [];
+    w.alepha.events.on("log:entry", ({ entry }) => {
+      if (entry.level === "ERROR") {
+        logged.push({
+          message: String(entry.message),
+          data: (entry.data ?? {}) as Record<string, unknown>,
+        });
+      }
+    });
+
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+
+    // ~6 MB of realistic Claude NDJSON across 400 frames (<1,000 rows, like
+    // production error 3042) with quotes, escapes, multi-byte emoji across
+    // chunk boundaries, and two unknown event lines.
+    const assistantLine = `${JSON.stringify({
+      type: "assistant",
+      message: {
+        content: [
+          { type: "text", text: `status 🚀 "quoted" ${"a".repeat(320)}` },
+          {
+            type: "tool_use",
+            id: "tool-1",
+            name: "Bash",
+            input: { command: "echo hello && yarn test" },
+          },
+        ],
+      },
+    })}\n`;
+    const frameBody = assistantLine.repeat(32); // ~16 KB per frame
+    const oddLine = `${JSON.stringify({ type: "future_frame", step: 1 })}\n`;
+
+    const stdoutRows: Array<{
+      jobId: string;
+      stream: "stdout";
+      offset: number;
+      data: string;
+    }> = [];
+    const expectedChunks: string[] = [];
+    let offset = 0;
+    for (let i = 0; i < 380; i += 1) {
+      const data = i === 10 || i === 300 ? `${frameBody}${oddLine}` : frameBody;
+      stdoutRows.push({ jobId: job.id, stream: "stdout", offset, data });
+      expectedChunks.push(data);
+      offset += Buffer.byteLength(data);
+    }
+    const expectedStdout = expectedChunks.join("");
+    const expectedStderr = "stderr-warning 🚀\n";
+    expect(Buffer.byteLength(expectedStdout)).toBeGreaterThan(5 * 1024 * 1024);
+
+    for (let i = 0; i < stdoutRows.length; i += 100) {
+      await w.repos.logs.createMany(stdoutRows.slice(i, i + 100));
+    }
+    await w.repos.logs.create({
+      jobId: job.id,
+      stream: "stderr",
+      offset: 0,
+      data: expectedStderr,
+    });
+
+    // Measure worst single-turn event-loop stall while archiving the 6 MB log.
+    let maxLagMs = 0;
+    let lastTick = performance.now();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      maxLagMs = Math.max(maxLagMs, now - lastTick - 10);
+      lastTick = now;
+    }, 10);
+
+    violations.clear();
+    try {
+      await rules.runUnit({ kind: "message", route: "/ws/machines" }, () =>
+        ack(w, { id: command.id, status: "done" }),
+      );
+    } finally {
+      clearInterval(timer);
+    }
+
+    violations.expectNone();
+    expect(maxLagMs).toBeLessThan(200);
+
+    const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    expect(ended.logFileId).toBeDefined();
+    expect(ended.logBytes).toBe(
+      Buffer.byteLength(expectedStdout) + Buffer.byteLength(expectedStderr),
+    );
+    expect(
+      await w.repos.logs.findMany({ where: { jobId: { eq: job.id } } }),
+    ).toHaveLength(0);
+
+    const file = await files.streamFile(ended.logFileId as string, {
+      bucket: CoreBuckets.JOB_LOG_BUCKET,
+    });
+    const raw = new Uint8Array(await file.arrayBuffer());
+    expect([raw[0], raw[1]]).toEqual([0x1f, 0x8b]);
+
+    const archived = await w.service.readLog(job.id);
+    expect(archived.stdout).toBe(expectedStdout);
+    expect(archived.stderr).toBe(expectedStderr);
+
+    expect(logged).toEqual([
+      expect.objectContaining({
+        message: "Agent transcript row not supported: future_frame",
+        data: expect.objectContaining({
+          jobId: job.id,
+          kind: "future_frame",
+          count: 2,
+          sample: oddLine.trimEnd(),
+        }),
+      }),
+    ]);
+  });
+
   it("stores an ended log gzipped, counts its text's bytes, and still reads a log stored plain before (#Q4559)", async ({
     expect,
   }) => {
