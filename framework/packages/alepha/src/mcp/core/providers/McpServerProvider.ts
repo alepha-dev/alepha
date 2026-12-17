@@ -79,6 +79,7 @@ import type {
   McpResourceDescriptor,
   McpResourceReadResult,
   McpResourceTemplateDescriptor,
+  McpIcon,
   McpServerInfo,
   McpToolCallResult,
   McpToolDescriptor,
@@ -168,15 +169,85 @@ export class McpServerProvider {
   protected readonly inFlight = new Map<string, AbortController>();
 
   /**
-   * Server identity returned during `initialize`. Consumers may override
-   * fields directly (e.g. `mcpServer.serverInfo = { name: "lore-mcp",
-   * version: "0.20.3", description: "..." }`) — the `description` field
-   * is supported per spec 2025-11-25 (minor change #2).
+   * Server identity returned during `initialize`, and the name and icon a
+   * client shows in its connector list.
+   *
+   * By default it is the app's own: `name` is the app's baked name
+   * (`alepha.meta.name`), `title` that name in title case, `version` the
+   * app's version, and, when `PUBLIC_URL` is set, `websiteUrl` is that URL
+   * and `icons` the favicon the build found in `public/`, as an absolute URL
+   * (a relative one does not resolve on the client). With no build to name
+   * the app (vitest, a `tsx` script) it is `alepha-mcp` `1.0.0`.
+   *
+   * Assign it to say something else, e.g. `mcpServer.serverInfo = { name:
+   * "lore", title: "Lore", version: "0.20.3", description: "..." }`: what you
+   * assign is sent as it is, nothing derived is merged in.
    */
-  public serverInfo: McpServerInfo = {
-    name: "alepha-mcp",
-    version: "1.0.0",
-  };
+  public get serverInfo(): McpServerInfo {
+    return this.assignedServerInfo ?? this.defaultServerInfo();
+  }
+
+  public set serverInfo(value: McpServerInfo) {
+    this.assignedServerInfo = value;
+  }
+
+  /**
+   * What the app assigned to {@link serverInfo}, if anything.
+   */
+  protected assignedServerInfo?: McpServerInfo;
+
+  /**
+   * The identity derived from the app, see {@link serverInfo}. Read per
+   * call: the favicon is known only once the SSR manifest is loaded, and
+   * `PUBLIC_URL` may arrive on a Worker binding after `create()`.
+   */
+  protected defaultServerInfo(): McpServerInfo {
+    const meta = this.alepha.meta;
+    // "unknown" is the fallback meta of code no build produced (vitest, tsx).
+    const named = !!meta.name && meta.name !== "unknown";
+    const info: McpServerInfo = named
+      ? { name: meta.name, title: titleCase(meta.name), version: meta.version }
+      : { name: "alepha-mcp", version: "1.0.0" };
+
+    const publicUrl = String(this.alepha.env.PUBLIC_URL ?? "").replace(
+      /\/+$/,
+      "",
+    );
+    if (!/^https?:\/\//.test(publicUrl)) {
+      return info;
+    }
+    info.websiteUrl = publicUrl;
+    const icon = this.favicon(publicUrl);
+    if (icon) {
+      info.icons = [icon];
+    }
+    return info;
+  }
+
+  /**
+   * The favicon the build detected, as an absolute icon. `alepha build` and
+   * `alepha dev` record it in the SSR manifest as `"<mime>:<path>"`
+   * (`"image/svg+xml:/favicon.svg"`); read by key so this module does not
+   * import the React one that owns it.
+   */
+  protected favicon(publicUrl: string): McpIcon | undefined {
+    const manifest = this.alepha.store.get(
+      "alepha.react.ssr.manifest" as any,
+    ) as { favicon?: string } | undefined;
+    const favicon = manifest?.favicon;
+    const colon = favicon?.indexOf(":") ?? -1;
+    if (!favicon || colon < 1) {
+      return undefined;
+    }
+    const mimeType = favicon.slice(0, colon);
+    const path = favicon.slice(colon + 1);
+    return {
+      src: `${publicUrl}${path.startsWith("/") ? path : `/${path}`}`,
+      mimeType,
+      // A scalable icon is any size; a raster favicon's size is unknown.
+      ...(mimeType === "image/svg+xml" ? { sizes: ["any"] } : {}),
+    };
+  }
 
   /**
    * How to use this server, in a few sentences for the agent: where to start,
@@ -2477,3 +2548,13 @@ export class McpServerProvider {
     };
   }
 }
+
+/**
+ * A slug as a display label: `elf` is `Elf`, `my-shop` is `My Shop`.
+ */
+const titleCase = (slug: string): string =>
+  slug
+    .split(/[-_.\s]+/)
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join(" ");
