@@ -1055,10 +1055,6 @@ export {
   ProjectReportRegistry,
 } from "./services/ProjectReportRegistry.ts";
 
-export { LoreDatabase } from "./services/LoreDatabase.ts";
-
-export { GuardedBatch } from "./services/GuardedBatch.ts";
-
 export {
   SourceRepository,
   type SourceEvent,
@@ -1069,7 +1065,6 @@ export { LoreDiscordNotificationChannel } from "./channels/LoreDiscordNotificati
 export { ProjectChannelController } from "./controllers/ProjectChannelController.ts";
 export { CredentialSealService } from "./services/CredentialSealService.ts";
 
-export { BatchRepository } from "./services/BatchRepository.ts";
 export {
   ProjectEventCatalog,
   type ProjectEventDefinition,
@@ -1120,7 +1115,6 @@ export {
   type EventSubscription,
 } from "./entities/eventSubscriptions.ts";
 export { projectEvents, type ProjectEvent } from "./entities/projectEvents.ts";
-export { batchGuards, type BatchGuard } from "./entities/batchGuards.ts";
 
 // ---- hosts (#E166) ----
 export { AccountController } from "./controllers/AccountController.ts";

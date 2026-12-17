@@ -3,7 +3,6 @@ import {
   AgentJobs,
   HostJobs,
   HourlyChecks,
-  LoreDatabase,
   type ProjectEvent,
   ProjectEventCatalog,
   ProjectEventListeners,
@@ -105,7 +104,6 @@ export class PromptTriggers {
   protected readonly checks = $inject(HourlyChecks);
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly events = $inject(ProjectEvents);
-  protected readonly database = $inject(LoreDatabase);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agents = $inject(AgentJobs);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -1170,7 +1168,7 @@ export class PromptTriggers {
     const project = await this.projects.findOne({
       where: { id: { eq: row.projectId } },
     });
-    const recorded = await this.events.emit({
+    await this.events.emit({
       projectId: row.projectId,
       name,
       subjectId: row.name,
@@ -1182,8 +1180,6 @@ export class PromptTriggers {
         url: `/${project?.slug || `project-${row.projectId}`}/settings/prompts`,
       },
     });
-    await this.database.batch(recorded.statements);
-    await recorded.committed();
   }
 
   protected count(result: unknown): number {

@@ -605,34 +605,33 @@ A **mention** is the personal event `mention` (`MentionEvents`, a catalog entry 
 
 The one thing that runs on an event or a schedule is a prompt's trigger (#Q4277, see "Prompts" above): it starts agent jobs, nothing else, with no graph, no steps, no condition language and no action on Lore data. A need for more is a new epic.
 
-### A change and its event: `GuardedBatch` (#Q3899)
+### A change and its event: `SourceRepository` and transactions (#Q3899, #Q5332)
 
-D1 has no transaction, so a change and what must be written with it go in one
-native batch: `GuardedBatch.guarded(condition, statements)` opens with a row in
-`batch_guards` whose id is NULL when `condition` is false. The table's CHECK
-refuses it and the whole batch aborts, so a lost version or claim predicate is
-a rollback, not a zero-row update followed by an unguarded insert.
-`LoreDatabase.batch` (1 to 100 statements, on the primary) runs it, and turns a
-driver error into a bare `Atomic batch failed`, since a driver message may
-carry bound values. A failed batch cannot say whether its guard was false or the
-driver failed: `GuardedBatch.holds(condition)` asks the database, and only a
-false guard is a refusal a caller may skip.
+A change and its project event commit in one `database.transactional(...)`
+transaction:
 
-`SourceRepository` (`sourceCreate`, `sourceUpdate`, `sourceSave`) is the way a
-source row changes with its event: the mutation and `ProjectEvents.emit`'s
-statements in one guarded batch, then `recorded.committed()`. A false guard
-comes back as a `ConflictError` ("Source transition was already recorded"),
-which the callers (epic completion among them) catch.
+- `SourceRepository` (`sourceCreate`, `sourceUpdate`, `sourceSave`) wraps the
+  repository write and `ProjectEvents.emit(...)` in a transaction, so either
+  both commit or neither does. A missed version or `where` predicate throws
+  `ConflictError` ("Source transition was already recorded"), which callers
+  (epic completion among them) catch outside the transaction.
+- Thresholds (`ProjectThresholds.fire`) and reminders (`QuestReminders`) wrap
+  their guarded `updateMany` and `ProjectEvents.emit(...)` in
+  `database.transactional(...)`, emitting only when the guarded update claimed
+  the row.
 
 ### Events: `ProjectEvents` and `ProjectEventCatalog` (#Q3889)
 
 - `project_events` holds one row per event: name, subject kind and id, the
   fields its message reads, and when it happened. Kept 30 days, pruned by
   `ProjectEventJobs`.
-- `ProjectEvents.emit` is async and returns `{ id, statements, committed }`. It
-  adds a `project-events.deliver` job row only when an unmuted subscription
-  exists for that event, so an event nobody follows costs one insert. Delivery
-  is dispatched after the commit; the job sweep recovers a lost dispatch.
+- `ProjectEvents.emit` joins the caller's open transaction (or opens one via
+  `database.transactional(...)`), writes the `project_events` row, and
+  enqueues `project-events.deliver` via `JobProvider.push` only when an unmuted
+  subscription exists for that event, so an event nobody follows costs one
+  insert. `JobProvider.push` inserts the `job_executions` row inside the open
+  transaction and dispatches it via `DatabaseProvider.afterCommit()`; the job
+  sweep recovers a lost dispatch.
 - `ProjectEventCatalog` holds the definitions. Plan registers its own
   (`WorkProjectEvents`), Ship its own (`ShipProjectEvents`); a source injects
   its package's registration class, so a spec booting one package still knows
@@ -650,8 +649,8 @@ which the callers (epic completion among them) catch.
 4. `filter` when it narrows to one subject (`{ field: "host_id", resource:
    "host" }`), with its options for the form;
 5. `message(fields, lang)`: the fixed title and text, in English and French;
-6. the `emit` beside the write, through `SourceRepository` or a guarded batch,
-   never after it;
+6. the `emit` beside the write, through `SourceRepository` or inside the same
+   `database.transactional(...)`, never after it;
 7. the EN and FR labels `notifications.event.<name>`.
 
 ### Subscriptions and channels (#Q3890, #Q3891, #Q3900)

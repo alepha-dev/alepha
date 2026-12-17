@@ -8,7 +8,6 @@ import { projects } from "../entities/projects.ts";
 import type { ProjectEventFields } from "../schemas/projectEventFieldsSchema.ts";
 import { AccountCreditService } from "./AccountCreditService.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
-import { LoreDatabase } from "./LoreDatabase.ts";
 import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
 import { SubscriptionService } from "./SubscriptionService.ts";
@@ -36,7 +35,6 @@ export class AccountCreditEvents {
   protected readonly log = $logger();
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly events = $inject(ProjectEvents);
-  protected readonly database = $inject(LoreDatabase);
   protected readonly subscriptions = $inject(SubscriptionService);
   protected readonly rows = $repository(eventSubscriptions);
   protected readonly accounts = $repository(accounts);
@@ -134,7 +132,7 @@ export class AccountCreditEvents {
     if (!project) return;
     await this.subscribe(projectId, memberId);
     const { job } = about;
-    const recorded = await this.events.emit({
+    await this.events.emit({
       projectId,
       name: AccountCreditEvents.EVENT,
       subjectId: about.accountName,
@@ -151,8 +149,6 @@ export class AccountCreditEvents {
         retry_at: about.retryAt,
       },
     });
-    await this.database.batch(recorded.statements);
-    await recorded.committed();
   }
 
   /**

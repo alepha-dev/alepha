@@ -1,7 +1,6 @@
 import {
   AgentJobs,
   type HostJobSummary,
-  LoreDatabase,
   ProjectEventCatalog,
   ProjectEventFilters,
   ProjectEvents,
@@ -73,7 +72,6 @@ export class AgentJobProjectEvents {
   protected readonly filters = $inject(ProjectEventFilters);
   protected readonly service = $inject(PromptService);
   protected readonly events = $inject(ProjectEvents);
-  protected readonly database = $inject(LoreDatabase);
   protected readonly registry = $inject(PromptRegistry);
   protected readonly agents = $inject(AgentJobs);
   protected readonly projects = $repository(projects);
@@ -207,7 +205,7 @@ export class AgentJobProjectEvents {
       .split("\n")
       .map((line) => line.trim())
       .find(Boolean);
-    const recorded = await this.events.emit({
+    await this.events.emit({
       projectId: job.projectId,
       name:
         job.status === "succeeded" ? "agent.job.succeeded" : "agent.job.failed",
@@ -240,8 +238,6 @@ export class AgentJobProjectEvents {
         ...(byHand && job.startedBy ? { starter_id: job.startedBy } : {}),
       },
     });
-    await this.database.batch(recorded.statements);
-    await recorded.committed();
   }
 
   /**

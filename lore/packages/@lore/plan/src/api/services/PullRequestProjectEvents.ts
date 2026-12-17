@@ -1,5 +1,4 @@
 import {
-  LoreDatabase,
   ProjectEventCatalog,
   ProjectEvents,
   PullRequestStateService,
@@ -53,7 +52,6 @@ export class PullRequestProjectEvents {
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly states = $inject(PullRequestStateService);
   protected readonly projectEvents = $inject(ProjectEvents);
-  protected readonly database = $inject(LoreDatabase);
   protected readonly trail = $inject(PlanGitHubTrail);
   protected readonly projects = $repository(projects);
 
@@ -235,7 +233,7 @@ export class PullRequestProjectEvents {
       return;
     }
     const project = await this.projects.getById(run.connection.projectId);
-    const recorded = await this.projectEvents.emit({
+    await this.projectEvents.emit({
       projectId: project.id,
       name: "workflow_run.failed",
       subjectId: run.id,
@@ -251,8 +249,6 @@ export class PullRequestProjectEvents {
         url: `/${project.slug || `project-${project.id}`}`,
       },
     });
-    await this.database.batch(recorded.statements);
-    await recorded.committed();
   }
 
   protected text(value: unknown): string {
