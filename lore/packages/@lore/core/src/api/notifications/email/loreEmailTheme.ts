@@ -119,6 +119,65 @@ export const LORE_EMAIL_STYLESHEET = `
   overflow: hidden !important;
   mso-hide: all;
 }
+.lore-fragment {
+  font-family: ${LORE_EMAIL_FONTS.sans};
+  font-size: 14px;
+  line-height: 22px;
+  color: ${LORE_EMAIL_COLORS.light.prose};
+}
+.lore-fragment h1 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.015em;
+  color: ${LORE_EMAIL_COLORS.light.text};
+}
+.lore-fragment p {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 22px;
+  color: ${LORE_EMAIL_COLORS.light.prose};
+}
+.lore-fragment p:last-child {
+  margin-bottom: 0;
+}
+.lore-fragment a {
+  color: ${LORE_EMAIL_COLORS.light.link};
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lore-fragment strong {
+  color: ${LORE_EMAIL_COLORS.light.text};
+  font-weight: 600;
+}
+.lore-fragment code {
+  font-family: ${LORE_EMAIL_FONTS.mono};
+  font-size: 13px;
+  background-color: ${LORE_EMAIL_COLORS.light.codeBg};
+  border: 1px solid ${LORE_EMAIL_COLORS.light.codeBorder};
+  color: ${LORE_EMAIL_COLORS.light.codeText};
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.lore-fragment .alepha-email-code {
+  background-color: ${LORE_EMAIL_COLORS.light.codeBg} !important;
+  color: ${LORE_EMAIL_COLORS.light.codeText} !important;
+  border: 1px solid ${LORE_EMAIL_COLORS.light.codeBorder};
+  font-family: ${LORE_EMAIL_FONTS.mono} !important;
+}
+.lore-fragment .alepha-email-cta {
+  background-color: ${LORE_EMAIL_COLORS.light.ctaBg} !important;
+  color: ${LORE_EMAIL_COLORS.light.ctaText} !important;
+  text-decoration: none !important;
+  border-radius: 8px !important;
+  font-weight: 500;
+}
+.lore-fragment .alepha-email-muted {
+  color: ${LORE_EMAIL_COLORS.light.muted} !important;
+  font-size: 12px;
+  line-height: 18px;
+}
 @media (prefers-color-scheme: dark) {
   body,
   .lore-canvas,
@@ -225,6 +284,34 @@ export const LORE_EMAIL_STYLESHEET = `
   }
   .lore-md-a {
     color: ${LORE_EMAIL_COLORS.dark.link} !important;
+  }
+  .lore-fragment,
+  .lore-fragment p {
+    color: ${LORE_EMAIL_COLORS.dark.prose} !important;
+  }
+  .lore-fragment h1,
+  .lore-fragment strong {
+    color: ${LORE_EMAIL_COLORS.dark.text} !important;
+  }
+  .lore-fragment a {
+    color: ${LORE_EMAIL_COLORS.dark.link} !important;
+  }
+  .lore-fragment code {
+    background-color: ${LORE_EMAIL_COLORS.dark.codeBg} !important;
+    border-color: ${LORE_EMAIL_COLORS.dark.codeBorder} !important;
+    color: ${LORE_EMAIL_COLORS.dark.codeText} !important;
+  }
+  .lore-fragment .alepha-email-code {
+    background-color: ${LORE_EMAIL_COLORS.dark.codeBg} !important;
+    border-color: ${LORE_EMAIL_COLORS.dark.codeBorder} !important;
+    color: ${LORE_EMAIL_COLORS.dark.codeText} !important;
+  }
+  .lore-fragment .alepha-email-cta {
+    background-color: ${LORE_EMAIL_COLORS.dark.ctaBg} !important;
+    color: ${LORE_EMAIL_COLORS.dark.ctaText} !important;
+  }
+  .lore-fragment .alepha-email-muted {
+    color: ${LORE_EMAIL_COLORS.dark.muted} !important;
   }
 }
 @media only screen and (max-width: 600px) {

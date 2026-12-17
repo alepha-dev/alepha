@@ -81,6 +81,7 @@ import { LoreInboxNotifications } from "./notifications/LoreInboxNotifications.t
 import { NotificationHtmlEscaper } from "./notifications/NotificationHtmlEscaper.ts";
 import { ProjectEventNotifications } from "./notifications/ProjectEventNotifications.ts";
 import { AppSecurityProvider } from "./providers/AppSecurityProvider.ts";
+import { LoreEmailShellProvider } from "./providers/LoreEmailShellProvider.ts";
 import { LoreFileAccessProvider } from "./providers/LoreFileAccessProvider.ts";
 import { LoreInboxRecipientProvider } from "./providers/LoreInboxRecipientProvider.ts";
 import { LoreNotificationPreferences } from "./providers/LoreNotificationPreferences.ts";
@@ -383,6 +384,7 @@ export const LoreCoreApi = $module({
     // Substituted for the framework's `NotificationInboxRecipientProvider`
     // in `main.server.ts`. Listed here only so DI scanning sees the class,
     // the same arrangement `LoreFileAccessProvider` has.
+    LoreEmailShellProvider,
     LoreInboxRecipientProvider,
     // Substituted for the framework's `NotificationPreferenceProvider` in
     // `main.server.ts`, same arrangement.
@@ -794,6 +796,7 @@ export { LoreInboxNotifications } from "./notifications/LoreInboxNotifications.t
 export { NotificationHtmlEscaper } from "./notifications/NotificationHtmlEscaper.ts";
 export { AppSecurityProvider } from "./providers/AppSecurityProvider.ts";
 export { LoreFileAccessProvider } from "./providers/LoreFileAccessProvider.ts";
+export { LoreEmailShellProvider } from "./providers/LoreEmailShellProvider.ts";
 export { LoreInboxRecipientProvider } from "./providers/LoreInboxRecipientProvider.ts";
 export { LoreNotificationPreferences } from "./providers/LoreNotificationPreferences.ts";
 export {
