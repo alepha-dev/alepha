@@ -4,6 +4,7 @@ import { $hook, $inject, Alepha } from "alepha";
 // none. The hook simply never fires there.
 import type {} from "alepha/api/jobs";
 
+import type { SigilViolation } from "../shared/schemas/sigilViolation.ts";
 import {
   SIGIL_CONTEXT_MAX_KEYS,
   sigilErrorContext,
@@ -20,8 +21,9 @@ import { SigilSinkProvider } from "./SigilSinkProvider.ts";
  * case that matters most, since a failing endpoint can produce thousands of
  * identical errors a minute.
  *
- * Three sources, all Alepha's own events rather than a process-level trap:
- * `server:request:error` for requests, `job:error` for background work, and `log:entry`
+ * Four sources, all Alepha's own events rather than a process-level trap:
+ * `server:request:error` for requests, `job:error` for background work,
+ * `runtime:rule:violated` for a runtime rule crossed, and `log:entry`
  * for every entry logged at error level, so a failure the code caught, logged
  * and carried on from still reaches Lore. Staying inside the framework's
  * events is what keeps this reportable — an `uncaughtException` handler would
@@ -172,6 +174,71 @@ export class SigilServerErrors {
   });
 
   /**
+   * A runtime rule crossed (`runtime:rule:violated`): a slow statement, a
+   * query run in a loop, a slow request. Sent as an error, so it reaches the
+   * same inbox, and set apart from a crash by its `violation` field, which
+   * carries the measure against the limit.
+   *
+   * Grouped by `action`, `<rule> <METHOD route> <op table>`, never by its
+   * stack: a production stack is minified, and two call sites of one rule on
+   * one route are one problem. The stack still travels, for reading.
+   *
+   * The framework's own `warn` for the same violation is never ingested:
+   * only entries logged at error level are.
+   *
+   * Listened to by name: an `alepha` older than the event never fires it,
+   * and this hook simply never runs there.
+   */
+  protected readonly onViolation = $hook({
+    on: "runtime:rule:violated",
+    handler: async (violation) => {
+      const route = violation.route
+        ? `${violation.method ? `${violation.method} ` : ""}${violation.route}`
+        : "";
+      const context = violation.context ?? {};
+      const statement = [context.op, context.table]
+        .filter((part) => typeof part === "string" && part)
+        .join(" ");
+      const action = [violation.rule, route, statement]
+        .filter(Boolean)
+        .join(" ");
+      await this.ingest({
+        name: `RuntimeViolation: ${violation.rule}`.slice(0, 200),
+        message:
+          `${violation.measured} ${violation.unit} over the limit of ${violation.limit} ${violation.unit}${violation.coldStart ? " (cold start)" : ""}`.slice(
+            0,
+            2000,
+          ),
+        stack: String(violation.stack ?? "").slice(0, 4096),
+        sourceUrl: sigilScrubUrl(
+          route ? `rule:${violation.rule} ${route}` : `rule:${violation.rule}`,
+        ),
+        origin: "server" as const,
+        action: action.slice(0, 200),
+        // With no route, a violation may still name its suspects (a blocked
+        // event loop, several requests in flight): the context allowlist
+        // would drop them, and `route` is what a reader reads.
+        ...(route
+          ? { route: route.slice(0, 600) }
+          : typeof context.suspects === "string" && context.suspects
+            ? { route: context.suspects.slice(0, 600) }
+            : {}),
+        ...this.requestIdOf(
+          route ? this.alepha.context.get<string>("context") : undefined,
+        ),
+        ...this.contextOf(context),
+        violation: {
+          rule: violation.rule.slice(0, 100),
+          measured: violation.measured,
+          limit: violation.limit,
+          unit: violation.unit.slice(0, 20),
+          coldStart: violation.coldStart,
+        },
+      });
+    },
+  });
+
+  /**
    * Record `error` as reported, and say whether it was new.
    *
    * Anything that is not an object cannot be remembered, and is always new.
@@ -257,6 +324,9 @@ export class SigilServerErrors {
     error: ReturnType<SigilServerErrors["toError"]> & {
       requestId?: string;
       context?: Record<string, string>;
+      action?: string;
+      route?: string;
+      violation?: SigilViolation;
     },
   ) {
     return this.alepha.context.nest(async () => {

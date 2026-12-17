@@ -15,6 +15,7 @@ export * from "./schemas/sigilReportedConfig.ts";
 export * from "./schemas/sigilReportedRoles.ts";
 export * from "./schemas/sigilRequestBuckets.ts";
 export * from "./schemas/sigilVitalsBuckets.ts";
+export * from "./schemas/sigilViolation.ts";
 export * from "./sigilBrowserName.ts";
 export * from "./sigilCampaign.ts";
 export * from "./sigilClientAtom.ts";
