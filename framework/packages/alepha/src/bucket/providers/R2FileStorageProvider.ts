@@ -7,6 +7,7 @@ import {
   AlephaError,
   clampSliceBounds,
   type FileLike,
+  RuntimeRulesProvider,
   z,
 } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
@@ -62,6 +63,7 @@ export class R2FileStorageProvider implements FileStorageProvider {
   protected readonly chunker = new MultipartChunker();
 
   protected readonly alepha = $inject(Alepha);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly log = $logger();
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly fileDetector = $inject(FileDetector);
@@ -154,6 +156,7 @@ export class R2FileStorageProvider implements FileStorageProvider {
     };
 
     if (file.size > 0) {
+      this.runtimeRules.recordSubrequest("r2");
       await r2.put(key, await file.arrayBuffer(), metadata);
       return fileId;
     }
@@ -176,15 +179,19 @@ export class R2FileStorageProvider implements FileStorageProvider {
     const second = await parts.next();
 
     if (second.done) {
+      this.runtimeRules.recordSubrequest("r2");
       await r2.put(key, head, metadata);
       return fileId;
     }
 
+    this.runtimeRules.recordSubrequest("r2");
     const upload = await r2.createMultipartUpload(key, metadata);
     const uploaded: R2UploadedPart[] = [];
 
     try {
+      this.runtimeRules.recordSubrequest("r2");
       uploaded.push(await upload.uploadPart(1, head));
+      this.runtimeRules.recordSubrequest("r2");
       uploaded.push(await upload.uploadPart(2, second.value));
       let partNumber = 3;
       while (true) {
@@ -192,11 +199,14 @@ export class R2FileStorageProvider implements FileStorageProvider {
         if (next.done) {
           break;
         }
+        this.runtimeRules.recordSubrequest("r2");
         uploaded.push(await upload.uploadPart(partNumber, next.value));
         partNumber++;
       }
+      this.runtimeRules.recordSubrequest("r2");
       await upload.complete(uploaded);
     } catch (error) {
+      this.runtimeRules.recordSubrequest("r2");
       await upload.abort().catch((abortError) => {
         // Reported, never swallowed: the upload has already failed, and losing
         // why the cleanup failed too is how orphaned parts become storage
@@ -221,6 +231,7 @@ export class R2FileStorageProvider implements FileStorageProvider {
     // The metadata only: the bytes are read when asked for, and a slice reads
     // only its own range, so a `Range` request on a large object never reads
     // it whole (an object past 128 MB could not be buffered on workerd).
+    this.runtimeRules.recordSubrequest("r2");
     const head = await r2.head(key);
     if (!head) {
       throw new FileNotFoundError(
@@ -240,6 +251,7 @@ export class R2FileStorageProvider implements FileStorageProvider {
       const length = Math.max(0, to - from);
       const whole = from === 0 && to === head.size;
       const get = async () => {
+        this.runtimeRules.recordSubrequest("r2");
         const object = await r2.get(
           key,
           whole ? undefined : { range: { offset: from, length } },
@@ -307,6 +319,7 @@ export class R2FileStorageProvider implements FileStorageProvider {
 
     this.log.trace(`Checking '${key}'`);
 
+    this.runtimeRules.recordSubrequest("r2");
     const object = await r2.head(key);
     return object !== null;
   }
@@ -326,6 +339,7 @@ export class R2FileStorageProvider implements FileStorageProvider {
       );
     }
 
+    this.runtimeRules.recordSubrequest("r2");
     await r2.delete(key);
   }
 
@@ -340,6 +354,7 @@ export class R2FileStorageProvider implements FileStorageProvider {
     // R2 binding accepts a string[] and silently ignores missing keys.
     // Chunk at 1000 to stay within the documented batch limit.
     for (let i = 0; i < keys.length; i += 1000) {
+      this.runtimeRules.recordSubrequest("r2");
       await r2.delete(keys.slice(i, i + 1000));
     }
   }
@@ -349,6 +364,7 @@ export class R2FileStorageProvider implements FileStorageProvider {
     const keyPrefix = this.key(bucketName, "");
     this.log.trace(`Listing files in '${keyPrefix}'`);
     // Flat, single-page listing (~1000 keys). Not a search API.
+    this.runtimeRules.recordSubrequest("r2");
     const listed = await r2.list({ prefix: keyPrefix });
     return listed.objects.map((object) => object.key.slice(keyPrefix.length));
   }
