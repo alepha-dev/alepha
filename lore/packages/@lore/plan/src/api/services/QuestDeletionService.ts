@@ -1,14 +1,16 @@
 import {
   CommentService,
-  LoreAudits,
   ResourceLinkService,
   ResourceRegistry,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository, DatabaseProvider } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 
 import { type Quest, quests } from "../entities/quests.ts";
+import { PlanAudits } from "./PlanAudits.ts";
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
 
 /**
@@ -30,7 +32,7 @@ export class QuestDeletionService {
   protected readonly quests = $repository(quests);
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly linkService = $inject(ResourceLinkService);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanAudits);
   protected readonly comments = $inject(CommentService);
 
   async delete(
@@ -74,8 +76,8 @@ export class QuestDeletionService {
       // nothing and the feed has no title to print. Same row shape as
       // `QuestController.logQuest`; `LoreAuditService` defers until commit.
       await this.audits.quest.logSuccess("delete", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(quest.projectId),
+        ...auditActor(user),
+        ...auditScope(quest.projectId),
         resourceType: "quest",
         resourceId: String(quest.shortId),
         description: quest.title,

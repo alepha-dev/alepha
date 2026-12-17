@@ -1,4 +1,4 @@
-import { ProjectLimits, LoreAudits } from "@lore/core/api";
+import { ProjectLimits } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository, $sequence } from "alepha/orm";
@@ -7,6 +7,7 @@ import { ForbiddenError } from "alepha/server";
 import { feedback } from "../entities/feedback.ts";
 import { normalizeQuestTags, type Quest, quests } from "../entities/quests.ts";
 import { AreaService } from "./AreaService.ts";
+import { PlanAudits } from "./PlanAudits.ts";
 import { QuestDraftService } from "./QuestDraftService.ts";
 import { QuestEventSources } from "./QuestEventSources.ts";
 
@@ -107,7 +108,7 @@ export interface CreateQuestInput {
  * those tables in the ORM/migration graph — same pattern as `SigilService`.
  */
 export class QuestService {
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanAudits);
   protected readonly questEvents = $inject(QuestEventSources);
 
   protected readonly quests = $repository(quests);

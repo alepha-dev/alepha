@@ -1,4 +1,9 @@
-import { JobKeyService, LoreAudits, ProjectController } from "@lore/core/api";
+import {
+  JobKeyService,
+  ProjectController,
+  auditActor,
+  auditScope,
+} from "@lore/core/api";
 import { AttachmentContentService, ProjectTools } from "@lore/core/mcp";
 import { $inject, Alepha } from "alepha";
 import { $tool } from "alepha/mcp";
@@ -9,6 +14,7 @@ import { FeedbackCommentController } from "../../api/controllers/FeedbackComment
 import { FeedbackController } from "../../api/controllers/FeedbackController.ts";
 import type { FeedbackResource } from "../../api/schemas/feedbackResourceSchema.ts";
 import { FeedbackTypeTags } from "../../api/services/FeedbackTypeTags.ts";
+import { PlanAudits } from "../../api/services/PlanAudits.ts";
 import {
   feedbackAttachmentGetParamsSchema,
   feedbackCommentAddParamsSchema,
@@ -39,7 +45,7 @@ export class FeedbackTools {
   protected readonly commentController = $inject(FeedbackCommentController);
   protected readonly projectTools = $inject(ProjectTools);
   protected readonly alepha = $inject(Alepha);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanAudits);
 
   /**
    * How many comments `feedback_get` inlines. Same cap and same reasoning
@@ -431,8 +437,8 @@ export class FeedbackTools {
       const from = this.projectTools.pinnedProject();
       if (from !== undefined && from !== projectId) {
         await this.audits.feedback.logSuccess("submit-elsewhere", {
-          ...this.audits.actor(this.alepha.store.get(currentUserAtom)),
-          ...this.audits.scope(from),
+          ...auditActor(this.alepha.store.get(currentUserAtom)),
+          ...auditScope(from),
           resourceType: "feedback",
           resourceId: String(created.shortId),
           description: params.title,

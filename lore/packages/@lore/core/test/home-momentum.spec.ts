@@ -130,11 +130,11 @@ describe("Home momentum", () => {
       expect,
     }) => {
       for (let n = 0; n < 3; n++) {
-        await ctx.audits.folio.logSuccess("create", {
+        await ctx.audits.account.logSuccess("create", {
           ...ctx.audits.scope(ctx.projectId),
           userId: ctx.user.id,
-          resourceType: "folio",
-          resourceId: `f${n}`,
+          resourceType: "account",
+          resourceId: `a${n}`,
         });
       }
 
@@ -183,7 +183,7 @@ describe("Home momentum", () => {
     it("answers the board without momentum instead of failing", async ({
       expect,
     }) => {
-      await ctx.audits.folio.logSuccess("create", {
+      await ctx.audits.account.logSuccess("create", {
         ...ctx.audits.scope(ctx.projectId),
         userId: ctx.user.id,
       });

@@ -1,6 +1,7 @@
-import { LoreAudits } from "@lore/core/api";
+import { auditScope } from "@lore/core/api";
 import { $inject } from "alepha";
 
+import { ShipAudits } from "./ShipAudits.ts";
 import type { UptimeTransition } from "./UptimeStateService.ts";
 
 /**
@@ -13,12 +14,12 @@ import type { UptimeTransition } from "./UptimeStateService.ts";
  * outage lasted, and names no actor: nobody did it.
  */
 export class UptimeActivityService {
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(ShipAudits);
 
   public async handle(transition: UptimeTransition): Promise<void> {
     const { monitor, incident, kind } = transition;
     const base = {
-      ...this.audits.scope(monitor.projectId),
+      ...auditScope(monitor.projectId),
       resourceType: "monitor",
       resourceId: monitor.id,
       description: monitor.name,

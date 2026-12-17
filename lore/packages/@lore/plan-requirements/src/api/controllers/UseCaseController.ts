@@ -1,9 +1,10 @@
 import {
   $ownsProject,
   BestEffort,
-  LoreAudits,
   ResourceLinkService,
   ResourceRegistry,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
@@ -25,6 +26,7 @@ import { requirementsCommentResourceSchema } from "../schemas/requirementsCommen
 import { useCaseInputSchema } from "../schemas/useCaseInputSchema.ts";
 import { useCaseResourceSchema } from "../schemas/useCaseResourceSchema.ts";
 import { useCaseStatusSchema } from "../schemas/useCaseStatusSchema.ts";
+import { PlanRequirementsAudits } from "../services/PlanRequirementsAudits.ts";
 import { RequirementsCommentService } from "../services/RequirementsCommentService.ts";
 import { RequirementService } from "../services/RequirementService.ts";
 import { UseCaseProjectEvents } from "../services/UseCaseProjectEvents.ts";
@@ -43,7 +45,7 @@ export class UseCaseController {
   protected readonly quests = $repository(quests);
   protected readonly scenario = $inject(UseCaseService);
   protected readonly requirementService = $inject(RequirementService);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanRequirementsAudits);
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly comments = $inject(RequirementsCommentService);
   protected readonly links = $inject(ResourceLinkService);
@@ -91,8 +93,8 @@ export class UseCaseController {
     metadata?: Record<string, unknown>,
   ): Promise<void> {
     await this.audits.usecase.logSuccess(action, {
-      ...this.audits.actor(user),
-      ...this.audits.scope(useCase.projectId),
+      ...auditActor(user),
+      ...auditScope(useCase.projectId),
       resourceType: "usecase",
       resourceId: String(useCase.number),
       description: useCase.title,

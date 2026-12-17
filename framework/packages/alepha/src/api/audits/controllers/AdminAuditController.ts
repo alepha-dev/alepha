@@ -188,9 +188,15 @@ export class AdminAuditController {
     description:
       "List the distinct (type, action) pairs the registered audit types declare, sorted by type then action",
     schema: {
+      query: z.object({
+        scope: z.text().optional(),
+      }),
       response: z.array(auditActionPairSchema),
     },
-    handler: () => this.auditService.getDistinctActions(),
+    handler: ({ query }) =>
+      this.auditService.getDistinctActions(
+        query.scope ? { scope: query.scope } : undefined,
+      ),
   });
 
   /**
@@ -203,15 +209,22 @@ export class AdminAuditController {
     use: [$secure({ permissions: ["admin:audit:read"] })],
     description: "Get all registered audit types",
     schema: {
+      query: z.object({
+        scope: z.text().optional(),
+      }),
       response: z.array(
         z.object({
           type: z.text(),
           description: z.text().optional(),
           actions: z.array(z.text()),
+          scope: z.text().optional(),
         }),
       ),
     },
-    handler: () => this.auditService.getRegisteredTypes(),
+    handler: ({ query }) =>
+      this.auditService.getRegisteredTypes(
+        query.scope ? { scope: query.scope } : undefined,
+      ),
   });
 
   /**

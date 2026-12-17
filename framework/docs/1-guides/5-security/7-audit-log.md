@@ -51,6 +51,7 @@ class OrderAudits {
 | --------------- | ------------------------------------------------------------------------ |
 | `type`          | The event type, such as `order`.                                         |
 | `actions`       | The actions this type allows.                                            |
+| `scope`         | Discovery tag grouping types for scoped filters, see [Scopes](#scopes).  |
 | `description`   | What the type covers.                                                    |
 | `retentionDays` | How long to keep this type, see [Retention](#retention).                 |
 | `coalesce`      | Which actions merge into one row, see [Merging bursts](#merging-bursts). |
@@ -102,6 +103,33 @@ await this.order.logSuccess("create", {
 ⚠️ Set `scopeType` and `scopeId` together. The indexes lead on the pair, and a
 `scopeId` alone is missed by every query that names a `scopeType`.
 
+When feature modules each declare their own `$audit` primitives, tag tenant-facing
+types with `scope` so a tenant activity feed can discover its filter options
+without enumerating every module's declarations by hand:
+
+```typescript check
+import { $audit } from "alepha/api/audits";
+
+class ShopOrderAudits {
+  order = $audit({
+    type: "order",
+    scope: "shop",
+    actions: ["create", "cancel"],
+  });
+}
+```
+
+Pass `{ scope: "shop" }` to `auditService.getRegisteredTypes({ scope: "shop" })`
+or `auditService.getDistinctActions({ scope: "shop" })` (or `?scope=shop` on
+`/api/audits/types` and `/api/audits/actions`) to list only the types tagged
+with that scope, keeping app-layer types such as `auth` and `user` out of a
+tenant dropdown.
+
+⚠️ `scope` on `$audit` is **discovery metadata only**: it never auto-stamps
+`scopeType` on write. A type that logs both app-layer events (no `scopeId`) and
+tenant-scoped events still writes unscoped rows when `scopeType` / `scopeId` are
+omitted, and always passes both together when writing a scoped row.
+
 ## Merging bursts
 
 Ten edits of one document in twenty minutes are ten true events and ten
@@ -134,14 +162,15 @@ class DocumentAudits {
 
 `AuditService` answers from code:
 
-| Method                     | Answers                                |
-| -------------------------- | -------------------------------------- |
-| `find(query)`              | A filtered, paginated page.            |
-| `findByUser(userId)`       | One user's events.                     |
-| `findByResource(type, id)` | One resource's events.                 |
-| `getById(id)`              | One event.                             |
-| `getStats()`               | Counts for a period.                   |
-| `getRegisteredTypes()`     | Every type registered in this process. |
+| Method                        | Answers                                                   |
+| ----------------------------- | --------------------------------------------------------- |
+| `find(query)`                 | A filtered, paginated page.                               |
+| `findByUser(userId)`          | One user's events.                                        |
+| `findByResource(type, id)`    | One resource's events.                                    |
+| `getById(id)`                 | One event.                                                |
+| `getStats()`                  | Counts for a period.                                      |
+| `getRegisteredTypes(filter?)` | Registered types in this process (optionally by `scope`). |
+| `getDistinctActions(filter?)` | Declared `(type, action)` pairs (optionally by `scope`).  |
 
 `find` filters on `type` and `action` (comma-separated for several), `severity`,
 `scopeType`, `scopeId`, `layer` (`app` or `scoped`), `userId`, `userRealm`,

@@ -1,8 +1,9 @@
 import {
   CommentService,
-  LoreAudits,
   MentionNotifier,
   $ownsProject,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import {
   type Comment,
@@ -28,6 +29,7 @@ import {
 import { type Quest, quests } from "../entities/quests.ts";
 import { questCommentResourceSchema } from "../schemas/questCommentResourceSchema.ts";
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
+import { PlanAudits } from "../services/PlanAudits.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { WorkFileAccess } from "../services/WorkFileAccess.ts";
 
@@ -60,7 +62,7 @@ export class QuestCommentController {
   commentService = $inject(CommentService);
   quests = $repository(quests);
   dt = $inject(DateTimeProvider);
-  audits = $inject(LoreAudits);
+  audits = $inject(PlanAudits);
   owned = $inject(OwnedResourceProvider);
   ranks = $inject(RankService);
   mentions = $inject(MentionNotifier);
@@ -369,8 +371,8 @@ export class QuestCommentController {
       // The link target is the quest for the same reason - there is no page
       // that shows a comment on its own.
       await this.audits.quest.logSuccess("comment", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(quest.projectId),
+        ...auditActor(user),
+        ...auditScope(quest.projectId),
         resourceType: "quest",
         resourceId: String(quest.shortId),
         description: quest.title,

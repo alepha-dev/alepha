@@ -1,12 +1,9 @@
-import {
-  ProjectCapabilityController,
-  ProjectController,
-  LoreAudits,
-} from "@lore/core/api";
+import { ProjectCapabilityController, ProjectController } from "@lore/core/api";
 import { accountProjects, accounts } from "@lore/core/schemas";
 import {
   AppController,
   CredentialSealService,
+  ShipAudits,
   TeardownService,
 } from "@lore/ship/api";
 import { appInstances } from "@lore/ship/schemas";
@@ -447,7 +444,7 @@ describe("tearing a copy's resources down", () => {
      */
     it("declares `destroy` as an auditable action", async ({ expect }) => {
       const actions = (
-        alepha.inject(LoreAudits).app as unknown as {
+        alepha.inject(ShipAudits).app as unknown as {
           options: { actions: string[] };
         }
       ).options.actions;

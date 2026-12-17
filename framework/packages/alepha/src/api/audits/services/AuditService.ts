@@ -19,6 +19,12 @@ export interface AuditTypeDefinition {
   actions: string[];
 
   /**
+   * Discovery metadata grouping this type under a named scope (never
+   * auto-stamped onto written rows).
+   */
+  scope?: string;
+
+  /**
    * Dedicated retention (in days) for this audit type.
    *
    * Overrides the global default applied by the cleanup job. `0` keeps entries
@@ -110,15 +116,20 @@ export class AuditService {
   }
 
   /**
-   * Get all registered audit types.
+   * Get registered audit types, optionally filtered by discovery `scope`.
    */
-  public getRegisteredTypes(): AuditTypeDefinition[] {
-    return Array.from(this.auditTypes.values());
+  public getRegisteredTypes(filter?: AuditTypeFilter): AuditTypeDefinition[] {
+    const types = Array.from(this.auditTypes.values());
+    if (filter?.scope !== undefined) {
+      return types.filter((type) => type.scope === filter.scope);
+    }
+    return types;
   }
 
   /**
    * Every `(type, action)` pair the registered audit types declare, sorted by
-   * type then action.
+   * type then action. Pass `{ scope }` to narrow to audit types tagged with
+   * that discovery scope.
    *
    * Pairs rather than bare action names: an action only means something
    * inside its type. `create` is a user in one row and a parameter version in
@@ -132,9 +143,9 @@ export class AuditService {
    * injected), so the admin filter only lists actions for audit domains that
    * are actually in use, which is the intended behaviour.
    */
-  public getDistinctActions(): AuditActionPair[] {
+  public getDistinctActions(filter?: AuditTypeFilter): AuditActionPair[] {
     const pairs = new Map<string, AuditActionPair>();
-    for (const type of this.getRegisteredTypes()) {
+    for (const type of this.getRegisteredTypes(filter)) {
       for (const action of type.actions) {
         pairs.set(JSON.stringify([type.type, action]), {
           type: type.type,
@@ -785,6 +796,16 @@ export class AuditService {
 
     return deleted;
   }
+}
+
+/**
+ * Filter for narrowing registered audit types or action pairs.
+ */
+export interface AuditTypeFilter {
+  /**
+   * Return only audit types whose `$audit({ scope })` matches this value.
+   */
+  scope?: string;
 }
 
 /**

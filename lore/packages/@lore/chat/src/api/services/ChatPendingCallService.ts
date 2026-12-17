@@ -2,10 +2,11 @@ import {
   type ChatToolApprovalGate,
   type ChatToolApprovalGrant,
   JobKeyService,
-  LoreAudits,
   LorePermissions,
   ProjectRoster,
   ProjectSecurityService,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import type { JobKey } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
@@ -19,6 +20,7 @@ import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatAudits } from "./ChatAudits.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
@@ -50,7 +52,7 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
   protected readonly roomService = $inject(ChatRoomService);
   protected readonly hostSessions = $inject(ChatHostSessions);
   protected readonly keys = $inject(JobKeyService);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(ChatAudits);
   protected readonly audience = $inject(ChatAudience);
   protected readonly live = $inject(ChatLive);
   protected readonly roster = $inject(ProjectRoster);
@@ -307,8 +309,8 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
 
     // Audit directly under `assistant` (`approve` / `deny`) without `ai:call:decided`.
     await this.audits.assistant.logSuccess(decision, {
-      ...this.audits.actor(user),
-      ...this.audits.scope(projectId),
+      ...auditActor(user),
+      ...auditScope(projectId),
       resourceType: "tool",
       resourceId: pending.tool,
       description: pending.tool,

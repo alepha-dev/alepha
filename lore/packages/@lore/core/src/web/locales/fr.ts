@@ -1329,6 +1329,7 @@ export default {
   "activity.resource.app": "Application",
   "activity.resource.sigil": "Sigil",
   "activity.resource.host": "Hôte",
+  "activity.resource.machine": "Machine",
   "activity.resource.monitor": "Moniteur",
   "activity.resource.project": "Projet",
   "activity.resource.code": "Code",

@@ -27,6 +27,19 @@ export interface AuditPrimitiveOptions {
   actions: string[];
 
   /**
+   * Discovery metadata grouping this audit type under a named scope (for
+   * example `"project"` or `"workspace"`), so tenant-level feeds can ask
+   * `AuditService.getRegisteredTypes({ scope })` or
+   * `AuditService.getDistinctActions({ scope })` without enumerating every
+   * module's declarations by hand.
+   *
+   * Discovery metadata only: it never stamps `scopeType` on write. Mixed-layer
+   * types emit both app-layer events (no `scopeId`) and scoped events, so
+   * callers always pass `scopeType` and `scopeId` together when logging.
+   */
+  scope?: string;
+
+  /**
    * Number of days entries of this audit type are retained before the periodic
    * cleanup job deletes them.
    *
@@ -156,6 +169,13 @@ export class AuditPrimitive extends Primitive<AuditPrimitiveOptions> {
   }
 
   /**
+   * Discovery scope metadata for this audit type, if set.
+   */
+  public get scope(): string | undefined {
+    return this.options.scope;
+  }
+
+  /**
    * The dedicated retention (in days) for this audit type, if set.
    */
   public get retentionDays(): number | undefined {
@@ -217,6 +237,7 @@ export class AuditPrimitive extends Primitive<AuditPrimitiveOptions> {
       type: this.options.type,
       description: this.options.description,
       actions: this.options.actions,
+      scope: this.options.scope,
       retentionDays: this.options.retentionDays,
       coalesce: this.options.coalesce,
     };

@@ -73,6 +73,7 @@ import { ErrorThreshold } from "./services/ErrorThreshold.ts";
 import { ErrorTrendMetric } from "./services/ErrorTrendMetric.ts";
 import { FrontDoorProber } from "./services/FrontDoorProber.ts";
 export { MachineIngressProber } from "./services/MachineIngressProber.ts";
+export { ShipAudits } from "./services/ShipAudits.ts";
 export { MachineIngressService } from "./services/MachineIngressService.ts";
 import { HostCloudflareService } from "./services/HostCloudflareService.ts";
 import { IncidentsMetric } from "./services/IncidentsMetric.ts";
@@ -90,6 +91,7 @@ import { RecentDeploymentsMetric } from "./services/RecentDeploymentsMetric.ts";
 import { RegistryCredentialService } from "./services/RegistryCredentialService.ts";
 import { RollbackService } from "./services/RollbackService.ts";
 import { RunErrorService } from "./services/RunErrorService.ts";
+import { ShipAudits } from "./services/ShipAudits.ts";
 import { ShipErrorPrompts } from "./services/ShipErrorPrompts.ts";
 import { ShipProjectEvents } from "./services/ShipProjectEvents.ts";
 import { ShipPromptChecks } from "./services/ShipPromptChecks.ts";
@@ -158,6 +160,7 @@ export const LoreShipApi = $module({
     DeployAttentionSources,
     // The apps tiles of #E77 (#Q2657).
     DeployAppsDashboardMetrics,
+    ShipAudits,
     AppHealthMetric,
     ErrorTrendMetric,
     UptimeMetric,

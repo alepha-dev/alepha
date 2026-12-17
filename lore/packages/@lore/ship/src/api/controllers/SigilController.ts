@@ -1,7 +1,8 @@
 import {
   $ownsProject,
-  LoreAudits,
   ProjectSecurityService,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import { appNameSchema } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
@@ -16,6 +17,7 @@ import {
   sigilResourceSchema,
 } from "../schemas/sigilResourceSchema.ts";
 import { AppService } from "../services/AppService.ts";
+import { ShipAudits } from "../services/ShipAudits.ts";
 import { SigilTokenService } from "../services/SigilTokenService.ts";
 
 export type { MintedSigil, SigilResource };
@@ -32,7 +34,7 @@ export type { MintedSigil, SigilResource };
 export class SigilController {
   protected sigils = $repository(sigils);
   protected security = $inject(ProjectSecurityService);
-  protected audits = $inject(LoreAudits);
+  protected audits = $inject(ShipAudits);
   protected tokens = $inject(SigilTokenService);
   protected apps = $inject(AppService);
 
@@ -105,8 +107,8 @@ export class SigilController {
         // A sigil is a credential, so its whole life is audited and kept
         // longer than the rest — see `LoreAudits`.
         await this.audits.sigil.logSuccess("create", {
-          ...this.audits.actor(user),
-          ...this.audits.scope(params.projectId),
+          ...auditActor(user),
+          ...auditScope(params.projectId),
           resourceType: "sigil",
           resourceId: sigil.id,
           description: sigil.name,
@@ -191,8 +193,8 @@ export class SigilController {
       // token looks like, and "when was this rotated" is the question asked
       // after the leak is found.
       await this.audits.sigil.logSuccess("rotate", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         severity: "warning",
         resourceType: "sigil",
         resourceId: sigil.id,
@@ -299,8 +301,8 @@ export class SigilController {
       // cascade on `sigilId`, and what Analytics Engine keeps is no longer
       // read), which is why rotate exists and why this is a warning.
       await this.audits.sigil.logSuccess("delete", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         severity: "warning",
         resourceType: "sigil",
         resourceId: sigil.id,

@@ -1,4 +1,4 @@
-import { LoreAudits } from "@lore/core/api";
+import { auditActor, auditScope } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
 import { $inject } from "alepha";
@@ -12,6 +12,7 @@ import { type Quest, quests } from "../entities/quests.ts";
 import { workRelations } from "../relations/workRelations.ts";
 import type { ReleaseCascade } from "../schemas/releaseCascadeSchema.ts";
 import { DefaultReleaseService } from "./DefaultReleaseService.ts";
+import { PlanAudits } from "./PlanAudits.ts";
 import { QuestDraftService } from "./QuestDraftService.ts";
 import { ReleaseCascadeService } from "./ReleaseCascadeService.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
@@ -94,7 +95,7 @@ export class EpicWorkflowService {
   protected readonly epicsWith = $repository(workRelations, "epics");
   protected readonly quests = $repository(quests);
   protected readonly dt = $inject(DateTimeProvider);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanAudits);
   protected readonly cascade = $inject(ReleaseCascadeService);
   protected readonly drafts = $inject(QuestDraftService);
   /**
@@ -881,8 +882,8 @@ export class EpicWorkflowService {
     metadata: Record<string, unknown>,
   ): Promise<void> {
     await this.audits.epic.logSuccess("status", {
-      ...this.audits.actor(user),
-      ...this.audits.scope(epic.projectId),
+      ...auditActor(user),
+      ...auditScope(epic.projectId),
       resourceType: "epic",
       resourceId: String(epic.number),
       description: epic.title,

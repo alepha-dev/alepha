@@ -1,4 +1,4 @@
-import { LoreAudits } from "@lore/core/api";
+import { auditResource } from "@lore/core/api";
 import { formatReference } from "@lore/core/web";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -8,6 +8,7 @@ import { BadRequestError } from "alepha/server";
 
 import type { Epic } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
+import { PlanAudits } from "./PlanAudits.ts";
 
 /**
  * The one writer of `quests.draftAt` and `quests.readyAt` (#E178, folio
@@ -32,7 +33,7 @@ import { type Quest, quests } from "../entities/quests.ts";
 export class QuestDraftService {
   protected readonly quests = $repository(quests);
   protected readonly dt = $inject(DateTimeProvider);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanAudits);
 
   /**
    * The columns a new quest starts with: `draftAt` when it is born a draft,
@@ -262,7 +263,7 @@ export class QuestDraftService {
   ): Promise<void> {
     await this.audits.quest.logSuccess(
       action,
-      this.audits.resource("quest", quest, user),
+      auditResource("quest", quest, user),
     );
   }
 }
