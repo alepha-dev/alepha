@@ -176,6 +176,25 @@ describe("route guards on a capability", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("404s the code pages with Build off or without code:read (#Q4133, #Q5379)", async ({
+    expect,
+  }) => {
+    const alepha = await bootRouter();
+    const names = ["projectCode", "projectCodeRepo"];
+    for (const project of [
+      projectFixture({ capabilities: ["plan"] }),
+      projectFixture({ permissions: ["project:read"] }),
+    ]) {
+      alepha.store.set(currentProjectAtom, project);
+      for (const name of names) {
+        await expect(
+          loaderOf(alepha, name)?.({ params: { repoSlug: "api" } } as never),
+          name,
+        ).rejects.toThrow(/not enabled/i);
+      }
+    }
+  });
+
   it("leaves the epic, board and release routes unguarded", async ({
     expect,
   }) => {

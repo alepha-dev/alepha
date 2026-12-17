@@ -11,6 +11,7 @@ import { workspaceProjects } from "../../../../framework/scripts/vitest.projects
  */
 export const projects = workspaceProjects(import.meta.url, {
   name: "@lore/build",
+  jsdom: true,
   env: { DATABASE_URL: ":memory:" },
 });
 

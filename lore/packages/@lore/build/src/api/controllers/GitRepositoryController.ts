@@ -5,6 +5,8 @@ import { $action } from "alepha/server";
 import { gitRepositoryCreateSchema } from "../schemas/gitRepositoryCreateSchema.ts";
 import { gitRepositorySchema } from "../schemas/gitRepositorySchema.ts";
 import { gitRepositorySlugSchema } from "../schemas/gitRepositorySlugSchema.ts";
+import { CodeBrowserService } from "../services/CodeBrowserService.ts";
+import { CodeReadAccess } from "../services/CodeReadAccess.ts";
 import { GitRepositoryService } from "../services/GitRepositoryService.ts";
 
 /**
@@ -17,6 +19,8 @@ import { GitRepositoryService } from "../services/GitRepositoryService.ts";
  */
 export class GitRepositoryController {
   protected readonly repositories = $inject(GitRepositoryService);
+  protected readonly access = $inject(CodeReadAccess);
+  protected readonly browser = $inject(CodeBrowserService);
 
   protected readGate = () =>
     $ownsProject({ param: "projectId", requires: "code:read" });
@@ -36,15 +40,31 @@ export class GitRepositoryController {
       "The project's Lore-hosted git repositories, with their clone URLs.",
     schema: {
       params: z.object({ projectId: z.integer() }),
+      query: z.object({
+        /**
+         * Also answer each default branch's last commit: one backend read
+         * a repository, so the Code page asks for it and a commit link does
+         * not.
+         */
+        lastCommit: z.boolean().optional(),
+      }),
       response: z.object({ repositories: z.array(gitRepositorySchema) }),
     },
-    handler: async ({ params, url }) => {
-      await this.repositories.assertBuildEnabled(params.projectId);
+    handler: async ({ params, query, url, user }) => {
+      await this.access.assertRepositories(params.projectId);
       const base = this.repositories.baseUrl(url);
-      const rows = await this.repositories.list(params.projectId);
+      const rows = await this.access.readable(
+        await this.repositories.list(params.projectId),
+        user,
+      );
       return {
         repositories: await Promise.all(
-          rows.map((row) => this.repositories.toResource(row, base)),
+          rows.map(async (row) => ({
+            ...(await this.repositories.toResource(row, base)),
+            lastCommit: query.lastCommit
+              ? await this.browser.head(row)
+              : undefined,
+          })),
         ),
       };
     },

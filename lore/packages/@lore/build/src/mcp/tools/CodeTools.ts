@@ -36,6 +36,7 @@ export class CodeTools {
       );
       return this.repositories.listGitRepositories({
         params: { projectId },
+        query: {},
       });
     },
   });

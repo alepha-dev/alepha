@@ -23,7 +23,14 @@ describe("HeaderRepositoryButton", () => {
     alepha = undefined;
   });
 
-  const mount = async (project: "none" | { repositoryUrl?: string }) => {
+  const mount = async (
+    project:
+      | "none"
+      | {
+          repositoryUrl?: string;
+          repositoryProvider?: "github" | "gitlab" | "lore";
+        },
+  ) => {
     alepha = Alepha.create().with(AlephaReact).with(AlephaReactI18n);
     alepha.inject(I18n);
     await alepha.start();
@@ -32,6 +39,7 @@ describe("HeaderRepositoryButton", () => {
       alepha.store.set(currentProjectAtom, {
         ...projectFixture({ title: "Acme", slug: "acme" }),
         repositoryUrl: project.repositoryUrl,
+        repositoryProvider: project.repositoryProvider,
       });
     }
     return render(
@@ -58,6 +66,22 @@ describe("HeaderRepositoryButton", () => {
     expect(link.querySelector("svg")?.getAttribute("fill")).toBe(
       "currentColor",
     );
+  });
+
+  it("opens a Lore Git repository in the same tab (#Q5379)", async ({
+    expect,
+  }) => {
+    const ui = await mount({
+      repositoryUrl: "https://lore.example/acme/api.git",
+      repositoryProvider: "lore",
+    });
+
+    const link = ui.getByTestId(HeaderRepositoryButton.TEST_ID);
+    expect(link.getAttribute("href")).toBe(
+      "https://lore.example/acme/code/api",
+    );
+    expect(link.getAttribute("target")).toBeNull();
+    expect(link.getAttribute("rel")).toBeNull();
   });
 
   it("is absent without a repository, and off-project", async ({ expect }) => {

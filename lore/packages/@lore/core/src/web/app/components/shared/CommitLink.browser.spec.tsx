@@ -23,12 +23,17 @@ describe("CommitLink", () => {
     alepha = undefined;
   });
 
-  const mount = async (node: ReactNode, repositoryUrl?: string) => {
+  const mount = async (
+    node: ReactNode,
+    repositoryUrl?: string,
+    repositoryProvider?: "github" | "gitlab" | "lore",
+  ) => {
     alepha = Alepha.create().with(AlephaReact);
     await alepha.start();
     alepha.store.set(currentProjectAtom, {
       ...projectFixture({ title: "Acme", slug: "acme" }),
       repositoryUrl,
+      repositoryProvider,
     });
     return render(
       <AlephaContext.Provider value={alepha}>{node}</AlephaContext.Provider>,
@@ -68,6 +73,23 @@ describe("CommitLink", () => {
       "https://git.example.app/acme/api",
     );
     expect(other.queryByRole("link")).toBeNull();
+  });
+
+  it("links same-tab to /<project>/code/<repo>/commit/<sha> for Lore Git (#Q5379)", async ({
+    expect,
+  }) => {
+    const ui = await mount(
+      <CommitLink sha={sha} />,
+      "https://lore.example/acme/api.git",
+      "lore",
+    );
+
+    const link = ui.getByRole("link");
+    expect(link.getAttribute("href")).toBe(
+      `https://lore.example/acme/code/api/commit/${sha}`,
+    );
+    expect(link.getAttribute("target")).toBeNull();
+    expect(link.getAttribute("rel")).toBeNull();
   });
 
   it("stops the click at the link, so the row it sits in does not act", async ({

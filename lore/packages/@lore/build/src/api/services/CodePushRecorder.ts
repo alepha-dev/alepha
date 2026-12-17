@@ -10,7 +10,9 @@ import type { UserAccountToken } from "alepha/security";
 import { GitBackend, type GitCommit } from "../backends/GitBackend.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
 import { CodeBackupJobs } from "../jobs/CodeBackupJobs.ts";
+import { CodeIndexJobs } from "../jobs/CodeIndexJobs.ts";
 import { BuildAudits } from "./BuildAudits.ts";
+import { CodeCommitIndex } from "./CodeCommitIndex.ts";
 import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
 
 /**
@@ -32,6 +34,8 @@ export class CodePushRecorder {
   protected readonly references = $inject(CommitReferenceRegistry);
   protected readonly audits = $inject(BuildAudits);
   protected readonly backups = $inject(CodeBackupJobs);
+  protected readonly index = $inject(CodeCommitIndex);
+  protected readonly indexJobs = $inject(CodeIndexJobs);
 
   /**
    * Pass the response stream through unchanged, running {@link record} once
@@ -134,13 +138,35 @@ export class CodePushRecorder {
   }
 
   /**
-   * Commit-index hook wired in #Q5379.
+   * The commit index of a push (#Q4132, #Q5379): every branch it created or
+   * moved, all parents walked, at most {@link CodeCommitIndex.PUSH_INLINE}
+   * commits before the push answers. The rest, and an import, go to the
+   * backfill job, which resumes from the frontier the walk left.
    */
   protected async indexPush(
-    _push: CodePush,
-    _updated: GitRefCommand[],
-    _imported: boolean,
-  ): Promise<void> {}
+    push: CodePush,
+    updated: GitRefCommand[],
+    imported: boolean,
+  ): Promise<void> {
+    const tips = updated
+      .filter(
+        (command) =>
+          command.ref.startsWith("refs/heads/") &&
+          command.newId !== GitReceivePack.ZERO,
+      )
+      .map((command) => command.newId);
+    if (tips.length === 0) return;
+    if (imported) {
+      await this.indexJobs.start(push.repository.id);
+      return;
+    }
+    const result = await this.index.walk(
+      push.repository,
+      tips,
+      CodeCommitIndex.PUSH_INLINE,
+    );
+    if (result.remaining) await this.indexJobs.start(push.repository.id);
+  }
 }
 
 export interface CodePush {
