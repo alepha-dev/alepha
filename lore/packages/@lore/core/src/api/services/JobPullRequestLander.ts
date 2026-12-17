@@ -1603,9 +1603,11 @@ export class JobPullRequestLander {
   }
 
   /**
-   * Land the PR by its number (#Q5087): the job is the newest one of the
-   * pull request's branch, as "Needs you" pairs them, then
-   * {@link landJobPullRequest}.
+   * Land the PR by its number (#Q5087): a job's pull request pairs with the
+   * newest job of its branch, as "Needs you" pairs them, then
+   * {@link landJobPullRequest}. Any other is a member's own (#Q5189, a
+   * session's included), which the lander takes on its own cycle too
+   * (#Q5333): {@link landMemberPullRequest}.
    */
   async landPullRequestByHand(request: {
     projectId: number;
@@ -1615,15 +1617,94 @@ export class JobPullRequestLander {
   }): Promise<LandNowOutcome> {
     const left = await this.jobPullRequests.open(request.projectId);
     const found = left.find((it) => it.row.number === request.number);
-    if (!found) {
+    if (found) {
+      return this.landJobPullRequest({
+        job: found.job,
+        number: request.number,
+        ...(request.note ? { note: request.note } : {}),
+        ...(request.startedBy ? { startedBy: request.startedBy } : {}),
+      });
+    }
+    return this.landMemberPullRequest(request);
+  }
+
+  /**
+   * Land the PR for a pull request no job opened (#Q5333): a member's or a
+   * session's, ready by the same rule as on the lander's own cycle
+   * ({@link ready}), its skip cleared and the note kept for the landing
+   * run. Refused with what it lacks: unknown to Lore, merged or closed, a
+   * draft, a fork's, into another branch, from outside the team, or on a
+   * job's branch (`lore/*`) a job still works or none opened.
+   */
+  protected async landMemberPullRequest(request: {
+    projectId: number;
+    number: number;
+    note?: string;
+    startedBy?: string;
+  }): Promise<LandNowOutcome> {
+    const connection = await this.repositories.connectionOf(request.projectId);
+    if (!connection) {
+      throw new BadRequestError("This project is not connected to GitHub");
+    }
+    let row = await this.states.byNumber(connection, request.number);
+    if (!row) {
       throw new NotFoundError(
-        `Pull request #${request.number} is not a job's pull request left open: no job opened it, it is merged or closed, or a job still works its branch`,
+        `Pull request #${request.number} is not one Lore knows on ${connection.owner}/${connection.name}`,
       );
     }
-    return this.landJobPullRequest({
-      job: found.job,
-      number: request.number,
-      ...(request.note ? { note: request.note } : {}),
+    if (row.state === "merged" || row.state === "closed") {
+      throw new BadRequestError(`Pull request #${row.number} is ${row.state}`);
+    }
+    if (row.state === "draft") {
+      throw new BadRequestError(
+        `Pull request #${row.number} is a draft: mark it ready for review first`,
+      );
+    }
+    if (row.headRef === JobPullRequestLander.LANDING_BRANCH) {
+      throw new BadRequestError(
+        `Pull request #${row.number} is a landing pull request: Lore merges it once its batch is green`,
+      );
+    }
+    if (row.headRef.startsWith("lore/")) {
+      if ((await this.atWorkOn(request.projectId, [row.headRef])).size > 0) {
+        throw new ConflictError(
+          `A job is still working on ${row.headRef}: Lore lands it once that job ends`,
+        );
+      }
+      throw new BadRequestError(
+        `Pull request #${row.number} is on a job's branch (${row.headRef}) no recent job opened: Lore does not land it`,
+      );
+    }
+    if (row.headRef.includes(":")) {
+      throw new BadRequestError(
+        `Pull request #${row.number} comes from a fork: Lore lands only branches of ${connection.owner}/${connection.name}`,
+      );
+    }
+    if (row.baseRef !== connection.defaultBranch) {
+      throw new BadRequestError(
+        `Pull request #${row.number} goes into ${row.baseRef}: Lore lands only into ${connection.defaultBranch}`,
+      );
+    }
+    // An author read as outside is read again, as {@link ready} does.
+    if (this.states.outside(row) && this.eligibleBut(connection, row)) {
+      row = await this.states.rereadAuthor(connection, row);
+    }
+    if (!this.eligible(connection, row)) {
+      throw new BadRequestError(
+        `Pull request #${row.number} is not one Lore lands: its author is not on the team, and no member trusted it`,
+      );
+    }
+    await this.refuseOpenBatch(request.projectId);
+    if ((await this.policyOf(request.projectId)) === "review") {
+      throw new BadRequestError(
+        "This project leaves its job pull requests for review: Lore lands none",
+      );
+    }
+    await this.batches.clearSkip(row.id);
+    const note = request.note?.trim();
+    return await this.landByHand(request.projectId, {
+      include: row.id,
+      ...(note ? { notes: new Map([[row.id, note]]) } : {}),
       ...(request.startedBy ? { startedBy: request.startedBy } : {}),
     });
   }

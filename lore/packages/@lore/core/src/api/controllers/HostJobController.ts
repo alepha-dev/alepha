@@ -351,7 +351,9 @@ export class HostJobController {
   /**
    * Land the PR by its number (#Q5087): the job is the newest of its
    * branch, then the same follow-up as {@link landJobPullRequest}, under
-   * the same rank. The twin of `job_pull_request_land` and `lore job land`.
+   * the same rank; a pull request no job opened, a member's or a
+   * session's, is landed as the lander's own cycle would (#Q5333). The
+   * twin of `job_pull_request_land` and `lore job land`.
    */
   landProjectPullRequest = $action({
     use: [$ownsProject({ param: "projectId", requires: "machine:read" })],

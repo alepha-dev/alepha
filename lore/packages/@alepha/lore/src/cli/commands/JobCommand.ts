@@ -350,7 +350,7 @@ export class JobCommand {
   public readonly land = $command({
     name: "land",
     description:
-      "Land the PR: land a pull request an agent job left open now, with the project's other ready ones: merged if alone, green and clean, else stacked by the landing job into one landing pull request",
+      "Land the PR: land a pull request an agent job or a member left open now, with the project's other ready ones: merged if alone, green and clean, else stacked by the landing job into one landing pull request",
     args: z.text({
       title: "number",
       description: "The pull request's number on GitHub.",
