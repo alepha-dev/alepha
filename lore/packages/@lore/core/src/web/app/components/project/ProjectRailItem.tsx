@@ -90,6 +90,7 @@ export interface ProjectRailItemProps {
 export const ProjectRailItem = (props: ProjectRailItemProps) => {
   const router = useRouter();
   const ref = useRef<HTMLDivElement | null>(null);
+  const dismissedUntilLeave = useRef(false);
   const [open, setOpen] = useState(false);
   const { project, active, status } = props;
   const sortable = !props.temporary;
@@ -162,7 +163,12 @@ export const ProjectRailItem = (props: ProjectRailItemProps) => {
             // A hover card left open when a drag or keyboard reorder starts
             // would ride along with the pointer: shut while suppressed.
             open={open && !suppressed}
-            onOpenChange={(next) => setOpen(next && !suppressed)}
+            onOpenChange={(next) => {
+              if (next && (suppressed || dismissedUntilLeave.current)) {
+                return;
+              }
+              setOpen(next);
+            }}
           >
             <HoverCardTrigger
               delay={250}
@@ -183,6 +189,19 @@ export const ProjectRailItem = (props: ProjectRailItemProps) => {
                   data-project-id={project.id}
                   draggable={false}
                   onKeyDown={props.onKeyDown}
+                  onClick={() => {
+                    dismissedUntilLeave.current = true;
+                    setOpen(false);
+                  }}
+                  onPointerLeave={() => {
+                    dismissedUntilLeave.current = false;
+                  }}
+                  onMouseLeave={() => {
+                    dismissedUntilLeave.current = false;
+                  }}
+                  onBlur={() => {
+                    dismissedUntilLeave.current = false;
+                  }}
                   className={cn(
                     "group/rail relative flex shrink-0 rounded-2xl",
                     props.temporary && "opacity-50 hover:opacity-100",

@@ -810,5 +810,46 @@ describe("ProjectRail", () => {
         ).toBe("running"),
       );
     });
+
+    it("closes the hover card on project click and keeps it closed until the pointer leaves (#Q5504)", async ({
+      expect,
+    }) => {
+      await mount(
+        [row(1, "Alpha", "2026-01-01"), row(2, "Beta", "2026-01-02")],
+        1,
+        [1, 2],
+      );
+
+      const trigger = screen.getAllByTestId("project-rail-item")[1]!;
+
+      // Hover opens the card after the 250ms delay.
+      fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+      fireEvent.mouseEnter(trigger);
+      fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+      fireEvent.mouseMove(trigger);
+      await screen.findByTestId("project-rail-hover-card");
+
+      // Clicking the project link closes it immediately.
+      fireEvent.click(trigger);
+      await waitFor(() =>
+        expect(screen.queryByTestId("project-rail-hover-card")).toBeNull(),
+      );
+
+      // Keeping the pointer on the button (or focusing it) does not reopen it.
+      fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+      fireEvent.mouseMove(trigger);
+      fireEvent.focus(trigger);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      expect(screen.queryByTestId("project-rail-hover-card")).toBeNull();
+
+      // Leaving the button and re-entering allows the hover card to open again.
+      fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
+      fireEvent.mouseLeave(trigger);
+      fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+      fireEvent.mouseEnter(trigger);
+      fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+      fireEvent.mouseMove(trigger);
+      await screen.findByTestId("project-rail-hover-card");
+    });
   });
 });
