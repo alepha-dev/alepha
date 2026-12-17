@@ -414,29 +414,82 @@ export class QuestLandingService {
   /**
    * Clears `landingAt` on each quest once no open pull request it carries
    * remains outside `ignore`, then completes the epics left with nothing
-   * landing.
+   * landing. Batches `openOf` per project and `updateMany` per distinct actor
+   * so landing >10 quests stays bounded (#Q5364).
    */
   async clear(rows: Quest[], ignore: Set<string>): Promise<number[]> {
     if (rows.length === 0) return [];
     const epicUrls = await this.epicUrls(rows);
-    const cleared: number[] = [];
-    const epicIds = new Set<number>();
+
+    const othersByQuest = new Map<number, string[]>();
+    const urlsByProject = new Map<number, Set<string>>();
     for (const quest of rows) {
       const others = this.urlsOf(
         quest,
         epicUrls.get(quest.epicId ?? -1),
       ).filter((url) => !ignore.has(url));
-      if (
-        others.length > 0 &&
-        (await this.states.openOf(quest.projectId, others)).size > 0
-      ) {
-        continue;
-      }
-      if (await this.land(quest)) {
-        cleared.push(quest.id);
-        if (quest.epicId) epicIds.add(quest.epicId);
+      othersByQuest.set(quest.id, others);
+      if (others.length > 0) {
+        let set = urlsByProject.get(quest.projectId);
+        if (!set) {
+          set = new Set();
+          urlsByProject.set(quest.projectId, set);
+        }
+        for (const url of others) set.add(url);
       }
     }
+
+    const openUrlsByProject = new Map<number, Set<string>>();
+    for (const [projectId, urls] of urlsByProject) {
+      openUrlsByProject.set(
+        projectId,
+        await this.states.openOf(projectId, [...urls]),
+      );
+    }
+
+    const byActor = new Map<string, Quest[]>();
+    for (const quest of rows) {
+      const others = othersByQuest.get(quest.id) ?? [];
+      if (others.length > 0) {
+        const openUrls = openUrlsByProject.get(quest.projectId);
+        if (others.some((url) => openUrls?.has(url))) {
+          continue;
+        }
+      }
+      const actor = quest.completedBy ?? quest.acceptedBy ?? "";
+      const list = byActor.get(actor) ?? [];
+      list.push(quest);
+      byActor.set(actor, list);
+    }
+
+    const now = this.dateTime.nowISOString();
+    const cleared: number[] = [];
+    const epicIds = new Set<number>();
+    for (const [actor, group] of byActor) {
+      let history: SqlLike = sql`history`;
+      if (actor) {
+        history = this.sqlx.jsonArrayAppend(history, {
+          at: now,
+          by: actor,
+          action: "landed",
+        });
+      }
+      const groupIds = [...new Set(group.map((it) => it.id))];
+      const updated = await this.bound.collect(groupIds, (batch) =>
+        this.quests.updateMany(
+          { id: { inArray: batch }, landingAt: { isNotNull: true } },
+          { landingAt: null, history } as never,
+        ),
+      );
+      const updatedSet = new Set(updated);
+      for (const quest of group) {
+        if (updatedSet.delete(quest.id)) {
+          cleared.push(quest.id);
+          if (quest.epicId) epicIds.add(quest.epicId);
+        }
+      }
+    }
+
     for (const epicId of epicIds) await this.workflow.landIfCleared(epicId);
     return cleared;
   }

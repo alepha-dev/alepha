@@ -7,6 +7,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
 
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
 import type { LandingBatch } from "../entities/landingBatches.ts";
+import type { LandingBatchSource } from "../entities/landingBatchSources.ts";
 import type { ProjectRepository } from "../entities/projectRepositories.ts";
 import { projects } from "../entities/projects.ts";
 import { type PullRequestRow, pullRequests } from "../entities/pullRequests.ts";
@@ -16,6 +17,7 @@ import {
 } from "../schemas/jobMergePolicy.ts";
 import type { LandingBatchView } from "../schemas/landingBatchViewSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
+import { BoundParameters } from "./BoundParameters.ts";
 import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubTokenService } from "./GitHubTokenService.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
@@ -262,6 +264,7 @@ export class JobPullRequestLander {
   protected readonly batches = $inject(LandingBatchService);
   protected readonly app = $inject(JobPullRequestApp);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly bound = $inject(BoundParameters);
 
   /**
    * The wait running out: one push per edge, keyed by the due time it
@@ -641,9 +644,23 @@ export class JobPullRequestLander {
       list.push(row);
       byProject.set(row.projectId, list);
     }
+    const connections = await this.repositories.connectionsOf([
+      ...byProject.keys(),
+    ]);
+    const listedByProject = new Map<
+      number,
+      Map<number, Record<string, unknown>>
+    >();
     for (const [projectId, held] of byProject) {
+      const connection = connections.get(projectId);
+      if (!connection) continue;
       try {
-        fixed += await this.reconcileProject(projectId, held);
+        fixed += await this.reconcileProject(
+          projectId,
+          held,
+          connection,
+          listedByProject,
+        );
       } catch (error) {
         this.log.warn("Pull requests not reconciled with GitHub", {
           projectId,
@@ -651,10 +668,15 @@ export class JobPullRequestLander {
         });
       }
     }
+    try {
+      fixed += await this.closeLeftOpenSourcesFor(listedByProject);
+    } catch (error) {
+      this.log.warn("Left-open landed sources not closed", { error });
+    }
     // Runs after reconcileProject so freshly discovered merges/closes are
     // repaired in the same pass (#Q5359).
     try {
-      fixed += await this.reconcileOpenBatches();
+      fixed += await this.reconcileOpenBatches(connections);
     } catch (error) {
       this.log.warn("Open landing batches not reconciled", { error });
     }
@@ -672,18 +694,63 @@ export class JobPullRequestLander {
    * `lore/land` pull request created at or after `batch.createdAt` (and not
    * owned by another batch) is linked first so an unlinked batch cannot
    * wedge landing permanently.
+   *
+   * Pre-reads all referenced landing pull requests and project connections in
+   * batched queries to avoid per-batch N+1 reads (#Q5364).
    */
-  protected async reconcileOpenBatches(): Promise<number> {
+  protected async reconcileOpenBatches(
+    knownConnections?: Map<number, ProjectRepository>,
+  ): Promise<number> {
+    const openBatches = await this.batches.openAll();
+    if (openBatches.length === 0) return 0;
+
+    const prIds = [
+      ...new Set(
+        openBatches.flatMap((it) =>
+          it.landingPullRequestId ? [it.landingPullRequestId] : [],
+        ),
+      ),
+    ];
+    const prRows = prIds.length
+      ? await this.bound.collect(prIds, (batch) =>
+          this.rows.findMany({ where: { id: { inArray: batch } } }),
+        )
+      : [];
+    const prById = new Map(prRows.map((row) => [row.id, row]));
+
+    // Only batches with no linked landing PR or whose linked PR already reads
+    // merged/closed need a project connection or further work.
+    const actionable = openBatches.filter((batch) => {
+      if (!batch.landingPullRequestId) return true;
+      const row = prById.get(batch.landingPullRequestId);
+      return !!row && (row.state === "merged" || row.state === "closed");
+    });
+    if (actionable.length === 0) return 0;
+
+    const connections = new Map<number, ProjectRepository | undefined>(
+      knownConnections,
+    );
+    const missingProjectIds = [
+      ...new Set(
+        actionable
+          .map((it) => it.projectId)
+          .filter((id) => !connections.has(id)),
+      ),
+    ];
+    if (missingProjectIds.length > 0) {
+      const loaded = await this.repositories.connectionsOf(missingProjectIds);
+      for (const projectId of missingProjectIds) {
+        connections.set(projectId, loaded.get(projectId));
+      }
+    }
+
     let fixed = 0;
-    for (const batch of await this.batches.openAll()) {
-      const connection = await this.repositories.connectionOf(batch.projectId);
+    for (const batch of actionable) {
+      const connection = connections.get(batch.projectId);
       if (!connection) continue;
       let row: PullRequestRow | undefined;
       if (batch.landingPullRequestId) {
-        row =
-          (await this.rows.findOne({
-            where: { id: { eq: batch.landingPullRequestId } },
-          })) ?? undefined;
+        row = prById.get(batch.landingPullRequestId);
       } else {
         row = await this.findUnlinkedLandingPullRequest(batch, connection);
         if (row) {
@@ -753,7 +820,9 @@ export class JobPullRequestLander {
     const settled = now
       .subtract(JobPullRequestLander.LANDED_SETTLE_MINUTES, "minute")
       .toISOString();
-    const merged = await this.batches.recentMerged(since, settled);
+    const merged = await this.batches.recentMerged(since, settled, {
+      limit: 200,
+    });
     if (merged.length === 0) return 0;
 
     const sourcesByBatch = await this.batches.sourcesOfMany(
@@ -769,12 +838,13 @@ export class JobPullRequestLander {
     }
     if (landedSourcePrIds.length === 0) return 0;
 
-    const openRows = await this.rows.findMany({
-      where: {
-        id: { inArray: [...new Set(landedSourcePrIds)] },
-        state: { eq: "open" },
-      },
-    });
+    const openRows = await this.bound.collect(
+      [...new Set(landedSourcePrIds)],
+      (batch) =>
+        this.rows.findMany({
+          where: { id: { inArray: batch }, state: { eq: "open" } },
+        }),
+    );
     if (openRows.length === 0) return 0;
 
     const openById = new Map(openRows.map((it) => [it.id, it]));
@@ -786,10 +856,22 @@ export class JobPullRequestLander {
       ),
     ];
     const landingRows = landingIds.length
-      ? await this.rows.findMany({ where: { id: { inArray: landingIds } } })
+      ? await this.bound.collect(landingIds, (batch) =>
+          this.rows.findMany({ where: { id: { inArray: batch } } }),
+        )
       : [];
     const landingById = new Map(landingRows.map((it) => [it.id, it]));
-    const connections = new Map<number, ProjectRepository | undefined>();
+    const connections = await this.repositories.connectionsOf(
+      merged.map((it) => it.projectId),
+    );
+    const openBatches = await this.batches.openAll();
+    const heldSources = openBatches.length
+      ? await this.batches.sourcesOfMany(openBatches.map((it) => it.id))
+      : new Map<string, LandingBatchSource[]>();
+    const heldIds = new Set<string>();
+    for (const list of heldSources.values()) {
+      for (const it of list) heldIds.add(it.pullRequestId);
+    }
 
     let closed = 0;
     for (const batch of merged) {
@@ -797,6 +879,8 @@ export class JobPullRequestLander {
         ? landingById.get(batch.landingPullRequestId)
         : undefined;
       if (!landingRow) continue;
+      const connection = connections.get(batch.projectId);
+      if (!connection || connection.codeProvider !== "github") continue;
       for (const source of sourcesByBatch.get(batch.id) ?? []) {
         if (source.outcome !== "landed") continue;
         const row = openById.get(source.pullRequestId);
@@ -805,16 +889,8 @@ export class JobPullRequestLander {
         // the SHA the batch landed so moved-head PRs are not re-polled every
         // 5 minutes.
         if (row.headSha !== source.headSha) continue;
-        if (!connections.has(batch.projectId)) {
-          connections.set(
-            batch.projectId,
-            await this.repositories.connectionOf(batch.projectId),
-          );
-        }
-        const connection = connections.get(batch.projectId);
-        if (!connection || connection.codeProvider !== "github") continue;
         if (!this.repositories.sameRepository(row, connection)) continue;
-        if (await this.batches.holding(row.id)) continue;
+        if (heldIds.has(row.id)) continue;
         const fresh = await this.states.reread(connection, row);
         if (!fresh || fresh.state !== "open") continue;
         if (fresh.headSha !== source.headSha) continue;
@@ -832,57 +908,96 @@ export class JobPullRequestLander {
   }
 
   /**
-   * The sources a merged batch landed that GitHub still lists open
-   * (#Q5338): the close after the merge failed, or never ran. Each is
-   * commented on and closed as {@link closeLandedSource} does, unless its
-   * head moved since the batch took it (new work), or an open batch holds
-   * it again. Only the batches ended in the last {@link LANDED_REPAIR_DAYS}.
+   * The sources merged batches landed that GitHub still lists open across all
+   * reconciled projects (#Q5338, #Q5364): one set of batched queries across
+   * every project rather than per-project/per-batch N+1 queries. Each source
+   * is commented on and closed as {@link closeLandedSource} does, unless its
+   * head moved since the batch took it or an open batch holds it again.
    */
-  protected async closeLeftOpenSources(
-    projectId: number,
-    listed: Map<number, Record<string, unknown>>,
+  protected async closeLeftOpenSourcesFor(
+    listedByProject: Map<number, Map<number, Record<string, unknown>>>,
   ): Promise<number> {
+    if (listedByProject.size === 0) return 0;
     const now = this.dateTime.now();
-    const since = now.subtract(JobPullRequestLander.LANDED_REPAIR_DAYS, "day");
+    const since = now
+      .subtract(JobPullRequestLander.LANDED_REPAIR_DAYS, "day")
+      .toISOString();
     // A batch that just ended is still closing its sources itself.
-    const settled = now.subtract(
-      JobPullRequestLander.LANDED_SETTLE_MINUTES,
-      "minute",
+    const settled = now
+      .subtract(JobPullRequestLander.LANDED_SETTLE_MINUTES, "minute")
+      .toISOString();
+    const allMerged = await this.batches.recentMerged(since, settled, {
+      projectIds: [...listedByProject.keys()],
+      limit: 1000,
+    });
+    if (allMerged.length === 0) return 0;
+
+    // Keep at most the 20 most recent settled merged batches per project.
+    const countByProject = new Map<number, number>();
+    const merged: LandingBatch[] = [];
+    for (const batch of allMerged) {
+      const count = countByProject.get(batch.projectId) ?? 0;
+      if (count >= 20) continue;
+      countByProject.set(batch.projectId, count + 1);
+      merged.push(batch);
+    }
+
+    const sourcesByBatch = await this.batches.sourcesOfMany(
+      merged.map((it) => it.id),
     );
-    const merged = (await this.batches.recent(projectId, 20)).filter(
-      (it) =>
-        it.status === "merged" &&
-        it.landingPullRequestId &&
-        it.endedAt &&
-        this.dateTime.of(it.endedAt).isAfter(since) &&
-        this.dateTime.of(it.endedAt).isBefore(settled),
-    );
-    let closed = 0;
+    const landedByBatch = new Map<string, LandingBatchSource[]>();
+    const prIds: string[] = [];
     for (const batch of merged) {
-      const landed = (await this.batches.sourcesOf(batch.id)).filter(
+      const landed = (sourcesByBatch.get(batch.id) ?? []).filter(
         (it) => it.outcome === "landed",
       );
       if (landed.length === 0) continue;
-      const rows = await this.rows.findMany({
-        where: { id: { inArray: landed.map((it) => it.pullRequestId) } },
-      });
-      const landingRow = await this.rows.findOne({
-        where: { id: { eq: batch.landingPullRequestId! } },
-      });
+      landedByBatch.set(batch.id, landed);
+      for (const source of landed) prIds.push(source.pullRequestId);
+      if (batch.landingPullRequestId) prIds.push(batch.landingPullRequestId);
+    }
+    if (landedByBatch.size === 0) return 0;
+
+    const prRows = await this.bound.collect([...new Set(prIds)], (batch) =>
+      this.rows.findMany({ where: { id: { inArray: batch } } }),
+    );
+    const prById = new Map(prRows.map((it) => [it.id, it]));
+
+    const openBatches = await this.batches.openAll();
+    const heldSources = openBatches.length
+      ? await this.batches.sourcesOfMany(openBatches.map((it) => it.id))
+      : new Map<string, LandingBatchSource[]>();
+    const heldIds = new Set<string>();
+    for (const list of heldSources.values()) {
+      for (const it of list) heldIds.add(it.pullRequestId);
+    }
+
+    let closed = 0;
+    for (const batch of merged) {
+      const listed = listedByProject.get(batch.projectId);
+      if (!listed || listed.size === 0) continue;
+      const landed = landedByBatch.get(batch.id);
+      if (!landed) continue;
+      const landingRow = batch.landingPullRequestId
+        ? prById.get(batch.landingPullRequestId)
+        : undefined;
       if (!landingRow) continue;
-      for (const row of rows) {
+      for (const source of landed) {
+        const row = prById.get(source.pullRequestId);
+        if (!row) continue;
         const fresh = listed.get(row.number);
         if (!fresh) continue;
         const head = (fresh.head as { sha?: string } | undefined)?.sha;
-        const source = landed.find((it) => it.pullRequestId === row.id);
-        if (!source || !head || head !== source.headSha) continue;
-        if (await this.batches.holding(row.id)) continue;
+        if (!head || head !== source.headSha) continue;
+        if (heldIds.has(row.id)) continue;
         this.log.warn("Landed source left open: closed by the reconcile", {
-          projectId,
+          projectId: batch.projectId,
           batchId: batch.id,
           number: row.number,
         });
-        if (await this.closeLandedSource(projectId, row, landingRow)) closed++;
+        if (await this.closeLandedSource(batch.projectId, row, landingRow)) {
+          closed++;
+        }
       }
     }
     return closed;
@@ -951,8 +1066,11 @@ export class JobPullRequestLander {
   protected async reconcileProject(
     projectId: number,
     held: PullRequestRow[],
+    knownConnection?: ProjectRepository,
+    listedByProject?: Map<number, Map<number, Record<string, unknown>>>,
   ): Promise<number> {
-    const connection = await this.repositories.connectionOf(projectId);
+    const connection =
+      knownConnection ?? (await this.repositories.connectionOf(projectId));
     if (!connection || connection.codeProvider !== "github") return 0;
     const mine = held.filter((row) =>
       this.repositories.sameRepository(row, connection),
@@ -989,7 +1107,13 @@ export class JobPullRequestLander {
       });
       fixed++;
     }
-    fixed += await this.closeLeftOpenSources(projectId, byNumber);
+    if (listedByProject) {
+      if (byNumber.size > 0) listedByProject.set(projectId, byNumber);
+    } else if (byNumber.size > 0) {
+      fixed += await this.closeLeftOpenSourcesFor(
+        new Map([[projectId, byNumber]]),
+      );
+    }
     if (fixed > 0) {
       this.log.info("Pull requests reconciled with GitHub", {
         projectId,

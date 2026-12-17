@@ -25,6 +25,7 @@ import type { GitHubConnectCallbackResult } from "../schemas/githubConnectCallba
 import type { ProjectGitHubConnection } from "../schemas/projectGitHubConnectionSchema.ts";
 import type { ProjectGitHubStatus } from "../schemas/projectGitHubStatusSchema.ts";
 import { BestEffort } from "./BestEffort.ts";
+import { BoundParameters } from "./BoundParameters.ts";
 import { GitHubAppService } from "./GitHubAppService.ts";
 import { GitHubClient, type GitHubRepository } from "./GitHubClient.ts";
 import { GitHubCodeAccounts } from "./GitHubCodeAccounts.ts";
@@ -90,6 +91,7 @@ export class ProjectRepositoryService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly bestEffort = $inject(BestEffort);
+  protected readonly bound = $inject(BoundParameters);
 
   protected readonly connectedListeners: Array<
     (row: ProjectRepository) => Promise<unknown>
@@ -162,6 +164,29 @@ export class ProjectRepositoryService {
   ): Promise<ProjectRepository | undefined> {
     const row = await this.rowOf(projectId);
     return row && !row.disconnectedAt ? row : undefined;
+  }
+
+  /**
+   * The connected repositories of several projects in one batched read
+   * (#Q5364).
+   */
+  async connectionsOf(
+    projectIds: number[],
+  ): Promise<Map<number, ProjectRepository>> {
+    const out = new Map<number, ProjectRepository>();
+    const unique = [...new Set(projectIds)];
+    if (unique.length === 0) return out;
+    const rows = await this.bound.collect(unique, (batch) =>
+      this.rows.findMany({
+        where: { projectId: { inArray: batch } },
+      }),
+    );
+    for (const row of rows) {
+      if (!row.disconnectedAt && !out.has(row.projectId)) {
+        out.set(row.projectId, row);
+      }
+    }
+    return out;
   }
 
   /**
