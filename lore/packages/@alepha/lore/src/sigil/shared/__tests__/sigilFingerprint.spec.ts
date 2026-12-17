@@ -139,4 +139,64 @@ describe("sigilFingerprintSource", () => {
 
     expect(fp).toBe("Error:at f (app.js)");
   });
+
+  it("distinguishes server-side SCHEMA_VALIDATION and shared-helper crashes across routes while keeping deploy stability (#Q5497)", () => {
+    const trustDeploy1 =
+      "SCHEMA_VALIDATION: Invalid input at /count\n    at validate (/app/server/bun/B2BjxfJ8.js:12:345)";
+    const trustDeploy2 =
+      "SCHEMA_VALIDATION: Invalid input at /count\n    at validate (/app/server/bun/DpHV9kO-.js:99:11)";
+    const sessionDeploy1 =
+      "SCHEMA_VALIDATION: Too big at /skills/0/description\n    at validate (/app/server/bun/B2BjxfJ8.js:12:345)";
+
+    const trustRoute = "POST /api/projects/:projectId/errors/trust";
+    const sessionRoute = "GET /api/projects/:projectId/chat/assistant/session";
+
+    const fpTrust1 = sigilFingerprintSource(
+      "SCHEMA_VALIDATION",
+      trustDeploy1,
+      undefined,
+      trustRoute,
+    );
+    const fpTrust2 = sigilFingerprintSource(
+      "SCHEMA_VALIDATION",
+      trustDeploy2,
+      undefined,
+      trustRoute,
+    );
+    const fpSession = sigilFingerprintSource(
+      "SCHEMA_VALIDATION",
+      sessionDeploy1,
+      undefined,
+      sessionRoute,
+    );
+
+    expect(fpTrust1).not.toBe(fpSession);
+    expect(fpTrust2).toBe(fpTrust1);
+
+    // Other shared validation/codec helper frames also separate by source.
+    const decodeA = sigilFingerprintSource(
+      "TypeError",
+      "TypeError: bad payload\n    at CodecManager.decode (/app/server/bun/B2BjxfJ8.js:40:12)",
+      undefined,
+      "POST /api/a",
+    );
+    const decodeB = sigilFingerprintSource(
+      "TypeError",
+      "TypeError: bad payload\n    at CodecManager.decode (/app/server/bun/DpHV9kO-.js:88:4)",
+      undefined,
+      "POST /api/b",
+    );
+    expect(decodeA).not.toBe(decodeB);
+
+    // Non-helper throw sites keep their exact existing fingerprint even when
+    // a server source is supplied, so existing groups never split.
+    expect(
+      sigilFingerprintSource(
+        "TypeError",
+        "TypeError: x\n    at render (app.js:1:1)",
+        undefined,
+        "GET /api/a",
+      ),
+    ).toBe("TypeError:at render (app.js)");
+  });
 });

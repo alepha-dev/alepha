@@ -79,8 +79,10 @@ export class SigilServerErrors {
       if (!this.isCrash(error)) return;
       if (!this.claim(error)) return;
 
+      const routePattern = this.routePatternOf(route, request);
       await this.ingest({
         ...this.toError(error, route?.path ?? ""),
+        ...(routePattern ? { route: routePattern } : {}),
         ...this.requestIdOf(request?.requestId),
         ...this.contextOf(undefined, request?.params),
       });
@@ -323,6 +325,28 @@ export class SigilServerErrors {
       count += 1;
     }
     return { context: merged };
+  }
+
+  /**
+   * Method + scrubbed route pattern for a request error (`GET /api/items/:id`),
+   * used to distinguish shared-helper crashes such as `SCHEMA_VALIDATION` across
+   * unrelated routes without embedding concrete URL ids (#Q5497).
+   */
+  protected routePatternOf(
+    route?: { method?: string; path?: string },
+    request?: { method?: string; url?: URL | string },
+  ): string | undefined {
+    if (!route?.path) return undefined;
+    const reqPath =
+      typeof request?.url === "string" ? request.url : request?.url?.pathname;
+    const isBatchEnvelope =
+      typeof reqPath === "string" &&
+      reqPath.endsWith("/_batch") &&
+      !route.path.endsWith("/_batch");
+    const method =
+      route.method ?? (isBatchEnvelope ? undefined : request?.method);
+    const raw = method ? `${method} ${route.path}` : route.path;
+    return sigilScrubUrl(raw).slice(0, 600);
   }
 
   /**

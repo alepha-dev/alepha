@@ -750,3 +750,109 @@ describe("SigilServerErrors — route param context (#Q4942)", () => {
     }
   });
 });
+
+describe("SigilServerErrors — SCHEMA_VALIDATION fingerprinting (#Q5497)", () => {
+  it("separates SCHEMA_VALIDATION crashes across unrelated routes while keeping one fingerprint per route across deploys", async () => {
+    class App {
+      trust = $action({
+        method: "POST",
+        path: "/projects/:projectId/errors/trust",
+        schema: {
+          params: z.object({ projectId: z.text() }),
+          response: z.object({ count: z.integer() }),
+        },
+        handler: () => ({ count: "not-a-number" }) as any,
+      });
+
+      session = $action({
+        method: "GET",
+        path: "/projects/:projectId/chat/assistant/session",
+        schema: {
+          params: z.object({ projectId: z.text() }),
+          response: z.object({ description: z.text() }),
+        },
+        handler: () => ({ description: 123 }) as any,
+      });
+    }
+
+    const alepha = make().with(App).with(ServerLinksProvider);
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+    try {
+      const host = alepha.inject(ServerProvider).hostname;
+      const r1 = await fetch(`${host}/api/projects/12/errors/trust`, {
+        method: "POST",
+      });
+      const r2 = await fetch(`${host}/api/projects/99/errors/trust`, {
+        method: "POST",
+      });
+      const r3 = await fetch(`${host}/api/projects/12/chat/assistant/session`);
+      // Same GET action invoked through POST /api/_batch must keep its GET
+      // route and collapse into the exact same fingerprint as a direct GET.
+      const r4 = await fetch(`${host}/api/_batch`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify([
+          { action: "session", params: { projectId: "99" } },
+        ]),
+      });
+      expect(r1.status).toBe(500);
+      expect(r2.status).toBe(500);
+      expect(r3.status).toBe(500);
+      expect(r4.status).toBe(200);
+
+      const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+      const errors = () => sink.ingested.flatMap((it) => it.errors);
+      await expect.poll(() => errors().length).toBe(4);
+      const [trust1, trust2, sessionDirect, sessionBatched] = errors();
+
+      expect(trust1.name).toBe("SCHEMA_VALIDATION");
+      expect(sessionDirect.name).toBe("SCHEMA_VALIDATION");
+      expect(sessionBatched.name).toBe("SCHEMA_VALIDATION");
+      expect(trust1.route).toBe("POST /api/projects/:projectId/errors/trust");
+      expect(trust2.route).toBe("POST /api/projects/:projectId/errors/trust");
+      expect(sessionDirect.route).toBe(
+        "GET /api/projects/:projectId/chat/assistant/session",
+      );
+      expect(sessionBatched.route).toBe(
+        "GET /api/projects/:projectId/chat/assistant/session",
+      );
+
+      const fpOf = (err: any) =>
+        sigilFingerprintSource(
+          String(err.name),
+          String(err.stack),
+          err.action,
+          err.origin === "server" ? err.route || err.sourceUrl : undefined,
+        );
+
+      expect(fpOf(trust1)).toBe(fpOf(trust2));
+      expect(fpOf(sessionDirect)).toBe(fpOf(sessionBatched));
+      expect(fpOf(trust1)).not.toBe(fpOf(sessionDirect));
+
+      // Across deploys the server bundle chunk hash and line numbers move,
+      // yet the same route keeps one stable fingerprint.
+      const rebuiltBefore =
+        "SCHEMA_VALIDATION: Invalid input\n    at validate (/app/server/bun/B2BjxfJ8.js:14:912)";
+      const rebuiltAfter =
+        "SCHEMA_VALIDATION: Invalid input\n    at validate (/app/server/bun/DpHV9kO-.js:201:7)";
+      expect(
+        sigilFingerprintSource(
+          trust1.name,
+          rebuiltBefore,
+          undefined,
+          trust1.route,
+        ),
+      ).toBe(
+        sigilFingerprintSource(
+          trust1.name,
+          rebuiltAfter,
+          undefined,
+          trust1.route,
+        ),
+      );
+    } finally {
+      await alepha.stop();
+    }
+  });
+});

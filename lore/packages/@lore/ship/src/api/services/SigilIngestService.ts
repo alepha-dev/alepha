@@ -693,8 +693,12 @@ export class SigilIngestService {
 
       // Hashed from the shared source string, so the group this lands in is the
       // same one the sender aggregated under.
+      const source =
+        error.origin === "server"
+          ? sigilScrubUrl(error.route || error.sourceUrl)
+          : undefined;
       const fingerprint = await this.crypto.hash(
-        sigilFingerprintSource(error.name, error.stack, error.action),
+        sigilFingerprintSource(error.name, error.stack, error.action, source),
       );
       const seen = error.count ?? 1;
 
