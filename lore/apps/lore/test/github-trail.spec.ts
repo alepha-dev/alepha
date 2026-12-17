@@ -3038,3 +3038,161 @@ describe("work-quest and work-epic on a landing item waiting on a fix (#Q5102)",
     });
   });
 });
+
+describe("pull requests modifying .github/workflows/* (#Q5413)", () => {
+  it("excludes workflow-modifying pull requests from landing batches, surfaces them in stalled and Needs you, and resets on a new head sha", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const lander = ctx.alepha.inject(JobPullRequestLander);
+    const attention = ctx.alepha.inject(JobPullRequestAttention);
+    const wfSha = "a".repeat(40);
+    const okSha = "b".repeat(40);
+    const cleanSha = "c".repeat(40);
+
+    const wfPr = ctx.pr({
+      id: 9655,
+      number: 655,
+      title: "Update verify workflow (#Q5)",
+      html_url: "https://github.com/acme/web/pull/655",
+      head: { ref: "feat/workflow", sha: wfSha, repo: { id: 101 } },
+    });
+    const okPr = ctx.pr({
+      id: 9656,
+      number: 656,
+      title: "Fix docs typo (#Q7)",
+      html_url: "https://github.com/acme/web/pull/656",
+      head: { ref: "feat/docs", sha: okSha, repo: { id: 101 } },
+    });
+
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/655$/, {
+      json: { ...wfPr, mergeable_state: "clean" },
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/656$/, {
+      json: { ...okPr, mergeable_state: "clean" },
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/655\/files$/, {
+      json: [{ filename: ".github/workflows/verify.yml" }],
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/656\/files$/, {
+      json: [{ filename: "README.md" }],
+    });
+    ctx.github.on("PUT", /^\/repos\/acme\/web\/pulls\/(\d+)\/merge$/, {
+      json: { merged: true, sha: "f".repeat(40) },
+    });
+
+    await ctx.deliver("pull_request", { action: "opened", pull_request: wfPr });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 77,
+        head_sha: wfSha,
+        status: "completed",
+        conclusion: "success",
+      },
+    });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: okPr });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 78,
+        head_sha: okSha,
+        status: "completed",
+        conclusion: "success",
+      },
+    });
+
+    // Landing excludes #655 (modifies .github/workflows/*) so #656 merges solo
+    // without opening a lore/land batch.
+    const result = await lander.land(ctx.project.id);
+    expect(result.outcome).toBe("merged");
+    expect(
+      ctx.github
+        .sent("PUT", /^\/repos\/acme\/web\/pulls\/\d+\/merge$/)
+        .map((it) => new URL(it.url).pathname),
+    ).toEqual(["/repos/acme/web/pulls/656/merge"]);
+    expect(
+      await ctx.alepha.inject(LandingBatchService).openOf(ctx.project.id),
+    ).toBeUndefined();
+
+    // #655 is marked workflows=true, left out of ready(), refused by hand,
+    // and listed in stalled() and Needs you.
+    const wfRow = await ctx.rows.pullRequests.getOne({
+      where: { number: { eq: 655 } },
+    });
+    expect(wfRow.workflows).toBe(true);
+    expect(
+      (await lander.ready(ctx.project.id)).map((it) => it.row.number),
+    ).not.toContain(655);
+    await expect(
+      lander.landPullRequestByHand({ projectId: ctx.project.id, number: 655 }),
+    ).rejects.toThrow("modifies .github/workflows/");
+
+    const stalled = await lander.stalled(ctx.project.id);
+    expect(stalled).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          row: expect.objectContaining({ number: 655 }),
+          why: "workflows",
+          reason: JobPullRequestLander.WORKFLOWS_REASON,
+        }),
+      ]),
+    );
+    const needsYou = await attention.read(ctx.project);
+    expect(needsYou.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          row: expect.objectContaining({
+            id: "#655",
+            badge: "jobPullRequestWorkflows",
+            state: "warn",
+          }),
+        }),
+      ]),
+    );
+
+    // Pushing a new commit without workflow edits resets the cached flag so
+    // the PR can land normally.
+    await ctx.rows.pullRequests.updateMany(
+      { number: { eq: 656 } },
+      { state: "merged" },
+    );
+    const updatedWfPr = {
+      ...wfPr,
+      head: { ref: "feat/workflow", sha: cleanSha, repo: { id: 101 } },
+      updated_at: "2026-12-17T16:00:00Z",
+    };
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/655$/, {
+      json: { ...updatedWfPr, mergeable_state: "clean" },
+    });
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls\/655\/files$/, {
+      json: [{ filename: "lore/docs/2-project/10-github.md" }],
+    });
+    await ctx.deliver("pull_request", {
+      action: "synchronize",
+      pull_request: updatedWfPr,
+    });
+    await ctx.deliver("check_suite", {
+      action: "completed",
+      check_suite: {
+        id: 79,
+        head_sha: cleanSha,
+        status: "completed",
+        conclusion: "success",
+      },
+    });
+    const resetRow = await ctx.rows.pullRequests.getOne({
+      where: { number: { eq: 655 } },
+    });
+    expect(resetRow.workflows).toBeUndefined();
+    expect((await lander.land(ctx.project.id)).outcome).toBe("merged");
+    expect(
+      ctx.github
+        .sent("PUT", /^\/repos\/acme\/web\/pulls\/\d+\/merge$/)
+        .map((it) => new URL(it.url).pathname),
+    ).toEqual([
+      "/repos/acme/web/pulls/656/merge",
+      "/repos/acme/web/pulls/655/merge",
+    ]);
+  });
+});

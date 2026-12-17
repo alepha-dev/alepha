@@ -20,6 +20,8 @@ import { $inject } from "alepha";
  * - `landing`: a landing pull request still open after its run ended.
  * - `unfinished`, `failed`, `idle`: what the lander calls stalled
  *   (#Q5203, #Q5205), a pull request nothing moved for hours.
+ * - `workflows`: modifies `.github/workflows/`, which Lore's GitHub App has no
+ *   permission to push or merge (#Q5413).
  */
 type Waiting =
   | "skipped"
@@ -28,7 +30,8 @@ type Waiting =
   | "landing"
   | "unfinished"
   | "failed"
-  | "idle";
+  | "idle"
+  | "workflows";
 
 /**
  * Job pull requests waiting on a person, in the project's attention view
@@ -53,6 +56,7 @@ export class JobPullRequestAttention {
     unfinished: "jobPullRequestUnfinished",
     failed: "jobPullRequestFailed",
     idle: "jobPullRequestIdle",
+    workflows: "jobPullRequestWorkflows",
   };
 
   protected readonly attention = $inject(DashboardAttentionRegistry);
@@ -150,8 +154,11 @@ export class JobPullRequestAttention {
                   route: "projectJob",
                   params: { projectSlug: slug, jobId: job.id },
                   // Opens Land the PR on the job's page (#Q4696), which a
-                  // draft and a landing pull request do not offer.
-                  ...(row.state === "open" && why !== "landing"
+                  // draft, a landing pull request and one modifying workflows
+                  // do not offer.
+                  ...(row.state === "open" &&
+                  why !== "landing" &&
+                  why !== "workflows"
                     ? { query: { land: String(row.number) } }
                     : {}),
                 }

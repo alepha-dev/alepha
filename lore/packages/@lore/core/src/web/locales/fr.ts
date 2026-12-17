@@ -4676,6 +4676,7 @@ export default {
   "dashboard.badge.jobPullRequestUnfinished": "Brouillon laissé par son job",
   "dashboard.badge.jobPullRequestFailed": "PR d’un job en échec",
   "dashboard.badge.jobPullRequestIdle": "Prête, pas en fusion",
+  "dashboard.badge.jobPullRequestWorkflows": "Modifie les workflows",
   "dashboard.badge.online": "en ligne",
   "dashboard.badge.offline": "hors ligne",
   "dashboard.badge.connected": "connecté",

@@ -4636,6 +4636,7 @@ export default {
   "dashboard.badge.jobPullRequestUnfinished": "Draft left by its job",
   "dashboard.badge.jobPullRequestFailed": "PR of a failed job",
   "dashboard.badge.jobPullRequestIdle": "Ready, not landing",
+  "dashboard.badge.jobPullRequestWorkflows": "Modifies workflows",
   "dashboard.badge.online": "online",
   "dashboard.badge.offline": "offline",
   "dashboard.badge.connected": "connected",

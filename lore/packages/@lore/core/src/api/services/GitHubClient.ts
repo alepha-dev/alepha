@@ -332,6 +332,24 @@ export class GitHubClient {
   }
 
   /**
+   * Files changed by a pull request (#Q5413): up to GitHub's 3,000-file cap.
+   */
+  async listPullRequestFiles(
+    token: string,
+    repo: { owner: string; name: string },
+    number: number,
+    limit = 3000,
+  ): Promise<any[]> {
+    return await this.pages(
+      `/repos/${this.slug(repo)}/pulls/${number}/files`,
+      { as: "token", token },
+      (data) => (Array.isArray(data) ? data : []),
+      {},
+      limit,
+    );
+  }
+
+  /**
    * How `head` stands against `base` (#Q5207): GitHub's `ahead_by` and
    * `behind_by`, the commits of each side the other lacks.
    */
