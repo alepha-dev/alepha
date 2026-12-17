@@ -6,6 +6,7 @@ import {
   ChatMessageController,
   ChatRoomController,
 } from "../src/api/index.ts";
+import { ChatMessageService } from "../src/api/services/ChatMessageService.ts";
 import { ChatTestKit, RecordingChatLive } from "./chatTestKit.ts";
 
 /**
@@ -430,5 +431,40 @@ describe("chat messages", () => {
       { user: kit.owner },
     );
     expect(owner.data.notifyLevel).not.toBe("muted");
+  });
+
+  it("batches unread non-muted messages across projects via unreadCountsByProjects (#Q5394)", async ({
+    expect,
+  }) => {
+    const room = await general();
+    await rooms.joinChatRoom.fetch(
+      { params: { projectId: kit.projectId, roomId: room.id } },
+      { user: kit.owner },
+    );
+    // Own message must not count as unread.
+    await send(kit.owner, room.id, "my own message");
+    await send(kit.member, room.id, "first unread");
+    await send(kit.member, room.id, "second unread");
+
+    const service = kit.alepha.inject(ChatMessageService);
+    const unread = await service.unreadCountsByProjects(
+      [kit.projectId],
+      kit.owner.id,
+    );
+    expect(unread.get(kit.projectId)).toBe(2);
+
+    // Muting the room excludes its unread messages from the dock total.
+    await messages.setChatRoomNotifyLevel.fetch(
+      {
+        params: { projectId: kit.projectId, roomId: room.id },
+        body: { level: "muted" },
+      },
+      { user: kit.owner },
+    );
+    const muted = await service.unreadCountsByProjects(
+      [kit.projectId],
+      kit.owner.id,
+    );
+    expect(muted.get(kit.projectId) ?? 0).toBe(0);
   });
 });

@@ -21,6 +21,7 @@ import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { I18n } from "../../services/I18n.ts";
+import { MemberFeedHub } from "../../services/MemberFeedHub.ts";
 import ProjectInboxButton from "./ProjectInboxButton.tsx";
 import ProjectRail from "./ProjectRail.tsx";
 
@@ -67,6 +68,7 @@ class FakeLinkProvider extends LinkProvider {
       markInboxRead: inbox.markInboxRead,
       markAllInboxRead: inbox.markAllInboxRead,
       countInboxScopes: inbox.countInboxScopes,
+      getDockStatus: async () => ({ items: [] }),
     });
   }
 }
@@ -110,7 +112,8 @@ describe("ProjectInboxButton", () => {
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(AlephaReactRouter);
+      .with(AlephaReactRouter)
+      .with(MemberFeedHub);
     alepha.inject(Routes);
     alepha.inject(I18n);
     await alepha.start();

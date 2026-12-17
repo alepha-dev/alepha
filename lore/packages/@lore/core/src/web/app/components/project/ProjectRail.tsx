@@ -7,16 +7,22 @@ import { Link, useRouter, useRouterState } from "alepha/react/router";
 import { Home, LayoutGrid, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 
+import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
 import { USER_DOCK_CAP } from "../../../../api/schemas/userDockCap.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import type { I18n } from "../../services/I18n.ts";
+import {
+  capabilityOption,
+  hasCapability,
+} from "../../services/projectCapabilities.ts";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import { ProjectRailItem } from "./ProjectRailItem.tsx";
 import { ProjectRailMenu } from "./ProjectRailMenu.tsx";
 import { useDock } from "./useDock.ts";
 import { useDockMarkAllRead } from "./useDockMarkAllRead.ts";
+import { useDockStatus } from "./useDockStatus.ts";
 import { useDockUnread } from "./useDockUnread.ts";
 import { useLeavingProject } from "./useLeavingProject.ts";
 
@@ -123,12 +129,15 @@ const ProjectRail = () => {
 
   const create = useProjectCreateEntry();
 
-  // Every docked project's unread, in one request (#Q3981): the pins and
-  // the current project. Above the early return, as every hook is.
-  const unread = useDockUnread([
+  // Every docked project's unread and live status, in one request each
+  // (#Q3981, #Q5394): the pins and the current project. Above the early
+  // return, as every hook is.
+  const dockedIds = [
     ...ids,
     ...(project && !ids.includes(project.id) ? [project.id] : []),
-  ]);
+  ];
+  const unread = useDockUnread(dockedIds);
+  const dockStatus = useDockStatus(dockedIds);
 
   if (!project) {
     return null;
@@ -146,6 +155,44 @@ const ProjectRail = () => {
           args: [String(n)],
         })
       : undefined;
+  };
+  const statusLabel = (item: {
+    id: number;
+    capabilities?: ProjectResource["capabilities"];
+  }) => {
+    const entry = dockStatus.get(item.id);
+    if (!entry) return undefined;
+    const caps = { capabilities: item.capabilities ?? [] };
+    const canPrompts = hasCapability(caps, "prompts");
+    const parts: string[] = [];
+    if (canPrompts && entry.runningJobs > 0) {
+      parts.push(
+        tr("project.rail.card.agentsRunning", {
+          args: [String(entry.runningJobs)],
+        }),
+      );
+    }
+    if (canPrompts && entry.stalledJobs > 0) {
+      parts.push(
+        tr(
+          entry.stalledJobs === 1
+            ? "project.rail.card.agentsStalled.one"
+            : "project.rail.card.agentsStalled",
+          { args: [String(entry.stalledJobs)] },
+        ),
+      );
+    }
+    if (entry.downMonitors > 0 && capabilityOption(caps, "ship", "uptime")) {
+      parts.push(
+        tr(
+          entry.downMonitors === 1
+            ? "project.rail.card.downMonitors.one"
+            : "project.rail.card.downMonitors",
+          { args: [String(entry.downMonitors)] },
+        ),
+      );
+    }
+    return parts.length > 0 ? parts.join(", ") : undefined;
   };
   const full = ids.length >= USER_DOCK_CAP;
   const busy = actions.pin.loading || actions.unpin.loading;
@@ -200,6 +247,8 @@ const ProjectRail = () => {
               picked={picked === it.id}
               unread={unread.get(it.id)}
               unreadLabel={unreadLabel(it.id)}
+              status={dockStatus.get(it.id)}
+              statusLabel={statusLabel(it)}
               onKeyDown={list.onKeyDown(it.id)}
               describedBy={hintId}
               menu={
@@ -225,6 +274,8 @@ const ProjectRail = () => {
               temporary
               unread={unread.get(temporary.id)}
               unreadLabel={unreadLabel(temporary.id)}
+              status={dockStatus.get(temporary.id)}
+              statusLabel={statusLabel(temporary)}
               menu={
                 <ProjectRailMenu
                   project={temporary}
