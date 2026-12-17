@@ -107,10 +107,10 @@ export class MetricsReporter {
 
       const last = this.state.current.metrics.inventoryAt;
       if (
-        !last ||
-        Date.now() - Date.parse(last) >=
-          MetricsReporter.INVENTORY_EVERY_MILLIS ||
-        !this.link.connected
+        this.link.connected &&
+        (!last ||
+          Date.now() - Date.parse(last) >=
+            MetricsReporter.INVENTORY_EVERY_MILLIS)
       ) {
         await this.inventory.send(at);
         if (this.link.connected) {

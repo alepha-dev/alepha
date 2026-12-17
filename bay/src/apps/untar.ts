@@ -18,6 +18,7 @@ import { createGunzip, createZstdDecompress } from "node:zlib";
  * compression is read from the stream's magic bytes, not the file name.
  */
 export const MAX_ENTRY_BYTES = 512 * 1024 * 1024;
+export const MAX_META_BYTES = 64 * 1024;
 
 const BLOCK = 512;
 
@@ -58,12 +59,29 @@ const cstring = (block: Buffer, offset: number, length: number): string => {
 const sizeOf = (block: Buffer): number => {
   const field = block.subarray(124, 136);
   if (field[0]! & 0x80) {
-    let n = 0;
-    for (let i = 1; i < field.length; i++) n = n * 256 + field[i]!;
+    // Bit 6 (0x40) marks a negative two's-complement GNU base-256 value.
+    if (field[0]! & 0x40) {
+      throw new Error("archive entry has a negative size");
+    }
+    let n = field[0]! & 0x3f;
+    for (let i = 1; i < field.length; i++) {
+      n = n * 256 + field[i]!;
+      if (!Number.isSafeInteger(n)) {
+        throw new Error("archive entry size overflows safe integer range");
+      }
+    }
     return n;
   }
   const text = cstring(block, 124, 12).trim();
-  return text ? Number.parseInt(text, 8) : 0;
+  if (!text) return 0;
+  if (!/^[0-7]+$/.test(text)) {
+    throw new Error(`archive entry has invalid size: ${text}`);
+  }
+  const n = Number.parseInt(text, 8);
+  if (!Number.isSafeInteger(n) || n < 0) {
+    throw new Error(`archive entry has invalid size: ${text}`);
+  }
+  return n;
 };
 
 /** `path=...` from a pax header. */
@@ -74,7 +92,12 @@ const paxPath = (body: Buffer): string | undefined => {
     const space = body.indexOf(0x20, at);
     if (space < 0) break;
     const length = Number.parseInt(body.subarray(at, space).toString(), 10);
-    if (!length) break;
+    if (
+      !Number.isFinite(length) ||
+      length <= space - at + 1 ||
+      at + length > body.length
+    )
+      break;
     const record = body.subarray(space + 1, at + length - 1).toString("utf8");
     const eq = record.indexOf("=");
     if (eq > 0 && record.slice(0, eq) === "path") path = record.slice(eq + 1);
@@ -104,6 +127,7 @@ export const untar = async (
   src: string,
   dest: string,
   maxEntry = MAX_ENTRY_BYTES,
+  maxTotal?: number,
 ): Promise<void> => {
   // The compression first: an archive refused here opens no stream at all.
   const inflate = decompressor(magicOf(src));
@@ -118,6 +142,7 @@ export const untar = async (
   // The entry being read: its remaining bytes and where they go.
   let remaining = 0;
   let padding = 0;
+  let totalExtracted = 0;
   let fd: number | undefined;
   let meta: Buffer[] | undefined;
   let longName: string | undefined;
@@ -151,6 +176,11 @@ export const untar = async (
     const short = cstring(block, 0, 100);
     const name = longName ?? (prefix ? `${prefix}/${short}` : short);
     if (type === "x" || type === "L") {
+      if (size > MAX_META_BYTES) {
+        throw new Error(
+          `archive metadata entry is ${size} bytes, over the ${MAX_META_BYTES} limit`,
+        );
+      }
       meta = [];
       metaKind = type === "x" ? "pax" : "gnu";
     } else if (type === "g") {
@@ -164,6 +194,12 @@ export const untar = async (
         if (size > maxEntry) {
           throw new Error(
             `archive entry ${name} is ${size} bytes, over the ${maxEntry} limit`,
+          );
+        }
+        totalExtracted += size;
+        if (maxTotal !== undefined && totalExtracted > maxTotal) {
+          throw new Error(
+            `archive unpacked size exceeds the ${maxTotal} byte limit`,
           );
         }
         mkdirSync(join(target, ".."), { recursive: true, mode: 0o755 });

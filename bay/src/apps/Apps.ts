@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   createWriteStream,
   existsSync,
@@ -316,6 +316,7 @@ export class Apps {
       // One that arrives once the stop began is refused: the link still
       // takes commands while the parts after this one stop.
       stop: async () => {
+        this.supervisor.cancelAllWatches();
         this.inFlight.close();
         if (!(await this.inFlight.drain())) {
           this.log.warn(
@@ -826,8 +827,7 @@ export class Apps {
         `${key} is a static site: it has no APP_SECRET`,
         409,
       );
-    const next =
-      value ?? (await import("node:crypto")).randomBytes(32).toString("hex");
+    const next = value ?? randomBytes(32).toString("hex");
     checkAppSecret(next);
     const path = join(this.supervisor.instance(app), ".env");
     const env = loadEnvFile(path);

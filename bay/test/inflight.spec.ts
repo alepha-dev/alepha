@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,8 @@ import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { CoreParts } from "../src/daemon/CoreParts.ts";
 import { InFlight } from "../src/daemon/InFlight.ts";
+import { StackCommands } from "../src/stacks/StackCommands.ts";
+import { Stacks } from "../src/stacks/Stacks.ts";
 
 /** A loopback port nothing listens on now. */
 const freePort = async (): Promise<number> => {
@@ -93,7 +96,9 @@ describe("apps' stop", () => {
     const apps = alepha.inject(Apps);
     const store = alepha.inject(AppStore);
     const daemon = alepha.inject(BayDaemon);
-    await alepha.inject(ConfigStore).load(paths.config);
+    const config = alepha.inject(ConfigStore);
+    config.platform = "linux";
+    await config.load(paths.config);
     await alepha.inject(StateStore).load(paths.state);
 
     // The operation holds until released, then records what it did: a
@@ -116,7 +121,8 @@ describe("apps' stop", () => {
     const running = daemon.run(paths);
     try {
       const client = alepha.inject(ControlClient);
-      while (!(await client.alive(paths.socket))) await Bun.sleep(10);
+      while (!(await client.alive(paths.socket)) || !existsSync(paths.pidFile))
+        await Bun.sleep(10);
       await store.upsert({
         name: "web",
         env: "prod",
@@ -149,6 +155,79 @@ describe("apps' stop", () => {
       expect(onDisk.apps["web/prod"]).toEqual(
         expect.objectContaining({ release: "r1", stopped: true }),
       );
+    } finally {
+      release();
+      await daemon.stop();
+      await running;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("stacks' stop", () => {
+  it("tracks StackCommands control routes in Stacks.inFlight and drains them on stop (#Q5447)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bay-stacks-inflight-"));
+    const paths: BayPathSet = {
+      mode: "user",
+      config: join(dir, "config.json"),
+      state: join(dir, "state.json"),
+      socket: join(dir, "control.sock"),
+      pidFile: join(dir, "bay.pid"),
+      dataDir: dir,
+    };
+    await writeFile(
+      paths.config,
+      JSON.stringify({
+        metrics: { enabled: false },
+        apps: {
+          enabled: true,
+          dataDir: join(dir, "apps"),
+          proxy: { port: await freePort() },
+        },
+      }),
+    );
+    const alepha = Alepha.create();
+    alepha.inject(CoreParts);
+    alepha.inject(StackCommands);
+    const stacks = alepha.inject(Stacks);
+    const daemon = alepha.inject(BayDaemon);
+    const config = alepha.inject(ConfigStore);
+    config.platform = "linux";
+    await config.load(paths.config);
+    await alepha.inject(StateStore).load(paths.state);
+
+    let entered = false;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    stacks.status = async () => {
+      entered = true;
+      await gate;
+      return [];
+    };
+
+    const running = daemon.run(paths);
+    try {
+      const client = alepha.inject(ControlClient);
+      while (!(await client.alive(paths.socket)) || !existsSync(paths.pidFile))
+        await Bun.sleep(10);
+      const pending = client.request(paths.socket, "GET", "/v1/stacks");
+      while (!entered) await Bun.sleep(10);
+      expect(stacks.inFlight.size).toBeGreaterThanOrEqual(1);
+
+      const stopped = daemon.stop();
+      await Bun.sleep(50);
+      const refused = await client
+        .request(paths.socket, "GET", "/v1/stacks")
+        .then(
+          () => "answered",
+          (error: Error) => error.message,
+        );
+      expect(refused).toContain(InFlight.STOPPING);
+      release();
+      await stopped;
+      expect(await pending).toEqual({ stacks: [] });
     } finally {
       release();
       await daemon.stop();

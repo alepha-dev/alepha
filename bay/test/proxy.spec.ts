@@ -216,6 +216,53 @@ describe("AppProxy", () => {
     } as RequestInit);
     expect(css.headers.get("content-encoding")).toBe("gzip");
     expect(css.headers.get("cache-control")).toBe("no-cache");
+    const rawCss = await fetch(`${base}/app.css`, {
+      headers: { host: "site.example.app", "accept-encoding": "identity" },
+      decompress: false,
+    } as RequestInit);
+    expect(rawCss.headers.get("content-encoding")).toBeNull();
+    // RFC 9110: strong ETags of compressed and raw representations must differ (#Q5447).
+    expect(css.headers.get("etag")).not.toBe(rawCss.headers.get("etag"));
+    const notMod = await fetch(`${base}/app.css`, {
+      headers: {
+        host: "site.example.app",
+        "accept-encoding": "gzip",
+        "if-none-match": css.headers.get("etag")!,
+      },
+      decompress: false,
+    } as RequestInit);
+    expect(notMod.status).toBe(304);
+  });
+
+  it("returns 404 on missing static file and cleans up store listeners on stop (#Q5447)", async () => {
+    const internal = proxy as unknown as {
+      serveFile: (
+        req: Request,
+        app: AppRecord,
+        urlPath: string,
+        file: string,
+        status: number,
+      ) => Promise<Response>;
+    };
+    const site = store.get("site/production")!;
+    const gone = await internal.serveFile(
+      new Request("http://site.example.app/pruned.js"),
+      site,
+      "/pruned.js",
+      join(dir, "does-not-exist.js"),
+      200,
+    );
+    expect(gone.status).toBe(404);
+
+    // Restarting the proxy must not accumulate AppStore onChange listeners.
+    const listeners = (store as unknown as { listeners: Set<() => void> })
+      .listeners;
+    const before = listeners.size;
+    await proxy.stop();
+    expect(listeners.size).toBe(before - 1);
+    proxy.start(dir, "127.0.0.1", 0);
+    base = `http://127.0.0.1:${proxy.port}`;
+    expect(listeners.size).toBe(before);
   });
 
   it("holds a request while Bay switches the app, then delivers it", async () => {

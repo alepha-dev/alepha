@@ -420,4 +420,136 @@ describe("the Lore link", () => {
     expect((pushed.apps as any).backup.signingKey).toBe(signingKey);
     expect((pushed.apps as any).backup.secretAccessKey).toBe("new-s3-secret");
   });
+
+  it("terminates and reconnects when a peer misses heartbeat pongs (#Q5447)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bay-link-hb-"));
+    const paths: BayPathSet = {
+      mode: "user",
+      config: join(dir, "config.json"),
+      state: join(dir, "state.json"),
+      socket: join(dir, "control.sock"),
+      pidFile: join(dir, "bay.pid"),
+      dataDir: dir,
+    };
+    const lore = Bun.serve({
+      port: 0,
+      fetch(request, server) {
+        return new URL(request.url).pathname === MACHINE_WS_PATH &&
+          server.upgrade(request)
+          ? undefined
+          : new Response("no", { status: 400 });
+      },
+      websocket: {
+        message() {},
+      },
+    });
+    await writeFile(
+      paths.config,
+      JSON.stringify({
+        lore: { url: `http://localhost:${lore.port}`, token: "mch_live_box" },
+        metrics: { enabled: false },
+      }),
+    );
+    const alepha = Alepha.create().with(AlephaServerLinksClient);
+    const link = alepha.inject(MachineLink);
+    link.pingIntervalMillis = 30;
+    link.pongTimeoutMillis = 40;
+    await alepha.inject(ConfigStore).load(paths.config);
+    await alepha.inject(StateStore).load(paths.state);
+
+    // Fake socket that supports ping/terminate without answering pong.
+    let pings = 0;
+    let terminated = false;
+    const listeners = new Map<string, Array<(...args: any[]) => void>>();
+    const fakeSocket = {
+      readyState: WebSocket.OPEN,
+      ping() {
+        pings += 1;
+      },
+      terminate() {
+        terminated = true;
+      },
+      close() {},
+      addEventListener(type: string, fn: (...args: any[]) => void) {
+        const list = listeners.get(type) ?? [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+    } as unknown as WebSocket;
+
+    try {
+      const internal = link as unknown as {
+        socket?: WebSocket;
+        startHeartbeat: (s: WebSocket) => void;
+        stopHeartbeat: () => void;
+      };
+      internal.socket = fakeSocket;
+      internal.startHeartbeat(fakeSocket);
+      const deadline = Date.now() + 2000;
+      while (!terminated && Date.now() < deadline) await Bun.sleep(10);
+      expect(pings).toBeGreaterThanOrEqual(1);
+      expect(terminated).toBe(true);
+      internal.stopHeartbeat();
+    } finally {
+      await lore.stop(true);
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps stopped=true if stop() runs while enrol() reloads config (#Q5447)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bay-link-enrol-"));
+    const paths: BayPathSet = {
+      mode: "user",
+      config: join(dir, "config.json"),
+      state: join(dir, "state.json"),
+      socket: join(dir, "control.sock"),
+      pidFile: join(dir, "bay.pid"),
+      dataDir: dir,
+    };
+    await writeFile(
+      paths.config,
+      JSON.stringify({
+        lore: { url: "http://localhost:1", token: "mch_enrol_abc" },
+        metrics: { enabled: false },
+      }),
+    );
+    const alepha = Alepha.create().with(AlephaServerLinksClient);
+    const link = alepha.inject(MachineLink);
+    const config = alepha.inject(ConfigStore);
+    const state = alepha.inject(StateStore);
+    await config.load(paths.config);
+    await state.load(paths.state);
+
+    const internal = link as unknown as {
+      paths?: BayPathSet;
+      stopped: boolean;
+      enrolling: boolean;
+      links: { client: () => unknown };
+      enrol: (url: string, token: string) => Promise<void>;
+      stop: () => void;
+    };
+    internal.paths = paths;
+    internal.stopped = false;
+    internal.links = {
+      client: () => ({
+        machineEnrol: async () => ({
+          machineId: MACHINE_ID,
+          token: "mch_live_new",
+        }),
+      }),
+    };
+    const origReload = config.reload.bind(config);
+    config.reload = async () => {
+      // Simulate daemon stop arriving concurrently during enrol's reload.
+      internal.stop();
+      return origReload();
+    };
+    try {
+      await internal.enrol("http://localhost:1", "mch_enrol_abc");
+      expect(internal.stopped).toBe(true);
+      expect(internal.enrolling).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

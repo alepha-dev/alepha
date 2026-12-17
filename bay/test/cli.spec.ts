@@ -32,10 +32,21 @@ describe("bay CLI", () => {
   });
 
   it("reports the Bun range in doctor", async () => {
-    const { stdout } = await bay(["doctor", "--json", "--user"]);
-    const report = JSON.parse(stdout);
-    const bun = report.checks.find((it: { name: string }) => it.name === "bun");
-    expect(bun.status).toBe("ok");
+    const home = await mkdtemp(join(tmpdir(), "bay-cli-doc-"));
+    try {
+      const { stdout } = await bay(["doctor", "--json", "--user"], {
+        BAY_HOME: home,
+        HOME: home,
+        XDG_CONFIG_HOME: home,
+      });
+      const report = JSON.parse(stdout);
+      const bun = report.checks.find(
+        (it: { name: string }) => it.name === "bun",
+      );
+      expect(bun.status).toBe("ok");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
 
   it("runs in the foreground until SIGTERM", async () => {

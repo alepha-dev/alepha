@@ -77,6 +77,15 @@ export class MachineLink {
   public static readonly BACKOFF_MIN_MILLIS = 1000;
   public static readonly BACKOFF_MAX_MILLIS = 60_000;
 
+  /** How often an open link pings Lore to detect a half-open socket. */
+  public static readonly PING_INTERVAL_MILLIS = 30_000;
+  /** How long to wait for a pong or frame after a ping before terminating. */
+  public static readonly PONG_TIMEOUT_MILLIS = 15_000;
+
+  /** Overridable in specs. */
+  public pingIntervalMillis = MachineLink.PING_INTERVAL_MILLIS;
+  public pongTimeoutMillis = MachineLink.PONG_TIMEOUT_MILLIS;
+
   protected readonly log = $logger();
   protected readonly daemon = $inject(BayDaemon);
   protected readonly config = $inject(ConfigStore);
@@ -93,8 +102,11 @@ export class MachineLink {
   protected paths?: BayPathSet;
   protected socket?: WebSocket;
   protected retry?: ReturnType<typeof setTimeout>;
+  protected pingTimer?: ReturnType<typeof setInterval>;
+  protected pongTimer?: ReturnType<typeof setTimeout>;
   protected attempts = 0;
   protected stopped = true;
+  protected enrolling = false;
   protected target?: string;
   /** The modules the last hello carried. */
   protected helloModules?: string[];
@@ -120,7 +132,7 @@ export class MachineLink {
       stop: () => this.stopAndDrain(),
     });
     this.config.onChange((next, previous) => {
-      if (this.stopped) return;
+      if (this.stopped || this.enrolling) return;
       if (
         next.lore.url !== previous?.lore.url ||
         next.lore.token !== previous?.lore.token
@@ -219,14 +231,15 @@ export class MachineLink {
   }
 
   /**
-   * Send a frame now, or keep it for the next open. Stats are not kept.
+   * Send a frame now, or keep it for the next open. Stats and inventory are
+   * not kept: a later reading replaces them, and welcome sends inventory.
    */
   public send(frame: MachineClientFrame): void {
     if (this.connected) {
       this.socket?.send(JSON.stringify(frame));
       return;
     }
-    if (frame.type === "stats") {
+    if (frame.type === "stats" || frame.type === "inventory") {
       return;
     }
     this.spool.push(frame);
@@ -299,9 +312,12 @@ export class MachineLink {
       state.machineId = answer.machineId;
     });
     // Reloaded with the listener off: this is not a change to react to.
-    this.stopped = true;
-    await this.config.reload();
-    this.stopped = false;
+    this.enrolling = true;
+    try {
+      await this.config.reload();
+    } finally {
+      this.enrolling = false;
+    }
     this.log.info("Enrolled with Lore", { machineId: answer.machineId });
   }
 
@@ -318,16 +334,22 @@ export class MachineLink {
 
     socket.addEventListener("open", () => {
       this.attempts = 0;
+      this.startHeartbeat(socket);
       this.sayHello(socket);
       for (const frame of this.spool.splice(0)) {
         socket.send(JSON.stringify(frame));
       }
     });
     socket.addEventListener("message", (event) => {
+      this.clearPongTimer();
       this.track(this.receive(String(event.data)));
+    });
+    socket.addEventListener("pong" as keyof WebSocketEventMap, () => {
+      this.clearPongTimer();
     });
     socket.addEventListener("close", () => {
       if (this.socket !== socket) return;
+      this.stopHeartbeat();
       this.socket = undefined;
       this.track(
         this.state.update((state) => {
@@ -339,6 +361,52 @@ export class MachineLink {
     socket.addEventListener("error", () => {
       // `close` follows and schedules the retry.
     });
+  }
+
+  protected startHeartbeat(socket: WebSocket): void {
+    this.stopHeartbeat();
+    const sock = socket as WebSocket & {
+      ping?: () => void;
+      terminate?: () => void;
+    };
+    if (typeof sock.ping !== "function") return;
+    this.pingTimer = setInterval(() => {
+      if (this.socket !== socket || socket.readyState !== WebSocket.OPEN) {
+        this.stopHeartbeat();
+        return;
+      }
+      if (!this.pongTimer) {
+        this.pongTimer = setTimeout(() => {
+          this.pongTimer = undefined;
+          if (this.socket !== socket) return;
+          this.log.warn("Lore link missed heartbeat pong, reconnecting", {
+            target: this.target,
+          });
+          if (typeof sock.terminate === "function") sock.terminate();
+          else socket.close();
+        }, this.pongTimeoutMillis);
+      }
+      try {
+        sock.ping?.();
+      } catch {
+        // `close` follows and schedules the retry.
+      }
+    }, this.pingIntervalMillis);
+  }
+
+  protected clearPongTimer(): void {
+    if (this.pongTimer) {
+      clearTimeout(this.pongTimer);
+      this.pongTimer = undefined;
+    }
+  }
+
+  protected stopHeartbeat(): void {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = undefined;
+    }
+    this.clearPongTimer();
   }
 
   /**
@@ -704,7 +772,9 @@ export class MachineLink {
 
   protected stop(): void {
     this.stopped = true;
+    this.stopHeartbeat();
     if (this.retry) clearTimeout(this.retry);
+    this.retry = undefined;
     const socket = this.socket;
     this.socket = undefined;
     socket?.close();
