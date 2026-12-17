@@ -397,6 +397,46 @@ export class ProjectReportsService {
   }
 
   /**
+   * The three figures the Reports Summary's work line reads: quests completed
+   * in the window, their median cycle time, and the quests in progress now.
+   *
+   * The Summary used to read `overview()` for each period, a whole Flow page
+   * of some eleven statements (KPIs, created and active counts, burn-up,
+   * attention) to keep three numbers, which took the Reports page past 60
+   * statements (#Q5342). Same scope, window and helpers as `overview()`, so
+   * the two cannot disagree.
+   */
+  async summaryFigures(
+    projectId: number,
+    query: ReportsQuery,
+  ): Promise<{
+    completed: number;
+    medianCycleTimeHours: number;
+    openQuests: number;
+  }> {
+    const scope = this.questScope(projectId, query);
+    const window: ReportWindow = { from: query.from, to: query.to };
+    const [completed, samples, open] = await Promise.all([
+      this.quests.count({
+        ...scope,
+        completedAt: this.completedWithin(window),
+      }),
+      this.cycleSamples(scope, window),
+      this.quests.count({
+        ...scope,
+        acceptedAt: { isNotNull: true },
+        completedAt: { isNull: true },
+        heldAt: { isNull: true },
+      }),
+    ]);
+    return {
+      completed,
+      medianCycleTimeHours: this.cycleFigures(samples).medianCycleTimeHours,
+      openQuests: open,
+    };
+  }
+
+  /**
    * What needs a human in scope (#Q3491): the attention counts the Overview
    * shows and the oldest open quests the Quests tab lists, read alone.
    *

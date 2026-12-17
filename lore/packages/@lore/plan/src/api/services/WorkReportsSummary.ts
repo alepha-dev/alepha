@@ -46,8 +46,8 @@ export class WorkReportsSummary {
   }
 
   protected async work(projectId: number, query: ReportsQuery) {
-    const [overview, epicsShipped, releasesShipped] = await Promise.all([
-      this.reports.overview(projectId, { ...query, compare: false }),
+    const [figures, epicsShipped, releasesShipped] = await Promise.all([
+      this.reports.summaryFigures(projectId, query),
       this.epics.count({
         projectId: { eq: projectId },
         completedAt: this.within(query),
@@ -61,21 +61,21 @@ export class WorkReportsSummary {
     return [
       {
         key: "throughput",
-        value: overview.period.completed,
+        value: figures.completed,
         format: "count" as const,
         upIsGood: true,
         tab,
       },
       {
         key: "cycleTime",
-        value: overview.period.medianCycleTimeHours,
+        value: figures.medianCycleTimeHours,
         format: "hours" as const,
         upIsGood: false,
         tab,
       },
       {
         key: "wip",
-        value: overview.kpis.openQuests,
+        value: figures.openQuests,
         format: "count" as const,
         snapshot: true,
         tab,
