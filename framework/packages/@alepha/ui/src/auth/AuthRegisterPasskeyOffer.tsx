@@ -7,10 +7,10 @@ import type {
   MyPasskeyList,
   RealmConfig,
 } from "alepha/api/users";
-import { useClient } from "alepha/react";
+import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Fingerprint } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { Button } from "../core/Button.tsx";
 import { deviceLabel } from "./deviceLabel.ts";
@@ -41,57 +41,73 @@ export const AuthRegisterPasskeyOffer = (
   const api = useClient<MyPasskeyController>();
   const passkey = usePasskey();
   const { tr } = useI18n();
-  const [list, setList] = useState<MyPasskeyList>();
-  const [leaving, setLeaving] = useState(false);
 
   const offered = (props.realmConfig.settings.signIn ?? ["password"]).includes(
     "passkey",
   );
+  const canOffer = offered && passkey.supported;
 
-  const leave = async () => {
-    setLeaving(true);
-    await props.onDone();
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      // Nothing to offer: on to the page, with no screen of its own.
-      if (!offered || !passkey.supported) {
+  const leave = useAction<[]>(
+    {
+      handler: async () => {
         await props.onDone();
-        return;
-      }
-      try {
-        const loaded = (await api.getMyPasskeys()) as MyPasskeyList;
-        if (cancelled) return;
-        if (loaded.items.length > 0) {
-          await props.onDone();
-          return;
-        }
-        setList(loaded);
-      } catch {
-        if (!cancelled) await props.onDone();
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+      },
+    },
+    [props.onDone],
+  );
+
+  // Nothing to offer: on to the page, with no screen of its own.
+  useEffect(() => {
+    if (!canOffer) {
+      void leave.run();
+    }
     // Once, on the account just created.
   }, []);
+
+  const passkeysQuery = useQuery<MyPasskeyList>(
+    {
+      enabled: canOffer,
+      handler: ({ signal }) =>
+        api.getMyPasskeys(
+          {},
+          { request: { signal } },
+        ) as Promise<MyPasskeyList>,
+      onSuccess: async (loaded) => {
+        if (loaded.items.length > 0) {
+          await leave.run();
+        }
+      },
+      onError: async () => {
+        await leave.run();
+      },
+    },
+    [],
+  );
+
+  const list =
+    passkeysQuery.data && passkeysQuery.data.items.length === 0
+      ? passkeysQuery.data
+      : undefined;
+
+  const add = useAction<[]>(
+    {
+      handler: async () => {
+        if (!list) return;
+        const proof =
+          list.proof === "password" && props.password
+            ? { currentPassword: props.password }
+            : undefined;
+        if ((await passkey.register(proof, deviceLabel())).ok) {
+          await props.onDone();
+        }
+      },
+    },
+    [list, props.password, passkey, props.onDone],
+  );
 
   if (!list) {
     return null;
   }
-
-  const add = async () => {
-    const proof =
-      list.proof === "password" && props.password
-        ? { currentPassword: props.password }
-        : undefined;
-    if (await passkey.register(proof, deviceLabel())) {
-      await leave();
-    }
-  };
 
   return (
     <div className="flex flex-col items-center gap-4 text-center">
@@ -108,9 +124,9 @@ export const AuthRegisterPasskeyOffer = (
       <Button
         type="button"
         className="w-full"
-        loading={passkey.loading}
-        disabled={leaving}
-        onClick={() => void add()}
+        loading={add.loading || passkey.loading}
+        disabled={leave.loading}
+        onClick={() => void add.run()}
       >
         {tr("auth.register.passkeyAdd", { default: "Add a passkey" })}
       </Button>
@@ -118,9 +134,9 @@ export const AuthRegisterPasskeyOffer = (
         type="button"
         variant="minimal"
         className="w-full"
-        loading={leaving}
-        disabled={passkey.loading}
-        onClick={() => void leave()}
+        loading={leave.loading}
+        disabled={add.loading || passkey.loading}
+        onClick={() => void leave.run()}
       >
         {tr("auth.register.passkeyLater", { default: "Not now" })}
       </Button>

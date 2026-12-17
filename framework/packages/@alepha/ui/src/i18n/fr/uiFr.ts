@@ -235,7 +235,6 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "controlUpload.chooseFiles": "Choisir des fichiers",
   "controlUpload.dragDrop":
     "Déposez un fichier ici, ou cliquez pour en choisir un",
-  "controlUpload.failed": "Envoi échoué : $1",
   "controlUpload.max": "$1 maximum",
   "controlUpload.remove": "Retirer",
   "controlUpload.savedFile": "Fichier enregistré",
@@ -1413,7 +1412,6 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "account.keys.nameTaken": "Une clé s'appelle déjà $1.",
   "account.keys.new": "Nouvelle clé",
   "account.keys.newTitle": "Nouvelle clé d'API",
-  "account.keys.optionsError": "Impossible de charger les options de la clé",
   "account.keys.revealDescription":
     "C'est la seule fois où elle est affichée. Mettez-la en lieu sûr avant de fermer cette fenêtre.",
   "account.keys.revealTitle": "Copiez votre clé maintenant",

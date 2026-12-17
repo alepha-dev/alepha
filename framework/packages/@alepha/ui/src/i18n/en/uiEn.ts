@@ -220,7 +220,6 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "controlUpload.chooseFile": "Choose a file",
   "controlUpload.chooseFiles": "Choose files",
   "controlUpload.dragDrop": "Upload or drag and drop here",
-  "controlUpload.failed": "Upload failed: $1",
   "controlUpload.max": "max $1",
   "controlUpload.remove": "Remove",
   "controlUpload.savedFile": "Saved file",
@@ -1356,7 +1355,6 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "account.keys.nameTaken": "A key is already called $1.",
   "account.keys.new": "New key",
   "account.keys.newTitle": "New API key",
-  "account.keys.optionsError": "Could not load the key options",
   "account.keys.revealDescription":
     "This is the only time it is shown. Store it somewhere safe before closing this dialog.",
   "account.keys.revealTitle": "Copy your key now",

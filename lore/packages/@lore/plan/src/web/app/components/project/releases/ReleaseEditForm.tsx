@@ -85,41 +85,35 @@ const ReleaseEditForm = (props: ReleaseEditFormProps) => {
     },
     handler: async (input) => {
       const nextTag = input.tag.trim();
-      try {
-        const updated = await api.updateRelease({
-          params: { id: props.release.id },
-          body: {
-            // An empty tag falls back to the saved one rather than clearing
-            // the release's identity: the field is required on the way in,
-            // and a blank save would be a way around that.
-            ...(nextTag ? { tag: nextTag } : {}),
-            title: input.title,
-            description: input.description ?? "",
-            // Midnight rather than the quest's end-of-day: a target is an
-            // estimate nothing enforces, so there is no deadline to be late
-            // against and no hour to get right.
-            targetDate: input.targetDate
-              ? dt.of(input.targetDate).startOf("day").toDate().toISOString()
-              : null,
+      const updated = await api.updateRelease({
+        params: { id: props.release.id },
+        body: {
+          // An empty tag falls back to the saved one rather than clearing
+          // the release's identity: the field is required on the way in,
+          // and a blank save would be a way around that.
+          ...(nextTag ? { tag: nextTag } : {}),
+          title: input.title,
+          description: input.description ?? "",
+          // Midnight rather than the quest's end-of-day: a target is an
+          // estimate nothing enforces, so there is no deadline to be late
+          // against and no hour to get right.
+          targetDate: input.targetDate
+            ? dt.of(input.targetDate).startOf("day").toDate().toISOString()
+            : null,
+        },
+      });
+      props.onSubmit(updated);
+      toaster.success(tr("release.detail.saved"));
+
+      // The URL this page is sitting on went stale the moment that
+      // resolved.
+      if (updated.tag && updated.tag !== savedTag) {
+        await router.push("projectRelease", {
+          params: {
+            projectSlug: router.state.params.projectSlug,
+            releaseTag: updated.tag,
           },
         });
-        props.onSubmit(updated);
-        toaster.success(tr("release.detail.saved"));
-
-        // The URL this page is sitting on went stale the moment that
-        // resolved.
-        if (updated.tag && updated.tag !== savedTag) {
-          await router.push("projectRelease", {
-            params: {
-              projectSlug: router.state.params.projectSlug,
-              releaseTag: updated.tag,
-            },
-          });
-        }
-      } catch {
-        // The drawer stays open holding what was typed: the save failed, so
-        // the form is still the unsaved truth.
-        toaster.error(tr("release.detail.error"));
       }
     },
   });
@@ -183,11 +177,11 @@ const ReleaseEditForm = (props: ReleaseEditFormProps) => {
               what saving this form will produce. */}
           <Control
             label={tr("release.detail.editTitle")}
-            description={String(
+            description={
               !draftTitle || draftTitle === draftTag
                 ? tr("release.edit.titleHint.empty")
-                : tr("release.edit.titleHint.set"),
-            )}
+                : tr("release.edit.titleHint.set")
+            }
             input={form.input.title}
             icon={Type}
             placeholder={draftTag || savedTag}

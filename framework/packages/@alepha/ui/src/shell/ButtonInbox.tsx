@@ -4,9 +4,15 @@ void React;
 
 import type { NotificationInboxController } from "alepha/api/notifications";
 import { DateTimeProvider } from "alepha/datetime";
-import { useAction, useClient, useInject, useStore } from "alepha/react";
+import {
+  useAction,
+  useClient,
+  useInject,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { Bell } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "../core/Button.tsx";
 import {
@@ -112,55 +118,75 @@ export const ButtonInbox = (props: ButtonInboxProps) => {
   const available = api.countInbox.can();
   const limit = props.limit ?? 5;
 
-  const refreshCount = useCallback(async () => {
-    if (!available) return;
-    try {
-      const result = await api.countInbox({ query: {} });
-      setUnread({ count: result.unread });
-    } catch {
-      // A bell that throws takes the header with it. A count nobody could
-      // read is zero, and the badge disappears.
-      setUnread({ count: 0 });
-    }
-  }, [api, available]);
+  // A fallback, not the primary read: a host whose route loader already seeded
+  // the atom has a count before the first paint, 0 included, so the initial
+  // mount skips the network call while focus returns still refresh it.
+  const seeded = useRef(unread.count !== undefined);
+  useQuery<number>(
+    {
+      key: ["inbox-unread"],
+      enabled: available,
+      refetchOnFocus: true,
+      handler: async ({ signal }) => {
+        if (seeded.current) {
+          if (!signal.aborted) {
+            seeded.current = false;
+          }
+          return unread.count ?? 0;
+        }
+        const result = await api.countInbox(
+          { query: {} },
+          { request: { signal } },
+        );
+        setUnread({ count: result.unread });
+        return result.unread;
+      },
+      onError: () => {
+        // A bell that throws takes the header with it. A count nobody could
+        // read is zero, and the badge disappears.
+        setUnread({ count: 0 });
+      },
+    },
+    [api, available],
+  );
 
-  useEffect(() => {
-    if (!available) return;
-    // A fallback, not the primary read: a host whose route loader already
-    // seeded the atom has a count before the first paint, 0 included, and
-    // this only covers the case where that call never ran. A failed one
-    // writes 0, which stands until the next focus.
-    if (unread.count === undefined) {
-      void refreshCount();
-    }
-    // Staleness, not coverage. A message arriving while somebody sits on one
-    // page is invisible until they navigate, and this is the only thing that
-    // changes that.
-    const onFocus = () => void refreshCount();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [available, refreshCount]);
+  const load = useAction<[]>(
+    {
+      handler: async ({ signal }) => {
+        if (!available) return;
+        const page = await api.listInbox(
+          { query: { limit } },
+          { request: { signal } },
+        );
+        setItems(page.items as InboxRow[]);
+        setUnread({ count: page.unreadCount });
+      },
+      onError: () => {
+        setItems([]);
+      },
+    },
+    [api, available, limit],
+  );
 
-  const load = async () => {
-    if (!available) return;
-    try {
-      const page = await api.listInbox({ query: { limit } });
-      setItems(page.items as InboxRow[]);
-      setUnread({ count: page.unreadCount });
-    } catch {
-      setItems([]);
-    }
-  };
+  const markRead = useAction<[InboxRow]>(
+    {
+      handler: async ({ signal }, row) => {
+        await api.markInboxRead(
+          { params: { id: row.id } },
+          { request: { signal } },
+        );
+        setUnread({ count: Math.max(0, (unread.count ?? 0) - 1) });
+        props.onRead?.();
+      },
+      // Opening the message matters more than recording that it was read.
+      onError: () => {},
+    },
+    [api, unread.count, props.onRead],
+  );
 
   const open = async (row: InboxRow) => {
     if (!row.readAt) {
-      try {
-        await api.markInboxRead({ params: { id: row.id } });
-        setUnread({ count: Math.max(0, (unread.count ?? 0) - 1) });
-        props.onRead?.();
-      } catch {
-        // Opening the message matters more than recording that it was read.
-      }
+      await markRead.run(row);
     }
     // The full navigation follows only a same-origin path or an http(s) URL.
     // The href was written at send time, possibly from a sender's variables,
@@ -195,7 +221,7 @@ export const ButtonInbox = (props: ButtonInboxProps) => {
   const count = unread.count ?? 0;
 
   return (
-    <DropdownMenu onOpenChange={(next) => next && void load()}>
+    <DropdownMenu onOpenChange={(next) => next && void load.refetch()}>
       <Tooltip>
         <TooltipTrigger
           render={

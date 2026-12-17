@@ -3,9 +3,9 @@ import * as React from "react";
 void React;
 
 import type { AdminJobController, JobExecutionResource } from "alepha/api/jobs";
-import { useClient } from "alepha/react";
+import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
   Sheet,
@@ -47,39 +47,33 @@ export interface AdminJobExecutionSheetProps {
 export const AdminJobExecutionSheet = (props: AdminJobExecutionSheetProps) => {
   const client = useClient<AdminJobController>();
   const { l, tr } = useI18n();
-  const [execution, setExecution] = useState<JobExecutionResource>();
-  const [missing, setMissing] = useState(false);
+  // Tracks which executionId was last observed in progress so polling stops
+  // immediately at a terminal status or when switching to another execution.
+  const [pollingId, setPollingId] = useState<string | undefined>();
+  const shouldPoll =
+    Boolean(props.executionId) && pollingId === props.executionId;
 
-  useEffect(() => {
-    const id = props.executionId;
-    // oxlint-disable-next-line react/set-state-in-effect -- clears the previous execution before fetching the next id's
-    setExecution(undefined);
-    setMissing(false);
-    if (!id) return;
+  const { data: execution, error } = useQuery<JobExecutionResource>(
+    {
+      key: ["admin-job-execution", props.executionId],
+      enabled: Boolean(props.executionId),
+      runEvery: shouldPoll ? (props.pollMs ?? 3_000) : undefined,
+      handler: ({ signal }) =>
+        client.getExecution(
+          { params: { id: props.executionId! } },
+          { request: { signal } },
+        ) as Promise<JobExecutionResource>,
+      onSuccess: (next) => {
+        setPollingId(isInProgress(next.status) ? props.executionId : undefined);
+      },
+      onError: () => {
+        setPollingId(undefined);
+      },
+    },
+    [client, props.executionId],
+  );
 
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = async () => {
-      try {
-        const next = (await client.getExecution({
-          params: { id },
-        })) as JobExecutionResource;
-        if (!live) return;
-        setExecution(next);
-        if (isInProgress(next.status)) {
-          timer = setTimeout(read, props.pollMs ?? 3_000);
-        }
-      } catch {
-        if (live) setMissing(true);
-      }
-    };
-    void read();
-    return () => {
-      live = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [client, props.executionId, props.pollMs]);
-
+  const missing = Boolean(error);
   const inProgress = execution ? isInProgress(execution.status) : false;
   const date = (value?: string) =>
     value ? l(value, { date: "lll" }) : undefined;
