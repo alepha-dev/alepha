@@ -936,6 +936,100 @@ export class FileService {
   }
 
   /**
+   * Maximum rows per DB `deleteMany` and storage `deleteMany` chunk when
+   * purging expired files: stays well under SQLite's bind-parameter ceiling
+   * and keeps a 1,000-file sweep to at most 5 DB statements.
+   */
+  protected static readonly PURGE_CHUNK_SIZE = 200;
+
+  /**
+   * Purge already-loaded expired file entities in batches per bucket,
+   * avoiding per-file `getFileById` reads and per-file `deleteById` writes.
+   *
+   * Fault isolation is preserved across buckets and chunks:
+   * - A bucket whose `$storage` is no longer registered is skipped with its
+   *   rows counted in `failed`, leaving those rows intact.
+   * - If a storage `deleteMany` chunk fails, those rows stay in the database
+   *   so the next sweep retries them, while remaining chunks and buckets still
+   *   purge.
+   * - Database rows for all successfully deleted blobs are removed in chunks
+   *   across buckets so even many small buckets stay bounded in query count.
+   */
+  public async purgeFiles(
+    files: Pick<FileEntity, "id" | "bucket" | "blobId">[],
+  ): Promise<{ deleted: number; failed: number }> {
+    if (files.length === 0) {
+      return { deleted: 0, failed: 0 };
+    }
+
+    const byBucket = new Map<
+      string,
+      Array<Pick<FileEntity, "id" | "bucket" | "blobId">>
+    >();
+    for (const file of files) {
+      const list = byBucket.get(file.bucket) ?? [];
+      list.push(file);
+      byBucket.set(file.bucket, list);
+    }
+
+    const chunkSize = FileService.PURGE_CHUNK_SIZE;
+    const deletedIds: string[] = [];
+    let failed = 0;
+
+    for (const [bucket, bucketFiles] of byBucket) {
+      let storage: StoragePrimitive;
+      try {
+        storage = this.storage(bucket);
+      } catch (error) {
+        failed += bucketFiles.length;
+        this.log.warn(
+          `Failed to purge ${bucketFiles.length} expired file(s) from missing storage ${bucket}`,
+          error,
+        );
+        continue;
+      }
+
+      for (let i = 0; i < bucketFiles.length; i += chunkSize) {
+        const chunk = bucketFiles.slice(i, i + chunkSize);
+        try {
+          await storage.provider.deleteMany(
+            storage.name,
+            chunk.map((file) => file.blobId),
+          );
+          for (const file of chunk) {
+            deletedIds.push(file.id);
+          }
+        } catch (error) {
+          failed += chunk.length;
+          this.log.warn(
+            `Failed to purge ${chunk.length} expired file(s) from storage ${storage.name}`,
+            error,
+          );
+        }
+      }
+    }
+
+    let deleted = 0;
+    for (let i = 0; i < deletedIds.length; i += chunkSize) {
+      const idChunk = deletedIds.slice(i, i + chunkSize);
+      try {
+        await this.fileRepository.deleteMany({
+          id: { inArray: idChunk },
+        });
+        deleted += idChunk.length;
+      } catch (error) {
+        failed += idChunk.length;
+        this.log.warn(
+          `Failed to delete ${idChunk.length} expired file record(s) from database`,
+          error,
+        );
+      }
+    }
+
+    return { deleted, failed };
+  }
+
+  /**
    * Retrieves a file entity by its ID.
    * If already an entity object, returns it as-is (convenience method).
    *
