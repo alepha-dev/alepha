@@ -7,6 +7,7 @@ import {
   type FileLike,
   type Infer,
   isFileLike,
+  TimeoutError,
   type ZObject,
   type ZType,
   z,
@@ -162,7 +163,10 @@ export class HttpClient {
     const route = args.action;
     const options = args.options ?? {};
     const config = args.config ?? {};
-    const request: RequestInit = { ...options.request };
+    const request: TransportRequestInit = {
+      ...options.request,
+      ...(options.unix ? { unix: options.unix } : {}),
+    };
     const headers: Record<string, string> = {
       accept: "text/event-stream",
     };
@@ -210,18 +214,49 @@ export class HttpClient {
    * defaults to the `httpClientOptions` atom's 30 seconds; `false` or `0`
    * disables it. In the browser there is no default.
    */
-  public async fetch<T extends ZType>(
+  public async fetch<T extends ZType = ZType, TRaw extends boolean = false>(
     url: string,
-    request: RequestInitWithOptions<T> = {}, // standard options
-  ): Promise<FetchResponse<Infer<T>>> {
+    request: RequestInitWithOptions<T> & { raw?: TRaw } = {}, // standard options
+  ): Promise<
+    FetchResponse<
+      [TRaw] extends [true]
+        ? [TRaw] extends [never]
+          ? Infer<T>
+          : Response
+        : Infer<T>
+    >
+  > {
     const timeout = this.timeoutOf(request.timeout);
     if (timeout === undefined) {
-      return this.fetchUnbounded(url, request);
+      return (await this.fetchUnbounded(url, request)) as any;
+    }
+
+    if (request.raw) {
+      const streaming = this.createStreamingTimeout(
+        timeout,
+        request.signal ?? undefined,
+      );
+      try {
+        const result = await streaming.race(() =>
+          this.fetchUnbounded(
+            url,
+            {
+              ...request,
+              signal: streaming.signal,
+            },
+            streaming.wrapResponse,
+          ),
+        );
+        return result as any;
+      } catch (error) {
+        streaming.clear();
+        throw streaming.errorOf(error);
+      }
     }
 
     // The deadline's signal, passed explicitly: in the browser there is no
     // ambient signal to carry it.
-    return this.dateTime.deadline(
+    return (await this.dateTime.deadline(
       (signal) =>
         this.fetchUnbounded(url, {
           ...request,
@@ -230,6 +265,298 @@ export class HttpClient {
             : signal,
         }),
       timeout,
+    )) as any;
+  }
+
+  /**
+   * Fetch `url` and return the raw `Response` without parsing its body or
+   * throwing on 4xx/5xx statuses.
+   *
+   * Still applies timeout (staying armed through body streaming until the body
+   * ends or is cancelled), ambient cancellation, tracing, retries, `unix`
+   * socket transport, and `MemoryHttpClient` interception. Never caches or
+   * deduplicates, because a raw `Response` body stream can only be consumed
+   * once.
+   */
+  public async fetchRaw(
+    url: string,
+    request: RequestInitWithOptions = {},
+  ): Promise<Response> {
+    const timeout = this.timeoutOf(request.timeout);
+    if (timeout === undefined) {
+      return this.fetchRawUnbounded(url, request);
+    }
+
+    const streaming = this.createStreamingTimeout(
+      timeout,
+      request.signal ?? undefined,
+    );
+    try {
+      const response = await streaming.race(() =>
+        this.fetchRawUnbounded(url, {
+          ...request,
+          signal: streaming.signal,
+        }),
+      );
+      return streaming.wrapResponse(response);
+    } catch (error) {
+      streaming.clear();
+      throw streaming.errorOf(error);
+    }
+  }
+
+  /**
+   * Create a timeout that remains armed after response headers arrive so raw
+   * and streaming response bodies (`fetchRaw`, `fetch(..., { raw: true })`)
+   * stay bounded until the body finishes, errors, or is cancelled.
+   */
+  protected createStreamingTimeout(
+    duration: DurationLike,
+    explicitSignal?: AbortSignal,
+  ): {
+    signal: AbortSignal | undefined;
+    clear: () => void;
+    errorOf: (error: unknown) => unknown;
+    race: <T>(fn: () => Promise<T>) => Promise<T>;
+    wrapResponse: (response: Response) => Response;
+  } {
+    const ms = this.dateTime.duration(duration).asMilliseconds();
+    if (!(ms > 0)) {
+      return {
+        signal: explicitSignal,
+        clear: () => {},
+        errorOf: (error) => error,
+        race: (fn) => fn(),
+        wrapResponse: (response) => response,
+      };
+    }
+
+    const controller = new AbortController();
+    const timer = this.dateTime.createTimeout(
+      () => controller.abort(new TimeoutError({ timeout: ms })),
+      ms,
+      undefined,
+      { unref: true },
+    );
+
+    let cleared = false;
+    const clear = () => {
+      if (cleared) {
+        return;
+      }
+      cleared = true;
+      this.dateTime.clearTimeout(timer);
+      explicitSignal?.removeEventListener("abort", clear);
+    };
+
+    if (explicitSignal) {
+      if (explicitSignal.aborted) {
+        clear();
+      } else {
+        explicitSignal.addEventListener("abort", clear, { once: true });
+      }
+    }
+
+    const signal = explicitSignal
+      ? AbortSignal.any([explicitSignal, controller.signal])
+      : controller.signal;
+
+    const errorOf = (error: unknown) =>
+      controller.signal.aborted ? controller.signal.reason : error;
+
+    const race = <T>(fn: () => Promise<T>): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        const onAbort = () => reject(controller.signal.reason);
+        if (controller.signal.aborted) {
+          onAbort();
+          return;
+        }
+        controller.signal.addEventListener("abort", onAbort, { once: true });
+        Promise.resolve()
+          .then(fn)
+          .then(
+            (value) => {
+              controller.signal.removeEventListener("abort", onAbort);
+              resolve(value);
+            },
+            (error) => {
+              controller.signal.removeEventListener("abort", onAbort);
+              reject(errorOf(error));
+            },
+          );
+      });
+
+    const wrapResponse = (response: Response): Response => {
+      if (!response.body) {
+        clear();
+        return response;
+      }
+      if (controller.signal.aborted) {
+        response.body.cancel(controller.signal.reason).catch(() => undefined);
+        clear();
+        throw controller.signal.reason;
+      }
+
+      const reader = response.body.getReader();
+      let streamClosed = false;
+      let onBodyAbort: (() => void) | undefined;
+
+      const finish = () => {
+        if (streamClosed) {
+          return;
+        }
+        streamClosed = true;
+        if (onBodyAbort) {
+          controller.signal.removeEventListener("abort", onBodyAbort);
+        }
+        clear();
+      };
+
+      const wrappedBody = new ReadableStream<Uint8Array>({
+        start(streamController) {
+          onBodyAbort = () => {
+            if (streamClosed) {
+              return;
+            }
+            const reason = controller.signal.reason;
+            finish();
+            streamController.error(reason);
+            reader.cancel(reason).catch(() => undefined);
+          };
+          if (controller.signal.aborted) {
+            onBodyAbort();
+            return;
+          }
+          controller.signal.addEventListener("abort", onBodyAbort, {
+            once: true,
+          });
+        },
+        async pull(streamController) {
+          if (controller.signal.aborted) {
+            const reason = controller.signal.reason;
+            finish();
+            streamController.error(reason);
+            reader.cancel(reason).catch(() => undefined);
+            return;
+          }
+          try {
+            const { done, value } = await reader.read();
+            if (streamClosed) {
+              return;
+            }
+            if (done) {
+              finish();
+              streamController.close();
+              return;
+            }
+            streamController.enqueue(value);
+          } catch (error) {
+            if (streamClosed) {
+              return;
+            }
+            const reason = errorOf(error);
+            finish();
+            streamController.error(reason);
+          }
+        },
+        async cancel(reason) {
+          finish();
+          await reader.cancel(reason).catch(() => undefined);
+        },
+      });
+
+      return new Response(wrappedBody, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    };
+
+    return { signal, clear, errorOf, race, wrapResponse };
+  }
+
+  protected async fetchRawUnbounded(
+    url: string,
+    request: RequestInitWithOptions,
+  ): Promise<Response> {
+    const options: ResolvedFetchOptions = {
+      key: request.key,
+      raw: true,
+      unix: request.unix,
+    };
+
+    request.method ??= "GET";
+
+    if (this.log.isLevelEnabled("TRACE")) {
+      this.log.trace("Request", {
+        url: this.redaction.url(url),
+        method: request.method,
+        body: this.redaction.body(request.body),
+        headers: this.redactHeaders(request.headers),
+        options,
+      });
+    }
+
+    await this.alepha.events.emit("client:fetch:before", {
+      url,
+      options,
+      request,
+    });
+
+    const signal = this.callerSignal(request.signal ?? undefined);
+    const transportRequest: TransportRequestInit = {
+      ...request,
+      signal,
+    };
+
+    const run = async (req: TransportRequestInit): Promise<Response> => {
+      try {
+        const response = await this.reach(url, req);
+        this.log.debug("Response", {
+          url,
+          status: response.status,
+        });
+        await this.alepha.events.emit("client:fetch:after", {
+          url,
+          request: req,
+          response,
+        });
+        return response;
+      } catch (error) {
+        if (this.alepha.context.isAbortError(error, req.signal ?? undefined)) {
+          this.log.debug("Request aborted", { url });
+        }
+        throw error;
+      }
+    };
+
+    if (!this.tracer.current()) {
+      return run(transportRequest);
+    }
+
+    const method = (transportRequest.method ?? "GET").toUpperCase();
+    const host = this.hostOf(url);
+    return this.tracer.startSpan(
+      host ? `${method} ${host}` : method,
+      { kind: "client" },
+      (span) => {
+        span.setAttribute("http.request.method", method);
+        span.setAttribute("server.address", host);
+        const traced = this.withTraceparent(transportRequest);
+        return run(traced).then(
+          (response) => {
+            span.setAttribute("http.response.status_code", response.status);
+            return response;
+          },
+          (error: unknown) => {
+            const status = (error as { status?: unknown })?.status;
+            if (typeof status === "number") {
+              span.setAttribute("http.response.status_code", status);
+            }
+            throw error;
+          },
+        );
+      },
     );
   }
 
@@ -255,11 +582,14 @@ export class HttpClient {
   protected async fetchUnbounded<T extends ZType>(
     url: string,
     request: RequestInitWithOptions<T>,
+    wrapResponse?: (response: Response) => Response,
   ): Promise<FetchResponse<Infer<T>>> {
-    const options = {
+    const options: ResolvedFetchOptions = {
       cache: request.localCache,
       schema: request.schema?.response,
       key: request.key,
+      raw: request.raw,
+      unix: request.unix,
     };
 
     request.method ??= "GET";
@@ -282,17 +612,18 @@ export class HttpClient {
       });
     }
 
-    // Namespace the shared cache + in-flight dedup by the caller's identity.
-    // On the server one singleton HttpClient serves many users concurrently
-    // (SSR, forwarded remote-action calls), so keying purely by URL would let
-    // one user receive another user's cached or in-flight response. Anonymous
-    // requests (no authorization/cookie) resolve to "", leaving browser
-    // behaviour unchanged.
+    // Namespace the shared cache + in-flight dedup by Unix socket path and
+    // caller identity. Dummy hosts (`http://localhost/...`) are common across
+    // distinct Unix sockets, and on the server one singleton HttpClient serves
+    // many users concurrently. Anonymous TCP requests resolve to "", leaving
+    // existing keys unchanged.
+    const unixScope = request.unix ? `\u0000unix:${request.unix}` : "";
     const identityScope = this.identityScope(request);
-    const cacheKey = url + identityScope;
+    const cacheKey = url + unixScope + identityScope;
 
-    // Only add automatic ETag if user didn't explicitly provide headers
-    const cached = await this.cache.get(cacheKey);
+    // Only add automatic ETag if user didn't explicitly provide headers.
+    // Raw responses carry a single-use body stream and are never cached.
+    const cached = options.raw ? undefined : await this.cache.get(cacheKey);
     if (cached && request.method === "GET") {
       if (cached.etag) {
         request.headers = new Headers(request.headers);
@@ -317,16 +648,23 @@ export class HttpClient {
 
     // Deduplicate concurrent identical requests for idempotent methods only.
     // Non-idempotent methods (POST, PUT, PATCH, DELETE) must always execute
-    // since each call may produce a different side effect.
+    // since each call may produce a different side effect. Raw responses are
+    // never deduplicated because a Web `Response` body can only be read once.
     const isIdempotent =
       request.method === "GET" ||
       request.method === "HEAD" ||
       request.method === "OPTIONS";
-    const key =
-      options.key ??
-      (isIdempotent
-        ? JSON.stringify({ url, method: request.method, scope: identityScope })
-        : undefined);
+    const key = options.raw
+      ? undefined
+      : (options.key ??
+        (isIdempotent
+          ? JSON.stringify({
+              url,
+              method: request.method,
+              unix: request.unix ?? "",
+              scope: identityScope,
+            })
+          : undefined));
 
     // The caller's signal: its explicit one composed with the ambient one
     // (#E85), so a request whose client left stops its outbound calls. The
@@ -334,7 +672,13 @@ export class HttpClient {
     const signal = this.callerSignal(request.signal ?? undefined);
 
     if (!key) {
-      return this.send(url, { ...request, signal }, options, cacheKey);
+      return this.send(
+        url,
+        { ...request, signal },
+        options,
+        cacheKey,
+        wrapResponse,
+      );
     }
 
     // Deduplicated: the fetch is shared by every caller that joins it, so it
@@ -450,12 +794,13 @@ export class HttpClient {
    */
   protected send(
     url: string,
-    request: RequestInit,
+    request: TransportRequestInit,
     options: ResolvedFetchOptions,
     cacheKey: string,
+    wrapResponse?: (response: Response) => Response,
   ): Promise<FetchResponse> {
     if (!this.tracer.current()) {
-      return this.sendUntraced(url, request, options, cacheKey);
+      return this.sendUntraced(url, request, options, cacheKey, wrapResponse);
     }
 
     // One `client` span per call (#E86), and the trace sent on with it. The
@@ -470,7 +815,13 @@ export class HttpClient {
         span.setAttribute("http.request.method", method);
         span.setAttribute("server.address", host);
         const traced = this.withTraceparent(request);
-        return this.sendUntraced(url, traced, options, cacheKey).then(
+        return this.sendUntraced(
+          url,
+          traced,
+          options,
+          cacheKey,
+          wrapResponse,
+        ).then(
           (response) => {
             span.setAttribute("http.response.status_code", response.status);
             return response;
@@ -520,12 +871,14 @@ export class HttpClient {
    */
   protected sendUntraced(
     url: string,
-    request: RequestInit,
+    request: TransportRequestInit,
     options: ResolvedFetchOptions,
     cacheKey: string,
+    wrapResponse?: (response: Response) => Response,
   ): Promise<FetchResponse> {
     return this.reach(url, request)
-      .then(async (response) => {
+      .then(async (rawResponse) => {
+        const response = wrapResponse ? wrapResponse(rawResponse) : rawResponse;
         this.log.debug("Response", {
           url,
           status: response.status,
@@ -548,7 +901,7 @@ export class HttpClient {
           raw: response,
         };
 
-        if (request.method === "GET") {
+        if (request.method === "GET" && !options.raw) {
           if (options.cache) {
             await this.cache.set(
               cacheKey,
@@ -597,7 +950,10 @@ export class HttpClient {
    * retries a call whose signal aborted, a timeout included, nor any 4xx,
    * 500 or app JSON error.
    */
-  protected async reach(url: string, request: RequestInit): Promise<Response> {
+  protected async reach(
+    url: string,
+    request: TransportRequestInit,
+  ): Promise<Response> {
     const method = (request.method ?? "GET").toUpperCase();
     const isIdempotent =
       method === "GET" || method === "HEAD" || method === "OPTIONS";
@@ -747,8 +1103,278 @@ export class HttpClient {
    * A test double overrides this and nothing else (`MemoryHttpClient`), so
    * everything above it keeps running for real.
    */
-  protected transport(url: string, request: RequestInit): Promise<Response> {
-    return fetch(url, request);
+  protected transport(
+    url: string,
+    request: TransportRequestInit,
+  ): Promise<Response> {
+    if (!request.unix) {
+      return fetch(url, request);
+    }
+
+    if (typeof (globalThis as { Bun?: unknown }).Bun !== "undefined") {
+      return fetch(url, request as RequestInit);
+    }
+
+    if (
+      !this.alepha.isBrowser() &&
+      typeof process !== "undefined" &&
+      Boolean(process.versions?.node)
+    ) {
+      return this.nodeUnixTransport(url, request, request.unix);
+    }
+
+    return Promise.reject(
+      new AlephaError(
+        "Unix domain sockets are only supported on Node.js and Bun.",
+      ),
+    );
+  }
+
+  /**
+   * Send an HTTP request over a Unix domain socket on Node.js using a dynamic
+   * `node:http` import (keeping `HttpClient` free of static `node:*` imports
+   * for browser and workerd bundles).
+   *
+   * Preserves raw Node errno codes (`ENOENT`, `ECONNREFUSED`, `EACCES`,
+   * `EPERM`) on transport errors and streams the response body through
+   * `Readable.toWeb`.
+   */
+  protected async nodeUnixTransport(
+    url: string,
+    request: RequestInit,
+    socketPath: string,
+  ): Promise<Response> {
+    const [{ request: httpRequest }, { Readable }] = await Promise.all([
+      import("node:http"),
+      import("node:stream"),
+    ]);
+
+    const parsed = new URL(url, "http://localhost");
+    const method = (request.method ?? "GET").toUpperCase();
+    const headers: Record<string, string> = {};
+    if (request.headers) {
+      new Headers(request.headers).forEach((value, key) => {
+        headers[key] = value;
+      });
+    }
+    if (!headers.host && parsed.host) {
+      headers.host = parsed.host;
+    }
+
+    const encodedBody = await this.encodeUnixBody(request.body, headers);
+    const signal = request.signal ?? undefined;
+
+    if (signal?.aborted) {
+      throw (
+        signal.reason ??
+        new DOMException("The operation was aborted.", "AbortError")
+      );
+    }
+
+    return await new Promise<Response>((resolve, reject) => {
+      let settled = false;
+      const done = (fn: () => void) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        signal?.removeEventListener("abort", onAbort);
+        fn();
+      };
+
+      const req = httpRequest(
+        {
+          socketPath,
+          method,
+          path: `${parsed.pathname}${parsed.search}`,
+          headers,
+        },
+        (res) => {
+          const status = res.statusCode ?? 200;
+          const statusText = res.statusMessage ?? "";
+          const responseHeaders = new Headers();
+          for (const [key, value] of Object.entries(res.headers)) {
+            if (Array.isArray(value)) {
+              for (const item of value) {
+                responseHeaders.append(key, item);
+              }
+            } else if (value !== undefined) {
+              responseHeaders.set(key, value);
+            }
+          }
+
+          const hasNoBody =
+            method === "HEAD" ||
+            status === 204 ||
+            status === 205 ||
+            status === 304;
+
+          try {
+            if (hasNoBody) {
+              res.resume();
+              const response = new Response(null, {
+                status,
+                statusText,
+                headers: responseHeaders,
+              });
+              done(() => resolve(response));
+              return;
+            }
+
+            const onStreamAbort = () => {
+              res.destroy(
+                signal?.reason instanceof Error
+                  ? signal.reason
+                  : new DOMException(
+                      "The operation was aborted.",
+                      "AbortError",
+                    ),
+              );
+            };
+            if (signal) {
+              signal.addEventListener("abort", onStreamAbort, { once: true });
+              res.once("close", () => {
+                signal.removeEventListener("abort", onStreamAbort);
+              });
+            }
+
+            const webStream = Readable.toWeb(
+              res,
+            ) as unknown as ReadableStream<Uint8Array>;
+            const response = new Response(webStream, {
+              status,
+              statusText,
+              headers: responseHeaders,
+            });
+            done(() => resolve(response));
+          } catch (error) {
+            res.resume();
+            done(() => reject(error));
+          }
+        },
+      );
+
+      const onAbort = () => {
+        req.destroy();
+        done(() =>
+          reject(
+            signal?.reason ??
+              new DOMException("The operation was aborted.", "AbortError"),
+          ),
+        );
+      };
+
+      if (signal) {
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+
+      req.on("error", (error) => {
+        if (signal?.aborted) {
+          done(() =>
+            reject(
+              signal.reason ??
+                new DOMException("The operation was aborted.", "AbortError"),
+            ),
+          );
+          return;
+        }
+        done(() => reject(error));
+      });
+
+      if (encodedBody === undefined) {
+        req.end();
+      } else if (encodedBody instanceof Uint8Array) {
+        req.end(encodedBody);
+      } else {
+        const nodeStream = Readable.fromWeb(
+          encodedBody as unknown as import("node:stream/web").ReadableStream,
+        );
+        nodeStream.on("error", (error) => {
+          req.destroy(error);
+        });
+        nodeStream.pipe(req);
+      }
+    });
+  }
+
+  /**
+   * Convert a Web `RequestInit.body` into bytes or a `ReadableStream` for
+   * Node's `http.request`. Populates `content-length` / `content-type` when
+   * known and absent from `headers`.
+   */
+  protected async encodeUnixBody(
+    body: RequestInit["body"],
+    headers: Record<string, string>,
+  ): Promise<Uint8Array | ReadableStream<Uint8Array> | undefined> {
+    if (body === undefined || body === null) {
+      return undefined;
+    }
+
+    if (typeof body === "string") {
+      const bytes = new TextEncoder().encode(body);
+      headers["content-length"] ??= String(bytes.byteLength);
+      return bytes;
+    }
+
+    if (body instanceof Uint8Array) {
+      headers["content-length"] ??= String(body.byteLength);
+      return body;
+    }
+
+    if (body instanceof ArrayBuffer) {
+      const bytes = new Uint8Array(body);
+      headers["content-length"] ??= String(bytes.byteLength);
+      return bytes;
+    }
+
+    if (ArrayBuffer.isView(body)) {
+      const bytes = new Uint8Array(
+        body.buffer,
+        body.byteOffset,
+        body.byteLength,
+      );
+      headers["content-length"] ??= String(bytes.byteLength);
+      return bytes;
+    }
+
+    if (body instanceof URLSearchParams) {
+      const bytes = new TextEncoder().encode(body.toString());
+      headers["content-type"] ??=
+        "application/x-www-form-urlencoded;charset=UTF-8";
+      headers["content-length"] ??= String(bytes.byteLength);
+      return bytes;
+    }
+
+    if (body instanceof Blob) {
+      const bytes = new Uint8Array(await body.arrayBuffer());
+      if (body.type && !headers["content-type"]) {
+        headers["content-type"] = body.type;
+      }
+      headers["content-length"] ??= String(bytes.byteLength);
+      return bytes;
+    }
+
+    if (typeof FormData !== "undefined" && body instanceof FormData) {
+      const encoded = new Response(body);
+      const contentType = encoded.headers.get("content-type");
+      if (contentType && !headers["content-type"]) {
+        headers["content-type"] = contentType;
+      }
+      const bytes = new Uint8Array(await encoded.arrayBuffer());
+      headers["content-length"] ??= String(bytes.byteLength);
+      return bytes;
+    }
+
+    if (
+      typeof ReadableStream !== "undefined" &&
+      body instanceof ReadableStream
+    ) {
+      return body as ReadableStream<Uint8Array>;
+    }
+
+    throw new AlephaError(
+      "Unsupported request body type for Unix domain socket transport.",
+    );
   }
 
   /**
@@ -918,6 +1544,16 @@ export class HttpClient {
     cacheKey?: string,
     request?: { method?: string; url?: string },
   ): Promise<any> {
+    if (options.raw) {
+      if (response.status >= 400) {
+        const contentType = (
+          response.headers.get("Content-Type") ?? ""
+        ).toLowerCase();
+        throw await this.responseError(response, contentType, request);
+      }
+      return response;
+    }
+
     if (response.status === 304) {
       // The key the entry was stored under, identity scope included: the
       // bare `response.url` missed every authenticated entry and answered "".
@@ -1274,7 +1910,30 @@ export interface FetchOptions<T extends ZType = ZType> {
    * have no default.
    */
   timeout?: DurationLike | false;
+
+  /**
+   * Path to a Unix domain socket to connect to instead of TCP.
+   *
+   * Supported on Bun (native `fetch(..., { unix })`) and Node.js (dynamic
+   * `node:http` `socketPath`). The URL's hostname becomes the `Host` header
+   * (for example `http://localhost/health`).
+   */
+  unix?: string;
+
+  /**
+   * When `true`, skip response body parsing (JSON, text, file) and return the
+   * untouched `Response` as `data` while still throwing `HttpError` on 4xx/5xx.
+   *
+   * Useful for NDJSON sent as `application/json`, raw multiplexed byte streams
+   * sent as `text/plain`, or callers that consume `response.body` directly.
+   * Raw calls are never cached or deduplicated.
+   */
+  raw?: boolean;
 }
+
+export type TransportRequestInit = RequestInit & {
+  unix?: string;
+};
 
 export type RequestInitWithOptions<T extends ZType = ZType> = RequestInit &
   FetchOptions<T>;
@@ -1289,6 +1948,8 @@ export interface ResolvedFetchOptions {
   key?: string;
   schema?: ZType;
   cache?: boolean | number | DurationLike;
+  raw?: boolean;
+  unix?: string;
 }
 
 export interface FetchResponse<T = any> {

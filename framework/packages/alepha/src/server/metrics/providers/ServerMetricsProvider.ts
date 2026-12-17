@@ -92,6 +92,9 @@ export class ServerMetricsProvider {
    * has no host, and is not loopback.
    */
   protected isLoopbackOnly(): boolean {
+    if (this.server.hostname.startsWith("unix://")) {
+      return true;
+    }
     const host = this.server.hostname
       .replace(/^[a-z]+:\/\//i, "")
       .replace(/:\d+$/, "")

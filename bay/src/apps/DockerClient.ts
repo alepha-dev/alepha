@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 
+import { Alepha } from "alepha";
+import { HttpClient } from "alepha/server";
+
 /**
  * The slice of the Docker Engine API Bay speaks: plain HTTP over the
  * daemon's unix socket, the API version pinned in the path so a daemon
@@ -255,9 +258,16 @@ export const parseDockerLogs = (stream: Uint8Array): LogLine[] => {
  */
 export class DockerClient {
   public readonly socket: string;
+  protected http?: HttpClient;
 
-  constructor(socket = dockerSocket()) {
+  constructor(socket = dockerSocket(), http?: HttpClient) {
     this.socket = socket;
+    this.http = http;
+  }
+
+  protected get client(): HttpClient {
+    this.http ??= Alepha.create().inject(HttpClient);
+    return this.http;
   }
 
   public async request(
@@ -271,7 +281,7 @@ export class DockerClient {
     } = {},
   ): Promise<Response> {
     const query = options.query ? `?${new URLSearchParams(options.query)}` : "";
-    const response = await fetch(
+    const response = await this.client.fetchRaw(
       `http://docker/v${DOCKER_API_VERSION}${path}${query}`,
       {
         method,
@@ -284,8 +294,8 @@ export class DockerClient {
         },
         body:
           options.body === undefined ? undefined : JSON.stringify(options.body),
-        signal: AbortSignal.timeout(options.timeoutMs ?? CALL_TIMEOUT),
-      } as RequestInit,
+        timeout: options.timeoutMs ?? CALL_TIMEOUT,
+      },
     );
     if (response.status >= 400) {
       const text = await response.text();

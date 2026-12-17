@@ -18,6 +18,12 @@ import {
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
+import {
+  chmodUnixSocket,
+  parseUnixSocketMode,
+  prepareUnixSocket,
+  unlinkUnixSocket,
+} from "../helpers/unixSocket.ts";
 import { ServerProvider } from "./ServerProvider.ts";
 import { ServerRouterProvider } from "./ServerRouterProvider.ts";
 
@@ -34,6 +40,20 @@ const envSchema = z.object({
     secret: false,
     description: "Set 0.0.0.0 to listen on all interfaces.",
   }),
+  SERVER_UNIX: z
+    .text({
+      secret: false,
+      description:
+        "Unix domain socket path to listen on instead of TCP host/port.",
+    })
+    .optional(),
+  SERVER_UNIX_MODE: z
+    .text({
+      secret: false,
+      description:
+        "Octal file permission mode for the Unix domain socket (default 0600).",
+    })
+    .optional(),
 });
 
 declare module "alepha" {
@@ -71,7 +91,17 @@ export class NodeHttpServerProvider extends ServerProvider {
     shutdownTimeout: 10000,
   };
 
+  protected boundUnixPath?: string;
+
+  public override get unix(): string | undefined {
+    return this.env.SERVER_UNIX || undefined;
+  }
+
   public get hostname(): string {
+    if (this.unix) {
+      return `unix://${this.unix}`;
+    }
+
     // sometimes hostname is called before .start(), so server may not be created yet (nor listening)
     if (this.server?.listening) {
       const address = this.server.address();
@@ -152,6 +182,44 @@ export class NodeHttpServerProvider extends ServerProvider {
 
   protected async listen() {
     if (this.alepha.store.get("alepha.node.server")) {
+      return;
+    }
+
+    if (this.unix) {
+      const unixPath = this.unix;
+      const unixMode = parseUnixSocketMode(this.env.SERVER_UNIX_MODE);
+      await prepareUnixSocket(unixPath);
+
+      await new Promise<void>((resolve, reject) => {
+        const onError = (err: Error) => {
+          if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
+            reject(
+              Object.assign(
+                new AlephaError(
+                  `Unix socket "${unixPath}" is already in use: another process is listening on it. ` +
+                    `Stop it, or set SERVER_UNIX to another path.`,
+                  { cause: err },
+                ),
+                { code: "EADDRINUSE" },
+              ),
+            );
+            return;
+          }
+          reject(err);
+        };
+
+        this.server?.once("error", onError);
+        this.server?.listen(unixPath, () => {
+          this.server?.removeListener("error", onError);
+          resolve();
+        });
+      });
+
+      this.boundUnixPath = unixPath;
+      await chmodUnixSocket(unixPath, unixMode);
+      this.alepha.store.set("alepha.server.unix" as any, unixPath);
+      this.alepha.store.set("alepha.node.server", this.server);
+      this.log.info(`Server listening on ${this.hostname}`);
       return;
     }
 
@@ -242,6 +310,15 @@ export class NodeHttpServerProvider extends ServerProvider {
       this.connections.clear();
     } else {
       await closePromise;
+    }
+
+    const unixPath = this.boundUnixPath;
+    this.boundUnixPath = undefined;
+    if (unixPath) {
+      await unlinkUnixSocket(unixPath);
+      if (this.alepha.store.get("alepha.server.unix" as any) === unixPath) {
+        this.alepha.store.set("alepha.server.unix" as any, undefined);
+      }
     }
 
     this.log.info("Server closed");

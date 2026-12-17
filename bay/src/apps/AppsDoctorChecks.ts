@@ -1,4 +1,5 @@
 import { $inject } from "alepha";
+import { HttpClient } from "alepha/server";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDoctor } from "../core/BayDoctor.ts";
@@ -20,6 +21,7 @@ export class AppsDoctorChecks {
   protected readonly doctor = $inject(BayDoctor);
   protected readonly config = $inject(ConfigStore);
   protected readonly paths = $inject(BayPaths);
+  protected readonly http = $inject(HttpClient);
 
   constructor() {
     this.doctor.register({
@@ -52,7 +54,7 @@ export class AppsDoctorChecks {
           return { status: "fail", detail: (error as Error).message };
         }
         try {
-          const info = await new DockerClient(socket).info();
+          const info = await new DockerClient(socket, this.http).info();
           if (!apiAtLeast(info.apiVersion, DOCKER_API_VERSION)) {
             return {
               status: "fail",

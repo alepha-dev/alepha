@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
+import { HttpClient } from "alepha/server";
 
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
@@ -224,6 +225,7 @@ export class AppSupervisor {
   protected readonly log = $logger();
   protected readonly store = $inject(AppStore);
   protected readonly state = $inject(StateStore);
+  protected readonly http = $inject(HttpClient);
   protected readonly holds = new Map<
     string,
     { count: number; released: Promise<void>; release: () => void }
@@ -248,7 +250,7 @@ export class AppSupervisor {
   protected root = "";
 
   public get docker(): DockerClient {
-    this.dockerClient ??= new DockerClient();
+    this.dockerClient ??= new DockerClient(undefined, this.http);
     return this.dockerClient;
   }
 
