@@ -17,11 +17,15 @@ export const serverRulesOptions = $atom({
     "response.too-large": runtimeRuleSchema.describe(
       "A response body's size in bytes, before compression. File replies (`z.file()`) and static files are not judged.",
     ),
+    "loop.blocked": runtimeRuleSchema.describe(
+      "Synchronous work that held the event loop, in ms, measured by how late a timer fired. Attributed to the request in flight, or to the requests in flight as suspects. Node and Bun only, never under test.",
+    ),
   }),
   default: {
     "request.slow-action": { enabled: true, limit: 1000, coldStartLimit: 5000 },
     "request.slow-page": { enabled: true, limit: 2000, coldStartLimit: 8000 },
     "response.too-large": { enabled: true, limit: 5_000_000 },
+    "loop.blocked": { enabled: true, limit: 100, coldStartLimit: 500 },
   },
   serverOnly: true,
 });
@@ -37,5 +41,6 @@ declare module "alepha" {
     "request.slow-action": true;
     "request.slow-page": true;
     "response.too-large": true;
+    "loop.blocked": true;
   }
 }
