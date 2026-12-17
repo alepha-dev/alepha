@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
@@ -209,5 +209,73 @@ describe("DashboardCard", () => {
     const seeAll = screen.getByTestId("dashboard-card-open");
     expect(status.closest("button")).toBeNull();
     expect(seeAll.contains(status)).toBe(false);
+  });
+
+  it("portals the sparkline hover tooltip outside the card's overflow-hidden body (#Q5522)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+    alepha.inject(I18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DashboardCard
+          card={{ ...card, metric: "hostMemory" }}
+          presentation="chart"
+          chartStyle="area"
+          value={{
+            cardId: 1,
+            ok: true,
+            detail: {},
+            scopeNames: [],
+            link: {
+              route: "projectSettingsMachines",
+              params: { projectSlug: "acme" },
+            },
+            series: [
+              { at: "2026-12-16", value: 42 },
+              { at: "2026-12-17", value: 50.8 },
+              { at: "2026-12-18", value: 47 },
+            ],
+          }}
+          labelKey="dashboard.metric.activeQuests"
+          icon="activity"
+          canEdit={false}
+          armed={false}
+          dragging={false}
+          over={false}
+          onArm={noop}
+          onDisarm={noop}
+          onDragStart={noop}
+          onDragOver={noop}
+          onDrop={noop}
+          onDragEnd={noop}
+          onChangeScope={noop}
+          onDuplicate={noop}
+          onRemove={noop}
+        />
+      </AlephaContext.Provider>,
+    );
+
+    const cardEl = screen.getByTestId("dashboard-card");
+    const openBtn = screen.getByTestId("dashboard-card-open");
+    const graph = screen.getByTestId("dashboard-sparkline");
+    graph.getBoundingClientRect = () =>
+      ({
+        left: 24,
+        top: 160,
+        width: 200,
+        height: 80,
+        bottom: 240,
+      }) as DOMRect;
+
+    fireEvent.mouseMove(graph, { clientX: 124 });
+    const tooltip = screen.getByTestId("dashboard-sparkline-tooltip");
+    expect(tooltip.parentElement).toBe(document.body);
+    expect(cardEl.contains(tooltip)).toBe(false);
+    expect(openBtn.contains(tooltip)).toBe(false);
+    expect(tooltip.textContent).toContain("50.8");
   });
 });
