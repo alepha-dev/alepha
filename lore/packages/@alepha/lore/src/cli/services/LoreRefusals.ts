@@ -1,5 +1,5 @@
-import { $inject } from "alepha";
-import { CommandError } from "alepha/command";
+import { $inject, Alepha, createMiddleware } from "alepha";
+import { $commandMiddleware, CommandError } from "alepha/command";
 import { isHttpError } from "alepha/server";
 import {
   ActionForbiddenError,
@@ -8,6 +8,7 @@ import {
 } from "alepha/server/links";
 
 import { ProjectForbiddenError } from "../../client/errors/ProjectForbiddenError.ts";
+import { loreRefusalContextAtom } from "../atoms/loreRefusalContextAtom.ts";
 import { LoreClientService } from "./LoreClientService.ts";
 
 /**
@@ -23,8 +24,11 @@ export interface LoreRefusalContext {
 }
 
 /**
- * Turns the ways a `lore project`, `quest`, `folio`, `host`, `registry` or
- * `stack` call is refused into an exit code and a sentence naming the fix.
+ * Turns the ways a `lore` command call is refused into an exit code and a
+ * sentence naming the fix.
+ *
+ * Registered as a CLI-wide `$commandMiddleware` covering every `lore` command
+ * in both normal CLI execution and `CliProvider.run()`.
  *
  * | Cause | What arrives | Exit |
  * | --- | --- | --- |
@@ -64,36 +68,60 @@ export interface LoreRefusalContext {
  * rebuilt from the response body by `HttpError.fromJSON`.
  *
  * ⚠️ Not re-exported from `index.ts`: it is part of how the `lore` binary
- * behaves, not an API. The nine verbs older than epic #45 are not guarded by
- * it, deliberately: what each of `lore apps deploy`'s failures should exit
- * with is a different change.
+ * behaves, not an API.
  */
 export class LoreRefusals {
   public static readonly EXIT_FAILURE = 1;
   public static readonly EXIT_NOT_AUTHENTICATED = 3;
   public static readonly EXIT_FORBIDDEN = 4;
 
+  protected readonly alepha = $inject(Alepha);
   protected readonly client = $inject(LoreClientService);
 
   /**
-   * Run a command's work, and fail with a translated refusal.
-   *
-   * ```ts
-   * const context: LoreRefusalContext = {};
-   * await this.refusals.guard(context, async () => {
-   *   context.project = this.client.resolveProject(flags.project);
-   *   ...
-   * });
-   * ```
+   * CLI-wide command middleware that wraps every command execution in
+   * {@link guard} with a fresh scoped refusal context.
+   */
+  protected readonly interceptor = $commandMiddleware({
+    use: [
+      createMiddleware({
+        name: "LoreRefusals",
+        handler:
+          ({ next }) =>
+          async (...args) =>
+            this.guard({}, () => next(...args)),
+      }),
+    ],
+  });
+
+  /**
+   * Record the resolved project name on the currently running command's
+   * refusal context, if any.
+   */
+  public setProject(project: string): void {
+    const active = this.alepha.store.get(loreRefusalContextAtom);
+    if (active !== undefined) {
+      this.alepha.store.set(loreRefusalContextAtom, { ...active, project });
+    }
+  }
+
+  /**
+   * Run a command's work with a scoped refusal context, and fail with a
+   * translated refusal.
    */
   public async guard<T>(
     context: LoreRefusalContext,
     work: () => Promise<T>,
   ): Promise<T> {
+    const previous = this.alepha.store.get(loreRefusalContextAtom);
+    this.alepha.store.set(loreRefusalContextAtom, context);
     try {
       return await work();
     } catch (error) {
-      throw this.translate(error, context);
+      const current = this.alepha.store.get(loreRefusalContextAtom);
+      throw this.translate(error, { ...context, ...current });
+    } finally {
+      this.alepha.store.set(loreRefusalContextAtom, previous);
     }
   }
 

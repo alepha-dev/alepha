@@ -9,14 +9,11 @@ import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { AttachmentUploader } from "../services/AttachmentUploader.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore chat` (#E161, #Q3933): a project's chat rooms from a terminal or a
@@ -28,7 +25,6 @@ import {
 export class ChatCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
   protected readonly rooms = $client<ChatRoomController>(this.client.scope());
   protected readonly messages = $client<ChatMessageController>(
@@ -38,55 +34,44 @@ export class ChatCommand {
   protected readonly uploader = $inject(AttachmentUploader);
   protected readonly fs = $inject(FileSystemProvider);
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
-
   public readonly roomList = $command({
     name: "list",
     description:
       "The rooms you can see, open and private, with what is unread in each",
-    flags: z.object({ ...ChatCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const [rooms, unread] = await Promise.all([
-          this.rooms.listChatRooms({ params: { projectId } }),
-          this.messages.getChatUnreadCounts({ params: { projectId } }),
-        ]);
-        const counts = new Map(unread.items.map((row) => [row.roomId, row]));
-        const rows = rooms.items.map((room) => ({
-          name: room.name,
-          private: room.private,
-          archived: !!room.archivedAt,
-          joined: room.joined,
-          unread: counts.get(room.id)?.unread ?? 0,
-          mentions: counts.get(room.id)?.mentions ?? 0,
-        }));
-        if (flags.output === "json") {
-          this.render.json(print, { rooms: rows });
-          return;
-        }
-        this.render.list(
-          print,
-          rows.map((room) => ({
-            handle: `#${room.name}`,
-            title: room.private ? "private" : "open",
-            fields: [
-              room.unread ? `${room.unread} unread` : undefined,
-              room.mentions ? `${room.mentions} mentioning you` : undefined,
-            ],
-          })),
-          undefined,
-          "No room you can see.",
-        );
-      });
+      const { projectId } = await this.projects.named(flags.project);
+      const [rooms, unread] = await Promise.all([
+        this.rooms.listChatRooms({ params: { projectId } }),
+        this.messages.getChatUnreadCounts({ params: { projectId } }),
+      ]);
+      const counts = new Map(unread.items.map((row) => [row.roomId, row]));
+      const rows = rooms.items.map((room) => ({
+        name: room.name,
+        private: room.private,
+        archived: !!room.archivedAt,
+        joined: room.joined,
+        unread: counts.get(room.id)?.unread ?? 0,
+        mentions: counts.get(room.id)?.mentions ?? 0,
+      }));
+      if (flags.output === "json") {
+        this.render.json(print, { rooms: rows });
+        return;
+      }
+      this.render.list(
+        print,
+        rows.map((room) => ({
+          handle: `#${room.name}`,
+          title: room.private ? "private" : "open",
+          fields: [
+            room.unread ? `${room.unread} unread` : undefined,
+            room.mentions ? `${room.mentions} mentioning you` : undefined,
+          ],
+        })),
+        undefined,
+        "No room you can see.",
+      );
     },
   });
 
@@ -94,8 +79,8 @@ export class ChatCommand {
     name: "list",
     description: "A room's latest messages, newest first",
     args: z.text({ title: "room", description: "The room's name: general." }),
+    use: [$projectFlag()],
     flags: z.object({
-      ...ChatCommand.PROJECT_FLAG,
       before: z
         .text({ description: "A message id: the messages older than it." })
         .optional(),
@@ -108,45 +93,38 @@ export class ChatCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId, roomId } = await this.resolveRoom(
-          args,
-          flags.project,
-          context,
-        );
-        const page = await this.messages.listChatMessages({
-          params: { projectId, roomId },
-          query: {
-            ...(flags.before ? { before: flags.before } : {}),
-            ...(flags.limit ? { limit: flags.limit } : {}),
-          },
-        });
-        const rows = page.items.map((message) => ({
-          id: message.id,
-          author:
-            message.agentName ??
-            message.agent ??
-            message.authorId ??
-            "a removed member",
-          body: message.body,
-          createdAt: message.createdAt,
-          edited: !!message.editedAt,
-          deleted: !!message.deletedAt,
-        }));
-        if (flags.output === "json") {
-          this.render.json(print, { messages: rows, hasMore: page.hasMore });
-          return;
-        }
-        for (const row of rows.toReversed()) {
-          print(
-            `${row.createdAt}  ${row.author}: ${row.deleted ? "(deleted)" : row.body}`,
-          );
-        }
-        if (page.hasMore) {
-          print(`Older: --before ${rows.at(-1)?.id}`);
-        }
+      const { projectId, roomId } = await this.resolveRoom(args, flags.project);
+      const page = await this.messages.listChatMessages({
+        params: { projectId, roomId },
+        query: {
+          ...(flags.before ? { before: flags.before } : {}),
+          ...(flags.limit ? { limit: flags.limit } : {}),
+        },
       });
+      const rows = page.items.map((message) => ({
+        id: message.id,
+        author:
+          message.agentName ??
+          message.agent ??
+          message.authorId ??
+          "a removed member",
+        body: message.body,
+        createdAt: message.createdAt,
+        edited: !!message.editedAt,
+        deleted: !!message.deletedAt,
+      }));
+      if (flags.output === "json") {
+        this.render.json(print, { messages: rows, hasMore: page.hasMore });
+        return;
+      }
+      for (const row of rows.toReversed()) {
+        print(
+          `${row.createdAt}  ${row.author}: ${row.deleted ? "(deleted)" : row.body}`,
+        );
+      }
+      if (page.hasMore) {
+        print(`Older: --before ${rows.at(-1)?.id}`);
+      }
     },
   });
 
@@ -163,27 +141,21 @@ export class ChatCommand {
         size: "rich",
       }),
     ]),
-    flags: z.object({ ...ChatCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const [room, text] = args;
-        const { projectId, roomId } = await this.resolveRoom(
-          room,
-          flags.project,
-          context,
-        );
-        const sent = await this.messages.sendChatMessage({
-          params: { projectId, roomId },
-          body: { body: text },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          { id: sent.id },
-          `Sent to #${room}`,
-        );
+      const [room, text] = args;
+      const { projectId, roomId } = await this.resolveRoom(room, flags.project);
+      const sent = await this.messages.sendChatMessage({
+        params: { projectId, roomId },
+        body: { body: text },
       });
+      this.render.written(
+        print,
+        flags.output,
+        { id: sent.id },
+        `Sent to #${room}`,
+      );
     },
   });
 
@@ -194,9 +166,8 @@ export class ChatCommand {
   protected async resolveRoom(
     name: string,
     project: string | undefined,
-    context: LoreRefusalContext,
   ): Promise<{ projectId: number; roomId: string }> {
-    const { projectId } = await this.projects.named(project, context);
+    const { projectId } = await this.projects.named(project);
     const rooms = await this.rooms.listChatRooms({ params: { projectId } });
     const wanted = name.replace(/^#/, "").toLowerCase();
     const room = rooms.items.find((it) => it.name === wanted);
@@ -222,34 +193,31 @@ export class ChatCommand {
       title: "file",
       description: "The file's id, as the message names it.",
     }),
+    use: [$projectFlag()],
     flags: z.object({
-      ...ChatCommand.PROJECT_FLAG,
       out: z
         .text({ description: "Save the file here instead of printing it." })
         .optional(),
     }),
     handler: async ({ args, flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const file = await this.messages.getChatAttachment({
-          params: { projectId, fileId: args },
-        });
-        const bytes = Buffer.from(file.data, "base64");
-        if (flags.out) {
-          const path = this.fs.resolve(root, flags.out);
-          await this.fs.writeFile(path, bytes);
-          this.render.write(print, `Saved ${file.name} to ${path}`);
-          return;
-        }
-        if (ChatCommand.TEXT_LIKE.test(file.mimeType)) {
-          print(bytes.toString("utf8"));
-          return;
-        }
-        throw new UsageError(
-          `${file.name} is ${file.mimeType} (${file.size} bytes), which does not print. Pass --out <path> to save it.`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const file = await this.messages.getChatAttachment({
+        params: { projectId, fileId: args },
       });
+      const bytes = Buffer.from(file.data, "base64");
+      if (flags.out) {
+        const path = this.fs.resolve(root, flags.out);
+        await this.fs.writeFile(path, bytes);
+        this.render.write(print, `Saved ${file.name} to ${path}`);
+        return;
+      }
+      if (ChatCommand.TEXT_LIKE.test(file.mimeType)) {
+        print(bytes.toString("utf8"));
+        return;
+      }
+      throw new UsageError(
+        `${file.name} is ${file.mimeType} (${file.size} bytes), which does not print. Pass --out <path> to save it.`,
+      );
     },
   });
 
@@ -336,39 +304,37 @@ export class ChatCommand {
     name: "list",
     description:
       "The agents a message can mention here: lore and the project's own",
-    flags: z.object({ ...ChatCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const page = await this.agents.listChatAgents({
-          params: { projectId },
-        });
-        const rows = page.items.map((agent) => this.toAgent(agent));
-        if (flags.output === "json") {
-          this.render.json(print, {
-            agents: rows,
-            enabled: page.enabled,
-            tools: page.tools,
-          });
-          return;
-        }
-        if (!page.enabled) {
-          print("AI is off on this Lore: no agent answers until it is on.");
-        }
-        this.render.list(
-          print,
-          rows.map((agent) => ({
-            handle: `@${agent.handle}`,
-            title: agent.name,
-            fields: [
-              agent.builtin ? "built-in" : (agent.model ?? "default model"),
-            ],
-          })),
-          undefined,
-          "No agent here.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const page = await this.agents.listChatAgents({
+        params: { projectId },
       });
+      const rows = page.items.map((agent) => this.toAgent(agent));
+      if (flags.output === "json") {
+        this.render.json(print, {
+          agents: rows,
+          enabled: page.enabled,
+          tools: page.tools,
+        });
+        return;
+      }
+      if (!page.enabled) {
+        print("AI is off on this Lore: no agent answers until it is on.");
+      }
+      this.render.list(
+        print,
+        rows.map((agent) => ({
+          handle: `@${agent.handle}`,
+          title: agent.name,
+          fields: [
+            agent.builtin ? "built-in" : (agent.model ?? "default model"),
+          ],
+        })),
+        undefined,
+        "No agent here.",
+      );
     },
   });
 
@@ -376,33 +342,30 @@ export class ChatCommand {
     name: "get",
     description: "One agent, its persona and playbook included",
     args: ChatCommand.HANDLE_ARG,
-    flags: z.object({ ...ChatCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId, agentId } = await this.resolveAgent(
-          args,
-          flags.project,
-          context,
-        );
-        const agent = this.toAgent(
-          await this.agents.getChatAgent({ params: { projectId, agentId } }),
-        );
-        if (flags.output === "json") {
-          this.render.json(print, agent);
-          return;
-        }
-        print(`@${agent.handle}  ${agent.name}`);
-        print(`host: ${agent.host ?? "project default"}`);
-        print(`agent-account: ${agent.agent_account ?? "project default"}`);
-        print(`model: ${agent.model ?? "agent default"}`);
-        print(`source: ${agent.source ?? "default"}`);
-        print(
-          `tools: ${agent.tools?.join(", ") ?? "every tool the member may be offered"}`,
-        );
-        print("");
-        print(agent.pre_prompt ?? "");
-      });
+      const { projectId, agentId } = await this.resolveAgent(
+        args,
+        flags.project,
+      );
+      const agent = this.toAgent(
+        await this.agents.getChatAgent({ params: { projectId, agentId } }),
+      );
+      if (flags.output === "json") {
+        this.render.json(print, agent);
+        return;
+      }
+      print(`@${agent.handle}  ${agent.name}`);
+      print(`host: ${agent.host ?? "project default"}`);
+      print(`agent-account: ${agent.agent_account ?? "project default"}`);
+      print(`model: ${agent.model ?? "agent default"}`);
+      print(`source: ${agent.source ?? "default"}`);
+      print(
+        `tools: ${agent.tools?.join(", ") ?? "every tool the member may be offered"}`,
+      );
+      print("");
+      print(agent.pre_prompt ?? "");
     },
   });
 
@@ -410,8 +373,8 @@ export class ChatCommand {
     name: "create",
     description:
       "Create an agent (needs chat:agent): its handle, name, playbook, model, tools and avatar",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ChatCommand.PROJECT_FLAG,
       handle: z.text({
         description:
           "What a message mentions: 2 to 32 lowercase letters, digits or dashes.",
@@ -421,35 +384,32 @@ export class ChatCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const avatar = flags.avatar
-          ? await this.upload(projectId, root, flags.avatar)
-          : undefined;
-        const agent = await this.agents.createChatAgent({
-          params: { projectId },
-          body: {
-            handle: flags.handle,
-            name: flags.name,
-            prePrompt: flags["pre-prompt"] ?? "",
-            ...(flags.host ? { host: flags.host } : {}),
-            ...(flags["agent-account"]
-              ? { agentAccount: flags["agent-account"] }
-              : {}),
-            ...(flags.model ? { model: flags.model } : {}),
-            ...(flags.source ? { source: flags.source } : {}),
-            ...(flags.tool ? { tools: flags.tool } : {}),
-            ...(avatar ? { avatar } : {}),
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          this.toAgent(agent),
-          `Created @${agent.handle}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const avatar = flags.avatar
+        ? await this.upload(projectId, root, flags.avatar)
+        : undefined;
+      const agent = await this.agents.createChatAgent({
+        params: { projectId },
+        body: {
+          handle: flags.handle,
+          name: flags.name,
+          prePrompt: flags["pre-prompt"] ?? "",
+          ...(flags.host ? { host: flags.host } : {}),
+          ...(flags["agent-account"]
+            ? { agentAccount: flags["agent-account"] }
+            : {}),
+          ...(flags.model ? { model: flags.model } : {}),
+          ...(flags.source ? { source: flags.source } : {}),
+          ...(flags.tool ? { tools: flags.tool } : {}),
+          ...(avatar ? { avatar } : {}),
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        this.toAgent(agent),
+        `Created @${agent.handle}`,
+      );
     },
   });
 
@@ -458,8 +418,8 @@ export class ChatCommand {
     description:
       "Edit an agent (needs chat:agent): only the flags given change",
     args: ChatCommand.HANDLE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...ChatCommand.PROJECT_FLAG,
       "new-handle": z.text({ description: "Its new handle." }).optional(),
       ...ChatCommand.AGENT_FLAGS,
       "no-avatar": z
@@ -469,54 +429,50 @@ export class ChatCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (flags.avatar && flags["no-avatar"]) {
-          throw new AlephaError("Pass --avatar or --no-avatar, not both.");
-        }
-        const { projectId, agentId } = await this.resolveAgent(
-          args,
-          flags.project,
-          context,
-        );
-        const avatar = flags.avatar
-          ? await this.upload(projectId, root, flags.avatar)
-          : flags["no-avatar"]
-            ? null
-            : undefined;
-        const agent = await this.agents.updateChatAgent({
-          params: { projectId, agentId },
-          body: {
-            ...(flags["new-handle"] ? { handle: flags["new-handle"] } : {}),
-            ...(flags.name ? { name: flags.name } : {}),
-            ...(flags["pre-prompt"] !== undefined
-              ? { prePrompt: flags["pre-prompt"] }
-              : {}),
-            ...(flags.host !== undefined
-              ? { host: flags.host.trim() ? flags.host : null }
-              : {}),
-            ...(flags["agent-account"] !== undefined
-              ? {
-                  agentAccount: flags["agent-account"].trim()
-                    ? flags["agent-account"]
-                    : null,
-                }
-              : {}),
-            ...(flags.model !== undefined
-              ? { model: flags.model.trim() ? flags.model : null }
-              : {}),
-            ...(flags.source !== undefined ? { source: flags.source } : {}),
-            ...(flags.tool !== undefined ? { tools: flags.tool } : {}),
-            ...(avatar !== undefined ? { avatar } : {}),
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          this.toAgent(agent),
-          `Updated @${agent.handle}`,
-        );
+      if (flags.avatar && flags["no-avatar"]) {
+        throw new AlephaError("Pass --avatar or --no-avatar, not both.");
+      }
+      const { projectId, agentId } = await this.resolveAgent(
+        args,
+        flags.project,
+      );
+      const avatar = flags.avatar
+        ? await this.upload(projectId, root, flags.avatar)
+        : flags["no-avatar"]
+          ? null
+          : undefined;
+      const agent = await this.agents.updateChatAgent({
+        params: { projectId, agentId },
+        body: {
+          ...(flags["new-handle"] ? { handle: flags["new-handle"] } : {}),
+          ...(flags.name ? { name: flags.name } : {}),
+          ...(flags["pre-prompt"] !== undefined
+            ? { prePrompt: flags["pre-prompt"] }
+            : {}),
+          ...(flags.host !== undefined
+            ? { host: flags.host.trim() ? flags.host : null }
+            : {}),
+          ...(flags["agent-account"] !== undefined
+            ? {
+                agentAccount: flags["agent-account"].trim()
+                  ? flags["agent-account"]
+                  : null,
+              }
+            : {}),
+          ...(flags.model !== undefined
+            ? { model: flags.model.trim() ? flags.model : null }
+            : {}),
+          ...(flags.source !== undefined ? { source: flags.source } : {}),
+          ...(flags.tool !== undefined ? { tools: flags.tool } : {}),
+          ...(avatar !== undefined ? { avatar } : {}),
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        this.toAgent(agent),
+        `Updated @${agent.handle}`,
+      );
     },
   });
 
@@ -525,23 +481,20 @@ export class ChatCommand {
     description:
       "Delete an agent (needs chat:agent): its past answers stay, its handle is freed",
     args: ChatCommand.HANDLE_ARG,
-    flags: z.object({ ...ChatCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId, agentId } = await this.resolveAgent(
-          args,
-          flags.project,
-          context,
-        );
-        await this.agents.deleteChatAgent({ params: { projectId, agentId } });
-        this.render.written(
-          print,
-          flags.output,
-          { ok: true },
-          `Deleted @${args.replace(/^@/, "")}`,
-        );
-      });
+      const { projectId, agentId } = await this.resolveAgent(
+        args,
+        flags.project,
+      );
+      await this.agents.deleteChatAgent({ params: { projectId, agentId } });
+      this.render.written(
+        print,
+        flags.output,
+        { ok: true },
+        `Deleted @${args.replace(/^@/, "")}`,
+      );
     },
   });
 
@@ -584,9 +537,8 @@ export class ChatCommand {
   protected async resolveAgent(
     handle: string,
     project: string | undefined,
-    context: LoreRefusalContext,
   ): Promise<{ projectId: number; agentId: string }> {
-    const { projectId } = await this.projects.named(project, context);
+    const { projectId } = await this.projects.named(project);
     const wanted = handle.replace(/^@/, "").toLowerCase();
     const page = await this.agents.listChatAgents({ params: { projectId } });
     const agent = page.items.find((it) => !it.builtin && it.handle === wanted);

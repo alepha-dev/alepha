@@ -4,13 +4,10 @@ import { $inject, AlephaError, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 type Print = (message?: string) => void;
 
@@ -31,7 +28,6 @@ interface Card {
 export class DashboardCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -42,15 +38,6 @@ export class DashboardCommand {
     this.client.scope(),
   );
   protected readonly sigilApi = $client<SigilController>(this.client.scope());
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
 
   protected static readonly DASHBOARD_FLAG = {
     dashboard: z
@@ -103,32 +90,29 @@ export class DashboardCommand {
   public readonly list = $command({
     name: "list",
     description: "The project's dashboards, in order",
+    use: [$projectFlag()],
     flags: z.object({
-      ...DashboardCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { dashboards } = await this.api.listProjectDashboards({
-          params: { projectId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, dashboards);
-          return;
-        }
-        this.render.list(
-          print,
-          dashboards.map((it) => ({
-            handle: it.id === undefined ? "-" : String(it.id),
-            title: it.name ?? "Dashboard",
-            fields: [it.slug ?? "", it.first ? "first" : ""].filter(Boolean),
-          })),
-          undefined,
-          "This project has no dashboard.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const { dashboards } = await this.api.listProjectDashboards({
+        params: { projectId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, dashboards);
+        return;
+      }
+      this.render.list(
+        print,
+        dashboards.map((it) => ({
+          handle: it.id === undefined ? "-" : String(it.id),
+          title: it.name ?? "Dashboard",
+          fields: [it.slug ?? "", it.first ? "first" : ""].filter(Boolean),
+        })),
+        undefined,
+        "This project has no dashboard.",
+      );
     },
   });
 
@@ -136,67 +120,61 @@ export class DashboardCommand {
     name: "metrics",
     description:
       "The metrics a card can show, with the scope kinds each accepts and its default filters",
+    use: [$projectFlag()],
     flags: z.object({
-      ...DashboardCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { metrics } = await this.api.listProjectDashboardMetrics({
-          params: { projectId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, metrics);
-          return;
-        }
-        this.render.list(
-          print,
-          metrics.map((it) => ({
-            handle: it.key,
-            title: it.scopeKinds.join(", "),
-            fields: [
-              JSON.stringify(it.defaultFilters),
-              it.needs
-                ? `needs ${it.needs.capability}${it.needs.option ? `.${it.needs.option}` : ""}`
-                : "",
-            ].filter((field) => field && field !== "{}"),
-          })),
-          undefined,
-          "No metric is available.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const { metrics } = await this.api.listProjectDashboardMetrics({
+        params: { projectId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, metrics);
+        return;
+      }
+      this.render.list(
+        print,
+        metrics.map((it) => ({
+          handle: it.key,
+          title: it.scopeKinds.join(", "),
+          fields: [
+            JSON.stringify(it.defaultFilters),
+            it.needs
+              ? `needs ${it.needs.capability}${it.needs.option ? `.${it.needs.option}` : ""}`
+              : "",
+          ].filter((field) => field && field !== "{}"),
+        })),
+        undefined,
+        "No metric is available.",
+      );
     },
   });
 
   public readonly cards = $command({
     name: "cards",
     description: "A dashboard's stored cards, in grid order",
+    use: [$projectFlag()],
     flags: z.object({
-      ...DashboardCommand.PROJECT_FLAG,
       ...DashboardCommand.DASHBOARD_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { cards } = await this.api.listProjectDashboardCards({
-          params: { projectId },
-          query: { dashboardId: this.integer(flags.dashboard, "--dashboard") },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, cards);
-          return;
-        }
-        this.render.list(
-          print,
-          cards.map((card) => this.row(card)),
-          undefined,
-          "No stored card: the first dashboard shows the computed board until one is added.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const { cards } = await this.api.listProjectDashboardCards({
+        params: { projectId },
+        query: { dashboardId: this.integer(flags.dashboard, "--dashboard") },
       });
+      if (flags.output === "json") {
+        this.render.json(print, cards);
+        return;
+      }
+      this.render.list(
+        print,
+        cards.map((card) => this.row(card)),
+        undefined,
+        "No stored card: the first dashboard shows the computed board until one is added.",
+      );
     },
   });
 
@@ -208,30 +186,27 @@ export class DashboardCommand {
       title: "metric",
       description: "The metric key, as lore dashboard metrics prints it.",
     }),
+    use: [$projectFlag()],
     flags: z.object({
-      ...DashboardCommand.PROJECT_FLAG,
       ...DashboardCommand.DASHBOARD_FLAG,
       ...DashboardCommand.CARD_FLAGS,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
       const layout = this.layout(flags);
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const card = await this.api.addProjectDashboardCard({
-          params: { projectId },
-          query: { dashboardId: this.integer(flags.dashboard, "--dashboard") },
-          body: {
-            metric: args,
-            scope: (await this.scope(projectId, flags)) ?? {
-              kind: "projects",
-            },
-            ...layout,
+      const { projectId } = await this.projects.named(flags.project);
+      const card = await this.api.addProjectDashboardCard({
+        params: { projectId },
+        query: { dashboardId: this.integer(flags.dashboard, "--dashboard") },
+        body: {
+          metric: args,
+          scope: (await this.scope(projectId, flags)) ?? {
+            kind: "projects",
           },
-        });
-        this.show(print, flags.output, card, "Added");
+          ...layout,
+        },
       });
+      this.show(print, flags.output, card, "Added");
     },
   });
 
@@ -240,8 +215,8 @@ export class DashboardCommand {
     description:
       "Change a card's metric, scope, filters, size, height or section; what is not given is left alone",
     args: DashboardCommand.CARD_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...DashboardCommand.PROJECT_FLAG,
       metric: z.text({ description: "A new metric key." }).optional(),
       ...DashboardCommand.CARD_FLAGS,
       ...LoreOutput.FLAGS,
@@ -249,20 +224,17 @@ export class DashboardCommand {
     handler: async ({ args, flags, print }) => {
       const cardId = this.integer(args, "card")!;
       const layout = this.layout(flags);
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const scope = await this.scope(projectId, flags);
-        const card = await this.api.updateProjectDashboardCard({
-          params: { projectId, cardId },
-          body: {
-            ...(flags.metric ? { metric: flags.metric } : {}),
-            ...(scope ? { scope } : {}),
-            ...layout,
-          },
-        });
-        this.show(print, flags.output, card, "Updated");
+      const { projectId } = await this.projects.named(flags.project);
+      const scope = await this.scope(projectId, flags);
+      const card = await this.api.updateProjectDashboardCard({
+        params: { projectId, cardId },
+        body: {
+          ...(flags.metric ? { metric: flags.metric } : {}),
+          ...(scope ? { scope } : {}),
+          ...layout,
+        },
       });
+      this.show(print, flags.output, card, "Updated");
     },
   });
 
@@ -270,24 +242,21 @@ export class DashboardCommand {
     name: "remove",
     description: "Remove one card from its dashboard",
     args: DashboardCommand.CARD_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...DashboardCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
       const cardId = this.integer(args, "card")!;
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        await this.api.removeProjectDashboardCard({
-          params: { projectId, cardId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, { ok: true });
-          return;
-        }
-        print(`Removed card ${cardId}`);
+      const { projectId } = await this.projects.named(flags.project);
+      await this.api.removeProjectDashboardCard({
+        params: { projectId, cardId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, { ok: true });
+        return;
+      }
+      print(`Removed card ${cardId}`);
     },
   });
 
@@ -299,8 +268,8 @@ export class DashboardCommand {
       title: "ids",
       description: "Every card id of the dashboard, comma-separated.",
     }),
+    use: [$projectFlag()],
     flags: z.object({
-      ...DashboardCommand.PROJECT_FLAG,
       ...DashboardCommand.DASHBOARD_FLAG,
       ...LoreOutput.FLAGS,
     }),
@@ -310,25 +279,22 @@ export class DashboardCommand {
         .map((it) => it.trim())
         .filter(Boolean)
         .map((it) => this.integer(it, "ids")!);
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { cards } = await this.api.reorderProjectDashboardCards({
-          params: { projectId },
-          query: { dashboardId: this.integer(flags.dashboard, "--dashboard") },
-          body: { ids },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, cards);
-          return;
-        }
-        this.render.list(
-          print,
-          cards.map((card) => this.row(card)),
-          undefined,
-          "No stored card.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const { cards } = await this.api.reorderProjectDashboardCards({
+        params: { projectId },
+        query: { dashboardId: this.integer(flags.dashboard, "--dashboard") },
+        body: { ids },
       });
+      if (flags.output === "json") {
+        this.render.json(print, cards);
+        return;
+      }
+      this.render.list(
+        print,
+        cards.map((card) => this.row(card)),
+        undefined,
+        "No stored card.",
+      );
     },
   });
 

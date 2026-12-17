@@ -3,13 +3,10 @@ import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore registry`: the project's container registry credentials (#Q2702),
@@ -23,20 +20,11 @@ import {
 export class RegistryCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   protected readonly api = $client<RegistryCredentialController>(
     this.client.scope(),
   );
-
-  protected readonly projectFlag = z
-    .text({
-      aliases: ["p"],
-      description:
-        "The project, by slug or id. Defaults to LORE_PROJECT, then .alepha/lore.json.",
-    })
-    .optional();
 
   public readonly add = $command({
     name: "add",
@@ -47,8 +35,8 @@ export class RegistryCommand {
       description:
         "The registry host, as docker login takes it, e.g. registry.gitlab.com",
     }),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       username: z.text({
         aliases: ["u"],
         description: "The registry username",
@@ -66,23 +54,20 @@ export class RegistryCommand {
         .optional(),
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const secret = flags["password-stdin"]
-          ? await this.readStdin()
-          : flags.password;
-        if (!secret?.trim()) {
-          throw new AlephaError(
-            "No token given. Pipe it in: `echo $TOKEN | lore registry add <host> -u <user> --password-stdin`.",
-          );
-        }
-        const { projectId } = await this.projects.named(flags.project, context);
-        const stored = await this.api.setRegistryCredential({
-          params: { projectId },
-          body: { host: args, username: flags.username, secret: secret.trim() },
-        });
-        print(`Stored the credential for ${stored.host} (${stored.username}).`);
+      const secret = flags["password-stdin"]
+        ? await this.readStdin()
+        : flags.password;
+      if (!secret?.trim()) {
+        throw new AlephaError(
+          "No token given. Pipe it in: `echo $TOKEN | lore registry add <host> -u <user> --password-stdin`.",
+        );
+      }
+      const { projectId } = await this.projects.named(flags.project);
+      const stored = await this.api.setRegistryCredential({
+        params: { projectId },
+        body: { host: args, username: flags.username, secret: secret.trim() },
       });
+      print(`Stored the credential for ${stored.host} (${stored.username}).`);
     },
   });
 
@@ -90,29 +75,27 @@ export class RegistryCommand {
     name: "list",
     description:
       "The registries the project holds a credential for: hosts and usernames, never a secret",
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { items } = await this.api.listRegistryCredentials({
-          params: { projectId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, items);
-          return;
-        }
-        this.render.list(
-          print,
-          items.map((item) => ({
-            handle: item.host,
-            title: item.username,
-            fields: [`updated ${item.updatedAt}`],
-          })),
-          undefined,
-          "No registry credential. Add one with `lore registry add <host> -u <user> --password-stdin`.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const { items } = await this.api.listRegistryCredentials({
+        params: { projectId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, items);
+        return;
+      }
+      this.render.list(
+        print,
+        items.map((item) => ({
+          handle: item.host,
+          title: item.username,
+          fields: [`updated ${item.updatedAt}`],
+        })),
+        undefined,
+        "No registry credential. Add one with `lore registry add <host> -u <user> --password-stdin`.",
+      );
     },
   });
 
@@ -120,17 +103,14 @@ export class RegistryCommand {
     name: "remove",
     description: "Forget the project's credential for one registry host",
     args: z.text({ title: "host", description: "The registry host" }),
-    flags: z.object({ project: this.projectFlag }),
+    use: [$projectFlag()],
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        await this.api.removeRegistryCredential({
-          params: { projectId },
-          query: { host: args },
-        });
-        print(`Removed the credential for ${args}.`);
+      const { projectId } = await this.projects.named(flags.project);
+      await this.api.removeRegistryCredential({
+        params: { projectId },
+        query: { host: args },
       });
+      print(`Removed the credential for ${args}.`);
     },
   });
 

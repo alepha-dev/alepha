@@ -5,13 +5,11 @@ import { $command, CommandError, UsageError } from "alepha/command";
 import { DateTimeProvider } from "alepha/datetime";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
+import { LoreRefusals } from "../services/LoreRefusals.ts";
 
 type Print = (line: string) => void;
 
@@ -25,7 +23,6 @@ type Print = (line: string) => void;
 export class PromptCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
   protected readonly dateTime = $inject(DateTimeProvider);
 
@@ -43,15 +40,6 @@ export class PromptCommand {
   protected readonly jobs = $client<HostJobController>(this.client.scope());
 
   protected static readonly NAME = z.text().meta({ title: "name" });
-
-  protected static readonly PROJECT = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
 
   /**
    * One value per arg, by the arg's type, or by its name with `--set`.
@@ -188,11 +176,8 @@ export class PromptCommand {
       .optional(),
   };
 
-  protected async projectId(
-    project: string | undefined,
-    context: LoreRefusalContext,
-  ) {
-    return this.projects.named(project, context);
+  protected async projectId(project: string | undefined) {
+    return this.projects.named(project);
   }
 
   /**
@@ -288,42 +273,40 @@ export class PromptCommand {
     name: "list",
     description:
       "The project's prompts: the built-ins it can use, then its own, with their args, source, trigger, pins and last run",
-    flags: z.object({ ...PromptCommand.PROJECT, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projectId(flags.project, context);
-        const answer = await this.api.listPrompts({ params: { projectId } });
-        if (flags.output === "json") {
-          this.render.json(print, answer);
-          return;
-        }
-        this.render.list(
-          print,
-          answer.items.map((it) => ({
-            handle: it.name,
-            title: `${it.title}${it.builtin ? " (built-in)" : ""}`,
-            fields: [
-              [
-                it.args.map((arg) => `${arg.name}:${arg.type}`).join(" "),
-                `source ${it.source}`,
-                it.on === "manual" ? "" : `on ${it.on}`,
-                it.pins.length ? `pinned ${it.pins.join(",")}` : "",
-              ]
-                .filter(Boolean)
-                .join("  "),
-              it.lastSkippedReason &&
-              (it.lastSkippedAt ?? "") > (it.lastRunAt ?? "")
-                ? `skipped: ${it.lastSkippedReason}`
-                : it.lastRunAt
-                  ? `last run ${it.lastRunAt}`
-                  : "",
-            ],
-          })),
-          undefined,
-          "This project has no prompt.",
-        );
-      });
+      const { projectId } = await this.projectId(flags.project);
+      const answer = await this.api.listPrompts({ params: { projectId } });
+      if (flags.output === "json") {
+        this.render.json(print, answer);
+        return;
+      }
+      this.render.list(
+        print,
+        answer.items.map((it) => ({
+          handle: it.name,
+          title: `${it.title}${it.builtin ? " (built-in)" : ""}`,
+          fields: [
+            [
+              it.args.map((arg) => `${arg.name}:${arg.type}`).join(" "),
+              `source ${it.source}`,
+              it.on === "manual" ? "" : `on ${it.on}`,
+              it.pins.length ? `pinned ${it.pins.join(",")}` : "",
+            ]
+              .filter(Boolean)
+              .join("  "),
+            it.lastSkippedReason &&
+            (it.lastSkippedAt ?? "") > (it.lastRunAt ?? "")
+              ? `skipped: ${it.lastSkippedReason}`
+              : it.lastRunAt
+                ? `last run ${it.lastRunAt}`
+                : "",
+          ],
+        })),
+        undefined,
+        "This project has no prompt.",
+      );
     },
   });
 
@@ -331,51 +314,49 @@ export class PromptCommand {
     name: "get",
     description: "One prompt, its words included",
     args: PromptCommand.NAME,
-    flags: z.object({ ...PromptCommand.PROJECT, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projectId(flags.project, context);
-        const it = await this.api.getPrompt({
-          params: { projectId, name: args },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, it);
-          return;
-        }
-        this.render.entity(print, {
-          fields: [
-            ["Name", it.name],
-            ["Title", it.title],
-            ["Kind", it.builtin ? "built-in" : "custom"],
-            [
-              "Args",
-              it.args
-                .map(
-                  (arg) =>
-                    `${arg.name}:${arg.type}${arg.accepts?.length ? `:${arg.accepts.join("|")}` : ""}`,
-                )
-                .join(" "),
-            ],
-            ["Source", `${it.source}${it.ref ? ` @ ${it.ref}` : ""}`],
-            ...(it.host ? [["Host", it.host] as [string, string]] : []),
-            ...(it.agentAccount
-              ? [["Agent account", it.agentAccount] as [string, string]]
-              : []),
-            ...(it.agent
-              ? [["Agent", `${it.agent} (host)`] as [string, string]]
-              : []),
-            ...(it.model ? [["Model", it.model] as [string, string]] : []),
-            ["Trigger", it.on],
-            ["Pinned", it.pins.join(", ")],
-            ...(it.chatAgent
-              ? [["Chat agent", `@${it.chatAgent}`] as [string, string]]
-              : []),
-            ["Chat skill", it.chatSkill === false ? "no" : "yes"],
-            ["Enabled", it.enabled ? "yes" : "no"],
+      const { projectId } = await this.projectId(flags.project);
+      const it = await this.api.getPrompt({
+        params: { projectId, name: args },
+      });
+      if (flags.output === "json") {
+        this.render.json(print, it);
+        return;
+      }
+      this.render.entity(print, {
+        fields: [
+          ["Name", it.name],
+          ["Title", it.title],
+          ["Kind", it.builtin ? "built-in" : "custom"],
+          [
+            "Args",
+            it.args
+              .map(
+                (arg) =>
+                  `${arg.name}:${arg.type}${arg.accepts?.length ? `:${arg.accepts.join("|")}` : ""}`,
+              )
+              .join(" "),
           ],
-          body: it.text,
-        });
+          ["Source", `${it.source}${it.ref ? ` @ ${it.ref}` : ""}`],
+          ...(it.host ? [["Host", it.host] as [string, string]] : []),
+          ...(it.agentAccount
+            ? [["Agent account", it.agentAccount] as [string, string]]
+            : []),
+          ...(it.agent
+            ? [["Agent", `${it.agent} (host)`] as [string, string]]
+            : []),
+          ...(it.model ? [["Model", it.model] as [string, string]] : []),
+          ["Trigger", it.on],
+          ["Pinned", it.pins.join(", ")],
+          ...(it.chatAgent
+            ? [["Chat agent", `@${it.chatAgent}`] as [string, string]]
+            : []),
+          ["Chat skill", it.chatSkill === false ? "no" : "yes"],
+          ["Enabled", it.enabled ? "yes" : "no"],
+        ],
+        body: it.text,
       });
     },
   });
@@ -385,41 +366,38 @@ export class PromptCommand {
     description:
       "Create a custom prompt: a name, its words, its args and its source",
     args: PromptCommand.NAME,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PromptCommand.PROJECT,
       ...PromptCommand.FIELD_FLAGS,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (!flags.text) throw new UsageError("--text is required");
-        const { projectId } = await this.projectId(flags.project, context);
-        const it = await this.api.createPrompt({
-          params: { projectId },
-          body: {
-            name: args,
-            text: flags.text,
-            ...(flags.title ? { title: flags.title } : {}),
-            ...(flags.description ? { description: flags.description } : {}),
-            ...(flags.arg ? { args: this.argsOf(flags.arg) } : {}),
-            ...(flags.source ? { source: flags.source } : {}),
-            ...(flags.ref ? { ref: flags.ref } : {}),
-            ...(flags.timeoutSeconds
-              ? { timeoutSeconds: flags.timeoutSeconds }
-              : {}),
-            ...(flags.idleSeconds ? { idleSeconds: flags.idleSeconds } : {}),
-            ...(flags.concurrency ? { concurrency: flags.concurrency } : {}),
-            ...(flags.settleSeconds === undefined
-              ? {}
-              : { settleSeconds: flags.settleSeconds }),
-            ...(flags.chatSkill === undefined
-              ? {}
-              : { chatSkill: flags.chatSkill }),
-          },
-        });
-        this.render.written(print, flags.output, it, `Created ${it.name}`);
+      if (!flags.text) throw new UsageError("--text is required");
+      const { projectId } = await this.projectId(flags.project);
+      const it = await this.api.createPrompt({
+        params: { projectId },
+        body: {
+          name: args,
+          text: flags.text,
+          ...(flags.title ? { title: flags.title } : {}),
+          ...(flags.description ? { description: flags.description } : {}),
+          ...(flags.arg ? { args: this.argsOf(flags.arg) } : {}),
+          ...(flags.source ? { source: flags.source } : {}),
+          ...(flags.ref ? { ref: flags.ref } : {}),
+          ...(flags.timeoutSeconds
+            ? { timeoutSeconds: flags.timeoutSeconds }
+            : {}),
+          ...(flags.idleSeconds ? { idleSeconds: flags.idleSeconds } : {}),
+          ...(flags.concurrency ? { concurrency: flags.concurrency } : {}),
+          ...(flags.settleSeconds === undefined
+            ? {}
+            : { settleSeconds: flags.settleSeconds }),
+          ...(flags.chatSkill === undefined
+            ? {}
+            : { chatSkill: flags.chatSkill }),
+        },
       });
+      this.render.written(print, flags.output, it, `Created ${it.name}`);
     },
   });
 
@@ -431,8 +409,8 @@ export class PromptCommand {
     description:
       "Change a prompt: a custom one's words, title, description and args; any prompt's source, ref, host, agent account, model, trigger, pins and switch",
     args: PromptCommand.NAME,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PromptCommand.PROJECT,
       ...PromptCommand.FIELD_FLAGS,
       host: z
         .text({ description: "The Agent host its runs use; empty clears it." })
@@ -475,57 +453,50 @@ export class PromptCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projectId(flags.project, context);
-        const it = await this.api.updatePrompt({
-          params: { projectId, name: args },
-          body: {
-            ...(flags.text ? { text: flags.text } : {}),
-            ...(flags.title ? { title: flags.title } : {}),
-            ...(flags.description === undefined
-              ? {}
-              : { description: flags.description }),
-            ...(flags.arg ? { args: this.argsOf(flags.arg) } : {}),
-            ...(flags.source ? { source: flags.source } : {}),
-            ...(flags.ref === undefined ? {} : { ref: flags.ref || null }),
-            ...(flags.host === undefined ? {} : { host: flags.host || null }),
-            ...(flags["agent-account"] === undefined
-              ? {}
-              : { agentAccount: flags["agent-account"] || null }),
-            ...(flags.agent === undefined
-              ? {}
-              : { agent: flags.agent || null }),
-            ...(flags.model === undefined
-              ? {}
-              : { model: flags.model || null }),
-            ...(flags.enabled === undefined ? {} : { enabled: flags.enabled }),
-            ...(flags.on ? { on: flags.on } : {}),
-            ...(flags.check ? { check: this.checksOf(flags.check) } : {}),
-            ...(flags.set ? { argValues: this.setOf(flags.set) } : {}),
-            ...(flags.maxPerHour ? { maxRunsPerHour: flags.maxPerHour } : {}),
-            ...(flags.maxPerDay ? { maxRunsPerDay: flags.maxPerDay } : {}),
-            ...(flags.pin ? { pins: flags.pin } : {}),
-            ...(flags.concurrency ? { concurrency: flags.concurrency } : {}),
-            ...(flags.settleSeconds === undefined
-              ? {}
-              : { settleSeconds: flags.settleSeconds }),
-            ...(flags.timeoutSeconds === undefined
-              ? {}
-              : { timeoutSeconds: flags.timeoutSeconds || null }),
-            ...(flags.idleSeconds === undefined
-              ? {}
-              : { idleSeconds: flags.idleSeconds || null }),
-            ...(flags.chatAgent === undefined
-              ? {}
-              : { chatAgent: flags.chatAgent || null }),
-            ...(flags.chatSkill === undefined
-              ? {}
-              : { chatSkill: flags.chatSkill }),
-          },
-        });
-        this.render.written(print, flags.output, it, `Updated ${it.name}`);
+      const { projectId } = await this.projectId(flags.project);
+      const it = await this.api.updatePrompt({
+        params: { projectId, name: args },
+        body: {
+          ...(flags.text ? { text: flags.text } : {}),
+          ...(flags.title ? { title: flags.title } : {}),
+          ...(flags.description === undefined
+            ? {}
+            : { description: flags.description }),
+          ...(flags.arg ? { args: this.argsOf(flags.arg) } : {}),
+          ...(flags.source ? { source: flags.source } : {}),
+          ...(flags.ref === undefined ? {} : { ref: flags.ref || null }),
+          ...(flags.host === undefined ? {} : { host: flags.host || null }),
+          ...(flags["agent-account"] === undefined
+            ? {}
+            : { agentAccount: flags["agent-account"] || null }),
+          ...(flags.agent === undefined ? {} : { agent: flags.agent || null }),
+          ...(flags.model === undefined ? {} : { model: flags.model || null }),
+          ...(flags.enabled === undefined ? {} : { enabled: flags.enabled }),
+          ...(flags.on ? { on: flags.on } : {}),
+          ...(flags.check ? { check: this.checksOf(flags.check) } : {}),
+          ...(flags.set ? { argValues: this.setOf(flags.set) } : {}),
+          ...(flags.maxPerHour ? { maxRunsPerHour: flags.maxPerHour } : {}),
+          ...(flags.maxPerDay ? { maxRunsPerDay: flags.maxPerDay } : {}),
+          ...(flags.pin ? { pins: flags.pin } : {}),
+          ...(flags.concurrency ? { concurrency: flags.concurrency } : {}),
+          ...(flags.settleSeconds === undefined
+            ? {}
+            : { settleSeconds: flags.settleSeconds }),
+          ...(flags.timeoutSeconds === undefined
+            ? {}
+            : { timeoutSeconds: flags.timeoutSeconds || null }),
+          ...(flags.idleSeconds === undefined
+            ? {}
+            : { idleSeconds: flags.idleSeconds || null }),
+          ...(flags.chatAgent === undefined
+            ? {}
+            : { chatAgent: flags.chatAgent || null }),
+          ...(flags.chatSkill === undefined
+            ? {}
+            : { chatSkill: flags.chatSkill }),
+        },
       });
+      this.render.written(print, flags.output, it, `Updated ${it.name}`);
     },
   });
 
@@ -534,30 +505,27 @@ export class PromptCommand {
     description:
       "Copy any prompt, a built-in included, into a custom one under a new name",
     args: PromptCommand.NAME,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PromptCommand.PROJECT,
       newName: z.text({ description: "The copy's name." }),
       title: z.text({ description: "The copy's title." }).optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projectId(flags.project, context);
-        const it = await this.api.duplicatePrompt({
-          params: { projectId, name: args },
-          body: {
-            name: flags.newName,
-            ...(flags.title ? { title: flags.title } : {}),
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          it,
-          `Duplicated ${args} as ${it.name}`,
-        );
+      const { projectId } = await this.projectId(flags.project);
+      const it = await this.api.duplicatePrompt({
+        params: { projectId, name: args },
+        body: {
+          name: flags.newName,
+          ...(flags.title ? { title: flags.title } : {}),
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        it,
+        `Duplicated ${args} as ${it.name}`,
+      );
     },
   });
 
@@ -565,16 +533,14 @@ export class PromptCommand {
     name: "delete",
     description: "Delete a custom prompt; its past jobs stay",
     args: PromptCommand.NAME,
-    flags: z.object({ ...PromptCommand.PROJECT, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projectId(flags.project, context);
-        const ok = await this.api.deletePrompt({
-          params: { projectId, name: args },
-        });
-        this.render.written(print, flags.output, ok, `Deleted ${args}`);
+      const { projectId } = await this.projectId(flags.project);
+      const ok = await this.api.deletePrompt({
+        params: { projectId, name: args },
       });
+      this.render.written(print, flags.output, ok, `Deleted ${args}`);
     },
   });
 
@@ -586,21 +552,18 @@ export class PromptCommand {
     description:
       "Print a prompt's words with its args filled, each item read with your permissions",
     args: PromptCommand.NAME,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PromptCommand.PROJECT,
       ...PromptCommand.ARG_FLAGS,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projectId(flags.project, context);
-        const out = await this.api.renderPrompt({
-          params: { projectId, name: args },
-          body: { args: await this.valuesOf(projectId, args, flags) },
-        });
-        this.render.written(print, flags.output, out, out.text);
+      const { projectId } = await this.projectId(flags.project);
+      const out = await this.api.renderPrompt({
+        params: { projectId, name: args },
+        body: { args: await this.valuesOf(projectId, args, flags) },
       });
+      this.render.written(print, flags.output, out, out.text);
     },
   });
 
@@ -609,8 +572,8 @@ export class PromptCommand {
     description:
       "Run a prompt on the project's Agent host, its args filled; prints the job and its page. --wait follows its log",
     args: PromptCommand.NAME,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PromptCommand.PROJECT,
       ...PromptCommand.ARG_FLAGS,
       host: z
         .text({
@@ -651,58 +614,52 @@ export class PromptCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { project, projectId } = await this.projectId(
-          flags.project,
-          context,
-        );
-        const values = await this.valuesOf(projectId, args, flags);
-        const started = await this.api.runPrompt({
-          params: { projectId, name: args },
-          body: {
-            // A continued job's args stand when none are given (#Q4340).
-            ...(flags.continue && !Object.keys(values).length
-              ? {}
-              : { args: values }),
-            ...(flags.continue ? { continue: flags.continue } : {}),
-            ...(flags.host ? { host: flags.host } : {}),
-            ...(flags["agent-account"]
-              ? { agentAccount: flags["agent-account"] }
-              : {}),
-            ...(flags.agent ? { agent: flags.agent } : {}),
-            ...(flags.model ? { model: flags.model } : {}),
-            ...(flags.fix ? { fix: true } : {}),
-          },
-        });
-        const skipped = started.skipped.length
-          ? `; left out for want of a member's trust: ${started.skipped.map((n) => `P${n}`).join(", ")}`
-          : "";
-        // Queued behind a run of the same args (#Q4354): its end starts it.
-        if (!started.jobId) {
-          const behind = started.queuedBehind ?? "";
-          const url = `${this.client.hostname()}/${project}/jobs/${behind}`;
-          this.render.written(
-            print,
-            flags.output,
-            { ...started, url },
-            `Queued: it starts when job ${behind} ends: ${url}`,
-          );
-          return;
-        }
-        const url = `${this.client.hostname()}/${project}/jobs/${started.jobId}`;
-        if (!flags.wait) {
-          this.render.written(
-            print,
-            flags.output,
-            { ...started, url },
-            `Started job ${started.jobId}${skipped}: ${url}. Follow it with lore job logs ${started.jobId} --follow`,
-          );
-          return;
-        }
-        print(`Started job ${started.jobId}${skipped}`);
-        await this.follow(started.jobId, print);
+      const { project, projectId } = await this.projectId(flags.project);
+      const values = await this.valuesOf(projectId, args, flags);
+      const started = await this.api.runPrompt({
+        params: { projectId, name: args },
+        body: {
+          // A continued job's args stand when none are given (#Q4340).
+          ...(flags.continue && !Object.keys(values).length
+            ? {}
+            : { args: values }),
+          ...(flags.continue ? { continue: flags.continue } : {}),
+          ...(flags.host ? { host: flags.host } : {}),
+          ...(flags["agent-account"]
+            ? { agentAccount: flags["agent-account"] }
+            : {}),
+          ...(flags.agent ? { agent: flags.agent } : {}),
+          ...(flags.model ? { model: flags.model } : {}),
+          ...(flags.fix ? { fix: true } : {}),
+        },
       });
+      const skipped = started.skipped.length
+        ? `; left out for want of a member's trust: ${started.skipped.map((n) => `P${n}`).join(", ")}`
+        : "";
+      // Queued behind a run of the same args (#Q4354): its end starts it.
+      if (!started.jobId) {
+        const behind = started.queuedBehind ?? "";
+        const url = `${this.client.hostname()}/${project}/jobs/${behind}`;
+        this.render.written(
+          print,
+          flags.output,
+          { ...started, url },
+          `Queued: it starts when job ${behind} ends: ${url}`,
+        );
+        return;
+      }
+      const url = `${this.client.hostname()}/${project}/jobs/${started.jobId}`;
+      if (!flags.wait) {
+        this.render.written(
+          print,
+          flags.output,
+          { ...started, url },
+          `Started job ${started.jobId}${skipped}: ${url}. Follow it with lore job logs ${started.jobId} --follow`,
+        );
+        return;
+      }
+      print(`Started job ${started.jobId}${skipped}`);
+      await this.follow(started.jobId, print);
     },
   });
 
@@ -741,37 +698,34 @@ export class PromptCommand {
     description:
       "Set a prompt's trigger: when it runs, what it checks first, a value per arg the trigger does not fill, its ceilings",
     args: PromptCommand.NAME,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PromptCommand.PROJECT,
       ...PromptCommand.TRIGGER_FLAGS,
       settleSeconds: PromptCommand.FIELD_FLAGS.settleSeconds,
       set: PromptCommand.ARG_FLAGS.set,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projectId(flags.project, context);
-        const it = await this.api.updatePrompt({
-          params: { projectId, name: args },
-          body: {
-            ...(flags.on ? { on: flags.on } : {}),
-            ...(flags.check ? { check: this.checksOf(flags.check) } : {}),
-            ...(flags.set ? { argValues: this.setOf(flags.set) } : {}),
-            ...(flags.maxPerHour ? { maxRunsPerHour: flags.maxPerHour } : {}),
-            ...(flags.maxPerDay ? { maxRunsPerDay: flags.maxPerDay } : {}),
-            ...(flags.settleSeconds === undefined
-              ? {}
-              : { settleSeconds: flags.settleSeconds }),
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          it,
-          `${it.name} runs ${it.on}${it.nextRunAt ? `, next at ${it.nextRunAt}` : ""}`,
-        );
+      const { projectId } = await this.projectId(flags.project);
+      const it = await this.api.updatePrompt({
+        params: { projectId, name: args },
+        body: {
+          ...(flags.on ? { on: flags.on } : {}),
+          ...(flags.check ? { check: this.checksOf(flags.check) } : {}),
+          ...(flags.set ? { argValues: this.setOf(flags.set) } : {}),
+          ...(flags.maxPerHour ? { maxRunsPerHour: flags.maxPerHour } : {}),
+          ...(flags.maxPerDay ? { maxRunsPerDay: flags.maxPerDay } : {}),
+          ...(flags.settleSeconds === undefined
+            ? {}
+            : { settleSeconds: flags.settleSeconds }),
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        it,
+        `${it.name} runs ${it.on}${it.nextRunAt ? `, next at ${it.nextRunAt}` : ""}`,
+      );
     },
   });
 
@@ -787,29 +741,26 @@ export class PromptCommand {
     description:
       "Pin a prompt to pages: quests, quest, epics, epic, feedback, feedback-item, errors, and with Requirements use-cases, use-case, persona, requirement",
     args: PromptCommand.NAME,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PromptCommand.PROJECT,
       on: z.array(z.text()).describe("The pages, comma-separated or repeated."),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projectId(flags.project, context);
-        const now = await this.api.getPrompt({
-          params: { projectId, name: args },
-        });
-        const it = await this.api.updatePrompt({
-          params: { projectId, name: args },
-          body: { pins: [...now.pins, ...this.pagesOf(flags.on)] },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          it,
-          `${it.name} is pinned on ${it.pins.join(", ") || "no page"}`,
-        );
+      const { projectId } = await this.projectId(flags.project);
+      const now = await this.api.getPrompt({
+        params: { projectId, name: args },
       });
+      const it = await this.api.updatePrompt({
+        params: { projectId, name: args },
+        body: { pins: [...now.pins, ...this.pagesOf(flags.on)] },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        it,
+        `${it.name} is pinned on ${it.pins.join(", ") || "no page"}`,
+      );
     },
   });
 
@@ -817,8 +768,8 @@ export class PromptCommand {
     name: "unpin",
     description: "Unpin a prompt from some pages, or from every page",
     args: PromptCommand.NAME,
+    use: [$projectFlag()],
     flags: z.object({
-      ...PromptCommand.PROJECT,
       on: z
         .array(z.text())
         .describe("The pages; absent, every page.")
@@ -826,26 +777,23 @@ export class PromptCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projectId(flags.project, context);
-        const now = await this.api.getPrompt({
-          params: { projectId, name: args },
-        });
-        const off = new Set(this.pagesOf(flags.on));
-        const it = await this.api.updatePrompt({
-          params: { projectId, name: args },
-          body: {
-            pins: flags.on ? now.pins.filter((page) => !off.has(page)) : [],
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          it,
-          `${it.name} is pinned on ${it.pins.join(", ") || "no page"}`,
-        );
+      const { projectId } = await this.projectId(flags.project);
+      const now = await this.api.getPrompt({
+        params: { projectId, name: args },
       });
+      const off = new Set(this.pagesOf(flags.on));
+      const it = await this.api.updatePrompt({
+        params: { projectId, name: args },
+        body: {
+          pins: flags.on ? now.pins.filter((page) => !off.has(page)) : [],
+        },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        it,
+        `${it.name} is pinned on ${it.pins.join(", ") || "no page"}`,
+      );
     },
   });
 
@@ -857,22 +805,20 @@ export class PromptCommand {
           ? "Turn a prompt's trigger on"
           : "Turn a prompt's trigger off; a run by hand still works",
       args: PromptCommand.NAME,
-      flags: z.object({ ...PromptCommand.PROJECT, ...LoreOutput.FLAGS }),
+      use: [$projectFlag()],
+      flags: z.object({ ...LoreOutput.FLAGS }),
       handler: async ({ args, flags, print }) => {
-        const context: LoreRefusalContext = {};
-        await this.refusals.guard(context, async () => {
-          const { projectId } = await this.projectId(flags.project, context);
-          const it = await this.api.updatePrompt({
-            params: { projectId, name: args },
-            body: { enabled: name === "enable" },
-          });
-          this.render.written(
-            print,
-            flags.output,
-            it,
-            `${it.name} is ${it.enabled ? "enabled" : "disabled"}`,
-          );
+        const { projectId } = await this.projectId(flags.project);
+        const it = await this.api.updatePrompt({
+          params: { projectId, name: args },
+          body: { enabled: name === "enable" },
         });
+        this.render.written(
+          print,
+          flags.output,
+          it,
+          `${it.name} is ${it.enabled ? "enabled" : "disabled"}`,
+        );
       },
     });
   }

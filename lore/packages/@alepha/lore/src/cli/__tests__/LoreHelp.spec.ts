@@ -54,13 +54,13 @@ const setup = () => {
 };
 
 describe("lore -h and lore help", () => {
-  it("scopes the exit codes to every command family LoreRefusals guards", ({
+  it("documents the CLI-wide exit codes in the root conventions block", ({
     expect,
   }) => {
     const description = LoreConventions.describe("0.0.0");
 
     expect(description).toContain(
-      "(for every planning command, host, registry and stack)",
+      "0 ok, 1 failure or partial write, 3 not authenticated, 4 forbidden.",
     );
   });
 

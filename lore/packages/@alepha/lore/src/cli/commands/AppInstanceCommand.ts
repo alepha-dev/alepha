@@ -7,13 +7,10 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore apps instance list | get | create | update | delete`: the deployed
@@ -43,7 +40,6 @@ import {
 export class AppInstanceCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -58,15 +54,6 @@ export class AppInstanceCommand {
     this.client.scope(),
   );
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
-
   protected static readonly PAIR_FLAGS = {
     app: z.text({ description: "Which app, such as acme." }),
     env: z.text({
@@ -79,45 +66,42 @@ export class AppInstanceCommand {
   public readonly list = $command({
     name: "list",
     description: "Every deployed copy this project tracks, one per (app, env)",
+    use: [$projectFlag()],
     flags: z.object({
-      ...AppInstanceCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const result = await this.appApi.listApps({ params: { projectId } });
+      const result = await this.appApi.listApps({ params: { projectId } });
 
-        if (flags.output === "json") {
-          this.render.json(print, result);
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, result);
+        return;
+      }
 
-        this.render.list(
-          print,
-          result.items.map((instance) => ({
-            handle: `${instance.app}/${instance.env}`,
-            title: instance.url ?? "",
-            fields: [
-              instance.sigilId ? "sigil" : undefined,
-              instance.accountId ? "account" : undefined,
-              instance.machineId ? "machine" : undefined,
-            ],
-          })),
-          undefined,
-          "This project tracks no deployed copy yet.",
-        );
-      });
+      this.render.list(
+        print,
+        result.items.map((instance) => ({
+          handle: `${instance.app}/${instance.env}`,
+          title: instance.url ?? "",
+          fields: [
+            instance.sigilId ? "sigil" : undefined,
+            instance.accountId ? "account" : undefined,
+            instance.machineId ? "machine" : undefined,
+          ],
+        })),
+        undefined,
+        "This project tracks no deployed copy yet.",
+      );
     },
   });
 
   public readonly get = $command({
     name: "get",
     description: "One deployed copy, with what it has unlocked",
+    use: [$projectFlag()],
     flags: z.object({
-      ...AppInstanceCommand.PROJECT_FLAG,
       ...AppInstanceCommand.PAIR_FLAGS,
       "reveal-site-gate": z
         .boolean()
@@ -128,51 +112,48 @@ export class AppInstanceCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const pair = { projectId, app: flags.app, env: flags.env };
+      const { projectId } = await this.projects.named(flags.project);
+      const pair = { projectId, app: flags.app, env: flags.env };
 
-        const instance = await this.appApi.getApp({ params: pair });
-        const gate = flags["reveal-site-gate"]
-          ? await this.appApi.getAppProtection({ params: pair })
+      const instance = await this.appApi.getApp({ params: pair });
+      const gate = flags["reveal-site-gate"]
+        ? await this.appApi.getAppProtection({ params: pair })
+        : undefined;
+      const siteGateCredential =
+        gate?.protected && gate.password
+          ? { username: gate.username ?? "", password: gate.password }
           : undefined;
-        const siteGateCredential =
-          gate?.protected && gate.password
-            ? { username: gate.username ?? "", password: gate.password }
-            : undefined;
 
-        if (flags.output === "json") {
-          this.render.json(
-            print,
-            siteGateCredential ? { ...instance, siteGateCredential } : instance,
-          );
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(
+          print,
+          siteGateCredential ? { ...instance, siteGateCredential } : instance,
+        );
+        return;
+      }
 
-        this.render.entity(print, {
-          fields: [
-            ["Instance", `${instance.app}/${instance.env}`],
-            ["Id", instance.id],
-            ["Url", instance.url],
-            ["Sigil", instance.sigilId],
-            ["Account", instance.accountId],
-            ["Machine", instance.machineId],
-            ["Persona sign-in", instance.personaMode],
-            [
-              "Protected",
-              instance.siteGate
-                ? (instance.siteGate.username ?? "yes")
-                : undefined,
-            ],
-            [
-              "Site gate",
-              siteGateCredential
-                ? `${siteGateCredential.username}:${siteGateCredential.password}`
-                : undefined,
-            ],
+      this.render.entity(print, {
+        fields: [
+          ["Instance", `${instance.app}/${instance.env}`],
+          ["Id", instance.id],
+          ["Url", instance.url],
+          ["Sigil", instance.sigilId],
+          ["Account", instance.accountId],
+          ["Machine", instance.machineId],
+          ["Persona sign-in", instance.personaMode],
+          [
+            "Protected",
+            instance.siteGate
+              ? (instance.siteGate.username ?? "yes")
+              : undefined,
           ],
-        });
+          [
+            "Site gate",
+            siteGateCredential
+              ? `${siteGateCredential.username}:${siteGateCredential.password}`
+              : undefined,
+          ],
+        ],
       });
     },
   });
@@ -181,8 +162,8 @@ export class AppInstanceCommand {
     name: "create",
     description:
       "Track a deployed copy. Nothing is minted: lore sigil create adds its key",
+    use: [$projectFlag()],
     flags: z.object({
-      ...AppInstanceCommand.PROJECT_FLAG,
       ...AppInstanceCommand.PAIR_FLAGS,
       url: z
         .text({ description: "Where this copy lives, if already known." })
@@ -200,45 +181,42 @@ export class AppInstanceCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        // Resolved before anything is created, so an unknown slug leaves no
-        // copy behind.
-        const machineId =
-          flags.machine === undefined
-            ? undefined
-            : await this.machineIdOf(projectId, flags.machine);
+      const { projectId } = await this.projects.named(flags.project);
+      // Resolved before anything is created, so an unknown slug leaves no
+      // copy behind.
+      const machineId =
+        flags.machine === undefined
+          ? undefined
+          : await this.machineIdOf(projectId, flags.machine);
 
-        const made = await this.appApi.createApp({
-          params: { projectId },
-          body: {
-            app: flags.app,
-            env: flags.env,
-            ...(flags.url === undefined ? {} : { url: flags.url }),
-            ...(flags.ephemeral === undefined
-              ? {}
-              : { ephemeral: flags.ephemeral }),
-          },
-        });
-
-        // The create body takes no target, so it is set the way the Apps
-        // page sets it: the update that follows, in the same command.
-        const created =
-          machineId === undefined
-            ? made
-            : await this.appApi.updateApp({
-                params: { projectId, app: made.app, env: made.env },
-                body: { machineId },
-              });
-
-        this.render.written(
-          print,
-          flags.output,
-          created,
-          `Created ${created.app}/${created.env}${flags.machine ? ` on ${flags.machine}` : ""}`,
-        );
+      const made = await this.appApi.createApp({
+        params: { projectId },
+        body: {
+          app: flags.app,
+          env: flags.env,
+          ...(flags.url === undefined ? {} : { url: flags.url }),
+          ...(flags.ephemeral === undefined
+            ? {}
+            : { ephemeral: flags.ephemeral }),
+        },
       });
+
+      // The create body takes no target, so it is set the way the Apps
+      // page sets it: the update that follows, in the same command.
+      const created =
+        machineId === undefined
+          ? made
+          : await this.appApi.updateApp({
+              params: { projectId, app: made.app, env: made.env },
+              body: { machineId },
+            });
+
+      this.render.written(
+        print,
+        flags.output,
+        created,
+        `Created ${created.app}/${created.env}${flags.machine ? ` on ${flags.machine}` : ""}`,
+      );
     },
   });
 
@@ -246,8 +224,8 @@ export class AppInstanceCommand {
     name: "update",
     description:
       "Rename either half, pin the address, or point the copy at a machine",
+    use: [$projectFlag()],
     flags: z.object({
-      ...AppInstanceCommand.PROJECT_FLAG,
       ...AppInstanceCommand.PAIR_FLAGS,
       "new-app": z
         .text({
@@ -304,93 +282,90 @@ export class AppInstanceCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (
-          flags.account !== undefined &&
-          flags.account !== "0" &&
-          flags.machine !== undefined &&
-          flags.machine !== "0"
-        ) {
-          throw new UsageError(
-            "A copy deploys to a machine or to an account: pass --account or --machine, not both.",
-          );
-        }
-        const { projectId } = await this.projects.named(flags.project, context);
-        const machine =
-          flags.machine === undefined || flags.machine === "0"
-            ? flags.machine
-            : await this.machineIdOf(projectId, flags.machine);
-        const account =
-          flags.account === undefined || flags.account === "0"
-            ? flags.account
-            : await this.accountIdOf(projectId, flags.account);
-        const body = {
-          ...(flags["new-app"] === undefined ? {} : { app: flags["new-app"] }),
-          ...(flags["new-env"] === undefined ? {} : { env: flags["new-env"] }),
-          ...(flags.url === undefined ? {} : { url: flags.url }),
-          ...(account === undefined
-            ? {}
-            : { accountId: account === "0" ? null : account }),
-          ...(machine === undefined
-            ? {}
-            : { machineId: machine === "0" ? null : machine }),
-          ...(flags["persona-mode"] === undefined
-            ? {}
-            : { personaMode: flags["persona-mode"] }),
-        };
-        const changed = [
-          ...Object.keys(body),
-          ...(flags["site-gate"] ? ["siteGate"] : []),
-        ];
-        if (changed.length === 0) {
-          throw new UsageError(
-            "Nothing to update: pass at least one of --new-app, --new-env, --url, --account, --machine, --persona-mode or --site-gate.",
-          );
-        }
+      if (
+        flags.account !== undefined &&
+        flags.account !== "0" &&
+        flags.machine !== undefined &&
+        flags.machine !== "0"
+      ) {
+        throw new UsageError(
+          "A copy deploys to a machine or to an account: pass --account or --machine, not both.",
+        );
+      }
+      const { projectId } = await this.projects.named(flags.project);
+      const machine =
+        flags.machine === undefined || flags.machine === "0"
+          ? flags.machine
+          : await this.machineIdOf(projectId, flags.machine);
+      const account =
+        flags.account === undefined || flags.account === "0"
+          ? flags.account
+          : await this.accountIdOf(projectId, flags.account);
+      const body = {
+        ...(flags["new-app"] === undefined ? {} : { app: flags["new-app"] }),
+        ...(flags["new-env"] === undefined ? {} : { env: flags["new-env"] }),
+        ...(flags.url === undefined ? {} : { url: flags.url }),
+        ...(account === undefined
+          ? {}
+          : { accountId: account === "0" ? null : account }),
+        ...(machine === undefined
+          ? {}
+          : { machineId: machine === "0" ? null : machine }),
+        ...(flags["persona-mode"] === undefined
+          ? {}
+          : { personaMode: flags["persona-mode"] }),
+      };
+      const changed = [
+        ...Object.keys(body),
+        ...(flags["site-gate"] ? ["siteGate"] : []),
+      ];
+      if (changed.length === 0) {
+        throw new UsageError(
+          "Nothing to update: pass at least one of --new-app, --new-env, --url, --account, --machine, --persona-mode or --site-gate.",
+        );
+      }
 
-        // The other changes first: one refused leaves the gate as it was,
-        // rather than on with a generated password nobody was shown.
-        let updated = await this.appApi.updateApp({
-          params: { projectId, app: flags.app, env: flags.env },
+      // The other changes first: one refused leaves the gate as it was,
+      // rather than on with a generated password nobody was shown.
+      let updated = await this.appApi.updateApp({
+        params: { projectId, app: flags.app, env: flags.env },
+        body: {
+          ...body,
+          ...(flags["confirm-production"] ? { confirmProduction: true } : {}),
+        },
+      });
+      const pair = { projectId, app: updated.app, env: updated.env };
+      let credential: { username: string; password: string } | undefined;
+      if (flags["site-gate"] === "on") {
+        const made = await this.appApi.protectApp({
+          params: pair,
           body: {
-            ...body,
-            ...(flags["confirm-production"] ? { confirmProduction: true } : {}),
+            ...(flags["site-gate-username"] === undefined
+              ? {}
+              : { username: flags["site-gate-username"] }),
+            ...(flags["site-gate-password"] === undefined
+              ? {}
+              : { password: flags["site-gate-password"] }),
           },
         });
-        const pair = { projectId, app: updated.app, env: updated.env };
-        let credential: { username: string; password: string } | undefined;
-        if (flags["site-gate"] === "on") {
-          const made = await this.appApi.protectApp({
-            params: pair,
-            body: {
-              ...(flags["site-gate-username"] === undefined
-                ? {}
-                : { username: flags["site-gate-username"] }),
-              ...(flags["site-gate-password"] === undefined
-                ? {}
-                : { password: flags["site-gate-password"] }),
-            },
-          });
-          credential = { username: made.username, password: made.password };
-        } else if (flags["site-gate"] === "off") {
-          await this.appApi.unprotectApp({ params: pair });
-        }
-        if (flags["site-gate"]) {
-          updated = await this.appApi.getApp({ params: pair });
-        }
+        credential = { username: made.username, password: made.password };
+      } else if (flags["site-gate"] === "off") {
+        await this.appApi.unprotectApp({ params: pair });
+      }
+      if (flags["site-gate"]) {
+        updated = await this.appApi.getApp({ params: pair });
+      }
 
-        this.render.written(
-          print,
-          flags.output,
-          credential ? { ...updated, siteGateCredential: credential } : updated,
-          `Updated ${updated.app}/${updated.env}: ${changed.join(", ")}${
-            credential
-              ? `. Site gate: ${credential.username}:${credential.password} (Lore redeploys the copy in about a minute, or with its first deploy)`
-              : ""
-          }`,
-        );
-      });
+      this.render.written(
+        print,
+        flags.output,
+        credential ? { ...updated, siteGateCredential: credential } : updated,
+        `Updated ${updated.app}/${updated.env}: ${changed.join(", ")}${
+          credential
+            ? `. Site gate: ${credential.username}:${credential.password} (Lore redeploys the copy in about a minute, or with its first deploy)`
+            : ""
+        }`,
+      );
     },
   });
 
@@ -398,8 +373,8 @@ export class AppInstanceCommand {
     name: "delete",
     description:
       "Forget a deployed copy, its sigil and everything it reported. It undeploys nothing: run `lore apps destroy` first",
+    use: [$projectFlag()],
     flags: z.object({
-      ...AppInstanceCommand.PROJECT_FLAG,
       ...AppInstanceCommand.PAIR_FLAGS,
       yes: z
         .boolean()
@@ -410,26 +385,23 @@ export class AppInstanceCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const pair = `${flags.app}/${flags.env}`;
-        if (!flags.yes) {
-          throw new UsageError(
-            `Nothing deleted: ${pair}, its sigil and everything it reported would go for good. Pass --yes to delete them.`,
-          );
-        }
+      const pair = `${flags.app}/${flags.env}`;
+      if (!flags.yes) {
+        throw new UsageError(
+          `Nothing deleted: ${pair}, its sigil and everything it reported would go for good. Pass --yes to delete them.`,
+        );
+      }
 
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const result = await this.appApi.deleteApp({
-          params: { projectId, app: flags.app, env: flags.env },
-          // Never `forget`: a copy's resources are destroyed first, the rule
-          // `app_instance_delete` follows.
-          body: {},
-        });
-
-        this.render.written(print, flags.output, result, `Deleted ${pair}`);
+      const result = await this.appApi.deleteApp({
+        params: { projectId, app: flags.app, env: flags.env },
+        // Never `forget`: a copy's resources are destroyed first, the rule
+        // `app_instance_delete` follows.
+        body: {},
       });
+
+      this.render.written(print, flags.output, result, `Deleted ${pair}`);
     },
   });
 

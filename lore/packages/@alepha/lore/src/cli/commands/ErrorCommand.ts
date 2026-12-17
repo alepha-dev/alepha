@@ -8,14 +8,11 @@ import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore error list | get | comment add | resolve | forward` and
@@ -44,7 +41,6 @@ export class ErrorCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -61,15 +57,6 @@ export class ErrorCommand {
     this.client.scope(),
   );
   protected readonly appApi = $client<AppController>(this.client.scope());
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
 
   /**
    * The analytics filters `lore insights read` passes on, by the Insights
@@ -99,8 +86,8 @@ export class ErrorCommand {
     name: "list",
     description:
       "Read the errors inbox: one row per root cause, most widespread first, open ones unless --include-resolved",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ErrorCommand.PROJECT_FLAG,
       "include-resolved": z
         .boolean()
         .describe("Also list resolved and quest-forwarded errors.")
@@ -114,38 +101,35 @@ export class ErrorCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const inbox = await this.projectErrorApi.listProjectErrors({
-          params: { projectId },
-          query: {
-            includeResolved: flags["include-resolved"],
-            ...(flags.type ? { type: flags.type } : {}),
-          },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, inbox);
-          return;
-        }
-
-        this.render.list(
-          print,
-          inbox.items.map((projectError) => ({
-            handle: `B${projectError.id}`,
-            title: `${projectError.name}: ${projectError.message}`,
-            fields: [
-              `${projectError.count} ${projectError.count === 1 ? "occurrence" : "occurrences"}`,
-              projectError.status,
-              ...(projectError.violation ? ["violation"] : []),
-            ],
-          })),
-          undefined,
-          "No open errors.",
-        );
+      const inbox = await this.projectErrorApi.listProjectErrors({
+        params: { projectId },
+        query: {
+          includeResolved: flags["include-resolved"],
+          ...(flags.type ? { type: flags.type } : {}),
+        },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, inbox);
+        return;
+      }
+
+      this.render.list(
+        print,
+        inbox.items.map((projectError) => ({
+          handle: `B${projectError.id}`,
+          title: `${projectError.name}: ${projectError.message}`,
+          fields: [
+            `${projectError.count} ${projectError.count === 1 ? "occurrence" : "occurrences"}`,
+            projectError.status,
+            ...(projectError.violation ? ["violation"] : []),
+          ],
+        })),
+        undefined,
+        "No open errors.",
+      );
     },
   });
 
@@ -154,123 +138,120 @@ export class ErrorCommand {
     description:
       "Read one error whole: where it stands, the apps that reported it, its quest, its 30 days and its thread",
     args: ErrorCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...ErrorCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const errorId = this.refs.projectError(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const at = { params: { projectId, errorId } };
+      const errorId = this.refs.projectError(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const at = { params: { projectId, errorId } };
 
-        // The read first, alone: it is what refuses an unknown id.
-        const detail = await this.projectErrorApi.getProjectError(at);
-        const [trend, thread] = await Promise.all([
-          this.projectErrorApi.getProjectErrorTrend(at),
-          this.threadApi.listProjectErrorThread(at),
-        ]);
+      // The read first, alone: it is what refuses an unknown id.
+      const detail = await this.projectErrorApi.getProjectError(at);
+      const [trend, thread] = await Promise.all([
+        this.projectErrorApi.getProjectErrorTrend(at),
+        this.threadApi.listProjectErrorThread(at),
+      ]);
 
-        if (flags.output === "json") {
-          this.render.json(print, { ...detail, trend, thread: thread.entries });
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, { ...detail, trend, thread: thread.entries });
+        return;
+      }
 
-        const { error } = detail;
-        this.render.entity(print, {
-          fields: [
-            ["Error", `B${error.id}  ${error.name}`],
-            ["Message", error.message],
-            ["Status", error.status],
-            ["Kind", detail.kind],
-            ["Origin", error.origin],
-            [
-              "Trust",
-              !error.trustedAt
-                ? "awaiting trust"
-                : error.trustedBy
-                  ? `trusted by ${error.trustedByName ?? error.trustedBy}`
-                  : "trusted on arrival",
-            ],
-            [
-              "Violation",
-              error.violation
-                ? `${error.violation.rule}: ${error.violation.measured} ${error.violation.unit} against a limit of ${error.violation.limit} ${error.violation.unit}${error.violation.coldStart ? " (cold start)" : ""}`
-                : undefined,
-            ],
-            ["Occurrences", String(error.count)],
-            ["First seen", error.firstSeenAt],
-            ["Last seen", error.lastSeenAt],
-            ["Page", error.sourceUrl],
-            [
-              "Quest",
-              detail.quest
-                ? `Q${detail.quest.shortId}  ${detail.quest.title}${detail.quest.status ? `  (${detail.quest.status})` : ""}`
-                : undefined,
-            ],
-            [
-              "Linked",
-              error.linkedError
-                ? `B${error.linkedError.id}  (${error.linkedError.origin}, same request)`
-                : undefined,
-            ],
-            ["Monitor", detail.monitor?.id],
-            [
-              "Use case",
-              detail.run?.useCase
-                ? `${detail.run.useCase.title}  (criterion ${detail.run.criterionKey ?? "?"})`
-                : detail.run?.criterionKey,
-            ],
+      const { error } = detail;
+      this.render.entity(print, {
+        fields: [
+          ["Error", `B${error.id}  ${error.name}`],
+          ["Message", error.message],
+          ["Status", error.status],
+          ["Kind", detail.kind],
+          ["Origin", error.origin],
+          [
+            "Trust",
+            !error.trustedAt
+              ? "awaiting trust"
+              : error.trustedBy
+                ? `trusted by ${error.trustedByName ?? error.trustedBy}`
+                : "trusted on arrival",
           ],
-          sections: [
-            ...(detail.apps.length
-              ? [
-                  {
-                    title: "Apps",
-                    lines: detail.apps.map(
-                      (app) =>
-                        `${app.label}  x${app.count}  last ${app.lastSeenAt}`,
+          [
+            "Violation",
+            error.violation
+              ? `${error.violation.rule}: ${error.violation.measured} ${error.violation.unit} against a limit of ${error.violation.limit} ${error.violation.unit}${error.violation.coldStart ? " (cold start)" : ""}`
+              : undefined,
+          ],
+          ["Occurrences", String(error.count)],
+          ["First seen", error.firstSeenAt],
+          ["Last seen", error.lastSeenAt],
+          ["Page", error.sourceUrl],
+          [
+            "Quest",
+            detail.quest
+              ? `Q${detail.quest.shortId}  ${detail.quest.title}${detail.quest.status ? `  (${detail.quest.status})` : ""}`
+              : undefined,
+          ],
+          [
+            "Linked",
+            error.linkedError
+              ? `B${error.linkedError.id}  (${error.linkedError.origin}, same request)`
+              : undefined,
+          ],
+          ["Monitor", detail.monitor?.id],
+          [
+            "Use case",
+            detail.run?.useCase
+              ? `${detail.run.useCase.title}  (criterion ${detail.run.criterionKey ?? "?"})`
+              : detail.run?.criterionKey,
+          ],
+        ],
+        sections: [
+          ...(detail.apps.length
+            ? [
+                {
+                  title: "Apps",
+                  lines: detail.apps.map(
+                    (app) =>
+                      `${app.label}  x${app.count}  last ${app.lastSeenAt}`,
+                  ),
+                },
+              ]
+            : []),
+          ...(detail.rules.length
+            ? [
+                {
+                  title: "Ignore rules that match",
+                  lines: detail.rules.map((rule) => rule.pattern),
+                },
+              ]
+            : []),
+          ...(trend.empty
+            ? []
+            : [
+                {
+                  title: `Last 30 days (${trend.total})`,
+                  lines: [
+                    ...trend.series
+                      .filter((point) => point.value > 0)
+                      .map((point) => `${point.at}  ${point.value}`),
+                    ...trend.markers.map(
+                      (marker) => `${marker.at}  ${marker.kind}`,
                     ),
-                  },
-                ]
-              : []),
-            ...(detail.rules.length
-              ? [
-                  {
-                    title: "Ignore rules that match",
-                    lines: detail.rules.map((rule) => rule.pattern),
-                  },
-                ]
-              : []),
-            ...(trend.empty
-              ? []
-              : [
-                  {
-                    title: `Last 30 days (${trend.total})`,
-                    lines: [
-                      ...trend.series
-                        .filter((point) => point.value > 0)
-                        .map((point) => `${point.at}  ${point.value}`),
-                      ...trend.markers.map(
-                        (marker) => `${marker.at}  ${marker.kind}`,
-                      ),
-                    ],
-                  },
-                ]),
-            { title: "Stack", lines: [error.stack || "(none)"] },
-            {
-              title: "Thread",
-              lines: thread.entries.length
-                ? thread.entries.map((entry) =>
-                    entry.type === "comment"
-                      ? `${entry.at}  ${entry.userName ?? "(deleted account)"}${entry.source ? `  (agent${entry.source.client ? `: ${entry.source.client}` : ""})` : ""}\n${entry.body ?? ""}`
-                      : `${entry.at}  ${entry.kind}${entry.userName ? `  by ${entry.userName}` : "  by Lore"}${entry.quest?.shortId ? `  Q${entry.quest.shortId}` : ""}`,
-                  )
-                : ["Nothing yet."],
-            },
-          ],
-        });
+                  ],
+                },
+              ]),
+          { title: "Stack", lines: [error.stack || "(none)"] },
+          {
+            title: "Thread",
+            lines: thread.entries.length
+              ? thread.entries.map((entry) =>
+                  entry.type === "comment"
+                    ? `${entry.at}  ${entry.userName ?? "(deleted account)"}${entry.source ? `  (agent${entry.source.client ? `: ${entry.source.client}` : ""})` : ""}\n${entry.body ?? ""}`
+                    : `${entry.at}  ${entry.kind}${entry.userName ? `  by ${entry.userName}` : "  by Lore"}${entry.quest?.shortId ? `  Q${entry.quest.shortId}` : ""}`,
+                )
+              : ["Nothing yet."],
+          },
+        ],
       });
     },
   });
@@ -279,8 +260,8 @@ export class ErrorCommand {
     name: "add",
     description: "Leave a comment on an error's thread",
     args: ErrorCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...ErrorCommand.PROJECT_FLAG,
       body: z.text({
         size: "rich",
         atFile: true,
@@ -296,28 +277,25 @@ export class ErrorCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const errorId = this.refs.projectError(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const errorId = this.refs.projectError(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const comment = await this.threadApi.createProjectErrorComment({
-          params: { projectId, errorId },
-          body: {
-            body: flags.body,
-            ...(flags.as
-              ? { source: { kind: "cli" as const, client: flags.as } }
-              : {}),
-          },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          comment,
-          `Commented on B${errorId}`,
-        );
+      const comment = await this.threadApi.createProjectErrorComment({
+        params: { projectId, errorId },
+        body: {
+          body: flags.body,
+          ...(flags.as
+            ? { source: { kind: "cli" as const, client: flags.as } }
+            : {}),
+        },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        comment,
+        `Commented on B${errorId}`,
+      );
     },
   });
 
@@ -335,27 +313,19 @@ export class ErrorCommand {
     description:
       "Close an error for good: a later report raises its count and never reopens it. Check lore insights read --segment errors first",
     args: ErrorCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...ErrorCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const errorId = this.refs.projectError(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const errorId = this.refs.projectError(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const result = await this.projectErrorApi.resolveProjectError({
-          params: { projectId, errorId },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Resolved B${errorId}`,
-        );
+      const result = await this.projectErrorApi.resolveProjectError({
+        params: { projectId, errorId },
       });
+
+      this.render.written(print, flags.output, result, `Resolved B${errorId}`);
     },
   });
 
@@ -364,8 +334,8 @@ export class ErrorCommand {
     description:
       "Turn an error into a new quest and close it, or link a quest already filed with --quest. One error, one quest",
     args: ErrorCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...ErrorCommand.PROJECT_FLAG,
       quest: z
         .text({
           description:
@@ -375,26 +345,23 @@ export class ErrorCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const errorId = this.refs.projectError(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const errorId = this.refs.projectError(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const result = await this.projectErrorApi.forwardProjectErrorToQuest({
-          params: { projectId, errorId },
-          body:
-            flags.quest === undefined
-              ? {}
-              : { questShortId: this.refs.quest(flags.quest) },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Forwarded B${errorId} to Q${result.questShortId}`,
-        );
+      const result = await this.projectErrorApi.forwardProjectErrorToQuest({
+        params: { projectId, errorId },
+        body:
+          flags.quest === undefined
+            ? {}
+            : { questShortId: this.refs.quest(flags.quest) },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        `Forwarded B${errorId} to Q${result.questShortId}`,
+      );
     },
   });
 
@@ -417,8 +384,8 @@ export class ErrorCommand {
     name: "read",
     description:
       "Analytics, Web Vitals and the per-app error budget, over a preset or a custom window, for the project or one app",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ErrorCommand.PROJECT_FLAG,
       range: z
         .enum([
           "1d",
@@ -538,102 +505,99 @@ export class ErrorCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        // One copy, resolved to its sigil the way `lore sigil create` names
-        // one: --app, and --env defaulting to production.
-        let sigilId: string | undefined;
-        if (flags.app) {
-          const env = flags.env ?? "production";
-          const instance = await this.appApi.getApp({
-            params: { projectId, app: flags.app, env },
-          });
-          if (!instance.sigil) {
-            throw new AlephaError(
-              `${flags.app}/${env} has no sigil: nothing reports for it.`,
-            );
-          }
-          sigilId = instance.sigil.id;
-        }
-
-        const insights = await this.insightsApi.getInsights({
-          params: { projectId },
-          query: {
-            range: flags.range,
-            from: flags.from,
-            to: flags.to,
-            grain: flags.grain,
-            sigilId,
-            traffic: flags.traffic,
-            limit: flags.limit,
-            ...(flags.segment ? { segments: flags.segment } : {}),
-            ...Object.fromEntries(
-              ErrorCommand.INSIGHTS_FILTERS.filter((key) => flags[key]).map(
-                (key) => [key, flags[key]],
-              ),
-            ),
-          },
+      // One copy, resolved to its sigil the way `lore sigil create` names
+      // one: --app, and --env defaulting to production.
+      let sigilId: string | undefined;
+      if (flags.app) {
+        const env = flags.env ?? "production";
+        const instance = await this.appApi.getApp({
+          params: { projectId, app: flags.app, env },
         });
-
-        if (flags.output === "json") {
-          this.render.json(print, insights);
-          return;
+        if (!instance.sigil) {
+          throw new AlephaError(
+            `${flags.app}/${env} has no sigil: nothing reports for it.`,
+          );
         }
+        sigilId = instance.sigil.id;
+      }
 
-        const wanted = flags.segment ?? ["errors", "vitals", "analytics"];
-        const metrics = ["lcp", "cls", "inp", "fcp", "ttfb"] as const;
-        this.render.entity(print, {
-          fields: [
-            ["Range", insights.range],
-            ["Traffic", insights.traffic],
-            ["Since", insights.since],
-            ["Until", insights.until],
-            // What narrowed the read, so a filtered answer never reads as
-            // the whole project's.
-            ...ErrorCommand.INSIGHTS_FILTERS.filter((key) => flags[key]).map(
-              (key): [string, string] => [`Filter ${key}`, flags[key]!],
+      const insights = await this.insightsApi.getInsights({
+        params: { projectId },
+        query: {
+          range: flags.range,
+          from: flags.from,
+          to: flags.to,
+          grain: flags.grain,
+          sigilId,
+          traffic: flags.traffic,
+          limit: flags.limit,
+          ...(flags.segment ? { segments: flags.segment } : {}),
+          ...Object.fromEntries(
+            ErrorCommand.INSIGHTS_FILTERS.filter((key) => flags[key]).map(
+              (key) => [key, flags[key]],
             ),
-            ...(flags.limit
-              ? [["Limit", String(flags.limit)] as [string, string]]
-              : []),
-          ],
-          sections: [
-            ...(wanted.includes("errors")
-              ? [
-                  {
-                    title: "Errors",
-                    lines: insights.errorGroups.length
-                      ? insights.errorGroups.map(
-                          (group) =>
-                            `${group.sigilLabel}  x${group.count}  ${group.name}: ${group.message}  last ${group.lastSeenAt}`,
-                        )
-                      : ["None in this window."],
-                  },
-                ]
-              : []),
-            ...(wanted.includes("vitals")
-              ? [
-                  {
-                    title: "Vitals (p75)",
-                    lines: metrics.map((metric) => {
-                      const vital = insights.vitals[metric];
-                      return `${metric}  ${vital.p75Lower ?? "?"} to ${vital.p75Upper ?? "?"}  ${vital.samples} samples`;
-                    }),
-                  },
-                ]
-              : []),
-            ...(wanted.includes("analytics")
-              ? [
-                  {
-                    title: "Analytics",
-                    lines: this.analyticsLines(insights),
-                  },
-                ]
-              : []),
-          ],
-        });
+          ),
+        },
+      });
+
+      if (flags.output === "json") {
+        this.render.json(print, insights);
+        return;
+      }
+
+      const wanted = flags.segment ?? ["errors", "vitals", "analytics"];
+      const metrics = ["lcp", "cls", "inp", "fcp", "ttfb"] as const;
+      this.render.entity(print, {
+        fields: [
+          ["Range", insights.range],
+          ["Traffic", insights.traffic],
+          ["Since", insights.since],
+          ["Until", insights.until],
+          // What narrowed the read, so a filtered answer never reads as
+          // the whole project's.
+          ...ErrorCommand.INSIGHTS_FILTERS.filter((key) => flags[key]).map(
+            (key): [string, string] => [`Filter ${key}`, flags[key]!],
+          ),
+          ...(flags.limit
+            ? [["Limit", String(flags.limit)] as [string, string]]
+            : []),
+        ],
+        sections: [
+          ...(wanted.includes("errors")
+            ? [
+                {
+                  title: "Errors",
+                  lines: insights.errorGroups.length
+                    ? insights.errorGroups.map(
+                        (group) =>
+                          `${group.sigilLabel}  x${group.count}  ${group.name}: ${group.message}  last ${group.lastSeenAt}`,
+                      )
+                    : ["None in this window."],
+                },
+              ]
+            : []),
+          ...(wanted.includes("vitals")
+            ? [
+                {
+                  title: "Vitals (p75)",
+                  lines: metrics.map((metric) => {
+                    const vital = insights.vitals[metric];
+                    return `${metric}  ${vital.p75Lower ?? "?"} to ${vital.p75Upper ?? "?"}  ${vital.samples} samples`;
+                  }),
+                },
+              ]
+            : []),
+          ...(wanted.includes("analytics")
+            ? [
+                {
+                  title: "Analytics",
+                  lines: this.analyticsLines(insights),
+                },
+              ]
+            : []),
+        ],
       });
     },
   });

@@ -3,13 +3,10 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore sigil list | create | rotate | delete`: the credential one deployed
@@ -32,7 +29,6 @@ import {
 export class SigilCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -41,15 +37,6 @@ export class SigilCommand {
    */
   protected readonly sigilApi = $client<SigilController>(this.client.scope());
   protected readonly appApi = $client<AppController>(this.client.scope());
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
 
   protected static readonly ID_ARG = z.text({
     title: "id",
@@ -60,35 +47,32 @@ export class SigilCommand {
     name: "list",
     description:
       "Every credential in the project, with its deployed copy and when it last reported. Never a token",
+    use: [$projectFlag()],
     flags: z.object({
-      ...SigilCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const { items } = await this.sigilApi.listSigils({
-          params: { projectId },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, items);
-          return;
-        }
-
-        this.render.list(
-          print,
-          items.map((sigil) => ({
-            handle: sigil.id,
-            title: sigil.name,
-            fields: [sigil.tokenPrefix, sigil.lastSeenAt ?? "never reported"],
-          })),
-          undefined,
-          "This project has no sigils.",
-        );
+      const { items } = await this.sigilApi.listSigils({
+        params: { projectId },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, items);
+        return;
+      }
+
+      this.render.list(
+        print,
+        items.map((sigil) => ({
+          handle: sigil.id,
+          title: sigil.name,
+          fields: [sigil.tokenPrefix, sigil.lastSeenAt ?? "never reported"],
+        })),
+        undefined,
+        "This project has no sigils.",
+      );
     },
   });
 
@@ -96,8 +80,8 @@ export class SigilCommand {
     name: "create",
     description:
       "Mint the key one deployed copy reports with, creating the copy if it is missing. The token is shown once",
+    use: [$projectFlag()],
     flags: z.object({
-      ...SigilCommand.PROJECT_FLAG,
       app: z.text({ description: "Which app to mint for." }),
       env: z
         .text({
@@ -109,36 +93,33 @@ export class SigilCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { app } = flags;
-        const env = flags.env ?? "production";
+      const { projectId } = await this.projects.named(flags.project);
+      const { app } = flags;
+      const env = flags.env ?? "production";
 
-        // `createSigil` is 404 without a copy, so a missing one is created
-        // first, as `sigil_create` does.
-        const existing = await this.appApi
-          .getApp({ params: { projectId, app, env } })
-          .catch(() => undefined);
-        if (!existing) {
-          await this.appApi.createApp({
-            params: { projectId },
-            body: { app, env },
-          });
-        }
-
-        const minted = await this.sigilApi.createSigil({
+      // `createSigil` is 404 without a copy, so a missing one is created
+      // first, as `sigil_create` does.
+      const existing = await this.appApi
+        .getApp({ params: { projectId, app, env } })
+        .catch(() => undefined);
+      if (!existing) {
+        await this.appApi.createApp({
           params: { projectId },
           body: { app, env },
         });
+      }
 
-        this.render.written(
-          print,
-          flags.output,
-          { ...minted, app, env },
-          `Created a sigil for ${app}/${env}. Its token, shown once: ${minted.token}`,
-        );
+      const minted = await this.sigilApi.createSigil({
+        params: { projectId },
+        body: { app, env },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        { ...minted, app, env },
+        `Created a sigil for ${app}/${env}. Its token, shown once: ${minted.token}`,
+      );
     },
   });
 
@@ -147,26 +128,23 @@ export class SigilCommand {
     description:
       "Revoke a sigil's token and mint a replacement, keeping everything it reported. The new token is shown once",
     args: SigilCommand.ID_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...SigilCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const rotated = await this.sigilApi.rotateSigil({
-          params: { projectId, sigilId: args },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          rotated,
-          `Rotated ${rotated.name}. Its new token, shown once: ${rotated.token}`,
-        );
+      const rotated = await this.sigilApi.rotateSigil({
+        params: { projectId, sigilId: args },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        rotated,
+        `Rotated ${rotated.name}. Its new token, shown once: ${rotated.token}`,
+      );
     },
   });
 
@@ -175,8 +153,8 @@ export class SigilCommand {
     description:
       "Remove a credential and everything it reported. The deployed copy survives, with no sigil",
     args: SigilCommand.ID_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...SigilCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe(
@@ -186,27 +164,19 @@ export class SigilCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (!flags.yes) {
-          throw new UsageError(
-            "Nothing deleted: this sigil's analytics would go for good, and lore sigil rotate revokes a token without that. Pass --yes to delete it.",
-          );
-        }
-
-        const { projectId } = await this.projects.named(flags.project, context);
-
-        const result = await this.sigilApi.deleteSigil({
-          params: { projectId, sigilId: args },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Deleted sigil ${args}`,
+      if (!flags.yes) {
+        throw new UsageError(
+          "Nothing deleted: this sigil's analytics would go for good, and lore sigil rotate revokes a token without that. Pass --yes to delete it.",
         );
+      }
+
+      const { projectId } = await this.projects.named(flags.project);
+
+      const result = await this.sigilApi.deleteSigil({
+        params: { projectId, sigilId: args },
       });
+
+      this.render.written(print, flags.output, result, `Deleted sigil ${args}`);
     },
   });
 

@@ -1,11 +1,12 @@
 import type { ProjectController } from "@lore/core/api";
 import type { AppController } from "@lore/ship/api";
-import { $inject, AlephaError } from "alepha";
+import { $inject, Alepha, AlephaError } from "alepha";
 import { WorkspacePacker } from "alepha/cli";
 import { UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
+import { loreRefusalContextAtom } from "../atoms/loreRefusalContextAtom.ts";
 import { LoreClientService } from "./LoreClientService.ts";
 import type { LoreRefusalContext } from "./LoreRefusals.ts";
 
@@ -50,6 +51,7 @@ import type { LoreRefusalContext } from "./LoreRefusals.ts";
  * answer is equally wrong and the refusal downstream is the useful one.
  */
 export class LoreProjectResolver {
+  protected readonly alepha = $inject(Alepha);
   protected readonly client = $inject(LoreClientService);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly packer = $inject(WorkspacePacker);
@@ -111,7 +113,7 @@ export class LoreProjectResolver {
    */
   public async named(
     flag: string | undefined,
-    context: LoreRefusalContext,
+    context?: LoreRefusalContext,
   ): Promise<{ project: string; projectId: number }> {
     let project: string;
     try {
@@ -121,7 +123,14 @@ export class LoreProjectResolver {
         error instanceof Error ? error.message : String(error),
       );
     }
-    context.project = project;
+    if (context) {
+      context.project = project;
+    } else {
+      const active = this.alepha.store.get(loreRefusalContextAtom);
+      if (active !== undefined) {
+        this.alepha.store.set(loreRefusalContextAtom, { ...active, project });
+      }
+    }
     return { project, projectId: await this.resolve(project) };
   }
 

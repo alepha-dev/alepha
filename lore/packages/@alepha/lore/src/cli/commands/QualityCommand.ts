@@ -4,6 +4,7 @@ import { $command } from "alepha/command";
 import { $logger } from "alepha/logger";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { GitContextService } from "../services/GitContextService.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
@@ -61,14 +62,12 @@ export class QualityCommand {
     name: "push",
     description:
       "Push the coverage and test totals of the last run into a Lore project",
+    use: [
+      $projectFlag(
+        "Lore project slug, overriding LORE_PROJECT for this invocation",
+      ),
+    ],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description:
-            "Lore project slug, overriding LORE_PROJECT for this invocation",
-        })
-        .optional(),
       branch: z
         .text({
           description:

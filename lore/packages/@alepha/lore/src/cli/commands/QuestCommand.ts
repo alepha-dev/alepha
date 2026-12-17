@@ -12,6 +12,7 @@ import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
 import { SessionUsageReader } from "../../usage/index.ts";
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import {
   pullRequestBodyOf,
   pullRequestFlags,
@@ -22,10 +23,6 @@ import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 import { SessionUsageHighWater } from "../services/SessionUsageHighWater.ts";
 import { SessionUsageLocator } from "../services/SessionUsageLocator.ts";
 
@@ -77,7 +74,6 @@ export class QuestCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly sessionLocator = $inject(SessionUsageLocator);
@@ -135,15 +131,6 @@ export class QuestCommand {
    */
   protected static readonly TEXT_LIKE = /^(text\/|application\/(json|csv))/;
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
-
   protected static readonly REF_ARG = z.text({
     title: "ref",
     description:
@@ -153,8 +140,8 @@ export class QuestCommand {
   public readonly list = $command({
     name: "list",
     description: "List a project's quests, newest-updated first",
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       status: z
         .array(z.enum(QuestCommand.STATUSES))
         .describe(
@@ -200,81 +187,78 @@ export class QuestCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        // A handle is a member's id to `getQuests` (#Q4822); `me`, `none`
-        // and `agent` go as they are.
-        const assignee =
-          flags.assignee && !["me", "none", "agent"].includes(flags.assignee)
-            ? (await this.member(projectId, flags.assignee, false)).id
-            : flags.assignee;
+      const { projectId } = await this.projects.named(flags.project);
+      // A handle is a member's id to `getQuests` (#Q4822); `me`, `none`
+      // and `agent` go as they are.
+      const assignee =
+        flags.assignee && !["me", "none", "agent"].includes(flags.assignee)
+          ? (await this.member(projectId, flags.assignee, false)).id
+          : flags.assignee;
 
-        // `getQuests` filters on the epic's global id, so a number is always
-        // a lookup first.
-        const epics = await Promise.all(
-          (flags.epic ?? []).map((ref) =>
-            this.epicApi.getEpicByNumber({
-              params: { projectId, number: this.refs.epic(ref) },
-            }),
-          ),
-        );
-        // "none" is the sentinel `getQuests` reads as "under no epic".
-        const epicId = [
-          ...(flags.loose ? ["none"] : []),
-          ...epics.map((epic) => epic.id),
-        ].join(",");
+      // `getQuests` filters on the epic's global id, so a number is always
+      // a lookup first.
+      const epics = await Promise.all(
+        (flags.epic ?? []).map((ref) =>
+          this.epicApi.getEpicByNumber({
+            params: { projectId, number: this.refs.epic(ref) },
+          }),
+        ),
+      );
+      // "none" is the sentinel `getQuests` reads as "under no epic".
+      const epicId = [
+        ...(flags.loose ? ["none"] : []),
+        ...epics.map((epic) => epic.id),
+      ].join(",");
 
-        const page = await this.questApi.getQuests({
-          params: { projectId },
-          query: {
-            size: flags.limit,
-            offset: flags.offset,
-            // Drafts are named or they stay out (#E178): `--status draft`
-            // lists them, and `--epic` keeps that epic's own.
-            ...(flags.status?.length ? { status: flags.status.join(",") } : {}),
-            ...(flags.tag?.length ? { tag: flags.tag.join(",") } : {}),
-            ...(epicId ? { epicId } : {}),
-            ...(flags.search ? { search: flags.search } : {}),
-            ...(assignee ? { assignee } : {}),
-          },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, page);
-          return;
-        }
-
-        this.render.list(
-          print,
-          page.content.map((quest) => ({
-            handle: `Q${quest.shortId}`,
-            title: quest.title,
-            fields: [
-              quest.metadata.status,
-              quest.area,
-              // Its owner, started or not (#E196).
-              ...(quest.acceptedBy && !quest.acceptedAt
-                ? ["assigned, not started"]
-                : []),
-              // The agent job working it (#Q4350).
-              ...(quest.agentJobId
-                ? [
-                    [quest.agentName, `job ${quest.agentJobId.slice(0, 8)}`]
-                      .filter(Boolean)
-                      .join(" "),
-                  ]
-                : []),
-            ],
-          })),
-          {
-            offset: flags.offset,
-            limit: flags.limit,
-            total: page.page.totalElements,
-          },
-          "No quests match.",
-        );
+      const page = await this.questApi.getQuests({
+        params: { projectId },
+        query: {
+          size: flags.limit,
+          offset: flags.offset,
+          // Drafts are named or they stay out (#E178): `--status draft`
+          // lists them, and `--epic` keeps that epic's own.
+          ...(flags.status?.length ? { status: flags.status.join(",") } : {}),
+          ...(flags.tag?.length ? { tag: flags.tag.join(",") } : {}),
+          ...(epicId ? { epicId } : {}),
+          ...(flags.search ? { search: flags.search } : {}),
+          ...(assignee ? { assignee } : {}),
+        },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, page);
+        return;
+      }
+
+      this.render.list(
+        print,
+        page.content.map((quest) => ({
+          handle: `Q${quest.shortId}`,
+          title: quest.title,
+          fields: [
+            quest.metadata.status,
+            quest.area,
+            // Its owner, started or not (#E196).
+            ...(quest.acceptedBy && !quest.acceptedAt
+              ? ["assigned, not started"]
+              : []),
+            // The agent job working it (#Q4350).
+            ...(quest.agentJobId
+              ? [
+                  [quest.agentName, `job ${quest.agentJobId.slice(0, 8)}`]
+                    .filter(Boolean)
+                    .join(" "),
+                ]
+              : []),
+          ],
+        })),
+        {
+          offset: flags.offset,
+          limit: flags.limit,
+          total: page.page.totalElements,
+        },
+        "No quests match.",
+      );
     },
   });
 
@@ -283,160 +267,158 @@ export class QuestCommand {
     description:
       "Show one quest: its fields, description, objectives with their ids, and discussion",
     args: QuestCommand.REF_ARG,
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        // The discussion is where a correction to a quest lives, which is why
-        // the MCP tool loads it too.
-        const comments = await this.commentApi.listQuestComments({
-          params: { id: quest.id },
-          query: {},
-        });
-        const attachments = await this.questApi.listQuestAttachments({
-          params: { id: quest.id },
-        });
-        // A quest in an epic with no pull request of its own shows the
-        // epic's, as `quest_get` does (#Q3707).
-        const epicPullRequests =
-          !quest.pullRequests?.length && quest.epicId != null
-            ? ((await this.epicApi.getEpicRefs({ params: { projectId } })).find(
-                (epic) => epic.id === quest.epicId,
-              )?.pullRequests ?? [])
-            : [];
-        const pullRequests = await this.withStates(
-          projectId,
-          quest.pullRequests?.length ? quest.pullRequests : epicPullRequests,
-        );
-        // Where its commits run (#E154), as `quest_get` carries it. A project
-        // with no deploys answers nothing, not an error.
-        const live = await this.liveApi
-          .getQuestLiveness({ params: { projectId, number: shortId } })
-          .then((answer) =>
-            answer.instances.map((copy) => ({
-              app: copy.app,
-              env: copy.env,
-              dirty: copy.dirty,
-              ...(copy.since ? { since: copy.since } : {}),
-            })),
-          )
-          .catch(() => undefined);
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
+      });
+      // The discussion is where a correction to a quest lives, which is why
+      // the MCP tool loads it too.
+      const comments = await this.commentApi.listQuestComments({
+        params: { id: quest.id },
+        query: {},
+      });
+      const attachments = await this.questApi.listQuestAttachments({
+        params: { id: quest.id },
+      });
+      // A quest in an epic with no pull request of its own shows the
+      // epic's, as `quest_get` does (#Q3707).
+      const epicPullRequests =
+        !quest.pullRequests?.length && quest.epicId != null
+          ? ((await this.epicApi.getEpicRefs({ params: { projectId } })).find(
+              (epic) => epic.id === quest.epicId,
+            )?.pullRequests ?? [])
+          : [];
+      const pullRequests = await this.withStates(
+        projectId,
+        quest.pullRequests?.length ? quest.pullRequests : epicPullRequests,
+      );
+      // Where its commits run (#E154), as `quest_get` carries it. A project
+      // with no deploys answers nothing, not an error.
+      const live = await this.liveApi
+        .getQuestLiveness({ params: { projectId, number: shortId } })
+        .then((answer) =>
+          answer.instances.map((copy) => ({
+            app: copy.app,
+            env: copy.env,
+            dirty: copy.dirty,
+            ...(copy.since ? { since: copy.since } : {}),
+          })),
+        )
+        .catch(() => undefined);
 
-        if (flags.output === "json") {
-          this.render.json(print, {
-            ...quest,
-            ...(quest.pullRequests?.length
-              ? { pullRequests }
-              : epicPullRequests.length
-                ? { epicPullRequests: pullRequests }
-                : {}),
-            ...(live ? { live } : {}),
-            comments,
-            attachments,
-          });
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, {
+          ...quest,
+          ...(quest.pullRequests?.length
+            ? { pullRequests }
+            : epicPullRequests.length
+              ? { epicPullRequests: pullRequests }
+              : {}),
+          ...(live ? { live } : {}),
+          comments,
+          attachments,
+        });
+        return;
+      }
 
-        const { objectivesProgress } = quest.metadata;
-        this.render.entity(print, {
-          fields: [
-            ["Quest", `Q${quest.shortId}`],
-            ["Title", quest.title],
-            ["Status", quest.metadata.status],
-            ["Priority", quest.priority],
-            ["Size", QuestCommand.SIZES[quest.size - 1]],
-            ["Area", quest.area],
-            ["Tags", quest.tags.join(", ")],
-            ["Ready", quest.readyAt],
-            ["Accepted", quest.acceptedAt],
-            ["Agent job", quest.agentJobId],
-            ["Agent", quest.agentJobId ? quest.agentName : undefined],
-            ["Completed", quest.completedAt],
-            [
-              "Objectives",
-              objectivesProgress.total
-                ? `${objectivesProgress.completed} done, ${objectivesProgress.waived} waived, of ${objectivesProgress.total}`
-                : undefined,
-            ],
+      const { objectivesProgress } = quest.metadata;
+      this.render.entity(print, {
+        fields: [
+          ["Quest", `Q${quest.shortId}`],
+          ["Title", quest.title],
+          ["Status", quest.metadata.status],
+          ["Priority", quest.priority],
+          ["Size", QuestCommand.SIZES[quest.size - 1]],
+          ["Area", quest.area],
+          ["Tags", quest.tags.join(", ")],
+          ["Ready", quest.readyAt],
+          ["Accepted", quest.acceptedAt],
+          ["Agent job", quest.agentJobId],
+          ["Agent", quest.agentJobId ? quest.agentName : undefined],
+          ["Completed", quest.completedAt],
+          [
+            "Objectives",
+            objectivesProgress.total
+              ? `${objectivesProgress.completed} done, ${objectivesProgress.waived} waived, of ${objectivesProgress.total}`
+              : undefined,
           ],
-          body: quest.description,
-          sections: [
-            ...(quest.objectives.length
-              ? [
-                  {
-                    title: "Objectives",
-                    lines: quest.objectives.map((objective) =>
-                      this.render.objective(objective),
-                    ),
-                  },
-                ]
-              : []),
-            ...(quest.completionMessage
-              ? [{ title: "Completed with", lines: [quest.completionMessage] }]
-              : []),
-            ...(quest.commits?.length
-              ? [
-                  {
-                    title: "Commits",
-                    lines: quest.commits.map(
-                      (commit) =>
-                        `${commit.sha.slice(0, 9)}  ${commit.message ?? ""}`,
-                    ),
-                  },
-                ]
-              : []),
-            ...(live?.length
-              ? [
-                  {
-                    title: "Live on",
-                    lines: live.map(
-                      (copy) =>
-                        `${copy.app}/${copy.env}${copy.since ? `  since ${copy.since}` : ""}${copy.dirty ? "  (unverified: dirty build)" : ""}`,
-                    ),
-                  },
-                ]
-              : []),
-            ...(pullRequests.length
-              ? [
-                  {
-                    title: quest.pullRequests?.length
-                      ? "Pull requests"
-                      : "Pull requests (the epic's)",
-                    lines: pullRequests.map(pullRequestLineOf),
-                  },
-                ]
-              : []),
-            ...(attachments.length
-              ? [
-                  {
-                    title: "Attachments",
-                    lines: attachments.map(
-                      (file) =>
-                        `${file.fileId}  ${file.name}  (${file.mimeType}, ${file.size} bytes)`,
-                    ),
-                  },
-                ]
-              : []),
-            ...(comments.length
-              ? [
-                  {
-                    title: "Discussion",
-                    lines: comments.flatMap((comment, index) => [
-                      ...(index > 0 ? [""] : []),
-                      `${comment.createdAt}${comment.source ? `  (agent${comment.source.client ? `: ${comment.source.client}` : ""})` : ""}`,
-                      comment.body,
-                    ]),
-                  },
-                ]
-              : []),
-          ],
-        });
+        ],
+        body: quest.description,
+        sections: [
+          ...(quest.objectives.length
+            ? [
+                {
+                  title: "Objectives",
+                  lines: quest.objectives.map((objective) =>
+                    this.render.objective(objective),
+                  ),
+                },
+              ]
+            : []),
+          ...(quest.completionMessage
+            ? [{ title: "Completed with", lines: [quest.completionMessage] }]
+            : []),
+          ...(quest.commits?.length
+            ? [
+                {
+                  title: "Commits",
+                  lines: quest.commits.map(
+                    (commit) =>
+                      `${commit.sha.slice(0, 9)}  ${commit.message ?? ""}`,
+                  ),
+                },
+              ]
+            : []),
+          ...(live?.length
+            ? [
+                {
+                  title: "Live on",
+                  lines: live.map(
+                    (copy) =>
+                      `${copy.app}/${copy.env}${copy.since ? `  since ${copy.since}` : ""}${copy.dirty ? "  (unverified: dirty build)" : ""}`,
+                  ),
+                },
+              ]
+            : []),
+          ...(pullRequests.length
+            ? [
+                {
+                  title: quest.pullRequests?.length
+                    ? "Pull requests"
+                    : "Pull requests (the epic's)",
+                  lines: pullRequests.map(pullRequestLineOf),
+                },
+              ]
+            : []),
+          ...(attachments.length
+            ? [
+                {
+                  title: "Attachments",
+                  lines: attachments.map(
+                    (file) =>
+                      `${file.fileId}  ${file.name}  (${file.mimeType}, ${file.size} bytes)`,
+                  ),
+                },
+              ]
+            : []),
+          ...(comments.length
+            ? [
+                {
+                  title: "Discussion",
+                  lines: comments.flatMap((comment, index) => [
+                    ...(index > 0 ? [""] : []),
+                    `${comment.createdAt}${comment.source ? `  (agent${comment.source.client ? `: ${comment.source.client}` : ""})` : ""}`,
+                    comment.body,
+                  ]),
+                },
+              ]
+            : []),
+        ],
       });
     },
   });
@@ -445,8 +427,8 @@ export class QuestCommand {
     name: "create",
     description:
       "Create a quest, optionally filed into an epic and accepted in the same run",
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       title: z.text({ description: "What changes, in one line." }),
       area: z.text({
         maxLength: 48,
@@ -524,102 +506,99 @@ export class QuestCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        // Before any request: a draft is not ready to be taken.
-        if (flags.draft && flags.accept) {
-          throw new UsageError(
-            "Nothing written: a draft is not ready to be taken, so it cannot be accepted. Drop --draft or --accept.",
-          );
-        }
-        if (flags.assignee && flags.accept) {
-          throw new UsageError(
-            "Nothing written: --accept assigns the quest to you and starts it, and only its assignee starts a quest. Drop --assignee or --accept.",
-          );
-        }
-        const { projectId } = await this.projects.named(flags.project, context);
-
-        // Read first, so an unknown number or handle fails with nothing written.
-        const assignee = flags.assignee
-          ? await this.assignable(projectId, flags.assignee)
-          : undefined;
-        const epic = flags.epic
-          ? await this.epicApi.getEpicByNumber({
-              params: { projectId, number: this.refs.epic(flags.epic) },
-            })
-          : undefined;
-        if (epic) {
-          this.assertEpicTakes(epic, {
-            accept: !!flags.accept,
-            draft: !!flags.draft,
-          });
-        }
-        const dependsOn = await this.dependsOn(projectId, flags["depends-on"]);
-        const feedbackId = await this.feedbackId(projectId, flags.feedback);
-        const releaseId = await this.releaseId(projectId, flags.release);
-
-        const created = await this.questApi.createQuest({
-          body: {
-            projectId,
-            ...(dependsOn != null ? { dependsOn } : {}),
-            ...(feedbackId != null ? { feedbackId } : {}),
-            ...(releaseId != null ? { releaseId } : {}),
-            ...(flags["due-at"] ? { dueAt: flags["due-at"] } : {}),
-            ...(epic ? { epicId: epic.id } : {}),
-            ...(assignee ? { assigneeId: assignee.id } : {}),
-            title: flags.title,
-            area: flags.area,
-            priority: flags.priority,
-            description: flags.description,
-            size: flags.size,
-            tags: flags.tag,
-            ...(flags.draft ? { draft: true } : {}),
-            objectives: flags.objective?.map((title) => ({
-              title,
-              completed: false,
-            })),
-          },
-        });
-        const handle = `Q${created.shortId}`;
-
-        const done: string[] = [
-          ...(flags.draft ? ["as a draft"] : []),
-          ...(epic ? [`filed into E${epic.number}`] : []),
-          ...(assignee
-            ? [`assigned to ${assignee.username ?? assignee.id}`]
-            : []),
-        ];
-        let subject: unknown = created;
-        if (flags.accept) {
-          try {
-            subject = await this.questApi.acceptQuest({
-              params: { id: created.id },
-            });
-            done.push("accepted");
-          } catch (error) {
-            this.printWrite(
-              print,
-              flags.output,
-              subject,
-              `Created ${handle} ${created.title}${done.length ? `, ${done.join(", ")}` : ""}`,
-            );
-            throw new CommandError(
-              { exitCode: 1 },
-              {
-                message: `Created ${handle}, but did not accept it: ${error instanceof Error ? error.message : String(error)}`,
-                cause: error,
-              },
-            );
-          }
-        }
-
-        this.printWrite(
-          print,
-          flags.output,
-          subject,
-          `Created ${handle} ${created.title}${done.length ? `, ${done.join(", ")}` : ""}`,
+      // Before any request: a draft is not ready to be taken.
+      if (flags.draft && flags.accept) {
+        throw new UsageError(
+          "Nothing written: a draft is not ready to be taken, so it cannot be accepted. Drop --draft or --accept.",
         );
+      }
+      if (flags.assignee && flags.accept) {
+        throw new UsageError(
+          "Nothing written: --accept assigns the quest to you and starts it, and only its assignee starts a quest. Drop --assignee or --accept.",
+        );
+      }
+      const { projectId } = await this.projects.named(flags.project);
+
+      // Read first, so an unknown number or handle fails with nothing written.
+      const assignee = flags.assignee
+        ? await this.assignable(projectId, flags.assignee)
+        : undefined;
+      const epic = flags.epic
+        ? await this.epicApi.getEpicByNumber({
+            params: { projectId, number: this.refs.epic(flags.epic) },
+          })
+        : undefined;
+      if (epic) {
+        this.assertEpicTakes(epic, {
+          accept: !!flags.accept,
+          draft: !!flags.draft,
+        });
+      }
+      const dependsOn = await this.dependsOn(projectId, flags["depends-on"]);
+      const feedbackId = await this.feedbackId(projectId, flags.feedback);
+      const releaseId = await this.releaseId(projectId, flags.release);
+
+      const created = await this.questApi.createQuest({
+        body: {
+          projectId,
+          ...(dependsOn != null ? { dependsOn } : {}),
+          ...(feedbackId != null ? { feedbackId } : {}),
+          ...(releaseId != null ? { releaseId } : {}),
+          ...(flags["due-at"] ? { dueAt: flags["due-at"] } : {}),
+          ...(epic ? { epicId: epic.id } : {}),
+          ...(assignee ? { assigneeId: assignee.id } : {}),
+          title: flags.title,
+          area: flags.area,
+          priority: flags.priority,
+          description: flags.description,
+          size: flags.size,
+          tags: flags.tag,
+          ...(flags.draft ? { draft: true } : {}),
+          objectives: flags.objective?.map((title) => ({
+            title,
+            completed: false,
+          })),
+        },
       });
+      const handle = `Q${created.shortId}`;
+
+      const done: string[] = [
+        ...(flags.draft ? ["as a draft"] : []),
+        ...(epic ? [`filed into E${epic.number}`] : []),
+        ...(assignee
+          ? [`assigned to ${assignee.username ?? assignee.id}`]
+          : []),
+      ];
+      let subject: unknown = created;
+      if (flags.accept) {
+        try {
+          subject = await this.questApi.acceptQuest({
+            params: { id: created.id },
+          });
+          done.push("accepted");
+        } catch (error) {
+          this.printWrite(
+            print,
+            flags.output,
+            subject,
+            `Created ${handle} ${created.title}${done.length ? `, ${done.join(", ")}` : ""}`,
+          );
+          throw new CommandError(
+            { exitCode: 1 },
+            {
+              message: `Created ${handle}, but did not accept it: ${error instanceof Error ? error.message : String(error)}`,
+              cause: error,
+            },
+          );
+        }
+      }
+
+      this.printWrite(
+        print,
+        flags.output,
+        subject,
+        `Created ${handle} ${created.title}${done.length ? `, ${done.join(", ")}` : ""}`,
+      );
     },
   });
 
@@ -628,8 +607,8 @@ export class QuestCommand {
     description:
       "Change a quest's title, description, area, priority, size or tags",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       title: z.text({ description: "A new title." }).optional(),
       description: z
         .text({
@@ -711,107 +690,104 @@ export class QuestCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        const fields = {
-          ...(flags.title !== undefined ? { title: flags.title } : {}),
-          ...(flags.description !== undefined
-            ? { description: flags.description }
-            : {}),
-          ...(flags.area !== undefined ? { area: flags.area } : {}),
-          ...(flags.priority !== undefined ? { priority: flags.priority } : {}),
-          ...(flags.size !== undefined ? { size: flags.size } : {}),
-          ...(flags.tag !== undefined ? { tags: flags.tag } : {}),
-          ...(flags["due-at"] !== undefined
-            ? { dueAt: flags["due-at"] || null }
-            : {}),
-          ...(flags.objectives !== undefined
-            ? { objectives: this.objectiveList(flags.objectives) }
-            : {}),
-          ...(flags["completion-message"] !== undefined
-            ? { completionMessage: flags["completion-message"] }
-            : {}),
-        };
-        const changed = [
-          ...Object.keys(fields),
-          ...(flags["depends-on"] !== undefined ? ["depends-on"] : []),
-          ...(flags.epic !== undefined ? ["epic"] : []),
-          ...(flags.feedback !== undefined ? ["feedback"] : []),
-          ...(flags.release !== undefined ? ["release"] : []),
-        ];
-        if (changed.length === 0) {
-          throw new UsageError(
-            "Nothing to update: pass at least one field to change, as lore quest update --help lists them.",
-          );
-        }
+      const shortId = this.refs.quest(args);
+      const fields = {
+        ...(flags.title !== undefined ? { title: flags.title } : {}),
+        ...(flags.description !== undefined
+          ? { description: flags.description }
+          : {}),
+        ...(flags.area !== undefined ? { area: flags.area } : {}),
+        ...(flags.priority !== undefined ? { priority: flags.priority } : {}),
+        ...(flags.size !== undefined ? { size: flags.size } : {}),
+        ...(flags.tag !== undefined ? { tags: flags.tag } : {}),
+        ...(flags["due-at"] !== undefined
+          ? { dueAt: flags["due-at"] || null }
+          : {}),
+        ...(flags.objectives !== undefined
+          ? { objectives: this.objectiveList(flags.objectives) }
+          : {}),
+        ...(flags["completion-message"] !== undefined
+          ? { completionMessage: flags["completion-message"] }
+          : {}),
+      };
+      const changed = [
+        ...Object.keys(fields),
+        ...(flags["depends-on"] !== undefined ? ["depends-on"] : []),
+        ...(flags.epic !== undefined ? ["epic"] : []),
+        ...(flags.feedback !== undefined ? ["feedback"] : []),
+        ...(flags.release !== undefined ? ["release"] : []),
+      ];
+      if (changed.length === 0) {
+        throw new UsageError(
+          "Nothing to update: pass at least one field to change, as lore quest update --help lists them.",
+        );
+      }
 
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        const dependsOn = await this.dependsOn(projectId, flags["depends-on"]);
-        const feedbackId = await this.feedbackId(projectId, flags.feedback);
-        const releaseId = await this.releaseId(projectId, flags.release);
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
+      });
+      const dependsOn = await this.dependsOn(projectId, flags["depends-on"]);
+      const feedbackId = await this.feedbackId(projectId, flags.feedback);
+      const releaseId = await this.releaseId(projectId, flags.release);
 
-        const moveEpic = async () => {
-          if (flags.epic === "0") {
-            if (quest.epicId != null) {
-              await this.epicApi.detachQuest({
-                params: { id: quest.epicId, questId: quest.id },
-              });
-            }
-          } else if (flags.epic !== undefined) {
-            const epic = await this.epicApi.getEpicByNumber({
-              params: { projectId, number: this.refs.epic(flags.epic) },
-            });
-            await this.epicApi.attachQuest({
-              params: { id: epic.id },
-              body: { questId: quest.id },
+      const moveEpic = async () => {
+        if (flags.epic === "0") {
+          if (quest.epicId != null) {
+            await this.epicApi.detachQuest({
+              params: { id: quest.epicId, questId: quest.id },
             });
           }
-        };
-
-        // The epic first, as `quest_update` does: it is a separate call that
-        // can be refused on its own, and a refusal here writes nothing else.
-        // ⚠️ Except with --expected-updated-at: a stale write has to be
-        // refused before anything lands, and only the update checks it.
-        const token = flags["expected-updated-at"];
-        if (token === undefined) {
-          await moveEpic();
-        }
-
-        const body = {
-          ...fields,
-          ...(dependsOn !== undefined ? { dependsOn } : {}),
-          ...(feedbackId !== undefined ? { feedbackId } : {}),
-          ...(releaseId !== undefined ? { releaseId } : {}),
-        };
-        let updated = Object.keys(body).length
-          ? await this.questApi.updateQuestById({
-              params: { id: quest.id },
-              body: {
-                ...body,
-                ...(token !== undefined ? { expectedUpdatedAt: token } : {}),
-              },
-            })
-          : await this.questApi.getQuestById({ params: { id: quest.id } });
-
-        if (token !== undefined) {
-          await moveEpic();
-          updated = await this.questApi.getQuestById({
-            params: { id: quest.id },
+        } else if (flags.epic !== undefined) {
+          const epic = await this.epicApi.getEpicByNumber({
+            params: { projectId, number: this.refs.epic(flags.epic) },
+          });
+          await this.epicApi.attachQuest({
+            params: { id: epic.id },
+            body: { questId: quest.id },
           });
         }
+      };
 
-        this.printWrite(
-          print,
-          flags.output,
-          updated,
-          `Updated Q${quest.shortId}: ${changed.join(", ")}${flags.epic !== undefined ? `; now ${updated.metadata.status}` : ""}`,
-        );
-      });
+      // The epic first, as `quest_update` does: it is a separate call that
+      // can be refused on its own, and a refusal here writes nothing else.
+      // ⚠️ Except with --expected-updated-at: a stale write has to be
+      // refused before anything lands, and only the update checks it.
+      const token = flags["expected-updated-at"];
+      if (token === undefined) {
+        await moveEpic();
+      }
+
+      const body = {
+        ...fields,
+        ...(dependsOn !== undefined ? { dependsOn } : {}),
+        ...(feedbackId !== undefined ? { feedbackId } : {}),
+        ...(releaseId !== undefined ? { releaseId } : {}),
+      };
+      let updated = Object.keys(body).length
+        ? await this.questApi.updateQuestById({
+            params: { id: quest.id },
+            body: {
+              ...body,
+              ...(token !== undefined ? { expectedUpdatedAt: token } : {}),
+            },
+          })
+        : await this.questApi.getQuestById({ params: { id: quest.id } });
+
+      if (token !== undefined) {
+        await moveEpic();
+        updated = await this.questApi.getQuestById({
+          params: { id: quest.id },
+        });
+      }
+
+      this.printWrite(
+        print,
+        flags.output,
+        updated,
+        `Updated Q${quest.shortId}: ${changed.join(", ")}${flags.epic !== undefined ? `; now ${updated.metadata.status}` : ""}`,
+      );
     },
   });
 
@@ -820,8 +796,8 @@ export class QuestCommand {
     description:
       "Complete a quest in progress whose objectives are all ticked or waived",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       message: z
         .text({
           size: "rich",
@@ -845,34 +821,31 @@ export class QuestCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        // Both read before any call, so a typo is a usage error rather than
-        // a 400 after the quest was looked up.
-        const waive = (flags.waive ?? []).map((value) => this.waiver(value));
-        const commits = (flags.commit ?? []).map((sha) => this.commitSha(sha));
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.quest(args);
+      // Both read before any call, so a typo is a usage error rather than
+      // a 400 after the quest was looked up.
+      const waive = (flags.waive ?? []).map((value) => this.waiver(value));
+      const commits = (flags.commit ?? []).map((sha) => this.commitSha(sha));
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        const completed = await this.questApi.completeQuest({
-          params: { id: quest.id },
-          body: {
-            message: flags.message,
-            ...(waive.length ? { waive } : {}),
-            ...(commits.length ? { commits } : {}),
-          },
-        });
-
-        this.printWrite(
-          print,
-          flags.output,
-          completed,
-          `Completed Q${quest.shortId} ${quest.title}`,
-        );
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
       });
+      const completed = await this.questApi.completeQuest({
+        params: { id: quest.id },
+        body: {
+          message: flags.message,
+          ...(waive.length ? { waive } : {}),
+          ...(commits.length ? { commits } : {}),
+        },
+      });
+
+      this.printWrite(
+        print,
+        flags.output,
+        completed,
+        `Completed Q${quest.shortId} ${quest.title}`,
+      );
     },
   });
 
@@ -881,30 +854,28 @@ export class QuestCommand {
     description:
       "Accept a quest, to start working on it: it is assigned to you",
     args: QuestCommand.REF_ARG,
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        // No special case for a quest already in progress, a draft, or an
-        // epic that is a draft: the server says why, in its own words, and
-        // what to run instead, and the command does not guess.
-        const accepted = await this.questApi.acceptQuest({
-          params: { id: quest.id },
-        });
-
-        this.printWrite(
-          print,
-          flags.output,
-          accepted,
-          `Accepted Q${quest.shortId} ${quest.title}`,
-        );
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
       });
+      // No special case for a quest already in progress, a draft, or an
+      // epic that is a draft: the server says why, in its own words, and
+      // what to run instead, and the command does not guess.
+      const accepted = await this.questApi.acceptQuest({
+        params: { id: quest.id },
+      });
+
+      this.printWrite(
+        print,
+        flags.output,
+        accepted,
+        `Accepted Q${quest.shortId} ${quest.title}`,
+      );
     },
   });
 
@@ -913,7 +884,8 @@ export class QuestCommand {
     description:
       "Mark a loose draft ready: it becomes todo and can be accepted. An epic's quests become ready with their epic (lore epic set status)",
     args: QuestCommand.REF_ARG,
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.transition(args, flags, print, "Marked ready", (id) =>
         this.questApi.readyQuest({ params: { id } }),
@@ -926,7 +898,8 @@ export class QuestCommand {
     description:
       "Mark a loose todo quest as a draft: not ready to be taken until lore quest ready. An epic's quests follow their epic (lore epic set status)",
     args: QuestCommand.REF_ARG,
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.transition(args, flags, print, "Marked draft", (id) =>
         this.questApi.draftQuest({ params: { id } }),
@@ -939,8 +912,8 @@ export class QuestCommand {
     description:
       "Tick an objective of a quest in progress, or untick it with --no-completed",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       objective: z
         .integer()
         .min(0)
@@ -956,51 +929,48 @@ export class QuestCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        const target = quest.objectives.find(
-          (objective) => objective.id === flags.objective,
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
+      });
+      const target = quest.objectives.find(
+        (objective) => objective.id === flags.objective,
+      );
+      if (!target) {
+        const ids = quest.objectives.map(
+          (objective) => `${objective.id} (${objective.title})`,
         );
-        if (!target) {
-          const ids = quest.objectives.map(
-            (objective) => `${objective.id} (${objective.title})`,
-          );
-          throw new UsageError(
-            `Q${quest.shortId} has no objective ${flags.objective}. ${ids.length ? `Its objectives: ${ids.join(", ")}.` : "It has no objectives."}`,
-          );
-        }
+        throw new UsageError(
+          `Q${quest.shortId} has no objective ${flags.objective}. ${ids.length ? `Its objectives: ${ids.join(", ")}.` : "It has no objectives."}`,
+        );
+      }
 
-        const word = flags.completed ? "ticked" : "unticked";
-        // ⚠️ `completeObjective` FLIPS; it does not set. Calling it on a state
-        // that already matches would undo the very tick a retry is repeating.
-        if (target.completed === flags.completed) {
-          this.printWrite(
-            print,
-            flags.output,
-            quest,
-            `Objective ${target.id} of Q${quest.shortId} is already ${word}: ${target.title}`,
-          );
-          return;
-        }
-
-        const updated = await this.questApi.completeObjective({
-          params: { id: quest.id },
-          body: { objectiveId: target.id },
-        });
-
+      const word = flags.completed ? "ticked" : "unticked";
+      // ⚠️ `completeObjective` FLIPS; it does not set. Calling it on a state
+      // that already matches would undo the very tick a retry is repeating.
+      if (target.completed === flags.completed) {
         this.printWrite(
           print,
           flags.output,
-          updated,
-          `${flags.completed ? "Ticked" : "Unticked"} objective ${target.id} of Q${quest.shortId}: ${target.title}`,
+          quest,
+          `Objective ${target.id} of Q${quest.shortId} is already ${word}: ${target.title}`,
         );
+        return;
+      }
+
+      const updated = await this.questApi.completeObjective({
+        params: { id: quest.id },
+        body: { objectiveId: target.id },
       });
+
+      this.printWrite(
+        print,
+        flags.output,
+        updated,
+        `${flags.completed ? "Ticked" : "Unticked"} objective ${target.id} of Q${quest.shortId}: ${target.title}`,
+      );
     },
   });
 
@@ -1008,8 +978,8 @@ export class QuestCommand {
     name: "add",
     description: "Leave a comment on a quest",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       body: z.text({
         size: "rich",
         atFile: true,
@@ -1025,31 +995,28 @@ export class QuestCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        const comment = await this.commentApi.createQuestComment({
-          params: { id: quest.id },
-          body: {
-            body: flags.body,
-            ...(flags.as
-              ? { source: { kind: "cli" as const, client: flags.as } }
-              : {}),
-          },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          comment,
-          `Commented on Q${quest.shortId}`,
-        );
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
       });
+      const comment = await this.commentApi.createQuestComment({
+        params: { id: quest.id },
+        body: {
+          body: flags.body,
+          ...(flags.as
+            ? { source: { kind: "cli" as const, client: flags.as } }
+            : {}),
+        },
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        comment,
+        `Commented on Q${quest.shortId}`,
+      );
     },
   });
 
@@ -1066,8 +1033,8 @@ export class QuestCommand {
     name: "add",
     description: "Record a commit against a quest, completed ones included",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       sha: z.text({ description: "The commit, 7 to 40 hex characters." }),
       message: z
         .text({ maxLength: 500, description: "The commit's subject line." })
@@ -1081,27 +1048,24 @@ export class QuestCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        const { sha } = this.commitSha(flags.sha);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.quest(args);
+      const { sha } = this.commitSha(flags.sha);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        const updated = await this.questApi.addQuestCommit({
-          params: { id: quest.id },
-          body: { sha, message: flags.message, repo: flags.repo },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Recorded ${sha.slice(0, 9)} on Q${quest.shortId}`,
-        );
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
       });
+      const updated = await this.questApi.addQuestCommit({
+        params: { id: quest.id },
+        body: { sha, message: flags.message, repo: flags.repo },
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Recorded ${sha.slice(0, 9)} on Q${quest.shortId}`,
+      );
     },
   });
 
@@ -1180,8 +1144,8 @@ export class QuestCommand {
     description:
       "Record what working a quest cost. With no figures, measures it from this session's own log: the agent's calls since the quest was accepted, one entry per model",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       ...QuestCommand.USAGE_FLAGS,
       session: z
         .text({
@@ -1202,69 +1166,66 @@ export class QuestCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        const explicit = [
-          flags.inputTokens,
-          flags.outputTokens,
-          flags.cacheReadTokens,
-          flags.cacheWriteTokens,
-          flags.requests,
-          flags.turns,
-          flags.durationSec,
-          flags.costUsd,
-        ].some((it) => it !== undefined);
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
+      });
+      const explicit = [
+        flags.inputTokens,
+        flags.outputTokens,
+        flags.cacheReadTokens,
+        flags.cacheWriteTokens,
+        flags.requests,
+        flags.turns,
+        flags.durationSec,
+        flags.costUsd,
+      ].some((it) => it !== undefined);
 
-        if (!explicit) {
-          await this.measureUsage(quest, flags, print);
-          return;
-        }
-        if (!flags.agent || !flags.source) {
-          throw new UsageError(
-            "Figures need --agent and --source (measured or self-reported). Leave the figures out to measure this session's log.",
-          );
-        }
-        const body = {
-          agent: flags.agent,
-          model: flags.model,
-          inputTokens: flags.inputTokens,
-          outputTokens: flags.outputTokens,
-          cacheReadTokens: flags.cacheReadTokens,
-          cacheWriteTokens: flags.cacheWriteTokens,
-          requests: flags.requests,
-          turns: flags.turns,
-          durationSec: flags.durationSec,
-          costUsd: flags.costUsd,
-          costKind: flags.costKind,
-          source: flags.source,
-        };
-        if (flags.dryRun) {
-          this.render.written(
-            print,
-            flags.output,
-            [body],
-            `Would record ${body.source} usage of ${body.agent} on Q${quest.shortId}`,
-          );
-          return;
-        }
-        const entry = await this.usageApi.addQuestUsage({
-          params: { id: quest.id },
-          body,
-        });
-
+      if (!explicit) {
+        await this.measureUsage(quest, flags, print);
+        return;
+      }
+      if (!flags.agent || !flags.source) {
+        throw new UsageError(
+          "Figures need --agent and --source (measured or self-reported). Leave the figures out to measure this session's log.",
+        );
+      }
+      const body = {
+        agent: flags.agent,
+        model: flags.model,
+        inputTokens: flags.inputTokens,
+        outputTokens: flags.outputTokens,
+        cacheReadTokens: flags.cacheReadTokens,
+        cacheWriteTokens: flags.cacheWriteTokens,
+        requests: flags.requests,
+        turns: flags.turns,
+        durationSec: flags.durationSec,
+        costUsd: flags.costUsd,
+        costKind: flags.costKind,
+        source: flags.source,
+      };
+      if (flags.dryRun) {
         this.render.written(
           print,
           flags.output,
-          entry,
-          `Recorded ${entry.source} usage of ${entry.agent}${entry.model ? ` (${entry.model})` : ""} on Q${quest.shortId}`,
+          [body],
+          `Would record ${body.source} usage of ${body.agent} on Q${quest.shortId}`,
         );
+        return;
+      }
+      const entry = await this.usageApi.addQuestUsage({
+        params: { id: quest.id },
+        body,
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        entry,
+        `Recorded ${entry.source} usage of ${entry.agent}${entry.model ? ` (${entry.model})` : ""} on Q${quest.shortId}`,
+      );
     },
   });
 
@@ -1411,32 +1372,29 @@ export class QuestCommand {
     description:
       "Record a pull request against a quest, completed ones included. A quest in an epic shows the epic's instead",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       ...pullRequestFlags,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        const updated = await this.questApi.addQuestPullRequest({
-          params: { id: quest.id },
-          body: pullRequestBodyOf(flags),
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Recorded ${pullRequestLabelOf(flags)} on Q${quest.shortId}`,
-        );
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
       });
+      const updated = await this.questApi.addQuestPullRequest({
+        params: { id: quest.id },
+        body: pullRequestBodyOf(flags),
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Recorded ${pullRequestLabelOf(flags)} on Q${quest.shortId}`,
+      );
     },
   });
 
@@ -1453,8 +1411,8 @@ export class QuestCommand {
     name: "hold",
     description: "Put a quest on hold: it is blocked on something outside it",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       reason: z.text({
         size: "rich",
         atFile: true,
@@ -1486,7 +1444,8 @@ export class QuestCommand {
     name: "unhold",
     description: "Lift a hold: the quest gets its previous status back",
     args: QuestCommand.REF_ARG,
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.transition(args, flags, print, "Unheld", (id) =>
         this.questApi.unholdQuest({ params: { id } }),
@@ -1499,7 +1458,8 @@ export class QuestCommand {
     description:
       "Set a quest aside as out of scope, without deleting it; an accepted one is unassigned in the same step",
     args: QuestCommand.REF_ARG,
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.transition(args, flags, print, "Shelved", (id) =>
         this.questApi.shelveQuest({ params: { id } }),
@@ -1512,7 +1472,8 @@ export class QuestCommand {
     description:
       "Bring a shelved quest back: todo, or draft if it was a draft before",
     args: QuestCommand.REF_ARG,
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.transition(args, flags, print, "Unshelved", (id) =>
         this.questApi.unshelveQuest({ params: { id } }),
@@ -1532,7 +1493,8 @@ export class QuestCommand {
           "The member, by handle (lore project info lists them, @ optional) or user id.",
       }),
     ]),
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       const [ref, handle] = args;
       await this.transition(
@@ -1556,8 +1518,8 @@ export class QuestCommand {
     description:
       "Send a quest back to the backlog as todo, nobody's; --keep-assignee only stops it",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       "keep-assignee": z
         .boolean()
         .describe(
@@ -1587,8 +1549,8 @@ export class QuestCommand {
     description:
       "Set or clear your reminder on a quest you hold: daily, weekly, monthly, or off",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       interval: z
         .enum(["daily", "weekly", "monthly", "off"])
         .describe("daily, weekly or monthly; off clears it."),
@@ -1628,8 +1590,8 @@ export class QuestCommand {
     name: "delete",
     description: "Delete a quest for good; to keep the record, shelve it",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe("Required: a delete cannot be undone.")
@@ -1652,22 +1614,20 @@ export class QuestCommand {
   public readonly tags = $command({
     name: "tags",
     description: "List the tags a project's quests use",
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const tags = await this.questApi.listQuestTags({
-          query: { projectId },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, tags);
-          return;
-        }
-        print(tags.length ? tags.join("\n") : "No tags yet.");
+      const tags = await this.questApi.listQuestTags({
+        query: { projectId },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, tags);
+        return;
+      }
+      print(tags.length ? tags.join("\n") : "No tags yet.");
     },
   });
 
@@ -1676,8 +1636,8 @@ export class QuestCommand {
     description:
       "Read a file attached to a quest: text is printed, --out saves anything",
     args: QuestCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...QuestCommand.PROJECT_FLAG,
       attachment: z
         .uuid()
         .describe("The file's id, as lore quest get lists it."),
@@ -1686,35 +1646,32 @@ export class QuestCommand {
         .optional(),
     }),
     handler: async ({ args, flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.quest(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.quest(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const quest = await this.questApi.getQuestByShortId({
-          params: { projectId, shortId },
-        });
-        const file = await this.questApi.getQuestAttachment({
-          params: { id: quest.id, fileId: flags.attachment },
-        });
-        const bytes = Buffer.from(file.data, "base64");
-
-        if (flags.out) {
-          const path = this.fs.resolve(root, flags.out);
-          await this.fs.writeFile(path, bytes);
-          this.render.write(print, `Saved ${file.name} to ${path}`);
-          return;
-        }
-
-        if (QuestCommand.TEXT_LIKE.test(file.mimeType)) {
-          print(bytes.toString("utf8"));
-          return;
-        }
-
-        throw new UsageError(
-          `${file.name} is ${file.mimeType} (${file.size} bytes), which does not print. Pass --out <path> to save it.`,
-        );
+      const quest = await this.questApi.getQuestByShortId({
+        params: { projectId, shortId },
       });
+      const file = await this.questApi.getQuestAttachment({
+        params: { id: quest.id, fileId: flags.attachment },
+      });
+      const bytes = Buffer.from(file.data, "base64");
+
+      if (flags.out) {
+        const path = this.fs.resolve(root, flags.out);
+        await this.fs.writeFile(path, bytes);
+        this.render.write(print, `Saved ${file.name} to ${path}`);
+        return;
+      }
+
+      if (QuestCommand.TEXT_LIKE.test(file.mimeType)) {
+        print(bytes.toString("utf8"));
+        return;
+      }
+
+      throw new UsageError(
+        `${file.name} is ${file.mimeType} (${file.size} bytes), which does not print. Pass --out <path> to save it.`,
+      );
     },
   });
 
@@ -1755,7 +1712,8 @@ export class QuestCommand {
       description:
         "The quest (12, Q12 or '#Q12') or the epic (E3). Quote #Q12: unquoted, a shell reads # as a comment.",
     }),
-    flags: z.object({ ...QuestCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       if (!/^#?e/i.test(args.trim())) {
         await this.transition(args, flags, print, "Marked landed", (id) =>
@@ -1763,23 +1721,20 @@ export class QuestCommand {
         );
         return;
       }
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const target = await this.epicApi.getEpicByNumber({
-          params: { projectId, number },
-        });
-        const landed = await this.epicApi.markEpicLanded({
-          params: { id: target.id },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          landed,
-          `Marked E${number}'s landing quests landed (epic ${landed.status})`,
-        );
+      const number = this.refs.epic(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const target = await this.epicApi.getEpicByNumber({
+        params: { projectId, number },
       });
+      const landed = await this.epicApi.markEpicLanded({
+        params: { id: target.id },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        landed,
+        `Marked E${number}'s landing quests landed (epic ${landed.status})`,
+      );
     },
   });
 
@@ -1829,23 +1784,20 @@ export class QuestCommand {
     verb: string,
     act: (id: number, projectId: number) => Promise<unknown>,
   ): Promise<void> {
-    const context: LoreRefusalContext = {};
-    await this.refusals.guard(context, async () => {
-      const shortId = this.refs.quest(ref);
-      const { projectId } = await this.projects.named(flags.project, context);
+    const shortId = this.refs.quest(ref);
+    const { projectId } = await this.projects.named(flags.project);
 
-      const quest = await this.questApi.getQuestByShortId({
-        params: { projectId, shortId },
-      });
-      const subject = await act(quest.id, projectId);
-
-      this.render.written(
-        print,
-        flags.output,
-        subject,
-        `${verb} Q${quest.shortId} ${quest.title}`,
-      );
+    const quest = await this.questApi.getQuestByShortId({
+      params: { projectId, shortId },
     });
+    const subject = await act(quest.id, projectId);
+
+    this.render.written(
+      print,
+      flags.output,
+      subject,
+      `${verb} Q${quest.shortId} ${quest.title}`,
+    );
   }
 
   /**

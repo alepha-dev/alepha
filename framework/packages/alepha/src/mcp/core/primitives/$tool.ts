@@ -10,7 +10,8 @@ import {
   type Middleware,
   type MiddlewareProvides,
   PipelineHandler,
-  Primitive,
+  PipelinePrimitive,
+  type PipelinePrimitiveOptions,
   SchemaValidationError,
   type ZObject,
   type ZType,
@@ -113,6 +114,10 @@ export const $tool = <
 export interface ToolPrimitiveOptions<
   T extends ToolPrimitiveSchema,
   TUse extends readonly Middleware[] = readonly Middleware[],
+> extends PipelinePrimitiveOptions<
+  (
+    args: ToolHandlerArgs<T, unknown> & MiddlewareProvides<TUse>,
+  ) => Async<ToolHandlerResult<T>>
 > {
   /**
    * The name of the tool.
@@ -306,9 +311,9 @@ declare module "alepha" {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-export class ToolPrimitive<T extends ToolPrimitiveSchema> extends Primitive<
-  ToolPrimitiveOptions<T>
-> {
+export class ToolPrimitive<
+  T extends ToolPrimitiveSchema,
+> extends PipelinePrimitive<ToolPrimitiveOptions<T>> {
   /**
    * `table` for the pure controller rule: served on request: the MCP server lists and calls it.
    */
@@ -421,7 +426,7 @@ export class ToolPrimitive<T extends ToolPrimitiveSchema> extends Primitive<
   /**
    * The handler behind the tool's `use` middlewares.
    */
-  protected readonly pipeline = new PipelineHandler(
+  public override readonly handler = new PipelineHandler(
     (params: unknown, context?: McpContext) =>
       this.options.handler({
         params,
@@ -439,7 +444,7 @@ export class ToolPrimitive<T extends ToolPrimitiveSchema> extends Primitive<
    * progress stream commits the 200).
    */
   public get requiredPermissions(): string[] {
-    return securePermissionNames(this.pipeline.metadata);
+    return securePermissionNames(this.handler.metadata);
   }
 
   /**
@@ -507,7 +512,7 @@ export class ToolPrimitive<T extends ToolPrimitiveSchema> extends Primitive<
       );
     }
 
-    const result = (await this.pipeline.run(
+    const result = (await this.handler.run(
       validatedParams,
       context,
     )) as ToolHandlerResult<T>;
