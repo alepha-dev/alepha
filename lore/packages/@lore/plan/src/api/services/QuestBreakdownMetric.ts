@@ -14,8 +14,10 @@ import { ProjectReportsService } from "./ProjectReportsService.ts";
 
 /**
  * The project's quests by area, tag or priority, as stacked segments
- * (#Q2653): the Reports Quests tab's three breakdowns, read from
- * `ProjectReportsService.questsReport`, top eight each as Reports draws them.
+ * (#Q2653): the Reports Quests tab's three breakdowns, read per dimension from
+ * `ProjectReportsService` (`tileBreakdownByArea`, `tileBreakdownByPriority`,
+ * `tileBreakdownByTag`) via `DashboardReadShare`, top eight each as Reports
+ * draws them.
  *
  * ⚠️ By tag, a quest with two tags counts in both, as Reports says under
  * its own heading.
@@ -48,16 +50,30 @@ export class QuestBreakdownMetric implements DashboardMetricResolver {
         continue;
       }
       const { by } = entry.filters as QuestBreakdownFilters;
-      const report = await this.reports.questsReport(
-        project.id,
-        this.reports.fixedQuery,
-      );
       const groups =
         by === "tag"
-          ? report.byTag.map((row) => ({ ...row, label: row.tag }))
+          ? (
+              await this.reports.tileBreakdownByTag(project.id, entry.reads)
+            ).map((row) => ({
+              ...row,
+              label: row.tag,
+            }))
           : by === "priority"
-            ? report.byPriority.map((row) => ({ ...row, label: row.priority }))
-            : report.byArea.map((row) => ({ ...row, label: row.area }));
+            ? (
+                await this.reports.tileBreakdownByPriority(
+                  project.id,
+                  entry.reads,
+                )
+              ).map((row) => ({
+                ...row,
+                label: row.priority,
+              }))
+            : (
+                await this.reports.tileBreakdownByArea(project.id, entry.reads)
+              ).map((row) => ({
+                ...row,
+                label: row.area,
+              }));
       const segments = groups
         .map((row) => ({
           label: row.label,
