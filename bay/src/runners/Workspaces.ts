@@ -140,7 +140,7 @@ export class Workspaces {
     spec: JobSpec,
     log: JobLog,
   ): Promise<PreparedSource> {
-    await this.checkPullRequest(ctx, spec, log);
+    await this.checkPullRequest(ctx, spec);
     const project = spec.project!;
     const workspace = spec.workspace!;
     switch (spec.source?.mode) {
@@ -795,21 +795,16 @@ export class Workspaces {
   }
 
   /**
-   * What a job at `pull/<n>/head` needs from GitHub, asked with the jobs
-   * user's `gh` (or the job's wrapper): with `trust: pr-author-writes`, that
-   * the author can write to the repository; for a write job naming no
-   * branch, the pull request's own branch, refused for a fork.
+   * What a write job at `pull/<n>/head` naming no branch needs from GitHub,
+   * asked with the jobs user's `gh` (or the job's wrapper): the pull
+   * request's own branch, refused for a fork.
    */
-  public async checkPullRequest(
-    ctx: GitContext,
-    spec: JobSpec,
-    log: JobLog,
-  ): Promise<void> {
+  public async checkPullRequest(ctx: GitContext, spec: JobSpec): Promise<void> {
     const source = spec.source;
     const pull = source?.ref ? PULL_REF.exec(source.ref) : null;
     if (!source || !pull) return;
     const needBranch = source.mode === "write" && !source.branch;
-    if (!source.trust && !needBranch) return;
+    if (!needBranch) return;
     const slug = GITHUB_SLUG.exec(source.repository ?? "");
     if (!slug) {
       throw new Error(
@@ -827,7 +822,7 @@ export class Workspaces {
       "--repo",
       repo,
       "--json",
-      "author,isCrossRepository,headRefName",
+      "isCrossRepository,headRefName",
     ]);
     if (view.code !== 0) {
       throw new Error(
@@ -835,7 +830,6 @@ export class Workspaces {
       );
     }
     let pr: {
-      author?: { login?: string };
       isCrossRepository?: boolean;
       headRefName?: string;
     };
@@ -844,54 +838,18 @@ export class Workspaces {
     } catch {
       pr = {};
     }
-    const author = pr.author?.login;
-    if (!author)
+    if (pr.isCrossRepository) {
       throw new Error(
-        `gh answered no author for pull request #${number} of ${repo}`,
-      );
-    if (source.trust === "pr-author-writes") {
-      const perm = await gh([
-        "api",
-        `repos/${repo}/collaborators/${author}/permission`,
-      ]);
-      let body = perm.stdout;
-      if (perm.code !== 0) {
-        if (!perm.stderr.includes("404")) {
-          throw new Error(
-            `could not read ${author}'s permission on ${repo}: ${cut(perm.stderr.trim(), 300)}`,
-          );
-        }
-        body = '{"permission":"none"}';
-      }
-      let parsed: { permission?: string; role_name?: string } = {};
-      try {
-        parsed = JSON.parse(body);
-      } catch {
-        // read as none
-      }
-      if (!writes(parsed.permission) && !writes(parsed.role_name)) {
-        throw new Error(
-          `the pull request's author ${author} cannot write to ${repo}: a member trusts it first`,
-        );
-      }
-      log.step(
-        `pull request #${number} by ${author}, who can write to ${repo}`,
+        `pull request #${number} comes from a fork: its branch is not in ${repo}, so a job cannot push to it`,
       );
     }
-    if (needBranch) {
-      if (pr.isCrossRepository) {
-        throw new Error(
-          `pull request #${number} comes from a fork: its branch is not in ${repo}, so a job cannot push to it`,
-        );
-      }
-      const head = pr.headRefName ?? "";
-      if (!validRefName(head) || head.startsWith("pull/")) {
-        throw new Error(
-          `pull request #${number}'s branch "${head}" is not one this bay checks out`,
-        );
-      }
-      spec.source = { ...source, branch: head };
+    const head = pr.headRefName ?? "";
+    if (!validRefName(head) || head.startsWith("pull/")) {
+      throw new Error(
+        `pull request #${number}'s branch "${head}" is not one this bay checks out`,
+      );
     }
+    spec.source = { ...source, branch: head };
   }
 
   /** Every workspace, mirror and read tree under the jobs base. */
@@ -1022,9 +980,6 @@ const treeKey = (project: string, sha: string) => `tree:${project}/${sha}`;
 
 export const shortSha = (sha: string): string =>
   sha ? (sha.length > 12 ? sha.slice(0, 12) : sha) : "(no default branch)";
-
-const writes = (permission?: string) =>
-  permission === "admin" || permission === "maintain" || permission === "write";
 
 const list = (dir: string): string[] => {
   try {

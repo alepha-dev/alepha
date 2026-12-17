@@ -3,6 +3,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Alepha } from "alepha";
+
 import { keepMachineLocalKeys } from "../src/link/MachineLink.ts";
 import {
   AcpClient,
@@ -19,6 +21,11 @@ import {
 import { IdleError, IdleGuard, InputCloser } from "../src/runners/JobInput.ts";
 import { completeRunes, JobLog } from "../src/runners/JobLog.ts";
 import { laneOf, parseJobSpec } from "../src/runners/jobSpec.ts";
+import {
+  type JobsUser,
+  ProcessRunner,
+  type RunResult,
+} from "../src/runners/ProcessRunner.ts";
 import { StreamRedactor } from "../src/runners/redact.ts";
 import {
   AcpResult,
@@ -29,7 +36,9 @@ import {
 } from "../src/runners/results.ts";
 import { runnersToolsVerdict } from "../src/runners/RunnersDoctorChecks.ts";
 import { stripImages } from "../src/runners/stripImages.ts";
+import { ToolProbes } from "../src/runners/ToolProbes.ts";
 import { WorkspaceLocks } from "../src/runners/WorkspaceLocks.ts";
+import { Workspaces } from "../src/runners/Workspaces.ts";
 
 const LORE = "https://lore.example.app";
 const agentSpec = (extra: Record<string, unknown> = {}) => ({
@@ -91,6 +100,17 @@ describe("the job spec", () => {
         },
       },
       /not on GitHub/,
+    );
+    refuse(
+      {
+        source: {
+          mode: "read",
+          repository: "https://github.com/acme/app",
+          ref: "pull/3/head",
+          trust: "pr-author-writes",
+        },
+      },
+      /unknown field "trust"/,
     );
     refuse({ lane: "chat" }, /carries a session/);
     refuse(
@@ -833,5 +853,168 @@ describe("bay doctor's runners.tools (#Q5267)", () => {
       runnersToolsVerdict([agent("claude", true), tool("lore", true)], jobs)
         .status,
     ).toBe("warn");
+  });
+});
+
+describe("pull request checks (#Q5368)", () => {
+  const user: JobsUser = {
+    name: "bay-agent",
+    uid: 1001,
+    gid: 1001,
+    home: "/tmp/bay-agent",
+    asSelf: false,
+  };
+
+  class FakeProcessRunner extends ProcessRunner {
+    public calls: Array<{ binary: string; args: string[] }> = [];
+    public responder: (binary: string, args: string[]) => RunResult = () => ({
+      stdout: "",
+      stderr: "",
+      code: 0,
+    });
+
+    public override lookPath(_home: string, binary: string): string {
+      return `/usr/bin/${binary}`;
+    }
+
+    public override async tool(
+      _user: JobsUser,
+      binary: string,
+      args: string[],
+    ): Promise<RunResult> {
+      this.calls.push({ binary, args });
+      return this.responder(binary, args);
+    }
+  }
+
+  const setup = () => {
+    const alepha = Alepha.create().with({
+      provide: ProcessRunner,
+      use: FakeProcessRunner,
+    });
+    return {
+      runner: alepha.inject(FakeProcessRunner),
+      workspaces: alepha.inject(Workspaces),
+      probes: alepha.inject(ToolProbes),
+    };
+  };
+
+  it("skips gh in checkPullRequest and requireSignedIn for read PR jobs", async () => {
+    const { runner, workspaces, probes } = setup();
+    runner.responder = () => ({ stdout: "", stderr: "not logged in", code: 1 });
+    const spec = parseJobSpec(
+      agentSpec({
+        agentAccount: { env: "CLAUDE_CODE_OAUTH_TOKEN", value: "x".repeat(24) },
+        source: {
+          mode: "read",
+          repository: "https://github.com/acme/app",
+          ref: "pull/42/head",
+        },
+      }),
+      LORE,
+    );
+    await workspaces.checkPullRequest({ user }, spec);
+    await probes.requireSignedIn(user, spec);
+    expect(runner.calls).toEqual([]);
+  });
+
+  const expectReject = async (
+    promise: Promise<unknown>,
+    pattern: RegExp,
+  ): Promise<void> => {
+    try {
+      await promise;
+    } catch (error) {
+      expect(error instanceof Error ? error.message : String(error)).toMatch(
+        pattern,
+      );
+      return;
+    }
+    expect.unreachable(`expected promise to reject matching ${pattern}`);
+  };
+
+  it("resolves headRefName without asking for author on write PR jobs and refuses forks or bad refs", async () => {
+    const { runner, probes } = setup();
+    runner.responder = (binary, args) => {
+      if (binary === "gh" && args[0] === "auth") {
+        return { stdout: "", stderr: "not logged in", code: 1 };
+      }
+      return { stdout: "", stderr: "", code: 0 };
+    };
+    const writeSpec = () =>
+      parseJobSpec(
+        agentSpec({
+          agentAccount: {
+            env: "CLAUDE_CODE_OAUTH_TOKEN",
+            value: "x".repeat(24),
+          },
+          source: {
+            mode: "write",
+            repository: "https://github.com/acme/app",
+            ref: "pull/42/head",
+          },
+        }),
+        LORE,
+      );
+
+    await expectReject(
+      probes.requireSignedIn(user, writeSpec()),
+      /gh CLI is signed out/,
+    );
+
+    const resolved = setup();
+    resolved.runner.responder = () => ({
+      stdout: JSON.stringify({
+        isCrossRepository: false,
+        headRefName: "fix/login",
+      }),
+      stderr: "",
+      code: 0,
+    });
+    const resolvedSpec = writeSpec();
+    await resolved.workspaces.checkPullRequest({ user }, resolvedSpec);
+    expect(resolvedSpec.source?.branch).toBe("fix/login");
+    expect(resolved.runner.calls).toEqual([
+      {
+        binary: "gh",
+        args: [
+          "pr",
+          "view",
+          "42",
+          "--repo",
+          "acme/app",
+          "--json",
+          "isCrossRepository,headRefName",
+        ],
+      },
+    ]);
+
+    const fork = setup();
+    fork.runner.responder = () => ({
+      stdout: JSON.stringify({
+        isCrossRepository: true,
+        headRefName: "fix/login",
+      }),
+      stderr: "",
+      code: 0,
+    });
+    await expectReject(
+      fork.workspaces.checkPullRequest({ user }, writeSpec()),
+      /comes from a fork/,
+    );
+
+    const badRef = setup();
+    badRef.runner.responder = () => ({
+      stdout: JSON.stringify({
+        isCrossRepository: false,
+        headRefName: "pull/42/head",
+      }),
+      stderr: "",
+      code: 0,
+    });
+    await expectReject(
+      badRef.workspaces.checkPullRequest({ user }, writeSpec()),
+      /is not one this bay checks out/,
+    );
   });
 });

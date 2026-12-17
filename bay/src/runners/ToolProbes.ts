@@ -233,7 +233,8 @@ export class ToolProbes {
       source &&
       !spec.github &&
       PULL_REF.test(source.ref ?? "") &&
-      (source.trust || (source.mode === "write" && !source.branch))
+      source.mode === "write" &&
+      !source.branch
     ) {
       needs.push("gh");
     }
