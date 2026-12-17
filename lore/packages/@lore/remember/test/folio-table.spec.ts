@@ -644,12 +644,14 @@ describe("FolioTableService", () => {
 
     it("refuses a 2,001st row", async ({ expect }) => {
       const folio = await createTable();
-      for (let i = 0; i < 20; i += 1) {
-        await service().addRows(
-          folio,
-          Array.from({ length: 100 }, () => ({ cells: {} })),
-        );
-      }
+      await tables.rows.createMany(
+        Array.from({ length: FolioTableService.MAX_ROWS }, (_, i) => ({
+          folioId: folio.id,
+          number: i + 1,
+          position: i + 1,
+          cells: {},
+        })),
+      );
       await expect(service().addRows(folio, [{ cells: {} }])).rejects.toThrow(
         /at most 2000 rows/,
       );
