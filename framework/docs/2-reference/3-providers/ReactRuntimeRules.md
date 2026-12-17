@@ -8,10 +8,16 @@ import { ReactRuntimeRules } from "alepha/react/router";
 
 ## Overview
 
-Browser-side React runtime rules (`alepha.react.rules.options`).
+Browser-side React runtime rules (`alepha.react.rules.options`):
 
-Hooks `client:request:before` in the browser (before `BatchCollector.dedupe()`
-collapses identical calls) to catch `$action` fetch N+1s and `useEffect`
-refetch storms, grouped strictly by active React route pattern
-(`layer.route?.match`) and action route template (`METHOD /api/path`) — never
-concrete URLs, params, or query strings.
+- `ui.repeated-action`: hooks `client:request:before` (before
+  `BatchCollector.dedupe()`) to catch `$action` fetch N+1s and refetch storms.
+- `ui.slow-interaction`: live INP via `WebVitalsCollector`, with safe
+  non-PII target metadata (`tag` + `data-testid` or ARIA `role` only).
+- `ui.layout-shift`: live CLS via `WebVitalsCollector`.
+- `ui.hydration-mismatch`: React SSR hydration mismatches from
+  `react:render:recovered` using live router state.
+
+All violations are attributed strictly to the active React route pattern
+(`layer.route?.match`, fallback `"unknown"`) - never concrete URLs, query
+strings, or user input text - and deduplicated in memory per page load.

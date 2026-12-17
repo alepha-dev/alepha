@@ -19,12 +19,33 @@ export const reactRulesOptions = $atom({
       .describe(
         "Maximum client-side invocations of the same `$action` route template (`<METHOD /api/path>`) within `windowMs` on the active React route pattern before flagging an N+1 or refetch storm.",
       ),
+    "ui.slow-interaction": runtimeRuleSchema.describe(
+      "Maximum Interaction to Next Paint (INP) duration in ms on the active React route pattern before flagging a slow UI interaction.",
+    ),
+    "ui.layout-shift": runtimeRuleSchema.describe(
+      "Maximum Cumulative Layout Shift (CLS) score on the active React route pattern before flagging unstable layout.",
+    ),
+    "ui.hydration-mismatch": runtimeRuleSchema.describe(
+      "Maximum tolerated React SSR hydration mismatches on the active React route pattern (default 0 flags any occurrence).",
+    ),
   }),
   default: {
     "ui.repeated-action": {
       enabled: true,
       limit: 6,
       windowMs: 2000,
+    },
+    "ui.slow-interaction": {
+      enabled: true,
+      limit: 200,
+    },
+    "ui.layout-shift": {
+      enabled: true,
+      limit: 0.25,
+    },
+    "ui.hydration-mismatch": {
+      enabled: true,
+      limit: 0,
     },
   },
 });
@@ -38,5 +59,8 @@ declare module "alepha" {
 
   interface RuntimeRules {
     "ui.repeated-action": true;
+    "ui.slow-interaction": true;
+    "ui.layout-shift": true;
+    "ui.hydration-mismatch": true;
   }
 }

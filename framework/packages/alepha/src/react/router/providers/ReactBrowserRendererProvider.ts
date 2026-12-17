@@ -146,12 +146,16 @@ export class ReactBrowserRendererProvider {
     state: ReactRouterState,
   ): void {
     const componentStack = errorInfo.componentStack ?? undefined;
-    const path = state?.url?.pathname;
+    // Read live router state first so a recoverable error after navigation
+    // attributes to the current route rather than the initial boot route.
+    const currentState =
+      this.alepha.store.get("alepha.react.router.state") ?? state;
+    const path = currentState?.url?.pathname;
 
     this.log.error("React recovered from a render error", {
       error,
       path,
-      route: state?.name,
+      route: currentState?.name,
       componentStack,
     });
 
@@ -159,7 +163,7 @@ export class ReactBrowserRendererProvider {
       .emit("react:render:recovered", {
         error,
         componentStack,
-        state,
+        state: currentState,
       })
       .catch((err) => {
         // Never silently: a listener that throws would otherwise make the
