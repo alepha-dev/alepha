@@ -3,7 +3,7 @@ import {
   type RenderResult,
   render,
 } from "@testing-library/react";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeViolationRecorder } from "alepha";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext } from "alepha/react";
 import type { ReactElement, ReactNode } from "react";
@@ -48,6 +48,13 @@ export interface RenderWithAlephaResult extends RenderResult {
    * The Alepha instance used for rendering.
    */
   alepha: Alepha;
+
+  /**
+   * Recorder capturing every `runtime:rule:violated` event raised on this
+   * `alepha` instance. Call `violations.expectNone()` at the end of a spec to
+   * assert no runtime rule fired while rendering or interacting.
+   */
+  violations: RuntimeViolationRecorder;
 }
 
 /**
@@ -114,6 +121,8 @@ export const renderWithAlepha = async (
   } = options;
 
   const alepha = providedAlepha ?? Alepha.create().with(AlephaLogger);
+  const { recorder: violations, stop } =
+    RuntimeViolationRecorder.listen(alepha);
 
   if (autoStart) {
     await alepha.start();
@@ -134,7 +143,12 @@ export const renderWithAlepha = async (
 
   return {
     ...result,
+    unmount: () => {
+      stop();
+      result.unmount();
+    },
     alepha,
+    violations,
   };
 };
 
@@ -163,6 +177,8 @@ export const renderWithAlephaSync = (
   } = options;
 
   const alepha = providedAlepha ?? Alepha.create().with(AlephaLogger);
+  const { recorder: violations, stop } =
+    RuntimeViolationRecorder.listen(alepha);
 
   if (autoStart) {
     // Fire and forget - not recommended, use async version instead
@@ -184,6 +200,11 @@ export const renderWithAlephaSync = (
 
   return {
     ...result,
+    unmount: () => {
+      stop();
+      result.unmount();
+    },
     alepha,
+    violations,
   };
 };

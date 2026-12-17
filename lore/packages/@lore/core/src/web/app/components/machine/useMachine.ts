@@ -26,6 +26,11 @@ export const useMachine = () => {
       enabled: Boolean(project && slug),
       key: ["project-machine", project?.id, slug],
       keepPreviousData: true,
+      // Every section of the machine console calls `useMachine()` under the
+      // same key; a short stale window lets them share the initial load and
+      // keeps keyed section remounts after a save from re-fetching right after
+      // the save's own `refetch()`.
+      staleTime: [5, "seconds"],
       handler: async (): Promise<MachineDetail | undefined> =>
         project
           ? await api.getMachine({

@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { test as base, expect } from "@playwright/test";
+import { RuntimeViolationGuard } from "alepha/testing/playwright";
 
 import { e2eWorkerPort } from "../../../../framework/scripts/playwright.port.ts";
 import { ADMIN_EMAIL, ADMIN_PASSWORD, registerAndVerify } from "./_helpers.ts";
@@ -119,47 +120,55 @@ export const startLore = async (
 };
 
 // biome-ignore lint: Playwright's shape for no extra test-scoped fixtures.
-export const test = base.extend<{}, { loreServer: LoreServer }>({
-  loreServer: [
-    async ({ browser }, use, workerInfo) => {
-      const port = e2eWorkerPort("lore", workerInfo.workerIndex);
-      const dataDir = mkdtempSync(
-        join(tmpdir(), `lore-e2e-w${workerInfo.workerIndex}-`),
-      );
-      // The helpers read verification codes off disk, so they have to look in
-      // THIS worker's mail directory rather than the framework default.
-      process.env.LORE_E2E_DATA_DIR = dataDir;
+export const test = RuntimeViolationGuard.extend(
+  base.extend<{}, { loreServer: LoreServer }>({
+    loreServer: [
+      async ({ browser }, use, workerInfo) => {
+        const port = e2eWorkerPort("lore", workerInfo.workerIndex);
+        const dataDir = mkdtempSync(
+          join(tmpdir(), `lore-e2e-w${workerInfo.workerIndex}-`),
+        );
+        // The helpers read verification codes off disk, so they have to look in
+        // THIS worker's mail directory rather than the framework default.
+        process.env.LORE_E2E_DATA_DIR = dataDir;
 
-      const { url, stop } = await startLore(port, dataDir);
+        const { url, stop } = await startLore(port, dataDir);
 
-      // The admin account, once per worker rather than once per run.
-      // `global-setup.ts` did this against the single shared server; with a
-      // server per worker, the realm that promotes ADMIN_EMAIL is per worker
-      // too, so the account has to exist in each. Worker-scoped, so it costs
-      // one registration per worker and not one per test.
-      const context = await browser.newContext({ baseURL: url });
-      const page = await context.newPage();
-      await registerAndVerify(page, ADMIN_EMAIL, ADMIN_PASSWORD);
-      await context.close();
+        // The admin account, once per worker rather than once per run.
+        // `global-setup.ts` did this against the single shared server; with a
+        // server per worker, the realm that promotes ADMIN_EMAIL is per worker
+        // too, so the account has to exist in each. Worker-scoped, so it costs
+        // one registration per worker and not one per test.
+        const context = await browser.newContext({ baseURL: url });
+        const page = await context.newPage();
+        await registerAndVerify(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+        await context.close();
 
-      await use({ url, port, dataDir });
+        await use({ url, port, dataDir });
 
-      stop();
+        stop();
+      },
+      { scope: "worker" },
+    ],
+
+    /**
+     * Every spec's `baseURL` points at its own worker's instance.
+     *
+     * The disable below is a false positive, not a rule being dodged: `use` here
+     * is Playwright's fixture callback, and `react-hooks/rules-of-hooks` matches
+     * on the identifier's name alone.
+     */
+    baseURL: async ({ loreServer }, use) => {
+      // oxlint-disable-next-line react-hooks/rules-of-hooks
+      await use(loreServer.url);
     },
-    { scope: "worker" },
-  ],
-
-  /**
-   * Every spec's `baseURL` points at its own worker's instance.
-   *
-   * The disable below is a false positive, not a rule being dodged: `use` here
-   * is Playwright's fixture callback, and `react-hooks/rules-of-hooks` matches
-   * on the identifier's name alone.
-   */
-  baseURL: async ({ loreServer }, use) => {
-    // oxlint-disable-next-line react-hooks/rules-of-hooks
-    await use(loreServer.url);
+  }),
+  {
+    // Wall-clock INP spikes under parallel headless Chromium workers sharing CI
+    // CPU cores; deterministic browser rules (ui.repeated-action,
+    // ui.layout-shift, ui.hydration-mismatch) stay strictly enforced.
+    ignore: ["ui.slow-interaction"],
   },
-});
+);
 
 export { expect };

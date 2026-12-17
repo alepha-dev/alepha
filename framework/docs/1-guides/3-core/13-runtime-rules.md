@@ -13,18 +13,31 @@ Every rule is on by default, in development, in production and under test.
 
 ## The rules
 
-| Rule                    | Judges                                                                                                                                                                                                                                                                                                                 | Unit    |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `request.slow-action`   | An `$action`'s (or a route's) duration, from its handler: after the body is parsed, so a slow upload is not a slow handler.                                                                                                                                                                                            | ms      |
-| `request.slow-page`     | A `$page`'s time until its loaders resolved and the React shell is ready. The rest of a streamed page is not timed.                                                                                                                                                                                                    | ms      |
-| `response.too-large`    | A response body's size before compression, a stream counted as it is read. File replies and static files are skipped.                                                                                                                                                                                                  | bytes   |
-| `db.slow-query`         | One statement's duration, reported as `<op> <table>` with its call site, never its SQL. In a request or out of one.                                                                                                                                                                                                    | ms      |
-| `db.too-many-queries`   | Statements one request runs, a streamed page's loaders included. Cache hits do not count.                                                                                                                                                                                                                              | queries |
-| `db.repeated-query`     | Statements of one shape from one call site in one request, job run or websocket message: a query in a loop.                                                                                                                                                                                                            | queries |
-| `db.unbounded-read`     | Rows one repository read returns; and, with `fullTable`, a read whose where names no column and has no limit (`findMany({})`), whatever it returns. A raw query is not judged.                                                                                                                                         | rows    |
-| `sse.queries-per-event` | Statements an `$sse` stream runs between two emitted events (or before the first emit, or after the last emit when the stream closes). Cache hits do not count. Replaces `db.too-many-queries` on `$sse` endpoints.                                                                                                    | queries |
-| `sse.repeated-query`    | Statements of one shape from one call site within one stream window (`windowMs`) of an `$sse` endpoint: catches a polling loop or an N+1 per emitted event. Replaces `db.repeated-query` on `$sse` endpoints.                                                                                                          | queries |
-| `loop.blocked`          | Synchronous work that held the event loop (a large parse, a sort, a sync hash), measured by how late a timer fired. Named after the request in flight, or listing the requests in flight as suspects; never with a stack, since the blocking code has returned when it is seen. Node and Bun only, and off under test. | ms      |
+| Rule                    | Judges                                                                                                                                                                                                                                                                                                                 | Unit        |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `request.slow-action`   | An `$action`'s (or a route's) duration, from its handler: after the body is parsed, so a slow upload is not a slow handler.                                                                                                                                                                                            | ms          |
+| `request.slow-page`     | A `$page`'s time until its loaders resolved and the React shell is ready. The rest of a streamed page is not timed.                                                                                                                                                                                                    | ms          |
+| `response.too-large`    | A response body's size before compression, a stream counted as it is read. File replies and static files are skipped.                                                                                                                                                                                                  | bytes       |
+| `http.repeated-call`    | Outbound `HttpClient` calls to the same origin and path template from one call site within a single unit: an outbound HTTP N+1 loop.                                                                                                                                                                                   | calls       |
+| `http.slow-upstream`    | Duration of a single outbound `HttpClient` call (with a higher default limit on Cloudflare Workers and serverless runtimes).                                                                                                                                                                                           | ms          |
+| `cf.subrequest-budget`  | Total outbound subrequests (HTTP, KV, R2, D1, Queues, AI, Email, Analytics Engine) made during one unit on Cloudflare Workers (`alepha.isWorkerd()`), catching runaway fan-out before hitting the Workers per-request ceiling.                                                                                         | subrequests |
+| `db.slow-query`         | One statement's duration, reported as `<op> <table>` with its call site, never its SQL. In a request or out of one.                                                                                                                                                                                                    | ms          |
+| `db.too-many-queries`   | Statements one request runs, a streamed page's loaders included. Cache hits do not count.                                                                                                                                                                                                                              | queries     |
+| `db.repeated-query`     | Statements of one shape from one call site in one request, job run or websocket message: a query in a loop.                                                                                                                                                                                                            | queries     |
+| `db.unbounded-read`     | Rows one repository read returns; and, with `fullTable`, a read whose where names no column and has no limit (`findMany({})`), whatever it returns. A raw query is not judged.                                                                                                                                         | rows        |
+| `db.pool-wait`          | Time spent waiting to acquire a Postgres connection from the pool on Node and Bun servers (off on serverless/workerd and under test).                                                                                                                                                                                  | ms          |
+| `sse.queries-per-event` | Statements an `$sse` stream runs between two emitted events (or before the first emit, or after the last emit when the stream closes). Cache hits do not count. Replaces `db.too-many-queries` on `$sse` endpoints.                                                                                                    | queries     |
+| `sse.repeated-query`    | Statements of one shape from one call site within one stream window (`windowMs`) of an `$sse` endpoint: catches a polling loop or an N+1 per emitted event. Replaces `db.repeated-query` on `$sse` endpoints.                                                                                                          | queries     |
+| `cache.low-hit-rate`    | A `$cache` instance whose hit ratio falls **below** its minimum after enough samples (`minSamples`), signalling a broken cache key or overly short TTL.                                                                                                                                                                | %           |
+| `job.retry-storm`       | A `$job` execution retrying past its per-execution attempt threshold or bursting across retries within a rolling window.                                                                                                                                                                                               | attempts    |
+| `job.overrun`           | A cron `$job` whose execution duration exceeds its schedule interval or overlaps a still-running fire on Node and Bun servers (off on serverless/workerd and under test).                                                                                                                                              | ms          |
+| `security.open-write`   | A mutating HTTP request (`POST`, `PUT`, `PATCH`, `DELETE`) that performs an ORM write outside an authorized context (`$secure`, `$basicAuth`, authenticated MCP transport, or `withAuthorizedContext()`).                                                                                                              | writes      |
+| `loop.blocked`          | Synchronous work that held the event loop (a large parse, a sort, a sync hash), measured by how late a timer fired. Named after the request in flight, or listing the requests in flight as suspects; never with a stack, since the blocking code has returned when it is seen. Node and Bun only, and off under test. | ms          |
+| `process.heap-growth`   | Monotonic heap-trough growth across consecutive sampling windows (or exceeding an optional `rssLimitMb` ceiling) on long-lived Node and Bun servers (off on serverless/workerd and under test).                                                                                                                        | MB          |
+| `ui.repeated-action`    | Client-side `$action` calls to the same route template exceeding the rolling-window limit on the active React route (browser only).                                                                                                                                                                                    | calls       |
+| `ui.slow-interaction`   | Browser Interaction to Next Paint (INP) duration exceeding the limit (default 500 ms) on the active React route, with PII-free target metadata (`tag`, `data-testid` or ARIA `role` only).                                                                                                                             | ms          |
+| `ui.layout-shift`       | Browser Cumulative Layout Shift (CLS) score exceeding the limit (default 0.25) on the active React route.                                                                                                                                                                                                              | score       |
+| `ui.hydration-mismatch` | React SSR hydration recovery errors on the active React route (default limit 0).                                                                                                                                                                                                                                       | count       |
 
 An atomic batch (`DatabaseProvider.atomicBatch`) is one call: its statements
 are reported at the line that called it, and count once toward
@@ -42,8 +55,9 @@ interface RuntimeViolation {
   method?: string; // "GET"
   measured: number; // what was measured
   limit: number; // the limit it crossed
-  unit: string; // "ms", "bytes", "queries", "rows"
+  unit: string; // "ms", "bytes", "queries", "rows", "calls", "%", "MB", ...
   coldStart: boolean; // judged against the cold-start limit
+  below?: boolean; // true for floor rules (such as cache.low-hit-rate)
   stack?: string; // the call site, when one is known
   context: Record<string, string | number | boolean>; // identifiers only
 }
@@ -67,9 +81,16 @@ class ViolationReporter {
 
 ## Configuring a rule
 
-Each module keeps its rules in one atom: `alepha.server.rules.options` for the
-server's, `alepha.orm.rules.options` for the database's. Every rule takes the
-same settings:
+Each module keeps its rules in one atom:
+
+- `alepha.server.rules.options` (`serverRulesOptions`): HTTP request/response, outbound HTTP, Cloudflare subrequest budget, event-loop lag, and heap growth.
+- `alepha.orm.rules.options` (`ormRulesOptions`): SQL queries, `$sse` streams, and Postgres pool wait.
+- `alepha.cache.rules.options` (`cacheRulesOptions`): cache hit-rate floor.
+- `alepha.jobs.rules.options` (`jobRulesOptions`): job retry storms and cron overruns.
+- `alepha.security.rules.options` (`securityRulesOptions`): unauthenticated ORM writes (`security.open-write`).
+- `alepha.react.rules.options` (`reactRulesOptions`): browser action storms, INP, CLS, and hydration mismatches.
+
+Every rule takes the same base settings:
 
 | Setting          | Meaning                                                      |
 | ---------------- | ------------------------------------------------------------ |
@@ -129,11 +150,16 @@ class ReportController {
 }
 ```
 
-`$page` and `$sse` take the same `rules` option, and so do `$job` and `$websocket`,
-whose runs and messages are units of their own. An `$sse` stream skips
+`$page`, `$sse`, `$cache`, `$job`, and `$websocket` all accept the same `rules`
+option, and individual client calls accept `rules: { "ui.repeated-action": { enabled: false, reason: "..." } }`
+for deliberate polling or fan-out widgets. An `$sse` stream skips
 `request.slow-action` (its first emit may wait minutes) and uses
 `sse.queries-per-event` and `sse.repeated-query` instead of the whole-request
-database rules. A job that writes one row per item by design says so:
+database rules. For custom authentication middleware (such as a bearer token
+verified outside `$secure`), wrap the authorized handler with
+`withAuthorizedContext(alepha, () => next(...args))` from `alepha/security` so
+`security.open-write` recognizes the request as authorized. A job that writes
+one row per item by design says so:
 
 ```typescript
 import { $job } from "alepha/api/jobs";
@@ -182,6 +208,29 @@ violations.expectNone("db.slow-query");
 Only the first hit of a route counts as a cold start in a spec. A spec that
 judges one hit can turn cold starts off:
 `alepha.inject(RuntimeRulesProvider).options.coldStart = false`.
+
+For React component specs using `renderWithAlepha` from `alepha/testing/react`,
+the return value exposes a `violations` recorder directly (backed by
+`RuntimeViolationRecorder.listen(alepha)`):
+
+```tsx
+import { renderWithAlepha } from "alepha/testing/react";
+
+const { violations } = await renderWithAlepha(<MyPage />);
+// ... interact with the page ...
+violations.expectNone();
+```
+
+For end-to-end tests in real Chromium, wrap your Playwright `test` fixture with
+`RuntimeViolationGuard.extend(base)` from `alepha/testing/playwright` to fail
+teardown on any browser runtime rule violation:
+
+```typescript
+import { test as base } from "@playwright/test";
+import { RuntimeViolationGuard } from "alepha/testing/playwright";
+
+export const test = RuntimeViolationGuard.extend(base);
+```
 
 ## The end of a response
 

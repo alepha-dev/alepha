@@ -1,6 +1,7 @@
+import type { Alepha } from "../Alepha.ts";
 import { AlephaError } from "../errors/AlephaError.ts";
 import type { RuntimeViolation } from "../interfaces/RuntimeRules.ts";
-import { $hook } from "../primitives/$hook.ts";
+import { $hook, type HookPrimitive } from "../primitives/$hook.ts";
 
 /**
  * Records every runtime rule violation, for a spec to assert on.
@@ -16,14 +17,45 @@ import { $hook } from "../primitives/$hook.ts";
  * ```
  */
 export class RuntimeViolationRecorder {
+  /**
+   * Attach a recorder to `alepha`, whether or not it has started yet.
+   *
+   * Before `start()` (or if already injected), returns the DI singleton so
+   * callers sharing the same `alepha` see the same violations. On an already
+   * started instance without the singleton, subscribes directly on
+   * `alepha.events` and returns a `stop()` callback to unsubscribe.
+   */
+  public static listen(alepha: Alepha): {
+    recorder: RuntimeViolationRecorder;
+    stop: () => void;
+  } {
+    if (!alepha.isStarted() || alepha.has(RuntimeViolationRecorder)) {
+      return {
+        recorder: alepha.inject(RuntimeViolationRecorder),
+        stop: () => {},
+      };
+    }
+    const recorder = new RuntimeViolationRecorder(false);
+    const stop = alepha.events.on("runtime:rule:violated", (violation) => {
+      recorder.violations.push(violation);
+    });
+    return { recorder, stop };
+  }
+
   public readonly violations: RuntimeViolation[] = [];
 
-  protected readonly onViolation = $hook({
-    on: "runtime:rule:violated",
-    handler: (violation) => {
-      this.violations.push(violation);
-    },
-  });
+  protected readonly onViolation?: HookPrimitive<"runtime:rule:violated">;
+
+  constructor(attach = true) {
+    if (attach) {
+      this.onViolation = $hook({
+        on: "runtime:rule:violated",
+        handler: (violation) => {
+          this.violations.push(violation);
+        },
+      });
+    }
+  }
 
   /**
    * The violations of `rule`, in order.

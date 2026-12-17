@@ -1,4 +1,5 @@
 import { $context, createMiddleware, type Middleware } from "alepha";
+import { withAuthorizedContext } from "alepha/security";
 import { UnauthorizedError } from "alepha/server";
 
 import { MachineAuth } from "../services/MachineAuth.ts";
@@ -24,7 +25,7 @@ export const $machineAuth = (): Middleware => {
           throw new UnauthorizedError("Invalid machine token");
         }
         auth.bind(request, machine);
-        return next(...args);
+        return withAuthorizedContext(alepha, () => next(...args));
       };
     },
   });

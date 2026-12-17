@@ -47,6 +47,13 @@ export class MachineController {
   machineEnrol = $action({
     method: "POST",
     path: "/machines/enrol",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Verified by a single-use enrolment bearer token before minting the machine's own bearer",
+      },
+    },
     schema: machineEnrolSchema,
     handler: async ({ headers, body }) => {
       const machine = await this.auth.tokens.verifyEnrolment(

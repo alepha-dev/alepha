@@ -143,10 +143,21 @@ export const useFolioTable = (folioId: string): UseFolioTableResult => {
       handler: async (_ctx, base, columnId, value) => {
         const row = latest(base);
         try {
-          const answer = await api.updateFolioRow({
-            params: { id: folioId, number: row.number },
-            body: { cells: { [columnId]: value }, version: row.version },
-          });
+          const answer = await api.updateFolioRow(
+            {
+              params: { id: folioId, number: row.number },
+              body: { cells: { [columnId]: value }, version: row.version },
+            },
+            {
+              rules: {
+                "ui.repeated-action": {
+                  enabled: false,
+                  reason:
+                    "interactive spreadsheet cell edits write one row per committed cell",
+                },
+              },
+            },
+          );
           wrote(base, answer.row);
           merge([answer.row]);
           setConflicts((current) =>
@@ -200,10 +211,21 @@ export const useFolioTable = (folioId: string): UseFolioTableResult => {
       handler: async (_ctx, edits) => {
         const written: FolioRowResource[] = [];
         for (const edit of edits) {
-          const answer = await api.updateFolioRow({
-            params: { id: folioId, number: edit.row.number },
-            body: { cells: edit.cells, version: latest(edit.row).version },
-          });
+          const answer = await api.updateFolioRow(
+            {
+              params: { id: folioId, number: edit.row.number },
+              body: { cells: edit.cells, version: latest(edit.row).version },
+            },
+            {
+              rules: {
+                "ui.repeated-action": {
+                  enabled: false,
+                  reason:
+                    "multi-cell paste writes one optimistic-concurrency update per affected row",
+                },
+              },
+            },
+          );
           wrote(edit.row, answer.row);
           written.push(answer.row);
         }
