@@ -100,7 +100,9 @@ describe("control client errors", () => {
   it("says no Bay answers when the socket is missing", async () => {
     const p = await paths();
     try {
-      await new ControlClient().request(p.socket, "GET", "/v1/status");
+      await Alepha.create()
+        .inject(ControlClient)
+        .request(p.socket, "GET", "/v1/status");
       throw new Error("expected a refusal");
     } catch (error) {
       expect(error).toBeInstanceOf(ControlError);

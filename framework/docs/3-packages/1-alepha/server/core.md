@@ -59,6 +59,8 @@ Environment variables used to configure this module. These can be set in your `.
 | -------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------- |
 | `SERVER_HOST`        | text    | localhost | Set 0.0.0.0 to listen on all interfaces.                                                        |
 | `SERVER_PORT`        | integer | 3000      | Set 0 to listen on a random port.                                                               |
+| `SERVER_UNIX`        | text    | -         | Unix domain socket path to listen on instead of TCP host/port.                                  |
+| `SERVER_UNIX_MODE`   | text    | -         | Octal file permission mode for the Unix domain socket (default 0600).                           |
 | `SITE_GATE_PASSWORD` | text    | -         | Password of the site gate: with SITE_GATE_USERNAME, puts the whole site behind HTTP basic auth. |
 | `SITE_GATE_USERNAME` | text    | -         | Username of the site gate: with SITE_GATE_PASSWORD, puts the whole site behind HTTP basic auth. |
 | `TRUST_PROXY`        | boolean | true      | Trust proxy headers for client IP                                                               |

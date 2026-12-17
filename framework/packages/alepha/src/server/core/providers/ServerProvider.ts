@@ -46,7 +46,7 @@ export class ServerProvider {
   protected getUrlBase(headers: Record<string, string>): string {
     const proto =
       headers["x-forwarded-proto"] === "https" ? "https://" : "http://";
-    return proto + headers.host;
+    return proto + (headers.host || "localhost");
   }
 
   /**
@@ -173,6 +173,14 @@ export class ServerProvider {
     } catch {
       return str;
     }
+  }
+
+  /**
+   * Unix domain socket path the server listens on, or `undefined` when
+   * serving over TCP or in serverless mode.
+   */
+  public get unix(): string | undefined {
+    return undefined;
   }
 
   public get hostname(): string {

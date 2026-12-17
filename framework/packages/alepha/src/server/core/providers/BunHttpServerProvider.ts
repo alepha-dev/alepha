@@ -2,6 +2,12 @@ import { $env, $hook, $inject, Alepha, type Infer, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
+import {
+  chmodUnixSocket,
+  parseUnixSocketMode,
+  prepareUnixSocket,
+  unlinkUnixSocket,
+} from "../helpers/unixSocket.ts";
 import { ServerProvider } from "./ServerProvider.ts";
 import { ServerRouterProvider } from "./ServerRouterProvider.ts";
 
@@ -50,6 +56,20 @@ const envSchema = z.object({
     secret: false,
     description: "Set 0.0.0.0 to listen on all interfaces.",
   }),
+  SERVER_UNIX: z
+    .text({
+      secret: false,
+      description:
+        "Unix domain socket path to listen on instead of TCP host/port.",
+    })
+    .optional(),
+  SERVER_UNIX_MODE: z
+    .text({
+      secret: false,
+      description:
+        "Octal file permission mode for the Unix domain socket (default 0600).",
+    })
+    .optional(),
 });
 
 declare module "alepha" {
@@ -64,8 +84,17 @@ export class BunHttpServerProvider extends ServerProvider {
   protected readonly router = $inject(ServerRouterProvider);
 
   protected bunServer?: ReturnType<typeof Bun.serve>;
+  protected boundUnixPath?: string;
+
+  public override get unix(): string | undefined {
+    return this.env.SERVER_UNIX || undefined;
+  }
 
   public get hostname(): string {
+    if (this.unix) {
+      return `unix://${this.unix}`;
+    }
+
     const scheme = this.tls() ? "https" : "http";
     if (this.bunServer) {
       return `${scheme}://${this.bunServer.hostname}:${this.bunServer.port}`;
@@ -97,7 +126,7 @@ export class BunHttpServerProvider extends ServerProvider {
   protected readonly stop = $hook({
     on: "stop",
     handler: async () => {
-      if (this.alepha.isProduction()) {
+      if (this.alepha.isProduction() || this.boundUnixPath) {
         await this.close();
         return;
       }
@@ -108,10 +137,19 @@ export class BunHttpServerProvider extends ServerProvider {
   });
 
   protected async listen() {
+    const unixPath = this.unix;
+    const unixMode = unixPath
+      ? parseUnixSocketMode(this.env.SERVER_UNIX_MODE)
+      : undefined;
+
+    if (unixPath) {
+      await prepareUnixSocket(unixPath);
+    }
+
     let port = this.env.SERVER_PORT;
 
     // for testing, use a random port if port is 3000 (default)
-    if (this.alepha.isTest() && port === 3000) {
+    if (!unixPath && this.alepha.isTest() && port === 3000) {
       port = 0;
     }
 
@@ -171,11 +209,14 @@ export class BunHttpServerProvider extends ServerProvider {
       }
     };
 
+    const listenTarget = unixPath
+      ? { unix: unixPath }
+      : { port, hostname: this.env.SERVER_HOST };
+
     try {
       this.bunServer = wsHandler
         ? Bun.serve({
-            port,
-            hostname: this.env.SERVER_HOST,
+            ...listenTarget,
             ...(tls ? { tls } : {}),
             fetch: fetchHandler,
             websocket: {
@@ -196,8 +237,7 @@ export class BunHttpServerProvider extends ServerProvider {
             },
           })
         : Bun.serve({
-            port,
-            hostname: this.env.SERVER_HOST,
+            ...listenTarget,
             ...(tls ? { tls } : {}),
             fetch: async (
               request: Request,
@@ -217,7 +257,14 @@ export class BunHttpServerProvider extends ServerProvider {
             },
           });
 
-      this.log.info(`Server listening on ${this.hostname}/`);
+      if (unixPath) {
+        this.boundUnixPath = unixPath;
+        await chmodUnixSocket(unixPath, unixMode!);
+        this.alepha.store.set("alepha.server.unix" as any, unixPath);
+        this.log.info(`Server listening on ${this.hostname}`);
+      } else {
+        this.log.info(`Server listening on ${this.hostname}/`);
+      }
     } catch (err) {
       this.log.error("Failed to start Bun server", err);
       throw err;
@@ -230,13 +277,24 @@ export class BunHttpServerProvider extends ServerProvider {
     }
 
     try {
-      // Bun's server.stop() returns a promise that resolves when all connections are closed
-      const stopPromise = this.bunServer.stop();
+      // Close idle keep-alive connections immediately outside production so
+      // awaiting close() (for example on Unix sockets) never blocks on timeout.
+      const stopPromise = this.bunServer.stop(!this.alepha.isProduction());
 
       // Race between stop completion and timeout
       await Promise.race([this.dateTimeProvider.wait(10000), stopPromise]);
 
       this.bunServer = undefined;
+
+      const unixPath = this.boundUnixPath;
+      this.boundUnixPath = undefined;
+      if (unixPath) {
+        await unlinkUnixSocket(unixPath);
+        if (this.alepha.store.get("alepha.server.unix" as any) === unixPath) {
+          this.alepha.store.set("alepha.server.unix" as any, undefined);
+        }
+      }
+
       this.log.info("Server closed");
     } catch (err) {
       this.log.error("Error closing Bun server", err);

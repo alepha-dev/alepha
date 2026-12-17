@@ -11,6 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Alepha } from "alepha";
+
 import { ControlClient } from "../src/control/ControlClient.ts";
 
 /**
@@ -19,7 +21,7 @@ import { ControlClient } from "../src/control/ControlClient.ts";
  * folder laid out as the installer lays it out.
  */
 const FIXTURE = join(import.meta.dir, "fixtures", "bay-fixture.ts");
-const control = new ControlClient();
+const control = Alepha.create().inject(ControlClient);
 
 interface Box {
   home: string;

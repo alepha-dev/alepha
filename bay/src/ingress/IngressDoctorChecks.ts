@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { $inject } from "alepha";
+import { HttpClient } from "alepha/server";
 
 import { INGRESS_HEADER } from "../apps/AppProxy.ts";
 import { DockerClient, containerName } from "../apps/DockerClient.ts";
@@ -35,6 +36,7 @@ export class IngressDoctorChecks {
   protected readonly state = $inject(StateStore);
   protected readonly paths = $inject(BayPaths);
   protected readonly host = $inject(HostCommands);
+  protected readonly http = $inject(HttpClient);
 
   constructor() {
     this.doctor.register({
@@ -116,7 +118,7 @@ export class IngressDoctorChecks {
         }
 
         // caddy
-        const docker = new DockerClient();
+        const docker = new DockerClient(undefined, this.http);
         const running = await docker
           .running(containerName(CADDY_KEY))
           .catch(() => false);
@@ -129,11 +131,15 @@ export class IngressDoctorChecks {
           caddyDirs(root).admin,
           ADMIN_SOCKET_MOUNT.split("/").pop()!,
         );
-        const answered = await fetch("http://caddy/config/", {
-          unix: admin,
-          signal: AbortSignal.timeout(3000),
-        } as RequestInit)
-          .then((r) => r.ok)
+        const answered = await this.http
+          .fetchRaw("http://caddy/config/", {
+            unix: admin,
+            timeout: 3000,
+          })
+          .then(async (r) => {
+            await r.body?.cancel().catch(() => {});
+            return r.ok;
+          })
           .catch(() => false);
         if (!answered)
           return {

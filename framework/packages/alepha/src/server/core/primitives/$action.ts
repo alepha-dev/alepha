@@ -764,11 +764,12 @@ export class ActionPrimitive<
     config?: ClientRequestEntry<TConfig>,
     options?: ClientRequestOptions,
   ): Promise<FetchResponse<ClientRequestResponse<TConfig>>> {
+    const unix = this.serverProvider.unix;
     return this.httpClient.fetchAction({
-      host: this.serverProvider.hostname, // that's the trick, we just use the server hostname
+      host: unix ? "http://localhost" : this.serverProvider.hostname,
       action: this as ActionPrimitive<TConfig>,
       config,
-      options,
+      options: unix ? { unix, ...options } : options,
     });
   }
 }
