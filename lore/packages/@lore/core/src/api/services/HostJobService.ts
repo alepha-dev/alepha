@@ -2028,11 +2028,10 @@ export class HostJobService {
 
   /**
    * Ends every running job whose `job-run` command already ended (#Q5140):
-   * the ack that should have ended it was lost, or found no job (a read on
-   * a stale replica), and nothing else ever looks again, since the job's
-   * timeout rides on that very command. Each is ended from its command's
-   * status, step and reason, exactly as the ack would have. Answers how
-   * many it ended.
+   * the ack that should have ended it was lost or crashed mid-handling, and
+   * nothing else ever looks again, since the job's timeout rides on that very
+   * command. Each is ended from its command's status, step and reason,
+   * exactly as the ack would have. Answers how many it ended.
    */
   public async reconcile(): Promise<number> {
     const running = await this.jobs.findMany({

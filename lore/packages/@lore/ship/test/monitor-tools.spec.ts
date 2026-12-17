@@ -46,7 +46,6 @@ describe("monitor MCP tools", () => {
       env: {
         DATABASE_URL: ":memory:",
         LOG_LEVEL: "error",
-        DATABASE_TRANSACTIONS: false,
       },
     })
       .with(AlephaMcp)

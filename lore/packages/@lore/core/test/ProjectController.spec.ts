@@ -79,13 +79,10 @@ interface TestContext {
 const setup = async (
   options: { failMembership?: boolean; failProjectSave?: boolean } = {},
 ): Promise<TestContext> => {
-  // Transactions off, as on D1: every compensation below is the handler's
-  // own, never a rollback the spec driver would do for it.
   const alepha = Alepha.create({
     env: {
       LOG_LEVEL: "error",
       DATABASE_URL: ":memory:",
-      DATABASE_TRANSACTIONS: false,
     },
   });
 

@@ -1,6 +1,5 @@
 import { $inject, Alepha } from "alepha";
 import { audits } from "alepha/api/audits";
-import { DatabaseProvider, NodeSqliteProvider } from "alepha/orm";
 import { $repository } from "alepha/orm";
 import { describe, it } from "vitest";
 
@@ -11,11 +10,6 @@ import {
   WorkTestEntities,
 } from "../../testing/index.ts";
 import { EpicWorkflowService } from "./EpicWorkflowService.ts";
-
-/**
- * `alepha test --dialect postgres` moves this suite onto Postgres.
- */
-const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
 
 /**
  * Every rule in every status, against real rows.
@@ -709,17 +703,14 @@ describe("EpicWorkflowService on a shelved epic (#E78)", () => {
   });
 });
 
-// SQLite only on purpose: it substitutes NodeSqliteProvider, the D1 emulation.
-describe.skipIf(onPostgres)("EpicWorkflowService without transactions", () => {
-  const setupD1 = async () => {
+describe("EpicWorkflowService concurrency and sweep", () => {
+  const setupWithAudits = async () => {
     const alepha = Alepha.create({
       env: {
         LOG_LEVEL: "error",
         DATABASE_URL: ":memory:",
-        DATABASE_TRANSACTIONS: false,
       },
     });
-    alepha.with({ provide: DatabaseProvider, use: NodeSqliteProvider });
     const app = alepha.inject(TestApp);
     const log = alepha.inject(StatusAudits);
     await alepha.start();
@@ -730,7 +721,7 @@ describe.skipIf(onPostgres)("EpicWorkflowService without transactions", () => {
   it("two concurrent accepts start the epic once and log it once", async ({
     expect,
   }) => {
-    const { alepha, app, log, project } = await setupD1();
+    const { alepha, app, log, project } = await setupWithAudits();
     const epic = await createTestEpic(alepha, project, { status: "ready" });
     const a = await createTestQuest(alepha, project, { epicId: epic.id });
     const b = await createTestQuest(alepha, project, { epicId: epic.id });
@@ -747,7 +738,7 @@ describe.skipIf(onPostgres)("EpicWorkflowService without transactions", () => {
   it("the sweep completes an in-progress epic whose completion write failed", async ({
     expect,
   }) => {
-    const { alepha, app, log, project } = await setupD1();
+    const { alepha, app, log, project } = await setupWithAudits();
     // The state a failed `completeIfResolved` leaves: every quest resolved,
     // and no action left that would retry the move.
     const epic = await createTestEpic(alepha, project, {
@@ -783,7 +774,7 @@ describe.skipIf(onPostgres)("EpicWorkflowService without transactions", () => {
   it("the sweep starts a ready epic that already holds an accepted quest", async ({
     expect,
   }) => {
-    const { alepha, app, project } = await setupD1();
+    const { alepha, app, project } = await setupWithAudits();
     const epic = await createTestEpic(alepha, project, { status: "ready" });
     await createTestQuest(alepha, project, {
       epicId: epic.id,

@@ -79,7 +79,6 @@ const setup = async () => {
       LOG_LEVEL: "silent",
       SERVER_PORT: 0,
       DATABASE_URL: ":memory:",
-      DATABASE_TRANSACTIONS: false,
     },
   });
   alepha.with({ provide: FolioHistoryService, use: FailingRecordHistory });

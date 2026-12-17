@@ -14,7 +14,6 @@ import type { MachineCommand } from "../entities/machineCommands.ts";
 import { $machineAuth } from "../security/$machineAuth.ts";
 import { CoreBuckets } from "../services/CoreBuckets.ts";
 import { HostJobService } from "../services/HostJobService.ts";
-import { LoreDatabase } from "../services/LoreDatabase.ts";
 import { MachineAuth } from "../services/MachineAuth.ts";
 import { MachineCommandService } from "../services/MachineCommandService.ts";
 import { MachineService } from "../services/MachineService.ts";
@@ -40,7 +39,6 @@ export class MachineController {
   protected readonly files = $inject(FileService);
   protected readonly buckets = $inject(CoreBuckets);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly database = $inject(LoreDatabase);
 
   /**
    * Trades a one-time enrolment token (the bearer of this one call) for the
@@ -130,12 +128,7 @@ export class MachineController {
 
   protected async command(id: string): Promise<MachineCommand> {
     const machine = this.auth.current();
-    // From the primary (#Q5204): the machine pulls a job the moment its
-    // command is sent, and a replica that has not seen the command yet
-    // answered "No such command" for a live job, failing it unstarted.
-    const command = await this.database.primary(() =>
-      this.commands.openFor(machine.id, id),
-    );
+    const command = await this.commands.openFor(machine.id, id);
     if (!command) {
       throw this.refused();
     }
@@ -147,9 +140,7 @@ export class MachineController {
     if (command.kind !== "job-run" || !jobId) {
       throw this.refused();
     }
-    const job = await this.database
-      .primary(() => this.hostJobs.getRow(jobId))
-      .catch(() => undefined);
+    const job = await this.hostJobs.getRow(jobId).catch(() => undefined);
     if (!job || job.machineId !== command.machineId) {
       throw this.refused();
     }
