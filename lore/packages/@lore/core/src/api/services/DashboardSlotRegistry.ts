@@ -7,6 +7,7 @@ import type { DashboardCardValue } from "../schemas/dashboardCardValueSchema.ts"
 import { DashboardMetricCatalog } from "../schemas/DashboardMetricCatalog.ts";
 import type { DashboardScope } from "../schemas/dashboardScopeSchema.ts";
 import { DashboardMetricRegistry } from "./DashboardMetricRegistry.ts";
+import { DashboardReadShare } from "./DashboardReadShare.ts";
 
 /**
  * The slots of the computed board, in the order they render (folio #F1364).
@@ -193,12 +194,13 @@ export class DashboardSlotRegistry {
       signal?: AbortSignal;
     } = {},
   ): Promise<ComputedDashboard> {
-    // Read once for the board, never once per wave (#Q5337): each wave is a
-    // resolve of its own, and each read the reader's membership again.
+    // Read once for the board, never once per wave (#Q5337, #Q5354): each
+    // wave shares the same capabilities, permissions and read share.
     const [capabilities, held] = await Promise.all([
       this.metrics.capabilitiesOf([project.id]),
       this.metrics.permissionsOf(user, [project]),
     ]);
+    const reads = new DashboardReadShare();
     const slots: DashboardSlot[] = options.dormant ? ["dormant"] : this.slots;
 
     // The capability gate, per candidate. Synthetic ids are negative so they
@@ -280,6 +282,7 @@ export class DashboardSlotRegistry {
             announce();
           },
           held,
+          reads,
         ),
     );
     announce();

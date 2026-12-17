@@ -195,14 +195,17 @@ export class UseCaseService {
   public async coveringEpics(
     projectId: number,
     useCaseIds: number[],
+    preloadedCovers?: Array<{ fromId: string; toId: string }>,
   ): Promise<Map<number, UseCaseResource["coveredBy"]>> {
     const byUseCase = new Map<number, UseCaseResource["coveredBy"]>();
     if (useCaseIds.length === 0) return byUseCase;
-    const rows = await this.links.relationsTo(
-      "covers",
-      "usecase",
-      useCaseIds.map(String),
-    );
+    const rows =
+      preloadedCovers ??
+      (await this.links.relationsTo(
+        "covers",
+        "usecase",
+        useCaseIds.map(String),
+      ));
     const epicIds = [...new Set(rows.map((it) => it.fromId))];
     const [described, progress] = await Promise.all([
       this.resources.describe("epic", projectId, epicIds),
@@ -229,15 +232,90 @@ export class UseCaseService {
   }
 
   /**
+   * Lightweight health summary for dashboard tiles (`useCaseHealth`,
+   * `personaHealth`, #Q5354): skips `steps`, `alternatives`, `criteria`,
+   * `epicProgress`, `personas` and `requirements`, reading only covers,
+   * latest runs, development status and actors in set queries.
+   */
+  public async toHealthSummaries(rows: UseCase[]): Promise<
+    Array<{
+      id: number;
+      number: number;
+      title: string;
+      status: UseCase["status"];
+      state: UseCaseResource["state"];
+      stale: boolean;
+      lastRunAt?: string;
+      actorPersonaIds: number[];
+      coveringEpicIds: number[];
+    }>
+  > {
+    if (rows.length === 0) return [];
+    const ids = rows.map((it) => it.id);
+    const covers = await this.links.relationsTo(
+      "covers",
+      "usecase",
+      ids.map(String),
+    );
+    const [latest, development, actors] = await Promise.all([
+      this.runService.latestOf(ids),
+      this.runService.developmentOf(ids, covers),
+      this.bound.collect(ids, (batch) =>
+        this.actors.findMany({
+          where: { useCaseId: { inArray: batch } },
+          columns: ["useCaseId", "personaId"],
+        }),
+      ),
+    ]);
+    const actorsByCase = new Map<number, number[]>();
+    for (const row of actors) {
+      const list = actorsByCase.get(row.useCaseId) ?? [];
+      list.push(row.personaId);
+      actorsByCase.set(row.useCaseId, list);
+    }
+    const epicsByCase = new Map<number, number[]>();
+    for (const row of covers) {
+      const caseId = Number(row.toId);
+      const list = epicsByCase.get(caseId) ?? [];
+      list.push(Number(row.fromId));
+      epicsByCase.set(caseId, list);
+    }
+    return rows.map((row) => {
+      const last = latest.get(row.id);
+      const { state, stale } = this.runService.stateOf(
+        row,
+        last,
+        development.get(row.id),
+      );
+      return {
+        id: row.id,
+        number: row.number,
+        title: row.title,
+        status: row.status,
+        state,
+        stale,
+        lastRunAt: last?.run.ranAt,
+        actorPersonaIds: actorsByCase.get(row.id) ?? [],
+        coveringEpicIds: epicsByCase.get(row.id) ?? [],
+      };
+    });
+  }
+
+  /**
    * Every use case of `rows` as a resource, in four reads whatever their
    * number.
    */
   public async toResources(rows: UseCase[]): Promise<UseCaseResource[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((it) => it.id);
+    const covers = await this.links.relationsTo(
+      "covers",
+      "usecase",
+      ids.map(String),
+    );
     const [latest, development] = await Promise.all([
       this.runService.latestOf(ids),
-      this.runService.developmentOf(ids),
+      this.runService.developmentOf(ids, covers),
     ]);
     // In batches under D1's bind limit (#Q3959): a use case's rows all
     // fall in its own batch, so each keeps its `position` order.
@@ -263,7 +341,7 @@ export class UseCaseService {
           orderBy: [{ column: "position", direction: "asc" }],
         }),
       ),
-      this.coveringEpics(rows[0].projectId, ids),
+      this.coveringEpics(rows[0].projectId, ids, covers),
     ]);
     const people = await this.bound.collect(
       [...new Set(actors.map((it) => it.personaId))],

@@ -45,9 +45,12 @@ export class ReleasesToPublishMetric implements DashboardMetricResolver {
         out.set(entry.card.id, { empty: "noData", detail: {} });
         continue;
       }
-      const ready = (await this.contents.openProgressOf(project.id)).filter(
-        (it) => it.total > 0 && it.completed === it.total,
-      );
+      const readOpen = () => this.contents.openProgressOf(project.id);
+      const ready = (
+        entry.reads
+          ? await entry.reads.once(`openProgressOf:${project.id}`, readOpen)
+          : await readOpen()
+      ).filter((it) => it.total > 0 && it.completed === it.total);
       out.set(entry.card.id, {
         ...(ready.length === 0 ? { empty: "noRelease" as const } : {}),
         value: ready.length,

@@ -8,6 +8,7 @@ import type {
   DashboardCardLink,
   DashboardMetricRequirement,
 } from "../schemas/DashboardMetricCatalog.ts";
+import type { DashboardReadShare } from "./DashboardReadShare.ts";
 
 /**
  * One thing that needs somebody, as a source offers it.
@@ -58,7 +59,11 @@ export interface DashboardAttentionSource {
   requires: string;
   read(
     project: Project,
-    context: { viewerId?: string; windowDays: number },
+    context: {
+      viewerId?: string;
+      windowDays: number;
+      reads?: DashboardReadShare;
+    },
   ): Promise<DashboardAttentionItems>;
 }
 

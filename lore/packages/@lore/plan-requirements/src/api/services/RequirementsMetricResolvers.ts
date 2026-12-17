@@ -1,5 +1,6 @@
 import {
   DashboardMetricRegistry,
+  type DashboardReadShare,
   type DashboardResolvable,
   type ResolvedDashboardScope,
 } from "@lore/core/api";
@@ -74,31 +75,31 @@ export class RequirementsMetricResolvers {
     this.dashboard.register({
       metric: "requirementCoverage",
       resolveAll: each((entry, projectId, slug) =>
-        this.coverage(entry.scope, projectId, slug),
+        this.coverage(entry.scope, projectId, slug, entry.reads),
       ),
     });
     this.dashboard.register({
       metric: "releaseReadiness",
       resolveAll: each((entry, projectId, slug) =>
-        this.readiness(entry.scope, projectId, slug),
+        this.readiness(entry.scope, projectId, slug, entry.reads),
       ),
     });
     this.dashboard.register({
       metric: "useCaseHealth",
-      resolveAll: each((_entry, projectId, slug) =>
-        this.useCaseHealth(projectId, slug),
+      resolveAll: each((entry, projectId, slug) =>
+        this.useCaseHealth(projectId, slug, entry.reads),
       ),
     });
     this.dashboard.register({
       metric: "requirementsToCover",
       resolveAll: each((entry, projectId, slug) =>
-        this.toCover(entry.scope, projectId, slug),
+        this.toCover(entry.scope, projectId, slug, entry.reads),
       ),
     });
     this.dashboard.register({
       metric: "personaHealth",
-      resolveAll: each((_entry, projectId, slug) =>
-        this.personaHealth(projectId, slug),
+      resolveAll: each((entry, projectId, slug) =>
+        this.personaHealth(projectId, slug, entry.reads),
       ),
     });
     this.dashboard.register({
@@ -119,26 +120,29 @@ export class RequirementsMetricResolvers {
   protected async requirementRows(
     projectId: number,
     releaseId?: number,
+    reads?: DashboardReadShare,
   ): Promise<RequirementResource[]> {
-    return requirementsOfRelease(
-      await this.requirementService.toResources(
+    const readAll = async () =>
+      this.requirementService.toResources(
         await this.requirements.findMany({
           where: { projectId: { eq: projectId } },
           orderBy: [{ column: "number", direction: "asc" }],
         }),
-      ),
-      releaseId,
-    );
+      );
+    const all = reads
+      ? await reads.once(`requirements:${projectId}`, readAll)
+      : await readAll();
+    return requirementsOfRelease(all, releaseId);
   }
 
-  protected async useCaseRows(projectId: number): Promise<UseCaseResource[]> {
-    const rows = await this.useCases.findMany({
-      where: {
-        projectId: { eq: projectId },
-        status: { ne: "deprecated" },
-      },
-    });
-    return await this.useCaseService.toResources(rows);
+  protected async useCaseRows(projectId: number, reads?: DashboardReadShare) {
+    const readAll = async () => {
+      const rows = await this.useCases.findMany({
+        where: { projectId: { eq: projectId } },
+      });
+      return await this.useCaseService.toHealthSummaries(rows);
+    };
+    return reads ? reads.once(`useCases:${projectId}`, readAll) : readAll();
   }
 
   /**
@@ -159,8 +163,13 @@ export class RequirementsMetricResolvers {
     scope: ResolvedDashboardScope,
     projectId: number,
     slug: string,
+    reads?: DashboardReadShare,
   ): Promise<CardValue> {
-    const rows = await this.requirementRows(projectId, this.releaseIdOf(scope));
+    const rows = await this.requirementRows(
+      projectId,
+      this.releaseIdOf(scope),
+      reads,
+    );
     if (rows.length === 0) return { empty: "noData", detail: {} };
     const count = (bucket: ReturnType<typeof this.bucketOf>) =>
       rows.filter((it) => this.bucketOf(it) === bucket).length;
@@ -183,13 +192,14 @@ export class RequirementsMetricResolvers {
     scope: ResolvedDashboardScope,
     projectId: number,
     slug: string,
+    reads?: DashboardReadShare,
   ): Promise<CardValue> {
     const releaseId = this.releaseIdOf(scope);
     if (releaseId === undefined) {
       return { empty: "noRelease", detail: { hidden: true } };
     }
     const readiness = readinessOf(
-      await this.requirementRows(projectId, releaseId),
+      await this.requirementRows(projectId, releaseId, reads),
     );
     if (readiness.must.total + readiness.should.total === 0) {
       return { empty: "noData", detail: {} };
@@ -231,8 +241,11 @@ export class RequirementsMetricResolvers {
   protected async useCaseHealth(
     projectId: number,
     slug: string,
+    reads?: DashboardReadShare,
   ): Promise<CardValue> {
-    const rows = await this.useCaseRows(projectId);
+    const rows = (await this.useCaseRows(projectId, reads)).filter(
+      (it) => it.status !== "deprecated",
+    );
     if (rows.length === 0) return { empty: "noData", detail: {} };
     const count = (state: UseCaseResource["state"]) =>
       rows.filter((it) => it.state === state).length;
@@ -262,9 +275,10 @@ export class RequirementsMetricResolvers {
     scope: ResolvedDashboardScope,
     projectId: number,
     slug: string,
+    reads?: DashboardReadShare,
   ): Promise<CardValue> {
     const rows = (
-      await this.requirementRows(projectId, this.releaseIdOf(scope))
+      await this.requirementRows(projectId, this.releaseIdOf(scope), reads)
     )
       .filter((it) => it.status !== "verified")
       .sort(
@@ -299,21 +313,31 @@ export class RequirementsMetricResolvers {
   protected async personaHealth(
     projectId: number,
     slug: string,
+    reads?: DashboardReadShare,
   ): Promise<CardValue> {
-    const people = await this.personas.findMany({
-      where: { projectId: { eq: projectId } },
-      orderBy: [{ column: "number", direction: "asc" }],
-    });
+    const readPeople = () =>
+      this.personas.findMany({
+        where: { projectId: { eq: projectId } },
+        orderBy: [{ column: "number", direction: "asc" }],
+      });
+    const people = reads
+      ? await reads.once(`personas:${projectId}`, readPeople)
+      : await readPeople();
     if (people.length === 0) return { empty: "noData", detail: {} };
-    const cases = await this.useCaseRows(projectId);
-    const rows = [];
-    for (const persona of people.slice(0, 12)) {
+    const shown = people.slice(0, 12);
+    const cases = await this.useCaseRows(projectId, reads);
+    const readChanged = () =>
+      this.insights.changedPersonaIds(projectId, shown, cases);
+    const changedPersonas = reads
+      ? await reads.once(`personaChanges:${projectId}`, readChanged)
+      : await readChanged();
+    const rows = shown.map((persona) => {
       const theirs = cases.filter((it) =>
-        it.actors.some((a) => a.personaId === persona.id),
+        it.actorPersonaIds.includes(persona.id),
       );
       const passed = theirs.filter((it) => it.state === "passed").length;
-      const changed = (await this.insights.changesOf(persona)).changes.length;
-      rows.push({
+      const changed = changedPersonas.has(persona.id);
+      return {
         id: `A${persona.number}`,
         title: `${formatReference("persona", persona.number)} ${persona.name}`,
         meta: `${passed}/${theirs.length}`,
@@ -325,8 +349,8 @@ export class RequirementsMetricResolvers {
           route: "projectPersona",
           params: { projectSlug: slug, personaNumber: String(persona.number) },
         },
-      });
-    }
+      };
+    });
     return {
       value: people.length,
       detail: {},

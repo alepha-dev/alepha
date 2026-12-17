@@ -1,13 +1,38 @@
-import { ProjectController, ProjectDashboardController } from "@lore/core/api";
-import type { DashboardScope, ReportsQuery } from "@lore/core/schemas";
+import {
+  ProjectCapabilityController,
+  ProjectController,
+  ProjectDashboardController,
+} from "@lore/core/api";
+import {
+  type DashboardScope,
+  landingBatches,
+  landingBatchSources,
+  pullRequests,
+  type ReportsQuery,
+} from "@lore/core/schemas";
 import { createPresetRanks, ReadCounter } from "@lore/core/testing";
-import { ProjectReportsService } from "@lore/plan/api";
+import {
+  PersonaController,
+  RequirementController,
+  RunController,
+  UseCaseController,
+} from "@lore/plan-requirements/api";
+import {
+  EpicController,
+  ProjectReportsService,
+  ReleaseController,
+} from "@lore/plan/api";
 import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
-import { AlephaOrm } from "alepha/orm";
-import { AlephaSecurity, type UserAccountToken } from "alepha/security";
+import { $repository, AlephaOrm } from "alepha/orm";
+import {
+  AlephaSecurity,
+  JwtProvider,
+  SecurityProvider,
+  type UserAccountToken,
+} from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -463,6 +488,341 @@ describe("dashboard shared reads", () => {
         { label: "bug", value: 525 },
         { label: "feat", value: 525 },
       ]);
+    });
+  });
+
+  describe("release outlook, requirements, persona health, burn-up and attention (#Q5354)", () => {
+    it("loads a full board over the SSE stream with no runtime violations and under db.too-many-queries", async ({
+      expect,
+    }) => {
+      class BatchProbe {
+        batches = $repository(landingBatches);
+        sources = $repository(landingBatchSources);
+        prs = $repository(pullRequests);
+      }
+
+      const fullAlepha = Alepha.create({
+        env: { LOG_LEVEL: "error", SERVER_PORT: 0, DATABASE_URL: ":memory:" },
+      });
+      fullAlepha.with({ provide: ProjectReportsService, use: CountingReports });
+      fullAlepha.with(AlephaOrm);
+      fullAlepha.with(AlephaServer);
+      fullAlepha.with(AlephaSecurity);
+      fullAlepha.with(AlephaEmail);
+      fullAlepha.with(AlephaApiUsers);
+      bootLore(fullAlepha);
+      const probe = fullAlepha.inject(BatchProbe);
+      const violations = fullAlepha.inject(RuntimeViolationRecorder);
+      const fullRepos = fullAlepha.inject(TestEntityRepositories);
+      await fullAlepha.start();
+
+      try {
+        const dt = fullAlepha.inject(DateTimeProvider);
+        const user = token(crypto.randomUUID());
+        await fullRepos.users.create({ id: user.id });
+        const created = await fullAlepha
+          .inject(ProjectController)
+          .createProject.fetch(
+            { body: { title: `Full ${crypto.randomUUID().slice(0, 8)}` } },
+            { user },
+          );
+        const pid = created.data.id;
+        await createPresetRanks(fullAlepha, pid);
+        const caps = fullAlepha.inject(ProjectCapabilityController);
+        await caps.setCapability.fetch(
+          {
+            params: { projectId: pid, key: "plan" },
+            body: {
+              enabled: true,
+              options: { epics: true, releases: true, requirements: true },
+            },
+          },
+          { user },
+        );
+        await caps.setCapability.fetch(
+          {
+            params: { projectId: pid, key: "prompts" },
+            body: { enabled: true },
+          },
+          { user },
+        );
+
+        const releaseApi = fullAlepha.inject(ReleaseController);
+        const epicApi = fullAlepha.inject(EpicController);
+        const personaApi = fullAlepha.inject(PersonaController);
+        const useCaseApi = fullAlepha.inject(UseCaseController);
+        const reqApi = fullAlepha.inject(RequirementController);
+        const runApi = fullAlepha.inject(RunController);
+        const dashApi = fullAlepha.inject(ProjectDashboardController);
+
+        const rel = (
+          await releaseApi.createRelease.fetch(
+            { params: { projectId: pid }, body: { tag: "1.0.0" } },
+            { user },
+          )
+        ).data;
+        const epic = (
+          await epicApi.createEpic.fetch(
+            {
+              params: { projectId: pid },
+              body: { title: "Checkout" },
+            },
+            { user },
+          )
+        ).data;
+        await epicApi.updateEpic.fetch(
+          {
+            params: { id: epic.id },
+            body: { releaseId: rel.id },
+          },
+          { user },
+        );
+        const project = await fullRepos.projects.getOne({
+          where: { id: { eq: pid } },
+        });
+        await createTestQuest(fullAlepha, project, {
+          epicId: epic.id,
+          acceptedAt: dt.now().subtract(2, "day").toISOString(),
+          completedAt: dt.now().subtract(1, "day").toISOString(),
+        });
+        await createTestQuest(fullAlepha, project, {
+          epicId: epic.id,
+        });
+
+        // 12 personas with use cases, runs, requirements, and one persona whose
+        // covering epic completed a quest after its last run (scopeChanged).
+        for (let i = 0; i < 12; i++) {
+          const p = (
+            await personaApi.createPersona.fetch(
+              {
+                params: { projectId: pid },
+                body: { name: `Persona ${i + 1}` },
+              },
+              { user },
+            )
+          ).data;
+          const uc = (
+            await useCaseApi.createUseCase.fetch(
+              {
+                params: { projectId: pid },
+                body: {
+                  title: `Use case ${i + 1}`,
+                  actors: [{ personaId: p.id }],
+                  criteria: [{ text: `Criterion ${i + 1}` }],
+                } as never,
+              },
+              { user },
+            )
+          ).data;
+          if (i === 0) {
+            await useCaseApi.linkUseCaseEpic.fetch(
+              {
+                params: { id: uc.id },
+                body: { epicNumber: epic.number, linked: true },
+              },
+              { user },
+            );
+          }
+          const req = (
+            await reqApi.createRequirement.fetch(
+              {
+                params: { projectId: pid },
+                body: {
+                  statement: `Requirement ${i + 1}`,
+                  priority: i % 2 === 0 ? "must" : "should",
+                  targetReleaseId: rel.id,
+                },
+              },
+              { user },
+            )
+          ).data;
+          await reqApi.linkCriterion.fetch(
+            {
+              params: { projectId: pid },
+              body: {
+                useCaseNumber: uc.number,
+                criterionKey: "C1",
+                requirementNumber: req.number,
+              },
+            },
+            { user },
+          );
+          await runApi.recordUseCaseRun.fetch(
+            {
+              params: { projectId: pid },
+              body: {
+                useCaseNumber: uc.number,
+                by: "agent",
+                env: "local",
+                results: [{ key: "C1", result: "passed" }],
+              },
+            },
+            { user },
+          );
+        }
+
+        // Complete one more quest on the covering epic AFTER Persona 1's run.
+        await dt.travel(5, "minute");
+        await createTestQuest(fullAlepha, project, {
+          epicId: epic.id,
+          acceptedAt: dt.now().subtract(1, "minute").toISOString(),
+          completedAt: dt.now().toISOString(),
+        });
+
+        // 10 recent landing batches with sources (Error 2913).
+        const prRow = await probe.prs.create({
+          id: crypto.randomUUID(),
+          projectId: pid,
+          repositoryId: 101,
+          repository: "acme/web",
+          externalId: 1,
+          number: 1,
+          title: "PR 1",
+          url: "https://github.com/acme/web/pull/1",
+          headRef: "lore/q1",
+          headSha: "a".repeat(40),
+          baseRef: "main",
+          state: "merged",
+          checks: "passing",
+          review: "none",
+        });
+        for (let i = 0; i < 10; i++) {
+          const batchId = crypto.randomUUID();
+          await probe.batches.create({
+            id: batchId,
+            projectId: pid,
+            status: "merged",
+            runs: 1,
+            createdAt: dt
+              .now()
+              .subtract(10 - i, "hour")
+              .toISOString(),
+          });
+          await probe.sources.create({
+            id: crypto.randomUUID(),
+            projectId: pid,
+            batchId,
+            pullRequestId: prRow.id,
+            headSha: prRow.headSha,
+            outcome: "landed",
+            questIds: [],
+            epicIds: [],
+          });
+        }
+
+        const addCard = (
+          metric: string,
+          scope: DashboardScope = { kind: "projects", projectIds: [pid] },
+        ) =>
+          dashApi.addProjectDashboardCard.fetch(
+            {
+              params: { projectId: pid },
+              body: { metric, scope, filters: {} },
+            },
+            { user },
+          );
+
+        const rules = fullAlepha.inject(RuntimeRulesProvider);
+        rules.options.coldStart = false;
+        const counting = fullAlepha.inject(
+          ProjectReportsService,
+        ) as CountingReports;
+        const jwt = fullAlepha.inject(JwtProvider);
+        const realm = fullAlepha.inject(SecurityProvider).getRealms()[0]?.name;
+        const signed = await jwt.create(
+          { sub: user.id, roles: user.roles, aud: realm },
+          realm,
+          { header: { typ: jwt.accessTokenTyp } },
+        );
+
+        // First stream the computed multi-wave board (before adding stored cards)
+        // to verify cross-wave DashboardReadShare reuse.
+        counting.calls.clear();
+        violations.clear();
+        const computedResponse =
+          await dashApi.streamProjectDashboardValues.fetch({
+            params: { projectId: pid },
+            headers: { authorization: `Bearer ${signed}` },
+          } as never);
+        expect(computedResponse.status).toBe(200);
+        const computedSlots = [];
+        for await (const event of computedResponse) {
+          if (event.slots) computedSlots.push(...event.slots);
+        }
+        violations.expectNone();
+        expect(computedSlots.length).toBeGreaterThan(0);
+        expect(counting.calls.get("createdByDay") ?? 0).toBeLessThanOrEqual(1);
+        expect(counting.calls.get("completedByDay") ?? 0).toBeLessThanOrEqual(
+          1,
+        );
+
+        for (const metric of [
+          "releaseOutlook",
+          "releasesToPublish",
+          "requirementCoverage",
+          "requirementsToCover",
+          "useCaseHealth",
+          "personaHealth",
+          "burnup",
+          "completedPerWeek",
+          "needsYou",
+        ]) {
+          await addCard(metric);
+        }
+        await addCard("releaseReadiness", {
+          kind: "release",
+          releaseId: rel.id,
+        });
+
+        counting.calls.clear();
+        violations.clear();
+
+        // Measure total DB statements across the SSE stream via server:response:end.
+        let streamDbQueries = 0;
+        const unhook = fullAlepha.events.on("server:response:end", (event) => {
+          if (
+            event.route.path === "/api/projects/:projectId/dashboard/values"
+          ) {
+            streamDbQueries = event.metrics.db?.count ?? 0;
+          }
+        });
+        try {
+          const response = await dashApi.streamProjectDashboardValues.fetch({
+            params: { projectId: pid },
+            headers: { authorization: `Bearer ${signed}` },
+          } as never);
+          expect(response.status).toBe(200);
+          const values = [];
+          for await (const event of response) {
+            if (event.values) values.push(...event.values);
+          }
+
+          violations.expectNone();
+          expect(streamDbQueries).toBeGreaterThan(0);
+          expect(streamDbQueries).toBeLessThanOrEqual(60);
+          expect(counting.calls.get("createdByDay")).toBe(1);
+          expect(counting.calls.get("completedByDay")).toBe(1);
+          expect(values.every((v) => v.ok)).toBe(true);
+
+          const layout = (
+            await dashApi.getProjectDashboard.fetch(
+              { params: { projectId: pid }, query: { values: "false" } },
+              { user },
+            )
+          ).data;
+          const personaCard = layout.cards.find(
+            (c) => c.metric === "personaHealth",
+          )!;
+          const personaValue = values.find((v) => v.cardId === personaCard.id)!;
+          expect(personaValue.rows).toHaveLength(12);
+          expect(personaValue.rows?.[0]?.badge).toBe("scopeChanged");
+          expect(personaValue.rows?.[1]?.badge).toBeUndefined();
+        } finally {
+          unhook();
+        }
+      } finally {
+        await fullAlepha.stop();
+      }
     });
   });
 });

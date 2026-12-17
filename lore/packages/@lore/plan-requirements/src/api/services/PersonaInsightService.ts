@@ -96,6 +96,199 @@ export class PersonaInsightService {
   }
 
   /**
+   * Batch form of `changesOf(persona).changes.length > 0` for the dashboard's
+   * `personaHealth` tile (#Q5354): identifies which personas have completed
+   * quests (via covering epics or direct mentions) newer than their latest
+   * run, in fixed set reads instead of calling {@link changesOf} per persona.
+   */
+  public async changedPersonaIds(
+    projectId: number,
+    list: Persona[],
+    preloadedCases?: Array<{
+      id: number;
+      lastRunAt?: string;
+      actorPersonaIds: number[];
+      coveringEpicIds: number[];
+    }>,
+  ): Promise<Set<number>> {
+    const changed = new Set<number>();
+    if (list.length === 0) return changed;
+    const personaIds = list.map((it) => it.id);
+
+    const casesByPersona = new Map<number, number[]>();
+    const maxRunByCase = new Map<number, string>();
+    const epicsByCase = new Map<number, number[]>();
+    let mentions: Array<{ fromId: string; toId: string }>;
+
+    if (preloadedCases) {
+      for (const c of preloadedCases) {
+        if (c.lastRunAt) maxRunByCase.set(c.id, c.lastRunAt);
+        if (c.coveringEpicIds.length) epicsByCase.set(c.id, c.coveringEpicIds);
+        for (const personaId of c.actorPersonaIds) {
+          const listOfCases = casesByPersona.get(personaId) ?? [];
+          listOfCases.push(c.id);
+          casesByPersona.set(personaId, listOfCases);
+        }
+      }
+      mentions = await this.links.mentionsTo(
+        "persona",
+        personaIds.map(String),
+        "quest",
+      );
+    } else {
+      const actorRows = await this.bound.collect(personaIds, (batch) =>
+        this.actors.findMany({
+          where: { personaId: { inArray: batch } },
+          columns: ["personaId", "useCaseId"],
+        }),
+      );
+      const allCaseIds = [...new Set(actorRows.map((it) => it.useCaseId))];
+      if (allCaseIds.length === 0) return changed;
+      const liveCases = await this.bound.collect(allCaseIds, (batch) =>
+        this.useCases.findMany({
+          where: { id: { inArray: batch } },
+          columns: ["id"],
+        }),
+      );
+      const liveCaseIds = liveCases.map((it) => it.id);
+      if (liveCaseIds.length === 0) return changed;
+      const liveCaseSet = new Set(liveCaseIds);
+
+      const [runMaxRows, covers, mentionRows] = await Promise.all([
+        this.bound.collect(liveCaseIds, (batch) =>
+          this.runs.aggregate({
+            select: { useCaseId: true, ranAt: { max: true } },
+            where: { useCaseId: { inArray: batch } },
+            groupBy: ["useCaseId"],
+          }),
+        ),
+        this.links.relationsTo("covers", "usecase", liveCaseIds.map(String)),
+        this.links.mentionsTo("persona", personaIds.map(String), "quest"),
+      ]);
+      mentions = mentionRows;
+
+      for (const row of runMaxRows) {
+        if (row.ranAt.max) {
+          maxRunByCase.set(
+            row.useCaseId,
+            this.dt.of(row.ranAt.max).toISOString(),
+          );
+        }
+      }
+      for (const row of actorRows) {
+        if (!liveCaseSet.has(row.useCaseId)) continue;
+        const listOfCases = casesByPersona.get(row.personaId) ?? [];
+        listOfCases.push(row.useCaseId);
+        casesByPersona.set(row.personaId, listOfCases);
+      }
+      for (const row of covers) {
+        const caseId = Number(row.toId);
+        const epicId = Number(row.fromId);
+        const listOfEpics = epicsByCase.get(caseId) ?? [];
+        listOfEpics.push(epicId);
+        epicsByCase.set(caseId, listOfEpics);
+      }
+    }
+
+    const lastRunByPersona = new Map<number, string>();
+    let minLastRunAt: string | undefined;
+    for (const personaId of personaIds) {
+      let latest: string | undefined;
+      for (const caseId of casesByPersona.get(personaId) ?? []) {
+        const ranAt = maxRunByCase.get(caseId);
+        if (ranAt && (!latest || ranAt > latest)) latest = ranAt;
+      }
+      if (latest) {
+        lastRunByPersona.set(personaId, latest);
+        if (!minLastRunAt || latest < minLastRunAt) minLastRunAt = latest;
+      }
+    }
+    if (!minLastRunAt) return changed;
+
+    const epicIds = new Set<number>();
+    for (const personaId of lastRunByPersona.keys()) {
+      for (const caseId of casesByPersona.get(personaId) ?? []) {
+        for (const epicId of epicsByCase.get(caseId) ?? []) {
+          epicIds.add(epicId);
+        }
+      }
+    }
+
+    const mentionsByPersona = new Map<number, number[]>();
+    const mentionQuestIds = new Set<number>();
+    for (const row of mentions) {
+      const personaId = Number(row.toId);
+      if (!lastRunByPersona.has(personaId)) continue;
+      const questId = Number(row.fromId);
+      const listOfQuests = mentionsByPersona.get(personaId) ?? [];
+      listOfQuests.push(questId);
+      mentionsByPersona.set(personaId, listOfQuests);
+      mentionQuestIds.add(questId);
+    }
+
+    const [viaEpic, viaMention] = await Promise.all([
+      this.bound.collect([...epicIds], (batch) =>
+        this.quests.findMany({
+          where: {
+            projectId: { eq: projectId },
+            epicId: { inArray: batch },
+            completedAt: { gt: minLastRunAt },
+          },
+          columns: ["epicId", "completedAt"],
+        }),
+      ),
+      this.bound.collect([...mentionQuestIds], (batch) =>
+        this.quests.findMany({
+          where: {
+            projectId: { eq: projectId },
+            id: { inArray: batch },
+            completedAt: { gt: minLastRunAt },
+          },
+          columns: ["id", "completedAt"],
+        }),
+      ),
+    ]);
+
+    const latestByEpic = new Map<number, string>();
+    for (const quest of viaEpic) {
+      if (!quest.epicId || !quest.completedAt) continue;
+      const prev = latestByEpic.get(quest.epicId);
+      if (!prev || quest.completedAt > prev) {
+        latestByEpic.set(quest.epicId, quest.completedAt);
+      }
+    }
+    const completedByQuest = new Map<number, string>();
+    for (const quest of viaMention) {
+      if (quest.completedAt) completedByQuest.set(quest.id, quest.completedAt);
+    }
+
+    for (const [personaId, lastRunAt] of lastRunByPersona) {
+      let hasChange = false;
+      for (const caseId of casesByPersona.get(personaId) ?? []) {
+        for (const epicId of epicsByCase.get(caseId) ?? []) {
+          const at = latestByEpic.get(epicId);
+          if (at && at > lastRunAt) {
+            hasChange = true;
+            break;
+          }
+        }
+        if (hasChange) break;
+      }
+      if (!hasChange) {
+        for (const questId of mentionsByPersona.get(personaId) ?? []) {
+          const at = completedByQuest.get(questId);
+          if (at && at > lastRunAt) {
+            hasChange = true;
+            break;
+          }
+        }
+      }
+      if (hasChange) changed.add(personaId);
+    }
+    return changed;
+  }
+
+  /**
    * The quests that touch a persona, completed: through an epic covering one
    * of its use cases, or a mention of it. Then those completed since its last
    * run, and every one of them grouped by release, newest first.
