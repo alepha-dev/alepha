@@ -59,11 +59,14 @@ import { SessionUsageLocator } from "../services/SessionUsageLocator.ts";
  *
  * ## ⚠️ A partial write
  *
- * If the attach or the accept is refused anyway, the quest exists. stdout
- * carries it, in the format asked for, so a script reads its shortId instead
- * of retrying into a duplicate; stderr names what was and was not done; the
- * exit code is 1, never 4, because something was written. Nothing is unwound:
- * deleting from outside over HTTP is worse than saying so.
+ * Epic attachment and assignment ride inside `createQuest`'s single atomic
+ * transaction (#Q5474), so a refusal there rolls back and leaves nothing
+ * written. Only `--accept` runs as a second call (mirroring MCP and the UI):
+ * if accept is refused, the quest exists; stdout carries it, in the format
+ * asked for, so a script reads its shortId instead of retrying into a
+ * duplicate; stderr names what was and was not done; the exit code is 1,
+ * never 4, because something was written. Nothing is unwound: deleting from
+ * outside over HTTP is worse than saying so.
  *
  * ## ⚠️ The controller types are TYPES, and must stay ones
  *
@@ -562,6 +565,8 @@ export class QuestCommand {
             ...(feedbackId != null ? { feedbackId } : {}),
             ...(releaseId != null ? { releaseId } : {}),
             ...(flags["due-at"] ? { dueAt: flags["due-at"] } : {}),
+            ...(epic ? { epicId: epic.id } : {}),
+            ...(assignee ? { assigneeId: assignee.id } : {}),
             title: flags.title,
             area: flags.area,
             priority: flags.priority,
@@ -577,50 +582,35 @@ export class QuestCommand {
         });
         const handle = `Q${created.shortId}`;
 
-        const done: string[] = flags.draft ? ["as a draft"] : [];
+        const done: string[] = [
+          ...(flags.draft ? ["as a draft"] : []),
+          ...(epic ? [`filed into E${epic.number}`] : []),
+          ...(assignee
+            ? [`assigned to ${assignee.username ?? assignee.id}`]
+            : []),
+        ];
         let subject: unknown = created;
-        try {
-          if (epic) {
-            await this.epicApi.attachQuest({
-              params: { id: epic.id },
-              body: { questId: created.id },
-            });
-            done.push(`filed into E${epic.number}`);
-          }
-          if (assignee) {
-            subject = await this.questApi.assignQuest({
-              params: { id: created.id },
-              body: { userId: assignee.id },
-            });
-            done.push(`assigned to ${assignee.username ?? assignee.id}`);
-          }
-          if (flags.accept) {
+        if (flags.accept) {
+          try {
             subject = await this.questApi.acceptQuest({
               params: { id: created.id },
             });
             done.push("accepted");
+          } catch (error) {
+            this.printWrite(
+              print,
+              flags.output,
+              subject,
+              `Created ${handle} ${created.title}${done.length ? `, ${done.join(", ")}` : ""}`,
+            );
+            throw new CommandError(
+              { exitCode: 1 },
+              {
+                message: `Created ${handle}, but did not accept it: ${error instanceof Error ? error.message : String(error)}`,
+                cause: error,
+              },
+            );
           }
-        } catch (error) {
-          this.printWrite(
-            print,
-            flags.output,
-            subject,
-            `Created ${handle} ${created.title}${done.length ? `, ${done.join(", ")}` : ""}`,
-          );
-          const missed = [
-            ...(epic && !done.includes(`filed into E${epic.number}`)
-              ? [`file it into E${epic.number}`]
-              : []),
-            ...(assignee ? [`assign it to ${flags.assignee}`] : []),
-            ...(flags.accept ? ["accept it"] : []),
-          ];
-          throw new CommandError(
-            { exitCode: 1 },
-            {
-              message: `Created ${handle}, but did not ${missed.join(" or ")}: ${error instanceof Error ? error.message : String(error)}`,
-              cause: error,
-            },
-          );
         }
 
         this.printWrite(

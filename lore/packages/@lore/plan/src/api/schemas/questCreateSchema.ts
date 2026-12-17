@@ -87,4 +87,16 @@ export const questCreateSchema = z.object({
    * is a draft whatever this says, since the epic decides.
    */
   draft: z.boolean().optional(),
+  /**
+   * Optional epic to file the new quest into in the same transaction (#Q5474).
+   * Routed through `EpicController.attachQuest` inside the create transaction
+   * so any attach refusal rolls back the quest creation.
+   */
+  epicId: z.integer().optional(),
+  /**
+   * Optional member user id to assign the new quest to in the same transaction
+   * (#Q5474). Routed through `QuestController.assignQuest` inside the create
+   * transaction so any assignment refusal rolls back the quest creation.
+   */
+  assigneeId: z.uuid().optional(),
 });

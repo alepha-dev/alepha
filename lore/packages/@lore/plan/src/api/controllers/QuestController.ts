@@ -98,6 +98,7 @@ import { QuestUsageService } from "../services/QuestUsageService.ts";
 import { ReleaseAttachmentService } from "../services/ReleaseAttachmentService.ts";
 import { WorkBuckets } from "../services/WorkBuckets.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
+import { EpicController } from "./EpicController.ts";
 
 /**
  * What `questListWhere` reads of the quest list's query.
@@ -233,6 +234,7 @@ export class QuestController {
    */
   comments = $inject(CommentService);
   protected readonly ranks = $inject(RankService);
+  protected readonly epicController = $inject(EpicController);
   protected readonly liveQuests = $inject(PlanLiveQuests);
   protected readonly landing = $inject(QuestLandingService);
   protected readonly jobStamp = $inject(QuestJobStamp);
@@ -945,56 +947,104 @@ export class QuestController {
             )) ?? undefined)
           : undefined;
 
-      // Quest-creation mechanics (shortId sequence, area-ensure, HTML
-      // sanitization, defaults) live in QuestService — the single path
-      // shared with ProjectErrorController.forwardProjectErrorToQuest.
-      const quest = await this.questService.createQuest({
-        projectId: body.projectId,
-        releaseId,
-        title: body.title,
-        // Title-only quests are allowed; default the optional description to
-        // "" so the NOT-NULL column never sees undefined.
-        description: body.description ?? "",
-        area: body.area,
-        priority: body.priority,
-        size: body.size,
-        // `z.nullable` skips the schema's `minimum: 1`, so guard here: a
-        // non-positive estimate is stored as none (the UI can't produce it).
-        estimateMinutes:
-          body.estimateMinutes && body.estimateMinutes > 0
-            ? body.estimateMinutes
-            : undefined,
-        // `null` and `undefined` both mean "no deadline" on create; the
-        // three-way clear only matters on update.
-        dueAt: body.dueAt ?? undefined,
-        objectives: body.objectives,
-        attachments: await this.ownUploads(
-          this.questService.mergeEmbeddedAttachments(
-            [body.description],
-            body.attachments ?? [],
-          ),
-          user,
-        ),
-        tags: body.tags,
-        dependsOn: body.dependsOn,
-        feedbackId: body.feedbackId,
-        draft: body.draft,
-        createdBy: user.id,
-      });
+      // Validate draft compatibility before writing when filing into an epic
+      // (#E178, #Q5474). Existence, project ownership, `epic:write`, and plan
+      // editability are enforced by `EpicController.attachQuest` inside the
+      // transaction below so every refusal rolls back cleanly.
+      if (body.epicId != null) {
+        const epic = await this.epics.findOne({
+          where: {
+            id: { eq: body.epicId },
+            projectId: { eq: body.projectId },
+          },
+        });
+        if (epic) {
+          this.drafts.assertDraftableInto(epic, body.draft);
+        }
+      }
 
-      // A brand-new id has no links to clear, so the delete is skipped.
-      // Best effort (#Q2555) and deferred after commit (#Q5327) so a caller
-      // wrapping `createQuest` in a transaction (e.g. `QuestTools.createQuest`)
-      // neither runs `BestEffort` inside an open transaction nor leaves links
-      // behind on rollback.
-      await this.database.afterCommit(() =>
-        this.bestEffort.run("createQuest: link sync failed", () =>
-          this.syncQuestLinks(quest, { created: true }),
+      const attachments = await this.ownUploads(
+        this.questService.mergeEmbeddedAttachments(
+          [body.description],
+          body.attachments ?? [],
         ),
+        user,
       );
-      await this.logQuest("create", quest, user);
 
-      return this.mapQuestToResource(quest);
+      // Create, optionally attach to an epic, and optionally assign in one
+      // transaction (#Q5474) so MCP (`quest_create`), CLI (`lore quest create`)
+      // and direct API callers share the exact same atomic behavior and never
+      // leave an orphaned quest behind on a failed attach or assign.
+      return await this.database.transactional(async () => {
+        // Quest-creation mechanics (shortId sequence, area-ensure, defaults)
+        // live in QuestService — the single path shared with
+        // ProjectErrorController.forwardProjectErrorToQuest.
+        const quest = await this.questService.createQuest({
+          projectId: body.projectId,
+          releaseId,
+          title: body.title,
+          // Title-only quests are allowed; default the optional description to
+          // "" so the NOT-NULL column never sees undefined.
+          description: body.description ?? "",
+          area: body.area,
+          priority: body.priority,
+          size: body.size,
+          // `z.nullable` skips the schema's `minimum: 1`, so guard here: a
+          // non-positive estimate is stored as none (the UI can't produce it).
+          estimateMinutes:
+            body.estimateMinutes && body.estimateMinutes > 0
+              ? body.estimateMinutes
+              : undefined,
+          // `null` and `undefined` both mean "no deadline" on create; the
+          // three-way clear only matters on update.
+          dueAt: body.dueAt ?? undefined,
+          objectives: body.objectives,
+          attachments,
+          tags: body.tags,
+          dependsOn: body.dependsOn,
+          feedbackId: body.feedbackId,
+          draft: body.draft,
+          createdBy: user.id,
+        });
+
+        // A brand-new id has no links to clear, so the delete is skipped.
+        // Best effort (#Q2555) and deferred after commit (#Q5327, #Q5474) so a
+        // rollback on attach/assign neither runs `BestEffort` inside an open
+        // transaction nor leaves dangling links behind.
+        await this.database.afterCommit(() =>
+          this.bestEffort.run("createQuest: link sync failed", () =>
+            this.syncQuestLinks(quest, { created: true }),
+          ),
+        );
+        await this.logQuest("create", quest, user);
+
+        if (body.epicId != null) {
+          await this.epicController.attachQuest(
+            {
+              params: { id: body.epicId },
+              body: { questId: quest.id },
+            },
+            { user },
+          );
+        }
+
+        if (body.assigneeId != null) {
+          return await this.assignQuest(
+            {
+              params: { id: quest.id },
+              body: { userId: body.assigneeId },
+            },
+            { user },
+          );
+        }
+
+        if (body.epicId != null) {
+          const refreshed = await this.quests.getById(quest.id);
+          return this.mapQuestToResource(refreshed);
+        }
+
+        return this.mapQuestToResource(quest);
+      });
     },
   });
 
