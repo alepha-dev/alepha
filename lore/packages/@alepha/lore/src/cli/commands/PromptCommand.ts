@@ -636,10 +636,6 @@ export class PromptCommand {
         .boolean()
         .describe("review-pr: push its fixes to the pull request's branch")
         .optional(),
-      trust: z
-        .boolean()
-        .describe("review-pr: you trust the pull request's author")
-        .optional(),
       continue: z
         .text({
           description:
@@ -677,7 +673,6 @@ export class PromptCommand {
             ...(flags.agent ? { agent: flags.agent } : {}),
             ...(flags.model ? { model: flags.model } : {}),
             ...(flags.fix ? { fix: true } : {}),
-            ...(flags.trust ? { trust: true } : {}),
           },
         });
         const skipped = started.skipped.length

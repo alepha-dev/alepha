@@ -65,7 +65,6 @@ export const usePromptActions = (
         agent?: string;
         model?: string;
         fix?: boolean;
-        trust?: boolean;
         // A job that ended unfinished, continued (#Q4340).
         continue?: string;
       },

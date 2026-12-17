@@ -21,16 +21,9 @@ export const pullRequestStateSchema = pullRequests.schema
     mergeableState: true,
     failingChecks: true,
     mergedAt: true,
-    trustedAt: true,
-    authorPermission: true,
   })
   .extend({
     url: z.string(),
-    /**
-     * From outside the team (#Q4368): an author without write, maintain or
-     * admin on the repository, whom no member trusted yet.
-     */
-    outside: z.boolean(),
   });
 
 export type PullRequestState = Infer<typeof pullRequestStateSchema>;

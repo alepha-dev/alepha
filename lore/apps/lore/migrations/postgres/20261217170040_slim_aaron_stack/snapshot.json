@@ -1,0 +1,44 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f8693e9b-d50c-4ea9-a859-c6174bbfae3d",
+  "prevIds": ["0107dc36-e055-4fd2-af1c-c6352981b46f"],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "pull_requests",
+        "author_permission"
+      ],
+      "writes": [
+        "s|col|public.pull_requests.author_permission",
+        "n|col|public.pull_requests.author_permission",
+        "e|col|public.pull_requests.author_permission"
+      ],
+      "reads": ["n|tbl|public.pull_requests", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "pull_requests", "trusted_at"],
+      "writes": [
+        "s|col|public.pull_requests.trusted_at",
+        "n|col|public.pull_requests.trusted_at",
+        "e|col|public.pull_requests.trusted_at"
+      ],
+      "reads": ["n|tbl|public.pull_requests", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"author_permission\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"trusted_at\"]"
+    }
+  ]
+}

@@ -710,7 +710,6 @@ export {
   type CodeForgeGitToken,
   type CodeForgeProvider,
   type CodeForgePullRequest,
-  type CodeForgePullRequestCheck,
   CodeForgeRegistry,
   type CodeForgeRepository,
   type CodeForgeWebhookInput,

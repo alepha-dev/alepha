@@ -402,7 +402,7 @@ making a signed-in host agent the default has no tool (`lore agent default`).
 | `prompt_update`                     | Any prompt in one call: a custom one's words and args; any prompt's source, ref, host, `agentAccount` or host-login `agent` (mutually exclusive), `model` (e.g. `claude-opus`, `gemini-4-neon-high`), `enabled`, trigger (`on`, `check`, `set`, ceilings), `pins`, `chat_agent`, `chat_skill`, a run's time (`timeout_seconds`, 0 for the default) and idle window (`idle_seconds`). |
 | `prompt_duplicate`, `prompt_delete` | Copy any prompt into a custom one under `new_name`; delete a custom one, its jobs staying.                                                                                                                                                                                                                                                                                           |
 | `prompt_render`                     | A prompt's words with its args filled (`set`: `arg=reference`), as Copy gives them.                                                                                                                                                                                                                                                                                                  |
-| `prompt_run`                        | Run a prompt on an Agent host, its args in `set`; `host`, `agentAccount` or host-login `agent` (mutually exclusive), `model` (e.g. `claude-opus`, `gemini-4-neon-high`), and `fix` and `trust` for `review-pr`; `continue` a job that ended unfinished, in its workspace and on its branch. No source: it is the prompt's.                                                           |
+| `prompt_run`                        | Run a prompt on an Agent host, its args in `set`; `host`, `agentAccount` or host-login `agent` (mutually exclusive), `model` (e.g. `claude-opus`, `gemini-4-neon-high`), and `fix` for `review-pr`; `continue` a job that ended unfinished, in its workspace and on its branch. No source: it is the prompt's.                                                                       |
 | `agent_run`                         | Run free text on the Agent host, with no saved prompt: `text`, `host`, `agentAccount` or host-login `agent` (mutually exclusive), `model`, `ref` (read only), `timeout` and `idle` in seconds, `continue` a free-text job that ended unfinished. Answers `jobId` and `url`. Needs `prompt:manage` and `machine:update`.                                                              |
 | `agent_hosts`                       | The project's Agent hosts, whether each is available, its agent CLIs and tools (with host sign-in state, optional quota, and live models), and which is the default.                                                                                                                                                                                                                 |
 | `job_list`, `job_get`, `job_cancel` | The project's jobs, one job with its prompt, args, cause, reply and log, and stopping one.                                                                                                                                                                                                                                                                                           |
@@ -418,9 +418,9 @@ making a signed-in host agent the default has no tool (`lore agent default`).
 ## GitHub
 
 See [GitHub](/lore/docs/project-github). Connecting and disconnecting need
-`project:update`, trusting a pull request `quest:update`, and starting,
-re-running or cancelling a workflow `deploy:workflow`. Called with an agent
-job's own key, every workflow write is refused.
+`project:update`, and starting, re-running or cancelling a workflow
+`deploy:workflow`. Called with an agent job's own key, every workflow write is
+refused.
 
 | Tool                                | What it does                                                                                               |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -429,7 +429,6 @@ job's own key, every workflow write is refused.
 | `repo_status`                       | The repository the project is connected to, on GitHub or GitLab.                                           |
 | `repo_repositories`                 | The repositories a GitHub or GitLab account the project holds can push to.                                 |
 | `repo_connect`, `repo_disconnect`   | Connect a repository through a GitHub or GitLab account the project holds, its own or lent; disconnect it. |
-| `pull_request_trust`                | Trust a pull request from outside the team, so prompt triggers act on it.                                  |
 | `workflow_list`                     | The workflows that declare `workflow_dispatch`, with their inputs, and the recent runs.                    |
 | `workflow_run`                      | Start a workflow on a branch or tag, its `inputs` checked against what it declares.                        |
 | `workflow_rerun`, `workflow_cancel` | Re-run a run, or only its failed jobs with `failed_only`; cancel one.                                      |

@@ -974,8 +974,7 @@ export class PlanPrompts {
 
   /**
    * `review-pr`: a read job at the pull request's head, or with `fix` a
-   * write job on its branch; Bay checks its author can write to the
-   * repository unless a member trusts them (#Q4251).
+   * write job on its branch (#Q4251).
    */
   protected prepareReviewPr(context: PromptRunContext): PromptRunPlan {
     const number = this.numberIn(context, "pullRequest");
@@ -984,9 +983,6 @@ export class PlanPrompts {
       source: {
         mode: fix ? "write" : "read",
         ref: `pull/${number}/head`,
-        ...(context.options.trust && context.cause.kind === "hand"
-          ? {}
-          : { trust: "pr-author-writes" as const }),
       },
       workspace: `pr-${number}`,
     };

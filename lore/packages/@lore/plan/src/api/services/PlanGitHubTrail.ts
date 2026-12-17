@@ -117,7 +117,6 @@ export class PlanGitHubTrail {
       title: change.row.title,
     };
     const projectId = change.connection.projectId;
-    const outside = this.states.outside(change.row);
     let seen = change.silent === true;
     if (refs.quests.length > 0) {
       const rows = await this.quests.findMany({
@@ -142,7 +141,6 @@ export class PlanGitHubTrail {
           by,
           {
             silent: change.silent === true,
-            outside,
             seen,
           },
         );
@@ -174,7 +172,6 @@ export class PlanGitHubTrail {
           by,
           {
             silent: change.silent === true,
-            outside,
             seen,
           },
         );

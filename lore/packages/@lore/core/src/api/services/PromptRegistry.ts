@@ -325,9 +325,9 @@ export interface PromptRunContext {
   text: string;
   items: Array<{ arg: PromptArg; value: string; item: PromptArgItem }>;
   /**
-   * A run by hand's options: `fix` and `trust` for a pull request review.
+   * A run by hand's options: `fix` for a pull request review.
    */
-  options: { fix?: boolean; trust?: boolean };
+  options: { fix?: boolean };
   cause: PromptJobCause;
   /**
    * The source the prompt settled, before the built-in changes it.

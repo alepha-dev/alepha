@@ -32,7 +32,6 @@ import { MonitorCommand } from "./commands/MonitorCommand.ts";
 import { PersonaCommand } from "./commands/PersonaCommand.ts";
 import { ProjectCommand } from "./commands/ProjectCommand.ts";
 import { PromptCommand } from "./commands/PromptCommand.ts";
-import { PullRequestCommand } from "./commands/PullRequestCommand.ts";
 import { QualityCommand } from "./commands/QualityCommand.ts";
 import { QuestCommand } from "./commands/QuestCommand.ts";
 import { RegistryCommand } from "./commands/RegistryCommand.ts";
@@ -181,7 +180,6 @@ export const AlephaLoreCli = $module({
     GitHubCommand,
     // A project's repository on any forge, through a code account (#Q4972).
     RepoCommand,
-    PullRequestCommand,
     WorkflowCommand,
     RegistryCommand,
     StackCommand,

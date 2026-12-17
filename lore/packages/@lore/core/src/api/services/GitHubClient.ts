@@ -492,32 +492,6 @@ export class GitHubClient {
     return { enabled: true };
   }
 
-  /**
-   * A user's permission on the repository: `admin`, `maintain`, `write`,
-   * `triage`, `read` or `none`.
-   */
-  async getCollaboratorPermission(
-    token: string,
-    repo: { owner: string; name: string },
-    login: string,
-  ): Promise<string> {
-    try {
-      const answer = await this.request(
-        "GET",
-        `/repos/${this.slug(repo)}/collaborators/${encodeURIComponent(login)}/permission`,
-        { auth: { as: "token", token } },
-      );
-      return (
-        // `permission` is the base level (admin, write, read, none) a custom
-        // role maps to; `role_name` would name the custom role itself.
-        this.text(answer.data.permission ?? answer.data.role_name, 20) || "none"
-      );
-    } catch (error) {
-      if (error instanceof HttpError && error.status === 404) return "none";
-      throw error;
-    }
-  }
-
   async listCheckRuns(
     token: string,
     repo: { owner: string; name: string },

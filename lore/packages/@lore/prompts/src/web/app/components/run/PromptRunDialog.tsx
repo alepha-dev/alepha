@@ -67,7 +67,6 @@ export interface PromptRunDialogProps {
     agent?: string;
     model?: string;
     fix?: boolean;
-    trust?: boolean;
   }) => void;
 }
 
@@ -81,8 +80,7 @@ export interface PromptRunDialogProps {
  * in the project, a run cannot sign in: the dialog says so, links to
  * Settings > Accounts and offers no Run. Empty, the model is the
  * agent's default. The source is the prompt's. `review-pr` adds its fix
- * and trust options. Shared with the pinned button and the spotlight
- * (#Q4284).
+ * option. Shared with the pinned button and the spotlight (#Q4284).
  *
  * A member arg starts on the signed-in member (#Q4294), which is what the
  * server takes for a member left out, so the default is visible and one
@@ -106,7 +104,6 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
     agentAccount: z.text({ maxLength: 80 }).optional(),
     model: z.text({ maxLength: 120 }).optional(),
     fix: z.boolean().optional(),
-    trust: z.boolean().optional(),
   };
   for (const arg of missing) {
     shape[`arg_${arg.name}`] =
@@ -149,7 +146,6 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
           ...(pickedAccount.agent ? { agent: pickedAccount.agent } : {}),
           ...(model ? { model } : {}),
           ...(values.fix ? { fix: true } : {}),
-          ...(values.trust ? { trust: true } : {}),
         });
       },
     },
@@ -441,20 +437,12 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
             />
           )}
           {props.mode === "run" && props.prompt.name === "review-pr" && (
-            <>
-              <Control
-                input={input.fix}
-                label={tr("prompts.run.fix")}
-                switch
-                disabled={props.busy}
-              />
-              <Control
-                input={input.trust}
-                label={tr("prompts.run.trust")}
-                switch
-                disabled={props.busy}
-              />
-            </>
+            <Control
+              input={input.fix}
+              label={tr("prompts.run.fix")}
+              switch
+              disabled={props.busy}
+            />
           )}
           <DialogFooter>
             <Button
