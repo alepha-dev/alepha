@@ -683,10 +683,15 @@ export class HostJobController {
     // Their pull requests, from Lore's rows (#Q4369): no read for a job with
     // no source or a project not connected.
     const pullRequests = await this.pullRequests.ofJobs(rows);
+    // Batch PR counts for `landing_batch` jobs in one batched read (#Q5393).
+    const landingBatchSummaries = await this.lander.summariesOf(rows);
     const now = this.dateTime.nowMillis();
     return rows.map((row) => ({
       ...(pullRequests.has(row.id)
         ? { pullRequests: pullRequests.get(row.id) }
+        : {}),
+      ...(landingBatchSummaries.has(row.id)
+        ? { landingBatchSummary: landingBatchSummaries.get(row.id) }
         : {}),
       ...(steps.has(row.id) ? { steps: steps.get(row.id) } : {}),
       // The pace of a running job's steps, and its ceiling warning (#Q4436).

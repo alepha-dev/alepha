@@ -15,6 +15,7 @@ import {
   JOB_MERGE_POLICY_DEFAULT,
   type JobMergePolicy,
 } from "../schemas/jobMergePolicy.ts";
+import type { LandingBatchSummary } from "../schemas/landingBatchSummarySchema.ts";
 import type { LandingBatchView } from "../schemas/landingBatchViewSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
 import { BoundParameters } from "./BoundParameters.ts";
@@ -2341,6 +2342,57 @@ export class JobPullRequestLander {
         ? { landingPullRequest: { number: landing.number, url: landing.url } }
         : {}),
     };
+  }
+
+  /**
+   * Lightweight batch summaries for a list of jobs (#Q5393): one batched query
+   * on `landing_batch_sources` and one on `pull_requests` for the PR numbers,
+   * zero queries when no job in the list is a `landing_batch` job.
+   */
+  async summariesOf(
+    jobs: HostJob[],
+  ): Promise<Map<string, LandingBatchSummary>> {
+    const out = new Map<string, LandingBatchSummary>();
+    const landingJobs = jobs.filter(
+      (job) =>
+        job.subjectType === JobPullRequestLander.LANDING_SUBJECT &&
+        Boolean(job.subjectId),
+    );
+    if (landingJobs.length === 0) return out;
+    const batchIds = [
+      ...new Set(landingJobs.map((job) => job.subjectId as string)),
+    ];
+    const sources = await this.batches.sourcesOfBatches(batchIds);
+    if (sources.length === 0) return out;
+    const prIds = [...new Set(sources.map((it) => it.pullRequestId))];
+    const prRows = prIds.length
+      ? await this.rows.findMany({
+          where: { id: { inArray: prIds } },
+          columns: ["id", "number"],
+          limit: 500,
+        })
+      : [];
+    const numberByPrId = new Map(prRows.map((row) => [row.id, row.number]));
+    const byBatch = new Map<string, LandingBatchSummary>();
+    for (const source of sources) {
+      const entry = byBatch.get(source.batchId) ?? {
+        total: 0,
+        skipped: 0,
+        numbers: [],
+      };
+      entry.total += 1;
+      if (source.outcome === "skipped") entry.skipped += 1;
+      const number = numberByPrId.get(source.pullRequestId);
+      if (number !== undefined) entry.numbers.push(number);
+      byBatch.set(source.batchId, entry);
+    }
+    for (const job of landingJobs) {
+      const summary = byBatch.get(job.subjectId as string);
+      if (summary && summary.total > 0) {
+        out.set(job.id, summary);
+      }
+    }
+    return out;
   }
 
   /**
