@@ -209,13 +209,16 @@ export class OrmEventLogProvider extends EventLogProvider {
    * Executes an event-log query with its real table shape (`select`,
    * `repository.entity.name`) so `OrmRuntimeRules` attributes it to the
    * caller rather than anonymous `raw`.
+   *
+   * Kept `async` with `return await` so JavaScriptCore (Bun) cannot
+   * tail-call-eliminate `readEventLog` from the stack (#Q5429).
    */
-  protected readEventLog(
+  protected async readEventLog(
     repository: Repository<ZObject>,
     statement: SQL,
     shape: Record<string, ZType>,
   ): Promise<Array<Record<string, unknown>>> {
-    return this.database.run(statement, z.object(shape), {
+    return await this.database.run(statement, z.object(shape), {
       op: "select",
       table: repository.entity.name,
     });

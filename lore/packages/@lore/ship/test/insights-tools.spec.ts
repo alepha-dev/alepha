@@ -1,10 +1,16 @@
 import type { SigilForwarded } from "@alepha/lore/sigil";
 import { ProjectController } from "@lore/core/api";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import {
+  AnalyticsProvider,
+  EventLogProvider,
+  OrmAnalyticsProvider,
+  OrmEventLogProvider,
+} from "alepha/api/analytics";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
-import { $repository, AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm, DatabaseProvider } from "alepha/orm";
 import { AlephaSecurity, currentUserAtom } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
@@ -37,11 +43,15 @@ class Probe {
   projectErrors = $repository(projectErrors);
 }
 
-const setup = async () => {
+const setup = async (options?: { ormAnalytics?: boolean }) => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", SERVER_PORT: 0, DATABASE_URL: ":memory:" },
   });
   alepha.with(AlephaOrm);
+  if (options?.ormAnalytics) {
+    alepha.with({ provide: AnalyticsProvider, use: OrmAnalyticsProvider });
+    alepha.with({ provide: EventLogProvider, use: OrmEventLogProvider });
+  }
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
   alepha.with(AlephaEmail);
@@ -57,6 +67,7 @@ const setup = async () => {
   const projectErrorTools = alepha.inject(ProjectErrorTools);
   const projectApi = alepha.inject(ProjectController);
   const users = alepha.inject(UserService);
+  const violations = alepha.inject(RuntimeViolationRecorder);
   await alepha.start();
 
   const owner = await users.createUser({ username: "owner" });
@@ -144,6 +155,7 @@ const setup = async () => {
   return {
     alepha,
     probe,
+    violations,
     copyWithVisit,
     project,
     otherProject,
@@ -323,5 +335,85 @@ describe("Lore MCP — insights", () => {
         });
       }),
     ).rejects.toThrow();
+  });
+
+  it("skips analytics and vitals queries for segments=['errors'] and passes RuntimeViolationRecorder.expectNone() for both errors-only and full reads (#Q5429)", async () => {
+    const {
+      alepha,
+      violations,
+      project,
+      call,
+      insightsTools,
+      copyWithVisit,
+      reportError,
+    } = await setup({ ormAnalytics: true });
+    const sigil = await copyWithVisit("demo", "production", ["alice"]);
+    await reportError(sigil.id);
+
+    const runtimeRules = alepha.inject(RuntimeRulesProvider);
+    runtimeRules.options.coldStart = false;
+    const database = alepha.inject(DatabaseProvider);
+
+    // 1. Verify `segments: ["errors"]` skips analytics and vitals SQL queries.
+    const tables: string[] = [];
+    const originalRun = database.run.bind(database);
+    database.run = (async (statement: any, schema: any, meta?: any) => {
+      if (meta?.table) {
+        tables.push(meta.table);
+      }
+      return await originalRun(statement, schema, meta);
+    }) as typeof database.run;
+    try {
+      const errorsOnly = await call(insightsTools.insights_read, {
+        project: project.id,
+        segments: ["errors"],
+      });
+      expect(errorsOnly.errorGroups).toHaveLength(1);
+      expect(errorsOnly.analytics).toBeUndefined();
+      expect(errorsOnly.vitals).toBeUndefined();
+      expect(
+        tables.filter(
+          (table) =>
+            table.startsWith("analytics_sigil_pageviews") ||
+            table.startsWith("analytics_sigil_views") ||
+            table.startsWith("analytics_sigil_vitals") ||
+            table === "sigil_visits" ||
+            table === "sigil_sessions",
+        ),
+      ).toEqual([]);
+    } finally {
+      database.run = originalRun;
+    }
+
+    // 2. Verify runtime rules with the real unmodified DatabaseProvider stack:
+    // both errors-only and full-segment reads must raise no violations.
+    violations.clear();
+    await runtimeRules.runUnit({ kind: "request", route: "POST /mcp" }, () =>
+      call(insightsTools.insights_read, {
+        project: project.id,
+        segments: ["errors"],
+      }),
+    );
+    violations.expectNone();
+
+    const today = new Date().toISOString().slice(0, 10);
+    const full = await runtimeRules.runUnit(
+      { kind: "request", route: "POST /mcp" },
+      () =>
+        call(insightsTools.insights_read, {
+          project: project.id,
+          from: today,
+          to: today,
+        }),
+    );
+
+    expect(full.errorGroups).toHaveLength(1);
+    expect(full.vitals).toBeDefined();
+    expect(full.analytics).toMatchObject({
+      visitors: 1,
+      visits: 1,
+      views: 1,
+    });
+    violations.expectNone();
   });
 });

@@ -568,6 +568,7 @@ export class ErrorCommand {
             sigilId,
             traffic: flags.traffic,
             limit: flags.limit,
+            ...(flags.segment ? { segments: flags.segment } : {}),
             ...Object.fromEntries(
               ErrorCommand.INSIGHTS_FILTERS.filter((key) => flags[key]).map(
                 (key) => [key, flags[key]],
