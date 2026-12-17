@@ -1791,6 +1791,86 @@ describe("landing (#Q5099)", () => {
     expect(await status(ctx, ctx.quest5.id)).toBe("completed");
   });
 
+  it("closes a member's source no job opened beside a job's when their landing pull request merges, leaving the member's branch (#Q5333)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const github = ctx.alepha.inject(MemoryGitHubTransport);
+    const job = ctx.pr({ head: { ref: "lore/q5", sha: "b".repeat(40) } });
+    await ctx.deliver("pull_request", { action: "opened", pull_request: job });
+    const session = ctx.pr({
+      id: 9050,
+      number: 150,
+      title: "Docs catch up",
+      html_url: "https://github.com/acme/web/pull/150",
+      user: { login: "adam", id: 556 },
+      head: { ref: "docs/catch-up", sha: "d".repeat(40) },
+    });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: session,
+    });
+    const sources = await ctx.rows.pullRequests.findMany({
+      where: { number: { inArray: [118, 150] } },
+    });
+    expect(sources).toHaveLength(2);
+    const batches = ctx.alepha.inject(LandingBatchService);
+    const opened = await batches.open(
+      ctx.project.id,
+      sources.map((it) => ({ pullRequestId: it.id, headSha: it.headSha! })),
+    );
+    const landing = ctx.pr({
+      id: 9100,
+      number: 200,
+      title: "Land 2 pull requests",
+      html_url: "https://github.com/acme/web/pull/200",
+      head: { ref: "lore/land", sha: "c".repeat(40) },
+    });
+    await ctx.deliver("pull_request", {
+      action: "opened",
+      pull_request: landing,
+    });
+    const [landingRow] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 200 } },
+    });
+    await batches.setLandingPullRequest(opened!.batch.id, landingRow!.id);
+    github
+      .on("POST", /^\/repos\/acme\/web\/issues\/(118|150)\/comments$/, {
+        status: 201,
+        json: { id: 1 },
+      })
+      .on("PATCH", /^\/repos\/acme\/web\/pulls\/(118|150)$/, {
+        json: { state: "closed" },
+      })
+      .on("DELETE", /^\/repos\/acme\/web\/git\/refs\/heads\/.+$/, {
+        status: 204,
+      });
+
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: { ...landing, ...merged },
+    });
+    expect((await batches.get(opened!.batch.id))?.batch.status).toBe("merged");
+    for (const number of [118, 150]) {
+      const comments = github.sent(
+        "POST",
+        new RegExp(`^/repos/acme/web/issues/${number}/comments$`),
+      );
+      expect(comments).toHaveLength(1);
+      expect(String(comments[0]!.body)).toContain("Landed in #200");
+      expect(
+        github.sent("PATCH", new RegExp(`^/repos/acme/web/pulls/${number}$`)),
+      ).toHaveLength(1);
+    }
+    // Only a job's branch is Lore's to delete.
+    expect(
+      github.sent("DELETE", /^\/repos\/acme\/web\/git\/refs\/heads\/.+$/),
+    ).toHaveLength(1);
+    expect(
+      github.sent("DELETE", /^\/repos\/acme\/web\/git\/refs\/heads\/lore\/q5$/),
+    ).toHaveLength(1);
+  });
+
   it("marks landed by hand for a member, never for an agent job's key", async ({
     expect,
   }) => {

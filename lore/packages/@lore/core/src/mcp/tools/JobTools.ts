@@ -145,9 +145,9 @@ export class JobTools {
   });
 
   job_pull_request_land = $tool({
-    title: "Land a job's pull request",
+    title: "Land a pull request",
     description:
-      "Land the PR: lands a pull request an agent job opened and left open now, without the five-minute wait, with the project's other ready job pull requests. A lone one green and clean is merged (or given auto-merge, by the project's policy); otherwise one batch opens and the landing job stacks it into one landing pull request, the note shown under this pull request. Clears a landing run's skip on it. Answers what Lore did and the landing job. Refused with the reason: the pull request is not a job's or is a draft, closed or merged, a job still works its branch, a batch is landing (named), the project leaves its pull requests for review, is not connected to GitHub or has no Agent host. Needs host:read. Under a job's own key, only a chat agent's call, as its member.",
+      "Land the PR: lands a pull request an agent job opened and left open, or a member's own (one no job opened, a session's included), now, without the five-minute wait, with the project's other ready pull requests. A lone one green and clean is merged (or given auto-merge, by the project's policy); otherwise one batch opens and the landing job stacks it into one landing pull request, the note shown under this pull request. Clears a landing run's skip on it. Answers what Lore did and the landing job. Refused with the reason: the pull request is unknown to Lore, a draft, closed or merged, a fork's, into another branch, from outside the team, on a job's branch no job opened, a job still works its branch, a batch is landing (named), the project leaves its pull requests for review, is not connected to GitHub or has no Agent host. Needs host:read. Under a job's own key, only a chat agent's call, as its member.",
     schema: {
       params: jobPullRequestLandParamsSchema,
       result: jobPullRequestLandResultSchema,
