@@ -284,18 +284,32 @@ describe("database runtime rules", () => {
       await alepha.stop();
     });
 
-    it("reports a read of the whole table, whatever it returns", async ({
+    it("reports a read of the whole table during a request, whatever it returns", async ({
       expect,
     }) => {
       const { alepha, api, violations } = await boot({
         "db.unbounded-read": { enabled: true, limit: 3 },
       });
-      await api.notes.findMany({});
+      const rules = alepha.inject(RuntimeRulesProvider);
+      await rules.runUnit({ kind: "request", route: "/api/notes" }, () =>
+        api.notes.findMany({}),
+      );
       expect(violations.expectOne("db.unbounded-read")).toMatchObject({
+        route: "/api/notes",
         measured: 0,
         limit: 0,
         context: { kind: "full-table" },
       });
+      // A job sweeping the table reads it all on purpose, and so may code
+      // outside any unit; a distinct read returns values, not rows.
+      await rules.runUnit({ kind: "job", route: "sweep" }, () =>
+        api.notes.findMany({}),
+      );
+      await api.notes.findMany({});
+      await rules.runUnit({ kind: "request", route: "/api/titles" }, () =>
+        api.notes.findMany({ distinct: ["title"] }),
+      );
+      expect(violations.of("db.unbounded-read")).toHaveLength(1);
       await alepha.stop();
     });
 
@@ -316,7 +330,11 @@ describe("database runtime rules", () => {
       const { alepha, api, violations } = await boot({
         "db.unbounded-read": { enabled: true, limit: 3, fullTable: false },
       });
-      await api.notes.findMany({});
+      await alepha
+        .inject(RuntimeRulesProvider)
+        .runUnit({ kind: "request", route: "/api/notes" }, () =>
+          api.notes.findMany({}),
+        );
       violations.expectNone("db.unbounded-read");
       await alepha.stop();
     });
