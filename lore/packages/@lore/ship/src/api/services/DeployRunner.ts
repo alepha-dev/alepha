@@ -223,7 +223,7 @@ export class DeployRunner {
         fs,
         DeployRunner.ROOT,
         request.artifact.projectId,
-        (path) => this.isForeignSlice(path),
+        (path) => this.isForeignSlice(path) || this.isMigrationSnapshot(path),
       );
       await this.registry.line(
         deployment,
@@ -334,6 +334,31 @@ export class DeployRunner {
       (runtime) =>
         relative.startsWith(`server/${runtime}/`) ||
         relative === `index.${runtime}.js`,
+    );
+  }
+
+  /**
+   * Whether a path is a drizzle-kit schema snapshot under the artifact's
+   * `migrations/` (#Q5319): `migrations/<dialect>/<tag>/snapshot.json`, or
+   * the pre-v1 layout's `migrations/<dialect>/meta/<n>_snapshot.json`.
+   *
+   * ⚠️ Not `meta/_journal.json`: Postgres reads its presence to refuse a
+   * pre-v1 folder by name, and leaving it out would turn that refusal into
+   * a silent "nothing to apply".
+   *
+   * ⚠️ `alepha pack` stopped shipping them (#Q5318), but an archive packed by
+   * an older CLI still carries one of about 400 KB per migration, and no step
+   * reads it: a migration applies its `migration.sql`, and the rollback schema
+   * check reads the `schema` part sent beside the archive. Only under
+   * `migrations/` at the archive root: a `public/` file of that name is an
+   * asset the site serves.
+   */
+  protected isMigrationSnapshot(path: string): boolean {
+    const relative = path.slice(DeployRunner.ROOT.length + 1);
+    return (
+      relative.startsWith("migrations/") &&
+      (relative.endsWith("/snapshot.json") ||
+        /\/meta\/\d+_snapshot\.json$/.test(relative))
     );
   }
 
