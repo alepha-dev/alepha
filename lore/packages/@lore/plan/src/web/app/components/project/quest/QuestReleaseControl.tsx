@@ -1,12 +1,10 @@
-import { useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useStore } from "alepha/react";
-import { useForm } from "alepha/react/form";
+import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Flag } from "lucide-react";
-import { useState } from "react";
 
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
@@ -39,48 +37,29 @@ export interface QuestReleaseControlProps {
  */
 const QuestReleaseControl = (props: QuestReleaseControlProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const toaster = useToast();
   const questApi = useClient<QuestController>();
   const [releases] = useStore(currentReleasesAtom);
-  const [submitting, setSubmitting] = useState(false);
 
   const current = releases?.find((r) => r.id === props.quest.releaseId);
   const options = (releases ?? []).filter(
     (r) => !r.releasedAt || r.id === props.quest.releaseId,
   );
 
-  const change = async (value?: number) => {
-    if (submitting) return;
-    setSubmitting(true);
-    try {
-      const updated = await questApi.updateQuestById({
-        params: { id: props.quest.id },
-        // `null` detaches; an absent key would leave the attachment alone.
-        body: { releaseId: value ?? null },
-      });
-      props.onUpdate(updated);
-    } catch (error) {
-      toaster.error(error instanceof Error ? error.message : String(error));
-      // The write is the only thing that moves this field, so a failed one has
-      // to put the trigger back: the `<Select>` this replaced was driven
-      // straight off `props.quest` and reverted by re-rendering.
-      form.setInitialValues(
-        { releaseId: props.quest.releaseId ?? undefined },
-        { keepDirty: false },
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const form = useForm({
     schema: releaseFormSchema,
     initialValues: { releaseId: props.quest.releaseId ?? undefined },
-    // Nothing is submitted: picking a row IS the write.
     keepDirty: false,
-    handler: async () => {},
-    onChange: (_key, value) => void change(value as number | undefined),
+    submitOnChange: true,
+    handler: async (values) => {
+      const updated = await questApi.updateQuestById({
+        params: { id: props.quest.id },
+        // `null` detaches; an absent key would leave the attachment alone.
+        body: { releaseId: values.releaseId ?? null },
+      });
+      props.onUpdate(updated);
+    },
   });
+  const { loading: submitting } = useFormState(form, ["loading"]);
 
   return (
     <Control

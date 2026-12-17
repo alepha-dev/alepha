@@ -4,9 +4,8 @@ import type {
   OrganizationRankResource,
 } from "alepha/api/organizations";
 import { useClient } from "alepha/react";
-import { useForm } from "alepha/react/form";
+import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { useState } from "react";
 
 import { Badge } from "../core/Badge.tsx";
 import { useToast } from "../core/useToast.tsx";
@@ -32,7 +31,6 @@ export const OrganizationMemberRankPicker = (
   const api = useClient<OrganizationRankController>();
   const toaster = useToast();
   const { tr } = useI18n();
-  const [saving, setSaving] = useState(false);
   const current = props.rank ?? "member";
   const label =
     props.ranks.find((rank) => rank.key === current)?.name ?? current;
@@ -40,33 +38,30 @@ export const OrganizationMemberRankPicker = (
   const form = useForm({
     schema: rankFieldSchema,
     initialValues: { rank: current },
-    handler: () => {},
-    onChange: (_key, value) => void assign(String(value ?? current)),
+    submitOnChange: true,
+    handler: async (values) => {
+      if (values.rank === current) return;
+      props.onBusyChange?.(true);
+      try {
+        await api.assignOrganizationRank({
+          params: {
+            organizationId: props.organizationId,
+            userId: props.userId,
+          },
+          body: { key: values.rank },
+        });
+        await props.onAssigned();
+        toaster.success(
+          tr("organizations.members.rankAssigned", {
+            default: "Rank updated",
+          }),
+        );
+      } finally {
+        props.onBusyChange?.(false);
+      }
+    },
   });
-
-  const assign = async (key: string) => {
-    if (key === current) return;
-    setSaving(true);
-    props.onBusyChange?.(true);
-    try {
-      await api.assignOrganizationRank({
-        params: { organizationId: props.organizationId, userId: props.userId },
-        body: { key },
-      });
-      await props.onAssigned();
-      toaster.success(
-        tr("organizations.members.rankAssigned", {
-          default: "Rank updated",
-        }),
-      );
-    } catch (error) {
-      form.input.rank.set(current);
-      toaster.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      setSaving(false);
-      props.onBusyChange?.(false);
-    }
-  };
+  const { loading: saving } = useFormState(form, ["loading"]);
 
   if (!props.canAssign) return null;
 

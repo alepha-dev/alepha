@@ -1,12 +1,10 @@
-import { useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useStore } from "alepha/react";
-import { useForm } from "alepha/react/form";
+import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Flag } from "lucide-react";
-import { useState } from "react";
 
 import type { EpicController } from "../../../../../api/controllers/EpicController.ts";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
@@ -41,10 +39,8 @@ export interface EpicReleaseControlProps {
  */
 const EpicReleaseControl = (props: EpicReleaseControlProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const toaster = useToast();
   const epicApi = useClient<EpicController>();
   const [releases] = useStore(currentReleasesAtom);
-  const [submitting, setSubmitting] = useState(false);
   // The write moves the epic's quests too (#Q2111), and a row the
   // reader did not name must not move without a word.
   const reportCascade = useReleaseCascadeToast();
@@ -58,39 +54,22 @@ const EpicReleaseControl = (props: EpicReleaseControlProps) => {
     (r) => !r.releasedAt || r.id === props.epic.releaseId,
   );
 
-  const change = async (value?: number) => {
-    if (submitting) return;
-    setSubmitting(true);
-    try {
-      const updated = await epicApi.updateEpic({
-        params: { id: props.epic.id },
-        // `null` detaches; an absent key would leave the attachment alone.
-        body: { releaseId: value ?? null },
-      });
-      props.onChange(updated);
-      reportCascade(updated.releaseCascade);
-    } catch (error) {
-      toaster.error(error instanceof Error ? error.message : String(error));
-      // The write is the only thing that moves this field, so a failed one has
-      // to put the trigger back: the `<Select>` this replaced was driven
-      // straight off `props.epic` and reverted by re-rendering.
-      form.setInitialValues(
-        { releaseId: props.epic.releaseId ?? undefined },
-        { keepDirty: false },
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const form = useForm({
     schema: releaseFormSchema,
     initialValues: { releaseId: props.epic.releaseId ?? undefined },
-    // Nothing is submitted: picking a row IS the write.
     keepDirty: false,
-    handler: async () => {},
-    onChange: (_key, value) => void change(value as number | undefined),
+    submitOnChange: true,
+    handler: async (values) => {
+      const updated = await epicApi.updateEpic({
+        params: { id: props.epic.id },
+        // `null` detaches; an absent key would leave the attachment alone.
+        body: { releaseId: values.releaseId ?? null },
+      });
+      props.onChange(updated);
+      reportCascade(updated.releaseCascade);
+    },
   });
+  const { loading: submitting } = useFormState(form, ["loading"]);
 
   if (!canAttach) return null;
 

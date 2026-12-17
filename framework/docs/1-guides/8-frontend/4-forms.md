@@ -91,19 +91,20 @@ Spread `form.props` on the `<form>` element and `form.input.<field>.props` on ea
 
 ## useForm Options
 
-| Option          | Type                                      | Description                                                                                                                     |
-| --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `schema`        | `ZObject`                                 | Zod schema defining fields and validation.                                                                                      |
-| `handler`       | `(values) => unknown`                     | Called on submit with validated values.                                                                                         |
-| `beforeSubmit`  | `(values) => boolean \| Promise<boolean>` | Called with the valid values before `handler`. Returning `false` cancels the submit: the form keeps its values and stays dirty. |
-| `initialValues` | `Partial<Infer<T>>`                       | Pre-populate fields with existing data.                                                                                         |
-| `keepDirty`     | `boolean` (default `true`)                | When `initialValues` changes (a refetch after a save), keep the fields the user edited instead of overwriting them.             |
-| `validate`      | `"submit" \| "blur" \| "change"`          | When a field is checked against the schema (default `"submit"`). See [When Fields Are Checked](#when-fields-are-checked).       |
-| `id`            | `string`                                  | Prefix for field IDs and `data-testid` attributes.                                                                              |
-| `onChange`      | `(key, value, store) => void`             | Called on every field change.                                                                                                   |
-| `onError`       | `(error) => void`                         | Called when submission throws an error. Marks the error handled, so `ActionErrorToaster` does not toast it.                     |
-| `onReset`       | `() => void`                              | Called when the form is reset.                                                                                                  |
-| `onCreateField` | `(name, schema) => InputHTMLAttributes`   | Customize generated input attributes.                                                                                           |
+| Option           | Type                                      | Description                                                                                                                                          |
+| ---------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema`         | `ZObject`                                 | Zod schema defining fields and validation.                                                                                                           |
+| `handler`        | `(values) => unknown`                     | Called on submit with validated values.                                                                                                              |
+| `beforeSubmit`   | `(values) => boolean \| Promise<boolean>` | Called with the valid values before `handler`. Returning `false` cancels the submit: the form keeps its values and stays dirty.                      |
+| `initialValues`  | `Partial<Infer<T>>`                       | Pre-populate fields with existing data.                                                                                                              |
+| `keepDirty`      | `boolean` (default `true`)                | When `initialValues` changes (a refetch after a save), keep the fields the user edited instead of overwriting them.                                  |
+| `validate`       | `"submit" \| "blur" \| "change"`          | When a field is checked against the schema (default `"submit"`). See [When Fields Are Checked](#when-fields-are-checked).                            |
+| `submitOnChange` | `boolean` (default `false`)               | Submit automatically when a field changes; rolls back to the previous value without re-firing if `handler` throws or `beforeSubmit` returns `false`. |
+| `id`             | `string`                                  | Prefix for field IDs and `data-testid` attributes.                                                                                                   |
+| `onChange`       | `(key, value, store) => void`             | Called on every field change.                                                                                                                        |
+| `onError`        | `(error) => void`                         | Called when submission throws an error. Marks the error handled, so `ActionErrorToaster` does not toast it.                                          |
+| `onReset`        | `() => void`                              | Called when the form is reset.                                                                                                                       |
+| `onCreateField`  | `(name, schema) => InputHTMLAttributes`   | Customize generated input attributes.                                                                                                                |
 
 The second argument to `useForm` is a dependency array (defaults to `[]`). When dependencies change, the form is re-created. To switch the form to another record (editing A, then B), put the record id in the dependencies rather than swapping `initialValues`. The latest `handler`, `beforeSubmit`, `validate`, `onError`, `onChange`, `onReset` and `onCreateField` are always used, so a handler may close over render state.
 
@@ -313,7 +314,7 @@ import { Control } from "@alepha/ui/form";
 
 `Control` shows its field's error from `form.errors`, so several show at once, and a field mounted after the failure (an array row, a collapsed object opened later) shows its own. After a refused submit, `AutoForm` scrolls to the first invalid field and focuses it, opening a collapsed object to reach it, and its error popover lists every issue.
 
-A picker with local state is still a form: make it a one-field `useForm` (`initialValues` for what the server says, `onChange` to save on change) rather than a hand-built control.
+A picker with local state is still a form: make it a one-field `useForm` (`initialValues` for what the server says, `submitOnChange: true` with `handler` for a control that saves on change with automatic rollback on failure, or `onChange` for local-only state) rather than a hand-built control.
 
 ## Form Events
 
