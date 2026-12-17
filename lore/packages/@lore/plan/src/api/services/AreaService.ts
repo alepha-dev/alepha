@@ -1,5 +1,6 @@
 import { BoundParameters } from "@lore/core/api";
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
 
@@ -26,6 +27,7 @@ export class AreaService {
   areas = $repository(areas);
   quests = $repository(quests);
   protected readonly bound = $inject(BoundParameters);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
    * Area count per project, for a batch of projects at once — the Home
@@ -94,18 +96,7 @@ export class AreaService {
   }
 
   /**
-   * Every area of a project with its rollup, name-sorted.
-   *
-   * One query for the areas and one for the quests, aggregated in
-   * memory rather than N `count()` round-trips — a project can carry
-   * dozens of areas and this runs on every settings page load, plus the
-   * `project_context` MCP tool that promises "~2K tokens" and is called
-   * first on every task. `columns` is load-bearing: without it this pulls
-   * every quest whole — rich-text `description`, `history`, `objectives`
-   * — to read four scalar fields.
-   */
-  /**
-   * Every area of a project, by name, without the quest scan
+   * Every area of a project, by name, without the quest aggregate
    * {@link listWithStats} pays for its counts and dates: what an index that
    * shows only names and descriptions reads (`project_context`, #Q2636).
    */
@@ -116,15 +107,36 @@ export class AreaService {
     });
   }
 
+  /**
+   * Every area of a project with its rollup, name-sorted.
+   *
+   * One query for the areas and one grouped aggregate over `quests` rather
+   * than N `count()` round-trips or scanning every quest row into memory
+   * (#Q5357).
+   */
   async listWithStats(projectId: number): Promise<AreaStats[]> {
-    const [rows, projectQuests] = await Promise.all([
+    const [rows, aggregates] = await Promise.all([
       this.areas.findMany({
         where: { projectId: { eq: projectId } },
         orderBy: [{ column: "name", direction: "asc" }],
       }),
-      this.quests.findMany({
-        where: { projectId: { eq: projectId } },
-        columns: ["area", "createdAt", "completedAt", "shelvedAt"],
+      this.quests.aggregate({
+        select: {
+          area: true,
+          id: { count: true },
+          open: {
+            count: {
+              column: "id",
+              where: {
+                completedAt: { isNull: true },
+                shelvedAt: { isNull: true },
+              },
+            },
+          },
+          createdAt: { min: true, max: true },
+        },
+        where: { projectId: { eq: projectId }, area: { isNotNull: true } },
+        groupBy: ["area"],
       }),
     ]);
 
@@ -138,20 +150,17 @@ export class AreaService {
       }
     >();
 
-    for (const quest of projectQuests) {
-      if (!quest.area) continue;
-      const at = this.toISOString(quest.createdAt);
-      const prev = stats.get(quest.area) ?? {
-        questCount: 0,
-        openQuestCount: 0,
-      };
-      stats.set(quest.area, {
-        questCount: prev.questCount + 1,
-        openQuestCount:
-          prev.openQuestCount +
-          (!quest.completedAt && !quest.shelvedAt ? 1 : 0),
-        first: prev.first && prev.first < at ? prev.first : at,
-        last: prev.last && prev.last > at ? prev.last : at,
+    for (const agg of aggregates) {
+      if (!agg.area) continue;
+      stats.set(agg.area, {
+        questCount: agg.id.count,
+        openQuestCount: agg.open.count,
+        first: agg.createdAt.min
+          ? this.toISOString(agg.createdAt.min)
+          : undefined,
+        last: agg.createdAt.max
+          ? this.toISOString(agg.createdAt.max)
+          : undefined,
       });
     }
 
@@ -165,6 +174,51 @@ export class AreaService {
         lastQuestAt: s?.last,
       };
     });
+  }
+
+  /**
+   * One area of a project with its rollup, aggregating only that area's
+   * quests (#Q5357).
+   */
+  async getWithStats(
+    projectId: number,
+    areaId: number,
+  ): Promise<AreaStats | undefined> {
+    const row = await this.areas.findOne({
+      where: { id: { eq: areaId }, projectId: { eq: projectId } },
+    });
+    if (!row) {
+      return undefined;
+    }
+
+    const [agg] = await this.quests.aggregate({
+      select: {
+        id: { count: true },
+        open: {
+          count: {
+            column: "id",
+            where: {
+              completedAt: { isNull: true },
+              shelvedAt: { isNull: true },
+            },
+          },
+        },
+        createdAt: { min: true, max: true },
+      },
+      where: { projectId: { eq: projectId }, area: { eq: row.name } },
+    });
+
+    return {
+      ...row,
+      questCount: agg?.id.count ?? 0,
+      openQuestCount: agg?.open.count ?? 0,
+      firstQuestAt: agg?.createdAt.min
+        ? this.toISOString(agg.createdAt.min)
+        : undefined,
+      lastQuestAt: agg?.createdAt.max
+        ? this.toISOString(agg.createdAt.max)
+        : undefined,
+    };
   }
 
   /**
@@ -301,8 +355,6 @@ export class AreaService {
   }
 
   protected toISOString(value: unknown): string {
-    return typeof value === "string"
-      ? value
-      : new Date(value as never).toISOString();
+    return this.dateTime.of(value as string | Date).toISOString();
   }
 }

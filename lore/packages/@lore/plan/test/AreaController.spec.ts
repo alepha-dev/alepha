@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -20,6 +20,7 @@ interface TestContext {
   controller: AreaController;
   service: AreaService;
   repos: WorkTestEntities;
+  violations: RuntimeViolationRecorder;
 }
 
 /**
@@ -45,6 +46,7 @@ const setup = async (): Promise<TestContext> => {
   // users, quests, ...) is known to the schema sync before boot. See the
   // comment on `WorkTestEntities`.
   const repos = alepha.inject(WorkTestEntities);
+  const violations = alepha.inject(RuntimeViolationRecorder);
 
   await alepha.start();
 
@@ -53,6 +55,7 @@ const setup = async (): Promise<TestContext> => {
     controller: alepha.inject(AreaController),
     service: alepha.inject(AreaService),
     repos,
+    violations,
   };
 };
 
@@ -289,5 +292,131 @@ describe("AreaController", () => {
 
     expect(result.movedQuests).toBe(2);
     expect(await ctx.service.listWithStats(project.id)).toHaveLength(1);
+  });
+
+  it("computes per-area stats with a grouped aggregate on >1000 quests with no runtime violations, and getArea aggregates one area only (#Q5357)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(ctx.alepha);
+    const user = ownerToken(project);
+    const ormArea = (await ctx.service.ensureArea(project.id, "alepha/orm"))!;
+    await ctx.service.ensureArea(project.id, "lore/plan");
+    await ctx.service.ensureArea(project.id, "empty");
+
+    const t1 = "2026-01-01T00:00:00.000Z";
+    const t2 = "2026-06-15T12:00:00.000Z";
+    const t3 = "2026-12-01T18:30:00.000Z";
+    const batchSize = 100;
+    const totalQuests = 1050;
+    let shortId = 1;
+    for (let offset = 0; offset < totalQuests; offset += batchSize) {
+      const batch = Array.from(
+        { length: Math.min(batchSize, totalQuests - offset) },
+        (_, i) => {
+          const index = offset + i;
+          const isOrm = index < 600;
+          const completed = index % 3 === 0;
+          const shelved = index % 5 === 0 && !completed;
+          const createdAt =
+            index === 0 || index === 600
+              ? t1
+              : index === 599 || index === totalQuests - 1
+                ? t3
+                : t2;
+          return {
+            projectId: project.id,
+            createdBy: project.createdBy,
+            shortId: shortId++,
+            title: `Quest ${index}`,
+            description: "",
+            area: isOrm ? "alepha/orm" : "lore/plan",
+            priority: "medium" as const,
+            tags: [],
+            objectives: [],
+            history: [],
+            createdAt,
+            ...(completed ? { completedAt: t2 } : {}),
+            ...(shelved ? { shelvedAt: t2 } : {}),
+          };
+        },
+      );
+      await ctx.repos.quests.createMany(batch);
+    }
+
+    const expectedOpen = (start: number, end: number) => {
+      let open = 0;
+      for (let i = start; i < end; i++) {
+        if (i % 3 !== 0 && i % 5 !== 0) open++;
+      }
+      return open;
+    };
+
+    const rules = ctx.alepha.inject(RuntimeRulesProvider);
+    rules.options.coldStart = false;
+    ctx.violations.clear();
+
+    const areasList = await rules.runUnit(
+      { kind: "request", route: "/api/getAreas/:projectId" },
+      () =>
+        ctx.controller.getAreas(
+          { params: { projectId: project.id } },
+          { user },
+        ),
+    );
+    ctx.violations.expectNone();
+
+    expect(areasList.map((a) => a.name)).toEqual([
+      "alepha/orm",
+      "empty",
+      "lore/plan",
+    ]);
+    const ormStats = areasList.find((a) => a.name === "alepha/orm")!;
+    const planStats = areasList.find((a) => a.name === "lore/plan")!;
+    const emptyStats = areasList.find((a) => a.name === "empty")!;
+
+    expect(ormStats).toMatchObject({
+      questCount: 600,
+      openQuestCount: expectedOpen(0, 600),
+      firstQuestAt: t1,
+      lastQuestAt: t3,
+    });
+    expect(planStats).toMatchObject({
+      questCount: 450,
+      openQuestCount: expectedOpen(600, 1050),
+      firstQuestAt: t1,
+      lastQuestAt: t3,
+    });
+    expect(emptyStats).toMatchObject({
+      questCount: 0,
+      openQuestCount: 0,
+    });
+    expect(emptyStats.firstQuestAt).toBeUndefined();
+    expect(emptyStats.lastQuestAt).toBeUndefined();
+
+    // AreaController.getArea / resource aggregates only the requested area.
+    const questReads: string[] = [];
+    ctx.alepha.events.on("repository:read:before", ({ tableName, query }) => {
+      if (tableName === "quests") {
+        questReads.push(JSON.stringify(query));
+      }
+    });
+    const detail = await rules.runUnit(
+      { kind: "request", route: "/api/areas/:id" },
+      () => ctx.controller.getArea({ params: { id: ormArea.id } }, { user }),
+    );
+    ctx.violations.expectNone();
+    expect(detail).toMatchObject({
+      id: ormArea.id,
+      name: "alepha/orm",
+      questCount: 600,
+      openQuestCount: expectedOpen(0, 600),
+      firstQuestAt: t1,
+      lastQuestAt: t3,
+    });
+    // Every quests read for getArea is scoped to that single area (never a full-project read).
+    expect(questReads.length).toBeGreaterThan(0);
+    for (const q of questReads) {
+      expect(q).toContain("alepha/orm");
+    }
   });
 });
