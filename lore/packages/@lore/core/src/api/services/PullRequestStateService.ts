@@ -8,6 +8,7 @@ import {
 } from "alepha/orm";
 import { ConflictError } from "alepha/server";
 
+import { landingBatches } from "../entities/landingBatches.ts";
 import type {
   ProjectRepository,
   RepositoryKey,
@@ -122,6 +123,7 @@ export class PullRequestStateService {
   ];
 
   protected readonly rows = $repository(pullRequests);
+  protected readonly batches = $repository(landingBatches);
   protected readonly sources = $inject(SourceRepository.of(pullRequests));
   protected readonly handlers = $inject(GitHubWebhookHandlers);
   protected readonly text = $inject(GitHubText);
@@ -263,36 +265,84 @@ export class PullRequestStateService {
   }
 
   /**
-   * The pull requests of agent jobs (#Q4369), in one read per project: a
-   * job's are those of its project's connected repository whose head is the
-   * branch Lore gave it (`lore/q<n>`, `lore/job-<id>`), or the one whose
-   * number its `pull/<n>/head` ref names. Matched by repository and branch or
-   * number, never by reading the agent's output. A job with no source, or
-   * of a project not connected, has none, and costs no read.
+   * The pull requests of agent jobs (#Q4369), newest first (`number` desc,
+   * #Q5358): `landing_batch` jobs resolve solely to their batch's
+   * `landingPullRequestId` from `landing_batches` (never historical
+   * `lore/land` rows), while other jobs match their project's connected
+   * repository by `pull/<n>/head` number or head branch (`lore/q<n>`,
+   * `lore/job-<id>`). A job with no source, or of a project not connected, has
+   * none, and costs no read.
    */
   async ofJobs(
     jobs: ReadonlyArray<{
       id: string;
       projectId: number;
+      subjectType?: string | null;
+      subjectId?: string | null;
       input: { source?: { mode: string; ref?: string; branch?: string } };
     }>,
   ): Promise<Map<string, PullRequestState[]>> {
     const out = new Map<string, PullRequestState[]>();
+    const landingJobs: Array<{ job: (typeof jobs)[number]; batchId: string }> =
+      [];
     type Wanted = {
       job: (typeof jobs)[number];
       number?: number;
       branch?: string;
     };
-    const wanted = jobs.flatMap((job): Wanted[] => {
+    const wanted: Wanted[] = [];
+
+    for (const job of jobs) {
+      if (job.subjectType === "landing_batch" && job.subjectId) {
+        landingJobs.push({ job, batchId: job.subjectId });
+        continue;
+      }
       const source = job.input.source;
-      if (!source || source.mode === "none") return [];
+      if (!source || source.mode === "none") continue;
       const pull = /^(?:pull|merge-requests)\/(\d+)\/head$/.exec(
         source.ref ?? "",
       );
-      if (pull) return [{ job, number: Number(pull[1]) }];
-      if (source.branch) return [{ job, branch: source.branch }];
-      return [];
-    });
+      if (pull) {
+        wanted.push({ job, number: Number(pull[1]) });
+      } else if (source.branch) {
+        wanted.push({ job, branch: source.branch });
+      }
+    }
+
+    if (landingJobs.length > 0) {
+      const batchIds = [...new Set(landingJobs.map((it) => it.batchId))];
+      const batchRows = await this.bound.collect(batchIds, (batch) =>
+        this.batches.findMany({
+          where: { id: { inArray: batch } },
+          columns: ["id", "projectId", "landingPullRequestId"],
+        }),
+      );
+      const batchById = new Map(batchRows.map((row) => [row.id, row]));
+      const prIds = [
+        ...new Set(
+          batchRows.flatMap((row) =>
+            row.landingPullRequestId ? [row.landingPullRequestId] : [],
+          ),
+        ),
+      ];
+      const prRows = prIds.length
+        ? await this.bound.collect(prIds, (batch) =>
+            this.rows.findMany({ where: { id: { inArray: batch } } }),
+          )
+        : [];
+      const prById = new Map(prRows.map((row) => [row.id, row]));
+      for (const { job, batchId } of landingJobs) {
+        const batch = batchById.get(batchId);
+        if (!batch || batch.projectId !== job.projectId) continue;
+        const row = batch.landingPullRequestId
+          ? prById.get(batch.landingPullRequestId)
+          : undefined;
+        if (row) {
+          out.set(job.id, [this.stateOf(row)]);
+        }
+      }
+    }
+
     for (const projectId of new Set(wanted.map((it) => it.job.projectId))) {
       const mine = wanted.filter((it) => it.job.projectId === projectId);
       const connection = await this.repositories.latestOf(projectId);
@@ -321,15 +371,18 @@ export class PullRequestStateService {
               ...(branches.length ? [{ headRef: { inArray: branches } }] : []),
             ],
           },
+          orderBy: [{ column: "number", direction: "desc" }],
           limit: 200,
         });
       });
       for (const it of mine) {
-        const found = rows.filter((row) =>
-          it.number !== undefined
-            ? row.number === it.number
-            : row.headRef === it.branch,
-        );
+        const found = rows
+          .filter((row) =>
+            it.number !== undefined
+              ? row.number === it.number
+              : row.headRef === it.branch,
+          )
+          .sort((a, b) => b.number - a.number);
         if (found.length) {
           out.set(
             it.job.id,
