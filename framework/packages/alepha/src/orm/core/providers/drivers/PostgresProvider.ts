@@ -119,6 +119,7 @@ export abstract class PostgresProvider extends DatabaseProvider {
 
   protected readonly onStop = $hook({
     on: "stop",
+    priority: "last",
     handler: async () => {
       await this.dropTestSchema();
       await this.close();
