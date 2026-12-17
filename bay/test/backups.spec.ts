@@ -1204,7 +1204,7 @@ describe("S3 manifest signingKey (#Q5440)", () => {
       );
 
       // Pinning the derived 64-char hex signingKey lets the rotated bucket key verify old manifests.
-      const pinnedHex = deriveS3SigningKey(oldSecret).toString("hex");
+      const pinnedHex = S3Target.deriveS3SigningKey(oldSecret).toString("hex");
       expect(pinnedHex).toMatch(/^[0-9a-f]{64}$/);
       const pinned = new S3Target({
         endpoint: s3.url,
@@ -1267,6 +1267,7 @@ describe("S3 manifest signingKey (#Q5440)", () => {
         });
         alepha.inject(BackupsDoctorChecks);
         const doctor = alepha.inject(BayDoctor);
+        await alepha.start();
         const report = await doctor.run({ user: true });
         return report.checks.find((c) => c.name === "apps.backup")!;
       } finally {
@@ -1295,7 +1296,7 @@ describe("S3 manifest signingKey (#Q5440)", () => {
     const enabledPinned = await runDoctor({
       ...baseS3,
       enabled: true,
-      signingKey: deriveS3SigningKey("s").toString("hex"),
+      signingKey: S3Target.deriveS3SigningKey("s").toString("hex"),
     });
     expect(enabledPinned.status).toBe("ok");
 
@@ -1333,6 +1334,7 @@ describe("S3 manifest signingKey (#Q5440)", () => {
         dataDir: dirTargetRoot,
       });
       alepha.inject(BackupsDoctorChecks);
+      await alepha.start();
       const report = await alepha.inject(BayDoctor).run({ user: true });
       const check = report.checks.find((c) => c.name === "apps.backup")!;
       expect(check.detail).not.toContain("apps:backup:signingKey");
@@ -1369,8 +1371,8 @@ describe("locked-delete tolerance (#Q5432)", () => {
         caught = err;
       }
       expect(caught).toBeDefined();
-      expect(isLockedDeleteError(caught)).toBe(true);
-      expect(isLockedDeleteError(new Error("other"))).toBe(false);
+      expect(S3Target.isLockedDeleteError(caught)).toBe(true);
+      expect(S3Target.isLockedDeleteError(new Error("other"))).toBe(false);
     } finally {
       await srv.stop();
     }

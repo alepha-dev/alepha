@@ -260,11 +260,13 @@ export class StackBackups {
       throw new ControlRefusal((error as Error).message);
     }
     const member = this.member(stack, env, service);
-    const memberKey = appKey(member.name, env);
+    const memberKey = AppStore.appKey(member.name, env);
     if (this.running.has(memberKey))
       throw new ControlRefusal(
-        `a backup of ${stackKey(stack, env)} ${service} is already running`,
-        409,
+        { status: 409 },
+        {
+          message: `a backup of ${StackStore.stackKey(stack, env)} ${service} is already running`,
+        },
       );
     this.running.add(memberKey);
     const hook = member.stackBackup as StackBackup;
@@ -272,7 +274,7 @@ export class StackBackups {
     const work = this.workDir(stack, env);
     const raw = join(work, `${randomBytes(6).toString("hex")}.dump`);
     const gz = `${raw}.gz`;
-    const started = Date.now();
+    const started = this.dateTime.nowMillis();
     try {
       await this.dump(container, hook, raw);
       const bytes = statSync(raw).size;
@@ -289,7 +291,7 @@ export class StackBackups {
       );
       const target = this.target();
       const at = this.dateTime.nowISOString();
-      const key = `${this.prefix(stack, env, service)}${at.replaceAll(":", "-")}${tag ? `-${tag}` : ""}${DUMP_SUFFIX}`;
+      const key = `${this.prefix(stack, env, service)}${at.replaceAll(":", "-")}${tag ? `-${tag}` : ""}${StackBackups.DUMP_SUFFIX}`;
       const storedBytes = await target.putFile(key, gz);
       const manifest = {
         stack,
@@ -318,7 +320,7 @@ export class StackBackups {
         await target.delete(key).catch(() => {});
         throw error;
       }
-      const durationMs = Date.now() - started;
+      const durationMs = this.dateTime.nowMillis() - started;
       const policy = this.backups.effective(member);
       let pruned = 0;
       if (!keepsEverything(policy)) {
@@ -326,7 +328,7 @@ export class StackBackups {
           pruned = await this.prune(stack, env, service, policy);
         } catch (error) {
           this.log.error("Retention failed after a stack service dump", {
-            stack: stackKey(stack, env),
+            stack: StackStore.stackKey(stack, env),
             service,
             error,
           });
@@ -425,7 +427,7 @@ export class StackBackups {
       }
     >();
     for (const o of objects) {
-      const parsed = parseDumpKey(prefix, o.key);
+      const parsed = StackBackups.parseDumpKey(prefix, o.key);
       if (!parsed) continue;
       let g = grouped.get(parsed.dumpKey);
       if (!g) {
@@ -455,8 +457,8 @@ export class StackBackups {
     for (const [key, g] of grouped) {
       const sortedObjects = g.objects.toSorted(
         (a, b) =>
-          Number(b.endsWith(DUMP_MANIFEST_SUFFIX)) -
-          Number(a.endsWith(DUMP_MANIFEST_SUFFIX)),
+          Number(b.endsWith(StackBackups.DUMP_MANIFEST_SUFFIX)) -
+          Number(a.endsWith(StackBackups.DUMP_MANIFEST_SUFFIX)),
       );
       const entry: BackupEntry = {
         key,
@@ -505,7 +507,7 @@ export class StackBackups {
     raw: unknown,
   ): Promise<EffectivePolicy> {
     const member = this.member(stack, env, service);
-    return this.backups.setPolicy(appKey(member.name, env), raw);
+    return this.backups.setPolicy(AppStore.appKey(member.name, env), raw);
   }
 
   /** The retention plan for a stack service: what each rule keeps and what prune deletes. */
@@ -565,7 +567,7 @@ export class StackBackups {
    */
   public async sweepRestoreTests(): Promise<number> {
     const ids = await this.supervisor.docker.listByLabel(
-      `${RESTORE_TEST_LABEL}=1`,
+      `${DockerClient.RESTORE_TEST_LABEL}=1`,
     );
     for (const id of ids) {
       await this.supervisor.docker.removeContainer(id);
@@ -601,7 +603,7 @@ export class StackBackups {
     };
   }> {
     return this.ledger.run(
-      `verify backup ${appKey(service, env)} of ${stack}`,
+      `verify backup ${AppStore.appKey(service, env)} of ${stack}`,
       () => this.runVerify(stack, env, service, key),
     );
   }
@@ -623,7 +625,7 @@ export class StackBackups {
     };
   }> {
     const member = this.member(stack, env, service);
-    const memberKey = appKey(member.name, env);
+    const memberKey = AppStore.appKey(member.name, env);
     const hook = member.stackBackup as StackBackup;
     if ("command" in hook && !hook.restore) {
       throw new ControlRefusal(
@@ -632,20 +634,25 @@ export class StackBackups {
     }
     if (this.verifying.has(memberKey)) {
       throw new ControlRefusal(
-        `a restore test of ${stackKey(stack, env)} ${service} is already running`,
-        409,
+        { status: 409 },
+        {
+          message: `a restore test of ${StackStore.stackKey(stack, env)} ${service} is already running`,
+        },
       );
     }
     const target = this.target();
     const chosen = key ?? (await this.list(stack, env, service))[0]?.key ?? "";
     if (!chosen)
-      throw new ControlRefusal(`service ${service} has no backup yet`, 404);
+      throw new ControlRefusal(
+        { status: 404 },
+        { message: `service ${service} has no backup yet` },
+      );
     if (!chosen.startsWith(this.prefix(stack, env, service)))
       throw new ControlRefusal(
-        `${chosen} is not a backup of ${stackKey(stack, env)} ${service}`,
+        `${chosen} is not a backup of ${StackStore.stackKey(stack, env)} ${service}`,
       );
     this.verifying.add(memberKey);
-    const started = Date.now();
+    const started = this.dateTime.nowMillis();
     const at = new Date().toISOString();
     const work = this.workDir(stack, env);
     const raw = join(work, `${randomBytes(6).toString("hex")}.verify`);
@@ -655,7 +662,7 @@ export class StackBackups {
         manifest.stack !== stack ||
         manifest.env !== env ||
         manifest.service !== service ||
-        manifest.kind !== kindOf(hook)
+        manifest.kind !== StackBackups.kindOf(hook)
       )
         throw new ControlRefusal(
           `${chosen} is a ${manifest.kind} dump of ${manifest.stack}/${manifest.env} ${manifest.service}, not one this service restores`,
@@ -675,7 +682,7 @@ export class StackBackups {
         createWriteStream(raw, { mode: 0o600 }),
       );
       if (sha256.digest("hex") !== manifest.sha256)
-        throw new Error(
+        throw new AlephaError(
           `${chosen} does not match its manifest: it was changed after it was taken`,
         );
 
@@ -691,17 +698,17 @@ export class StackBackups {
       if ("sqlite" in hook) {
         const inspection = verifySqlite(raw);
         if (!inspectionOk(inspection))
-          throw new Error(
+          throw new AlephaError(
             `sqlite restore test failed integrity_check: ${inspection.integrity}`,
           );
         counts = { tables: inspection.tables };
       } else {
         // Read-only inspect of the live container to pin the exact running image ID.
-        const liveContainer = containerName(memberKey);
+        const liveContainer = DockerClient.containerName(memberKey);
         const liveInfo = await this.supervisor.docker.inspect(liveContainer);
         const imageId = liveInfo?.Image;
         if (typeof imageId !== "string" || !imageId) {
-          throw new Error(
+          throw new AlephaError(
             `cannot determine image ID of live container ${liveContainer}`,
           );
         }
@@ -720,7 +727,7 @@ export class StackBackups {
               mounts: [],
               noNetwork: true,
               noRestart: true,
-              extraLabels: { [RESTORE_TEST_LABEL]: "1" },
+              extraLabels: { [DockerClient.RESTORE_TEST_LABEL]: "1" },
             });
             await this.waitPgReady(
               testContainer,
@@ -765,7 +772,7 @@ export class StackBackups {
               mounts: [],
               noNetwork: true,
               noRestart: true,
-              extraLabels: { [RESTORE_TEST_LABEL]: "1" },
+              extraLabels: { [DockerClient.RESTORE_TEST_LABEL]: "1" },
             });
             await this.exec(testContainer, ["sh", "-c", hook.restore!], {
               stdin: raw,
@@ -778,7 +785,7 @@ export class StackBackups {
         }
       }
 
-      const durationMs = Date.now() - started;
+      const durationMs = this.dateTime.nowMillis() - started;
       await this.store
         .patch(memberKey, (a) => {
           a.backup ??= {};
@@ -792,7 +799,7 @@ export class StackBackups {
         })
         .catch(() => {});
       this.log.info("Stack service restore test passed", {
-        stack: stackKey(stack, env),
+        stack: StackStore.stackKey(stack, env),
         service,
         key: chosen,
         durationMs,
@@ -810,7 +817,7 @@ export class StackBackups {
         ...(counts ? { counts } : {}),
       };
     } catch (error) {
-      const durationMs = Date.now() - started;
+      const durationMs = this.dateTime.nowMillis() - started;
       const message = (error as Error).message.slice(0, 500);
       await this.store
         .patch(memberKey, (a) => {
@@ -825,7 +832,7 @@ export class StackBackups {
         })
         .catch(() => {});
       this.log.error("Stack service restore test failed", {
-        stack: stackKey(stack, env),
+        stack: StackStore.stackKey(stack, env),
         service,
         key: chosen,
         durationMs,
@@ -849,9 +856,9 @@ export class StackBackups {
     db: string,
     timeoutMs = 30_000,
   ): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
+    const deadline = this.dateTime.nowMillis() + timeoutMs;
     let lastError = "";
-    while (Date.now() < deadline) {
+    while (this.dateTime.nowMillis() < deadline) {
       try {
         // Probe TCP loopback (`-h 127.0.0.1`) so we do not race Postgres's
         // temporary Unix-socket-only server during docker-entrypoint initdb.
@@ -870,7 +877,7 @@ export class StackBackups {
         await Bun.sleep(250);
       }
     }
-    throw new Error(
+    throw new AlephaError(
       `throwaway postgres ${container} did not become ready within ${timeoutMs}ms: ${lastError}`,
     );
   }
@@ -903,7 +910,9 @@ export class StackBackups {
       .split("|")
       .map((n) => Number.parseInt(n.trim(), 10));
     if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) {
-      throw new Error(`unexpected postgres count output: "${out.trim()}"`);
+      throw new AlephaError(
+        `unexpected postgres count output: "${out.trim()}"`,
+      );
     }
     return {
       tables: parts[0]!,
@@ -1017,7 +1026,7 @@ export class StackBackups {
         await this.exec(container, ["sh", "-c", hook.restore!], { stdin: raw });
       const at = new Date().toISOString();
       const reason = options?.reason?.slice(0, 500);
-      await this.store.patch(appKey(member.name, env), (a) => {
+      await this.store.patch(AppStore.appKey(member.name, env), (a) => {
         a.backup ??= {};
         a.backup.lastRestore = {
           at,
@@ -1202,7 +1211,7 @@ export class StackBackups {
       `${k}=${v}`,
     ]);
     const proc = Bun.spawn(
-      [composeCommand.bin, "exec", ...envFlags, container, ...argv],
+      [this.composeRunner.bin, "exec", ...envFlags, container, ...argv],
       {
         stdin: "ignore",
         stdout: "pipe",
@@ -1215,7 +1224,7 @@ export class StackBackups {
       proc.exited,
     ]);
     if (code !== 0)
-      throw new Error(
+      throw new AlephaError(
         `${argv.join(" ")} in ${container} failed: ${err.trim().split("\n").slice(-5).join("\n")}`,
       );
     return stdout;

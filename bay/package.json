@@ -27,10 +27,11 @@
   "scripts": {
     "lint": "alepha lint",
     "typecheck": "tsc --noEmit",
+    "check:conventions": "bun scripts/check-conventions.ts",
     "test": "bun test",
     "build": "bun scripts/build.ts",
     "smoke": "bun scripts/smoke.ts",
-    "v": "yarn lint && yarn typecheck && yarn test && yarn build && yarn smoke"
+    "v": "yarn lint && yarn typecheck && yarn check:conventions && yarn test && yarn build && yarn smoke"
   },
   "devDependencies": {
     "@alepha/lore": "workspace:*",

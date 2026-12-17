@@ -152,7 +152,8 @@ export class DockerClient {
     };
     if (spec.dropCapabilities) host.CapDrop = ["ALL"];
     if (spec.addCapabilities?.length) host.CapAdd = [...spec.addCapabilities];
-    if (spec.hostNetwork) host.NetworkMode = "host";
+    if (spec.noNetwork) host.NetworkMode = "none";
+    else if (spec.hostNetwork) host.NetworkMode = "host";
     else if (spec.network) host.NetworkMode = spec.network;
     if (spec.dns?.length) host.Dns = [...spec.dns];
     if (spec.readOnlyRootfs) {
@@ -167,11 +168,14 @@ export class DockerClient {
       Env: Object.entries(spec.env)
         .map(([k, v]) => `${k}=${v}`)
         .sort(),
-      Labels: { [DockerClient.DOCKER_KEY_LABEL]: spec.key },
+      Labels: {
+        [DockerClient.DOCKER_KEY_LABEL]: spec.key,
+        ...spec.extraLabels,
+      },
       StopTimeout: spec.stopGraceSeconds ?? 30,
       HostConfig: host,
     };
-    if (spec.network && !spec.hostNetwork) {
+    if (spec.network && !spec.hostNetwork && !spec.noNetwork) {
       body.NetworkingConfig = {
         EndpointsConfig: {
           [spec.network]: {

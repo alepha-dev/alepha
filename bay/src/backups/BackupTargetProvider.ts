@@ -22,7 +22,7 @@ export class BackupTargetProvider {
   /** The configured target's store, or undefined when backups have nowhere to go. */
   public target(): BackupStore | undefined {
     if (this.targetOverride) {
-      if (this.cached?.signature !== "override") {
+      if (this.cached?.store.target !== this.targetOverride) {
         this.cached = {
           signature: "override",
           store: new BackupStore(this.targetOverride, () =>

@@ -343,8 +343,8 @@ export class Stacks {
         if (!x.app) {
           const target = targets[service];
           const port = target ? hostPorts[`${service}:${target}`] : undefined;
-          const name = memberName(stack, service);
-          const existing = this.store.get(appKey(name, env));
+          const name = StackStore.memberName(stack, service);
+          const existing = this.store.get(AppStore.appKey(name, env));
           const declared = x.backup?.policy as
             | Record<string, unknown>
             | undefined;

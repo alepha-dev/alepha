@@ -622,6 +622,29 @@ export const stackRestoreResponseSchema = z.object({
   }),
 });
 
+export const hostBackupRequestSchema = z
+  .object({
+    now: z.boolean().optional(),
+  })
+  .loose();
+
+export const hostBackupResponseSchema = z
+  .object({
+    backup: z.record(z.string(), z.any()).optional(),
+    status: z.record(z.string(), z.any()).optional(),
+  })
+  .loose();
+
+export const hostBackupsResponseSchema = z.object({
+  backups: z.array(
+    z.object({
+      key: z.string(),
+      at: z.string(),
+      storedBytes: z.number(),
+    }),
+  ),
+});
+
 // ----------------------------------------------------------------- registry
 
 /**
@@ -826,6 +849,16 @@ export const CONTROL_ROUTES = {
   "POST /v1/stacks/restore": {
     request: stackRestoreRequestSchema,
     response: stackRestoreResponseSchema,
+  },
+
+  // HostBackups (2)
+  "POST /v1/host/backup": {
+    request: hostBackupRequestSchema,
+    response: hostBackupResponseSchema,
+  },
+  "POST /v1/host/backups": {
+    request: emptyRequest,
+    response: hostBackupsResponseSchema,
   },
 } as const;
 

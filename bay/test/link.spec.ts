@@ -398,7 +398,7 @@ describe("the Lore link", () => {
         },
       },
     };
-    const reported = reportedConfig(local);
+    const reported = MachineLink.reportedConfig(local);
     expect((reported.apps as any).backup.bucket).toBe("bak");
     expect((reported.apps as any).backup.signingKey).toBeUndefined();
     expect((reported.apps as any).backup.secretAccessKey).toBeUndefined();
@@ -411,7 +411,7 @@ describe("the Lore link", () => {
         },
       },
     };
-    keepLocalSecrets(local, pushed);
+    MachineLink.keepLocalSecrets(local, pushed);
     expect((pushed.apps as any).backup.signingKey).toBe(signingKey);
     expect((pushed.apps as any).backup.secretAccessKey).toBe("new-s3-secret");
   });

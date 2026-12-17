@@ -23,7 +23,6 @@ import { createGunzip, createGzip } from "node:zlib";
 
 import { AlephaError } from "alepha";
 
-import { type BackupTarget, S3Target } from "./BackupTarget.ts";
 import {
   type BackupEntry,
   checkTag,
@@ -41,7 +40,7 @@ import {
   snapshot,
   verify,
 } from "../helpers/sqlite.ts";
-import type { BackupTarget } from "./BackupTarget.ts";
+import { type BackupTarget, S3Target } from "./BackupTarget.ts";
 
 export interface ManifestFile extends Inspection {
   path: string;
@@ -447,8 +446,10 @@ export class BackupStore {
           Number(b.endsWith(`/${BackupStore.MANIFEST}`)) -
           Number(a.endsWith(`/${BackupStore.MANIFEST}`)),
       );
-      const deleted = await S3Target.deleteBackupObjects(this.target, objects, (key) =>
-        onLocked?.(d.entry.key, key),
+      const deleted = await S3Target.deleteBackupObjects(
+        this.target,
+        objects,
+        (key) => onLocked?.(d.entry.key, key),
       );
       if (deleted) removed.push(d.entry);
     }

@@ -125,13 +125,13 @@ describe("control client errors", () => {
 });
 
 describe("control route contracts (#Q5450)", () => {
-  it("covers all 44 daemon control-socket routes with zero drift", async () => {
+  it("covers all 48 daemon control-socket routes with zero drift", async () => {
     const alepha = Alepha.create().with(AlephaBayDaemon);
     const server = alepha.inject(ControlServer);
     await alepha.start();
     try {
       const schemaRoutes = Object.keys(CONTROL_ROUTES).sort();
-      expect(schemaRoutes.length).toBe(44);
+      expect(schemaRoutes.length).toBe(48);
       expect(server.registeredRoutes()).toEqual(schemaRoutes);
     } finally {
       await alepha.stop();

@@ -6,11 +6,11 @@ import { AlephaError, $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
 import { ServiceDumpRegistry } from "../backups/ServiceDumpRegistry.ts";
-import { policyLine } from "../helpers/policy.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { appsRestartOn } from "../helpers/appsRestartOn.ts";
+import { policyLine } from "../helpers/policy.ts";
 import { LoreCommands } from "../link/LoreCommands.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
