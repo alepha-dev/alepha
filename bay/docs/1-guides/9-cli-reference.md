@@ -59,7 +59,7 @@ Linux, with `apps:enabled`.
 | `bay apps list [--json]`                                                                    | the apps this machine runs                                                                    |
 | `bay apps status <name/env> [--json]`                                                       | one app: state, release, runtime, domains, port, replicas, limits, relaxations, last request |
 | `bay apps deploy (<artifact>\|-) [--name N] [--env production] [--domain D]... [--runtime node\|bun\|static] [--secrets-file F] [--backup-policy JSON] [--replicas N] [--json]` | deploy an `alepha pack` artifact; `-` reads it from stdin |
-| `bay apps deploy --image REF@sha256:... --name N [--port P] [--health /path] [--env E] [--domain D]... [--secrets-file F] [--replicas N]` | deploy a container image, by digest only |
+| `bay apps deploy --image REF@sha256:... --name N [--port P] [--health /path] [--volume /path\|name:/path]... [--env E] [--domain D]... [--secrets-file F] [--replicas N]` | deploy a container image, by digest only |
 | `bay apps start <name/env>`                                                                 | start a stopped app                                                                           |
 | `bay apps stop <name/env>`                                                                  | stop an app, durably: it stays down across a reboot                                           |
 | `bay apps restart <name/env>`                                                               | restart an app on its release, with no gap                                                    |

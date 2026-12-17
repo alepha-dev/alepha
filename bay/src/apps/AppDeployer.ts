@@ -31,7 +31,7 @@ import {
   PUBLIC_DIR,
 } from "../helpers/manifest.ts";
 import { untar } from "../helpers/untar.ts";
-import { type AppRecord, AppStore } from "./AppStore.ts";
+import { type AppRecord, type AppVolume, AppStore } from "./AppStore.ts";
 import { DockerClient } from "./DockerClient.ts";
 
 export interface DeployOptions {
@@ -74,13 +74,23 @@ export interface ImageDeployOptions {
   image: string;
   containerPort: number;
   healthPath?: string;
+  /** Docker named volumes: `/target`, `name:/target` or `name:/target:ro`; omitted keeps the ones it had. */
+  volumes?: Array<string | AppVolume>;
   secrets?: Record<string, string>;
   replicas?: number;
+}
+
+/** An instance's `.env` as it was before an image deploy, to put back when it fails. */
+export interface EnvSnapshot {
+  path: string;
+  exists: boolean;
+  content?: string;
 }
 
 export interface ImageDeployResult {
   app: AppRecord;
   previous?: AppRecord;
+  previousEnv: EnvSnapshot;
 }
 
 /**
@@ -94,12 +104,148 @@ export class AppDeployer {
   public static readonly NAME_PATTERN =
     /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
   public static readonly KEEP_RELEASES = 3;
+  /** A Docker named volume's name. */
+  public static readonly VOLUME_NAME_PATTERN =
+    /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
+  /** The `.env` keys only an archive app uses, dropped when it becomes an image app. */
+  public static readonly ARCHIVE_ONLY_ENV_KEYS = [
+    "SERVER_HOST",
+    "SERVER_PORT",
+    "DATA_DIR",
+    "STORAGE_PATH",
+  ] as const;
   public static readonly SECRET_KEPT = "kept";
   public static readonly SECRET_MINTED = "minted";
   public static readonly SECRET_FROM_LORE = "lore";
 
   public static instanceDir(root: string, name: string, env: string): string {
     return join(root, "apps", AppStore.instanceSegment(name, env));
+  }
+
+  protected static normalizeVolumeTarget(target: string, raw: string): string {
+    if (!target.startsWith("/")) {
+      throw new AlephaError(
+        `volume "${raw}": target path "${target}" must be an absolute path`,
+      );
+    }
+    const normalized = target.replace(/\/+$/, "");
+    if (!normalized || normalized === "/") {
+      throw new AlephaError(`volume "${raw}": cannot mount over "/"`);
+    }
+    const segments = normalized.split("/");
+    if (
+      normalized.includes("//") ||
+      segments.includes("..") ||
+      segments.includes(".")
+    ) {
+      throw new AlephaError(
+        `volume "${raw}": target path "${target}" must not contain ".", ".." or empty segments`,
+      );
+    }
+    if (/[\x00-\x1f\x7f]/.test(normalized)) {
+      throw new AlephaError(
+        `volume "${raw}": target path contains control characters`,
+      );
+    }
+    return normalized;
+  }
+
+  protected static checkVolumeName(volName: string, label: string): void {
+    if (volName.startsWith("/") || volName.startsWith(".")) {
+      throw new AlephaError(
+        `volume "${label}": host bind paths are not allowed; use a Docker named volume or a bare target path (e.g. /data)`,
+      );
+    }
+    if (!AppDeployer.VOLUME_NAME_PATTERN.test(volName)) {
+      throw new AlephaError(
+        `volume "${label}": volume name "${volName}" must start with a letter or digit and use only letters, digits, "_", "." or "-"`,
+      );
+    }
+  }
+
+  /**
+   * Parse one `--volume` specification for an image app:
+   * - `/data`: auto-named `bay-<name>-<env>-data`, mounted at `/data`
+   * - `my-vol:/data` or `my-vol:/data:ro`: a named Docker volume at `/data`
+   *
+   * Host bind paths (a volume name starting with `/` or `.`) are refused.
+   */
+  public static parseVolumeSpec(
+    raw: string | AppVolume,
+    name: string,
+    env: string,
+  ): AppVolume {
+    if (typeof raw !== "string") {
+      const label = `${raw.name}:${raw.target}`;
+      AppDeployer.checkVolumeName(raw.name, label);
+      const target = AppDeployer.normalizeVolumeTarget(raw.target, label);
+      return {
+        name: raw.name,
+        target,
+        ...(raw.readOnly ? { readOnly: true } : {}),
+      };
+    }
+    const trimmed = raw.trim();
+    if (!trimmed) throw new AlephaError("volume specification is empty");
+    const parts = trimmed.split(":");
+    if (parts.length === 1) {
+      const target = AppDeployer.normalizeVolumeTarget(parts[0]!, trimmed);
+      const slug = target
+        .replace(/^\/+/, "")
+        .replace(/[^a-zA-Z0-9_.-]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      const volName = `bay-${AppStore.instanceSegment(name, env)}-${slug || "vol"}`;
+      if (!AppDeployer.VOLUME_NAME_PATTERN.test(volName)) {
+        throw new AlephaError(
+          `volume "${trimmed}": derived volume name "${volName}" is too long or invalid; pass an explicit name:<target>`,
+        );
+      }
+      return { name: volName, target };
+    }
+    if (parts.length === 2 || parts.length === 3) {
+      const [volName, rawTarget, mode] = parts as [string, string, string?];
+      if (!volName) {
+        throw new AlephaError(
+          `volume "${trimmed}": missing volume name before ":"`,
+        );
+      }
+      AppDeployer.checkVolumeName(volName, trimmed);
+      const target = AppDeployer.normalizeVolumeTarget(rawTarget, trimmed);
+      if (mode !== undefined && mode !== "ro" && mode !== "rw") {
+        throw new AlephaError(
+          `volume "${trimmed}": mode "${mode}" must be "ro" or "rw"`,
+        );
+      }
+      return {
+        name: volName,
+        target,
+        ...(mode === "ro" ? { readOnly: true } : {}),
+      };
+    }
+    throw new AlephaError(
+      `volume "${trimmed}": expected /target, name:/target, or name:/target:ro`,
+    );
+  }
+
+  /** Parse every `--volume`, refusing two on the same target. */
+  public static parseVolumes(
+    raws: Array<string | AppVolume>,
+    name: string,
+    env: string,
+  ): AppVolume[] {
+    const seen = new Set<string>();
+    const out: AppVolume[] = [];
+    for (const raw of raws) {
+      const parsed = AppDeployer.parseVolumeSpec(raw, name, env);
+      if (seen.has(parsed.target)) {
+        throw new AlephaError(
+          `volume target "${parsed.target}" was specified more than once`,
+        );
+      }
+      seen.add(parsed.target);
+      out.push(parsed);
+    }
+    return out;
   }
 
   /**
@@ -401,7 +547,11 @@ export class AppDeployer {
     }
     const key = AppStore.appKey(opts.name, opts.env);
     const existing = this.store.get(key);
-    if (existing && existing.runtime !== "image") {
+    // A stack's app service may move from an archive to an image in place.
+    const transitioningArchive = Boolean(
+      existing && existing.runtime !== "image",
+    );
+    if (transitioningArchive && existing!.serviceKind !== "app") {
       throw new AlephaError(
         `${key} runs an archive; remove it before deploying an image under the same name`,
       );
@@ -438,11 +588,37 @@ export class AppDeployer {
       );
     if (opts.secrets) refuseBayOwned(opts.secrets);
 
+    // A redeploy without --volume keeps the volumes it had.
+    const volumes =
+      opts.volumes === undefined
+        ? existing?.volumes
+        : opts.volumes.length
+          ? AppDeployer.parseVolumes(opts.volumes, opts.name, opts.env)
+          : undefined;
+
+    // A stack member whose compose file sets `x-lore.replicas` keeps the
+    // file's count: the next stack deploy would put it back anyway.
+    const replicas =
+      opts.replicas === undefined || existing?.stackReplicas
+        ? existing?.replicaCount
+        : AppStore.checkReplicaCount(opts.replicas);
+
     const instance = AppDeployer.instanceDir(opts.root, opts.name, opts.env);
     mkdirSync(instance, { recursive: true, mode: 0o700 });
     const envPath = join(instance, ".env");
+    const envExisted = existsSync(envPath);
+    const previousEnv: EnvSnapshot = {
+      path: envPath,
+      exists: envExisted,
+      content: envExisted ? readFileSync(envPath, "utf8") : undefined,
+    };
     const env = loadEnvFile(envPath);
-    if (!existsSync(envPath) || opts.secrets)
+    if (transitioningArchive) {
+      for (const archiveKey of AppDeployer.ARCHIVE_ONLY_ENV_KEYS)
+        delete env[archiveKey];
+      if (env.DATABASE_URL?.startsWith("sqlite://")) delete env.DATABASE_URL;
+    }
+    if (!envExisted || opts.secrets || transitioningArchive)
       writeEnvFile(envPath, { ...env, ...opts.secrets });
 
     const app: AppRecord = {
@@ -463,12 +639,20 @@ export class AppDeployer {
       containerPort: opts.containerPort,
       healthPath: opts.healthPath,
       deployedAt: this.dateTime.nowISOString(),
-      ...(opts.replicas === undefined
-        ? {}
-        : { replicaCount: AppStore.checkReplicaCount(opts.replicas) }),
+      ...(replicas ? { replicaCount: replicas } : {}),
     };
+    if (volumes?.length) app.volumes = volumes;
+    else delete app.volumes;
+    // An image app carries none of an archive app's fields.
+    delete app.entry;
+    delete app.runtimeVersion;
+    delete app.databasePath;
+    delete app.crons;
+    delete app.uid;
+    delete app.relaxed;
+    delete app.runtimeImage;
     await this.store.upsert(app);
-    return { app, previous: existing };
+    return { app, previous: existing, previousEnv };
   }
 
   /**

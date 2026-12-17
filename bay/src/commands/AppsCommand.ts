@@ -101,6 +101,11 @@ export class AppsCommand {
       this.out.line(`state     ${a.state}`);
       this.out.line(`release   ${a.release}`);
       this.out.line(`runtime   ${a.runtime}${a.image ? ` (${a.image})` : ""}`);
+      if (a.volumes?.length) {
+        this.out.line(
+          `volumes   ${a.volumes.map((v) => `${v.name}:${v.target}${v.readOnly ? ":ro" : ""}`).join(", ")}`,
+        );
+      }
       this.out.line(`domains   ${a.domains.join(", ")}`);
       this.out.line(`port      127.0.0.1:${a.port}`);
       if (a.replicaCount !== undefined) {
@@ -168,6 +173,12 @@ export class AppsCommand {
           description: "An image app's path answering 2xx when it is ready",
         })
         .optional(),
+      volume: z
+        .array(z.text())
+        .describe(
+          "A Docker named volume mounted into an image app: /target or name:/target (repeatable)",
+        )
+        .optional(),
       secretsFile: z
         .text({ description: "A file of KEY=VALUE lines merged into its .env" })
         .optional(),
@@ -201,6 +212,7 @@ export class AppsCommand {
           image: flags.image,
           port: flags.port,
           healthPath: flags.health,
+          volumes: flags.volume,
           name: flags.name,
           env: flags.env,
           domains: flags.domain,
@@ -208,6 +220,8 @@ export class AppsCommand {
           replicas: flags.replicas,
         };
       } else {
+        if (flags.volume?.length)
+          throw new UsageError("--volume is only for --image deploys");
         if (!args)
           throw new UsageError(
             "give the artifact to deploy, - for stdin, or --image",

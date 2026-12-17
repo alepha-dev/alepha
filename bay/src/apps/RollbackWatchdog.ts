@@ -2,8 +2,20 @@ import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
-import { type AppRecord, AppStore } from "./AppStore.ts";
+import { type AppRecord, type AppVolume, AppStore } from "./AppStore.ts";
 import { ContainerSpecBuilder } from "./ContainerSpecBuilder.ts";
+
+/** What a rollback restores for an image app: the record it ran before. */
+export interface ImageRollbackTarget {
+  image: string;
+  release: string;
+  containerPort?: number;
+  healthPath?: string;
+  volumes?: AppVolume[];
+}
+
+/** An archive app's release name, or an image app's previous image. */
+export type RollbackTarget = string | ImageRollbackTarget;
 
 /**
  * Watches a newly deployed release for its first two minutes and triggers
@@ -32,10 +44,10 @@ export class RollbackWatchdog {
 
   public watch(
     app: AppRecord,
-    previous: string,
+    previous: RollbackTarget,
     hooks: {
       claim: (key: string, what: string) => () => void;
-      rollbackTo: (app: AppRecord, release: string) => Promise<void>;
+      rollbackTo: (app: AppRecord, target: RollbackTarget) => Promise<void>;
       windowMillis?: number;
       intervalMillis?: number;
     },
@@ -43,6 +55,8 @@ export class RollbackWatchdog {
     const key = AppStore.appKey(app.name, app.env);
     this.cancel(key);
     if (app.static) return Promise.resolve("held");
+    const targetLabel =
+      typeof previous === "string" ? previous : previous.release;
     const controller = new AbortController();
     this.watches.set(key, controller);
     const signal = controller.signal;
@@ -99,12 +113,12 @@ export class RollbackWatchdog {
       this.log.error("Release failed its health window, rolling back", {
         app: key,
         bad: app.release,
-        to: previous,
+        to: targetLabel,
         reason,
       });
       try {
         await hooks.rollbackTo(current, previous);
-        this.log.warn("Rolled back", { app: key, now: previous });
+        this.log.warn("Rolled back", { app: key, now: targetLabel });
         return "rolled-back";
       } catch (error) {
         this.log.error("ROLLBACK FAILED, the app is down", { app: key, error });

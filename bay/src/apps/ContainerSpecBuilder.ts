@@ -292,7 +292,12 @@ export class ContainerSpecBuilder {
         key: AppStore.appKey(app.name, app.env),
         image: app.image!,
         env: loadEnvFile(join(instance, ".env")),
-        mounts: [],
+        mounts: (app.volumes ?? []).map((v) => ({
+          type: "volume" as const,
+          source: v.name,
+          target: v.target,
+          readOnly: v.readOnly,
+        })),
         port: app.containerPort,
         hostPort: hostPort ?? AppStore.upstreamPort(app),
         memoryBytes: app.memoryBytes || ContainerSpecBuilder.DEFAULT_MEMORY,

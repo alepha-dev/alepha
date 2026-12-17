@@ -8,6 +8,7 @@ import { DockerError } from "../errors/BayErrors.ts";
 export { DockerError };
 
 export interface Mount {
+  type?: "bind" | "volume";
   source: string;
   target: string;
   readOnly?: boolean;
@@ -140,7 +141,7 @@ export class DockerClient {
   public static createBody(spec: ContainerSpec): Record<string, any> {
     const host: Record<string, any> = {
       Mounts: spec.mounts.map((m) => ({
-        Type: "bind",
+        Type: m.type ?? "bind",
         Source: m.source,
         Target: m.target,
         ReadOnly: Boolean(m.readOnly),
