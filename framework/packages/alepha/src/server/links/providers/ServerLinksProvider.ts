@@ -35,9 +35,9 @@ import {
   ServerTimingProvider,
   serverApiOptions,
   serverRulesOptions,
-  UnauthorizedError,
 } from "alepha/server";
 
+import { ActionNotFoundError } from "../errors/ActionNotFoundError.ts";
 import type { ApiRegistryResponse } from "../schemas/apiLinksResponseSchema.ts";
 import { BatchCollector } from "../services/BatchCollector.ts";
 import { type HttpClientLink, LinkProvider } from "./LinkProvider.ts";
@@ -963,7 +963,7 @@ export class ServerLinksProvider {
 
     const remote = this.remoteProvider.publishedRemote(link);
     if (!remote) {
-      throw new UnauthorizedError(`Action ${entry.action} not found.`);
+      throw new ActionNotFoundError({ action: entry.action });
     }
 
     return this.linkProvider.followProxied(

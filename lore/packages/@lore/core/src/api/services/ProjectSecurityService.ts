@@ -1,3 +1,4 @@
+import { ProjectForbiddenError } from "@alepha/lore/client";
 import { $inject, Alepha } from "alepha";
 import { organizationMembers, RankService } from "alepha/api/organizations";
 import { users } from "alepha/api/users";
@@ -220,7 +221,10 @@ export class ProjectSecurityService {
             `Ask its owner (${owners.join(", ")}).`,
           )
         : error.message;
-      throw new ForbiddenError(`Project ${named}, ${role}: ${sentence}`);
+      throw new ProjectForbiddenError(
+        { project: named, role },
+        { message: `Project ${named}, ${role}: ${sentence}` },
+      );
     }
   }
 

@@ -89,6 +89,7 @@ describe("POST /api/_batch and $remote", () => {
       ...unknown,
       action: "secret",
       error: "Action secret not found.",
+      errorData: { action: "secret" },
     });
     expect(secret.status).toBe(401);
     expect(secret.data).toBeUndefined();

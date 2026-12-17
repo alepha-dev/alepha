@@ -16,6 +16,9 @@ import { BatchCollector } from "./services/BatchCollector.ts";
 
 export * from "./atoms/apiLinksAtom.ts";
 export * from "./atoms/linkOptionsAtom.ts";
+export * from "./errors/ActionForbiddenError.ts";
+export * from "./errors/ActionNotFoundError.ts";
+export * from "./errors/ActionRegistryError.ts";
 export * from "./primitives/$client.ts";
 export * from "./primitives/$remote.ts";
 export * from "./providers/LinkProvider.ts";

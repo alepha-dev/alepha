@@ -12,7 +12,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
-  HttpError,
+  PayloadTooLargeError,
 } from "alepha/server";
 
 import { type Artifact, artifacts } from "../entities/artifacts.ts";
@@ -350,11 +350,8 @@ export class ArtifactService {
   protected async assertArchiveSize(size: number): Promise<void> {
     const max = await this.limits.maxArtifactBytes();
     if (size > max) {
-      throw new HttpError(
-        { status: 413 },
-        {
-          message: `This archive is ${ArtifactLimits.megabytes(size)}, past the ${ArtifactLimits.megabytes(max)} one artifact may weigh. Push a smaller build, or ask an admin to raise maxArtifactBytes in lore.artifact.limits.`,
-        },
+      throw new PayloadTooLargeError(
+        `This archive is ${ArtifactLimits.megabytes(size)}, past the ${ArtifactLimits.megabytes(max)} one artifact may weigh. Push a smaller build, or ask an admin to raise maxArtifactBytes in lore.artifact.limits.`,
       );
     }
   }
@@ -402,11 +399,8 @@ export class ArtifactService {
       const current = Number(total?.size.sum ?? 0);
       const after = current - change.freed + change.bytes;
       if (after > max) {
-        throw new HttpError(
-          { status: 413 },
-          {
-            message: `This project's archives hold ${ArtifactLimits.megabytes(current)}, and this push would take them to ${ArtifactLimits.megabytes(after)}, past maxBytesPerProject (${ArtifactLimits.megabytes(max)}). ${remedy}`,
-          },
+        throw new PayloadTooLargeError(
+          `This project's archives hold ${ArtifactLimits.megabytes(current)}, and this push would take them to ${ArtifactLimits.megabytes(after)}, past maxBytesPerProject (${ArtifactLimits.megabytes(max)}). ${remedy}`,
         );
       }
     }
