@@ -13,7 +13,6 @@ import {
 import { formatReference, displayName } from "@lore/core/web";
 import { $inject, Alepha } from "alepha";
 import { $tool } from "alepha/mcp";
-import { DatabaseProvider } from "alepha/orm";
 import { currentUserAtom } from "alepha/security";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
@@ -96,7 +95,6 @@ import { ProjectMemberResolver } from "../services/ProjectMemberResolver.ts";
  * MCP tools for quest operations.
  */
 export class QuestTools {
-  protected readonly database = $inject(DatabaseProvider);
   protected readonly questController = $inject(QuestController);
   protected readonly usageController = $inject(QuestUsageController);
   protected readonly usage = $inject(QuestUsageService);
@@ -554,48 +552,27 @@ export class QuestTools {
       if (params.release_tag) {
         releaseId = await this.resolveReleaseId(projectId, params.release_tag);
       }
-      // Create, attach to the epic, and assign in one transaction so a failed
-      // attach or assign rolls the whole create back rather than leaving an
-      // orphaned quest behind (#Q5327).
-      const { quest, assignedStatus } = await this.database.transactional(
-        async () => {
-          const created = await this.questController.createQuest({
-            body: {
-              projectId,
-              releaseId,
-              title: params.title,
-              description: params.description,
-              area: params.area,
-              priority: params.priority,
-              size: params.size,
-              dueAt: params.dueAt,
-              objectives: params.objectives,
-              tags: params.tags,
-              dependsOn,
-              feedbackId,
-              draft: params.draft,
-            },
-          });
-
-          if (epicId != null) {
-            await this.epicController.attachQuest({
-              params: { id: epicId },
-              body: { questId: created.id },
-            });
-          }
-
-          let nextStatus: QuestStatus | undefined;
-          if (assignee) {
-            const assigned = await this.questController.assignQuest({
-              params: { id: created.id },
-              body: { userId: assignee.id },
-            });
-            nextStatus = assigned.metadata.status;
-          }
-
-          return { quest: created, assignedStatus: nextStatus };
+      // Create, attach to the epic, and assign atomically inside
+      // `QuestController.createQuest` (#Q5474), shared with `lore quest create`.
+      const quest = await this.questController.createQuest({
+        body: {
+          projectId,
+          releaseId,
+          title: params.title,
+          description: params.description,
+          area: params.area,
+          priority: params.priority,
+          size: params.size,
+          dueAt: params.dueAt,
+          objectives: params.objectives,
+          tags: params.tags,
+          dependsOn,
+          feedbackId,
+          draft: params.draft,
+          epicId,
+          assigneeId: assignee?.id,
         },
-      );
+      });
 
       // `accept: true` mirrors the UI's "Create and accept" split button:
       // chain an accept onto the create so an agent about to work the quest
@@ -610,12 +587,11 @@ export class QuestTools {
       // words; nothing here rewrites them.
       let acceptedAt: string | undefined;
       let acceptNote: string | undefined;
-      // The status the quest ends with (#Q4378): filed into a draft epic it
-      // is a draft, and the result says so. The create's own answer is true
-      // until the attach or the accept writes, the accept's own answer once
-      // it landed, and after an attach with no accept landing the quest is
-      // read back, once.
-      let status = assignedStatus ?? quest.metadata.status;
+      // The status the quest ends with (#Q4378, #Q5474): `createQuest` already
+      // returns the post-attach, post-assign resource (draft into a draft epic,
+      // assigned when `assigneeId` was passed), and `acceptQuest` supersedes it
+      // when `accept: true` succeeds.
+      let status = quest.metadata.status;
       if (params.accept) {
         try {
           const accepted = await this.questController.acceptQuest({
@@ -629,11 +605,6 @@ export class QuestTools {
               ? error.message
               : "Quest created, but it could not be accepted.";
         }
-      }
-      if (epicId != null && !acceptedAt && !assignee) {
-        status = (
-          await this.questController.getQuestById({ params: { id: quest.id } })
-        ).metadata.status;
       }
 
       return {

@@ -128,7 +128,13 @@ const QuestCreate = (props: QuestCreateProps) => {
   const form = useForm({
     id: "quest-create",
     schema: questCreateSchema
-      .omit({ projectId: true, dependsOn: true, draft: true })
+      .omit({
+        projectId: true,
+        dependsOn: true,
+        draft: true,
+        epicId: true,
+        assigneeId: true,
+      })
       // Size is optional on the wire (Lore's own programmatic creators have
       // no basis for a value) but mandatory here, where a human is looking
       // straight at the control. `initialValues` seeds M, so it is never

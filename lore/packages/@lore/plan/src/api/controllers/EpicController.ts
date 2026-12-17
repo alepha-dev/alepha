@@ -876,9 +876,8 @@ export class EpicController {
    *
    * ⚠️ **The single choke point for a quest ENTERING an epic**, which is why
    * the release inheritance below is here and not in three places: the epic
-   * page's picker, `quest_create` with `epic_number` and `quest_update` with
-   * `epic_number` all arrive at this action. `QuestController` has no
-   * `epicId` field on either of its write paths.
+   * page's picker, `QuestController.createQuest` (when given `epicId`,
+   * #Q5474), and `quest_update` with `epic_number` all arrive at this action.
    */
   attachQuest = $action({
     method: "POST",
