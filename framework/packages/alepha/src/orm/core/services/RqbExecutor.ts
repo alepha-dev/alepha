@@ -106,8 +106,11 @@ export class RqbExecutor {
 
     return provider.statement(
       "read",
-      { inTransaction, shape: { op: "select", table: entityKey } },
-      async () => {
+      {
+        inTransaction,
+        shape: { op: "select", table: repository.tableName },
+      },
+      async (site) => {
         for (const table of this.tablesRead(relations, entityKey, query)) {
           await this.alepha.events.emit("repository:read:before", {
             tableName: table,
@@ -164,6 +167,12 @@ export class RqbExecutor {
         }
 
         const decoded = this.decode(rows, relations, entityKey, query);
+
+        // `db.unbounded-read` on the root rows (`OrmRuntimeRules`).
+        provider.rules.read(site, decoded.length, {
+          where: (query as { where?: unknown }).where,
+          limit: (query as { limit?: number }).limit,
+        });
 
         await this.alepha.events.emit("repository:read:after", {
           tableName: repository.tableName,

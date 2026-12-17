@@ -51,6 +51,16 @@ export abstract class DatabaseProvider {
   protected readonly log = $logger();
   protected readonly tracer = $inject(Tracer);
   protected readonly runtimeRules = $inject(OrmRuntimeRules);
+
+  /**
+   * The database's runtime rules, for a repository to judge what a read
+   * returned (`db.unbounded-read`).
+   *
+   * @internal Driver plumbing, outside semver.
+   */
+  public get rules(): OrmRuntimeRules {
+    return this.runtimeRules;
+  }
   /**
    * @internal Driver plumbing, outside semver.
    */

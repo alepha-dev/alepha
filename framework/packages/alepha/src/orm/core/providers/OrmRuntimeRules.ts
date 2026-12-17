@@ -136,7 +136,8 @@ export class OrmRuntimeRules {
     return (
       options["db.slow-query"].enabled ||
       options["db.too-many-queries"].enabled ||
-      options["db.repeated-query"].enabled
+      options["db.repeated-query"].enabled ||
+      options["db.unbounded-read"].enabled
     );
   }
 
@@ -219,6 +220,103 @@ export class OrmRuntimeRules {
     if (shape.sites.length < OrmRuntimeRules.MAX_SITES) {
       shape.sites.push(statement.site);
     }
+  }
+
+  /**
+   * A repository read returned `rows` rows (`db.unbounded-read`): report it
+   * when they are more than the limit, or, with `fullTable`, when its where
+   * names no column and it has no limit, whatever it returned: the shape
+   * that reads ten rows in development and the whole table in production. A
+   * child list (`where: { projectId }`) is the normal shape and is not
+   * reported. A cache hit is not judged: it read nothing.
+   */
+  public read(
+    statement: StatementSite,
+    rows: number,
+    query: { where?: unknown; limit?: number },
+  ): void {
+    if (statement.cached || !statement.site) {
+      return;
+    }
+    const options = this.options["db.unbounded-read"];
+    const limit = this.runtimeRules.limitOf(
+      "db.unbounded-read",
+      options,
+      statement.unit,
+    );
+    if (limit === undefined) {
+      return;
+    }
+    const fullTable =
+      options.fullTable &&
+      query.limit == null &&
+      !this.namesColumn(query.where);
+    if (rows <= limit && !fullTable) {
+      return;
+    }
+    const stack = this.callSiteOf(statement.site).stack;
+    const context = {
+      ...this.contextOf(statement),
+      kind: fullTable ? "full-table" : "rows",
+    };
+    if (rows > limit) {
+      this.runtimeRules.judge({
+        rule: "db.unbounded-read",
+        options,
+        measured: rows,
+        unit: "rows",
+        runtimeUnit: statement.unit,
+        stack,
+        context,
+      });
+      return;
+    }
+    // A full-table read is reported whatever it returned, so it is not
+    // judged against the row limit: its limit is that it names a column.
+    this.runtimeRules.report({
+      rule: "db.unbounded-read",
+      route: statement.unit?.route,
+      method: statement.unit?.method,
+      measured: rows,
+      limit: 0,
+      unit: "rows",
+      coldStart: statement.unit?.coldStart ?? false,
+      stack,
+      context,
+    });
+  }
+
+  /**
+   * Whether a where names a column: any key but the `and`, `or` and `not`
+   * combinators, or a combinator over one that does. A raw SQL where counts
+   * as naming one: it cannot be read.
+   */
+  protected namesColumn(where: unknown): boolean {
+    if (where == null) {
+      return false;
+    }
+    if (Array.isArray(where)) {
+      return where.some((it) => this.namesColumn(it));
+    }
+    if (typeof where !== "object") {
+      return true;
+    }
+    if (Object.getPrototypeOf(where) !== Object.prototype) {
+      return true;
+    }
+    for (const [key, value] of Object.entries(where)) {
+      if (value === undefined) {
+        continue;
+      }
+      if (key === "and" || key === "or" || key === "not") {
+        if (this.namesColumn(value)) {
+          return true;
+        }
+        continue;
+      }
+      return true;
+    }
+    return false;
   }
 
   /**
