@@ -44,6 +44,19 @@ export const machineAckFrameSchema = z.object({
    * Bay older than it, and from any other end.
    */
   killedBy: z.enum(["memory"]).optional(),
+  /**
+   * Resolved source commit SHA reported on a `running` ack once Bay finishes
+   * preparing a job's workspace (#E223, #Q5416). Absent from an older Bay.
+   */
+  commit: z
+    .string()
+    .regex(/^[0-9a-f]{40}$/)
+    .optional(),
+  /**
+   * Resolved source branch or ref name reported alongside `commit` on a
+   * `running` ack (#E223, #Q5416). Absent from an older Bay.
+   */
+  ref: z.string().max(200).optional(),
 });
 
 /**

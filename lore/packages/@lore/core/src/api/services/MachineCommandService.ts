@@ -27,6 +27,10 @@ declare module "alepha" {
       command: MachineCommand;
       /** What ended a job, as the terminal ack said (#Q5280). */
       killedBy?: "memory";
+      /** Resolved source commit reported on a `running` ack (#Q5416). */
+      commit?: string;
+      /** Resolved source ref reported on a `running` ack (#Q5416). */
+      ref?: string;
     };
   }
 }
@@ -260,6 +264,8 @@ export class MachineCommandService {
     await this.alepha.events.emit("machine:command:progressed", {
       command: updated,
       ...(frame.killedBy ? { killedBy: frame.killedBy } : {}),
+      ...(frame.commit ? { commit: frame.commit } : {}),
+      ...(frame.ref ? { ref: frame.ref } : {}),
     });
   }
 

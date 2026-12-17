@@ -9,8 +9,11 @@ import {
 } from "@lore/core/api";
 import {
   AgentTranscript,
+  normalizeTraceStep,
   stripMcpLorePrefix,
   summarizeChatToolCall,
+  type TraceStepKind,
+  traceContentText,
 } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -47,15 +50,25 @@ export type ChatHostStartResult =
   | { handled: true; sessionId?: string; jobId?: string; answer?: ChatMessage }
   | { handled: false; refusal: ChatAgentEngineRefusal };
 
-interface TurnToolStep {
+export interface TurnToolStep {
   id: string;
   name: string;
+  rawName?: string;
+  acpKind?: string;
+  title?: string;
   state: "running" | "done" | "failed";
+  kind?: TraceStepKind;
+  target?: string;
+  startedAt?: string;
+  startedAtMs?: number;
+  durationMs?: number;
+  preview?: string;
+  previewTruncated?: boolean;
   input?: Record<string, unknown>;
   summary?: string;
 }
 
-interface TurnStreamState {
+export interface TurnStreamState {
   text: string;
   baseText: string;
   assistantFallback: string;
@@ -63,6 +76,11 @@ interface TurnStreamState {
   needsParagraphBreak?: boolean;
   tools: TurnToolStep[];
   lastTextFlushedAt: number;
+  startedAt?: string;
+  finishedAt?: string;
+  model?: string;
+  contextTokens?: number;
+  contextWindow?: number;
 }
 
 /**
@@ -1104,6 +1122,11 @@ export class ChatHostSessions {
     finished: boolean;
     failed?: boolean;
     error?: string;
+    telemetry?: {
+      model?: string;
+      contextTokens?: number;
+      contextWindow?: number;
+    };
   } {
     let consumedBytes = 0;
     let textChanged = false;
@@ -1111,6 +1134,9 @@ export class ChatHostSessions {
     let finished = false;
     let failed = false;
     let error: string | undefined;
+
+    state.startedAt ??= this.dateTime.nowISOString();
+    const format: "claude" | "acp" = agentCli === "claude" ? "claude" : "acp";
 
     const appendText = (chunk: string) => {
       if (!chunk) return;
@@ -1123,41 +1149,100 @@ export class ChatHostSessions {
       textChanged = true;
     };
 
+    const finishStepTiming = (step: TurnToolStep) => {
+      if (step.durationMs === undefined && step.startedAtMs !== undefined) {
+        step.durationMs = Math.max(
+          0,
+          this.dateTime.nowMillis() - step.startedAtMs,
+        );
+      }
+    };
+
     const upsertTool = (
       id: string,
-      name: string,
+      rawName: string,
       nextState: "running" | "done" | "failed",
       input?: Record<string, unknown>,
-      content?: string,
+      resultContent?: unknown,
+      extra?: { acpKind?: string; title?: string },
     ) => {
-      const cleanName = stripMcpLorePrefix(name);
+      const cleanName = stripMcpLorePrefix(rawName);
+      const contentText =
+        resultContent !== undefined
+          ? traceContentText(resultContent)
+          : undefined;
       const existing = id ? state.tools.find((it) => it.id === id) : undefined;
       if (existing) {
-        existing.name = cleanName || existing.name;
+        if (cleanName) existing.name = cleanName;
+        if (rawName && !existing.rawName) existing.rawName = rawName;
+        if (extra?.acpKind) existing.acpKind = extra.acpKind;
+        if (extra?.title) existing.title = extra.title;
         existing.state = nextState;
         if (input) existing.input = input;
+        if (nextState !== "running") finishStepTiming(existing);
+        const normalized = normalizeTraceStep({
+          format,
+          name: existing.rawName ?? existing.name,
+          acpKind: existing.acpKind,
+          title: existing.title,
+          input: existing.input,
+          result: resultContent,
+        });
+        existing.kind = normalized.kind;
+        if (normalized.target) existing.target = normalized.target;
+        if (normalized.preview !== undefined) {
+          existing.preview = normalized.preview;
+          if (normalized.previewTruncated) {
+            existing.previewTruncated = true;
+          } else {
+            delete existing.previewTruncated;
+          }
+        }
         const summary = summarizeChatToolCall({
           name: existing.name,
           input: existing.input,
-          content,
+          content: contentText,
         });
         if (summary) existing.summary = summary;
       } else {
         if (state.text.trim().length > 0) {
           state.needsParagraphBreak = true;
         }
+        const startedAtMs = this.dateTime.nowMillis();
+        const startedAt = this.dateTime.nowISOString();
+        const normalized = normalizeTraceStep({
+          format,
+          name: rawName || cleanName,
+          acpKind: extra?.acpKind,
+          title: extra?.title,
+          input,
+          result: resultContent,
+        });
         const summary = summarizeChatToolCall({
           name: cleanName,
           input,
-          content,
+          content: contentText,
         });
-        state.tools.push({
+        const step: TurnToolStep = {
           id: id || `tool-${state.tools.length}`,
           name: cleanName,
+          rawName: rawName || cleanName,
+          ...(extra?.acpKind ? { acpKind: extra.acpKind } : {}),
+          ...(extra?.title ? { title: extra.title } : {}),
           state: nextState,
+          kind: normalized.kind,
+          ...(normalized.target ? { target: normalized.target } : {}),
+          startedAt,
+          startedAtMs,
+          ...(nextState !== "running" ? { durationMs: 0 } : {}),
+          ...(normalized.preview !== undefined
+            ? { preview: normalized.preview }
+            : {}),
+          ...(normalized.previewTruncated ? { previewTruncated: true } : {}),
           ...(input ? { input } : {}),
           ...(summary ? { summary } : {}),
-        });
+        };
+        state.tools.push(step);
       }
       toolChanged = true;
     };
@@ -1178,6 +1263,13 @@ export class ChatHostSessions {
       if (agentCli === "claude") {
         // Never draw meta/synthetic bookkeeping events as agent output (#Q4894).
         if (rec.isMeta === true || rec.isSynthetic === true) continue;
+
+        if (rec.type === "system" && rec.subtype === "init") {
+          if (typeof rec.model === "string" && rec.model) {
+            state.model = rec.model;
+          }
+          continue;
+        }
 
         if (rec.type === "stream_event") {
           const inner = rec.event as Record<string, unknown> | undefined;
@@ -1264,8 +1356,25 @@ export class ChatHostSessions {
               if (!target) continue;
               const isErr = block.is_error === true;
               target.state = isErr ? "failed" : "done";
+              finishStepTiming(target);
+              const normalized = normalizeTraceStep({
+                format: "claude",
+                name: target.rawName ?? target.name,
+                input: target.input,
+                result: block.content,
+              });
+              target.kind = normalized.kind;
+              if (normalized.target) target.target = normalized.target;
+              if (normalized.preview !== undefined) {
+                target.preview = normalized.preview;
+                if (normalized.previewTruncated) {
+                  target.previewTruncated = true;
+                } else {
+                  delete target.previewTruncated;
+                }
+              }
               if (!isErr) {
-                const contentText = this.extractBlockText(block.content);
+                const contentText = traceContentText(block.content);
                 const summary = summarizeChatToolCall({
                   name: target.name,
                   input: target.input,
@@ -1281,6 +1390,32 @@ export class ChatHostSessions {
 
         if (rec.type === "result") {
           finished = true;
+          state.finishedAt = this.dateTime.nowISOString();
+          const usage = rec.usage as Record<string, unknown> | undefined;
+          if (usage && typeof usage.input_tokens === "number") {
+            const cacheCreate =
+              typeof usage.cache_creation_input_tokens === "number"
+                ? usage.cache_creation_input_tokens
+                : 0;
+            const cacheRead =
+              typeof usage.cache_read_input_tokens === "number"
+                ? usage.cache_read_input_tokens
+                : 0;
+            state.contextTokens = usage.input_tokens + cacheCreate + cacheRead;
+          }
+          const modelUsage = rec.modelUsage as
+            | Record<string, Record<string, unknown>>
+            | undefined;
+          if (modelUsage && typeof modelUsage === "object") {
+            const entry =
+              (state.model ? modelUsage[state.model] : undefined) ??
+              Object.values(modelUsage).find(
+                (v) => v && typeof v.contextWindow === "number",
+              );
+            if (entry && typeof entry.contextWindow === "number") {
+              state.contextWindow = entry.contextWindow;
+            }
+          }
           if (rec.is_error === true) {
             failed = true;
             error =
@@ -1301,13 +1436,21 @@ export class ChatHostSessions {
           for (const tool of state.tools) {
             if (tool.state === "running") {
               tool.state = failed ? "failed" : "done";
+              finishStepTiming(tool);
             }
           }
           break;
         }
       } else {
-        // ACP (Copilot CLI): ignore echoed `session/prompt` and user chunks.
+        // ACP (Copilot CLI, Antigravity CLI): ignore echoed `session/prompt` and user chunks.
         if (rec.method === "session/prompt") continue;
+        if (rec.method === "session/set_model") {
+          const params = rec.params as Record<string, unknown> | undefined;
+          if (typeof params?.modelId === "string" && params.modelId) {
+            state.model = params.modelId;
+          }
+          continue;
+        }
         if (rec.method === "session/update") {
           const params = rec.params as Record<string, unknown> | undefined;
           const update = params?.update as Record<string, unknown> | undefined;
@@ -1333,12 +1476,21 @@ export class ChatHostSessions {
           } else if (kind === "tool_call" || kind === "tool_call_update") {
             const id =
               typeof update?.toolCallId === "string" ? update.toolCallId : "";
+            const existing = id
+              ? state.tools.find((it) => it.id === id)
+              : undefined;
             const rawName =
               typeof update?.toolName === "string" && update.toolName
                 ? update.toolName
-                : typeof update?.title === "string" && update.title
-                  ? update.title
-                  : (state.tools.find((it) => it.id === id)?.name ?? "tool");
+                : typeof update?.name === "string" && update.name
+                  ? update.name
+                  : typeof update?.title === "string" && update.title
+                    ? update.title
+                    : (existing?.rawName ?? existing?.name ?? "tool");
+            const acpKind =
+              typeof update?.kind === "string" ? update.kind : undefined;
+            const title =
+              typeof update?.title === "string" ? update.title : undefined;
             const nextState: "running" | "done" | "failed" =
               update?.status === "completed"
                 ? "done"
@@ -1352,13 +1504,33 @@ export class ChatHostSessions {
                 ? (update.rawInput as Record<string, unknown>)
                 : undefined;
             const output = this.extractAcpToolText(update);
-            upsertTool(id, rawName, nextState, input, output);
+            upsertTool(id, rawName, nextState, input, output, {
+              acpKind,
+              title,
+            });
           }
           continue;
         }
         const result = rec.result as Record<string, unknown> | undefined;
+        const models = result?.models as Record<string, unknown> | undefined;
+        if (
+          typeof models?.currentModelId === "string" &&
+          models.currentModelId &&
+          !state.model
+        ) {
+          state.model = models.currentModelId;
+        }
         if (result && typeof result.stopReason === "string") {
           finished = true;
+          state.finishedAt = this.dateTime.nowISOString();
+          const usage = AgentTranscript.acpUsage(result.usage);
+          if (usage.inputTokens !== undefined) {
+            state.contextTokens = usage.inputTokens;
+          }
+          const rawUsage = result.usage as Record<string, unknown> | undefined;
+          if (typeof rawUsage?.contextWindow === "number") {
+            state.contextWindow = rawUsage.contextWindow;
+          }
           if (result.stopReason === "refusal") {
             failed = true;
             error = "The model refused the prompt";
@@ -1366,6 +1538,7 @@ export class ChatHostSessions {
           for (const tool of state.tools) {
             if (tool.state === "running") {
               tool.state = failed ? "failed" : "done";
+              finishStepTiming(tool);
             }
           }
           break;
@@ -1375,15 +1548,34 @@ export class ChatHostSessions {
           typeof rpcError?.message === "string" ? rpcError.message : "";
         if (rpcError && !rpcMessage.startsWith("bay answers no ")) {
           finished = true;
+          state.finishedAt = this.dateTime.nowISOString();
           failed = true;
           error = rpcMessage || "error";
           for (const tool of state.tools) {
-            if (tool.state === "running") tool.state = "failed";
+            if (tool.state === "running") {
+              tool.state = "failed";
+              finishStepTiming(tool);
+            }
           }
           break;
         }
       }
     }
+
+    const telemetry =
+      state.model !== undefined ||
+      state.contextTokens !== undefined ||
+      state.contextWindow !== undefined
+        ? {
+            ...(state.model !== undefined ? { model: state.model } : {}),
+            ...(state.contextTokens !== undefined
+              ? { contextTokens: state.contextTokens }
+              : {}),
+            ...(state.contextWindow !== undefined
+              ? { contextWindow: state.contextWindow }
+              : {}),
+          }
+        : undefined;
 
     return {
       consumedBytes,
@@ -1392,6 +1584,7 @@ export class ChatHostSessions {
       finished,
       ...(failed ? { failed: true } : {}),
       ...(error ? { error } : {}),
+      ...(telemetry ? { telemetry } : {}),
     };
   }
 

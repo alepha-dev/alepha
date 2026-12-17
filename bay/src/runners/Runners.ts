@@ -390,6 +390,15 @@ export class Runners {
         signal: controller.signal,
         dataDir: this.root,
         renewGitHub: () => this.renewGitHub(api, id),
+        onPrepared: ({ commit, ref }) => {
+          if (commit || ref) {
+            ack("running", {
+              step: "running",
+              ...(commit ? { commit } : {}),
+              ...(ref ? { ref } : {}),
+            });
+          }
+        },
       });
     } catch (error) {
       runError = error;

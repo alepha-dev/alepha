@@ -8,6 +8,11 @@ import {
   agentSpecOf,
   DEFAULT_AGENT,
 } from "./agentRegistry.ts";
+import {
+  classifyTraceStep,
+  type TraceStepKind,
+  traceContentText,
+} from "./traceStepNormalizer.ts";
 
 /**
  * One tool call of a run, as the job page and the chat traces draw it: its
@@ -16,6 +21,11 @@ import {
 export interface AgentTranscriptTool {
   id: string;
   name: string;
+  /**
+   * Normalized step kind (`read`, `shell`, `mcp`, `edit`, `other`), shared
+   * with `ChatHostSessions` (#E223, #F1611).
+   */
+  kind?: TraceStepKind;
   /**
    * The command, the file path, or the Lore tool's main argument.
    */
@@ -414,9 +424,11 @@ export class AgentTranscript {
           if (part?.type === "text" && String(part.text ?? "").trim()) {
             entries.push({ kind: "text", text: String(part.text) });
           } else if (part?.type === "tool_use") {
+            const name = String(part.name ?? "tool");
             const tool: AgentTranscriptTool = {
               id: String(part.id ?? ""),
-              name: String(part.name ?? "tool"),
+              name,
+              kind: classifyTraceStep({ format: "claude", name }),
               input: JSON.stringify(part.input ?? {}, null, 2),
               state: "running",
             };
@@ -680,9 +692,23 @@ export class AgentTranscript {
           writing = undefined;
           const id = String(update.toolCallId ?? "");
           const raw = update.rawInput ?? {};
+          const name = String(update.title ?? update.kind ?? "tool");
+          const toolName =
+            typeof update.name === "string" && update.name
+              ? update.name
+              : typeof update.toolName === "string" && update.toolName
+                ? update.toolName
+                : name;
+          const acpKind =
+            typeof update.kind === "string" ? update.kind : undefined;
           const tool: AgentTranscriptTool = {
             id,
-            name: String(update.title ?? update.kind ?? "tool"),
+            name,
+            kind: classifyTraceStep({
+              format: "acp",
+              name: toolName,
+              acpKind,
+            }),
             input: JSON.stringify(raw, null, 2),
             state: AgentTranscript.acpState(update.status),
           };
@@ -806,7 +832,7 @@ export class AgentTranscript {
    * `cachedWriteTokens` into `inputTokens` and `thoughtTokens` into
    * `outputTokens` only when `totalTokens` shows they are not already included.
    */
-  protected static acpUsage(usage: unknown): {
+  public static acpUsage(usage: unknown): {
     inputTokens?: number;
     outputTokens?: number;
   } {
@@ -937,18 +963,6 @@ export class AgentTranscript {
    * its base64 is not something a person reads (#Q4323).
    */
   protected static textOf(content: unknown): string {
-    if (typeof content === "string") return content;
-    if (Array.isArray(content)) {
-      return content
-        .map((it) => {
-          if (!it || typeof it !== "object") return JSON.stringify(it);
-          const block = it as { type?: unknown; text?: unknown };
-          if (typeof block.text === "string") return block.text;
-          if (typeof block.type === "string") return `[${block.type}]`;
-          return JSON.stringify(it);
-        })
-        .join("\n");
-    }
-    return content === undefined ? "" : JSON.stringify(content);
+    return traceContentText(content);
   }
 }

@@ -35,7 +35,12 @@ export interface CommandContext {
   api: RemoteVirtualClient<MachineApi>;
   ack: (
     status: "running" | "done" | "failed",
-    detail?: { step?: string; reason?: string },
+    detail?: {
+      step?: string;
+      reason?: string;
+      commit?: string;
+      ref?: string;
+    },
   ) => void;
 }
 

@@ -366,6 +366,20 @@ export {
   summarizeChatToolCall,
 } from "../api/schemas/chatToolSummary.ts";
 export {
+  applyTracePreviewBudget,
+  buildTracePreview,
+  classifyTraceStep,
+  extractTraceTarget,
+  type NormalizedTraceStep,
+  normalizeTraceStep,
+  TRACE_STEP_KINDS,
+  TRACE_STEP_MESSAGE_PREVIEW_BUDGET,
+  TRACE_STEP_PREVIEW_MAX,
+  TRACE_STEP_TARGET_MAX,
+  type TraceStepKind,
+  traceContentText,
+} from "../api/schemas/traceStepNormalizer.ts";
+export {
   AGENT_ACCOUNT_AGENTS,
   AGENT_ACCOUNT_KIND_SPECS,
   AGENT_ACCOUNT_KINDS,
