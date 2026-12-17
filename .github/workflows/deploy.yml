@@ -152,12 +152,15 @@ jobs:
   # `true` stops every Lore deploy.
   #
   # Since 2026-12-17 Lore runs on a VPS, nfo-ovh-vps-3, as the `web` service
-  # of the Bay stack `lore/next`, on Bun, beside its Postgres 17 and Redis 7;
-  # Cloudflare is only its ingress, through the machine's tunnel. The deploy
-  # is `bay()` over ssh with the key in the LORE_NEXT_SSH_KEY secret. The
-  # stack holds the app's secrets, so the job sends only SIGIL_CONFIG. The stack
-  # keeps the name it had as the Bay rewrite's sandbox: renaming the
-  # environment would make a new, empty stack.
+  # of the Bay stack `lore/next`, beside its Postgres 17 and Redis 7;
+  # Cloudflare is only its ingress, through the machine's tunnel. Since #Q5376
+  # Lore deploys as its own Bun Docker image (with `git` installed via
+  # `image.run` and a shared `/data` named volume across `scale: 3` replicas),
+  # pushed to GHCR for linux/amd64 and deployed by immutable digest over ssh
+  # (`bay apps deploy --image ... --volume /data`) with the key in the
+  # LORE_NEXT_SSH_KEY secret. The stack holds the app's secrets, so the job
+  # sends only SIGIL_CONFIG. The stack keeps the name it had as the Bay
+  # rewrite's sandbox: renaming the environment would make a new, empty stack.
   # ──────────────────────────────────────────────────────────────────────
   lore:
     needs: verified
@@ -168,7 +171,10 @@ jobs:
       && contains(fromJSON('["all", "lore"]'), inputs.target || 'all')
       && vars.LORE_DEPLOY == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     concurrency:
       group: deploy-lore
       cancel-in-progress: false
@@ -193,6 +199,36 @@ jobs:
         with:
           save-cache: "true"
 
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Built once and reused by both the Docker image build and
+      # `lore artifacts push` below (#Q5376).
+      - name: Build Lore
+        working-directory: lore/apps/lore
+        run: yarn alepha build
+
+      # Build & push an linux/amd64 commit image (skipping slow QEMU arm64
+      # emulation: Verify's `lore-docker` and Release build/test multi-arch),
+      # then resolve its immutable digest for Bay's digest-only image deploy.
+      - name: Build and push Lore amd64 image
+        id: image
+        working-directory: lore/apps/lore
+        run: |
+          IMAGE_TAG="ghcr.io/alepha-dev/lore:sha-${GITHUB_SHA::12}"
+          yarn alepha image --push --platform linux/amd64 --tag "$IMAGE_TAG"
+          DIGEST=$(docker buildx imagetools inspect "$IMAGE_TAG" | awk '/^Digest:/ { print $2; exit }')
+          if [ -z "$DIGEST" ]; then
+            echo "::error::Failed to resolve digest for ${IMAGE_TAG}"
+            exit 1
+          fi
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "Pushed ${IMAGE_TAG} (${DIGEST})"
+
       # The restore point (#Q5325): when the commit carries a Postgres
       # migration that lore.alepha.app does not run yet, the stack's `db` is
       # dumped to the machine's backup target before the deploy migrates it.
@@ -214,21 +250,17 @@ jobs:
             || ! git diff --quiet "$deployed" HEAD -- migrations/postgres; then
             ssh ubuntu@51.255.160.17 sudo bay stacks backup lore/next db
           fi
-          yarn alepha deploy --env next
+          printf 'SIGIL_CONFIG=%s\n' "$SIGIL_CONFIG" | ssh ubuntu@51.255.160.17 \
+            "remote_secrets=\$(mktemp); trap 'rm -f \"\$remote_secrets\"' EXIT; cat > \"\$remote_secrets\"; chmod 600 \"\$remote_secrets\"; sudo bay apps deploy --image 'ghcr.io/alepha-dev/lore@${IMAGE_DIGEST}' --name lore.web --env next --port 3000 --health /health --volume /data --secrets-file \"\$remote_secrets\""
           curl -fsS https://lore.alepha.app/version
         env:
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
           LORE_NEXT_SSH_KEY: ${{ secrets.LORE_NEXT_SSH_KEY }}
           # Not a secret, and the one key this job sends the stack: Lore's own
           # routes its feedback button stays off. The feedback form itself is
           # one, where the button would open the page already shown. `*` is
           # one path segment: `/acme/request` only.
           SIGIL_CONFIG: '{"feedbackButtonExcludedPaths":["/*/request"]}'
-
-      # One universal archive (#Q5007): bun and node slices, bun first
-      # (#Q5323). Bay runs bun by default, with node as fallback.
-      - name: Build lore (bun + node)
-        working-directory: lore/apps/lore
-        run: yarn alepha build
 
       - name: Push lore artifact to Lore
         working-directory: lore/apps/lore
