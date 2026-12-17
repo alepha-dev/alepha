@@ -20,6 +20,23 @@ import {
   KnowledgeTestEntities,
 } from "../src/testing/index.ts";
 
+/**
+ * The service, recording the `findMany` queries of its rows while `reads` is
+ * set: what a batch reads of the table (#Q5342).
+ */
+class RecordingTables extends FolioTableService {
+  public reads?: Array<{ where?: Record<string, unknown>; limit?: number }>;
+
+  constructor() {
+    super();
+    const findMany = this.rows.findMany.bind(this.rows);
+    this.rows.findMany = ((query) => {
+      this.reads?.push(query as never);
+      return findMany(query);
+    }) as typeof findMany;
+  }
+}
+
 class TableRepos {
   columns = $repository(folioColumns);
   rows = $repository(folioRows);
@@ -42,6 +59,7 @@ describe("FolioTableService", () => {
     alepha.with(AlephaSecurity);
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
+    alepha.with({ provide: FolioTableService, use: RecordingTables });
     alepha.with(LoreRememberApi);
     repos = alepha.inject(KnowledgeTestEntities);
     tables = alepha.inject(TableRepos);
@@ -377,6 +395,83 @@ describe("FolioTableService", () => {
       await service().moveRow(folio, 1, { after: 2 });
       const listed = await service().listRows(folio);
       expect(listed.rows.map((r) => r.number)).toEqual([3, 2, 1]);
+    });
+
+    // #Q5342: adding rows read every row of the table (1100 in a spec), for
+    // its count, its last position and the rows named in `after`.
+    describe("what adding rows reads", () => {
+      const recording = () => service() as RecordingTables;
+
+      const tableOf = async (count: number) => {
+        const folio = await createTable();
+        await service().addRows(
+          folio,
+          Array.from({ length: count }, (_, i) => ({
+            cells: { Name: `r${i + 1}` },
+          })),
+        );
+        return folio;
+      };
+
+      it("reads the count, the last position and the rows named, never the table", async ({
+        expect,
+      }) => {
+        const folio = await tableOf(30);
+        recording().reads = [];
+
+        const added = await service().addRows(folio, [
+          { cells: { Name: "after 1, first" }, after: 1 },
+          { cells: { Name: "bottom" } },
+          { cells: { Name: "after 1, second" }, after: 1 },
+          { cells: { Name: "after the last" }, after: 30 },
+        ]);
+
+        // Every read is one row, or the rows named: none lists the table.
+        const reads = recording().reads!;
+        recording().reads = undefined;
+        expect(reads.length).toBeGreaterThan(0);
+        for (const query of reads) {
+          expect(query.limit === 1 || query.where?.number !== undefined).toBe(
+            true,
+          );
+        }
+
+        const listed = await service().listRows(folio);
+        const [first, bottom, second, afterLast] = added.map((r) => r.number);
+        const order = listed.rows.map((r) => r.number);
+        expect(listed.total).toBe(34);
+        expect(order.slice(0, 4)).toEqual([1, first, second, 2]);
+        expect(order.slice(-3)).toEqual([30, afterLast, bottom]);
+        await expect(
+          service().addRows(folio, [{ cells: {}, after: 99 }]),
+        ).rejects.toThrow(/No row 99/);
+      });
+
+      it("reads the span between the rows named once they are many, in a bounded number of reads", async ({
+        expect,
+      }) => {
+        const folio = await tableOf(30);
+        const named = [2, 5, 9, 14, 20, 30];
+        recording().reads = [];
+
+        const added = await service().addRows(
+          folio,
+          named.map((after) => ({ cells: { Name: `after ${after}` }, after })),
+        );
+
+        const reads = recording().reads!;
+        recording().reads = undefined;
+        expect(named.length).toBeGreaterThan(FolioTableService.NEXT_READS);
+        expect(reads.length).toBeLessThanOrEqual(4);
+
+        const order = (await service().listRows(folio)).rows.map(
+          (r) => r.number,
+        );
+        named.forEach((after, index) => {
+          expect(order[order.indexOf(after) + 1]).toBe(added[index].number);
+        });
+        expect(order).toHaveLength(36);
+      });
     });
 
     it("deletes by number, skipping numbers no row holds", async ({

@@ -1,6 +1,8 @@
 import { ReportsSummaryRegistry } from "@lore/core/api";
 import { CoreTestEntities, createTestProject } from "@lore/core/testing";
 import { ReportsSummaryMarkdown } from "@lore/core/web";
+import { ProjectReportsService } from "@lore/plan/api";
+import { createTestQuest, WorkTestEntities } from "@lore/plan/testing";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
@@ -10,6 +12,21 @@ import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
+
+/**
+ * The reports service, counting its Flow overviews: what the Summary's work
+ * line must no longer read (#Q5342).
+ */
+class CountingReports extends ProjectReportsService {
+  public overviews = 0;
+
+  override async overview(
+    ...args: Parameters<ProjectReportsService["overview"]>
+  ) {
+    this.overviews += 1;
+    return super.overview(...args);
+  }
+}
 
 /**
  * The Summary tab's lines (#Q2999): each module's, gated by its capability.
@@ -26,8 +43,10 @@ describe("ReportsSummaryRegistry", () => {
     alepha.with(AlephaSecurity);
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
+    alepha.with({ provide: ProjectReportsService, use: CountingReports });
     bootLore(alepha);
     alepha.inject(CoreTestEntities);
+    alepha.inject(WorkTestEntities);
     await alepha.start();
   });
 
@@ -110,6 +129,65 @@ describe("ReportsSummaryRegistry", () => {
     const byKey = new Map(lines.map((line) => [line.key, line]));
     expect(byKey.get("throughput")?.previous).toBe(0);
     expect(byKey.get("wip")?.previous).toBeUndefined();
+  });
+
+  // #Q5342: the work line read a whole Flow overview per period (some eleven
+  // statements each) to keep three of its numbers.
+  it("reads the work line's figures without the Flow overview, and they match it", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha, {
+      capabilities: [{ key: "plan" }],
+    });
+    const hours = (n: number) => new Date(Date.now() - n * 3_600_000);
+    const at = (n: number) => hours(n).toISOString();
+    // Completed this period, last period, in progress, held, and to do.
+    await createTestQuest(alepha, project, {
+      acceptedAt: at(30),
+      completedAt: at(20),
+    });
+    await createTestQuest(alepha, project, {
+      acceptedAt: at(12),
+      completedAt: at(2),
+    });
+    await createTestQuest(alepha, project, {
+      acceptedAt: at(60),
+      completedAt: at(50),
+    });
+    await createTestQuest(alepha, project, { acceptedAt: at(5) });
+    await createTestQuest(alepha, project, {
+      acceptedAt: at(5),
+      heldAt: at(1),
+    });
+    await createTestQuest(alepha, project, {});
+    const query = { from: at(48) };
+    const previous = {
+      from: at(96),
+      to: new Date(hours(48).valueOf() - 1).toISOString(),
+    };
+
+    const reports = alepha.inject(ProjectReportsService) as CountingReports;
+    const [now, before] = [
+      await reports.overview(project.id, { ...query, compare: false }),
+      await reports.overview(project.id, { ...previous, compare: false }),
+    ];
+    reports.overviews = 0;
+
+    const lines = await alepha
+      .inject(ReportsSummaryRegistry)
+      .lines(project.id, query);
+    const byKey = new Map(lines.map((line) => [line.key, line]));
+
+    expect(reports.overviews).toBe(0);
+    expect(byKey.get("throughput")?.value).toBe(2);
+    expect(byKey.get("throughput")?.value).toBe(now.period.completed);
+    expect(byKey.get("throughput")?.previous).toBe(before.period.completed);
+    expect(byKey.get("cycleTime")?.value).toBe(now.period.medianCycleTimeHours);
+    expect(byKey.get("cycleTime")?.previous).toBe(
+      before.period.medianCycleTimeHours,
+    );
+    expect(byKey.get("wip")?.value).toBe(1);
+    expect(byKey.get("wip")?.value).toBe(now.kpis.openQuests);
   });
 });
 
