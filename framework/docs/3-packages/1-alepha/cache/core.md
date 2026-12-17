@@ -34,6 +34,7 @@ wins over both.
 ### Providers
 
 - [`CacheProvider`](/docs/reference-providers-cacheprovider) - Cache provider interface.
+- [`CacheRuntimeRules`](/docs/reference-providers-cacheruntimerules) - Judges `cache.low-hit-rate` across `$cache` containers (`alepha/cache/core`).
 - [`CloudflareCacheProvider`](/docs/reference-providers-cloudflarecacheprovider) - Cloudflare cache provider: the database cache when the app has one, else KV.
 - [`CloudflareKVProvider`](/docs/reference-providers-cloudflarekvprovider) - Cloudflare KV cache provider.
 - [`MemoryCacheProvider`](/docs/reference-providers-memorycacheprovider) - Cache entries in this process's memory.

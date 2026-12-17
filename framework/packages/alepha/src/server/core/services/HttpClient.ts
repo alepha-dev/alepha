@@ -83,6 +83,13 @@ export class HttpClient {
   public readonly cache = $cache<HttpClientCache>({
     provider: "memory",
     name: "http:client",
+    rules: {
+      "cache.low-hit-rate": {
+        enabled: false,
+        reason:
+          "L1 HTTP response cache is probed on every fetch including uncached requests",
+      },
+    },
   });
 
   protected readonly pendingRequests: HttpClientPendingRequests = {};
