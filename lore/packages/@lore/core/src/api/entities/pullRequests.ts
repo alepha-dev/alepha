@@ -73,7 +73,7 @@ export const pullRequests = $entity({
      * The forge's own global id of the pull request (GitLab's merge request
      * `id`, not its `iid`). Was `githubId` until #E208.
      */
-    externalId: z.integer().optional(),
+    externalId: z.int64().optional(),
     number: z.integer(),
     title: z.string().max(500),
     url: z.string().max(500),
