@@ -2332,13 +2332,10 @@ export class HostJobService {
             recipients.add(id);
           }
         }
-        const allowed: string[] = [];
         const isChat = job.kind === "agent" && job.input.lane === "chat";
-        for (const id of recipients) {
-          if (!isChat || (await this.port.canReadJob(job, id))) {
-            allowed.push(id);
-          }
-        }
+        const allowed = isChat
+          ? [...(await this.port.canReadJobForUsers(job, recipients))]
+          : [...recipients];
         if (allowed.length === 0) return;
         await this.feed.emit(allowed, {
           kind: HOST_JOB_CHANGED,

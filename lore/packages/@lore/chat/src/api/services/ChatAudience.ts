@@ -1,4 +1,4 @@
-import { ProjectSecurityService } from "@lore/core/api";
+import { BoundParameters, ProjectSecurityService } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { $repository } from "alepha/orm";
@@ -18,6 +18,7 @@ import type { ChatRoom } from "../entities/chatRooms.ts";
  */
 export class ChatAudience {
   protected readonly alepha = $inject(Alepha);
+  protected readonly bound = $inject(BoundParameters);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly roomMembers = $repository(chatRoomMembers);
 
@@ -35,6 +36,56 @@ export class ChatAudience {
     });
     const allowed = new Set(readers);
     return members.map((it) => it.userId).filter((id) => allowed.has(id));
+  }
+
+  /**
+   * Batched room visibility check for one viewer (#Q5493): resolves
+   * `readers(projectId)` once per distinct project and loads `chat_room_members`
+   * in one `inArray` read for any private rooms.
+   */
+  public async readableRoomIds(
+    rooms: ChatRoom[],
+    userId: string,
+  ): Promise<Set<string>> {
+    const allowed = new Set<string>();
+    if (rooms.length === 0) return allowed;
+
+    const projectIds = [...new Set(rooms.map((room) => room.projectId))];
+    const canReadProject = new Map<number, boolean>();
+    for (const projectId of projectIds) {
+      const readers = await this.readers(projectId);
+      canReadProject.set(projectId, readers.includes(userId));
+    }
+
+    const privateRoomIds: string[] = [];
+    for (const room of rooms) {
+      if (!canReadProject.get(room.projectId)) continue;
+      if (room.personalOf) {
+        if (room.personalOf === userId) allowed.add(room.id);
+        continue;
+      }
+      if (!room.private) {
+        allowed.add(room.id);
+        continue;
+      }
+      privateRoomIds.push(room.id);
+    }
+
+    if (privateRoomIds.length > 0) {
+      const memberships = await this.bound.collect(privateRoomIds, (batch) =>
+        this.roomMembers.findMany({
+          where: {
+            roomId: { inArray: batch },
+            userId: { eq: userId },
+          },
+          columns: ["roomId"],
+        }),
+      );
+      for (const row of memberships) {
+        allowed.add(row.roomId);
+      }
+    }
+    return allowed;
   }
 
   /**

@@ -18,6 +18,7 @@ import {
   createTestMachine,
   setTestRunners,
 } from "@lore/core/testing/machines";
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { ApiKeyController } from "alepha/api/keys";
 import type { UserAccountToken } from "alepha/security";
 import { HttpError } from "alepha/server";
@@ -657,5 +658,201 @@ describe("host-backed chat sessions (#Q4893)", () => {
     expect(agentRows.every((it) => it.body.trim() !== "")).toBe(true);
     const after = await w.repos.chatSessions.getById(session!.id);
     expect(after.activeAnswerId ?? undefined).toBeUndefined();
+  });
+
+  it("batches visibility across 15+ chat-lane jobs in listHostJobs, host_jobs and listProjectJobs without db.repeated-query (#Q5493)", async ({
+    expect,
+  }) => {
+    const violations = w.alepha.inject(RuntimeViolationRecorder);
+    w.alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+
+    const userA = await w.entities.users.create({ username: "member-batch" });
+    await createTestMemberByProjectId(w.alepha, w.projectId, userA.id, {
+      rank: "admin",
+    });
+    const memberA: UserAccountToken = { id: userA.id, roles: ["user"] };
+
+    const roomsCtrl = w.alepha.inject(ChatRoomController);
+    const secretPrivateRoom = (
+      await roomsCtrl.createChatRoom.fetch(
+        {
+          params: { projectId: w.projectId },
+          body: { name: "secret-batch", private: true },
+        },
+        { user: w.owner },
+      )
+    ).data;
+    const sharedPrivateRoom = (
+      await roomsCtrl.createChatRoom.fetch(
+        {
+          params: { projectId: w.projectId },
+          body: { name: "shared-batch", private: true },
+        },
+        { user: w.owner },
+      )
+    ).data;
+    await roomsCtrl.inviteChatRoomMember.fetch(
+      {
+        params: { projectId: w.projectId, roomId: sharedPrivateRoom.id },
+        body: { userId: userA.id },
+      },
+      { user: w.owner },
+    );
+    const personalRoom = await w.repos.chatRooms.create({
+      projectId: w.projectId,
+      name: `assistant-${w.owner.id}`,
+      private: true,
+      personalOf: w.owner.id,
+      createdBy: w.owner.id,
+    });
+
+    const jobSpecs: Array<{
+      id: string;
+      ownerSees: boolean;
+      memberSees: boolean;
+    }> = [];
+    const nowIso = "2026-12-17T18:50:00.000Z";
+    const roomKinds = [
+      { roomId: generalRoomId, ownerSees: true, memberSees: true },
+      { roomId: sharedPrivateRoom.id, ownerSees: true, memberSees: true },
+      { roomId: secretPrivateRoom.id, ownerSees: true, memberSees: false },
+      { roomId: personalRoom.id, ownerSees: true, memberSees: false },
+    ];
+
+    // Seed 16 chat-lane jobs: half live (matched by chat_sessions.jobId) and
+    // half finished/idle (chat_sessions.jobId null, fallback to sessionId).
+    for (let i = 0; i < 16; i += 1) {
+      const target = roomKinds[i % roomKinds.length]!;
+      const sessionId = crypto.randomUUID();
+      const isLive = i % 2 === 0;
+      const job = await w.repos.jobs.create({
+        projectId: w.projectId,
+        machineId: w.machineId,
+        kind: "agent",
+        status: isLive ? "running" : "succeeded",
+        startedBy: w.owner.id,
+        subjectType: "chat_session",
+        subjectId: sessionId,
+        queuedAt: nowIso,
+        startedAt: nowIso,
+        ...(isLive ? {} : { endedAt: nowIso }),
+        input: {
+          prompt: `chat turn ${i}`,
+          lane: "chat",
+          agent: "claude",
+          timeoutSeconds: 600,
+        },
+      });
+      await w.repos.chatSessions.create({
+        projectId: w.projectId,
+        roomId: target.roomId,
+        userId: w.owner.id,
+        agentKey: `agent-${i}`,
+        sessionId,
+        started: true,
+        hostId: w.machineId,
+        agentCli: "claude",
+        workspace: `chat-${sessionId}`,
+        ...(isLive ? { jobId: job.id } : {}),
+      });
+      jobSpecs.push({
+        id: job.id,
+        ownerSees: target.ownerSees,
+        memberSees: target.memberSees,
+      });
+    }
+
+    // Also seed one orphan chat job with no matching session (must fail closed).
+    const orphanJob = await w.repos.jobs.create({
+      projectId: w.projectId,
+      machineId: w.machineId,
+      kind: "agent",
+      status: "succeeded",
+      startedBy: w.owner.id,
+      subjectType: "chat_session",
+      subjectId: crypto.randomUUID(),
+      queuedAt: nowIso,
+      startedAt: nowIso,
+      endedAt: nowIso,
+      input: {
+        prompt: "orphan chat turn",
+        lane: "chat",
+        agent: "claude",
+        timeoutSeconds: 600,
+      },
+    });
+
+    const jobController = w.alepha.inject(HostJobController);
+
+    // 1) listHostJobs as owner and as memberA.
+    violations.clear();
+    const ownerHost = await jobController.listHostJobs.fetch(
+      { params: { machineId: w.machineId }, query: { limit: 100 } },
+      { user: w.owner },
+    );
+    violations.expectNone("db.repeated-query");
+    const ownerHostById = new Map(
+      ownerHost.data.items.map((it) => [it.id, it]),
+    );
+    for (const spec of jobSpecs) {
+      expect(ownerHostById.get(spec.id)?.readable).toBe(spec.ownerSees);
+    }
+    expect(ownerHostById.get(orphanJob.id)?.readable).toBe(false);
+
+    violations.clear();
+    const memberHost = await jobController.listHostJobs.fetch(
+      { params: { machineId: w.machineId }, query: { limit: 100 } },
+      { user: memberA },
+    );
+    violations.expectNone("db.repeated-query");
+    const memberHostById = new Map(
+      memberHost.data.items.map((it) => [it.id, it]),
+    );
+    for (const spec of jobSpecs) {
+      expect(memberHostById.get(spec.id)?.readable).toBe(spec.memberSees);
+    }
+    expect(memberHostById.get(orphanJob.id)?.readable).toBe(false);
+
+    // 2) listProjectJobs as owner and as memberA.
+    violations.clear();
+    const ownerList = await jobController.listProjectJobs.fetch(
+      { params: { projectId: w.projectId }, query: { limit: 100 } },
+      { user: w.owner },
+    );
+    violations.expectNone("db.repeated-query");
+    const ownerVisible = new Set(ownerList.data.items.map((it) => it.id));
+    for (const spec of jobSpecs) {
+      expect(ownerVisible.has(spec.id)).toBe(spec.ownerSees);
+    }
+    expect(ownerVisible.has(orphanJob.id)).toBe(false);
+
+    violations.clear();
+    const memberList = await jobController.listProjectJobs.fetch(
+      { params: { projectId: w.projectId }, query: { limit: 100 } },
+      { user: memberA },
+    );
+    violations.expectNone("db.repeated-query");
+    const memberVisible = new Set(memberList.data.items.map((it) => it.id));
+    for (const spec of jobSpecs) {
+      expect(memberVisible.has(spec.id)).toBe(spec.memberSees);
+    }
+    expect(memberVisible.has(orphanJob.id)).toBe(false);
+
+    // 3) MCP `host_jobs` tool (the exact production caller from error 5979-5981).
+    const ownerKey = (
+      await w.alepha
+        .inject(ApiKeyController)
+        .createApiKey.fetch(
+          { body: { name: "owner-batch" } },
+          { user: w.owner },
+        )
+    ).data.token;
+    violations.clear();
+    const mcpHostJobs = await w.mcp(ownerKey, "host_jobs", {
+      project: w.projectId,
+      host: "agent-1",
+    });
+    expect(mcpHostJobs.result?.isError).not.toBe(true);
+    violations.expectNone("db.repeated-query");
   });
 });
