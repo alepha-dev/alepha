@@ -192,6 +192,52 @@ export class LiveQuestService {
   }
 
   /**
+   * Liveness of several quests for post-deploy error verification (#Q5388):
+   * one read of the project's copies and one batched read of their histories,
+   * returning each carrying copy's `dirty`, `since`, and deployed `commitSha`,
+   * plus whether every deployed copy's commit set is known (`settled`).
+   */
+  public async verificationLiveness(
+    projectId: number,
+    questNumbers: readonly number[],
+  ): Promise<QuestVerificationLiveness> {
+    const unique = [...new Set(questNumbers)];
+    if (unique.length === 0) {
+      return { settled: true, byQuest: new Map() };
+    }
+    const reading = this.recordedOf(projectId);
+    const states = await this.states(projectId, undefined, reading);
+    const { links } = await reading;
+    const carrying = states.filter(
+      (state) => state.numbers && unique.some((n) => state.numbers?.has(n)),
+    );
+    const histories = await this.histories(projectId, carrying, links);
+    const byQuest = new Map<number, Map<string, QuestVerificationInstance>>();
+    for (const number of unique) {
+      const copies = new Map<string, QuestVerificationInstance>();
+      for (const state of carrying) {
+        if (!state.numbers?.has(number)) continue;
+        const since = this.sinceIn(
+          histories.get(state.instanceId) ?? [],
+          number,
+        );
+        copies.set(state.instanceId, {
+          instanceId: state.instanceId,
+          app: state.app,
+          env: state.env,
+          dirty: state.dirty === true,
+          ...(since ? { since } : {}),
+          ...(state.commitSha ? { commitSha: state.commitSha } : {}),
+        });
+      }
+      if (copies.size > 0) {
+        byQuest.set(number, copies);
+      }
+    }
+    return { settled: this.settled(states), byQuest };
+  }
+
+  /**
    * A copy Lore never deployed (an app it only hears from) has no liveness
    * at all and is out of scope; every copy it HAS deployed must be known for
    * "not live anywhere" to be claimed.
@@ -777,4 +823,18 @@ export interface InstanceLiveDetail extends InstanceLiveState {
    */
   behind?: number[];
   runs: InstanceRunDiff[];
+}
+
+export interface QuestVerificationInstance {
+  instanceId: string;
+  app: string;
+  env: string;
+  dirty: boolean;
+  since?: string;
+  commitSha?: string;
+}
+
+export interface QuestVerificationLiveness {
+  settled: boolean;
+  byQuest: Map<number, Map<string, QuestVerificationInstance>>;
 }
