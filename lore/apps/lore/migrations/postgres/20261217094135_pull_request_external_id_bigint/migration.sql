@@ -1,0 +1,1 @@
+ALTER TABLE "pull_requests" ALTER COLUMN "external_id" SET DATA TYPE bigint USING "external_id"::bigint;

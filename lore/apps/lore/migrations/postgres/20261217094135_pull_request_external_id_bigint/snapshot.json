@@ -1,0 +1,32 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cf7ed31d-68ad-4968-91c1-17faedfe6e07",
+  "prevIds": ["f2557ae5-9322-4610-9b87-e17c2eff7bbd"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "pull_requests", "external_id"],
+      "writes": [
+        "s|colprop|public.pull_requests.external_id.type",
+        "s|colprop|public.pull_requests.external_id.default"
+      ],
+      "reads": [
+        "n|tbl|public.pull_requests",
+        "n|sch|public",
+        "n|col|public.pull_requests.external_id"
+      ],
+      "sqlHash": "c756757bb2cfbe62"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"pull_requests\",\"external_id\"]",
+      "set": {
+        "type": "bigint"
+      }
+    }
+  ]
+}

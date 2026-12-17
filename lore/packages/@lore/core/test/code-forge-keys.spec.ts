@@ -54,7 +54,10 @@ describe("code forge keys", () => {
     baseUrl,
     repositoryId: 4242,
     repository: "x",
-    externalId: 1,
+    // A GitHub pull request id is past 2^31 (5,540,897,219 in December
+    // 2026): Postgres stores it as bigint and must read it back as a number
+    // (#Q5349).
+    externalId: 5_540_897_219,
     number: 7,
     title: `${codeProvider} 7`,
     url,
@@ -179,7 +182,10 @@ describe("code forge keys", () => {
   }) => {
     const onGitHub = await service.connectionOf(github.id);
     const onGitLab = await service.connectionOf(gitlab.id);
-    expect((await states.byNumber(onGitHub!, 7))?.title).toBe("github 7");
+    expect(await states.byNumber(onGitHub!, 7)).toMatchObject({
+      title: "github 7",
+      externalId: 5_540_897_219,
+    });
     expect((await states.byNumber(onGitLab!, 7))?.title).toBe("gitlab 7");
 
     const mr = "https://git.example.app/acme/dept/team/shop/-/merge_requests/7";
