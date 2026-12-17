@@ -177,6 +177,32 @@ describe.skipIf(onPostgres)("Project events", () => {
     expect(
       catalog.find((event) => event.name === "machine.offline")?.filter,
     ).toEqual({ field: "machine_id", resource: "machine" });
+
+    // Every `*.failed` event carries an `error` email badge (#Q5407), so a
+    // new failure event cannot ship unbadged by accident.
+    const failedEvents = catalog.filter((event) =>
+      event.name.endsWith(".failed"),
+    );
+    expect(failedEvents.length).toBeGreaterThan(0);
+    for (const event of failedEvents) {
+      expect(event.badge?.tone, event.name).toBe("error");
+      expect(event.badge?.label, event.name).toBeTruthy();
+    }
+    expect(
+      catalog.find((event) => event.name === "monitor.down")?.badge,
+    ).toEqual({ tone: "error", label: "Monitor down" });
+    expect(
+      catalog.find((event) => event.name === "account.exhausted")?.badge,
+    ).toEqual({ tone: "warning", label: "Credits exhausted" });
+    expect(
+      catalog.find((event) => event.name === "pull_request.merged")?.badge,
+    ).toEqual({ tone: "success", label: "Merged" });
+    expect(
+      catalog.find((event) => event.name === "error.trusted")?.badge,
+    ).toBeUndefined();
+    expect(
+      catalog.find((event) => event.name === "quest.created")?.badge,
+    ).toBeUndefined();
   });
 
   it("records feedback with its generated id, in the batch of the submit", async ({

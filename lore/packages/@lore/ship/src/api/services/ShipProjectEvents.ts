@@ -45,6 +45,7 @@ export class ShipProjectEvents {
     this.catalog.register({
       name: "errors.threshold_crossed",
       label: "Open errors over their threshold",
+      badge: { tone: "error", label: "Errors over threshold" },
       resource: "errors",
       subject: "project",
       fields: { count: "number", threshold: "number" },
@@ -78,13 +79,22 @@ export class ShipProjectEvents {
           : "A new server error, trusted on arrival: an agent may read it now.",
       }),
     });
-    for (const [name, label] of [
-      ["deploy.failed", "Deploy failed"],
-      ["deploy.succeeded", "Deploy succeeded"],
+    for (const [name, label, badge] of [
+      [
+        "deploy.failed",
+        "Deploy failed",
+        { tone: "error", label: "Deploy failed" },
+      ],
+      [
+        "deploy.succeeded",
+        "Deploy succeeded",
+        { tone: "success", label: "Deployed" },
+      ],
     ] as const)
       this.catalog.register({
         name,
         label,
+        badge,
         resource: "apps",
         subject: "deployment",
         fields: {
@@ -114,13 +124,22 @@ export class ShipProjectEvents {
                 text: `Tag ${this.text(it.tag) || "latest"} is live.`,
               },
       });
-    for (const [name, label] of [
-      ["monitor.down", "Monitor down"],
-      ["monitor.up", "Monitor recovered"],
+    for (const [name, label, badge] of [
+      [
+        "monitor.down",
+        "Monitor down",
+        { tone: "error", label: "Monitor down" },
+      ],
+      [
+        "monitor.up",
+        "Monitor recovered",
+        { tone: "success", label: "Monitor up" },
+      ],
     ] as const)
       this.catalog.register({
         name,
         label,
+        badge,
         resource: "monitors",
         subject: "monitor",
         fields: {

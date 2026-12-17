@@ -119,12 +119,14 @@ export class PromptTriggers {
       {
         name: "prompt.disabled",
         label: "Prompt disabled",
+        badge: { tone: "warning" as const, label: "Prompt disabled" },
         title: "disabled itself",
         text: "Its triggered runs failed three times in a row. Read its last job, then enable it again.",
       },
       {
         name: "prompt.ceiling.reached",
         label: "Prompt ceiling reached",
+        badge: { tone: "warning" as const, label: "Ceiling reached" },
         title: "reached a ceiling",
         text: "Its triggers start nothing more until the window passes or the ceiling is raised.",
       },
@@ -132,6 +134,7 @@ export class PromptTriggers {
       this.catalog.register({
         name: definition.name,
         label: definition.label,
+        badge: definition.badge,
         resource: "prompts",
         subject: "prompt",
         fields: { prompt: "text", job_id: "text", reason: "text" },

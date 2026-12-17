@@ -1084,6 +1084,8 @@ export { CredentialSealService } from "./services/CredentialSealService.ts";
 
 export { BatchRepository } from "./services/BatchRepository.ts";
 export {
+  type ProjectEventBadge,
+  type ProjectEventBadgeTone,
   ProjectEventCatalog,
   type ProjectEventDefinition,
   type ProjectEventFieldKind,
