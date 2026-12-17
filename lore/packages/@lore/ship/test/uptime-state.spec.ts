@@ -1,6 +1,11 @@
 import { machineEvents, machines } from "@lore/core/schemas";
 import { createTestProject } from "@lore/core/testing";
-import { Alepha, AlephaError } from "alepha";
+import {
+  Alepha,
+  AlephaError,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+} from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
@@ -95,6 +100,7 @@ describe("The uptime tick and state machine", () => {
       alepha.with({ provide: UptimeStateService, use: RecordingState });
     alepha.with(LoreShipApi);
     const repos = alepha.inject(Repositories);
+    alepha.inject(RuntimeViolationRecorder);
     const clock = alepha.inject(DateTimeProvider);
     clock.pause();
     UptimeTickWatch.attach(alepha);
@@ -422,5 +428,29 @@ describe("The uptime tick and state machine", () => {
     current = await ctx.repos.monitors.getById(monitor.id);
     expect(current.failures).toBe(2);
     expect(current.status).toBe("down");
+  });
+
+  it("probes >10 due monitors in one tick without raising db.repeated-query (#Q5341)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const violations = ctx.alepha.inject(RuntimeViolationRecorder);
+    ctx.alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+
+    const seeded = await Promise.all(
+      Array.from({ length: 12 }, (_, index) => ctx.seed(`Service ${index}`, 1)),
+    );
+    violations.clear();
+
+    await ctx.clock.travel(1, "minute");
+    await expect
+      .poll(() => ctx.repos.beats.count(), UptimeTickWatch.poll)
+      .toBe(seeded.length);
+    await UptimeTickWatch.settled(ctx.clock);
+
+    for (const monitor of seeded) {
+      expect((await ctx.repos.monitors.getById(monitor.id)).status).toBe("up");
+    }
+    violations.expectNone("db.repeated-query");
   });
 });
