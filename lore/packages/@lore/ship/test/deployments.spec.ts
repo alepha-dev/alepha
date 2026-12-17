@@ -1180,15 +1180,10 @@ describe("a deployment", () => {
    * ⚠️ **The one exit that escapes "every exit is terminal".**
    *
    * `DeployService` bounds a run with a `Promise.race` against a timer, and
-   * that timer lives in the same isolate as the run. When the isolate itself
-   * goes - a big artifact exhausting the Worker's 128 MB while unpacking is
-   * the way it happens - the timer goes with it, nothing writes a status, and
-   * the row reads `running` forever. The UI follows it, and the operator
+   * that timer lives in the same process as the run. When the process itself
+   * dies (restart or OOM), the timer goes with it, nothing writes a status,
+   * and the row reads `running` forever. The UI follows it, and the operator
    * cannot retry.
-   *
-   * Observed in production on 2026-09-08: a `docs` deploy left `running` with
-   * a log of `["Fetching…", "Unpacking"]`, while `lore-production`'s own logs
-   * carried `Worker exceeded memory limit` for the same minute.
    *
    * A sweep is the only thing that can close it, because by definition
    * whatever was supposed to write the failure is already dead.
@@ -1216,7 +1211,7 @@ describe("a deployment", () => {
       return row.id;
     };
 
-    it("fails a run whose isolate died, and says what most likely killed it", async ({
+    it("fails a run whose process died, and says it stopped reporting", async ({
       expect,
     }) => {
       const id = await abandoned("running", 60 * 60 * 1000);
@@ -1229,6 +1224,7 @@ describe("a deployment", () => {
       // The message has to carry the operator somewhere, because the run left
       // no log line of its own to explain itself.
       expect(after?.error).toMatch(/stopped reporting/i);
+      expect(after?.error).not.toMatch(/Worker's memory/i);
     });
 
     it("leaves a run that is still inside its budget alone", async ({
@@ -1861,11 +1857,10 @@ describe("the deploy limits", () => {
     expect,
   }) => {
     // ⚠️ Turned away, not run anyway. A deploy holds an unpacked artifact and
-    // its modules in memory against a 128 MB ceiling shared with everything
-    // else, so a third concurrent run is an OOM that takes the other two with
-    // it. It is ANSWERED rather than thrown, before any side effect, and the
-    // job reschedules on the answer: `deploy-concurrency.spec.ts` drives that
-    // half end to end.
+    // its modules in memory alongside web traffic, so bounding per-replica
+    // concurrency keeps bursts from exhausting container RAM. It is ANSWERED
+    // rather than thrown, before any side effect, and the job reschedules on
+    // the answer: `deploy-concurrency.spec.ts` drives that half end to end.
     const service = alepha.inject(DeployService);
     let release: (() => void) | undefined;
     const held = new Promise<void>((resolve) => {

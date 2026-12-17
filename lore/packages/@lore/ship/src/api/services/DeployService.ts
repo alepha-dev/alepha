@@ -420,34 +420,34 @@ export class DeployService {
   }
 
   /**
-   * How many deploys this isolate is running right now.
+   * How many deploys this replica is running right now.
    *
-   * ⚠️ **In-memory, and per isolate, which is the honest scope.** The bound it
-   * enforces is a 128 MB memory ceiling, and memory is per isolate: a counter
-   * in D1 would be globally correct about a number that has no global meaning,
-   * and would cost a write on both sides of every run to enforce it.
+   * ⚠️ **In-memory, and per replica, which is the honest scope.** The bound it
+   * enforces is per-replica memory, and memory is per process: a counter in
+   * the database would be globally correct about a number that has no global
+   * meaning, and would cost a write on both sides of every run to enforce it.
    *
-   * A deploy that outlives its isolate is not double-counted either, because
+   * A deploy that outlives its process is not double-counted either, because
    * the counter goes with it.
    */
   protected running = 0;
 
   /**
-   * Run one queued deployment to a terminal state, or answer that this isolate
+   * Run one queued deployment to a terminal state, or answer that this replica
    * has no slot for it.
    *
    * ⚠️ **Every exit that starts is terminal.** A row left `running` is a
    * deploy the UI follows forever and the operator cannot retry, so the catch
    * is not optional: it is the only thing that guarantees the row moves.
    *
-   * @returns `"busy"` when the isolate is already running its cap, having
+   * @returns `"busy"` when this replica is already running its cap, having
    * touched nothing: no gate, no secret opened, no write. The row is still
    * `queued` and waiting is the caller's to arrange. `"done"` once the row is
    * terminal.
    */
   public async run(row: Deployment): Promise<"done" | "busy"> {
     // A row riding on a host command runs on the machine, and follows
-    // that command's acks; there is nothing for this Worker to do.
+    // that command's acks; there is nothing for this runner to do.
     if (row.commandId) {
       return "done";
     }

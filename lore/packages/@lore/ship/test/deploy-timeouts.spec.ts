@@ -5,40 +5,36 @@ import { describe, it } from "vitest";
 import { DeployJobs, DeployLimits } from "../src/api/index.ts";
 
 /**
- * Three limits bound one deploy, and they only work in one order (error
- * #616, #Q2344):
+ * Two timeouts bound one deploy, and they only work in one order (error #616,
+ * #Q2344, #Q5324):
  *
- *   deploy timer (`DeployLimits.timeoutMs`)
- *     < job timeout (`deploys.run`)
- *     < the Cloudflare Queue consumer's 15 minutes of wall clock
+ *   deploy timer (`DeployLimits.timeoutMs`, capped at `MAX_TIMEOUT_MS` = 30 min)
+ *     < job timeout (`deploys.run` = 31 min)
  *
- * A deploy timer past the consumer's limit never fires: the platform kills
- * the isolate first and nothing reports. A job with no timeout left the sweep
- * on twice the default `runTimeout`, so that death was noticed 30 to 45
- * minutes later. These pin the order, so the three cannot drift apart.
+ * A job with no timeout left the sweep on twice the default `runTimeout`,
+ * delaying crash detection; keeping `deploys.run` slightly above the largest
+ * deploy timer ensures the deploy timer writes a readable failure first while
+ * the sweep still catches a crashed process promptly.
  */
 describe("deploy timeouts", () => {
-  const QUEUE_CONSUMER_WALL_CLOCK_MS = 15 * 60 * 1000;
-
   /**
    * An override saved while the ceiling was 60 minutes, which
-   * `ParameterProvider` hands back as-is under the new schema.
+   * `ParameterProvider` hands back as-is under the current schema.
    */
   class StaleOverrideLimits extends DeployLimits {
     public override readonly limits = {
-      get: async () => ({ timeoutMs: 30 * 60 * 1000 }),
+      get: async () => ({ timeoutMs: 60 * 60 * 1000 }),
     } as unknown as DeployLimits["limits"];
   }
 
-  it("keeps the deploy timer's ceiling under the queue consumer's wall clock", ({
+  it("caps the deploy timer at 30 minutes with default concurrency 4", ({
     expect,
   }) => {
-    expect(DeployLimits.MAX_TIMEOUT_MS).toBeLessThan(
-      QUEUE_CONSUMER_WALL_CLOCK_MS,
-    );
+    expect(DeployLimits.MAX_TIMEOUT_MS).toBe(30 * 60 * 1000);
     expect(DeployLimits.DEFAULT_TIMEOUT_MS).toBeLessThanOrEqual(
       DeployLimits.MAX_TIMEOUT_MS,
     );
+    expect(DeployLimits.DEFAULT_CONCURRENCY).toBe(4);
   });
 
   it("refuses a timeoutMs override past the ceiling", ({ expect }) => {
@@ -53,9 +49,7 @@ describe("deploy timeouts", () => {
     ).toBe(false);
   });
 
-  it("clamps an override saved under the old, wider ceiling", async ({
-    expect,
-  }) => {
+  it("clamps an override saved under a wider ceiling", async ({ expect }) => {
     const alepha = Alepha.create();
 
     expect(await alepha.inject(StaleOverrideLimits).timeoutMs()).toBe(
@@ -63,7 +57,7 @@ describe("deploy timeouts", () => {
     );
   });
 
-  it("declares a job timeout above the largest deploy timer and under the wall clock", ({
+  it("declares a job timeout just above the largest deploy timer", ({
     expect,
   }) => {
     const alepha = Alepha.create();
@@ -75,7 +69,6 @@ describe("deploy timeouts", () => {
       .inject(DateTimeProvider)
       .duration(timeout!)
       .as("milliseconds");
-    expect(ms).toBeGreaterThan(DeployLimits.MAX_TIMEOUT_MS);
-    expect(ms).toBeLessThan(QUEUE_CONSUMER_WALL_CLOCK_MS);
+    expect(ms).toBe(DeployLimits.MAX_TIMEOUT_MS + 60_000);
   });
 });

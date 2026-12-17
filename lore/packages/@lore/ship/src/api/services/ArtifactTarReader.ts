@@ -39,8 +39,8 @@ import {
  * it goes by; only `manifest.json` is collected, and the scan stops the
  * moment it is complete. The input is streamed too: a deploy hands the R2 body
  * straight in. What is held is the zstd window, one chunk and a partial
- * header, never the archive nor its inflated tar - which for a real app is
- * tens of megabytes against a Worker isolate that has about 128.
+ * header, never the archive nor its inflated tar - keeping container memory
+ * flat even under concurrent deploys.
  *
  * {@link MAX_INFLATED_BYTES} bounds the other direction. Gzip expands, and a
  * 20 MB upload can legally inflate to gigabytes; without a budget the CPU cost
@@ -66,11 +66,11 @@ export class ArtifactTarReader {
   /**
    * How much decompressed archive the scan will walk before giving up.
    *
-   * Far past any real artifact - a packed app is tens of megabytes - and small
-   * enough that a compression bomb is a fast 400 rather than a Worker burning
-   * its CPU budget.
+   * Comfortably above {@link MAX_EXTRACTED_BYTES} so manifest scans and
+   * skipped-asset walks handle large apps while still blocking compression
+   * bombs with a fast 400 (#Q5324).
    */
-  protected static readonly MAX_INFLATED_BYTES = 256 * 1024 * 1024;
+  protected static readonly MAX_INFLATED_BYTES = 512 * 1024 * 1024;
 
   /**
    * The manifest is a few kilobytes of JSON. A header claiming otherwise is
@@ -82,9 +82,9 @@ export class ArtifactTarReader {
    * The largest zstd window a frame may declare, as a power of two: 32 MiB,
    * what `alepha pack` writes (`ArchiveCompressor.WINDOW_LOG`).
    *
-   * The window is the one large buffer a streaming decode holds, and two
-   * deploys share an isolate of about 128 MB with web traffic. A frame asking
-   * for more is refused as an archive this reader does not read.
+   * The window is the one large buffer a streaming decode holds, so capping it
+   * bounds per-stream RAM across concurrent deploys. A frame asking for more
+   * is refused as an archive this reader does not read.
    */
   protected static readonly ZSTD_WINDOW_LOG_MAX = 25;
 
@@ -92,13 +92,12 @@ export class ArtifactTarReader {
    * How much an {@link extract} will WRITE, which is a different bound from
    * how much a scan will walk past.
    *
-   * ⚠️ {@link MAX_INFLATED_BYTES} is 256 MB and is not a bound here at all: it
+   * ⚠️ {@link MAX_INFLATED_BYTES} is 512 MB and is not a bound here at all: it
    * was chosen for a scan that holds one chunk and throws every body away,
-   * while an extraction keeps them, inside an isolate that has about 128 MB
-   * for everything including the build that reads them afterwards. A packed
-   * Alepha app is tens of megabytes, so this leaves room and still fits.
+   * while an extraction keeps the non-skipped server files in memory for a
+   * Cloudflare Worker deploy (#Q5324).
    */
-  protected static readonly MAX_EXTRACTED_BYTES = 64 * 1024 * 1024;
+  protected static readonly MAX_EXTRACTED_BYTES = 256 * 1024 * 1024;
 
   /**
    * Bounded separately from the bytes, because thousands of empty files cost
@@ -161,8 +160,8 @@ export class ArtifactTarReader {
    *   filesystem, a link pointing anywhere at all. Refused rather than
    *   followed: an `alepha pack` tarball contains none, so one is either a
    *   different tool's output or an attack.
-   * - **Its own budget.** {@link MAX_INFLATED_BYTES} is 256 MB, which is not a
-   *   bound at all for something that KEEPS the bytes inside a 128 MB isolate.
+   * - **Its own budget.** {@link MAX_INFLATED_BYTES} is 512 MB, which is not a
+   *   bound at all for something that KEEPS the bytes in memory.
    *   {@link MAX_EXTRACTED_BYTES} and {@link MAX_ENTRIES} are the ones that
    *   apply here.
    *
@@ -238,8 +237,8 @@ export class ArtifactTarReader {
       }
 
       // ⚠️ Offered to the caller and then DROPPED, without ever reaching the
-      // filesystem. This is what lets a deploy walk a 49 MB asset tree inside
-      // a 128 MB isolate: the bytes exist for the length of one callback.
+      // filesystem. This keeps large asset trees (such as 49 MB of docs
+      // assets) out of RAM: the bytes exist for the length of one callback.
       // They are deliberately not counted against MAX_EXTRACTED_BYTES, which
       // bounds what is KEPT; the walk itself is bounded by
       // MAX_INFLATED_BYTES, as it is for `readManifest`.
@@ -350,18 +349,16 @@ export class ArtifactTarReader {
    * rename change how the bytes are read. On a stream that means reading the
    * first four bytes before choosing, and handing them back to the decoder.
    *
-   * ⚠️ **zstd is decoded natively, by `node:zlib`.** workerd's
-   * `DecompressionStream` takes `gzip`, `deflate` and `deflate-raw` only, but
-   * its `node:zlib` has `createZstdDecompress` (under `nodejs_compat`, which
-   * every Alepha Worker carries). It replaced the pure-JS `fzstd`, which cost
-   * ~1.5 s of CPU per pass on the docs archive against ~50 ms native (#Q3380,
-   * folio #F1484). Measured 2026-11-11 on local workerd at compatibility date
-   * 2026-11-03: a 125 MB tar inflated in ~100 ms, streaming.
+   * ⚠️ **zstd is decoded natively, by `node:zlib`.** `DecompressionStream`
+   * takes `gzip`, `deflate` and `deflate-raw` only, so zstd goes through
+   * `node:zlib`'s `createZstdDecompress`. It replaced the pure-JS `fzstd`,
+   * which cost ~1.5 s of CPU per pass on the docs archive against ~50 ms
+   * native (#Q3380, folio #F1484).
    *
    * ⚠️ **The window is capped**, at {@link ZSTD_WINDOW_LOG_MAX}. `alepha pack`
    * pins its `windowLog` at 32 MiB, and the decoder's own default accepts
-   * 128 MiB: a frame declaring that would ask this isolate for a buffer the
-   * size of its whole memory budget. Capped, it is refused as a bad archive.
+   * 128 MiB: a frame declaring that would ask the process for a 128 MiB decode
+   * buffer per concurrent unpack. Capped, it is refused as a bad archive.
    *
    * Streamed both ways: the source is pulled as the decoder needs it and the
    * output is consumed as it is produced, so what is resident is the zstd

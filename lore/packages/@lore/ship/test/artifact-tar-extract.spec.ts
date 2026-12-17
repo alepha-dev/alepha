@@ -57,13 +57,9 @@ describe("unpacking an artifact", () => {
   });
 
   /**
-   * ⚠️ **The reason this option exists is a 128 MB isolate, not tidiness.**
-   *
-   * Writing every entry meant a site's whole `dist/public` was resident before
-   * the build read a byte: `apps/docs` is 49 MB across 1629 files, and the
-   * deploy died with `Worker exceeded memory limit` while unpacking. A skipped
-   * entry is still walked and still offered, so a caller can hash it and let
-   * it go.
+   * Keeps static asset trees (`dist/public`) out of memory during Worker
+   * deploys: a skipped entry is still walked and offered, so a caller can
+   * hash or stream it and let it go without holding every asset in RAM.
    */
   describe("an entry the caller does not want stored", () => {
     it("is offered with its bytes and never written", async ({ expect }) => {
@@ -349,6 +345,29 @@ describe("unpacking an artifact", () => {
       await expect(
         reader.extract(new Uint8Array(Buffer.concat(out)), fs, "/deploy"),
       ).rejects.toThrow(/could not be decompressed/);
+    });
+  });
+
+  it("raises extraction and inflation bounds to 256 MB / 512 MB while keeping DoS guards (#Q5324)", ({
+    expect,
+  }) => {
+    class ExposedTarReader extends ArtifactTarReader {
+      public static limits() {
+        return {
+          maxExtracted: ArtifactTarReader.MAX_EXTRACTED_BYTES,
+          maxInflated: ArtifactTarReader.MAX_INFLATED_BYTES,
+          maxEntries: ArtifactTarReader.MAX_ENTRIES,
+          maxManifest: ArtifactTarReader.MAX_MANIFEST_BYTES,
+          windowLogMax: ArtifactTarReader.ZSTD_WINDOW_LOG_MAX,
+        };
+      }
+    }
+    expect(ExposedTarReader.limits()).toEqual({
+      maxExtracted: 256 * 1024 * 1024,
+      maxInflated: 512 * 1024 * 1024,
+      maxEntries: 20_000,
+      maxManifest: 1024 * 1024,
+      windowLogMax: 25,
     });
   });
 });

@@ -23,7 +23,7 @@ import { appInstances, artifacts, deployments } from "../src/schemas/index.ts";
 import { DeployTargetRows } from "./support/deployTargets.ts";
 
 /**
- * What happens to a deploy that lands while the isolate is already running
+ * What happens to a deploy that lands while the replica is already running
  * its cap.
  *
  * ⚠️ **It used to be lost.** `DeployService.run` threw when no slot was free,
@@ -154,11 +154,11 @@ const setup = async () => {
   alepha.with(LoreShipApi);
   alepha.with(TestRows);
   alepha.with(DeployTargetRows);
-  // Five workers, the way Cloudflare gives each queued message its own
-  // invocation. With the default single worker no two deploys ever overlap,
-  // which is exactly the world in which this was never noticed.
+  // Six workers so bursts past `DEFAULT_CONCURRENCY` (4) overlap cleanly.
+  // With the default single worker no two deploys ever overlap, which is
+  // exactly the world in which this was never noticed.
   alepha.store.mut(queueWorkerOptions, () => ({
-    concurrency: 5,
+    concurrency: 6,
     interval: 10,
     maxInterval: 50,
   }));
@@ -286,39 +286,42 @@ describe("a deploy that finds no free slot", () => {
     ).find((it) => it.payload?.deploymentId === deploymentId);
 
   /**
-   * Hold two runs, which is the default cap.
+   * Hold `DEFAULT_CONCURRENCY` runs, which is the default cap.
    */
-  const holdTwo = async (w: Awaited<ReturnType<typeof world>>) => {
-    const first = await aDeployment(w);
-    const second = await aDeployment(w);
-    await push(first);
-    await push(second);
+  const holdCap = async (w: Awaited<ReturnType<typeof world>>) => {
+    const cap = DeployLimits.DEFAULT_CONCURRENCY;
+    const held: string[] = [];
+    for (let i = 0; i < cap; i++) {
+      const id = await aDeployment(w);
+      held.push(id);
+      await push(id);
+    }
     await waitFor(
       () => runner().held(),
-      (n) => n === 2,
-      { label: "two runs held" },
+      (n) => n === cap,
+      { label: `${cap} runs held` },
     );
-    return [first, second];
+    return held;
   };
 
   it("waits for a slot and runs once one frees, with no sweep involved", async ({
     expect,
   }) => {
     const w = await world();
-    const held = await holdTwo(w);
+    const held = await holdCap(w);
 
-    const third = await aDeployment(w);
-    await push(third);
+    const overflow = await aDeployment(w);
+    await push(overflow);
 
     // Parked, not refused: the execution waits for its next try and the row
     // still reads `queued`, which is what the Deploy tab shows.
     await waitFor(
-      () => executionOf(third),
+      () => executionOf(overflow),
       (e) => e?.status === "scheduled",
-      { label: "third execution parked" },
+      { label: "overflow execution parked" },
     );
-    expect(await statusOf(third)).toBe("queued");
-    expect(runner().calls).not.toContain(third);
+    expect(await statusOf(overflow)).toBe("queued");
+    expect(runner().calls).not.toContain(overflow);
 
     runner().hold = false;
     runner().release();
@@ -335,15 +338,15 @@ describe("a deploy that finds no free slot", () => {
       .travel([DeployJobs.SLOT_RETRY_SECONDS + 1, "seconds"]);
 
     const after = await waitFor(
-      () => rows().deployments.findById(third),
+      () => rows().deployments.findById(overflow),
       (r) => r?.status === "succeeded",
-      { label: "third run succeeded" },
+      { label: "overflow run succeeded" },
     );
     // queued, then running, then terminal: the runner wrote a start, and
     // nothing wrote a failure on the way.
     expect(after?.startedAt).toBeDefined();
     expect(after?.error).toBeUndefined();
-    expect(runner().peak).toBe(2);
+    expect(runner().peak).toBe(DeployLimits.DEFAULT_CONCURRENCY);
     // The wait for a slot is said once, before the start (#Q3387), so the
     // log tells a busy slot apart from a slow delivery.
     const texts = (after?.log ?? []).map((line) => line.text);
@@ -353,21 +356,22 @@ describe("a deploy that finds no free slot", () => {
     );
   });
 
-  it("runs a burst of five with never more than two at a time", async ({
+  it("runs a burst of six with never more than four at a time", async ({
     expect,
   }) => {
+    const cap = DeployLimits.DEFAULT_CONCURRENCY;
     const w = await world();
     const ids: string[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       ids.push(await aDeployment(w));
     }
     for (const id of ids) {
       await push(id);
     }
 
-    // One round per slot pair: two held, the rest parked, release, travel.
-    // Bounded, so a regression that parks forever fails here rather than
-    // hanging the suite.
+    // One round per slot batch: up to `cap` held, the rest parked, release,
+    // travel. Bounded, so a regression that parks forever fails here rather
+    // than hanging the suite.
     for (let round = 0; round < 5; round++) {
       const statuses = await Promise.all(ids.map(statusOf));
       const open = ids.filter((_, i) => statuses[i] !== "succeeded");
@@ -383,7 +387,7 @@ describe("a deploy that finds no free slot", () => {
           return { held: runner().held(), parked };
         },
         ({ held, parked }) =>
-          held === Math.min(2, open.length) && held + parked === open.length,
+          held === Math.min(cap, open.length) && held + parked === open.length,
         { label: `round ${round}: runs held and the rest parked` },
       );
       runner().release();
@@ -392,7 +396,7 @@ describe("a deploy that finds no free slot", () => {
           (await Promise.all(ids.map(statusOf))).filter(
             (s) => s === "succeeded",
           ).length,
-        (n) => n === ids.length - open.length + Math.min(2, open.length),
+        (n) => n === ids.length - open.length + Math.min(cap, open.length),
         { label: `round ${round}: released runs succeeded` },
       );
       await alepha
@@ -403,7 +407,7 @@ describe("a deploy that finds no free slot", () => {
     expect(await Promise.all(ids.map(statusOf))).toEqual(
       ids.map(() => "succeeded"),
     );
-    expect(runner().peak).toBe(2);
+    expect(runner().peak).toBe(cap);
     // Each deploy reached the runner exactly once: waiting is not a retry.
     expect([...runner().calls].sort()).toEqual([...ids].sort());
   });
@@ -412,7 +416,7 @@ describe("a deploy that finds no free slot", () => {
     expect,
   }) => {
     const w = await world();
-    await holdTwo(w);
+    await holdCap(w);
 
     // Queued longer ago than the deploy timeout, so this is its last look.
     const budgetMs = await alepha.inject(DeployLimits).timeoutMs();
