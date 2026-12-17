@@ -7,6 +7,7 @@ import {
   DbConflictError,
   DbEntityNotFoundError,
 } from "alepha/orm";
+import { HttpError } from "alepha/server";
 
 import {
   type GitHubDelivery,
@@ -342,29 +343,62 @@ export class GitHubDeliveryService {
           typeof it.guid === "string",
       );
       for (const delivery of failed) {
-        const guid = delivery.guid.slice(0, 64);
-        const [stored] = await this.rows.findMany({
-          where: { id: { eq: guid } },
-          limit: 1,
-        });
-        if (stored) continue;
+        // One delivery that fails never stops the pass (#Q5335): the next
+        // hourly pass asks for it again.
         try {
-          await this.asks.create({
-            id: guid,
-            hookDeliveryId: delivery.id,
-            askedAt: this.dateTime.nowISOString(),
-          });
+          if (await this.redeliverOne(delivery)) asked++;
         } catch (error) {
-          if (error instanceof DbConflictError) continue;
-          throw error;
+          this.log.warn("Hook delivery redelivery failed", {
+            guid: delivery.guid.slice(0, 64),
+            hookDeliveryId: String(delivery.id).slice(0, 40),
+            error,
+          });
         }
-        await this.client.redeliverHookDelivery(delivery.id);
-        asked++;
       }
       if (!answer.next) break;
       cursor = answer.next;
     }
     return asked;
+  }
+
+  /**
+   * Asks for one failed delivery, unless Lore stored it or asked already.
+   * The ask is stored before the request, so two passes never both ask, and
+   * forgotten when GitHub could not take it, kept when GitHub refused it.
+   */
+  protected async redeliverOne(delivery: {
+    id: string;
+    guid: string;
+  }): Promise<boolean> {
+    const guid = delivery.guid.slice(0, 64);
+    const [stored] = await this.rows.findMany({
+      where: { id: { eq: guid } },
+      limit: 1,
+    });
+    if (stored) return false;
+    try {
+      await this.asks.create({
+        id: guid,
+        hookDeliveryId: String(delivery.id),
+        askedAt: this.dateTime.nowISOString(),
+      });
+    } catch (error) {
+      if (error instanceof DbConflictError) return false;
+      throw error;
+    }
+    try {
+      await this.client.redeliverHookDelivery(String(delivery.id));
+    } catch (error) {
+      // GitHub could not take the ask (a 5xx, a rate limit, the network):
+      // forget it, so the next pass asks again. A refusal (any other 4xx)
+      // stays asked, or every pass would ask for it again.
+      const status = error instanceof HttpError ? error.status : undefined;
+      if (status === undefined || status >= 500 || status === 429) {
+        await this.asks.deleteMany({ id: { eq: guid } }).catch(() => undefined);
+      }
+      throw error;
+    }
+    return true;
   }
 
   /**

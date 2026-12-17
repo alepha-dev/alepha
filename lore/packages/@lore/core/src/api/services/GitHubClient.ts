@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import {
   BadRequestError,
   ForbiddenError,
@@ -81,6 +81,11 @@ export class GitHubClient {
       query?: Record<string, string | number | undefined>;
       base?: string;
       accept?: string;
+      /**
+       * Reads the answer's body in place of `JSON.parse`, for a list whose
+       * integers can pass 2^53.
+       */
+      parse?: (body: string) => unknown;
     },
   ): Promise<GitHubAnswer<T>> {
     const url = new URL(`${options.base ?? GitHubAppService.API_BASE}${path}`);
@@ -104,7 +109,10 @@ export class GitHubClient {
         : { body: JSON.stringify(options.body) }),
     });
     this.readRateLimit(response.headers);
-    const data = this.parse(response.body);
+    const data =
+      options.parse && response.status < 400
+        ? this.parse(response.body, options.parse)
+        : this.parse(response.body);
     if (response.status >= 400) {
       throw this.error(response.status, data, response.headers);
     }
@@ -683,11 +691,12 @@ export class GitHubClient {
 
   /**
    * One page of the App's recent deliveries, newest first, and the cursor of
-   * the next one.
+   * the next one. A delivery's `id` is its exact digits: GitHub's ids pass
+   * 2^53, where a JS number rounds them to another delivery (#Q5335).
    */
   async listHookDeliveries(cursor?: string): Promise<{
     deliveries: Array<{
-      id: number;
+      id: string;
       guid: string;
       status_code: number;
       delivered_at: string;
@@ -698,6 +707,7 @@ export class GitHubClient {
     const answer = await this.request("GET", "/app/hook/deliveries", {
       auth: { as: "app" },
       query: { per_page: 100, cursor },
+      parse: GitHubClient.parseWithStringIds,
     });
     const link = answer.headers.link ?? "";
     const next = /[?&]cursor=([^&>]+)[^>]*>;\s*rel="next"/.exec(link)?.[1];
@@ -707,7 +717,12 @@ export class GitHubClient {
     };
   }
 
-  async redeliverHookDelivery(deliveryId: number): Promise<void> {
+  async redeliverHookDelivery(deliveryId: string): Promise<void> {
+    if (!/^\d{1,30}$/.test(deliveryId)) {
+      throw new AlephaError(
+        `Not a hook delivery id: ${deliveryId.slice(0, 40)}`,
+      );
+    }
     await this.request("POST", `/app/hook/deliveries/${deliveryId}/attempts`, {
       auth: { as: "app" },
     });
@@ -796,13 +811,25 @@ export class GitHubClient {
     if (Number.isFinite(reset)) this.rateLimit.reset = reset;
   }
 
-  protected parse(body: string): any {
+  protected parse(
+    body: string,
+    parse: (body: string) => unknown = JSON.parse,
+  ): any {
     if (!body) return {};
     try {
-      return JSON.parse(body);
+      return parse(body);
     } catch {
       return {};
     }
+  }
+
+  /**
+   * `JSON.parse`, with every `"id"` integer read as its digits, never as a
+   * number that rounds past 2^53. A `"id":` inside a string value is escaped
+   * (`\"id\":`), so only keys match.
+   */
+  static parseWithStringIds(this: void, body: string): unknown {
+    return JSON.parse(body.replace(/"id"(\s*):(\s*)(-?\d+)/g, '"id"$1:$2"$3"'));
   }
 
   /**
