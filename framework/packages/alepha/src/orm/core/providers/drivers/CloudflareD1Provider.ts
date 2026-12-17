@@ -11,6 +11,7 @@ import type {
 import { DatabaseUrlParser } from "../../services/DatabaseUrlParser.ts";
 import { DbErrorParser } from "../../services/DbErrorParser.ts";
 import { SqliteModelBuilder } from "../../services/SqliteModelBuilder.ts";
+import type { StatementSite } from "../OrmRuntimeRules.ts";
 import { D1TimeoutProvider } from "./D1TimeoutProvider.ts";
 import { DatabaseProvider, type SQLLike } from "./DatabaseProvider.ts";
 
@@ -300,6 +301,7 @@ export class CloudflareD1Provider extends DatabaseProvider {
    */
   protected override async runAtomicBatch(
     statements: SQLLike[],
+    site?: StatementSite,
   ): Promise<Array<Record<string, unknown>[]>> {
     if (!this.drizzleDb) {
       throw new AlephaError("D1 database not initialized");
@@ -310,9 +312,10 @@ export class CloudflareD1Provider extends DatabaseProvider {
       db.all(typeof statement === "string" ? sql.raw(statement) : statement),
     );
     // One round trip for the whole batch (#Q5164).
-    return (await this.measured(() => db.batch(queries as never))) as Array<
-      Record<string, unknown>[]
-    >;
+    return (await this.measured(
+      () => db.batch(queries as never),
+      site,
+    )) as Array<Record<string, unknown>[]>;
   }
 
   /**

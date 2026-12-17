@@ -24,6 +24,11 @@ Every rule is on by default, in development, in production and under test.
 | `db.unbounded-read`   | Rows one repository read returns; and, with `fullTable`, a read whose where names no column and has no limit (`findMany({})`), whatever it returns. A raw query is not judged.                                                                                                                                         | rows    |
 | `loop.blocked`        | Synchronous work that held the event loop (a large parse, a sort, a sync hash), measured by how late a timer fired. Named after the request in flight, or listing the requests in flight as suspects; never with a stack, since the blocking code has returned when it is seen. Node and Bun only, and off under test. | ms      |
 
+An atomic batch (`DatabaseProvider.atomicBatch`) is one call: its statements
+are reported at the line that called it, and count once toward
+`db.repeated-query`, so a batch of twenty distinct writes is not a loop, while
+a loop of batches is. Each statement still counts toward `db.too-many-queries`.
+
 ## What a violation looks like
 
 Each violation fires the `runtime:rule:violated` event, on every occurrence:
