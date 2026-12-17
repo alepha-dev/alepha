@@ -96,19 +96,33 @@ export class OrmRuntimeRules {
   protected static readonly STACK_DEPTH = 30;
 
   /**
-   * The methods a repository call passes through before it reaches the
-   * caller's frame, for telling the ORM's frames from the app's in a bundle.
+   * Internal ORM and driver frames that are never confused with an application
+   * method, even across separate chunks in a Bun bundle where class names are
+   * omitted (#Q5362).
    */
-  protected static readonly OWN_METHODS = new Set([
+  protected static readonly OWN_INTERNAL_METHODS = new Set([
+    "capture",
     "begin",
     "statement",
-    "execute",
+    "measured",
+    "signalled",
+    "guard",
     "executeAt",
     "executeEach",
     "atomicBatch",
     "runAtomicBatch",
-    "measured",
-    "guard",
+    "runTransaction",
+    "runExclusiveNativeTransaction",
+    "countForPage",
+  ]);
+
+  /**
+   * The methods a repository call passes through before it reaches the
+   * caller's frame, for telling the ORM's frames from the app's in a bundle.
+   */
+  protected static readonly OWN_METHODS = new Set([
+    ...OrmRuntimeRules.OWN_INTERNAL_METHODS,
+    "execute",
     "query",
     "findMany",
     "findOne",
@@ -117,7 +131,6 @@ export class OrmRuntimeRules {
     "getOne",
     "paginate",
     "count",
-    "countForPage",
     "aggregate",
     "rows",
     "create",
@@ -134,6 +147,29 @@ export class OrmRuntimeRules {
     "destroy",
     "clear",
   ]);
+
+  /**
+   * Classless tracing, ALS, and closure wrapper frames that can sit between
+   * `begin`/`statement`/`execute` and an enclosing ORM frame (`guard`,
+   * `runAtomicBatch`, `atomicBatch`) in a Bun bundle.
+   */
+  protected static readonly BRIDGE_METHODS = new Set([
+    "startSpan",
+    "runInSpan",
+    "span",
+    "overlay",
+    "nest",
+    "run",
+    "runIsolated",
+    "fn",
+    "<anonymous>",
+  ]);
+
+  /**
+   * Maximum number of tracing/ALS bridge frames scanned when looking for an
+   * enclosing ORM frame above a Bun classless closure.
+   */
+  protected static readonly MAX_BRIDGE_DEPTH = 12;
 
   protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly options = $store(ormRulesOptions);
@@ -434,9 +470,23 @@ export class OrmRuntimeRules {
    */
   protected callSiteOf(site: Error): { key: string; stack: string } {
     const frames = (site.stack ?? "").split("\n").slice(1);
+    const ownFiles = new Set<string>();
+    const firstFile = frames[0] ? this.frameFile(frames[0]) : undefined;
+    if (firstFile) {
+      ownFiles.add(firstFile);
+    }
     let index = 0;
-    while (index < frames.length - 1 && this.isOwnFrame(frames[index])) {
-      index += 1;
+    while (index < frames.length - 1) {
+      if (this.isOwnFrame(frames[index], ownFiles)) {
+        index += 1;
+        continue;
+      }
+      const bridgeEnd = this.ownBridgeEnd(frames, index, ownFiles);
+      if (bridgeEnd !== undefined) {
+        index = bridgeEnd;
+        continue;
+      }
+      break;
     }
     return {
       key: frames[index]?.trim() ?? "",
@@ -446,13 +496,21 @@ export class OrmRuntimeRules {
 
   /**
    * Whether a stack frame is the ORM's own code (see {@link callSiteOf}).
+   *
+   * `ownFiles` holds the file URLs of the ORM chunks seen so far (seeded from
+   * `frames[0]` and expanded whenever an {@link OWN_INTERNAL_METHODS} frame
+   * such as `statement`, `guard`, or `runAtomicBatch` matches): in a Bun
+   * (JavaScriptCore) bundle, stack frames omit class names, so repository CRUD
+   * methods (`findMany`, `findOne`, `clear`, ...) are only treated as classless
+   * ORM frames when they come from a known ORM chunk, preventing an application
+   * method with the same name in another chunk from being skipped (#Q5362).
    */
-  protected isOwnFrame(frame: string): boolean {
-    if (
-      /[\\/]alepha[\\/](?:src|dist)[\\/](?:orm|tracing|core)[\\/](?![^(]*__tests__)/.test(
-        frame,
-      )
-    ) {
+  protected isOwnFrame(
+    frame: string,
+    ownFiles?: Set<string> | string,
+  ): boolean {
+    const files = typeof ownFiles === "string" ? new Set([ownFiles]) : ownFiles;
+    if (this.isOwnOrmFrame(frame, files)) {
       return true;
     }
     // A traced statement runs under its span: the tracer's and the async
@@ -461,14 +519,123 @@ export class OrmRuntimeRules {
       /at (?:async )?(?:\w*Tracer|AlsProvider|Span|AsyncLocalStorage)\.\w+/.test(
         frame,
       ) ||
-      frame.includes("(node:internal/")
+      frame.includes("(node:internal/") ||
+      frame.includes("(node:async_hooks:")
     ) {
       return true;
     }
+    return false;
+  }
+
+  /**
+   * Whether `frame` belongs to the ORM itself (source path, V8 `Class.method`,
+   * or Bun classless ORM method).
+   */
+  protected isOwnOrmFrame(frame: string, ownFiles?: Set<string>): boolean {
+    if (
+      /[\\/]alepha[\\/](?:src|dist)[\\/](?:orm|tracing|core)[\\/](?![^(]*__tests__)/.test(
+        frame,
+      )
+    ) {
+      return true;
+    }
+    const parsed = this.frameMethod(frame);
+    if (!parsed) {
+      return false;
+    }
+    if (parsed.className) {
+      return (
+        /(?:Repository|Provider|Executor|OrmRuntimeRules)$/.test(
+          parsed.className,
+        ) &&
+        (OrmRuntimeRules.OWN_METHODS.has(parsed.method) ||
+          (parsed.alias !== undefined &&
+            OrmRuntimeRules.OWN_METHODS.has(parsed.alias)))
+      );
+    }
+    if (OrmRuntimeRules.OWN_INTERNAL_METHODS.has(parsed.method)) {
+      const file = this.frameFile(frame);
+      if (file && ownFiles) {
+        ownFiles.add(file);
+      }
+      return true;
+    }
+    if (ownFiles && OrmRuntimeRules.OWN_METHODS.has(parsed.method)) {
+      const file = this.frameFile(frame);
+      return file !== undefined && ownFiles.has(file);
+    }
+    return false;
+  }
+
+  /**
+   * When `frames[start]` starts a Bun classless tracing/ALS/closure bridge
+   * (such as `Repository.guard`'s `run` -> `Tracer.runInSpan` ->
+   * `node:async_hooks` -> `AlsProvider.overlay` -> `guard`, or
+   * `runAtomicBatch`'s `<anonymous>` -> `AlsProvider.nest` ->
+   * `runTransaction`) that returns to an enclosing ORM frame, returns the
+   * index of that enclosing ORM frame. Returns `undefined` when no enclosing
+   * ORM frame follows, so an application callback inside `tracer.span(...)` is
+   * never skipped.
+   */
+  protected ownBridgeEnd(
+    frames: string[],
+    start: number,
+    ownFiles?: Set<string>,
+  ): number | undefined {
+    const limit = Math.min(
+      frames.length - 1,
+      start + OrmRuntimeRules.MAX_BRIDGE_DEPTH,
+    );
+    for (let i = start; i < limit; i++) {
+      const frame = frames[i];
+      if (i > start && this.isOwnOrmFrame(frame, ownFiles)) {
+        return i;
+      }
+      if (this.isBridgeFrame(frame)) {
+        continue;
+      }
+      return undefined;
+    }
+    return undefined;
+  }
+
+  protected isBridgeFrame(frame: string): boolean {
+    if (
+      frame.includes("(node:internal/") ||
+      frame.includes("(node:async_hooks:") ||
+      /at (?:async )?(?:\w*Tracer|AlsProvider|Span|AsyncLocalStorage)\.\w+/.test(
+        frame,
+      )
+    ) {
+      return true;
+    }
+    const parsed = this.frameMethod(frame);
+    return (
+      !!parsed &&
+      !parsed.className &&
+      OrmRuntimeRules.BRIDGE_METHODS.has(parsed.method)
+    );
+  }
+
+  protected frameFile(frame: string): string | undefined {
+    const inParens = /\(([^()]+?):\d+:\d+\)\s*$/.exec(frame);
+    if (inParens) {
+      return inParens[1];
+    }
+    const bare = /^\s*at\s+(?:async\s+)?([^\s()]+?):\d+:\d+\s*$/.exec(frame);
+    return bare?.[1];
+  }
+
+  protected frameMethod(
+    frame: string,
+  ): { className?: string; method: string; alias?: string } | undefined {
     const match =
-      /at (?:async )?(\w*(?:Repository|Provider|Executor|OrmRuntimeRules))\.(\w+)/.exec(
+      /^\s*at\s+(?:async\s+)?(?:([\w$]+)\.)?([\w$]+|<anonymous>)(?:\s+\[as\s+([\w$]+)\])?\s+\(/.exec(
         frame,
       );
-    return !!match && OrmRuntimeRules.OWN_METHODS.has(match[2]);
+    if (!match) {
+      return undefined;
+    }
+    return { className: match[1], method: match[2], alias: match[3] };
   }
 }
