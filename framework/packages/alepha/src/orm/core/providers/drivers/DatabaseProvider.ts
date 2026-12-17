@@ -38,6 +38,7 @@ import type { SequencePrimitive } from "../../primitives/$sequence.ts";
 import { databaseEnvSchema } from "../../schemas/databaseEnvSchema.ts";
 import type { ModelBuilder } from "../../services/ModelBuilder.ts";
 import { DrizzleKitProvider } from "../DrizzleKitProvider.ts";
+import { OrmRuntimeRules, type StatementSite } from "../OrmRuntimeRules.ts";
 
 /**
  * A raw statement: a `sql` template, or a plain string run as it is.
@@ -49,6 +50,7 @@ export abstract class DatabaseProvider {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly log = $logger();
   protected readonly tracer = $inject(Tracer);
+  protected readonly runtimeRules = $inject(OrmRuntimeRules);
   /**
    * @internal Driver plumbing, outside semver.
    */
@@ -322,10 +324,20 @@ export abstract class DatabaseProvider {
       signal?: AbortSignal;
       inTransaction: boolean;
       timeout?: DurationLike | false;
+      /**
+       * The statement's shape, for the runtime rules (`OrmRuntimeRules`):
+       * `select` on the repository's table. The call site is captured here,
+       * synchronously, so the caller's frame is still on the stack.
+       */
+      shape?: { op: string; table: string };
     },
-    run: () => Promise<R>,
+    run: (site: StatementSite) => Promise<R>,
   ): Promise<R> {
-    const fn = () => this.measured(run);
+    const site = this.runtimeRules.begin(
+      options.shape?.op ?? (kind === "read" ? "select" : "write"),
+      options.shape?.table ?? "",
+    );
+    const fn = () => this.measured(() => run(site), site);
     if (options.inTransaction) {
       options.signal?.throwIfAborted();
       return fn();
@@ -956,8 +968,10 @@ export abstract class DatabaseProvider {
    * statement goes to the transaction's connection, not the pool.
    */
   public execute(statement: SQLLike): Promise<Record<string, unknown>[]> {
+    // A raw statement's shape is `raw`: its SQL is never recorded (#E86).
+    const site = this.runtimeRules.begin("raw", "");
     if (!this.tracer.recording) {
-      return this.measured(() => this.executeStatement(statement));
+      return this.measured(() => this.executeStatement(statement), site);
     }
     // One `query` span per raw statement (#E86), inside a trace only. The
     // SQL text and its bound values are never recorded.
@@ -967,7 +981,7 @@ export abstract class DatabaseProvider {
         requireParent: true,
         attributes: { "db.system.name": this.systemName },
       },
-      () => this.measured(() => this.executeStatement(statement)),
+      () => this.measured(() => this.executeStatement(statement), site),
     );
   }
 
@@ -976,23 +990,36 @@ export abstract class DatabaseProvider {
    * `db` metric (`State["alepha.request.metrics"]`): one more
    * statement, and its duration. Outside a request there is no carrier and
    * nothing is measured. A failed statement still counts: it was a round
-   * trip.
+   * trip. A read the repository answered from its cache does not
+   * (`site.cached`): it never reached the database.
+   *
+   * The same duration feeds the runtime rules (`OrmRuntimeRules`), timed on
+   * `performance.now()`, which a spec's `travel()` does not move.
    *
    * A driver that sends several statements in one round trip (D1's `batch`)
    * measures that call once.
    */
-  protected async measured<R>(fn: () => Promise<R>): Promise<R> {
+  protected async measured<R>(
+    fn: () => Promise<R>,
+    site?: StatementSite,
+  ): Promise<R> {
     const metrics = this.alepha.store.getUntracked("alepha.request.metrics");
-    if (!metrics) {
+    if (!metrics && !site?.site) {
       return fn();
     }
-    const started = this.dateTime.nowMillis();
+    const started = performance.now();
     try {
       return await fn();
     } finally {
-      const entry = (metrics.db ??= { count: 0, durationMs: 0 });
-      entry.count += 1;
-      entry.durationMs += this.dateTime.nowMillis() - started;
+      const durationMs = performance.now() - started;
+      if (metrics && !site?.cached) {
+        const entry = (metrics.db ??= { count: 0, durationMs: 0 });
+        entry.count += 1;
+        entry.durationMs += durationMs;
+      }
+      if (site) {
+        this.runtimeRules.end(site, durationMs);
+      }
     }
   }
 

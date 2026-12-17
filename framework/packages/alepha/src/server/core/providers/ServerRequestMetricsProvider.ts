@@ -1,53 +1,23 @@
-import {
-  $env,
-  $hook,
-  $inject,
-  Alepha,
-  type Infer,
-  type RequestMetrics,
-  z,
-} from "alepha";
-import { $logger } from "alepha/logger";
-
-const envSchema = z.object({
-  SERVER_DB_QUERY_WARN: z
-    .number()
-    .meta({ min: 0, secret: false })
-    .describe(
-      "Database queries one request may run before it is logged as a warning. 0 turns the warning off.",
-    )
-    .default(30),
-});
-
-declare module "alepha" {
-  interface Env extends Partial<Infer<typeof envSchema>> {}
-}
+import { $hook, $inject, Alepha, type RequestMetrics } from "alepha";
 
 /**
  * Reports how many database queries each request ran, and how long they took.
  *
  * It reads the `alepha.request.metrics` carrier the router seeds and the
- * layers that do the work fill (the ORM adds one `db` call per statement):
- *
- * - a `Server-Timing` entry per resource, `db;dur=84;desc="12 queries"`, so a
- *   browser's devtools, a Playwright run or a load test sees how many round
- *   trips a response cost, in production too;
- * - a `warn` log when one request runs more database queries than
- *   `SERVER_DB_QUERY_WARN`: the shape of a query in a loop, which no single
- *   slow statement reveals.
+ * layers that do the work fill (the ORM adds one `db` call per statement),
+ * and writes a `Server-Timing` entry per resource, `db;dur=84;desc="12 queries"`, so a
+ * browser's devtools, a Playwright run or a load test sees how many round
+ * trips a response cost, in production too. A request that runs too many is
+ * the `db.too-many-queries` runtime rule's to report (`OrmRuntimeRules`).
  *
  * Unlike {@link ServerTimingProvider} it is on in production, since that is
- * where the round trips cost the most. `options.header: false` keeps the log
- * and drops the header.
+ * where the round trips cost the most. `options.header: false` drops the header.
  *
  * The header is written when the response is handed back, so the rest of a
- * streamed page is not in it; the warning waits for `server:response:end`,
- * and counts it.
+ * streamed page is not in it.
  */
 export class ServerRequestMetricsProvider {
   protected readonly alepha = $inject(Alepha);
-  protected readonly log = $logger();
-  protected readonly env = $env(envSchema);
 
   public options = {
     /**
@@ -60,7 +30,7 @@ export class ServerRequestMetricsProvider {
     on: "server:response:after",
     // Before `ServerTimingProvider` (last), which appends to the header.
     priority: "first",
-    handler: ({ route, response }) => {
+    handler: ({ response }) => {
       const metrics = this.alepha.store.getUntracked("alepha.request.metrics");
       if (!metrics) {
         return;
@@ -74,26 +44,6 @@ export class ServerRequestMetricsProvider {
             ? `${existing}, ${header}`
             : header;
         }
-      }
-    },
-  });
-
-  /**
-   * The warning, once the response is over: a streamed page's loaders run
-   * after the headers leave, and their queries count too.
-   */
-  public readonly onResponseEnd = $hook({
-    on: "server:response:end",
-    handler: ({ route, metrics }) => {
-      const db = metrics.db;
-      const budget = Number(this.env.SERVER_DB_QUERY_WARN ?? 30);
-      if (db && budget > 0 && db.count > budget) {
-        this.log.warn("Request ran many database queries", {
-          route: route.path,
-          method: route.method ?? "GET",
-          queries: db.count,
-          durationMs: Math.round(db.durationMs),
-        });
       }
     },
   });

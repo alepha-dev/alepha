@@ -3,6 +3,7 @@ import {
   $inject,
   $store,
   AlephaError,
+  RuntimeRulesProvider,
   SchemaValidator,
   type ZodString,
 } from "alepha";
@@ -68,6 +69,7 @@ export abstract class SocketWebSocketServerProvider extends WebSocketServerProvi
   protected readonly roomManager = $inject(RoomManager);
   protected readonly topicService = $inject(WebSocketTopicService);
   protected readonly schemaValidator = $inject(SchemaValidator);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly log = $logger();
   protected readonly wsOptions = $store(websocketOptions);
@@ -693,12 +695,18 @@ export abstract class SocketWebSocketServerProvider extends WebSocketServerProvi
         path,
         message: text,
       });
-      connection.handleMessage(text).catch((error) => {
-        this.log.error(
-          `Unhandled error in message handler for ${connectionId}:`,
-          error,
-        );
-      });
+      // Each message is a unit of work the runtime rules judge on its own,
+      // like a request: a query in a loop in a handler is an N+1 there too.
+      this.runtimeRules
+        .runUnit({ kind: "message", route: path }, () =>
+          connection.handleMessage(text),
+        )
+        .catch((error) => {
+          this.log.error(
+            `Unhandled error in message handler for ${connectionId}:`,
+            error,
+          );
+        });
     });
 
     ws.onClose((code, reason) => {

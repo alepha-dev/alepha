@@ -87,6 +87,7 @@ import {
   DatabaseProvider,
   type SQLLike,
 } from "../providers/drivers/DatabaseProvider.ts";
+import type { StatementSite } from "../providers/OrmRuntimeRules.ts";
 import type { TObjectInsert } from "../schemas/insertSchema.ts";
 import type { TObjectUpdate } from "../schemas/updateSchema.ts";
 import { DbErrorParser } from "./DbErrorParser.ts";
@@ -715,7 +716,7 @@ export abstract class Repository<T extends ZObject> {
     query: PgQueryRelations<T, R> = {},
     opts: StatementOptions = {},
   ): Promise<PgStatic<T, R>[]> {
-    return this.guard("read", "select", opts, async () => {
+    return this.guard("read", "select", opts, async (site) => {
       // Check cache. Never inside a transaction: a read there can see rows the
       // transaction wrote and may still roll back, and a hit would hide them.
       if (opts.for && opts.cache) {
@@ -740,7 +741,12 @@ export abstract class Repository<T extends ZObject> {
           this.tableName,
           cacheKey,
         );
-        if (cached) return cached;
+        if (cached) {
+          // No round trip: neither the request's metric nor a runtime rule
+          // counts it.
+          site.cached = true;
+          return cached;
+        }
       }
 
       await this.alepha.events.emit("repository:read:before", {
@@ -3172,8 +3178,10 @@ export abstract class Repository<T extends ZObject> {
     kind: "read" | "write",
     operation: "select" | "insert" | "update" | "delete",
     opts: StatementOptions,
-    fn: () => Promise<R>,
+    fn: (site: StatementSite) => Promise<R>,
   ): Promise<R> {
+    // Synchronously from the caller's call, so the runtime rules capture its
+    // call site (`OrmRuntimeRules`) while its frame is still on the stack.
     const run = () =>
       this.provider.statement(
         kind,
@@ -3181,6 +3189,7 @@ export abstract class Repository<T extends ZObject> {
           signal: opts.signal,
           inTransaction: this.inTransaction(opts),
           timeout: opts.timeout,
+          shape: { op: operation, table: this.tableName },
         },
         fn,
       );

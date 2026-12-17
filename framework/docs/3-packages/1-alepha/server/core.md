@@ -53,12 +53,11 @@ Convention-driven HTTP server with automatic validation and type inference.
 
 Environment variables used to configure this module. These can be set in your `.env` file or through your deployment configuration.
 
-| Variable               | Type    | Default   | Description                                                                                     |
-| ---------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------- |
-| `SERVER_DB_QUERY_WARN` | number  | 30        | Database queries one request may run before it is logged as a warning. 0 turns the warning off. |
-| `SERVER_HOST`          | text    | localhost | Set 0.0.0.0 to listen on all interfaces.                                                        |
-| `SERVER_PORT`          | integer | 3000      | Set 0 to listen on a random port.                                                               |
-| `SITE_GATE_PASSWORD`   | text    | -         | Password of the site gate: with SITE_GATE_USERNAME, puts the whole site behind HTTP basic auth. |
-| `SITE_GATE_USERNAME`   | text    | -         | Username of the site gate: with SITE_GATE_PASSWORD, puts the whole site behind HTTP basic auth. |
-| `TRUST_PROXY`          | boolean | true      | Trust proxy headers for client IP                                                               |
-| `TRUST_PROXY_HOPS`     | integer | 1         | Number of trusted reverse proxies in front of this server                                       |
+| Variable             | Type    | Default   | Description                                                                                     |
+| -------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------- |
+| `SERVER_HOST`        | text    | localhost | Set 0.0.0.0 to listen on all interfaces.                                                        |
+| `SERVER_PORT`        | integer | 3000      | Set 0 to listen on a random port.                                                               |
+| `SITE_GATE_PASSWORD` | text    | -         | Password of the site gate: with SITE_GATE_USERNAME, puts the whole site behind HTTP basic auth. |
+| `SITE_GATE_USERNAME` | text    | -         | Username of the site gate: with SITE_GATE_PASSWORD, puts the whole site behind HTTP basic auth. |
+| `TRUST_PROXY`        | boolean | true      | Trust proxy headers for client IP                                                               |
+| `TRUST_PROXY_HOPS`   | integer | 1         | Number of trusted reverse proxies in front of this server                                       |
