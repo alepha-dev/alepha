@@ -47,6 +47,27 @@ class CountingReports extends ProjectReportsService {
     this.count("questsReport");
     return super.questsReport(projectId, query);
   }
+
+  protected override async questsByArea(
+    ...args: Parameters<ProjectReportsService["questsByArea"]>
+  ) {
+    this.count("questsByArea");
+    return super.questsByArea(...args);
+  }
+
+  protected override async questsByPriority(
+    ...args: Parameters<ProjectReportsService["questsByPriority"]>
+  ) {
+    this.count("questsByPriority");
+    return super.questsByPriority(...args);
+  }
+
+  protected override async questsByTag(
+    ...args: Parameters<ProjectReportsService["questsByTag"]>
+  ) {
+    this.count("questsByTag");
+    return super.questsByTag(...args);
+  }
 }
 
 const token = (id: string): UserAccountToken => ({ id, roles: ["user"] });
@@ -274,6 +295,174 @@ describe("dashboard shared reads", () => {
       // once per wave of the board.
       expect(counter.of("organization_members")).toBeLessThanOrEqual(2);
       violations.expectNone();
+    });
+  });
+
+  describe("quest breakdown (#Q5395)", () => {
+    it("reads only the requested dimension, shares per (projectId, by) via DashboardReadShare, and never calls questsReport", async ({
+      expect,
+    }) => {
+      const project = await repos.projects.getOne({
+        where: { id: { eq: projectId } },
+      });
+      const acceptedAt = dateTime.now().subtract(2, "day").toISOString();
+      const completedAt = dateTime.now().subtract(1, "day").toISOString();
+      await createTestQuest(alepha, project, {
+        area: "lore/plan",
+        priority: "high",
+        tags: ["perf", "bug"],
+        acceptedAt,
+        completedAt,
+      });
+      await createTestQuest(alepha, project, {
+        area: "lore/core",
+        priority: "medium",
+        tags: ["perf"],
+      });
+
+      await add("questBreakdown", { by: "area" });
+      await add("questBreakdown", { by: "priority" });
+      await add("questBreakdown", { by: "tag" });
+      await add("questBreakdown", { by: "tag" });
+
+      const counter = alepha.inject(ReadCounter);
+      counter.reset();
+      const loaded = await load();
+
+      expect(reports.calls.get("questsReport")).toBeUndefined();
+      // Both `by: "tag"` tiles share one underlying read via DashboardReadShare.
+      expect(reports.calls.get("questsByArea")).toBe(1);
+      expect(reports.calls.get("questsByPriority")).toBe(1);
+      expect(reports.calls.get("questsByTag")).toBe(1);
+      expect(counter.of("quests")).toBe(2);
+
+      const report = await reports.questsReport(projectId, {});
+      const valueOf = (by: string) => {
+        const card = loaded.cards.find(
+          (it) =>
+            it.metric === "questBreakdown" &&
+            (it.filters as { by?: string }).by === by,
+        )!;
+        return loaded.values.find((it) => it.cardId === card.id)!;
+      };
+      expect(valueOf("area").segments).toEqual(
+        report.byArea.map((row) => ({
+          label: row.area,
+          value: row.completed + row.remaining,
+        })),
+      );
+      expect(valueOf("priority").segments).toEqual(
+        report.byPriority.map((row) => ({
+          label: row.priority,
+          value: row.completed + row.remaining,
+        })),
+      );
+      expect(valueOf("tag").segments).toEqual(
+        report.byTag.map((row) => ({
+          label: row.tag,
+          value: row.completed + row.remaining,
+        })),
+      );
+    });
+
+    it("resolves QuestBreakdownMetric (area, priority, tag) and questsReport with >1000 quests and zero runtime violations", async ({
+      expect,
+    }) => {
+      const totalCompleted = 1050;
+      const totalOpen = 10;
+      const baseMs = dateTime.now().subtract(20, "day").valueOf();
+      const batch: Array<
+        Parameters<typeof repos.quests.createMany>[0][number]
+      > = [];
+      const priorities = ["high", "medium", "low"] as const;
+      const areas = ["lore/plan", "lore/core", "alepha/orm"] as const;
+
+      for (let i = 0; i < totalCompleted; i++) {
+        const acceptedAt = new Date(baseMs + i * 60_000).toISOString();
+        const completedAt = new Date(
+          baseMs + i * 60_000 + 3_600_000,
+        ).toISOString();
+        batch.push({
+          shortId: i + 1,
+          projectId,
+          createdBy: owner.id,
+          title: `Completed ${i + 1}`,
+          description: "",
+          area: areas[i % areas.length]!,
+          priority: priorities[i % priorities.length]!,
+          tags: i % 2 === 0 ? ["perf", "bug"] : ["feat"],
+          acceptedAt,
+          completedAt,
+          acceptedBy: owner.id,
+          completedBy: owner.id,
+          history: [],
+        });
+      }
+      for (let i = 0; i < totalOpen; i++) {
+        batch.push({
+          shortId: totalCompleted + i + 1,
+          projectId,
+          createdBy: owner.id,
+          title: `Open ${i + 1}`,
+          description: "",
+          area: "lore/plan",
+          priority: "high",
+          tags: ["perf"],
+          history: [],
+        });
+      }
+      for (let i = 0; i < batch.length; i += 200) {
+        await repos.quests.createMany(batch.slice(i, i + 200));
+      }
+
+      await add("questBreakdown", { by: "area" });
+      await add("questBreakdown", { by: "priority" });
+      await add("questBreakdown", { by: "tag" });
+
+      const rules = alepha.inject(RuntimeRulesProvider);
+      rules.options.coldStart = false;
+      const violations = alepha.inject(RuntimeViolationRecorder);
+      violations.clear();
+
+      const loaded = await rules.runUnit(
+        { kind: "request", route: "/api/projects/:projectId/dashboard/values" },
+        load,
+      );
+      violations.expectNone();
+
+      const report = await rules.runUnit(
+        { kind: "request", route: "/api/projects/:projectId/reports/quests" },
+        () => reports.questsReport(projectId, {}),
+      );
+      violations.expectNone();
+
+      expect(report.funnel.completed).toBe(totalCompleted);
+      expect(report.funnel.todo).toBe(totalOpen);
+      expect(report.byTag).toEqual([
+        { tag: "perf", completed: 525, remaining: 10 },
+        { tag: "bug", completed: 525, remaining: 0 },
+        { tag: "feat", completed: 525, remaining: 0 },
+      ]);
+      expect(report.cycleTimeByPriority).toHaveLength(3);
+      for (const row of report.cycleTimeByPriority) {
+        expect(row.medianHours).toBe(1);
+        expect(row.p85Hours).toBe(1);
+      }
+      for (const value of loaded.values) {
+        expect(value.ok).toBe(true);
+      }
+      const tagCard = loaded.cards.find(
+        (it) =>
+          it.metric === "questBreakdown" &&
+          (it.filters as { by?: string }).by === "tag",
+      )!;
+      expect(
+        loaded.values.find((it) => it.cardId === tagCard.id)?.segments,
+      ).toEqual([
+        { label: "perf", value: 535 },
+        { label: "bug", value: 525 },
+        { label: "feat", value: 525 },
+      ]);
     });
   });
 });
