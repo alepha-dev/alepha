@@ -1,4 +1,4 @@
-import { $env, $inject, z } from "alepha";
+import { $env, $inject, type RuntimeRuleOverrides, z } from "alepha";
 import { CryptoProvider, SecretProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 // ⚠️ Type-only, and load-bearing. `alepha/security` declaration-merges `user`
@@ -49,6 +49,24 @@ export class SigilProxyController {
     method: "POST",
     path: "/sigil/ingest",
     description: "Same-origin sigil intake for this app's own browser code",
+    // The sigil's own intake is not the app's work: a batch of beacons is as
+    // large and as slow as the browser made it. Cast, so it still compiles
+    // against an `alepha` that declares none of these rules.
+    rules: {
+      "request.slow-action": {
+        enabled: false,
+        reason:
+          "the sigil's own intake: its cost is the batch the browser sent",
+      },
+      "response.too-large": {
+        enabled: false,
+        reason: "the sigil's own intake",
+      },
+      "db.too-many-queries": {
+        enabled: false,
+        reason: "the sigil's own intake",
+      },
+    } as RuntimeRuleOverrides,
     schema: {
       body: sigilEnvelope,
       headers: z.object({
@@ -211,11 +229,14 @@ export class SigilProxyController {
         ? {
             ...request.body,
             // And a context is a server's (#Q4748): a browser naming a job
-            // or a project would only be claiming one.
-            errors: request.body.errors.map(({ context: _, ...error }) => ({
-              ...error,
-              origin: "client" as const,
-            })),
+            // or a project would only be claiming one. So is a violation: a
+            // runtime rule judges the server.
+            errors: request.body.errors.map(
+              ({ context: _, violation: __, ...error }) => ({
+                ...error,
+                origin: "client" as const,
+              }),
+            ),
           }
         : request.body;
 
