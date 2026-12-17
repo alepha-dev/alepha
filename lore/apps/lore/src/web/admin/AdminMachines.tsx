@@ -1,11 +1,16 @@
 import { Badge, cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
 import { AdminPage } from "@alepha/ui/admin";
-import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
+import {
+  DataTable,
+  type DataTableFilterFields,
+  type DataTableFilterValues,
+} from "@alepha/ui/table";
 import type { AdminMachineController } from "@lore/core/api";
 import type { MachineResource } from "@lore/core/schemas";
 import { MachineModuleBadge } from "@lore/core/web";
-import { useClient, useQuery } from "alepha/react";
+import { useClient } from "alepha/react";
 import { Link } from "alepha/react/router";
+import { useCallback } from "react";
 
 /**
  * Every machine on the instance (#Q5091), the TypeScript Bay, mounted into
@@ -16,13 +21,6 @@ import { Link } from "alepha/react/router";
  */
 export const AdminMachines = () => {
   const client = useClient<AdminMachineController>();
-  const query = useQuery(
-    {
-      key: ["admin-machines"],
-      handler: () => client.findMachines(),
-    },
-    [client],
-  );
   const filterFields = {
     search: {
       preset: "search",
@@ -32,21 +30,30 @@ export const AdminMachines = () => {
       },
     },
   } satisfies DataTableFilterFields;
+  const fetcher = useCallback(
+    async (params: {
+      page: number;
+      size: number;
+      sort?: string;
+      filters?: DataTableFilterValues<typeof filterFields>;
+    }) =>
+      client.findMachines({
+        query: {
+          page: params.page,
+          size: params.size,
+          sort: params.sort,
+          search: params.filters?.search || undefined,
+        },
+      }),
+    [client],
+  );
   return (
     <AdminPage>
       <DataTable<MachineResource, typeof filterFields>
         className="min-h-0 flex-1"
-        data={query.data?.items ?? []}
-        query={{ data: query.data, loading: query.loading }}
+        persistenceKey="lore.admin.machines"
+        fetch={fetcher}
         filters={{ fields: filterFields }}
-        filter={(machine, values) => {
-          const search = values.search?.toLowerCase().trim();
-          return (
-            !search ||
-            machine.slug.toLowerCase().includes(search) ||
-            (machine.label ?? "").toLowerCase().includes(search)
-          );
-        }}
         emptyState={{
           title: "No machine yet",
           description:

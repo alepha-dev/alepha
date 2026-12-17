@@ -1,5 +1,5 @@
 import { $inject, z } from "alepha";
-import { $repository } from "alepha/orm";
+import { $repository, db, pageQuerySchema } from "alepha/orm";
 import { $secure } from "alepha/security";
 import { $action, NotFoundError, okSchema } from "alepha/server";
 
@@ -567,9 +567,12 @@ export class AdminMachineController {
     use: [$secure({ permissions: ["admin:machine:read"] })],
     description: "List every machine on this instance, newest first",
     schema: {
-      response: z.object({ items: z.array(machineResourceSchema) }),
+      query: pageQuerySchema.extend({
+        search: z.string().optional(),
+      }),
+      response: db.page(machineResourceSchema),
     },
-    handler: async () => ({ items: await this.console.listAll() }),
+    handler: async ({ query }) => this.console.listAll(query),
   });
 
   getMachineAdmin = $action({
