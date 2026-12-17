@@ -36,7 +36,14 @@ export interface CapabilityNavEntry {
   /**
    * Which of the sidebar's bands this sits in.
    */
-  group: "activity" | "work" | "requirements" | "record" | "ops" | "config";
+  group:
+    | "activity"
+    | "work"
+    | "requirements"
+    | "record"
+    | "build"
+    | "ops"
+    | "config";
   /**
    * Position within the band, ascending.
    *
@@ -118,6 +125,7 @@ export const NAV_BANDS: CapabilityNavEntry["group"][] = [
   // without Plan's Requirements option, and an empty group is dropped.
   "requirements",
   "record",
+  "build",
   "ops",
   "config",
 ];
@@ -130,6 +138,7 @@ export const BAND_TONES: Record<CapabilityNavEntry["group"], NavTone> = {
   work: "indigo",
   requirements: "success",
   record: "warning",
+  build: "primary",
   ops: "info",
   config: "neutral",
 };

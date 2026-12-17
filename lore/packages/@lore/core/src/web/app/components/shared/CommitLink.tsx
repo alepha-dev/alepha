@@ -48,11 +48,12 @@ const CommitLink = (props: CommitLinkProps) => {
     return <code className={cn("font-mono", props.className)}>{short}</code>;
   }
 
+  const external = links.forge !== "lore";
+
   return (
     <a
       href={links.commit(props.sha)}
-      target="_blank"
-      rel="noopener noreferrer"
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       className={cn(
         textLinkUnderlineClassName,
         "hover:text-foreground font-mono",

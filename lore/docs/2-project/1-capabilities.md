@@ -18,13 +18,14 @@ General**, and its commits link there.
 | **Prompts**  | (in Settings) | Prompts and the agent jobs they run on your machines. Off by default. |
 | **Reports**  | Reports       | Figures over a period, one tab per pillar. On by default.             |
 
-## The three pillars
+## The four pillars
 
-| Capability   | Sidebar entries                                                      | What it is for                                                 |
-| ------------ | -------------------------------------------------------------------- | -------------------------------------------------------------- |
-| **Plan**     | Quests, Epics, Releases, Feedback, Personas, Use cases, Requirements | The work: what is planned, in progress, shipped and asked for. |
-| **Remember** | Folios                                                               | The memory: linked notes, files and their history.             |
-| **Ship**     | Apps, Errors, Stacks, Artifacts                                      | What you run: deploys, analytics, errors and checks.           |
+| Capability   | Sidebar entries                                                      | What it is for                                                                                |
+| ------------ | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **Plan**     | Quests, Epics, Releases, Feedback, Personas, Use cases, Requirements | The work: what is planned, in progress, shipped and asked for.                                |
+| **Remember** | Folios                                                               | The memory: linked notes, files and their history.                                            |
+| **Build**    | Code                                                                 | The code: git repositories hosted on Lore. See [Repositories](/lore/docs/build-repositories). |
+| **Ship**     | Apps, Errors, Stacks, Artifacts                                      | What you run: deploys, analytics, errors and checks.                                          |
 
 A capability is the pillar; the things inside it keep their own names. A quest
 is still a quest and a deploy is still a deploy: Ship is where deploys live.

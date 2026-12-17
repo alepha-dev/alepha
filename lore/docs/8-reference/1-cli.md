@@ -514,6 +514,27 @@ project's **Quality** report. It reads `coverage/coverage-summary.json` and
 `--branch` files the run under another branch than the checked-out one. See
 [Quality](/lore/docs/project-quality).
 
+## Code
+
+A project's git repositories on Lore, when **Build** is on. See
+[Repositories](/lore/docs/build-repositories).
+
+| Command                               | What it does                                                                                                    |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `lore clone <project>[/<repo>] [dir]` | Clone a Lore repository and install `lore` as git's credential helper for that instance.                        |
+| `lore code repo list`                 | The project's repositories, with their clone URLs.                                                              |
+| `lore code repo create <name>`        | Create an empty repository (`--default-branch`, defaults to `main`). Needs a project Admin.                     |
+| `lore code repo delete <name>`        | Delete a repository and everything in it. Needs a project Admin.                                                |
+| `lore code remote`                    | Print a clone URL; `--add` adds it as the `lore` remote of this checkout.                                       |
+| `lore code import [<repo>]`           | Push this checkout into a new or empty repository in byte-budgeted slices (`--max-mb`).                         |
+| `lore code tree [path]`               | A folder at a revision (`--ref`, `--repo`).                                                                     |
+| `lore code cat <path>`                | A file, numbered: 200 lines unless `--start-line` and `--end-line` say otherwise.                               |
+| `lore code log [path]`                | The history, newest first, 30 a page (`--page`), of one file or folder when given, each commit with its quests. |
+| `lore code show <sha>`                | One commit (a full sha or a unique prefix): its message, parents, quests and changed files.                     |
+| `lore code diff <from>..<to> [path]`  | The files changed between two revisions, or one file's diff.                                                    |
+| `lore code blame <path>`              | Each line's commit, author and quests.                                                                          |
+| `lore git-credential`                 | The credential helper git calls. Not for typing.                                                                |
+
 ## Apps and deploys
 
 These commands build and deploy the app in the current directory, which has to

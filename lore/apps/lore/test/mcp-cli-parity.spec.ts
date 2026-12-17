@@ -54,6 +54,9 @@ const ALIASES: Record<string, string> = {
   dashboard_card_update: "dashboard update",
   dashboard_card_remove: "dashboard remove",
   dashboard_card_reorder: "dashboard reorder",
+  // git's own verbs (#Q4139, #Q5379): `lore code cat` reads a file, `show` a commit.
+  code_file: "code cat",
+  code_commit: "code show",
   // The URL is the tool's answer; the command is `lore persona signin` (#Q4599).
   persona_signin_url: "persona signin",
   // The machine is the positional argument: `lore machine jobs <machine>`.
@@ -111,6 +114,9 @@ const POSITIONAL = new Set([
   "metric",
   "card",
   "ids",
+  // `lore code tree|cat|log|blame <path>` and `show <sha>` (#Q4139, #Q5379).
+  "path",
+  "sha",
   // A chat agent, by what a message mentions (#E170).
   "handle",
   // `lore job poke <id> [message]` (#Q4456).
@@ -155,6 +161,8 @@ const NOT_A_FLAG: Record<string, string[]> = {
   // A scope object is `--app`, `--epic`, `--release` or `--viewer` (#Q4206).
   dashboard_card_add: ["scope"],
   dashboard_card_update: ["scope"],
+  // One positional range, `<from>..<to>`, as git takes it (#Q4139, #Q5379).
+  code_diff: ["from", "to"],
   // Positional, or `--file`, or `-` for stdin (#Q4674).
   agent_run: ["text"],
   // `lore quest usage add`, run before `lore quest complete`, records it:

@@ -1,5 +1,6 @@
 import { z } from "alepha";
 
+import { codeCommitSummarySchema } from "./codeCommitSummarySchema.ts";
 import { gitRepositorySlugSchema } from "./gitRepositorySlugSchema.ts";
 
 /**
@@ -20,4 +21,9 @@ export const gitRepositorySchema = z.object({
    */
   backend: z.literal("local"),
   createdAt: z.datetime(),
+  /**
+   * The default branch's last commit; present when `lastCommit=true` was
+   * asked and the repository is not empty.
+   */
+  lastCommit: codeCommitSummarySchema.optional(),
 });

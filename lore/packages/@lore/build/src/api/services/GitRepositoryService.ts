@@ -10,6 +10,8 @@ import {
   codeRepositories,
 } from "../entities/codeRepositories.ts";
 import type { gitRepositorySchema } from "../schemas/gitRepositorySchema.ts";
+import { CodeBlameService } from "./CodeBlameService.ts";
+import { CodeCommitIndex } from "./CodeCommitIndex.ts";
 
 /**
  * Manages Lore-hosted git repositories: database rows and their underlying
@@ -23,6 +25,8 @@ export class GitRepositoryService {
   protected readonly backend = $inject(GitBackend);
   protected readonly limits = $inject(ProjectLimits);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
+  protected readonly index = $inject(CodeCommitIndex);
+  protected readonly blames = $inject(CodeBlameService);
   protected readonly repositories = $repository(codeRepositories);
   protected readonly projects = $repository(projects);
 
@@ -118,6 +122,8 @@ export class GitRepositoryService {
       throw new NotFoundError(`No repository named "${slug}".`);
     }
     await this.backend.delete(row.backendRef);
+    await this.blames.deleteFor(row.id);
+    await this.index.deleteFor(row.id);
     await this.repositories.deleteById(row.id);
   }
 
@@ -128,6 +134,8 @@ export class GitRepositoryService {
     const rows = await this.list(projectId);
     for (const row of rows) {
       await this.backend.delete(row.backendRef);
+      await this.blames.deleteFor(row.id);
+      await this.index.deleteFor(row.id);
       await this.repositories.deleteById(row.id);
     }
     return rows.length;

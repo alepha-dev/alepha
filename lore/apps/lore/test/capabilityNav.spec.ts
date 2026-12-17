@@ -1,3 +1,4 @@
+import { BuildShell } from "@lore/build/web";
 import { CAPABILITY_KEYS, type CapabilityKey } from "@lore/core/schemas";
 import { projectFixture } from "@lore/core/testing";
 import {
@@ -34,6 +35,7 @@ import { describe, it } from "vitest";
 const alepha = Alepha.create();
 alepha.inject(WorkShell);
 alepha.inject(KnowledgeShell);
+alepha.inject(BuildShell);
 alepha.inject(DeployShell);
 const shell = alepha.inject(ProjectShellRegistry);
 
@@ -151,14 +153,20 @@ describe("the sidebar, derived from capabilities", () => {
     expect(entry.activeOn?.("projectActivity")).toBe(false);
   });
 
-  it("lights Reports on Quality's tab, which has no entry of its own since Build went (#Q4217)", ({
+  it("gives Build its own band between Record and Ops, while Quality stays in Reports (#Q4133, #Q5379)", ({
     expect,
   }) => {
+    const all = offered(projectFixture());
+    expect(all).toContain("projectCode");
+    expect(all).not.toContain("reportsQuality");
+    const build = shell.navOf("build");
+    expect(build.map((entry) => entry.group)).toEqual(["build"]);
+
     const reports = CORE_NAV.find((entry) => entry.route === "projectReports")!;
     expect(reports.activeOn?.("reportsQuality")).toBe(true);
     expect(reports.activeOn?.("reportsFlow")).toBe(true);
-    expect(offered(projectFixture())).not.toContain("reportsQuality");
-    expect(NAV_BANDS as readonly string[]).not.toContain("build");
+    expect(NAV_BANDS.indexOf("build")).toBe(NAV_BANDS.indexOf("record") + 1);
+    expect(NAV_BANDS.indexOf("ops")).toBe(NAV_BANDS.indexOf("build") + 1);
   });
 
   it("offers no Notifications entry, at any capability set", ({ expect }) => {

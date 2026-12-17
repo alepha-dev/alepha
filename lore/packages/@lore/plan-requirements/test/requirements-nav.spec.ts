@@ -132,6 +132,8 @@ describe("the Requirements sidebar entries", () => {
       "work",
       "requirements",
       "record",
+      // Build's band (#Q4133, #E219).
+      "build",
       "ops",
       "config",
     ]);
