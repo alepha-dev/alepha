@@ -4,7 +4,7 @@ import type {
   ApiKeyOptionsResponse,
   ApiKeyStatus,
 } from "alepha/api/keys";
-import { useClient } from "alepha/react";
+import { useClient, useQuery } from "alepha/react";
 import {
   FormValidationError,
   useFieldValue,
@@ -12,7 +12,7 @@ import {
   useFormState,
 } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 
 import { Button } from "../core/Button.tsx";
 import {
@@ -23,7 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../core/Dialog.tsx";
-import { useToast } from "../core/useToast.tsx";
 import { Control } from "../form/Control.tsx";
 import { ApiKeyScopeMatrix } from "./ApiKeyScopeMatrix.tsx";
 
@@ -73,35 +72,19 @@ export interface ApiKeyCreateDialogProps {
  */
 export const ApiKeyCreateDialog = (props: ApiKeyCreateDialogProps) => {
   const api = useClient<ApiKeyController>();
-  const toaster = useToast();
   const { tr } = useI18n();
-  const [fetched, setFetched] = useState<ApiKeyOptionsResponse | undefined>();
+  const { data: fetched } = useQuery<ApiKeyOptionsResponse>(
+    {
+      enabled: props.open && !props.options,
+      handler: ({ signal }) =>
+        api.getApiKeyOptions(
+          {},
+          { request: { signal } },
+        ) as Promise<ApiKeyOptionsResponse>,
+    },
+    [api, props.open, props.options],
+  );
   const options = props.options ?? fetched;
-
-  useEffect(() => {
-    if (!props.open || props.options) {
-      return;
-    }
-    let cancelled = false;
-    (api.getApiKeyOptions() as Promise<ApiKeyOptionsResponse>)
-      .then((response) => {
-        if (!cancelled) {
-          setFetched(response);
-        }
-      })
-      .catch((error: any) => {
-        toaster.show(
-          error?.message ??
-            tr("account.keys.optionsError", {
-              default: "Could not load the key options",
-            }),
-          "danger",
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [props.open]);
 
   // Stable on purpose: `useForm` anchors its schema at mount. The presets
   // vary with the server's answer, so they reach the select as `items`, and

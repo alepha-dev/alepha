@@ -8,6 +8,8 @@ import {
   cn,
 } from "@alepha/ui";
 import { MarkdownView } from "@alepha/ui/markdown";
+import { AlephaError } from "alepha";
+import { useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   ChevronLeft,
@@ -92,8 +94,6 @@ export interface AttachmentLightboxProps {
 const AttachmentLightbox = (props: AttachmentLightboxProps) => {
   const { tr } = useI18n<I18n, "en">();
   const [index, setIndex] = useState(0);
-  const [text, setText] = useState<string | null>(null);
-  const [tooLarge, setTooLarge] = useState(false);
   // Which face of an HTML file is up. Preview first: it is what the file
   // was attached to show.
   const [tab, setTab] = useState<"preview" | "code">("preview");
@@ -137,43 +137,43 @@ const AttachmentLightbox = (props: AttachmentLightboxProps) => {
 
   // Fetch the body only for what will be read as text, and only up to the
   // ceiling: a preview should never be the reason a tab stops responding.
-  const fileId = current?.fileId;
+  const fileUrl = current
+    ? (current.src ?? `/api/files/${current.fileId}`)
+    : undefined;
   const isTextual = preview.kind === "markdown" || preview.kind === "text";
-  useEffect(() => {
-    if (!props.openId || !fileId || !isTextual) {
-      // Early return of the body fetch below — nothing to read, nothing to show.
-      // oxlint-disable-next-line react/set-state-in-effect
-      setText(null);
-      setTooLarge(false);
-      return;
-    }
-    let cancelled = false;
-    setText(null);
-    setTooLarge(false);
-    void fetch(`/api/files/${fileId}`, { credentials: "include" })
-      .then(async (res) => {
+  const previewQuery = useQuery<
+    | { url: string; tooLarge: true }
+    | { url: string; tooLarge: false; text: string }
+  >(
+    {
+      enabled: Boolean(props.openId && fileUrl && isTextual),
+      handler: async ({ signal }) => {
+        const url = fileUrl!;
+        const res = await fetch(url, { credentials: "include", signal });
+        if (!res.ok) {
+          throw new AlephaError(`Failed to fetch attachment (${res.status})`);
+        }
         const size = Number(res.headers.get("content-length") ?? 0);
         if (size > PREVIEW_MAX_BYTES) {
-          if (!cancelled) setTooLarge(true);
-          return;
+          return { url, tooLarge: true as const };
         }
         const body = await res.text();
-        if (cancelled) return;
         if (body.length > PREVIEW_MAX_BYTES) {
           // No `content-length` on a streamed response, so the body is the
           // only honest measure and it has to be checked after the read.
-          setTooLarge(true);
-          return;
+          return { url, tooLarge: true as const };
         }
-        setText(body);
-      })
-      .catch(() => {
-        if (!cancelled) setText(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [props.openId, fileId, isTextual]);
+        return { url, tooLarge: false as const, text: body };
+      },
+      onError: () => {},
+    },
+    [props.openId, fileUrl, isTextual],
+  );
+  const currentPreview =
+    previewQuery.data?.url === fileUrl ? previewQuery.data : undefined;
+  const tooLarge = currentPreview?.tooLarge === true;
+  const text =
+    currentPreview && !currentPreview.tooLarge ? currentPreview.text : null;
 
   // Arrow keys, because a carousel that only answers to clicks is a carousel
   // nobody pages through.

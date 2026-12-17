@@ -2,9 +2,9 @@ import type {
   MyAccountController,
   MyProfileController,
 } from "alepha/api/users";
-import { useAction, useClient } from "alepha/react";
+import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 
 import { Button } from "../core/Button.tsx";
 import {
@@ -69,31 +69,24 @@ export const AccountDeleteDialog = (props: AccountDeleteDialogProps) => {
   const profileApi = useClient<MyProfileController>();
   const { tr } = useI18n();
 
-  const [expected, setExpected] = useState<string | undefined>();
   const [confirm, setConfirm] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
 
-  useEffect(() => {
-    if (!props.open) {
-      return;
-    }
-    let cancelled = false;
-    profileApi
-      .getMyProfile()
-      .then((profile) => {
-        if (!cancelled) {
-          setExpected(profile.email ?? profile.username ?? "DELETE");
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setExpected("DELETE");
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [props.open, profileApi]);
+  const profileQuery = useQuery(
+    {
+      enabled: props.open,
+      handler: ({ signal }) =>
+        profileApi.getMyProfile({}, { request: { signal } }),
+      onError: () => {},
+    },
+    [profileApi, props.open],
+  );
+
+  const expected = profileQuery.error
+    ? "DELETE"
+    : profileQuery.data
+      ? (profileQuery.data.email ?? profileQuery.data.username ?? "DELETE")
+      : undefined;
 
   const close = () => {
     setConfirm("");

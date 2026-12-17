@@ -1,5 +1,5 @@
 import type { AdminAnalyticsQuery } from "alepha/api/analytics";
-import { useEffect, useState } from "react";
+import { useQuery } from "alepha/react";
 
 import {
   ANALYTICS_MAX_LIMIT,
@@ -55,13 +55,9 @@ export interface FilterValuesInput {
  */
 export const useFilterValues = (input: FilterValuesInput): FilterValuesApi => {
   const transport = input.transport;
-  // Keyed by the query it answers, so "still loading" is derived from a
-  // mismatch rather than written by the effect that starts the fetch, and a
-  // stale window's counts are never rendered as if they were current.
-  const [probe, setProbe] = useState<{
-    key: string;
-    values: Record<string, FilterValue[]>;
-  }>({ key: "", values: {} });
+  const fold = input.fold ?? "sum";
+  const enabled =
+    input.open && Boolean(input.dataset) && Boolean(input.measure);
 
   const key = JSON.stringify([
     input.dataset,
@@ -69,56 +65,53 @@ export const useFilterValues = (input: FilterValuesInput): FilterValuesApi => {
     input.filters,
     input.measure,
     input.dimensions,
-    input.fold ?? "sum",
+    fold,
   ]);
 
-  useEffect(() => {
-    if (!input.open || !input.dataset || !input.measure) return;
-    const [dataset, window, filters, measure, dimensions, fold] = JSON.parse(
-      key,
-    ) as [
-      string,
-      AnalyticsWindow,
-      AnalyticsFilterChip[],
-      string,
-      string[],
-      "sum" | "min" | "max" | "last",
-    ];
-    let cancelled = false;
+  const query = useQuery<{
+    key: string;
+    values: Record<string, FilterValue[]>;
+  }>(
+    {
+      enabled,
+      handler: async () => {
+        const dataset = input.dataset!;
+        const measure = input.measure;
+        const read = async (dim: string): Promise<[string, FilterValue[]]> => {
+          const body: AdminAnalyticsQuery = {
+            ...analyticsWindowBody(input.window),
+            where: analyticsWhere(
+              input.filters.filter((entry) => entry.dim !== dim),
+            ),
+            groupBy: [dim],
+            select: { [measure]: fold },
+            orderBy: { key: measure, direction: "desc" },
+            limit: ANALYTICS_MAX_LIMIT,
+          };
+          const result = await transport.queryDataset(dataset, body);
+          return [
+            dim,
+            result.rows.map((row) => ({
+              value: String(row[dim]),
+              total: Number(row[measure] ?? 0),
+            })),
+          ];
+        };
 
-    const read = async (dim: string): Promise<[string, FilterValue[]]> => {
-      const body: AdminAnalyticsQuery = {
-        ...analyticsWindowBody(window),
-        where: analyticsWhere(filters.filter((entry) => entry.dim !== dim)),
-        groupBy: [dim],
-        select: { [measure]: fold },
-        orderBy: { key: measure, direction: "desc" },
-        limit: ANALYTICS_MAX_LIMIT,
-      };
-      const result = await transport.queryDataset(dataset, body);
-      return [
-        dim,
-        result.rows.map((row) => ({
-          value: String(row[dim]),
-          total: Number(row[measure] ?? 0),
-        })),
-      ];
-    };
+        const entries = await Promise.all(
+          input.dimensions.map((dim) =>
+            read(dim).catch((): [string, FilterValue[]] => [dim, []]),
+          ),
+        );
+        return { key, values: Object.fromEntries(entries) };
+      },
+      onError: () => {},
+    },
+    [transport, enabled, key],
+  );
 
-    void Promise.all(
-      dimensions.map((dim) =>
-        read(dim).catch((): [string, FilterValue[]] => [dim, []]),
-      ),
-    ).then((entries) => {
-      if (cancelled) return;
-      setProbe({ key, values: Object.fromEntries(entries) });
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [transport, input.open, input.dataset, input.measure, key]);
-
-  const ready = probe.key === key;
-  return { values: ready ? probe.values : {}, loading: !ready };
+  // Keyed by the query it answers so a stale window's counts are never
+  // rendered as if they were current.
+  const ready = query.data?.key === key;
+  return { values: ready ? query.data!.values : {}, loading: !ready };
 };
