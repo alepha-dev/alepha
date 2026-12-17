@@ -1,4 +1,5 @@
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -37,36 +38,33 @@ export class MetricsReporter {
   protected readonly watcher = $inject(UnitWatcher);
   protected readonly services = $inject(ServiceManager);
   protected readonly inventory = $inject(MachineInventory);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected paths?: BayPathSet;
   protected statsTimer?: ReturnType<typeof setInterval>;
   protected unitsTimer?: ReturnType<typeof setInterval>;
   protected interval?: number;
 
-  constructor() {
-    this.inventory.register("host", () => this.gauges.inventory());
-    this.daemon.register({
-      name: "metrics",
-      start: ({ paths }) => {
-        this.paths = paths;
-        this.reconcile();
-      },
-      stop: () => this.halt(),
-    });
-    this.config.onChange(() => {
-      if (this.paths) this.reconcile();
-    });
-  }
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.inventory.register("host", () => this.gauges.inventory());
+      this.daemon.register({
+        name: "metrics",
+        start: ({ paths }) => {
+          this.paths = paths;
+          this.reconcile();
+        },
+        stop: () => this.halt(),
+      });
+      this.config.onChange(() => {
+        if (this.paths) this.reconcile();
+      });
+    },
+  });
 
   /** The units to watch, as Lore sends them: a bare name is a `.service`. */
   public units(): string[] {
-    return [
-      ...new Set(
-        this.config.current.metrics.units
-          .map((it) => it.trim())
-          .filter(Boolean)
-          .map((it) => (it.includes(".") ? it : `${it}.service`)),
-      ),
-    ];
+    return this.watcher.units(this.config.current.metrics.units);
   }
 
   protected reconcile(): void {
@@ -99,7 +97,7 @@ export class MetricsReporter {
   /** One reading: the gauges, and the inventory when it is due. */
   public async tick(): Promise<void> {
     try {
-      const at = new Date().toISOString();
+      const at = this.dateTime.nowISOString();
       const gauges = await this.gauges.read(
         this.config.current.apps.dataDir ?? "/",
       );
@@ -109,7 +107,7 @@ export class MetricsReporter {
       if (
         this.link.connected &&
         (!last ||
-          Date.now() - Date.parse(last) >=
+          this.dateTime.nowMillis() - Date.parse(last) >=
             MetricsReporter.INVENTORY_EVERY_MILLIS)
       ) {
         await this.inventory.send(at);
@@ -140,7 +138,7 @@ export class MetricsReporter {
     try {
       const current = await this.watcher.read(units, this.paths.mode);
       const changes = unitChanges(previous, current);
-      const at = new Date().toISOString();
+      const at = this.dateTime.nowISOString();
       for (const change of changes) {
         this.link.send({
           type: "event",

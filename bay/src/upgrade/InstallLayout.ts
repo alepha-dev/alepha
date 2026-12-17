@@ -2,6 +2,8 @@ import { mkdir, readlink, rename, rm, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
+import { $env, z } from "alepha";
+
 import type { BayMode } from "../core/BayPaths.ts";
 
 /**
@@ -33,17 +35,25 @@ export interface InstallPaths {
 export const BAY_PACKAGE = "@alepha/bay";
 
 export class InstallLayout {
+  protected readonly env = $env(
+    z.object({
+      BAY_HOME: z.text().optional(),
+      BAY_PREFIX: z.text().optional(),
+      BAY_SHIM: z.text().optional(),
+    }),
+  );
+
   public resolve(mode: BayMode): InstallPaths {
-    const home = process.env.BAY_HOME;
+    const home = this.env.BAY_HOME;
     const root =
-      process.env.BAY_PREFIX ??
+      this.env.BAY_PREFIX ??
       (home
         ? join(home, "install")
         : mode === "system"
           ? "/opt/bay"
           : join(homedir(), ".local", "share", "bay"));
     const shim =
-      process.env.BAY_SHIM ??
+      this.env.BAY_SHIM ??
       (home
         ? join(home, "bin", "bay")
         : mode === "system"

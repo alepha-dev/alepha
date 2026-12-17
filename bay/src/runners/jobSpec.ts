@@ -110,13 +110,6 @@ const SOURCE_KEYS = new Set(["mode", "repository", "ref", "branch", "resume"]);
 
 export class JobSpecError extends Error {}
 
-/**
- * Whether an absolute path is taken as a repository: an end-to-end suite's
- * way to run a read job with no network. A machine sets it on purpose.
- */
-export const localRepositoriesAllowed = () =>
-  process.env.BAY_ALLOW_LOCAL_REPOSITORIES === "1";
-
 export const validRefName = (name: string): boolean =>
   REF_NAME.test(name) &&
   !["..", "//", "/.", ".lock/", "@{"].some((bad) => name.includes(bad)) &&
@@ -127,7 +120,10 @@ export const validRefName = (name: string): boolean =>
 export const validRef = (ref: string): boolean =>
   COMMIT_PATTERN.test(ref) || PULL_REF.test(ref) || validRefName(ref);
 
-export const validRepository = (repository: string): boolean => {
+export const validRepository = (
+  repository: string,
+  allowLocal = false,
+): boolean => {
   if (GITHUB_REPO.test(repository)) {
     const name = repository.slice(repository.lastIndexOf("/") + 1);
     return name !== "." && name !== ".." && !name.includes("..");
@@ -141,17 +137,15 @@ export const validRepository = (repository: string): boolean => {
     return !repository.includes("..") && !repository.includes("::");
   }
   return (
-    localRepositoriesAllowed() &&
-    isAbsolute(repository) &&
-    normalize(repository) === repository
+    allowLocal && isAbsolute(repository) && normalize(repository) === repository
   );
 };
 
-export const onGitHub = (repository: string): boolean =>
+export const onGitHub = (repository: string, allowLocal = false): boolean =>
   GITHUB_REPO.test(repository) ||
   repository.startsWith("git@github.com:") ||
   repository.startsWith("ssh://git@github.com/") ||
-  (localRepositoriesAllowed() && isAbsolute(repository));
+  (allowLocal && isAbsolute(repository));
 
 export const sourceMode = (source?: JobSource): JobSource["mode"] =>
   source?.mode ?? "none";
@@ -189,7 +183,11 @@ const int = (value: unknown, field: string): number | undefined => {
  * to: every URL in it must be on that origin, since the job key goes to Lore
  * and to nothing else. Lore's own `id` is read and dropped.
  */
-export const parseJobSpec = (raw: unknown, loreUrl: string): JobSpec => {
+export const parseJobSpec = (
+  raw: unknown,
+  loreUrl: string,
+  options: { allowLocalRepositories?: boolean } = {},
+): JobSpec => {
   if (!isObject(raw)) fail("the job spec is not an object");
   const body = raw as Record<string, unknown>;
   for (const key of Object.keys(body)) {
@@ -260,18 +258,22 @@ export const parseJobSpec = (raw: unknown, loreUrl: string): JobSpec => {
         : {}),
     };
   }
-  validateSpec(spec, loreUrl);
+  validateSpec(spec, loreUrl, options.allowLocalRepositories);
   return spec;
 };
 
-export const validateSpec = (spec: JobSpec, loreUrl: string): void => {
+export const validateSpec = (
+  spec: JobSpec,
+  loreUrl: string,
+  allowLocalRepositories = false,
+): void => {
   const adapter = adapterFor(spec.agent);
   validateAccount(spec.agentAccount, adapter);
   if (spec.model && !MODEL_PATTERN.test(spec.model)) {
     fail(`"${spec.model}" is not a model name this bay passes to an agent`);
   }
   if (spec.kind === "agent") {
-    validateAgent(spec, adapter, loreUrl);
+    validateAgent(spec, adapter, loreUrl, allowLocalRepositories);
     return;
   }
   if (spec.kind === "check") {
@@ -339,6 +341,7 @@ const validateAgent = (
   spec: JobSpec,
   adapter: AgentAdapter,
   loreUrl: string,
+  allowLocalRepositories = false,
 ): void => {
   if (!NAME_PATTERN.test(spec.project ?? "")) {
     fail(`the project "${spec.project}" is not a directory name this bay uses`);
@@ -375,7 +378,7 @@ const validateAgent = (
       `idleSeconds ${spec.idleSeconds} is outside ${MIN_JOB_IDLE_SECONDS} to ${MAX_JOB_TIMEOUT_SECONDS}`,
     );
   }
-  validateSource(spec.source);
+  validateSource(spec.source, allowLocalRepositories);
   if (spec.output && spec.output !== "json") {
     fail(`unknown output "${spec.output}": this bay prints json or the stream`);
   }
@@ -412,7 +415,10 @@ const validateAgent = (
   }
 };
 
-export const validateSource = (source?: JobSource): void => {
+export const validateSource = (
+  source?: JobSource,
+  allowLocal = false,
+): void => {
   if (!source) return;
   if (source.mode === "none") {
     if (source.repository || source.ref || source.branch) {
@@ -426,7 +432,7 @@ export const validateSource = (source?: JobSource): void => {
     );
   }
   const repository = source.repository ?? "";
-  if (!validRepository(repository)) {
+  if (!validRepository(repository, allowLocal)) {
     fail(
       `"${repository}" is not a git remote this bay clones (https://..., ssh://... or user@host:path)`,
     );
@@ -435,7 +441,7 @@ export const validateSource = (source?: JobSource): void => {
   if (ref && !validRef(ref)) {
     fail(`"${ref}" is not a branch, a tag, a commit or pull/<n>/head`);
   }
-  if (PULL_REF.test(ref) && !onGitHub(repository)) {
+  if (PULL_REF.test(ref) && !onGitHub(repository, allowLocal)) {
     fail(
       `${ref} is a GitHub pull request ref, and ${repository} is not on GitHub`,
     );

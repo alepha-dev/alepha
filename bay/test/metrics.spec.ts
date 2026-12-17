@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { MACHINE_WS_PATH } from "@lore/core/machine";
 import { Alepha } from "alepha";
 import { AlephaServerLinksClient } from "alepha/server/links";
+import { BunShellProvider, ShellProvider } from "alepha/system";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
@@ -154,7 +155,9 @@ describe("watched units", () => {
 
 describe("HostGauges", () => {
   it("reads this machine's gauges", async () => {
-    const gauges = new HostGauges();
+    const gauges = Alepha.create()
+      .with({ provide: ShellProvider, use: BunShellProvider })
+      .inject(HostGauges);
     const reading = await gauges.read(tmpdir());
     expect(reading["cpu.count"]).toBeGreaterThan(0);
     expect(reading["memory.total"]).toBeGreaterThan(0);

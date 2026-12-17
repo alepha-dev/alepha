@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDoctor } from "../core/BayDoctor.ts";
@@ -77,48 +77,51 @@ export class RunnersDoctorChecks {
   protected readonly runner = $inject(ProcessRunner);
   protected readonly probes = $inject(ToolProbes);
 
-  constructor() {
-    this.doctor.register({
-      name: "runners.user",
-      docs: "lore-connector#who-a-job-runs-as",
-      run: async (context) => {
-        const config = await this.config.ensure(
-          this.paths.forDoctor(context).config,
-        );
-        if (!config.runners.enabled)
-          return { status: "skip", detail: "runners is off" };
-        try {
-          const jobs = await this.runner.jobsUser();
-          return {
-            status: "ok",
-            detail: jobs.asSelf
-              ? `jobs run as ${jobs.name}, Bay's own user`
-              : `jobs run as ${jobs.name}`,
-          };
-        } catch (error) {
-          return { status: "fail", detail: (error as Error).message };
-        }
-      },
-    });
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.doctor.register({
+        name: "runners.user",
+        docs: "lore-connector#who-a-job-runs-as",
+        run: async (context) => {
+          const config = await this.config.ensure(
+            this.paths.forDoctor(context).config,
+          );
+          if (!config.runners.enabled)
+            return { status: "skip", detail: "runners is off" };
+          try {
+            const jobs = await this.runner.jobsUser();
+            return {
+              status: "ok",
+              detail: jobs.asSelf
+                ? `jobs run as ${jobs.name}, Bay's own user`
+                : `jobs run as ${jobs.name}`,
+            };
+          } catch (error) {
+            return { status: "fail", detail: (error as Error).message };
+          }
+        },
+      });
 
-    this.doctor.register({
-      name: "runners.tools",
-      docs: "lore-connector#agents",
-      run: async (context) => {
-        const config = await this.config.ensure(
-          this.paths.forDoctor(context).config,
-        );
-        if (!config.runners.enabled)
-          return { status: "skip", detail: "runners is off" };
-        let jobs: Awaited<ReturnType<ProcessRunner["jobsUser"]>>;
-        try {
-          jobs = await this.runner.jobsUser();
-        } catch {
-          return { status: "skip", detail: "no jobs user" };
-        }
-        const tools = (await this.probes.readTools(jobs)) as Tool[];
-        return runnersToolsVerdict(tools, jobs);
-      },
-    });
-  }
+      this.doctor.register({
+        name: "runners.tools",
+        docs: "lore-connector#agents",
+        run: async (context) => {
+          const config = await this.config.ensure(
+            this.paths.forDoctor(context).config,
+          );
+          if (!config.runners.enabled)
+            return { status: "skip", detail: "runners is off" };
+          let jobs: Awaited<ReturnType<ProcessRunner["jobsUser"]>>;
+          try {
+            jobs = await this.runner.jobsUser();
+          } catch {
+            return { status: "skip", detail: "no jobs user" };
+          }
+          const tools = (await this.probes.readTools(jobs)) as Tool[];
+          return runnersToolsVerdict(tools, jobs);
+        },
+      });
+    },
+  });
 }

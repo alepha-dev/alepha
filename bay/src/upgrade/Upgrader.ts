@@ -1,8 +1,6 @@
-import { readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
-
 import { machineUpgradePayloadSchema } from "@lore/core/machine";
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { StateStore } from "../config/StateStore.ts";
@@ -16,6 +14,7 @@ import { MachineLink } from "../link/MachineLink.ts";
 import { Runners } from "../runners/Runners.ts";
 import { Handoff } from "./Handoff.ts";
 import { InstallLayout, type InstallPaths } from "./InstallLayout.ts";
+import { ServiceFiles } from "./ServiceFiles.ts";
 import { EXACT_VERSION, VersionInstaller } from "./VersionInstaller.ts";
 
 /** Why a `job-run` sent while this Bay upgrades is refused (#Q5290). */
@@ -62,45 +61,56 @@ export class Upgrader {
   protected readonly installer = $inject(VersionInstaller);
   protected readonly handoff = $inject(Handoff);
   protected readonly services = $inject(ServiceManager);
+  protected readonly files = $inject(ServiceFiles);
   protected readonly link = $inject(MachineLink);
   protected readonly control = $inject(ControlServer);
   protected readonly runners = $inject(Runners);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected paths?: BayPathSet;
   protected busy = false;
 
-  constructor() {
-    this.daemon.register({
-      name: "upgrade",
-      start: ({ paths }) => {
-        this.paths = paths;
-      },
-      stop: () => {},
-    });
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.daemon.register({
+        name: "service-unit",
+        start: ({ paths }) => this.files.refresh(paths),
+        stop: () => {},
+      });
 
-    this.link.handle("upgrade", async (command, { ack }) => {
-      const { version } = machineUpgradePayloadSchema.parse(command.payload);
-      const outcome = await this.upgrade(version, command.id, (step) =>
-        ack("running", { step }),
-      );
-      // The new Bay acknowledges once it is up (see MachineLink).
-      return outcome === "current" ? undefined : "deferred";
-    });
+      this.daemon.register({
+        name: "upgrade",
+        start: ({ paths }) => {
+          this.paths = paths;
+        },
+        stop: () => {},
+      });
 
-    this.control.route("POST", "/v1/upgrade", async ({ body }) => {
-      const version = (body as { version?: unknown } | undefined)?.version;
-      if (typeof version !== "string") {
-        throw new ControlRefusal("version is required");
-      }
-      try {
-        return { outcome: await this.upgrade(version) };
-      } catch (error) {
-        if (error instanceof LedgerBusy) {
-          throw new ControlRefusal(error.message, 503);
+      this.link.handle("upgrade", async (command, { ack }) => {
+        const { version } = machineUpgradePayloadSchema.parse(command.payload);
+        const outcome = await this.upgrade(version, command.id, (step) =>
+          ack("running", { step }),
+        );
+        // The new Bay acknowledges once it is up (see MachineLink).
+        return outcome === "current" ? undefined : "deferred";
+      });
+
+      this.control.route("POST", "/v1/upgrade", async ({ body }) => {
+        const version = (body as { version?: unknown } | undefined)?.version;
+        if (typeof version !== "string") {
+          throw new ControlRefusal("version is required");
         }
-        throw new ControlRefusal((error as Error).message, 400);
-      }
-    });
-  }
+        try {
+          return { outcome: await this.upgrade(version) };
+        } catch (error) {
+          if (error instanceof LedgerBusy) {
+            throw new ControlRefusal(error.message, 503);
+          }
+          throw new ControlRefusal((error as Error).message, 400);
+        }
+      });
+    },
+  });
 
   public async upgrade(
     version: string,
@@ -146,7 +156,7 @@ export class Upgrader {
         state.upgrade = {
           from: this.info.version,
           to: version,
-          at: new Date().toISOString(),
+          at: this.dateTime.nowISOString(),
           commandId,
         };
       });
@@ -207,7 +217,7 @@ export class Upgrader {
       type: "event",
       id: crypto.randomUUID(),
       kind: "upgrade-failed",
-      at: new Date().toISOString(),
+      at: this.dateTime.nowISOString(),
       data: { from: this.info.version, to: version, reason },
     });
   }
@@ -215,35 +225,10 @@ export class Upgrader {
   /**
    * Remove every version but `keep`, and every Bun none of them pins.
    */
-  public async prune(
+  public prune(
     install: InstallPaths,
     keep: Array<string | undefined>,
   ): Promise<void> {
-    const kept = new Set(keep.filter((it): it is string => !!it));
-    const buns = new Set<string>();
-    for (const version of await list(install.versions)) {
-      if (version.startsWith(".")) continue;
-      const dir = this.layout.versionDir(install, version);
-      if (kept.has(version)) {
-        const bun = await this.installer.installed(dir, version);
-        if (bun) buns.add(bun);
-        continue;
-      }
-      await rm(dir, { recursive: true, force: true });
-    }
-    const active = await this.layout.activeBun(install);
-    if (active) buns.add(active);
-    for (const bun of await list(install.bunRoot)) {
-      if (bun === "current" || bun.startsWith(".") || buns.has(bun)) continue;
-      await rm(join(install.bunRoot, bun), { recursive: true, force: true });
-    }
+    return this.installer.prune(install, keep);
   }
 }
-
-const list = async (dir: string): Promise<string[]> => {
-  try {
-    return await readdir(dir);
-  } catch {
-    return [];
-  }
-};

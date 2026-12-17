@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
+import { ComposeRunner } from "./ComposeRunner.ts";
 import { parseXLore, type XLore } from "./xlore.ts";
 
 /** The compose file names Compose itself looks for, in its order. */
@@ -24,9 +25,6 @@ export class ComposeRefusal extends Error {}
 
 type Tree = Record<string, any>;
 
-/** The `docker` binary Compose runs through; a spec points it elsewhere. */
-export const composeCommand = { bin: "docker" };
-
 /** The compose file at a bundle's root. */
 export const composeFile = (dir: string): string => {
   for (const name of COMPOSE_NAMES) {
@@ -36,62 +34,6 @@ export const composeFile = (dir: string): string => {
   throw new ComposeRefusal(
     "the bundle has no compose file at its root (compose.yaml, compose.yml, docker-compose.yaml or docker-compose.yml)",
   );
-};
-
-/** What Compose runs with: enough to find the daemon, none of Bay's own variables. */
-const minimalEnv = (vars: Record<string, string> = {}) => {
-  const env: Record<string, string> = {
-    PATH: process.env.PATH ?? "/usr/bin:/bin",
-    HOME: process.env.HOME ?? "/",
-  };
-  if (process.env.DOCKER_HOST) env.DOCKER_HOST = process.env.DOCKER_HOST;
-  return { ...env, ...vars };
-};
-
-/** Run `docker compose`: its stdout, or the last lines of what it printed. */
-export const compose = async (
-  dir: string,
-  project: string,
-  args: string[],
-  options: {
-    vars?: Record<string, string>;
-    stdin?: string;
-    timeoutMs?: number;
-  } = {},
-): Promise<string> => {
-  const proc = Bun.spawn(
-    [
-      composeCommand.bin,
-      "compose",
-      "--project-name",
-      project,
-      "--project-directory",
-      dir,
-      ...args,
-    ],
-    {
-      cwd: dir,
-      env: minimalEnv(options.vars),
-      stdin:
-        options.stdin === undefined
-          ? "ignore"
-          : new TextEncoder().encode(options.stdin),
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  );
-  const timer = setTimeout(() => proc.kill(), options.timeoutMs ?? 5 * 60_000);
-  const [out, err] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-  ]);
-  const code = await proc.exited;
-  clearTimeout(timer);
-  if (code !== 0) {
-    const tail = `${out}\n${err}`.trim().split("\n").slice(-20).join("\n");
-    throw new Error(`docker compose ${args.join(" ")} failed:\n${tail}`);
-  }
-  return out;
 };
 
 const VARIABLE_REF = /\$\$|\$\{([^}]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
@@ -192,19 +134,27 @@ export class LoadedStack {
   public readonly dir: string;
   public readonly project: string;
   public readonly vars: Record<string, string>;
+  protected readonly runner: ComposeRunner;
 
-  constructor(dir: string, project: string, vars: Record<string, string>) {
+  constructor(
+    dir: string,
+    project: string,
+    vars: Record<string, string>,
+    runner = new ComposeRunner(),
+  ) {
     this.dir = dir;
     this.project = project;
     this.vars = vars;
+    this.runner = runner;
   }
 
   public static async load(
     dir: string,
     project: string,
     vars: Record<string, string>,
+    runner = new ComposeRunner(),
   ): Promise<LoadedStack> {
-    const loaded = new LoadedStack(dir, project, vars);
+    const loaded = new LoadedStack(dir, project, vars, runner);
     const text = await Bun.file(composeFile(dir)).text();
     const missing = unsetVariables(text, vars);
     if (missing.length)
@@ -276,7 +226,7 @@ export class LoadedStack {
 
     let out: string;
     try {
-      out = await compose(
+      out = await runner.run(
         dir,
         project,
         ["--file", "-", "config", "--format", "json"],
@@ -553,7 +503,7 @@ export class LoadedStack {
     writeFileSync(join(this.dir, OVERRIDE_FILE), renderOverride(plan), {
       mode: 0o600,
     });
-    await compose(
+    await this.runner.run(
       this.dir,
       this.project,
       [
@@ -576,7 +526,7 @@ export class LoadedStack {
 
   /** Start the Compose services of a revision `up` applied, through the same files. */
   public async startApplied(): Promise<void> {
-    await compose(
+    await this.runner.run(
       this.dir,
       this.project,
       ["--file", PREPARED_FILE, "--file", OVERRIDE_FILE, "start"],

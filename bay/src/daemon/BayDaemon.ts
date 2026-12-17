@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { $inject } from "alepha";
+import { $hook, $inject, Alepha } from "alepha";
 import { $logger } from "alepha/logger";
 
 import type { BayConfig } from "../config/configSchema.ts";
@@ -54,6 +54,7 @@ export interface RunOptions {
  */
 export class BayDaemon {
   protected readonly log = $logger();
+  protected readonly alepha = $inject(Alepha);
   protected readonly info = $inject(BayInfo);
   protected readonly config = $inject(ConfigStore);
   protected readonly parts: DaemonPart[] = [];
@@ -72,13 +73,19 @@ export class BayDaemon {
   }
   protected restarting: Promise<void> = Promise.resolve();
 
-  constructor() {
-    this.config.onChange((next, previous) => {
-      if (!previous || !this.paths || this.stopping) return;
-      const due = this.parts.filter((part) => part.restartOn?.(next, previous));
-      if (due.length) return this.restart(due);
-    });
-  }
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    priority: "first",
+    handler: () => {
+      this.config.onChange((next, previous) => {
+        if (!previous || !this.paths || this.stopping) return;
+        const due = this.parts.filter((part) =>
+          part.restartOn?.(next, previous),
+        );
+        if (due.length) return this.restart(due);
+      });
+    },
+  });
 
   public register(part: DaemonPart): void {
     this.parts.push(part);
@@ -92,6 +99,9 @@ export class BayDaemon {
    * Run until stopped. Resolves once every part has stopped.
    */
   public async run(paths: BayPathSet, options: RunOptions = {}): Promise<void> {
+    if (!this.alepha.isStarted()) {
+      await this.alepha.start();
+    }
     const done = new Promise<void>((resolve) => {
       this.release = resolve;
     });

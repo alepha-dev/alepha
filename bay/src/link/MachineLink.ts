@@ -11,7 +11,8 @@ import {
   type MachineConfigFrame,
   machineServerFrameSchema,
 } from "@lore/core/machine";
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { LinkProvider, type RemoteVirtualClient } from "alepha/server/links";
 
@@ -92,6 +93,7 @@ export class MachineLink {
   protected readonly state = $inject(StateStore);
   protected readonly info = $inject(BayInfo);
   protected readonly links = $inject(LinkProvider);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly handlers = new Map<string, CommandHandler>();
   protected readonly running = new Set<string>();
   protected readonly settled = new Map<string, MachineClientFrame>();
@@ -125,31 +127,34 @@ export class MachineLink {
    */
   protected handling = new Set<Promise<void>>();
 
-  constructor() {
-    this.daemon.register({
-      name: "link",
-      start: ({ paths }) => this.start(paths),
-      stop: () => this.stopAndDrain(),
-    });
-    this.config.onChange((next, previous) => {
-      if (this.stopped || this.enrolling) return;
-      if (
-        next.lore.url !== previous?.lore.url ||
-        next.lore.token !== previous?.lore.token
-      ) {
-        void this.restart();
-        return;
-      }
-      // A module turned on or off, or any key set, over an open link
-      // (`bay set`): Lore knows the modules and its copy of the config from
-      // the hello alone, and the inventory goes on its welcome, so say hello
-      // again. Without it Lore never learns runners came on, and its next
-      // push writes over what was set here (#Q5123).
-      if (this.applying === 0) {
-        void this.helloIfChanged();
-      }
-    });
-  }
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.daemon.register({
+        name: "link",
+        start: ({ paths }) => this.start(paths),
+        stop: () => this.stopAndDrain(),
+      });
+      this.config.onChange((next, previous) => {
+        if (this.stopped || this.enrolling) return;
+        if (
+          next.lore.url !== previous?.lore.url ||
+          next.lore.token !== previous?.lore.token
+        ) {
+          void this.restart();
+          return;
+        }
+        // A module turned on or off, or any key set, over an open link
+        // (`bay set`): Lore knows the modules and its copy of the config from
+        // the hello alone, and the inventory goes on its welcome, so say hello
+        // again. Without it Lore never learns runners came on, and its next
+        // push writes over what was set here (#Q5123).
+        if (this.applying === 0) {
+          void this.helloIfChanged();
+        }
+      });
+    },
+  });
 
   /**
    * Run `handler` for every command of `kind`.
@@ -474,7 +479,7 @@ export class MachineLink {
         }
         state.machineId = message.machineId;
         state.lore.connected = true;
-        state.lore.lastConnectedAt = new Date().toISOString();
+        state.lore.lastConnectedAt = this.dateTime.nowISOString();
       });
       if (another) {
         // The hello named the old machine's revision: say it again at 0.
@@ -587,7 +592,7 @@ export class MachineLink {
       await this.state.update((state) => {
         state.lore.configRevision = frame.revision;
         state.lore.config = baselineOf(next);
-        state.lore.lastConfigSyncAt = new Date().toISOString();
+        state.lore.lastConfigSyncAt = this.dateTime.nowISOString();
       });
       this.send({
         type: "config-ack",
@@ -606,7 +611,7 @@ export class MachineLink {
           type: "event",
           id: crypto.randomUUID(),
           kind: "config.overridden",
-          at: new Date().toISOString(),
+          at: this.dateTime.nowISOString(),
           data: { revision: frame.revision, ...overridden },
         });
       }
@@ -656,7 +661,7 @@ export class MachineLink {
       type: "event",
       id: crypto.randomUUID(),
       kind: succeeded ? "upgraded" : "upgrade-failed",
-      at: new Date().toISOString(),
+      at: this.dateTime.nowISOString(),
       data: { from: upgrade.from, to: upgrade.to, running: this.info.version },
     });
     await this.state.update((state) => {

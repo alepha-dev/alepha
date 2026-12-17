@@ -1,4 +1,5 @@
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
@@ -35,15 +36,18 @@ export class DoctorInventory {
   protected readonly doctor = $inject(BayDoctor);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly daemon = $inject(BayDaemon);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly cache = new Map<
     string,
     { at: number; result: DoctorResult }
   >();
-  protected now = () => Date.now();
 
-  constructor() {
-    this.inventory.register("doctor", () => this.part());
-  }
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.inventory.register("doctor", () => this.part());
+    },
+  });
 
   public async part(): Promise<{ checks: DoctorWarning[] }> {
     const checks: DoctorWarning[] = [];
@@ -63,13 +67,14 @@ export class DoctorInventory {
   protected async result(check: DoctorCheck): Promise<DoctorResult> {
     const ttl = check.network ? DOCTOR_NETWORK_TTL_MILLIS : DOCTOR_TTL_MILLIS;
     const cached = this.cache.get(check.name);
-    if (cached && this.now() - cached.at < ttl) return cached.result;
+    if (cached && this.dateTime.nowMillis() - cached.at < ttl)
+      return cached.result;
     // On the daemon's own paths: a check never reads another Bay's config,
     // nor resets the one this daemon runs on.
     const result = await this.doctor.runOne(check, {
       paths: this.daemon.pathSet,
     });
-    this.cache.set(check.name, { at: this.now(), result });
+    this.cache.set(check.name, { at: this.dateTime.nowMillis(), result });
     return result;
   }
 }

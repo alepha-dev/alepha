@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { MACHINE_WS_PATH } from "@lore/core/machine";
 import { Alepha } from "alepha";
 import { AlephaServerLinksClient } from "alepha/server/links";
+import { BunShellProvider, ShellProvider } from "alepha/system";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
@@ -87,7 +88,9 @@ async function setup(
   if (options.state) {
     await writeFile(paths.state, JSON.stringify(options.state));
   }
-  const alepha = Alepha.create().with(AlephaServerLinksClient);
+  const alepha = Alepha.create()
+    .with(AlephaServerLinksClient)
+    .with({ provide: ShellProvider, use: BunShellProvider });
   const restarter = alepha.inject(Restarter);
   restarter.delayMillis = 0;
   const services = alepha.inject(ServiceManager);

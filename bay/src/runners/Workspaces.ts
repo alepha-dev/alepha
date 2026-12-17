@@ -8,6 +8,7 @@ import {
 import { basename, dirname, join } from "node:path";
 
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { parseDuration } from "../config/duration.ts";
@@ -97,6 +98,7 @@ export class Workspaces {
   protected readonly runner = $inject(ProcessRunner);
   protected readonly locks = $inject(WorkspaceLocks);
   protected readonly config = $inject(ConfigStore);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly fetchedAt = new Map<string, number>();
 
   public mirrorDir(user: JobsUser, project: string): string {
@@ -228,13 +230,17 @@ export class Workspaces {
       }
       const ttl = this.config.current.runners.fetchTtlSeconds * 1000;
       const last = this.fetchedAt.get(project);
-      if (!force && last !== undefined && Date.now() - last < ttl) {
+      if (
+        !force &&
+        last !== undefined &&
+        this.dateTime.nowMillis() - last < ttl
+      ) {
         log.step(
-          `mirror fresh, fetched ${Math.round((Date.now() - last) / 1000)}s ago`,
+          `mirror fresh, fetched ${Math.round((this.dateTime.nowMillis() - last) / 1000)}s ago`,
         );
         return;
       }
-      const started = Date.now();
+      const started = this.dateTime.nowMillis();
       await this.git(ctx, dir, "fetch", "--prune", "--quiet", "origin").catch(
         (error) => {
           throw new Error(`could not fetch ${repository}: ${error.message}`);
@@ -246,7 +252,7 @@ export class Workspaces {
             `could not read the repository's default branch: ${error.message}`,
           ),
       );
-      this.fetchedAt.set(project, Date.now());
+      this.fetchedAt.set(project, this.dateTime.nowMillis());
       const head = await this.git(
         ctx,
         dir,
@@ -256,7 +262,7 @@ export class Workspaces {
         "refs/remotes/origin/HEAD^{commit}",
       ).catch(() => "");
       log.step(
-        `mirror fetched ${shortSha(head)} in ${Date.now() - started} ms`,
+        `mirror fetched ${shortSha(head)} in ${this.dateTime.nowMillis() - started} ms`,
       );
     } finally {
       unlock();
@@ -523,7 +529,7 @@ export class Workspaces {
     project: string,
     options: { now?: number } = {},
   ): Promise<string[]> {
-    const now = options.now ?? Date.now();
+    const now = options.now ?? this.dateTime.nowMillis();
     const chatTtl =
       parseDuration(this.config.current.runners.idleTimeout) ?? 30 * 60_000;
     const trees = list(this.treesDir(ctx.user, project));
@@ -1120,7 +1126,7 @@ export class Workspaces {
     project: string,
     options: WorkspaceGcOptions = {},
   ): Promise<WorkspaceGcResult> {
-    const now = options.now ?? Date.now();
+    const now = options.now ?? this.dateTime.nowMillis();
     const ttlMs =
       options.ttlMs ??
       parseDuration(this.config.current.runners.workspaceTtl) ??
@@ -1326,11 +1332,14 @@ const mtime = (path: string): string => {
   }
 };
 
-const mtimeMillis = (path: string): number => {
+const mtimeMillis = (
+  path: string,
+  fallback = Number.POSITIVE_INFINITY,
+): number => {
   try {
     return lstatSync(path).mtimeMs;
   } catch {
-    return Date.now();
+    return fallback;
   }
 };
 

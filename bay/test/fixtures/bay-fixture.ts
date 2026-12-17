@@ -1,9 +1,9 @@
 import { Alepha, run } from "alepha";
 import { AlephaCommand } from "alepha/command";
-import { AlephaServerLinksClient } from "alepha/server/links";
 
+import { LifecycleCommand } from "../../src/commands/LifecycleCommand.ts";
 import { BayDaemon } from "../../src/daemon/BayDaemon.ts";
-import { AlephaBay } from "../../src/index.ts";
+import { AlephaBayCli } from "../../src/index.ts";
 
 /**
  * The real `bay` CLI, plus a stand-in for the apps proxy when FIXTURE_PORT
@@ -13,24 +13,28 @@ import { AlephaBay } from "../../src/index.ts";
 const alepha = Alepha.create({
   env: { APP_NAME: "BAY", CLI_NAME: "bay", LOG_LEVEL: "warn" },
 });
-alepha.with(AlephaCommand).with(AlephaServerLinksClient).with(AlephaBay);
+alepha.with(AlephaCommand).with(AlephaBayCli);
 
 const port = Number(process.env.FIXTURE_PORT);
 if (port) {
-  let server: ReturnType<typeof Bun.serve> | undefined;
-  alepha.inject(BayDaemon).register({
-    name: "fixture-proxy",
-    overlap: true,
-    start: () => {
-      server = Bun.serve({
-        port,
-        reusePort: true,
-        fetch: () => new Response(String(process.pid)),
+  alepha.inject(LifecycleCommand).onDaemon = (daemonContainer) => {
+    let server: ReturnType<typeof Bun.serve> | undefined;
+    daemonContainer.events.on("configure", () => {
+      daemonContainer.inject(BayDaemon).register({
+        name: "fixture-proxy",
+        overlap: true,
+        start: () => {
+          server = Bun.serve({
+            port,
+            reusePort: true,
+            fetch: () => new Response(String(process.pid)),
+          });
+        },
+        // Stops accepting, then lets the requests in flight finish.
+        stop: () => server?.stop(),
       });
-    },
-    // Stops accepting, then lets the requests in flight finish.
-    stop: () => server?.stop(),
-  });
+    });
+  };
 }
 
 run(alepha);

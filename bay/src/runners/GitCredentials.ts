@@ -144,13 +144,18 @@ export class GitCredentials {
    * runs. A failed renewal is logged (never the token) and tried again a
    * minute later; the job keeps the token it has meanwhile.
    */
-  public keepFresh(renew: () => Promise<JobGitHub>, log: JobLog): void {
+  public keepFresh(
+    renew: () => Promise<JobGitHub>,
+    log: JobLog,
+    now: () => number = () =>
+      Math.round(performance.timeOrigin + performance.now()),
+  ): void {
     let renewed = false;
     const schedule = () => {
       if (this.stopped) return;
       let wait = Math.max(
         0,
-        this.expires - GitCredentials.RENEW_MARGIN_MILLIS - Date.now(),
+        this.expires - GitCredentials.RENEW_MARGIN_MILLIS - now(),
       );
       if (renewed && wait < 60_000) wait = 60_000;
       this.timer = setTimeout(async () => {

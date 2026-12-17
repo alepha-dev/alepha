@@ -2,7 +2,7 @@ import {
   machineStackDeployPayloadSchema,
   machineStackRemovePayloadSchema,
 } from "@lore/core/machine";
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
 import { Apps } from "../apps/Apps.ts";
@@ -61,60 +61,64 @@ export class StackCommands {
   protected readonly backups = $inject(Backups);
   protected timer?: ReturnType<typeof setInterval>;
 
-  constructor() {
-    this.daemon.register({
-      name: "stacks",
-      restartOn: appsRestartOn,
-      start: async ({ paths }) => {
-        this.stacks.open();
-        if (!this.config.current.apps.enabled) return;
-        this.stacks.use(this.config.current.apps.dataDir ?? paths.dataDir);
-        await this.stackBackups.sweepRestoreTests().catch((error) =>
-          this.log.warn("Sweeping leftover restore-test containers failed", {
-            error,
-          }),
-        );
-        await this.stacks.syncTcp();
-        this.timer = setInterval(() => {
-          this.stacks
-            .syncTcp()
-            .catch((error) =>
-              this.log.warn("Syncing the stacks' TCP ports failed", { error }),
-            );
-        }, TCP_SYNC_EVERY_MILLIS);
-      },
-      // A stack operation outlives no stop (#Q5258): its record is written
-      // while the state store still takes writes.
-      stop: async () => {
-        if (this.timer) clearInterval(this.timer);
-        this.stacks.close();
-        if (!(await this.stacks.drain())) {
-          this.log.warn(
-            "A stack operation was still running when Bay stopped: what it changes is not recorded",
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.daemon.register({
+        name: "stacks",
+        restartOn: appsRestartOn,
+        start: async ({ paths }) => {
+          this.stacks.open();
+          if (!this.config.current.apps.enabled) return;
+          this.stacks.use(this.config.current.apps.dataDir ?? paths.dataDir);
+          await this.stackBackups.sweepRestoreTests().catch((error) =>
+            this.log.warn("Sweeping leftover restore-test containers failed", {
+              error,
+            }),
           );
-        }
-        this.stacks.tcp.stop();
-      },
-    });
-    this.inventory.register("stacks", async () =>
-      this.config.current.apps.enabled
-        ? { list: await this.stacks.status().catch(() => []) }
-        : undefined,
-    );
-    this.backups.serviceDumps = {
-      backup: (stack, env, service, options) =>
-        this.stackBackups.backup(stack, env, service, options),
-      list: (stack, env, service) =>
-        this.stackBackups.list(stack, env, service),
-      restore: (stack, env, service, key) =>
-        this.stackBackups.restore(stack, env, service, key),
-      verify: (stack, env, service, key) =>
-        this.stackBackups.verify(stack, env, service, key),
-      isStopped: (stack, env) => this.stacks.get(stack, env)?.stopped === true,
-    };
-    this.registerCommands();
-    this.registerRoutes();
-  }
+          await this.stacks.syncTcp();
+          this.timer = setInterval(() => {
+            this.stacks.syncTcp().catch((error) =>
+              this.log.warn("Syncing the stacks' TCP ports failed", {
+                error,
+              }),
+            );
+          }, TCP_SYNC_EVERY_MILLIS);
+        },
+        // A stack operation outlives no stop (#Q5258): its record is written
+        // while the state store still takes writes.
+        stop: async () => {
+          if (this.timer) clearInterval(this.timer);
+          this.stacks.close();
+          if (!(await this.stacks.drain())) {
+            this.log.warn(
+              "A stack operation was still running when Bay stopped: what it changes is not recorded",
+            );
+          }
+          this.stacks.tcp.stop();
+        },
+      });
+      this.inventory.register("stacks", async () =>
+        this.config.current.apps.enabled
+          ? { list: await this.stacks.status().catch(() => []) }
+          : undefined,
+      );
+      this.backups.serviceDumps = {
+        backup: (stack, env, service, options) =>
+          this.stackBackups.backup(stack, env, service, options),
+        list: (stack, env, service) =>
+          this.stackBackups.list(stack, env, service),
+        restore: (stack, env, service, key) =>
+          this.stackBackups.restore(stack, env, service, key),
+        verify: (stack, env, service, key) =>
+          this.stackBackups.verify(stack, env, service, key),
+        isStopped: (stack, env) =>
+          this.stacks.get(stack, env)?.stopped === true,
+      };
+      this.registerCommands();
+      this.registerRoutes();
+    },
+  });
 
   // ---------------------------------------------------------------- the link
 

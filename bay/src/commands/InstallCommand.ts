@@ -2,8 +2,9 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { $inject, AlephaError, z } from "alepha";
+import { $env, $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
+import { ShellProvider } from "alepha/system";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
@@ -15,7 +16,6 @@ import { ServiceManager } from "../core/ServiceManager.ts";
 import { BunInstaller } from "../upgrade/BunInstaller.ts";
 import { BAY_PACKAGE, InstallLayout } from "../upgrade/InstallLayout.ts";
 import { SERVICE_MARKER, ServiceFiles } from "../upgrade/ServiceFiles.ts";
-import { Upgrader } from "../upgrade/Upgrader.ts";
 import {
   EXACT_VERSION,
   VersionInstaller,
@@ -51,9 +51,19 @@ export class InstallCommand {
   protected readonly services = $inject(ServiceManager);
   protected readonly config = $inject(ConfigStore);
   protected readonly control = $inject(ControlClient);
-  protected readonly upgrader = $inject(Upgrader);
   protected readonly info = $inject(BayInfo);
   protected readonly out = $inject(BayOutput);
+  protected readonly shell = $inject(ShellProvider);
+  protected readonly env = $env(
+    z.object({
+      BAY_INGRESS: z.text().optional(),
+      BAY_ACME_EMAIL: z.text().optional(),
+      BAY_ACME_CA: z.text().optional(),
+      LORE_ESTATE_SECRET: z.text().optional(),
+      LORE_URL: z.text().optional(),
+      LORE_TOKEN: z.text().optional(),
+    }),
+  );
 
   public readonly install = $command({
     name: "install",
@@ -108,7 +118,7 @@ export class InstallCommand {
    * tunnel is created by Lore through a Cloudflare Account.
    */
   protected async applyIngress(paths: BayPathSet): Promise<void> {
-    const mode = process.env.BAY_INGRESS;
+    const mode = this.env.BAY_INGRESS;
     if (!mode) return;
     if (mode === "cloudflare") {
       throw new AlephaError(
@@ -119,7 +129,7 @@ export class InstallCommand {
       throw new AlephaError(`BAY_INGRESS: "${mode}" is not caddy or none`);
     }
     if (mode === "caddy") {
-      const email = process.env.BAY_ACME_EMAIL;
+      const email = this.env.BAY_ACME_EMAIL;
       if (!email && !this.config.current.apps.ingress.caddy.acmeEmail) {
         throw new AlephaError(
           "BAY_INGRESS=caddy needs BAY_ACME_EMAIL, the address the certificate authority writes to",
@@ -131,11 +141,11 @@ export class InstallCommand {
           "apps:ingress:caddy:acmeEmail",
           email,
         );
-      if (process.env.BAY_ACME_CA)
+      if (this.env.BAY_ACME_CA)
         await this.config.set(
           paths.config,
           "apps:ingress:caddy:acmeCa",
-          process.env.BAY_ACME_CA,
+          this.env.BAY_ACME_CA,
         );
     }
     await this.config.set(paths.config, "apps:ingress:mode", mode);
@@ -146,7 +156,7 @@ export class InstallCommand {
     wanted: string | undefined,
     skipService: boolean,
   ): Promise<void> {
-    if (process.env.LORE_ESTATE_SECRET) {
+    if (this.env.LORE_ESTATE_SECRET) {
       throw new AlephaError(
         "LORE_ESTATE_SECRET is the Go Bay's enrolment secret: this Bay takes a machine token instead. Create one in Lore (Settings, Machines) and pass LORE_TOKEN.",
       );
@@ -163,11 +173,11 @@ export class InstallCommand {
     }
 
     await this.config.load(paths.config);
-    if (process.env.LORE_URL) {
-      await this.config.set(paths.config, "lore:url", process.env.LORE_URL);
+    if (this.env.LORE_URL) {
+      await this.config.set(paths.config, "lore:url", this.env.LORE_URL);
     }
-    if (process.env.LORE_TOKEN) {
-      await this.config.set(paths.config, "lore:token", process.env.LORE_TOKEN);
+    if (this.env.LORE_TOKEN) {
+      await this.config.set(paths.config, "lore:token", this.env.LORE_TOKEN);
     }
     await this.applyIngress(paths);
     await this.config.reload();
@@ -200,7 +210,7 @@ export class InstallCommand {
     await mkdir(dirname(install.shim), { recursive: true });
     await writeFile(install.shim, this.layout.shimScript(install));
     await chmod(install.shim, 0o755);
-    await this.upgrader.prune(install, [version, previous]);
+    await this.installer.prune(install, [version, previous]);
     this.out.line(
       `Bay ${version} installed (Bun ${target.bun}), ${install.shim}`,
     );
@@ -224,8 +234,8 @@ export class InstallCommand {
    * Mac is never told to set up Caddy (#Q5260).
    */
   protected ingressHint(): void {
-    if (process.env.BAY_INGRESS) return;
-    if (process.env.LORE_URL || this.config.current.lore.url) return;
+    if (this.env.BAY_INGRESS) return;
+    if (this.env.LORE_URL || this.config.current.lore.url) return;
     if (this.config.platform !== "linux") return;
     this.out.line(
       "No Lore link: for public HTTPS on :80/:443, run the installer again with BAY_INGRESS=caddy BAY_ACME_EMAIL=<you@example.com>, or: bay set apps:ingress:mode caddy",
@@ -255,11 +265,9 @@ export class InstallCommand {
     ) {
       return;
     }
-    const proc = Bun.spawn(["groupadd", "--system", ControlServer.GROUP], {
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    if ((await proc.exited) !== 0) {
+    try {
+      await this.shell.run(["groupadd", "--system", ControlServer.GROUP]);
+    } catch {
       throw new AlephaError(`groupadd ${ControlServer.GROUP} failed`);
     }
     this.out.line(
@@ -292,13 +300,13 @@ export class InstallCommand {
     if (supervisor === "launchd") {
       const domain = `gui/${process.getuid?.() ?? 0}`;
       // bootout fails when it is not loaded, which is fine.
-      await Bun.spawn(
-        ["launchctl", "bootout", `${domain}/${ServiceManager.LAUNCHD_LABEL}`],
-        {
-          stdout: "ignore",
-          stderr: "ignore",
-        },
-      ).exited;
+      await this.shell
+        .capture([
+          "launchctl",
+          "bootout",
+          `${domain}/${ServiceManager.LAUNCHD_LABEL}`,
+        ])
+        .catch(() => {});
       await this.services.run({
         cmd: ["launchctl", "bootstrap", domain, unit],
       });

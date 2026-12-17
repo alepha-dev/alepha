@@ -2,6 +2,9 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { $env, $inject, z } from "alepha";
+import { ShellProvider } from "alepha/system";
+
 import type { BayMode } from "./BayPaths.ts";
 
 /**
@@ -22,6 +25,15 @@ export class ServiceManager {
   public static readonly UNIT = "bay.service";
   public static readonly LAUNCHD_LABEL = "dev.alepha.bay";
 
+  protected readonly shell = $inject(ShellProvider);
+  protected readonly env = $env(
+    z.object({
+      XPC_SERVICE_NAME: z.text().optional(),
+      XDG_CONFIG_HOME: z.text().optional(),
+      INVOCATION_ID: z.text().optional(),
+    }),
+  );
+
   public supervisor(): Supervisor {
     if (process.platform === "darwin") {
       return "launchd";
@@ -37,7 +49,7 @@ export class ServiceManager {
    * it started in `XPC_SERVICE_NAME`.
    */
   public underLaunchd(): boolean {
-    return process.env.XPC_SERVICE_NAME === ServiceManager.LAUNCHD_LABEL;
+    return this.env.XPC_SERVICE_NAME === ServiceManager.LAUNCHD_LABEL;
   }
 
   public unitPath(mode: BayMode): string {
@@ -52,7 +64,7 @@ export class ServiceManager {
     if (mode === "system") {
       return `/etc/systemd/system/${ServiceManager.UNIT}`;
     }
-    const base = process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
+    const base = this.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
     return join(base, "systemd", "user", ServiceManager.UNIT);
   }
 
@@ -92,7 +104,7 @@ export class ServiceManager {
     const supervisor = this.supervisor();
     if (supervisor === "launchd") return this.underLaunchd();
     if (supervisor === "systemd") {
-      return Boolean(process.env.INVOCATION_ID) && this.installed(mode);
+      return Boolean(this.env.INVOCATION_ID) && this.installed(mode);
     }
     return false;
   }
@@ -111,13 +123,6 @@ export class ServiceManager {
   }
 
   public async run(command: ServiceCommand): Promise<void> {
-    const proc = Bun.spawn(command.cmd, {
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    const code = await proc.exited;
-    if (code !== 0) {
-      throw new Error(`${command.cmd.join(" ")} exited with ${code}`);
-    }
+    await this.shell.run(command.cmd);
   }
 }

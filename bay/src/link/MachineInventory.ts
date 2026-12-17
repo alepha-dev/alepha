@@ -1,4 +1,5 @@
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { MachineLink } from "./MachineLink.ts";
@@ -13,18 +14,22 @@ import { MachineLink } from "./MachineLink.ts";
 export class MachineInventory {
   protected readonly log = $logger();
   protected readonly link = $inject(MachineLink);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly parts = new Map<
     string,
     () => Promise<Record<string, unknown> | undefined>
   >();
 
-  constructor() {
-    this.link.onWelcome(() => {
-      void this.send().catch((error) =>
-        this.log.warn("Could not send the inventory", { error }),
-      );
-    });
-  }
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.link.onWelcome(() => {
+        void this.send().catch((error) =>
+          this.log.warn("Could not send the inventory", { error }),
+        );
+      });
+    },
+  });
 
   /**
    * Add a part. `host` is spread at the top level; any other is under its
@@ -53,7 +58,7 @@ export class MachineInventory {
   }
 
   /** Send the whole inventory now. */
-  public async send(at = new Date().toISOString()): Promise<void> {
+  public async send(at = this.dateTime.nowISOString()): Promise<void> {
     this.link.send({ type: "inventory", at, data: await this.collect() });
   }
 }

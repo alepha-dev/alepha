@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { $env, $hook, $inject, z } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDoctor, type DoctorResult } from "../core/BayDoctor.ts";
@@ -19,50 +19,59 @@ export class UpgradeDoctorChecks {
   protected readonly paths = $inject(BayPaths);
   protected readonly buns = $inject(BunInstaller);
   protected readonly info = $inject(BayInfo);
+  protected readonly env = $env(
+    z.object({
+      BAY_REGISTRY: z.text().optional(),
+      BAY_INSECURE_REGISTRY: z.text().optional(),
+    }),
+  );
 
-  constructor() {
-    this.doctor.register({
-      name: "upgrade.registry",
-      docs: "installation#proxies-and-mirrors",
-      network: true,
-      run: async (context) => {
-        const raw = await this.config.readRaw(
-          this.paths.forDoctor(context).config,
-        );
-        const registry = (
-          this.config.parse(raw).lore.registry ??
-          process.env.BAY_REGISTRY ??
-          DEFAULT_REGISTRY
-        ).replace(/\/$/, "");
-        if (process.env.BAY_INSECURE_REGISTRY) {
-          try {
-            if (insecureRegistry(registry))
-              return {
-                status: "warn",
-                detail: `BAY_INSECURE_REGISTRY is set: upgrades from ${registry} skip the provenance check (for a test registry only)`,
-              };
-          } catch (error) {
-            return { status: "fail", detail: (error as Error).message };
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.doctor.register({
+        name: "upgrade.registry",
+        docs: "installation#proxies-and-mirrors",
+        network: true,
+        run: async (context) => {
+          const raw = await this.config.readRaw(
+            this.paths.forDoctor(context).config,
+          );
+          const registry = (
+            this.config.parse(raw).lore.registry ??
+            this.env.BAY_REGISTRY ??
+            DEFAULT_REGISTRY
+          ).replace(/\/$/, "");
+          if (this.env.BAY_INSECURE_REGISTRY) {
+            try {
+              if (insecureRegistry(registry, this.env))
+                return {
+                  status: "warn",
+                  detail: `BAY_INSECURE_REGISTRY is set: upgrades from ${registry} skip the provenance check (for a test registry only)`,
+                };
+            } catch (error) {
+              return { status: "fail", detail: (error as Error).message };
+            }
           }
-        }
-        return reach(
-          `${registry}/${BAY_PACKAGE.replace("/", "%2f")}/latest`,
-          `${registry} serves ${BAY_PACKAGE}`,
-        );
-      },
-    });
+          return reach(
+            `${registry}/${BAY_PACKAGE.replace("/", "%2f")}/latest`,
+            `${registry} serves ${BAY_PACKAGE}`,
+          );
+        },
+      });
 
-    this.doctor.register({
-      name: "upgrade.bun",
-      docs: "installation#upgrading-bay",
-      network: true,
-      run: () =>
-        reach(
-          `${this.buns.releases()}/bun-v${this.info.pinnedBun}/SHASUMS256.txt`,
-          `Bun's release ${this.info.pinnedBun} is reachable`,
-        ),
-    });
-  }
+      this.doctor.register({
+        name: "upgrade.bun",
+        docs: "installation#upgrading-bay",
+        network: true,
+        run: () =>
+          reach(
+            `${this.buns.releases()}/bun-v${this.info.pinnedBun}/SHASUMS256.txt`,
+            `Bun's release ${this.info.pinnedBun} is reachable`,
+          ),
+      });
+    },
+  });
 }
 
 const reach = async (url: string, ok: string): Promise<DoctorResult> => {

@@ -77,6 +77,7 @@ describe("the pointers to bay docs", () => {
         if (name.endsWith("DoctorChecks")) alepha.inject(value as never);
       }
     }
+    await alepha.start();
     const checks = alepha.inject(BayDoctor).list();
     expect(checks.length).toBeGreaterThan(10);
     for (const check of checks) {
@@ -114,7 +115,7 @@ describe("the pointers to bay docs", () => {
   });
 
   it("a warning ends with its pointer, an ok line has none", async () => {
-    const doctor = new BayDoctor();
+    const doctor = Alepha.create().inject(BayDoctor);
     doctor.register({
       name: "a",
       docs: "operating#checking-the-host",

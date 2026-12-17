@@ -558,7 +558,7 @@ export class DockerClient {
     name: string,
     timeoutMs: number,
   ): Promise<{ declared: boolean; error?: string }> {
-    const deadline = Date.now() + timeoutMs;
+    const deadline = performance.now() + timeoutMs;
     for (;;) {
       const info = await this.inspect(name);
       const health = info?.State?.Health;
@@ -570,7 +570,7 @@ export class DockerClient {
           declared: true,
           error: `the image's healthcheck reports unhealthy: ${last}`,
         };
-      if (Date.now() > deadline)
+      if (performance.now() > deadline)
         return {
           declared: true,
           error: `the image's healthcheck did not pass within ${timeoutMs / 1000}s: ${last}`,

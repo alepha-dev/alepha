@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { $env, z } from "alepha";
+
 /**
  * Where Bay keeps its files, by mode.
  *
@@ -28,6 +30,13 @@ export interface BayPathSet {
 }
 
 export class BayPaths {
+  protected readonly env = $env(
+    z.object({
+      BAY_SOCKET: z.text().optional(),
+      BAY_HOME: z.text().optional(),
+    }),
+  );
+
   /**
    * The mode a command runs in: `--user` forces user mode, root is system
    * mode, anyone else is user mode.
@@ -46,7 +55,7 @@ export class BayPaths {
    * the `bay-control` group: an ssh deploy needs no `--user` and no root.
    */
   public controlSocket(user?: boolean): string {
-    const configured = process.env.BAY_SOCKET;
+    const configured = this.env.BAY_SOCKET;
     if (configured) {
       return configured;
     }
@@ -80,7 +89,7 @@ export class BayPaths {
         dataDir: "/var/lib/bay",
       };
     }
-    const home = process.env.BAY_HOME;
+    const home = this.env.BAY_HOME;
     const config = home
       ? join(home, "config", "config.json")
       : join(homedir(), ".config", "bay", "config.json");
