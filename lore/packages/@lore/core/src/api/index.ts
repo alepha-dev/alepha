@@ -1212,3 +1212,42 @@ export { QualityJobs } from "./jobs/QualityJobs.ts";
 export { CoverageThreshold } from "./services/CoverageThreshold.ts";
 export { QualityService } from "./services/QualityService.ts";
 export { ReplyMarkdownHtml } from "./notifications/ReplyMarkdownHtml.ts";
+export {
+  LoreEmail,
+  type LoreEmailRenderContext,
+} from "./notifications/email/LoreEmail.ts";
+export {
+  LoreEmailBadge,
+  type LoreEmailBadgeProps,
+} from "./notifications/email/LoreEmailBadge.tsx";
+export {
+  LoreEmailButton,
+  type LoreEmailButtonProps,
+} from "./notifications/email/LoreEmailButton.tsx";
+export {
+  LoreEmailCallout,
+  type LoreEmailCalloutProps,
+} from "./notifications/email/LoreEmailCallout.tsx";
+export {
+  LoreEmailHeading,
+  type LoreEmailHeadingProps,
+} from "./notifications/email/LoreEmailHeading.tsx";
+export {
+  LoreEmailLayout,
+  type LoreEmailLayoutProps,
+} from "./notifications/email/LoreEmailLayout.tsx";
+export {
+  LoreEmailMeta,
+  type LoreEmailMetaLink,
+  type LoreEmailMetaProps,
+} from "./notifications/email/LoreEmailMeta.tsx";
+export {
+  LoreEmailText,
+  type LoreEmailTextProps,
+} from "./notifications/email/LoreEmailText.tsx";
+export {
+  LORE_EMAIL_COLORS,
+  LORE_EMAIL_FONTS,
+  LORE_EMAIL_STYLESHEET,
+  type LoreEmailTone,
+} from "./notifications/email/loreEmailTheme.ts";
