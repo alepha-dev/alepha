@@ -104,6 +104,11 @@ export class FolioTableService {
   static readonly MAX_ROWS = 2000;
   static readonly MAX_CHOICES = 50;
   static readonly MAX_BATCH = 100;
+  /**
+   * Rows named in one batch's `after` whose next row is read one by one;
+   * past that, `nextPositions` reads the span between them (#Q5342).
+   */
+  static readonly NEXT_READS = 4;
   static readonly MAX_CHOICE_LABEL = 100;
   /**
    * The largest snapshot a revision stores, in UTF-8 bytes: under D1's
@@ -587,17 +592,37 @@ export class FolioTableService {
   ): Promise<FolioRowResource[]> {
     this.assertTable(folio);
     this.checkBatch(inputs.length, "add");
-    const [columns, existing] = await Promise.all([
+    // Never the whole table (#Q5342): its row count, its last position, and
+    // the rows the inputs place others after.
+    const afters = [
+      ...new Set(
+        inputs.flatMap((input) =>
+          input.after === undefined ? [] : [input.after],
+        ),
+      ),
+    ];
+    const [columns, count, last, anchors] = await Promise.all([
       this.columnsOf(folio.id),
+      this.rowCount(folio.id),
       this.rows.findMany({
         where: { folioId: { eq: folio.id } },
-        columns: ["id", "number", "position"],
-        orderBy: [{ column: "position", direction: "asc" }],
+        columns: ["position"],
+        orderBy: [{ column: "position", direction: "desc" }],
+        limit: 1,
       }),
+      afters.length === 0
+        ? []
+        : this.rows.findMany({
+            where: {
+              folioId: { eq: folio.id },
+              number: { inArray: afters },
+            },
+            columns: ["number", "position"],
+          }),
     ]);
-    if (existing.length + inputs.length > FolioTableService.MAX_ROWS) {
+    if (count + inputs.length > FolioTableService.MAX_ROWS) {
       throw new BadRequestError(
-        `A table holds at most ${FolioTableService.MAX_ROWS} rows: this one has ${existing.length}, and ${inputs.length} more would make ${existing.length + inputs.length}.`,
+        `A table holds at most ${FolioTableService.MAX_ROWS} rows: this one has ${count}, and ${inputs.length} more would make ${count + inputs.length}.`,
       );
     }
 
@@ -615,23 +640,26 @@ export class FolioTableService {
       sizes.reduce((sum, size) => sum + size, 0),
     );
 
+    const missing = afters.find(
+      (after) => !anchors.some((row) => row.number === after),
+    );
+    if (missing !== undefined) {
+      throw new NotFoundError(`No row ${missing} in this table.`);
+    }
+
     // Positions: at the bottom, or between the row named and the next one.
     // Several rows placed after the same row keep the order they came in.
-    const ordered = existing as Array<{ number: number; position: number }>;
-    const last = ordered.length ? ordered[ordered.length - 1].position : 0;
+    const nexts = await this.nextPositions(folio.id, anchors);
     const slots = new Map<number, number>();
-    let bottom = last;
+    let bottom = last[0]?.position ?? 0;
     const positions = inputs.map((input) => {
       if (input.after === undefined) {
         bottom += 1;
         return bottom;
       }
-      const index = ordered.findIndex((row) => row.number === input.after);
-      if (index < 0) {
-        throw new NotFoundError(`No row ${input.after} in this table.`);
-      }
-      const from = slots.get(input.after) ?? ordered[index].position;
-      const to = ordered[index + 1]?.position ?? ordered[index].position + 1;
+      const anchor = anchors.find((row) => row.number === input.after)!;
+      const from = slots.get(input.after) ?? anchor.position;
+      const to = nexts.get(anchor.position) ?? anchor.position + 1;
       const position = (from + to) / 2;
       slots.set(input.after, position);
       return position;
@@ -654,6 +682,58 @@ export class FolioTableService {
     );
     created.sort((a, b) => a.number - b.number);
     return created.map((row) => this.rowResource(columns, row));
+  }
+
+  /**
+   * The position of the row after each of `anchors`, keyed by the anchor's
+   * position; none after the last row. A read of one row per anchor, up to
+   * {@link FolioTableService.NEXT_READS}; past that, two reads whatever their
+   * number: the rows from the first anchor to the last, and the row after
+   * the last (#Q5342).
+   */
+  protected async nextPositions(
+    folioId: string,
+    anchors: Array<{ position: number }>,
+  ): Promise<Map<number, number | undefined>> {
+    const positions = [...new Set(anchors.map((row) => row.position))].sort(
+      (a, b) => a - b,
+    );
+    const nextAfter = (position: number) =>
+      this.rows.findMany({
+        where: { folioId: { eq: folioId }, position: { gt: position } },
+        columns: ["position"],
+        orderBy: [{ column: "position", direction: "asc" }],
+        limit: 1,
+      });
+    const nexts = new Map<number, number | undefined>();
+    if (positions.length <= FolioTableService.NEXT_READS) {
+      const found = await Promise.all(positions.map(nextAfter));
+      positions.forEach((position, index) => {
+        nexts.set(position, found[index][0]?.position);
+      });
+      return nexts;
+    }
+    const first = positions[0];
+    const last = positions[positions.length - 1];
+    const [between, after] = await Promise.all([
+      this.rows.findMany({
+        where: {
+          folioId: { eq: folioId },
+          position: { gt: first, lte: last },
+        },
+        columns: ["position"],
+        orderBy: [{ column: "position", direction: "asc" }],
+      }),
+      nextAfter(last),
+    ]);
+    const following = [...between, ...after].map((row) => row.position);
+    for (const position of positions) {
+      nexts.set(
+        position,
+        following.find((it) => it > position),
+      );
+    }
+    return nexts;
   }
 
   /**
