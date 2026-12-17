@@ -19,8 +19,11 @@ import type { LandingBatchSummary } from "../schemas/landingBatchSummarySchema.t
 import type { LandingBatchView } from "../schemas/landingBatchViewSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
 import { BoundParameters } from "./BoundParameters.ts";
-import { GitHubClient } from "./GitHubClient.ts";
-import { GitHubTokenService } from "./GitHubTokenService.ts";
+import {
+  type CodeForgeProvider,
+  type CodeForgePullRequest,
+  CodeForgeRegistry,
+} from "./CodeForgeRegistry.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
 import { JobPullRequestApp } from "./JobPullRequestApp.ts";
 import { JobPullRequestService } from "./JobPullRequestService.ts";
@@ -242,15 +245,6 @@ export class JobPullRequestLander {
    */
   public static readonly LANDED_SETTLE_MINUTES = 15;
 
-  /**
-   * What the App asks for a merge: no more.
-   */
-  public static readonly MERGE_PERMISSIONS = {
-    metadata: "read",
-    contents: "write",
-    pull_requests: "write",
-  } as const;
-
   protected readonly log = $logger();
   protected readonly projects = $repository(projects);
   protected readonly jobs = $repository(hostJobs);
@@ -258,8 +252,7 @@ export class JobPullRequestLander {
   protected readonly jobPullRequests = $inject(JobPullRequestService);
   protected readonly states = $inject(PullRequestStateService);
   protected readonly repositories = $inject(ProjectRepositoryService);
-  protected readonly client = $inject(GitHubClient);
-  protected readonly tokens = $inject(GitHubTokenService);
+  protected readonly forges = $inject(CodeForgeRegistry);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly batches = $inject(LandingBatchService);
   protected readonly app = $inject(JobPullRequestApp);
@@ -656,7 +649,7 @@ export class JobPullRequestLander {
     ]);
     const listedByProject = new Map<
       number,
-      Map<number, Record<string, unknown>>
+      Map<number, CodeForgePullRequest>
     >();
     for (const [projectId, held] of byProject) {
       const connection = connections.get(projectId);
@@ -669,8 +662,9 @@ export class JobPullRequestLander {
           listedByProject,
         );
       } catch (error) {
-        this.log.warn("Pull requests not reconciled with GitHub", {
+        this.log.warn("Pull requests not reconciled with forge", {
           projectId,
+          codeProvider: connection.codeProvider,
           error,
         });
       }
@@ -887,7 +881,7 @@ export class JobPullRequestLander {
         : undefined;
       if (!landingRow) continue;
       const connection = connections.get(batch.projectId);
-      if (!connection || connection.codeProvider !== "github") continue;
+      if (!connection || !this.landingForgeOf(connection)) continue;
       for (const source of sourcesByBatch.get(batch.id) ?? []) {
         if (source.outcome !== "landed") continue;
         const row = openById.get(source.pullRequestId);
@@ -922,7 +916,7 @@ export class JobPullRequestLander {
    * head moved since the batch took it or an open batch holds it again.
    */
   protected async closeLeftOpenSourcesFor(
-    listedByProject: Map<number, Map<number, Record<string, unknown>>>,
+    listedByProject: Map<number, Map<number, CodeForgePullRequest>>,
   ): Promise<number> {
     if (listedByProject.size === 0) return 0;
     const now = this.dateTime.now();
@@ -994,7 +988,7 @@ export class JobPullRequestLander {
         if (!row) continue;
         const fresh = listed.get(row.number);
         if (!fresh) continue;
-        const head = (fresh.head as { sha?: string } | undefined)?.sha;
+        const head = fresh.headSha;
         if (!head || head !== source.headSha) continue;
         if (heldIds.has(row.id)) continue;
         this.log.warn("Landed source left open: closed by the reconcile", {
@@ -1074,24 +1068,23 @@ export class JobPullRequestLander {
     projectId: number,
     held: PullRequestRow[],
     knownConnection?: ProjectRepository,
-    listedByProject?: Map<number, Map<number, Record<string, unknown>>>,
+    listedByProject?: Map<number, Map<number, CodeForgePullRequest>>,
   ): Promise<number> {
     const connection =
       knownConnection ?? (await this.repositories.connectionOf(projectId));
-    if (!connection || connection.codeProvider !== "github") return 0;
+    const forge = connection ? this.landingForgeOf(connection) : undefined;
+    if (!connection || !forge?.listPullRequests) return 0;
     const mine = held.filter((row) =>
       this.repositories.sameRepository(row, connection),
     );
     if (mine.length === 0) return 0;
-    const listed = await this.client.listPullRequests(
-      await this.repositories.readToken(connection),
-      { owner: connection.owner, name: connection.name },
-      { state: "open" },
-      200,
-    );
-    const byNumber = new Map<number, Record<string, unknown>>();
+    const listed = await forge.listPullRequests(connection, {
+      state: "open",
+      limit: 200,
+    });
+    const byNumber = new Map<number, CodeForgePullRequest>();
     for (const it of listed) {
-      if (typeof it?.number === "number") byNumber.set(it.number, it);
+      byNumber.set(it.number, it);
     }
     let fixed = 0;
     let gone = 0;
@@ -1105,10 +1098,10 @@ export class JobPullRequestLander {
         if (read && read.state !== row.state) fixed++;
         continue;
       }
-      const state = fresh.draft === true ? "draft" : "open";
-      const head = (fresh.head as { sha?: string } | undefined)?.sha ?? "";
+      const state = fresh.state;
+      const head = fresh.headSha;
       if (state === row.state && (!head || head === row.headSha)) continue;
-      await this.states.upsertFrom(connection, fresh, {
+      await this.states.upsertFromForge(connection, fresh, {
         event: "pull_request",
         action: "refreshed",
       });
@@ -1122,8 +1115,9 @@ export class JobPullRequestLander {
       );
     }
     if (fixed > 0) {
-      this.log.info("Pull requests reconciled with GitHub", {
+      this.log.info("Pull requests reconciled with forge", {
         projectId,
+        codeProvider: connection.codeProvider,
         fixed,
       });
     }
@@ -1182,13 +1176,8 @@ export class JobPullRequestLander {
     ready: LandablePullRequest[],
     include?: string,
   ): Promise<LandablePullRequest[]> {
-    if (ready.length === 0 || connection.codeProvider !== "github") {
-      return ready;
-    }
-    let token: string;
-    try {
-      token = await this.repositories.readToken(connection);
-    } catch {
+    const forge = this.landingForgeOf(connection);
+    if (ready.length === 0 || !forge) {
       return ready;
     }
     const out: LandablePullRequest[] = [];
@@ -1198,16 +1187,13 @@ export class JobPullRequestLander {
         continue;
       }
       if (it.row.queued) continue;
-      const fresh = await this.client
-        .getPullRequest(
-          token,
-          { owner: connection.owner, name: connection.name },
-          it.row.number,
-        )
+      const fresh = await forge
+        .getPullRequest(connection, it.row.number)
         .catch(() => undefined);
-      if (fresh?.auto_merge) {
-        this.log.info("Left to GitHub's auto-merge", {
+      if (fresh?.autoMerge) {
+        this.log.info("Left to forge auto-merge", {
           projectId: connection.projectId,
+          codeProvider: connection.codeProvider,
           number: it.row.number,
         });
         continue;
@@ -1232,7 +1218,7 @@ export class JobPullRequestLander {
     const policy = await this.policyOf(projectId);
     if (policy === "review") return [];
     const connection = await this.repositories.connectionOf(projectId);
-    if (!connection) return [];
+    if (!connection || !this.landingForgeOf(connection)) return [];
     const open = await this.batches.openOf(projectId);
     const inBatch = new Set(
       open
@@ -1314,7 +1300,7 @@ export class JobPullRequestLander {
     include?: string,
   ): Promise<LandablePullRequest[]> {
     const connection = await this.repositories.connectionOf(projectId);
-    if (!connection) return [];
+    if (!connection || !this.landingForgeOf(connection)) return [];
     const candidates: LandablePullRequest[] = [];
     for (const it of await this.landable(projectId, connection)) {
       if (!this.eligible(connection, it.row)) continue;
@@ -1433,7 +1419,9 @@ export class JobPullRequestLander {
     const policy = await this.policyOf(projectId);
     if (policy === "review") return { outcome: "nothing" };
     const connection = await this.repositories.connectionOf(projectId);
-    if (!connection) return { outcome: "nothing" };
+    if (!connection || !this.landingForgeOf(connection)) {
+      return { outcome: "nothing" };
+    }
     const open = await this.batches.openOf(projectId);
     if (open?.heldAt) {
       return {
@@ -1554,11 +1542,12 @@ export class JobPullRequestLander {
     connection: ProjectRepository,
     headSha: string,
   ): Promise<boolean> {
-    if (connection.codeProvider !== "github" || !headSha) return false;
+    if (!headSha) return false;
+    const forge = this.landingForgeOf(connection);
+    if (!forge?.compareCommits) return false;
     try {
-      const { behindBy } = await this.client.compareCommits(
-        await this.repositories.readToken(connection),
-        { owner: connection.owner, name: connection.name },
+      const { behindBy } = await forge.compareCommits(
+        connection,
         connection.defaultBranch,
         headSha,
       );
@@ -1736,7 +1725,7 @@ export class JobPullRequestLander {
     const policy = await this.policyOf(projectId);
     if (policy === "review") return "nothing";
     const connection = await this.repositories.connectionOf(projectId);
-    if (!connection) return "nothing";
+    if (!connection || !this.landingForgeOf(connection)) return "nothing";
     // Every source merged or closed outside the batch (#Q5202): a member
     // merged them, so the landing pull request holds nothing to land, and a
     // run would only reset it.
@@ -1906,46 +1895,41 @@ export class JobPullRequestLander {
   }
 
   /**
-   * The App rebase-merges a pull request at the head sha its checks passed
-   * on (`land()` of old): `queue` when the repository's merge queue refused
-   * it, `waiting` on any other refusal (merged meanwhile, the head moved, a
+   * Rebase-merges a pull request at the head sha its checks passed on via the
+   * connected forge: `queue` when the repository's merge queue refused it,
+   * `waiting` on any other refusal (merged meanwhile, the head moved, a
    * review required): the next change or sweep looks again.
    */
   protected async merge(
     connection: ProjectRepository,
     row: PullRequestRow,
   ): Promise<"merged" | "queue" | "waiting"> {
-    const token = await this.tokens.installationToken({
-      installationId: this.repositories.installationOf(
-        connection,
-        "The pull request lander",
-      ),
-      repositoryId: connection.repositoryId,
-      permissions: { ...JobPullRequestLander.MERGE_PERMISSIONS },
-    });
-    try {
-      const merged = await this.client.mergePullRequest(
-        token.token,
-        { owner: connection.owner, name: connection.name },
-        row.number,
-        { sha: row.headSha, merge_method: "rebase" },
+    const forge = this.requireLandingForge(connection);
+    if (!forge.mergePullRequest) {
+      throw new BadRequestError(
+        `The pull request lander is not supported for ${forge.label} yet`,
       );
-      if (!merged.merged) return "waiting";
+    }
+    const result = await forge.mergePullRequest(connection, row.number, {
+      sha: row.headSha,
+      method: "rebase",
+    });
+    if (result.status === "merged") {
       this.log.info("Job pull request merged", {
         projectId: connection.projectId,
         number: row.number,
       });
       return "merged";
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (/merge queue/i.test(message)) return "queue";
+    }
+    if (result.status === "queue") return "queue";
+    if (result.reason) {
       this.log.info("Job pull request not merged", {
         projectId: connection.projectId,
         number: row.number,
-        error,
+        reason: result.reason,
       });
-      return "waiting";
     }
+    return "waiting";
   }
 
   protected async autoMerge(
@@ -1969,10 +1953,10 @@ export class JobPullRequestLander {
   }
 
   /**
-   * GitHub's view of a pull request, read now (no delivery says when its
+   * The forge's view of a pull request, read now (no delivery says when its
    * mergeable state settles), kept on the row silently.
-   * Checks still pending on the row are read again from GitHub too: the
-   * deliveries that keep them can be lost or interleaved (#Q5089).
+   * Checks still pending on the row are read again from the forge too when
+   * it supports `refreshChecks` (#Q5089, #Q5369).
    */
   protected async refresh(
     connection: ProjectRepository,
@@ -1981,24 +1965,22 @@ export class JobPullRequestLander {
     | { headSha: string; checks: string; mergeable: string; autoMerge: boolean }
     | undefined
   > {
-    const fresh = await this.client.getPullRequest(
-      await this.repositories.readToken(connection),
-      { owner: connection.owner, name: connection.name },
-      row.number,
-    );
-    if (!fresh || typeof fresh !== "object" || fresh.number !== row.number) {
+    const forge = this.forges.get(connection.codeProvider);
+    if (!forge) return undefined;
+    const fresh = await forge.getPullRequest(connection, row.number);
+    if (!fresh || fresh.number !== row.number) {
       return undefined;
     }
-    const kept = await this.states.upsertFrom(connection, fresh, {
+    const kept = await this.states.upsertFromForge(connection, fresh, {
       event: "pull_request",
       action: "refreshed",
       silent: true,
     });
-    if (fresh.state !== "open" || fresh.draft === true) return undefined;
-    // Checks the row still reads as pending are read again from GitHub
+    if (fresh.state !== "open") return undefined;
+    // Checks the row still reads as pending are read again from the forge
     // (#Q5089): a lost or interleaved check delivery left a pull request
-    // green on GitHub and pending here, never merged. So are failing ones
-    // (#Q5202): a check rerun green on GitHub while the row kept its red
+    // green on the forge and pending here, never merged. So are failing ones
+    // (#Q5202): a check rerun green on the forge while the row kept its red
     // made the landing job run again and again on a green pull request,
     // then close it.
     const checked =
@@ -2008,11 +1990,30 @@ export class JobPullRequestLander {
         ? await this.states.refreshChecks(connection, kept)
         : kept;
     return {
-      headSha: String(fresh.head?.sha ?? ""),
+      headSha: fresh.headSha,
       checks: checked?.checks ?? row.checks,
-      mergeable: String(fresh.mergeable_state ?? "unknown"),
-      autoMerge: !!fresh.auto_merge,
+      mergeable: fresh.mergeableState ?? "unknown",
+      autoMerge: !!fresh.autoMerge,
     };
+  }
+
+  protected landingForgeOf(
+    connection: ProjectRepository,
+  ): CodeForgeProvider | undefined {
+    const forge = this.forges.get(connection.codeProvider);
+    return forge?.supportsLanding ? forge : undefined;
+  }
+
+  protected requireLandingForge(
+    connection: ProjectRepository,
+  ): CodeForgeProvider {
+    const forge = this.forges.require(connection.codeProvider);
+    if (!forge.supportsLanding) {
+      throw new BadRequestError(
+        `The pull request lander is not supported for ${forge.label} yet`,
+      );
+    }
+    return forge;
   }
 
   // ---- by hand ----------------------------------------------------------
@@ -2031,6 +2032,8 @@ export class JobPullRequestLander {
         "This project leaves its job pull requests for review: Lore lands none",
       );
     }
+    const connection = await this.repositories.connectionOf(request.projectId);
+    if (connection) this.requireLandingForge(connection);
     return await this.landByHand(
       request.projectId,
       request.startedBy ? { startedBy: request.startedBy } : {},
@@ -2079,8 +2082,11 @@ export class JobPullRequestLander {
   }): Promise<LandNowOutcome> {
     const connection = await this.repositories.connectionOf(request.projectId);
     if (!connection) {
-      throw new BadRequestError("This project is not connected to GitHub");
+      throw new BadRequestError(
+        "This project is not connected to a repository",
+      );
     }
+    this.requireLandingForge(connection);
     const row = await this.states.byNumber(connection, request.number);
     if (!row) {
       throw new NotFoundError(
@@ -2165,8 +2171,11 @@ export class JobPullRequestLander {
     }
     const connection = await this.repositories.connectionOf(job.projectId);
     if (!connection) {
-      throw new BadRequestError("This project is not connected to GitHub");
+      throw new BadRequestError(
+        "This project is not connected to a repository",
+      );
     }
+    this.requireLandingForge(connection);
     const branch =
       job.input.source?.mode === "write" ? job.input.source.branch : undefined;
     const row = branch

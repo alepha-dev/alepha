@@ -5,7 +5,7 @@ import { $repository } from "alepha/orm";
 import type { HostJob } from "../entities/hostJobs.ts";
 import { pullRequests } from "../entities/pullRequests.ts";
 import { AgentJobSteps, type AgentJobStepsJob } from "./AgentJobSteps.ts";
-import { GitHubClient } from "./GitHubClient.ts";
+import { CodeForgeRegistry } from "./CodeForgeRegistry.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 
 /**
@@ -21,8 +21,8 @@ import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
  *   `AgentJobSteps` port);
  * - for a built-in work prompt ({@link READY_PROMPTS}), whose instructions
  *   end with the pull request ready, a pull request of the job's branch
- *   still a draft, as GitHub says now: the row may lag a
- *   `ready_for_review` the agent sent just before it exited. When GitHub
+ *   still a draft, as the forge says now: the row may lag a
+ *   `ready_for_review` the agent sent just before it exited. When the forge
  *   cannot be read, the row decides.
  *
  * `steps.done < steps.total` alone is not one: a run that hands a quest back
@@ -49,7 +49,7 @@ export class UnfinishedJobCheck {
   protected readonly rows = $repository(pullRequests);
   protected readonly steps = $inject(AgentJobSteps);
   protected readonly repositories = $inject(ProjectRepositoryService);
-  protected readonly client = $inject(GitHubClient);
+  protected readonly forges = $inject(CodeForgeRegistry);
 
   /**
    * Whether a job's reason says it ended unfinished.
@@ -108,13 +108,14 @@ export class UnfinishedJobCheck {
         out.push(row.number);
         continue;
       }
+      const forge = this.forges.get(connection.codeProvider);
+      if (!forge) {
+        out.push(row.number);
+        continue;
+      }
       try {
-        const fresh = await this.client.getPullRequest(
-          await this.repositories.readToken(connection),
-          { owner: connection.owner, name: connection.name },
-          row.number,
-        );
-        if (fresh?.state === "open" && fresh.draft === true) {
+        const fresh = await forge.getPullRequest(connection, row.number);
+        if (fresh?.state === "draft") {
           out.push(row.number);
         }
       } catch (error) {

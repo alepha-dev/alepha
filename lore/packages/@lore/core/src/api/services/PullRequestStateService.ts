@@ -16,6 +16,11 @@ import type {
 import { type PullRequestRow, pullRequests } from "../entities/pullRequests.ts";
 import type { PullRequestState } from "../schemas/pullRequestStateSchema.ts";
 import { BoundParameters } from "./BoundParameters.ts";
+import {
+  type CodeForgeChecksSnapshot,
+  type CodeForgePullRequest,
+  CodeForgeRegistry,
+} from "./CodeForgeRegistry.ts";
 import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubText } from "./GitHubText.ts";
 import {
@@ -127,6 +132,7 @@ export class PullRequestStateService {
   protected readonly text = $inject(GitHubText);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly repositories = $inject(ProjectRepositoryService);
+  protected readonly forges = $inject(CodeForgeRegistry);
   protected readonly client = $inject(GitHubClient);
   protected readonly bound = $inject(BoundParameters);
   protected readonly log = $logger();
@@ -512,8 +518,6 @@ export class PullRequestStateService {
     const head = this.text.object(data.head);
     const base = this.text.object(data.base);
     const user = this.text.object(data.user);
-    const headSha = this.text.text(head?.sha, 64) ?? "";
-    let before = await this.byNumber(connection, number);
     const merged = Boolean(data.merged) || Boolean(data.merged_at);
     const state: PullRequestRow["state"] =
       data.state === "closed"
@@ -523,7 +527,67 @@ export class PullRequestStateService {
         : data.draft === true
           ? "draft"
           : "open";
-    const mergeable = this.text.text(data.mergeable_state, 20);
+    const headRef = this.headRefOf(connection, head);
+    const authorLogin = this.text.text(user?.login, 100);
+    const authorExternalId = this.text.integer(user?.id);
+    const mergeableState = this.text.text(data.mergeable_state, 20);
+    const updatedAt = this.text.text(data.updated_at, 40);
+    const mergedAt = this.text.text(data.merged_at, 40);
+    const closedAt = this.text.text(data.closed_at, 40);
+    const body = this.text.text(data.body, 65_536);
+    const pr: CodeForgePullRequest = {
+      externalId,
+      number,
+      title: this.text.text(data.title, 500) ?? `#${number}`,
+      url:
+        this.text.text(data.html_url, 500) ??
+        `https://github.com/${connection.owner}/${connection.name}/pull/${number}`,
+      state,
+      headRef,
+      headSha: this.text.text(head?.sha, 64) ?? "",
+      baseRef: this.text.text(base?.ref, 255) ?? "",
+      ...(authorLogin ? { authorLogin } : {}),
+      ...(authorExternalId !== undefined ? { authorExternalId } : {}),
+      ...(mergeableState ? { mergeableState } : {}),
+      ...(data.auto_merge ? { autoMerge: true } : {}),
+      ...(headRef.includes(":") ? { fork: true } : {}),
+      ...(updatedAt ? { updatedAt } : {}),
+      ...(mergedAt ? { mergedAt } : {}),
+      ...(closedAt ? { closedAt } : {}),
+      ...(body ? { body } : {}),
+    };
+    return await this.upsertFromForge(connection, pr, meta);
+  }
+
+  /**
+   * Writes a pull request from a forge-neutral {@link CodeForgePullRequest}
+   * (#Q5369) and tells the listeners.
+   */
+  async upsertFromForge(
+    connection: ProjectRepository,
+    pr: CodeForgePullRequest,
+    meta: {
+      event: string;
+      action?: string;
+      silent?: boolean;
+    },
+  ): Promise<PullRequestRow | undefined> {
+    const number = pr.number;
+    const externalId = pr.externalId;
+    if (!Number.isInteger(number) || !Number.isInteger(externalId)) {
+      return undefined;
+    }
+    const headSha = pr.headSha.slice(0, 64);
+    let before = await this.byNumber(connection, number);
+    const state: PullRequestRow["state"] = pr.state;
+    const mergeable = pr.mergeableState?.slice(0, 20);
+    // A fork's branch is `owner:branch` (or `fork:branch`): a fork naming its
+    // branch `lore/q12` or `lore/job-<id>` must not pass for the repository's,
+    // which attaches quests and jobs by name.
+    const headRef =
+      pr.fork && !pr.headRef.includes(":")
+        ? `fork:${pr.headRef}`.slice(0, 255)
+        : pr.headRef.slice(0, 255);
     const fields = {
       projectId: connection.projectId,
       codeProvider: connection.codeProvider,
@@ -532,21 +596,18 @@ export class PullRequestStateService {
       repository: connection.fullPath,
       externalId,
       number,
-      title: this.text.text(data.title, 500) ?? `#${number}`,
-      url:
-        this.text.text(data.html_url, 500) ??
-        `https://github.com/${connection.owner}/${connection.name}/pull/${number}`,
-      ...(this.text.text(user?.login, 100)
-        ? { authorLogin: this.text.text(user?.login, 100) }
+      title: (pr.title || `#${number}`).slice(0, 500),
+      url: (
+        pr.url ||
+        `${connection.baseUrl}/${connection.owner}/${connection.name}/pull/${number}`
+      ).slice(0, 500),
+      ...(pr.authorLogin ? { authorLogin: pr.authorLogin.slice(0, 100) } : {}),
+      ...(connection.codeProvider === "github" &&
+      pr.authorExternalId !== undefined
+        ? { authorGithubId: pr.authorExternalId }
         : {}),
-      ...(this.text.integer(user?.id) !== undefined
-        ? { authorGithubId: this.text.integer(user?.id) }
-        : {}),
-      // A fork's branch is `owner:branch`, GitHub's own label for it: a
-      // fork naming its branch `lore/q12` or `lore/job-<id>` must not pass
-      // for the repository's, which attaches quests and jobs by name.
-      headRef: this.headRefOf(connection, head),
-      baseRef: this.text.text(base?.ref, 255) ?? "",
+      headRef,
+      baseRef: pr.baseRef.slice(0, 255),
       state,
       ...(meta.action === "enqueued" ? { queued: true } : {}),
       ...(meta.action === "dequeued" || state !== "open"
@@ -555,19 +616,15 @@ export class PullRequestStateService {
       ...(mergeable && mergeable !== "unknown"
         ? { mergeableState: mergeable }
         : {}),
-      ...(this.text.text(data.merged_at, 40)
-        ? { mergedAt: this.text.text(data.merged_at, 40) }
-        : {}),
-      ...(this.text.text(data.closed_at, 40)
-        ? { closedAt: this.text.text(data.closed_at, 40) }
-        : {}),
+      ...(pr.mergedAt ? { mergedAt: pr.mergedAt.slice(0, 40) } : {}),
+      ...(pr.closedAt ? { closedAt: pr.closedAt.slice(0, 40) } : {}),
     };
-    const updatedAt = this.text.text(data.updated_at, 40);
+    const updatedAt = pr.updatedAt?.slice(0, 40);
     // Two deliveries of one second that disagree on the state (#Q5200): a
     // push's payload built while the pull request was a draft, delivered
-    // after its `ready_for_review`, would leave it a draft for good. GitHub
-    // keeps no order, so the order of arrival proves nothing: GitHub is
-    // read again once the row is written.
+    // after its `ready_for_review`, would leave it a draft for good. Forges
+    // keep no delivery order, so the order of arrival proves nothing: the
+    // forge is read again once the row is written.
     const read = meta.action === "refreshed" || meta.action === "backfill";
     const tied =
       !read &&
@@ -577,8 +634,8 @@ export class PullRequestStateService {
       this.sameSecond(updatedAt, before);
     let row: PullRequestRow | undefined;
     for (let attempt = 0; !row; attempt++) {
-      // GitHub does not order deliveries (#Q5096): a payload older than the
-      // row's last word from GitHub (a later synchronize, or the check that
+      // Deliveries are not ordered (#Q5096): a payload older than the row's
+      // last word from the forge (a later synchronize, or the check that
       // moved the row, `adoptHead`) never moves its head back, nor its stamp.
       const stale = this.olderThan(updatedAt, before);
       const newHead =
@@ -586,10 +643,10 @@ export class PullRequestStateService {
       // Nor its state, title, refs, queue or mergeable state (#Q5105): a
       // synchronize from before the merge, delivered after the `closed`,
       // would read the merged row open again. Only what does not depend on
-      // order (a requested review, the author's permission) is written. A
-      // read of GitHub now (the lander's refresh, the backfill) is no late
-      // delivery: its fields are written, though `adoptHead` stamped the
-      // row with a check's time, which a pull request's own may not reach.
+      // order (a requested review) is written. A fresh read from the forge
+      // (the lander's refresh, the backfill) is no late delivery: its fields
+      // are written, though `adoptHead` stamped the row with a check's time,
+      // which a pull request's own may not reach.
       const patch = before
         ? {
             ...(stale && !read ? {} : fields),
@@ -659,51 +716,50 @@ export class PullRequestStateService {
     ) {
       row = (await this.statusesOf(connection, row)) ?? row;
     }
+    const body = pr.body?.slice(0, 65_536);
     await this.notify({
       row,
       ...(before ? { before } : {}),
       event: meta.event,
       ...(meta.action ? { action: meta.action } : {}),
       connection,
-      ...(this.text.text(data.body, 65_536)
-        ? { body: this.text.text(data.body, 65_536) }
-        : {}),
+      ...(body ? { body } : {}),
       ...(meta.silent ? { silent: true } : {}),
     });
-    if (tied && connection.codeProvider === "github") {
+    if (tied) {
       return (await this.reread(connection, row)) ?? row;
     }
     return row;
   }
 
   /**
-   * GitHub's own view of a pull request, read now and written as a read
+   * The forge's own view of a pull request, read now and written as a read
    * (`refreshed`), told to the listeners like a delivery, so the lander sees
-   * a draft turned ready (#Q5200). Undefined when GitHub cannot be read.
+   * a draft turned ready (#Q5200, forge-agnostic since #Q5369). Undefined
+   * when the forge cannot be read.
    */
   async reread(
     connection: ProjectRepository,
     row: Pick<PullRequestRow, "number">,
   ): Promise<PullRequestRow | undefined> {
-    let fresh: Record<string, unknown> | undefined;
+    const forge = this.forges.get(connection.codeProvider);
+    if (!forge) return undefined;
+    let fresh: CodeForgePullRequest | undefined;
     try {
-      fresh = await this.client.getPullRequest(
-        await this.repositories.readToken(connection),
-        { owner: connection.owner, name: connection.name },
-        row.number,
-      );
+      fresh = await forge.getPullRequest(connection, row.number);
     } catch (error) {
-      this.log.info("A pull request not read again from GitHub", {
+      this.log.info("A pull request not read again from the forge", {
         projectId: connection.projectId,
+        codeProvider: connection.codeProvider,
         number: row.number,
         error,
       });
       return undefined;
     }
-    if (!fresh || this.text.integer(fresh.number) !== row.number) {
+    if (!fresh || fresh.number !== row.number) {
       return undefined;
     }
-    return await this.upsertFrom(connection, fresh, {
+    return await this.upsertFromForge(connection, fresh, {
       event: "pull_request",
       action: "refreshed",
     });
@@ -798,94 +854,39 @@ export class PullRequestStateService {
   }
 
   /**
-   * Reads a pull request's checks again from GitHub, for its head sha, and
-   * writes them on the row (#Q5089): the deliveries keep `suites` and
-   * `statuses` by read-modify-write, so a check run and its suite's
-   * completion handled at the same time can leave a suite `in_progress`
-   * for good, and a delivery GitHub never sent leaves it the same. The
-   * rows read pending although every check finished, and nothing that
-   * trusts them merges.
-   *
-   * The suites are rebuilt from the head's latest check runs, grouped by
-   * suite (a suite no run belongs to, as an App that requested one and
-   * never ran, is not waited for), and the statuses from the latest status
-   * per context. The transition raises its event as a delivery would; the
-   * listeners are told silently, so the lander reading it does not land
-   * twice. Returns the row unchanged when GitHub cannot be read.
+   * Reads a pull request's checks again from the forge, for its head sha, and
+   * writes them on the row (#Q5089, forge-agnostic since #Q5369). Forges
+   * without a pull-based check refresh omit `refreshChecks` and return the
+   * row unchanged.
    */
   async refreshChecks(
     connection: ProjectRepository,
     row: PullRequestRow,
   ): Promise<PullRequestRow> {
     if (!row.headSha) return row;
-    const repo = { owner: connection.owner, name: connection.name };
-    let runs: unknown[];
-    let statusList: unknown[];
+    const forge = this.forges.get(connection.codeProvider);
+    if (!forge?.refreshChecks) return row;
+    let snapshot: CodeForgeChecksSnapshot | undefined;
     try {
-      const token = await this.repositories.readToken(connection);
-      [runs, statusList] = await Promise.all([
-        this.client.listCheckRuns(token, repo, row.headSha),
-        this.client.listCommitStatuses(token, repo, row.headSha),
-      ]);
+      snapshot = await forge.refreshChecks(connection, row.headSha);
     } catch {
       return row;
     }
-    // Nothing to read (an installation that predates `checks: read`, or
-    // GitHub not caught up): the row is no worse kept than emptied.
-    if (runs.length === 0 && statusList.length === 0) return row;
-    const suites: Record<string, string> = {};
-    const failingChecks: NonNullable<PullRequestRow["failingChecks"]> = [];
-    for (const it of runs) {
-      const run = this.text.object(it);
-      const id = this.text.integer(run?.id);
-      if (!run || id === undefined) continue;
-      const suiteId = this.text.integer(this.text.object(run.check_suite)?.id);
-      const key = String(suiteId ?? `run-${id}`);
-      const status = this.text.text(run.status, 20) ?? "queued";
-      const conclusion = this.text.text(run.conclusion, 20) ?? "";
-      const failing =
-        status === "completed" &&
-        PullRequestStateService.FAILING.includes(conclusion);
-      // Within a suite a failure wins, then a run still at work, then a
-      // pass: the order the rollup reads them in.
-      const value = failing
-        ? `completed:${conclusion}`
-        : status === "completed"
-          ? `completed:${conclusion || "success"}`
-          : `${status}:`;
-      const rank = (it: string | undefined) =>
-        it === undefined
-          ? 0
-          : PullRequestStateService.FAILING.includes(it.split(":")[1] ?? "")
-            ? 3
-            : it.startsWith("completed:")
-              ? 1
-              : 2;
-      if (rank(value) > rank(suites[key])) suites[key] = value;
-      if (failing) {
-        failingChecks.push({
-          id,
-          name: this.text.text(run.name, 200) ?? `check ${id}`,
-          ...(this.text.text(run.html_url, 500)
-            ? { url: this.text.text(run.html_url, 500) }
-            : {}),
-        });
-      }
+    // Nothing to read (an installation that predates `checks: read`, or the
+    // forge not caught up): the row is no worse kept than emptied.
+    if (
+      !snapshot ||
+      (Object.keys(snapshot.suites).length === 0 &&
+        Object.keys(snapshot.statuses).length === 0)
+    ) {
+      return row;
     }
-    const statuses: Record<string, string> = {};
-    // Newest first: the first status of a context is its latest.
-    for (const it of statusList) {
-      const status = this.text.object(it);
-      const name = this.text.text(status?.context, 200);
-      const state = this.text.text(status?.state, 20);
-      if (name && state && !(name in statuses)) statuses[name] = state;
-    }
-    const checks = this.rollup(suites, statuses);
+    const checks = this.rollup(snapshot.suites, snapshot.statuses);
     const patch = {
-      suites,
-      statuses,
+      suites: snapshot.suites,
+      statuses: snapshot.statuses,
       checks,
-      failingChecks: failingChecks.slice(-20),
+      failingChecks: snapshot.failingChecks.slice(-20),
     };
     const updated = await this.write(connection, row, patch, {
       action: "refreshed",
