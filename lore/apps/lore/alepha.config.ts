@@ -7,11 +7,10 @@ export default defineConfig({
   // reads it, and Docker left `alepha build --target=docker` for `alepha
   // image`.
   image: {
-    // The framework's own default since #Q3882. Spelled out all the same:
-    // `.nvmrc` is v26 and the release workflow runs 26.x, and a default that
-    // moved on would ship the container on a Node major nothing in CI
-    // exercises, with `node:sqlite` still moving between majors.
-    from: "node:26-alpine",
+    // Pinned to the exact Bun version used in `.github/actions/setup/action.yml`,
+    // `.github/workflows/release.yml`, and `bay/install.sh` so the self-hosted
+    // container runs the same Bun release as lore.alepha.app and CI (#Q5323).
+    from: "oven/bun:1.4.5-alpine",
     tag: "ghcr.io/alepha-dev/lore",
     oci: true,
     // The evidence a buyer's security review asks for (#E134): an SBOM
@@ -48,7 +47,7 @@ export default defineConfig({
     env: {
       DATA_DIR: "/data",
       // The driver strips the `sqlite://` prefix, so this resolves to
-      // `/data/lore.db`, and `NodeSqliteProvider.onStart` migrates it on
+      // `/data/lore.db`, and `BunSqliteProvider.onStart` migrates it on
       // boot. That is what removes the operator step.
       DATABASE_URL: "sqlite:///data/lore.db",
       // Generated and persisted on first boot. A baked constant would be
@@ -78,16 +77,17 @@ export default defineConfig({
   // so every deploy and the self-hosted image read the same output
   // instead of one of them steering the build.
   build: {
-    // ⚠️ Both slices, from one build. lore.alepha.app runs the `bun` slice in
-    // a Bay stack, and the self-hosted image (ghcr.io) the `node` one. They
-    // differ only in the server link, so the client bundle, the prerender and
-    // the asset compression are done once and the artifact carries both.
+    // ⚠️ Both slices, from one build. lore.alepha.app (in a Bay stack) and
+    // the self-hosted image (ghcr.io) both run the `bun` slice, and the
+    // `node` slice stays built alongside it. They differ only in the server
+    // link, so the client bundle, the prerender and the asset compression are
+    // done once and the artifact carries both.
     //
-    // One universal archive (#Q5007). Order decides the primary, and node is
-    // first on purpose: it is what `dist/package.json` points at, what
-    // `alepha image` packages, and what a self-hosted deployer spawns. A Bay
-    // deploy that asks for `bun` names that slice to Bay.
-    runtime: ["node", "bun"],
+    // One universal archive (#Q5007). Order decides the primary, and bun is
+    // first on purpose (#Q5323): it is what `dist/package.json` points at,
+    // what `alepha image` packages, what the e2e suites spawn, and what
+    // lore.alepha.app runs.
+    runtime: ["bun", "node"],
     // `dist/sbom.cdx.json`, for the image's SBOM attestation (#E134). At the
     // root of `dist/`, outside `public/`: the server's static files do not
     // serve it, and `lore artifacts push` archives it like any other file.

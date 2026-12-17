@@ -61,7 +61,7 @@ apps/lore/
 
 ```bash
 yarn dev               # Dev server (HMR) on http://localhost:3303
-yarn start             # Prod-like (build + node dist) on http://localhost:3000
+yarn start             # Prod-like (build + bun dist) on http://localhost:3000
 yarn build             # Production build
 yarn typecheck         # alepha typecheck
 yarn lint              # alepha lint
@@ -354,14 +354,15 @@ Dev mode is what you usually want — it keeps state between runs and emails acc
 
 ### ⚠️ Prod-like is not production
 
-| Mode                | Runtime       | Database                 | Catches                          |
-| ------------------- | ------------- | ------------------------ | -------------------------------- |
-| `yarn dev`          | Node + Vite   | SQLite                   | most things                      |
-| `yarn start`        | Node, bundled | SQLite, in memory        | bundler/env issues               |
-| **lore.alepha.app** | **Bun**       | **Postgres 17**, Redis 7 | Bun-only behaviour, Postgres SQL |
+| Mode                | Runtime      | Database                 | Catches                     |
+| ------------------- | ------------ | ------------------------ | --------------------------- |
+| `yarn dev`          | Node + Vite  | SQLite                   | most things                 |
+| `yarn start`        | Bun, bundled | SQLite, in memory        | bundler/Bun/env issues      |
+| **lore.alepha.app** | **Bun**      | **Postgres 17**, Redis 7 | Postgres SQL, multi-replica |
 
-Production runs the `bun` slice on Postgres, and neither local mode does. For a
-fault that smells production-only, run the Postgres suite first
+Production runs the `bun` slice on Postgres (`yarn start` and the self-hosted
+image run the same `bun` slice, on SQLite by default). For a fault that smells
+production-only, run the Postgres suite first
 (`lore-test-postgres` in Verify, Lore's whole suite on Postgres in Nightly),
 then read production's own logs (`lore/AGENTS.md`, "Production logs").
 
