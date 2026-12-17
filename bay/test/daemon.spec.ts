@@ -5,11 +5,11 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
-import { appsRestartOn } from "../src/apps/appsRestartOn.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { BayInfo } from "../src/core/BayInfo.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
+import { appsRestartOn } from "../src/helpers/appsRestartOn.ts";
 import { Upgrader } from "../src/upgrade/Upgrader.ts";
 
 describe("BayDaemon", () => {

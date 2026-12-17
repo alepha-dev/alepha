@@ -1,10 +1,7 @@
 import { AlephaError, $inject } from "alepha";
 
 import { StateStore } from "../config/StateStore.ts";
-import { containerName } from "./DockerClient.ts";
-
-/** How many replicas an app may run. */
-export const MAX_REPLICAS = 32;
+import { DockerClient } from "./DockerClient.ts";
 
 /** One container serving an app: its index from 1, its loopback port, its name. */
 export interface ReplicaRecord {
@@ -88,14 +85,6 @@ export interface AppRecord {
   stackBackup?: Record<string, unknown>;
 }
 
-/** A stack service Compose runs: Bay routes to it and never starts it. */
-export const isComposeMember = (app: AppRecord): boolean =>
-  app.serviceKind === "service";
-
-/** A stack environment's Compose project: `umami` in `staging` is `umami-staging`. */
-export const stackProject = (stack: string, env: string): string =>
-  `${stack}-${env}`;
-
 /** What Bay knows of an app's backups, under its record in state.json. */
 export interface AppBackupState {
   last?: BackupRecord;
@@ -160,65 +149,91 @@ export interface BackupRecord {
   anomalies?: string[];
 }
 
-export const FIRST_APP_UID = 61000;
-
-export const appKey = (name: string, env: string): string => `${name}/${env}`;
-export const instanceSegment = (name: string, env: string): string =>
-  `${name}-${env}`;
-
-/** The domains an app answers on, canonical first. */
-export const domainOf = (app: AppRecord): string | undefined => app.domains[0];
-
-export const upstreamPort = (app: AppRecord): number =>
-  app.replicas?.[0]?.port || app.hostPort || app.port;
-
-/** The replica count an app runs at: 1 unless declared or scaled. */
-export const replicaCountOf = (app: AppRecord): number => app.replicaCount ?? 1;
-
-/** A replica count Bay runs: an integer from 1 to {@link MAX_REPLICAS}. */
-export const checkReplicaCount = (n: unknown, what = "replicas"): number => {
-  if (
-    typeof n !== "number" ||
-    !Number.isInteger(n) ||
-    n < 1 ||
-    n > MAX_REPLICAS
-  )
-    throw new AlephaError(
-      `${what} must be an integer from 1 to ${MAX_REPLICAS}, not ${String(n)}`,
-    );
-  return n;
-};
-
-/** Why an app whose SQLite Bay manages runs one replica. */
-export const sqliteRefusal = (key: string, n: number): string =>
-  `${key} cannot run ${n} replicas: Bay manages its SQLite database, which one process at a time writes. Put Postgres in the stack and give the app its DATABASE_URL (and REDIS_URL for shared cache, locks and sessions), then scale it`;
-
-/** `bay-<name>-<env>-<slot>-<idx>`: one replica's container. */
-export const replicaContainer = (
-  key: string,
-  slot: ReplicaSlot,
-  index: number,
-): string => `${containerName(key)}-${slot}-${index}`;
-
-/**
- * A record written before replicas existed (one `hostPort`, one container
- * named for the instance) read as one replica, in place: the next write
- * persists it. A static site, and an app service before its first deploy,
- * have none.
- */
-export const migrateReplicas = (key: string, app: AppRecord): AppRecord => {
-  if (app.replicas || app.static) return app;
-  const port = app.hostPort;
-  if (!port) return app;
-  app.replicas = [{ index: 1, port, container: containerName(key) }];
-  return app;
-};
-
 /**
  * The apps this Bay runs. A change is written to state.json at once, and
  * every listener (the proxy) hears it.
  */
 export class AppStore {
+  /** How many replicas an app may run. */
+  public static readonly MAX_REPLICAS = 32;
+  public static readonly FIRST_APP_UID = 61000;
+
+  /** A stack service Compose runs: Bay routes to it and never starts it. */
+  public static isComposeMember(app: AppRecord): boolean {
+    return app.serviceKind === "service";
+  }
+
+  /** A stack environment's Compose project: `umami` in `staging` is `umami-staging`. */
+  public static stackProject(stack: string, env: string): string {
+    return `${stack}-${env}`;
+  }
+
+  public static appKey(name: string, env: string): string {
+    return `${name}/${env}`;
+  }
+
+  public static instanceSegment(name: string, env: string): string {
+    return `${name}-${env}`;
+  }
+
+  /** The domains an app answers on, canonical first. */
+  public static domainOf(app: AppRecord): string | undefined {
+    return app.domains[0];
+  }
+
+  public static upstreamPort(app: AppRecord): number {
+    return app.replicas?.[0]?.port || app.hostPort || app.port;
+  }
+
+  /** The replica count an app runs at: 1 unless declared or scaled. */
+  public static replicaCountOf(app: AppRecord): number {
+    return app.replicaCount ?? 1;
+  }
+
+  /** A replica count Bay runs: an integer from 1 to {@link AppStore.MAX_REPLICAS}. */
+  public static checkReplicaCount(n: unknown, what = "replicas"): number {
+    if (
+      typeof n !== "number" ||
+      !Number.isInteger(n) ||
+      n < 1 ||
+      n > AppStore.MAX_REPLICAS
+    )
+      throw new AlephaError(
+        `${what} must be an integer from 1 to ${AppStore.MAX_REPLICAS}, not ${String(n)}`,
+      );
+    return n;
+  }
+
+  /** Why an app whose SQLite Bay manages runs one replica. */
+  public static sqliteRefusal(key: string, n: number): string {
+    return `${key} cannot run ${n} replicas: Bay manages its SQLite database, which one process at a time writes. Put Postgres in the stack and give the app its DATABASE_URL (and REDIS_URL for shared cache, locks and sessions), then scale it`;
+  }
+
+  /** `bay-<name>-<env>-<slot>-<idx>`: one replica's container. */
+  public static replicaContainer(
+    key: string,
+    slot: ReplicaSlot,
+    index: number,
+  ): string {
+    return `${DockerClient.containerName(key)}-${slot}-${index}`;
+  }
+
+  /**
+   * A record written before replicas existed (one `hostPort`, one container
+   * named for the instance) read as one replica, in place: the next write
+   * persists it. A static site, and an app service before its first deploy,
+   * have none.
+   */
+  public static migrateReplicas(key: string, app: AppRecord): AppRecord {
+    if (app.replicas || app.static) return app;
+    const port = app.hostPort;
+    if (!port) return app;
+    app.replicas = [
+      { index: 1, port, container: DockerClient.containerName(key) },
+    ];
+    return app;
+  }
+
   protected readonly state = $inject(StateStore);
   protected readonly listeners = new Set<() => void>();
   protected readonly pendingUids = new Map<string, Promise<number>>();
@@ -232,9 +247,11 @@ export class AppStore {
     return Object.entries(
       this.state.current.apps as unknown as Record<string, AppRecord>,
     )
-      .map(([key, app]) => migrateReplicas(key, app))
+      .map(([key, app]) => AppStore.migrateReplicas(key, app))
       .sort((a, b) =>
-        appKey(a.name, a.env).localeCompare(appKey(b.name, b.env)),
+        AppStore.appKey(a.name, a.env).localeCompare(
+          AppStore.appKey(b.name, b.env),
+        ),
       );
   }
 
@@ -242,12 +259,12 @@ export class AppStore {
     const app = (
       this.state.current.apps as unknown as Record<string, AppRecord>
     )[key];
-    return app ? migrateReplicas(key, app) : undefined;
+    return app ? AppStore.migrateReplicas(key, app) : undefined;
   }
 
   public async upsert(app: AppRecord): Promise<void> {
     await this.state.update((state) => {
-      state.apps[appKey(app.name, app.env)] = { ...app } as any;
+      state.apps[AppStore.appKey(app.name, app.env)] = { ...app } as any;
     });
     this.emit();
   }
@@ -261,7 +278,7 @@ export class AppStore {
     await this.state.update((state) => {
       const app = state.apps[key] as unknown as AppRecord | undefined;
       if (!app) return;
-      migrateReplicas(key, app);
+      AppStore.migrateReplicas(key, app);
       change(app);
       next = { ...app };
     });
@@ -283,7 +300,7 @@ export class AppStore {
     const owner = this.list().find((a) =>
       a.domains.some((d) => d.toLowerCase() === host),
     );
-    return owner ? appKey(owner.name, owner.env) : undefined;
+    return owner ? AppStore.appKey(owner.name, owner.env) : undefined;
   }
 
   public usedPorts(): Set<number> {
@@ -318,7 +335,7 @@ export class AppStore {
           return;
         }
         const taken = Object.values(apps).map((a) => a.uid ?? 0);
-        uid = Math.max(FIRST_APP_UID - 1, ...taken) + 1;
+        uid = Math.max(AppStore.FIRST_APP_UID - 1, ...taken) + 1;
         app.uid = uid;
         changed = true;
       });

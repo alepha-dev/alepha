@@ -221,7 +221,9 @@ export class BayDocs {
         Number.parseInt(a, 10) - Number.parseInt(b, 10) || a.localeCompare(b),
     );
   }
-}
 
-/** The line a check or a refusal ends with, pointing at the page that explains it. */
-export const seeDocs = (ref: string): string => `see: bay docs ${ref}`;
+  /** The line a check or a refusal ends with, pointing at the page that explains it. */
+  public static seeDocs(ref: string): string {
+    return `see: bay docs ${ref}`;
+  }
+}

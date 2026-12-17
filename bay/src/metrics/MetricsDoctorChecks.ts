@@ -8,7 +8,7 @@ import { ControlClient } from "../control/ControlClient.ts";
 import { BayDoctor, type DoctorResult } from "../core/BayDoctor.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
-import { UNIT_NOT_FOUND, UnitWatcher } from "./UnitWatcher.ts";
+import { UnitWatcher } from "./UnitWatcher.ts";
 
 /**
  * `bay doctor`'s metrics checks: the link that carries the readings, the
@@ -74,7 +74,8 @@ export class MetricsDoctorChecks {
           }
           const states = await this.watcher.read(units, paths.mode);
           const missing = units.filter(
-            (unit) => !states[unit] || states[unit] === UNIT_NOT_FOUND,
+            (unit) =>
+              !states[unit] || states[unit] === UnitWatcher.UNIT_NOT_FOUND,
           );
           return missing.length === 0
             ? { status: "ok", detail: `watching ${units.join(", ")}` }

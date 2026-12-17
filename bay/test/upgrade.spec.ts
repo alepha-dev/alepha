@@ -23,12 +23,8 @@ import { AlephaBay } from "../src/index.ts";
 import { Runners } from "../src/runners/Runners.ts";
 import { InstallLayout } from "../src/upgrade/InstallLayout.ts";
 import { Provenance } from "../src/upgrade/Provenance.ts";
-import { UPGRADING_REASON, Upgrader } from "../src/upgrade/Upgrader.ts";
-import {
-  lockedIntegrity,
-  VersionInstaller,
-  insecureRegistry,
-} from "../src/upgrade/VersionInstaller.ts";
+import { Upgrader } from "../src/upgrade/Upgrader.ts";
+import { VersionInstaller } from "../src/upgrade/VersionInstaller.ts";
 import attested from "./fixtures/provenance/alepha-1.1.0.json" with { type: "json" };
 import attestedBay from "./fixtures/provenance/bay-1.2.0.json" with { type: "json" };
 import {
@@ -124,19 +120,31 @@ describe("Provenance", () => {
 describe("insecureRegistry", () => {
   it("skips the check only for a loopback registry, and refuses any other", () => {
     const on = { BAY_INSECURE_REGISTRY: "1" };
-    expect(insecureRegistry("http://127.0.0.1:4873", on)).toBe(true);
-    expect(insecureRegistry("http://localhost:4873", on)).toBe(true);
-    expect(insecureRegistry("http://[::1]:4873", on)).toBe(true);
-    expect(insecureRegistry("https://registry.npmjs.org", {})).toBe(false);
+    expect(VersionInstaller.insecureRegistry("http://127.0.0.1:4873", on)).toBe(
+      true,
+    );
+    expect(VersionInstaller.insecureRegistry("http://localhost:4873", on)).toBe(
+      true,
+    );
+    expect(VersionInstaller.insecureRegistry("http://[::1]:4873", on)).toBe(
+      true,
+    );
     expect(
-      insecureRegistry("http://127.0.0.1:4873", { BAY_INSECURE_REGISTRY: "0" }),
+      VersionInstaller.insecureRegistry("https://registry.npmjs.org", {}),
+    ).toBe(false);
+    expect(
+      VersionInstaller.insecureRegistry("http://127.0.0.1:4873", {
+        BAY_INSECURE_REGISTRY: "0",
+      }),
     ).toBe(false);
     for (const registry of [
       "https://registry.npmjs.org",
       "http://127.0.0.1.example.com",
       "http://10.0.0.2:4873",
     ])
-      expect(() => insecureRegistry(registry, on)).toThrow("loopback only");
+      expect(() => VersionInstaller.insecureRegistry(registry, on)).toThrow(
+        "loopback only",
+      );
   });
 });
 
@@ -147,8 +155,10 @@ describe("lockedIntegrity", () => {
     "@alepha/bay": ["@alepha/bay@1.2.3", "", { "bin": "dist/bay.js" }, "sha512-abc+/="],
   }
 }`;
-    expect(lockedIntegrity(lock, "1.2.3")).toBe("sha512-abc+/=");
-    expect(lockedIntegrity(lock, "1.2.4")).toBeUndefined();
+    expect(VersionInstaller.lockedIntegrity(lock, "1.2.3")).toBe(
+      "sha512-abc+/=",
+    );
+    expect(VersionInstaller.lockedIntegrity(lock, "1.2.4")).toBeUndefined();
   });
 });
 
@@ -464,7 +474,7 @@ describe("installing and upgrading from a registry", () => {
     expect(await failure(upgrader.upgrade("99.0.0"))).toContain(
       "the registry is down",
     );
-    expect(during).toBe(UPGRADING_REASON);
+    expect(during).toBe(Upgrader.UPGRADING_REASON);
     expect(runners.closedFor).toBeUndefined();
   });
 

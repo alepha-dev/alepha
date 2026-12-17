@@ -19,7 +19,7 @@ import {
   parseVmStat,
   percent,
   round,
-} from "./gaugeParsers.ts";
+} from "../helpers/gaugeParsers.ts";
 
 /**
  * The machine's gauges, read natively: `/proc` and `statfs` on Linux,
@@ -48,15 +48,15 @@ export class HostGauges {
     };
 
     if (process.platform === "linux") {
-      const load = parseLoadavg(await text("/proc/loadavg"));
+      const load = parseLoadavg(await this.readText("/proc/loadavg"));
       set("load.1", load.one);
       set("load.5", load.five);
       set("load.15", load.fifteen);
-      const stat = parseProcStat(await text("/proc/stat"));
+      const stat = parseProcStat(await this.readText("/proc/stat"));
       if (stat && this.lastCpu)
         set("cpu.percent", cpuPercent(this.lastCpu, stat));
       if (stat) this.lastCpu = stat;
-      const mem = parseMeminfo(await text("/proc/meminfo"));
+      const mem = parseMeminfo(await this.readText("/proc/meminfo"));
       if (mem.total !== undefined && mem.available !== undefined) {
         set("memory.total", mem.total);
         set("memory.used", mem.total - mem.available);
@@ -68,9 +68,9 @@ export class HostGauges {
       }
       set(
         "uptime.seconds",
-        round(parseUptime(await text("/proc/uptime")) ?? Number.NaN),
+        round(parseUptime(await this.readText("/proc/uptime")) ?? Number.NaN),
       );
-      const net = parseNetDev(await text("/proc/net/dev"));
+      const net = parseNetDev(await this.readText("/proc/net/dev"));
       set("net.rx.bytes", net?.rx);
       set("net.tx.bytes", net?.tx);
     } else if (process.platform === "darwin") {
@@ -134,7 +134,7 @@ export class HostGauges {
 
   protected async osName(): Promise<string | undefined> {
     if (process.platform === "linux") {
-      const os = await text("/etc/os-release");
+      const os = await this.readText("/etc/os-release");
       return /^PRETTY_NAME="?([^"\n]+)"?/m.exec(os)?.[1];
     }
     if (process.platform === "darwin") {
@@ -154,12 +154,12 @@ export class HostGauges {
       return "";
     }
   }
-}
 
-const text = async (path: string): Promise<string> => {
-  try {
-    return await readFile(path, "utf8");
-  } catch {
-    return "";
+  protected async readText(path: string): Promise<string> {
+    try {
+      return await readFile(path, "utf8");
+    } catch {
+      return "";
+    }
   }
-};
+}

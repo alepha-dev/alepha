@@ -9,11 +9,6 @@ import type { AcpClient } from "./AcpClient.ts";
 
 export { IdleError, JobInputNone };
 
-export const MAX_JOB_MESSAGE = 32 * 1024;
-
-const userLine = (text: string) =>
-  `${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`;
-
 /**
  * A running agent job's stdin: what lets a member poke it. Claude Code
  * reads user messages as stream-json lines, the prompt first; an ACP agent
@@ -21,15 +16,21 @@ const userLine = (text: string) =>
  * `-p`: its input closes once a turn ended with no background task left.
  */
 export class JobInput {
+  public static readonly MAX_JOB_MESSAGE = 32 * 1024;
+
   protected stdin?: Writable;
   protected acp?: AcpClient;
   protected closed = false;
   public onSend?: () => void;
 
+  protected static userLine(text: string): string {
+    return `${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`;
+  }
+
   public open(stdin: Writable, prompt: string): void {
     this.stdin = stdin;
     stdin.on("error", () => {});
-    stdin.write(userLine(prompt));
+    stdin.write(JobInput.userLine(prompt));
   }
 
   public openAcp(client: AcpClient): void {
@@ -49,7 +50,7 @@ export class JobInput {
     if (!this.stdin) throw new JobInputNone();
     if (this.closed) throw new JobInputClosed();
     this.onSend?.();
-    this.stdin.write(userLine(text));
+    this.stdin.write(JobInput.userLine(text));
   }
 
   public close(): void {
@@ -105,12 +106,6 @@ export class InputCloser {
   }
 }
 
-export const DEFAULT_JOB_IDLE_SECONDS = 20 * 60;
-export const MAX_IDLE_POKE_WINDOW_SECONDS = 10 * 60;
-
-export const span = (seconds: number): string =>
-  seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
-
 /**
  * The idle guard: an agent job that writes nothing is poked, then killed.
  * After `idleSeconds` with no byte on stdout or stderr (Bay's own lines do
@@ -120,6 +115,13 @@ export const span = (seconds: number): string =>
  * One poke per job: a second silence is killed without one.
  */
 export class IdleGuard {
+  public static readonly DEFAULT_IDLE_SECONDS = 20 * 60;
+  public static readonly MAX_POKE_WINDOW_SECONDS = 10 * 60;
+
+  public static span(seconds: number): string {
+    return seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
+  }
+
   protected last: number;
   protected poked = false;
   protected pokedAt = 0;
@@ -147,7 +149,7 @@ export class IdleGuard {
     this.note = note;
     this.stop = stop;
     this.now = now;
-    this.window = Math.min(idleSeconds, MAX_IDLE_POKE_WINDOW_SECONDS);
+    this.window = Math.min(idleSeconds, IdleGuard.MAX_POKE_WINDOW_SECONDS);
     this.last = now();
     this.timer = setInterval(() => this.tick(), tickMillis);
   }
@@ -178,14 +180,14 @@ export class IdleGuard {
       this.pokedAt = this.now();
       try {
         this.poke(
-          `Bay: this job has written nothing for ${span(this.idleSeconds)}. If you are waiting on a background task, check whether it is still running: its notification may never come. Then carry on, or end your turn.`,
+          `Bay: this job has written nothing for ${IdleGuard.span(this.idleSeconds)}. If you are waiting on a background task, check whether it is still running: its notification may never come. Then carry on, or end your turn.`,
         );
         this.note(
-          `no output for ${span(this.idleSeconds)}: the agent was poked`,
+          `no output for ${IdleGuard.span(this.idleSeconds)}: the agent was poked`,
         );
       } catch (error) {
         this.note(
-          `no output for ${span(this.idleSeconds)}, and the agent could not be poked: ${(error as Error).message}`,
+          `no output for ${IdleGuard.span(this.idleSeconds)}, and the agent could not be poked: ${(error as Error).message}`,
         );
       }
       return;
@@ -200,8 +202,8 @@ export class IdleGuard {
       this.stop(
         new IdleError(
           this.answered
-            ? `no output for ${span(this.idleSeconds)} again after the agent answered Bay's poke, and none in the ${span(this.window)} after; the process group was killed`
-            : `no output for ${span(this.idleSeconds)}, and none in the ${span(this.window)} after Bay's poke; the process group was killed`,
+            ? `no output for ${IdleGuard.span(this.idleSeconds)} again after the agent answered Bay's poke, and none in the ${IdleGuard.span(this.window)} after; the process group was killed`
+            : `no output for ${IdleGuard.span(this.idleSeconds)}, and none in the ${IdleGuard.span(this.window)} after Bay's poke; the process group was killed`,
         ),
       );
     }

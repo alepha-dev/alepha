@@ -16,11 +16,16 @@ import { gzipSync } from "node:zlib";
 
 import { Alepha } from "alepha";
 
-import {
-  AppDeployer,
-  namesCollide,
-  subdomain,
-} from "../src/apps/AppDeployer.ts";
+import { AppDeployer } from "../src/apps/AppDeployer.ts";
+import { AppLogReader } from "../src/apps/AppLogReader.ts";
+import { AppsDoctorChecks } from "../src/apps/AppsDoctorChecks.ts";
+import { AppStore } from "../src/apps/AppStore.ts";
+import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
+import { ContainerSpecBuilder } from "../src/apps/ContainerSpecBuilder.ts";
+import { DockerClient } from "../src/apps/DockerClient.ts";
+import { ConfigStore } from "../src/config/ConfigStore.ts";
+import { StateStore } from "../src/config/StateStore.ts";
+import { BayDoctor } from "../src/core/BayDoctor.ts";
 import {
   checkAppSecret,
   loadEnvFile,
@@ -29,36 +34,10 @@ import {
   refuseBayOwned,
   unquoteEnvValue,
   writeEnvFile,
-} from "../src/apps/appEnv.ts";
-import {
-  compileLogGrep,
-  fitLogsAnswer,
-  logPredicate,
-  MAX_LOG_LINE,
-  mergeReplicaLogs,
-} from "../src/apps/Apps.ts";
-import { AppsDoctorChecks } from "../src/apps/AppsDoctorChecks.ts";
-import { AppStore } from "../src/apps/AppStore.ts";
-import {
-  AppSupervisor,
-  memoryRefusal,
-  nanoCpusFor,
-  parseMemory,
-  parsePids,
-} from "../src/apps/AppSupervisor.ts";
-import {
-  containerName,
-  createBody,
-  dockerSocket,
-  parseDockerLogs,
-  specHash,
-} from "../src/apps/DockerClient.ts";
-import { loadManifest } from "../src/apps/manifest.ts";
-import { selectRuntime } from "../src/apps/runtimeImages.ts";
-import { MAX_META_BYTES, untar } from "../src/apps/untar.ts";
-import { ConfigStore } from "../src/config/ConfigStore.ts";
-import { StateStore } from "../src/config/StateStore.ts";
-import { BayDoctor } from "../src/core/BayDoctor.ts";
+} from "../src/helpers/appEnv.ts";
+import { loadManifest } from "../src/helpers/manifest.ts";
+import { selectRuntime } from "../src/helpers/runtimeImages.ts";
+import { MAX_META_BYTES, untar } from "../src/helpers/untar.ts";
 import {
   gzipTar,
   serverArtifact,
@@ -415,14 +394,14 @@ describe("container definition", () => {
     hostPort: 4100,
     memoryBytes: 512 * 1024 * 1024,
     pidsLimit: 256,
-    nanoCpus: nanoCpusFor(4),
+    nanoCpus: ContainerSpecBuilder.nanoCpusFor(4),
     user: "61000:61000",
     readOnlyRootfs: true,
     dropCapabilities: true,
   };
 
   it("is hardened and publishes on loopback only", () => {
-    const body = createBody(spec);
+    const body = DockerClient.createBody(spec);
     expect(body.Env).toEqual(["A=1", "B=2"]);
     expect(body.HostConfig).toMatchObject({
       CapDrop: ["ALL"],
@@ -438,18 +417,24 @@ describe("container definition", () => {
       Source: "/srv/rel",
       ReadOnly: true,
     });
-    expect(nanoCpusFor(1)).toBe(1e9);
-    expect(containerName("acme/production")).toBe("bay-acme-production");
+    expect(ContainerSpecBuilder.nanoCpusFor(1)).toBe(1e9);
+    expect(DockerClient.containerName("acme/production")).toBe(
+      "bay-acme-production",
+    );
   });
 
   it("hashes the same definition the same way, whatever the key order", () => {
-    expect(specHash(spec)).toBe(specHash({ ...spec, env: { A: "1", B: "2" } }));
-    expect(specHash(spec)).not.toBe(specHash({ ...spec, memoryBytes: 1024 }));
+    expect(DockerClient.specHash(spec)).toBe(
+      DockerClient.specHash({ ...spec, env: { A: "1", B: "2" } }),
+    );
+    expect(DockerClient.specHash(spec)).not.toBe(
+      DockerClient.specHash({ ...spec, memoryBytes: 1024 }),
+    );
   });
 
   it("refuses a tcp DOCKER_HOST and demultiplexes logs", () => {
-    expect(() => dockerSocket("tcp://10.0.0.1:2375")).toThrow();
-    expect(dockerSocket("unix:///run/d.sock")).toBe("/run/d.sock");
+    expect(() => DockerClient.dockerSocket("tcp://10.0.0.1:2375")).toThrow();
+    expect(DockerClient.dockerSocket("unix:///run/d.sock")).toBe("/run/d.sock");
     const frame = (stream: number, text: string) => {
       const head = Buffer.alloc(8);
       head[0] = stream;
@@ -457,7 +442,7 @@ describe("container definition", () => {
       return Buffer.concat([head, Buffer.from(text)]);
     };
     expect(
-      parseDockerLogs(
+      DockerClient.parseDockerLogs(
         Buffer.concat([frame(1, "out\n"), frame(2, "err one\nerr two\n")]),
       ),
     ).toEqual([
@@ -468,11 +453,11 @@ describe("container definition", () => {
   });
 
   it("parses limits and picks runtimes", () => {
-    expect(parseMemory("768m")).toBe(768 * 1024 * 1024);
-    expect(parseMemory("default")).toBeUndefined();
-    expect(() => parseMemory("1m")).toThrow("outside");
-    expect(parsePids("512")).toBe(512);
-    expect(() => parsePids("10")).toThrow("64 to 32768");
+    expect(ContainerSpecBuilder.parseMemory("768m")).toBe(768 * 1024 * 1024);
+    expect(ContainerSpecBuilder.parseMemory("default")).toBeUndefined();
+    expect(() => ContainerSpecBuilder.parseMemory("1m")).toThrow("outside");
+    expect(ContainerSpecBuilder.parsePids("512")).toBe(512);
+    expect(() => ContainerSpecBuilder.parsePids("10")).toThrow("64 to 32768");
     expect(selectRuntime("node", "22").ref).toContain("node:22");
     expect(selectRuntime("node", undefined).warning).toContain(
       "names no node major",
@@ -487,9 +472,9 @@ describe("container definition", () => {
 
 describe("container names", () => {
   it("collide when one app's candidate is another's container", () => {
-    expect(namesCollide("shop/prod", "shop/prod-next")).toBe(true);
-    expect(namesCollide("shop/prod-next", "shop/prod")).toBe(true);
-    expect(namesCollide("shop/prod", "shop/staging")).toBe(false);
+    expect(AppDeployer.namesCollide("shop/prod", "shop/prod-next")).toBe(true);
+    expect(AppDeployer.namesCollide("shop/prod-next", "shop/prod")).toBe(true);
+    expect(AppDeployer.namesCollide("shop/prod", "shop/staging")).toBe(false);
   });
 });
 
@@ -590,7 +575,7 @@ describe("AppDeployer", () => {
       env: "production",
       domains: ["shop.example.app"],
     });
-    expect(subdomain("acme", "production")).toBe("acme");
+    expect(AppDeployer.subdomain("acme", "production")).toBe("acme");
     expect(
       await failure(() =>
         deploy.run({
@@ -852,12 +837,21 @@ describe("replicas", () => {
 
   it("refuse a blue/green start that memory cannot hold beside the serving pool", async () => {
     expect(
-      memoryRefusal("a/b", 3, 512 * 1024 ** 2, 2 * 1024 ** 3),
+      ContainerSpecBuilder.memoryRefusal(
+        "a/b",
+        3,
+        512 * 1024 ** 2,
+        2 * 1024 ** 3,
+      ),
     ).toBeUndefined();
-    expect(memoryRefusal("a/b", 3, 512 * 1024 ** 2, 1024 ** 3)).toContain(
+    expect(
+      ContainerSpecBuilder.memoryRefusal("a/b", 3, 512 * 1024 ** 2, 1024 ** 3),
+    ).toContain(
       "a/b: starting 3 replica(s) at 512 MiB each needs 1536 MiB, and this machine has 1024 MiB available",
     );
-    expect(memoryRefusal("a/b", 32, 1024 ** 3, undefined)).toBeUndefined();
+    expect(
+      ContainerSpecBuilder.memoryRefusal("a/b", 32, 1024 ** 3, undefined),
+    ).toBeUndefined();
     const { root, deploy, store, supervisor } = await setup();
     const { app } = await deploy.run({
       root,
@@ -894,7 +888,7 @@ describe("replicas", () => {
   });
 
   it("merge each replica's lines in time order, [#idx] first", () => {
-    const merged = mergeReplicaLogs(
+    const merged = AppLogReader.mergeReplicaLogs(
       [
         {
           index: 1,
@@ -915,7 +909,7 @@ describe("replicas", () => {
     expect(merged.map((l) => l.text)).toEqual(["[#1] a", "[#2] b", "[#1] c"]);
     expect(merged[1]!.stream).toBe("stderr");
     expect(
-      mergeReplicaLogs(
+      AppLogReader.mergeReplicaLogs(
         [
           {
             index: 1,
@@ -947,10 +941,12 @@ describe("replicas", () => {
         { stream: "stdout" as const, text: "no time ECONNREFUSED" },
       ],
     };
-    const texts = (filter: Parameters<typeof logPredicate>[0]) =>
-      mergeReplicaLogs([replica], 10, logPredicate(filter, now)).map(
-        (l) => l.text,
-      );
+    const texts = (filter: Parameters<typeof AppLogReader.logPredicate>[0]) =>
+      AppLogReader.mergeReplicaLogs(
+        [replica],
+        10,
+        AppLogReader.logPredicate(filter, now),
+      ).map((l) => l.text);
     // A line with no time sorts first, as the merge always did.
     expect(texts({ grep: /ECONN/ })).toEqual([
       "no time ECONNREFUSED",
@@ -968,17 +964,19 @@ describe("replicas", () => {
     ]);
     expect(texts({ sinceSeconds: 0 })).toHaveLength(4);
     // RE2: linear, so a pattern that backtracks forever in a RegExp answers.
-    const evil = compileLogGrep("(a+)+$");
+    const evil = AppLogReader.compileLogGrep("(a+)+$");
     expect(evil.test(`${"a".repeat(5000)}!`)).toBe(false);
-    expect(compileLogGrep("ECONN(REFUSED|RESET)").test("x ECONNRESET")).toBe(
-      true,
-    );
-    expect(() => compileLogGrep("(")).toThrow(/does not compile/);
+    expect(
+      AppLogReader.compileLogGrep("ECONN(REFUSED|RESET)").test("x ECONNRESET"),
+    ).toBe(true);
+    expect(() => AppLogReader.compileLogGrep("(")).toThrow(/does not compile/);
   });
 
   it("cut a long line with an ellipsis and drop the oldest lines past the answer's cap, counting them (#Q5227)", () => {
-    const long = fitLogsAnswer([{ stream: "stdout", text: "x".repeat(5000) }]);
-    expect(long.logs[0]!.text).toHaveLength(MAX_LOG_LINE);
+    const long = AppLogReader.fitLogsAnswer([
+      { stream: "stdout", text: "x".repeat(5000) },
+    ]);
+    expect(long.logs[0]!.text).toHaveLength(AppLogReader.MAX_LOG_LINE);
     expect(long.logs[0]!.text.endsWith("…")).toBe(true);
     expect(long.truncated).toBeUndefined();
 
@@ -986,7 +984,7 @@ describe("replicas", () => {
       stream: "stdout" as const,
       text: `line ${i} ${"y".repeat(90)}`,
     }));
-    const fitted = fitLogsAnswer(lines, 2048);
+    const fitted = AppLogReader.fitLogsAnswer(lines, 2048);
     expect(fitted.truncated).toBeGreaterThan(0);
     expect(fitted.logs.length + fitted.truncated!).toBe(100);
     // The newest are kept.
@@ -1003,13 +1001,18 @@ describe("replicas", () => {
       env: { BAY_REPLICA_INDEX: "1", BAY_REPLICAS: "2" },
       mounts: [],
     };
-    expect(specHash(spec)).toBe(
-      specHash({ ...spec, env: { ...spec.env, BAY_REPLICAS: "5" } }),
+    expect(DockerClient.specHash(spec)).toBe(
+      DockerClient.specHash({
+        ...spec,
+        env: { ...spec.env, BAY_REPLICAS: "5" },
+      }),
     );
     // A container started before replicas had neither variable.
-    expect(specHash(spec)).toBe(specHash({ ...spec, env: {} }));
-    expect(specHash(spec)).not.toBe(
-      specHash({ ...spec, env: { ...spec.env, A: "1" } }),
+    expect(DockerClient.specHash(spec)).toBe(
+      DockerClient.specHash({ ...spec, env: {} }),
+    );
+    expect(DockerClient.specHash(spec)).not.toBe(
+      DockerClient.specHash({ ...spec, env: { ...spec.env, A: "1" } }),
     );
   });
 });

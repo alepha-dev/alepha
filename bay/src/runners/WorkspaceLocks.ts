@@ -18,7 +18,7 @@ export class WorkspaceLocks {
       return undefined;
     }
     this.exclusive.add(key);
-    return once(() => this.exclusive.delete(key));
+    return WorkspaceLocks.once(() => this.exclusive.delete(key));
   }
 
   /**
@@ -41,7 +41,7 @@ export class WorkspaceLocks {
       }
     }
     this.shared.set(key, (this.shared.get(key) ?? 0) + 1);
-    return once(() => {
+    return WorkspaceLocks.once(() => {
       const left = (this.shared.get(key) ?? 1) - 1;
       if (left > 0) this.shared.set(key, left);
       else this.shared.delete(key);
@@ -70,7 +70,7 @@ export class WorkspaceLocks {
     }
     let release!: () => void;
     this.mutexes.set(key, new Promise<void>((resolve) => (release = resolve)));
-    return once(() => {
+    return WorkspaceLocks.once(() => {
       this.mutexes.delete(key);
       release();
     });
@@ -81,18 +81,18 @@ export class WorkspaceLocks {
     if (this.mutexes.has(key)) return undefined;
     let release!: () => void;
     this.mutexes.set(key, new Promise<void>((resolve) => (release = resolve)));
-    return once(() => {
+    return WorkspaceLocks.once(() => {
       this.mutexes.delete(key);
       release();
     });
   }
-}
 
-const once = (fn: () => void): (() => void) => {
-  let done = false;
-  return () => {
-    if (done) return;
-    done = true;
-    fn();
-  };
-};
+  protected static once(fn: () => void): () => void {
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      fn();
+    };
+  }
+}

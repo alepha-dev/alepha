@@ -1,7 +1,7 @@
 import { AlephaError } from "alepha";
 
-import { MAX_REPLICAS } from "../apps/AppStore.ts";
-import { type BackupPolicy, readPolicy } from "../backups/policy.ts";
+import { AppStore } from "../apps/AppStore.ts";
+import { type BackupPolicy, readPolicy } from "./policy.ts";
 
 /**
  * A service's `x-lore` field: the part of a compose file only Bay reads.
@@ -98,9 +98,11 @@ export const parseXLore = (
           typeof value !== "number" ||
           !Number.isInteger(value) ||
           value < 1 ||
-          value > MAX_REPLICAS
+          value > AppStore.MAX_REPLICAS
         )
-          fail(`replicas must be an integer from 1 to ${MAX_REPLICAS}`);
+          fail(
+            `replicas must be an integer from 1 to ${AppStore.MAX_REPLICAS}`,
+          );
         x.replicas = value as number;
         break;
       case "runtime":

@@ -6,16 +6,12 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { S3mini, type UploadPart } from "s3mini";
 
-import { loadEnvFile, writeEnvFile } from "../apps/appEnv.ts";
-import { type AppRecord, AppStore, instanceSegment } from "../apps/AppStore.ts";
+import { type AppRecord, AppStore } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
+import { loadEnvFile, writeEnvFile } from "../helpers/appEnv.ts";
 import { HostChangeNotifier } from "./HostChangeNotifier.ts";
-
-/** The local file storage keeps each blob's name and type beside it. */
-const META_SUFFIX = ".meta.json";
-const PART = 16 * 1024 * 1024;
 
 interface Blob {
   container: string;
@@ -40,6 +36,9 @@ interface Blob {
  * is the second pass only. The local copy stays until someone removes it.
  */
 export class StorageMigrator {
+  /** The local file storage keeps each blob's name and type beside it. */
+  protected static readonly META_SUFFIX = ".meta.json";
+  protected static readonly PART = 16 * 1024 * 1024;
   protected static readonly PART_RETRIES = 3;
   protected static readonly PART_RETRY_BACKOFF_MS = 500;
 
@@ -69,7 +68,11 @@ export class StorageMigrator {
       const dir = join(storageDir, container);
       if (container.startsWith(".") || !statSync(dir).isDirectory()) continue;
       for (const fileId of readdirSync(dir)) {
-        if (fileId.endsWith(META_SUFFIX) || fileId.startsWith(".")) continue;
+        if (
+          fileId.endsWith(StorageMigrator.META_SUFFIX) ||
+          fileId.startsWith(".")
+        )
+          continue;
         const path = join(dir, fileId);
         const st = statSync(path);
         if (!st.isFile()) continue;
@@ -88,7 +91,7 @@ export class StorageMigrator {
   protected async upload(client: S3mini, prefix: string, blob: Blob) {
     let name = blob.fileId;
     let type = "application/octet-stream";
-    const metaPath = `${blob.path}${META_SUFFIX}`;
+    const metaPath = `${blob.path}${StorageMigrator.META_SUFFIX}`;
     if (existsSync(metaPath)) {
       try {
         const meta = JSON.parse(readFileSync(metaPath, "utf8"));
@@ -100,7 +103,7 @@ export class StorageMigrator {
     }
     const key = `${prefix}/${blob.container}/${blob.fileId}`;
     const headers = { "x-amz-meta-name": encodeURIComponent(name) };
-    if (blob.size <= PART) {
+    if (blob.size <= StorageMigrator.PART) {
       const body = new Uint8Array(await Bun.file(blob.path).arrayBuffer());
       await client.putObject(key, body, type, undefined, headers, body.length);
       return;
@@ -114,9 +117,11 @@ export class StorageMigrator {
     const parts: UploadPart[] = [];
     try {
       const file = Bun.file(blob.path);
-      for (let at = 0, n = 1; at < blob.size; at += PART, n++) {
+      for (let at = 0, n = 1; at < blob.size; at += StorageMigrator.PART, n++) {
         const chunk = new Uint8Array(
-          await file.slice(at, Math.min(at + PART, blob.size)).arrayBuffer(),
+          await file
+            .slice(at, Math.min(at + StorageMigrator.PART, blob.size))
+            .arrayBuffer(),
         );
         parts.push(
           await this.uploadPartWithRetry(client, key, uploadId, chunk, n),
@@ -197,7 +202,7 @@ export class StorageMigrator {
         },
       );
     const storageDir = env.STORAGE_PATH || join(instance, "storage");
-    const prefix = `${s.prefix.replace(/^\/+|\/+$/g, "")}/${instanceSegment(app.name, app.env)}`;
+    const prefix = `${s.prefix.replace(/^\/+|\/+$/g, "")}/${AppStore.instanceSegment(app.name, app.env)}`;
     const first = this.blobs(storageDir);
     const bytes = first.reduce((n, b) => n + b.size, 0);
     if (options.dryRun)

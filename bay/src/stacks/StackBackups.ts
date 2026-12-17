@@ -23,45 +23,33 @@ import { AlephaError, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
-import {
-  type AppRecord,
-  AppStore,
-  appKey,
-  stackProject,
-} from "../apps/AppStore.ts";
+import { type AppRecord, AppStore } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
-import { containerName, RESTORE_TEST_LABEL } from "../apps/DockerClient.ts";
+import { DockerClient } from "../apps/DockerClient.ts";
 import { Backups } from "../backups/Backups.ts";
-import {
-  type BackupTarget,
-  deleteBackupObjects,
-} from "../backups/BackupTarget.ts";
+import { type BackupTarget, S3Target } from "../backups/BackupTarget.ts";
+import { ControlRefusal } from "../control/ControlServer.ts";
+import { Ledger } from "../daemon/Ledger.ts";
 import {
   type EffectivePolicy,
   keepsEverything,
   policyLine,
-} from "../backups/policy.ts";
+} from "../helpers/policy.ts";
 import {
   type BackupEntry,
   checkTag,
   planRetention,
   type RetentionRules,
-} from "../backups/retention.ts";
+} from "../helpers/retention.ts";
 import {
   inspectionOk,
   snapshot,
   verify as verifySqlite,
-} from "../backups/sqlite.ts";
-import { ControlRefusal } from "../control/ControlServer.ts";
-import { Ledger } from "../daemon/Ledger.ts";
+} from "../helpers/sqlite.ts";
+import type { StackBackup } from "../helpers/xlore.ts";
 import { ComposeRunner } from "./ComposeRunner.ts";
-import { Stacks, stackKey } from "./Stacks.ts";
-import type { StackBackup } from "./xlore.ts";
-
-const DUMP_SUFFIX = ".dump.gz";
-const DUMP_MANIFEST_SUFFIX = ".dump.gz.json";
-const DUMP_BASE =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:\.\d+)?Z)(?:-(.+))?$/;
+import { Stacks } from "./Stacks.ts";
+import { StackStore } from "./StackStore.ts";
 
 export interface ParsedDumpKey {
   dumpKey: string;
@@ -70,46 +58,6 @@ export interface ParsedDumpKey {
   iso: string;
   tag?: string;
 }
-
-/**
- * Parse a stack dump or manifest key under `prefix`: accepts both legacy
- * untagged names (`<ISO>.dump.gz`) and tagged names (`<ISO>-<tag>.dump.gz`).
- */
-export const parseDumpKey = (
-  prefix: string,
-  fullKey: string,
-): ParsedDumpKey | undefined => {
-  if (!fullKey.startsWith(prefix)) return undefined;
-  const rel = fullKey.slice(prefix.length);
-  if (rel.includes("/")) return undefined;
-  let isManifest = false;
-  let base: string;
-  let dumpKey: string;
-  if (rel.endsWith(DUMP_MANIFEST_SUFFIX)) {
-    isManifest = true;
-    base = rel.slice(0, -DUMP_MANIFEST_SUFFIX.length);
-    dumpKey = fullKey.slice(0, -".json".length);
-  } else if (rel.endsWith(DUMP_SUFFIX)) {
-    base = rel.slice(0, -DUMP_SUFFIX.length);
-    dumpKey = fullKey;
-  } else {
-    return undefined;
-  }
-  const m = DUMP_BASE.exec(base);
-  if (!m) return undefined;
-  const iso = m[1]!.replace(/T(\d\d)-(\d\d)-(\d\d)/, "T$1:$2:$3");
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return undefined;
-  const tag = m[2];
-  if (tag !== undefined) {
-    try {
-      checkTag(tag);
-    } catch {
-      return undefined;
-    }
-  }
-  return { dumpKey, isManifest, at, iso, tag };
-};
 
 /** A service dump's manifest, signed with the target's key: a restore refuses any other. */
 export interface ServiceDumpManifest {
@@ -125,25 +73,6 @@ export interface ServiceDumpManifest {
   excludes: string[];
   signature: string;
 }
-
-const kindOf = (hook: StackBackup): ServiceDumpManifest["kind"] =>
-  "postgres" in hook ? "postgres" : "sqlite" in hook ? "sqlite" : "command";
-
-const signed = (m: Omit<ServiceDumpManifest, "signature">, key: Buffer) =>
-  createHmac("sha256", key)
-    .update(
-      JSON.stringify([
-        m.stack,
-        m.env,
-        m.service,
-        m.kind,
-        m.at,
-        m.bytes,
-        m.sha256,
-        m.excludes,
-      ]),
-    )
-    .digest("hex");
 
 /**
  * Backups of the services Compose runs (`x-lore.backup`), on the same
@@ -163,6 +92,80 @@ const signed = (m: Omit<ServiceDumpManifest, "signature">, key: Buffer) =>
  * so a restore never replays a file somebody else put in the bucket.
  */
 export class StackBackups {
+  /** Dumps kept per service; the oldest go first. */
+  public static readonly KEEP_SERVICE_DUMPS = 14;
+  protected static readonly DUMP_SUFFIX = ".dump.gz";
+  protected static readonly DUMP_MANIFEST_SUFFIX = ".dump.gz.json";
+  protected static readonly DUMP_BASE =
+    /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:\.\d+)?Z)(?:-(.+))?$/;
+
+  /**
+   * Parse a stack dump or manifest key under `prefix`: accepts both legacy
+   * untagged names (`<ISO>.dump.gz`) and tagged names (`<ISO>-<tag>.dump.gz`).
+   */
+  public static parseDumpKey(
+    prefix: string,
+    fullKey: string,
+  ): ParsedDumpKey | undefined {
+    if (!fullKey.startsWith(prefix)) return undefined;
+    const rel = fullKey.slice(prefix.length);
+    if (rel.includes("/")) return undefined;
+    let isManifest = false;
+    let base: string;
+    let dumpKey: string;
+    if (rel.endsWith(StackBackups.DUMP_MANIFEST_SUFFIX)) {
+      isManifest = true;
+      base = rel.slice(0, -StackBackups.DUMP_MANIFEST_SUFFIX.length);
+      dumpKey = fullKey.slice(0, -".json".length);
+    } else if (rel.endsWith(StackBackups.DUMP_SUFFIX)) {
+      base = rel.slice(0, -StackBackups.DUMP_SUFFIX.length);
+      dumpKey = fullKey;
+    } else {
+      return undefined;
+    }
+    const m = StackBackups.DUMP_BASE.exec(base);
+    if (!m) return undefined;
+    const iso = m[1]!.replace(/T(\d\d)-(\d\d)-(\d\d)/, "T$1:$2:$3");
+    const at = new Date(iso);
+    if (Number.isNaN(at.getTime())) return undefined;
+    const tag = m[2];
+    if (tag !== undefined) {
+      try {
+        checkTag(tag);
+      } catch {
+        return undefined;
+      }
+    }
+    return { dumpKey, isManifest, at, iso, tag };
+  }
+
+  protected static kindOf(hook: StackBackup): ServiceDumpManifest["kind"] {
+    return "postgres" in hook
+      ? "postgres"
+      : "sqlite" in hook
+        ? "sqlite"
+        : "command";
+  }
+
+  protected static signed(
+    m: Omit<ServiceDumpManifest, "signature">,
+    key: Buffer,
+  ): string {
+    return createHmac("sha256", key)
+      .update(
+        JSON.stringify([
+          m.stack,
+          m.env,
+          m.service,
+          m.kind,
+          m.at,
+          m.bytes,
+          m.sha256,
+          m.excludes,
+        ]),
+      )
+      .digest("hex");
+  }
   protected readonly log = $logger();
   protected readonly store = $inject(AppStore);
   protected readonly stacks = $inject(Stacks);
@@ -194,7 +197,9 @@ export class StackBackups {
     if (!member)
       throw new ControlRefusal(
         { status: 404 },
-        { message: `${stackKey(stack, env)} has no service ${service}` },
+        {
+          message: `${StackStore.stackKey(stack, env)} has no service ${service}`,
+        },
       );
     if (member.serviceKind === "app")
       throw new ControlRefusal(
@@ -208,7 +213,7 @@ export class StackBackups {
   }
 
   protected prefix(stack: string, env: string, service: string): string {
-    return `stacks/${stackProject(stack, env)}/${service}/`;
+    return `stacks/${AppStore.stackProject(stack, env)}/${service}/`;
   }
 
   protected workDir(stack: string, env: string): string {
@@ -230,8 +235,9 @@ export class StackBackups {
     pruned: number;
     tag?: string;
   }> {
-    return this.ledger.run(`backup ${appKey(service, env)} of ${stack}`, () =>
-      this.takeDump(stack, env, service, options),
+    return this.ledger.run(
+      `backup ${AppStore.appKey(service, env)} of ${stack}`,
+      () => this.takeDump(stack, env, service, options),
     );
   }
 
@@ -262,7 +268,7 @@ export class StackBackups {
       );
     this.running.add(memberKey);
     const hook = member.stackBackup as StackBackup;
-    const container = containerName(memberKey);
+    const container = DockerClient.containerName(memberKey);
     const work = this.workDir(stack, env);
     const raw = join(work, `${randomBytes(6).toString("hex")}.dump`);
     const gz = `${raw}.gz`;
@@ -289,7 +295,7 @@ export class StackBackups {
         stack,
         env,
         service,
-        kind: kindOf(hook),
+        kind: StackBackups.kindOf(hook),
         at,
         bytes,
         sha256: sha256.digest("hex"),
@@ -305,7 +311,7 @@ export class StackBackups {
           `${key}.json`,
           JSON.stringify({
             ...manifest,
-            signature: signed(manifest, target.signingKey),
+            signature: StackBackups.signed(manifest, target.signingKey),
           }),
         );
       } catch (error) {
@@ -355,7 +361,7 @@ export class StackBackups {
         })
         .catch(() => {});
       this.log.info("Backed up a stack service", {
-        stack: stackKey(stack, env),
+        stack: StackStore.stackKey(stack, env),
         service,
         key,
         ...(tag ? { tag } : {}),
@@ -919,8 +925,9 @@ export class StackBackups {
     key?: string,
     options?: { reason?: string; trigger?: "cli" | "console" },
   ): Promise<{ key: string; bytes: number }> {
-    return this.ledger.run(`restore ${appKey(service, env)} of ${stack}`, () =>
-      this.putBack(stack, env, service, key, options),
+    return this.ledger.run(
+      `restore ${AppStore.appKey(service, env)} of ${stack}`,
+      () => this.putBack(stack, env, service, key, options),
     );
   }
 
@@ -942,14 +949,14 @@ export class StackBackups {
       );
     if (!chosen.startsWith(this.prefix(stack, env, service)))
       throw new ControlRefusal(
-        `${chosen} is not a backup of ${stackKey(stack, env)} ${service}`,
+        `${chosen} is not a backup of ${StackStore.stackKey(stack, env)} ${service}`,
       );
     const manifest = await this.manifest(target, chosen);
     if (
       manifest.stack !== stack ||
       manifest.env !== env ||
       manifest.service !== service ||
-      manifest.kind !== kindOf(hook)
+      manifest.kind !== StackBackups.kindOf(hook)
     )
       throw new ControlRefusal(
         `${chosen} is a ${manifest.kind} dump of ${manifest.stack}/${manifest.env} ${manifest.service}, not one this service restores`,
@@ -978,7 +985,9 @@ export class StackBackups {
         throw new AlephaError(
           `${chosen} does not match its manifest: it was changed after it was taken`,
         );
-      const container = containerName(appKey(member.name, env));
+      const container = DockerClient.containerName(
+        AppStore.appKey(member.name, env),
+      );
       if ("postgres" in hook)
         await this.exec(
           container,
@@ -1018,7 +1027,7 @@ export class StackBackups {
         };
       });
       this.log.info("Restored a stack service", {
-        stack: stackKey(stack, env),
+        stack: StackStore.stackKey(stack, env),
         service,
         key: chosen,
       });
@@ -1051,7 +1060,7 @@ export class StackBackups {
         `${key} has no manifest: Bay restores only what it backed up`,
       );
     const m = JSON.parse(new TextDecoder().decode(body)) as ServiceDumpManifest;
-    const want = Buffer.from(signed(m, target.signingKey), "hex");
+    const want = Buffer.from(StackBackups.signed(m, target.signingKey), "hex");
     const got = Buffer.from(String(m.signature ?? ""), "hex");
     if (got.length !== want.length || !timingSafeEqual(got, want))
       throw new ControlRefusal(
@@ -1075,12 +1084,12 @@ export class StackBackups {
     let pruned = 0;
     for (const d of decisions) {
       if (d.keep) continue;
-      const deleted = await deleteBackupObjects(
+      const deleted = await S3Target.deleteBackupObjects(
         target,
         d.entry.objects,
         (lockedKey) =>
           this.log.debug("Deferred pruning locked stack dump", {
-            stack: stackKey(stack, env),
+            stack: StackStore.stackKey(stack, env),
             service,
             key: d.entry.key,
             object: lockedKey,
@@ -1155,7 +1164,7 @@ export class StackBackups {
   ): Promise<void> {
     const file = await this.hostPath(container, path);
     const owner = statSync(file);
-    const project = stackProject(stack, env);
+    const project = AppStore.stackProject(stack, env);
     await this.composeRunner.run(this.stacks.dir(stack, env), project, [
       "stop",
       service,

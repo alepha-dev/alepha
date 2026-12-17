@@ -3,15 +3,15 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
-import { parseDuration } from "../config/duration.ts";
 import { StateStore } from "../config/StateStore.ts";
 import type { BayPathSet } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { parseDuration } from "../helpers/duration.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { MachineLink } from "../link/MachineLink.ts";
 import { HostGauges } from "./HostGauges.ts";
-import { UnitWatcher, unitChanges } from "./UnitWatcher.ts";
+import { UnitWatcher } from "./UnitWatcher.ts";
 
 /**
  * The `metrics` module: every `metrics:interval` (1m by default) it sends
@@ -137,7 +137,7 @@ export class MetricsReporter {
     }
     try {
       const current = await this.watcher.read(units, this.paths.mode);
-      const changes = unitChanges(previous, current);
+      const changes = UnitWatcher.unitChanges(previous, current);
       const at = this.dateTime.nowISOString();
       for (const change of changes) {
         this.link.send({

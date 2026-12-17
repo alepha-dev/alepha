@@ -15,11 +15,7 @@ import { Runners } from "../runners/Runners.ts";
 import { Handoff } from "./Handoff.ts";
 import { InstallLayout, type InstallPaths } from "./InstallLayout.ts";
 import { ServiceFiles } from "./ServiceFiles.ts";
-import { EXACT_VERSION, VersionInstaller } from "./VersionInstaller.ts";
-
-/** Why a `job-run` sent while this Bay upgrades is refused (#Q5290). */
-export const UPGRADING_REASON =
-  "this bay is upgrading: it takes no new job until the new version is up";
+import { VersionInstaller } from "./VersionInstaller.ts";
 
 export type UpgradeOutcome = "current" | "handed-over" | "restarting";
 
@@ -52,6 +48,9 @@ export type UpgradeOutcome = "current" | "handed-over" | "restarting";
  * (and the Buns nobody pins any more) is removed.
  */
 export class Upgrader {
+  /** Why a `job-run` sent while this Bay upgrades is refused (#Q5290). */
+  public static readonly UPGRADING_REASON =
+    "this bay is upgrading: it takes no new job until the new version is up";
   protected readonly log = $logger();
   protected readonly info = $inject(BayInfo);
   protected readonly daemon = $inject(BayDaemon);
@@ -123,7 +122,7 @@ export class Upgrader {
     if (!paths) {
       throw new AlephaError("Bay is not running");
     }
-    if (!EXACT_VERSION.test(version)) {
+    if (!VersionInstaller.EXACT_VERSION.test(version)) {
       throw new AlephaError(`"${version}" is not an exact x.y.z version`);
     }
     const order = Bun.semver.order(version, this.info.version);
@@ -144,7 +143,7 @@ export class Upgrader {
     this.ledger.freeze();
 
     this.busy = true;
-    this.runners.close(UPGRADING_REASON);
+    this.runners.close(Upgrader.UPGRADING_REASON);
     try {
       const install = this.layout.resolve(paths.mode);
       const previous = await this.layout.active(install);
@@ -170,7 +169,7 @@ export class Upgrader {
           // launchd stops this process; the new one reports to Lore. One
           // that does not leaves this Bay taking jobs again.
           void this.services.run(restart).catch((error) => {
-            this.runners.reopen(UPGRADING_REASON);
+            this.runners.reopen(Upgrader.UPGRADING_REASON);
             this.ledger.unfreeze();
             this.log.warn("launchd did not restart Bay after its upgrade", {
               error,
@@ -194,7 +193,7 @@ export class Upgrader {
       setTimeout(() => void this.daemon.stop(), 50);
       return "handed-over";
     } catch (error) {
-      this.runners.reopen(UPGRADING_REASON);
+      this.runners.reopen(Upgrader.UPGRADING_REASON);
       this.ledger.unfreeze();
       await this.failed(version, error);
       throw error;

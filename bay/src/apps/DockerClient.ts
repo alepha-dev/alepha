@@ -1,55 +1,11 @@
 import { createHash } from "node:crypto";
 
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { HttpClient } from "alepha/server";
-
-/**
- * The slice of the Docker Engine API Bay speaks: plain HTTP over the
- * daemon's unix socket, the API version pinned in the path so a daemon
- * upgrade cannot change a response shape under Bay.
- */
-export const DOCKER_API_VERSION = "1.44";
-export const DEFAULT_DOCKER_SOCKET = "/var/run/docker.sock";
-export const DOCKER_KEY_LABEL = "dev.alepha.bay.key";
-export const DOCKER_SPEC_LABEL = "dev.alepha.bay.spec";
-export const RESTORE_TEST_LABEL = "dev.alepha.bay.restore-test";
-
-const CALL_TIMEOUT = 30_000;
-const START_TIMEOUT = 120_000;
-const PULL_TIMEOUT = 15 * 60_000;
-const STOP_MARGIN = 15_000;
-
-/** Three files of 10 MB: Docker's default keeps everything, and fills the disk. */
-const LOG_CONFIG = {
-  Type: "json-file",
-  Config: { "max-file": "3", "max-size": "10m" },
-};
-
-import { AlephaError } from "alepha";
 
 import { DockerError } from "../errors/BayErrors.ts";
 
 export { DockerError };
-
-/**
- * The socket from DOCKER_HOST when it names a unix socket, the default
- * otherwise. A tcp:// DOCKER_HOST is refused: the Engine API is
- * root-equivalent, and Bay only speaks it over a socket whose file mode is
- * the authorization.
- */
-export const dockerSocket = (host = process.env.DOCKER_HOST): string => {
-  if (!host) return DEFAULT_DOCKER_SOCKET;
-  if (host.startsWith("unix://")) return host.slice("unix://".length);
-  throw new AlephaError(
-    `DOCKER_HOST=${host}: Bay only talks to Docker over a unix socket`,
-  );
-};
-
-/** `bay-<name>-<env>`: one name per instance. */
-export const containerName = (key: string): string =>
-  `bay-${key.replaceAll("/", "-")}`;
-export const candidateName = (key: string): string =>
-  `${containerName(key)}-next`;
 
 export interface Mount {
   source: string;
@@ -113,160 +69,209 @@ export interface LogLine {
   text: string;
 }
 
-/** JSON with every object's keys sorted, so a definition always hashes the same. */
-const stable = (value: unknown): string =>
-  JSON.stringify(value, (_key, v) =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(
-          Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-        )
-      : v,
-  );
-
-/**
- * The container definition. RestartPolicy `always` makes Docker the
- * supervisor (a crash and a reboot both bring it back); Init makes the
- * runtime not PID 1, so SIGTERM stops it. Hardened by default: no new
- * privileges, every capability dropped, a read-only root with a small
- * /tmp, memory, pids and CPU ceilings, and the port on the host's loopback.
- */
-export const createBody = (spec: ContainerSpec): Record<string, any> => {
-  const host: Record<string, any> = {
-    Mounts: spec.mounts.map((m) => ({
-      Type: "bind",
-      Source: m.source,
-      Target: m.target,
-      ReadOnly: Boolean(m.readOnly),
-    })),
-    RestartPolicy: { Name: spec.noRestart ? "no" : "always" },
-    Init: true,
-    SecurityOpt: ["no-new-privileges:true"],
-    LogConfig: LOG_CONFIG,
-  };
-  if (spec.dropCapabilities) host.CapDrop = ["ALL"];
-  if (spec.addCapabilities?.length) host.CapAdd = [...spec.addCapabilities];
-  if (spec.noNetwork) host.NetworkMode = "none";
-  else if (spec.hostNetwork) host.NetworkMode = "host";
-  else if (spec.network) host.NetworkMode = spec.network;
-  if (spec.dns?.length) host.Dns = [...spec.dns];
-  if (spec.readOnlyRootfs) {
-    host.ReadonlyRootfs = true;
-    host.Tmpfs = { "/tmp": "rw,noexec,nosuid,size=64m" };
-  }
-  if (spec.memoryBytes) host.Memory = spec.memoryBytes;
-  if (spec.pidsLimit) host.PidsLimit = spec.pidsLimit;
-  if (spec.nanoCpus) host.NanoCpus = spec.nanoCpus;
-  const body: Record<string, any> = {
-    Image: spec.image,
-    Env: Object.entries(spec.env)
-      .map(([k, v]) => `${k}=${v}`)
-      .sort(),
-    Labels: { [DOCKER_KEY_LABEL]: spec.key, ...spec.extraLabels },
-    StopTimeout: spec.stopGraceSeconds ?? 30,
-    HostConfig: host,
-  };
-  if (spec.network && !spec.hostNetwork && !spec.noNetwork) {
-    body.NetworkingConfig = {
-      EndpointsConfig: {
-        [spec.network]: {
-          ...(spec.ipv4Address
-            ? { IPAMConfig: { IPv4Address: spec.ipv4Address } }
-            : {}),
-          ...(spec.networkAliases?.length
-            ? { Aliases: spec.networkAliases }
-            : {}),
-        },
-      },
-    };
-  }
-  if (spec.user) body.User = spec.user;
-  if (spec.cmd?.length) body.Cmd = spec.cmd;
-  if (spec.workDir) body.WorkingDir = spec.workDir;
-  if (spec.port) {
-    const port = `${spec.port}/tcp`;
-    body.ExposedPorts = { [port]: {} };
-    host.PortBindings = {
-      [port]: [
-        { HostIp: "127.0.0.1", HostPort: String(spec.hostPort || spec.port) },
-      ],
-    };
-  }
-  return body;
-};
-
-/**
- * The definition's hash, which says whether a running container is the one
- * Bay would create now. `BAY_REPLICAS` is left out: it is the count when the
- * replica started, and a scale must not make every sibling look changed.
- * `BAY_REPLICA_INDEX` is too: the container's name already carries it, and
- * an app started by a Bay from before replicas would otherwise look changed
- * and be restarted on the upgrade.
- */
-export const specHash = (spec: ContainerSpec): string => {
-  const { BAY_REPLICAS: _count, BAY_REPLICA_INDEX: _index, ...env } = spec.env;
-  return createHash("sha256")
-    .update(stable(createBody({ ...spec, env })))
-    .digest("hex");
-};
-
-/**
- * The pull endpoint's `fromImage` and `tag`. The tag is never empty: an
- * empty one asks for every tag of the repository.
- */
-export const splitImageRef = (ref: string): [string, string] => {
-  const at = ref.indexOf("@");
-  if (at >= 0) {
-    let name = ref.slice(0, at);
-    const colon = name.lastIndexOf(":");
-    if (colon > name.lastIndexOf("/")) name = name.slice(0, colon);
-    return [name, ref.slice(at + 1)];
-  }
-  const colon = ref.lastIndexOf(":");
-  if (colon > ref.lastIndexOf("/"))
-    return [ref.slice(0, colon), ref.slice(colon + 1)];
-  return [ref, "latest"];
-};
-
-/** Docker's multiplexed log stream (8-byte frame headers) as lines. */
-export const parseDockerLogs = (stream: Uint8Array): LogLine[] => {
-  const lines: LogLine[] = [];
-  const view = Buffer.from(stream);
-  let at = 0;
-  const push = (kind: number, text: string) => {
-    for (const line of text.split("\n")) {
-      if (line)
-        lines.push({ stream: kind === 2 ? "stderr" : "stdout", text: line });
-    }
-  };
-  // A TTY container sends a raw stream with no frames.
-  if (
-    view.length >= 8 &&
-    (view[0] === 1 || view[0] === 2) &&
-    view[1] === 0 &&
-    view[2] === 0 &&
-    view[3] === 0
-  ) {
-    while (at + 8 <= view.length) {
-      const kind = view[at]!;
-      const size = view.readUInt32BE(at + 4);
-      push(kind, view.subarray(at + 8, at + 8 + size).toString("utf8"));
-      at += 8 + size;
-    }
-    return lines;
-  }
-  push(1, view.toString("utf8"));
-  return lines;
-};
-
 /**
  * Docker over its unix socket. Containers outlive Bay on purpose: an
  * upgrade or a crash of Bay never takes an app down.
  */
 export class DockerClient {
+  /**
+   * The slice of the Docker Engine API Bay speaks: plain HTTP over the
+   * daemon's unix socket, the API version pinned in the path so a daemon
+   * upgrade cannot change a response shape under Bay.
+   */
+  public static readonly DOCKER_API_VERSION = "1.44";
+  public static readonly DEFAULT_DOCKER_SOCKET = "/var/run/docker.sock";
+  public static readonly DOCKER_KEY_LABEL = "dev.alepha.bay.key";
+  public static readonly DOCKER_SPEC_LABEL = "dev.alepha.bay.spec";
+  public static readonly RESTORE_TEST_LABEL = "dev.alepha.bay.restore-test";
+
+  protected static readonly CALL_TIMEOUT = 30_000;
+  protected static readonly START_TIMEOUT = 120_000;
+  protected static readonly PULL_TIMEOUT = 15 * 60_000;
+  protected static readonly STOP_MARGIN = 15_000;
+
+  /** Three files of 10 MB: Docker's default keeps everything, and fills the disk. */
+  protected static readonly LOG_CONFIG = {
+    Type: "json-file",
+    Config: { "max-file": "3", "max-size": "10m" },
+  };
+
+  /**
+   * The socket from DOCKER_HOST when it names a unix socket, the default
+   * otherwise. A tcp:// DOCKER_HOST is refused: the Engine API is
+   * root-equivalent, and Bay only speaks it over a socket whose file mode is
+   * the authorization.
+   */
+  public static dockerSocket(host = process.env.DOCKER_HOST): string {
+    if (!host) return DockerClient.DEFAULT_DOCKER_SOCKET;
+    if (host.startsWith("unix://")) return host.slice("unix://".length);
+    throw new AlephaError(
+      `DOCKER_HOST=${host}: Bay only talks to Docker over a unix socket`,
+    );
+  }
+
+  /** `bay-<name>-<env>`: one name per instance. */
+  public static containerName(key: string): string {
+    return `bay-${key.replaceAll("/", "-")}`;
+  }
+
+  public static candidateName(key: string): string {
+    return `${DockerClient.containerName(key)}-next`;
+  }
+
+  /** JSON with every object's keys sorted, so a definition always hashes the same. */
+  protected static stable(value: unknown): string {
+    return JSON.stringify(value, (_key, v) =>
+      v && typeof v === "object" && !Array.isArray(v)
+        ? Object.fromEntries(
+            Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+          )
+        : v,
+    );
+  }
+
+  /**
+   * The container definition. RestartPolicy `always` makes Docker the
+   * supervisor (a crash and a reboot both bring it back); Init makes the
+   * runtime not PID 1, so SIGTERM stops it. Hardened by default: no new
+   * privileges, every capability dropped, a read-only root with a small
+   * /tmp, memory, pids and CPU ceilings, and the port on the host's loopback.
+   */
+  public static createBody(spec: ContainerSpec): Record<string, any> {
+    const host: Record<string, any> = {
+      Mounts: spec.mounts.map((m) => ({
+        Type: "bind",
+        Source: m.source,
+        Target: m.target,
+        ReadOnly: Boolean(m.readOnly),
+      })),
+      RestartPolicy: { Name: spec.noRestart ? "no" : "always" },
+      Init: true,
+      SecurityOpt: ["no-new-privileges:true"],
+      LogConfig: DockerClient.LOG_CONFIG,
+    };
+    if (spec.dropCapabilities) host.CapDrop = ["ALL"];
+    if (spec.addCapabilities?.length) host.CapAdd = [...spec.addCapabilities];
+    if (spec.hostNetwork) host.NetworkMode = "host";
+    else if (spec.network) host.NetworkMode = spec.network;
+    if (spec.dns?.length) host.Dns = [...spec.dns];
+    if (spec.readOnlyRootfs) {
+      host.ReadonlyRootfs = true;
+      host.Tmpfs = { "/tmp": "rw,noexec,nosuid,size=64m" };
+    }
+    if (spec.memoryBytes) host.Memory = spec.memoryBytes;
+    if (spec.pidsLimit) host.PidsLimit = spec.pidsLimit;
+    if (spec.nanoCpus) host.NanoCpus = spec.nanoCpus;
+    const body: Record<string, any> = {
+      Image: spec.image,
+      Env: Object.entries(spec.env)
+        .map(([k, v]) => `${k}=${v}`)
+        .sort(),
+      Labels: { [DockerClient.DOCKER_KEY_LABEL]: spec.key },
+      StopTimeout: spec.stopGraceSeconds ?? 30,
+      HostConfig: host,
+    };
+    if (spec.network && !spec.hostNetwork) {
+      body.NetworkingConfig = {
+        EndpointsConfig: {
+          [spec.network]: {
+            ...(spec.ipv4Address
+              ? { IPAMConfig: { IPv4Address: spec.ipv4Address } }
+              : {}),
+            ...(spec.networkAliases?.length
+              ? { Aliases: spec.networkAliases }
+              : {}),
+          },
+        },
+      };
+    }
+    if (spec.user) body.User = spec.user;
+    if (spec.cmd?.length) body.Cmd = spec.cmd;
+    if (spec.workDir) body.WorkingDir = spec.workDir;
+    if (spec.port) {
+      const port = `${spec.port}/tcp`;
+      body.ExposedPorts = { [port]: {} };
+      host.PortBindings = {
+        [port]: [
+          { HostIp: "127.0.0.1", HostPort: String(spec.hostPort || spec.port) },
+        ],
+      };
+    }
+    return body;
+  }
+
+  /**
+   * The definition's hash, which says whether a running container is the one
+   * Bay would create now. `BAY_REPLICAS` is left out: it is the count when the
+   * replica started, and a scale must not make every sibling look changed.
+   * `BAY_REPLICA_INDEX` is too: the container's name already carries it, and
+   * an app started by a Bay from before replicas would otherwise look changed
+   * and be restarted on the upgrade.
+   */
+  public static specHash(spec: ContainerSpec): string {
+    const {
+      BAY_REPLICAS: _count,
+      BAY_REPLICA_INDEX: _index,
+      ...env
+    } = spec.env;
+    return createHash("sha256")
+      .update(DockerClient.stable(DockerClient.createBody({ ...spec, env })))
+      .digest("hex");
+  }
+
+  /**
+   * The pull endpoint's `fromImage` and `tag`. The tag is never empty: an
+   * empty one asks for every tag of the repository.
+   */
+  public static splitImageRef(ref: string): [string, string] {
+    const at = ref.indexOf("@");
+    if (at >= 0) {
+      let name = ref.slice(0, at);
+      const colon = name.lastIndexOf(":");
+      if (colon > name.lastIndexOf("/")) name = name.slice(0, colon);
+      return [name, ref.slice(at + 1)];
+    }
+    const colon = ref.lastIndexOf(":");
+    if (colon > ref.lastIndexOf("/"))
+      return [ref.slice(0, colon), ref.slice(colon + 1)];
+    return [ref, "latest"];
+  }
+
+  /** Docker's multiplexed log stream (8-byte frame headers) as lines. */
+  public static parseDockerLogs(stream: Uint8Array): LogLine[] {
+    const lines: LogLine[] = [];
+    const view = Buffer.from(stream);
+    let at = 0;
+    const push = (kind: number, text: string) => {
+      for (const line of text.split("\n")) {
+        if (line)
+          lines.push({ stream: kind === 2 ? "stderr" : "stdout", text: line });
+      }
+    };
+    // A TTY container sends a raw stream with no frames.
+    if (
+      view.length >= 8 &&
+      (view[0] === 1 || view[0] === 2) &&
+      view[1] === 0 &&
+      view[2] === 0 &&
+      view[3] === 0
+    ) {
+      while (at + 8 <= view.length) {
+        const kind = view[at]!;
+        const size = view.readUInt32BE(at + 4);
+        push(kind, view.subarray(at + 8, at + 8 + size).toString("utf8"));
+        at += 8 + size;
+      }
+      return lines;
+    }
+    push(1, view.toString("utf8"));
+    return lines;
+  }
+
   public readonly socket: string;
   protected http?: HttpClient;
 
-  constructor(socket = dockerSocket(), http?: HttpClient) {
+  constructor(socket = DockerClient.dockerSocket(), http?: HttpClient) {
     this.socket = socket;
     this.http = http;
   }
@@ -288,7 +293,7 @@ export class DockerClient {
   ): Promise<Response> {
     const query = options.query ? `?${new URLSearchParams(options.query)}` : "";
     const response = await this.client.fetchRaw(
-      `http://docker/v${DOCKER_API_VERSION}${path}${query}`,
+      `http://docker/v${DockerClient.DOCKER_API_VERSION}${path}${query}`,
       {
         method,
         unix: this.socket,
@@ -300,7 +305,7 @@ export class DockerClient {
         },
         body:
           options.body === undefined ? undefined : JSON.stringify(options.body),
-        timeout: options.timeoutMs ?? CALL_TIMEOUT,
+        timeout: options.timeoutMs ?? DockerClient.CALL_TIMEOUT,
       },
     );
     if (response.status >= 400) {
@@ -354,7 +359,7 @@ export class DockerClient {
         Driver: "bridge",
         EnableIPv6: false,
         Internal: false,
-        Labels: { [DOCKER_KEY_LABEL]: spec.name },
+        Labels: { [DockerClient.DOCKER_KEY_LABEL]: spec.name },
         Options: {
           "com.docker.network.bridge.name": spec.bridge,
           "com.docker.network.bridge.enable_icc": "false",
@@ -401,7 +406,7 @@ export class DockerClient {
   /** Pull `ref` and answer `tag@digest` it now resolves to. */
   public async resolveDigest(tag: string, auth?: string): Promise<string> {
     await this.pull(tag, auth);
-    const [from] = splitImageRef(tag);
+    const [from] = DockerClient.splitImageRef(tag);
     const info = await this.json("GET", `/images/${tag}/json`);
     const norm = (r: string) =>
       r.replace(/^docker\.io\//, "").replace(/^library\//, "");
@@ -413,11 +418,11 @@ export class DockerClient {
   }
 
   protected async pull(image: string, auth?: string): Promise<void> {
-    const [fromImage, tag] = splitImageRef(image);
+    const [fromImage, tag] = DockerClient.splitImageRef(image);
     const response = await this.request("POST", "/images/create", {
       query: { fromImage, tag },
       headers: auth ? { "X-Registry-Auth": auth } : undefined,
-      timeoutMs: PULL_TIMEOUT,
+      timeoutMs: DockerClient.PULL_TIMEOUT,
     });
     for (const line of (await response.text()).split("\n")) {
       try {
@@ -451,15 +456,15 @@ export class DockerClient {
   public async create(name: string, spec: ContainerSpec): Promise<void> {
     await this.removeContainer(name);
     await this.ensureImage(spec.image, spec.registryAuth);
-    const body = createBody(spec);
-    body.Labels[DOCKER_SPEC_LABEL] = specHash(spec);
+    const body = DockerClient.createBody(spec);
+    body.Labels[DockerClient.DOCKER_SPEC_LABEL] = DockerClient.specHash(spec);
     await this.request("POST", "/containers/create", {
       query: { name },
       body,
-      timeoutMs: START_TIMEOUT,
+      timeoutMs: DockerClient.START_TIMEOUT,
     });
     await this.request("POST", `/containers/${name}/start`, {
-      timeoutMs: START_TIMEOUT,
+      timeoutMs: DockerClient.START_TIMEOUT,
     });
   }
 
@@ -491,7 +496,7 @@ export class DockerClient {
   public async stop(name: string, graceSeconds: number): Promise<void> {
     await this.request("POST", `/containers/${name}/stop`, {
       query: { t: String(graceSeconds) },
-      timeoutMs: graceSeconds * 1000 + STOP_MARGIN,
+      timeoutMs: graceSeconds * 1000 + DockerClient.STOP_MARGIN,
     }).catch((error) => {
       if (
         !(error instanceof DockerError) ||
@@ -541,9 +546,9 @@ export class DockerClient {
   ): Promise<string | undefined> {
     const info = await this.inspect(name);
     if (!info?.State?.Running || info.State.Restarting) return "not running";
-    const label = info.Config?.Labels?.[DOCKER_SPEC_LABEL];
+    const label = info.Config?.Labels?.[DockerClient.DOCKER_SPEC_LABEL];
     if (!label) return "no label";
-    if (label !== specHash(spec)) return "spec changed";
+    if (label !== DockerClient.specHash(spec)) return "spec changed";
     const image = await this.json("GET", `/images/${spec.image}/json`).catch(
       () => undefined,
     );
@@ -594,7 +599,9 @@ export class DockerClient {
         ...(timestamps ? { timestamps: "1" } : {}),
       },
     });
-    return parseDockerLogs(new Uint8Array(await response.arrayBuffer()));
+    return DockerClient.parseDockerLogs(
+      new Uint8Array(await response.arrayBuffer()),
+    );
   }
 
   /** How many times Docker restarted the container after it died: 0 when absent. */
@@ -610,12 +617,12 @@ export class DockerClient {
     const list = await this.json<any[]>("GET", "/containers/json", {
       query: {
         all: "true",
-        filters: JSON.stringify({ label: [DOCKER_KEY_LABEL] }),
+        filters: JSON.stringify({ label: [DockerClient.DOCKER_KEY_LABEL] }),
       },
     });
     return list.map((c) => ({
       name: String(c.Names?.[0] ?? "").replace(/^\//, ""),
-      key: c.Labels?.[DOCKER_KEY_LABEL] ?? "",
+      key: c.Labels?.[DockerClient.DOCKER_KEY_LABEL] ?? "",
       state: c.State ?? "",
     }));
   }

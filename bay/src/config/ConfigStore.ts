@@ -8,13 +8,13 @@ import {
   getPath,
   setPath,
   splitPath,
-} from "./colonPath.ts";
+} from "../helpers/colonPath.ts";
 import {
   type BayConfig,
   MODULE_SHORTHANDS,
   SECRET_KEYS,
   configSchema,
-} from "./configSchema.ts";
+} from "../schemas/configSchema.ts";
 import { JsonFile } from "./JsonFile.ts";
 
 export type ConfigListener = (
@@ -135,7 +135,7 @@ export class ConfigStore {
         "runners:user: as root, agent jobs need an unprivileged user to run as (bay set runners:user bay-runner)",
       );
     }
-    checkKeyIsolation(config);
+    ConfigStore.checkKeyIsolation(config);
     if (config.apps.backup.hostRecipient) {
       try {
         new Encrypter().addRecipient(config.apps.backup.hostRecipient);
@@ -221,51 +221,50 @@ export class ConfigStore {
     }
     return value;
   }
-}
+  protected static sameBucketPrefixes(a: string, b: string): boolean {
+    const x = `${a.replace(/^\/+|\/+$/g, "")}/`;
+    const y = `${b.replace(/^\/+|\/+$/g, "")}/`;
+    return x.startsWith(y) || y.startsWith(x);
+  }
 
-const sameBucketPrefixes = (a: string, b: string) => {
-  const x = `${a.replace(/^\/+|\/+$/g, "")}/`;
-  const y = `${b.replace(/^\/+|\/+$/g, "")}/`;
-  return x.startsWith(y) || y.startsWith(x);
-};
-
-/**
- * The backup credentials are never an app's: every app holding the storage
- * key could otherwise delete every backup on the machine. Nor may the two
- * share a bucket under overlapping prefixes, where an app's uploads would
- * land among the backups.
- */
-export const checkKeyIsolation = (config: BayConfig): void => {
-  const backup = config.apps.backup;
-  const storage = config.apps.storage;
-  if (backup.target === "dir") {
-    if (backup.path && !backup.path.startsWith("/"))
+  /**
+   * The backup credentials are never an app's: every app holding the storage
+   * key could otherwise delete every backup on the machine. Nor may the two
+   * share a bucket under overlapping prefixes, where an app's uploads would
+   * land among the backups.
+   */
+  public static checkKeyIsolation(config: BayConfig): void {
+    const backup = config.apps.backup;
+    const storage = config.apps.storage;
+    if (backup.target === "dir") {
+      if (backup.path && !backup.path.startsWith("/"))
+        throw new AlephaError(
+          `apps:backup:path: ${backup.path} is not an absolute path`,
+        );
+      const data = config.apps.dataDir?.replace(/\/+$/, "");
+      if (
+        backup.path &&
+        data &&
+        (`${backup.path.replace(/\/+$/, "")}/`.startsWith(`${data}/`) ||
+          `${data}/`.startsWith(`${backup.path.replace(/\/+$/, "")}/`))
+      )
+        throw new AlephaError(
+          `apps:backup:path: ${backup.path} overlaps apps:dataDir (${data}): backups go on another disk than the data they keep`,
+        );
+      return;
+    }
+    if (backup.target !== "s3" || !storage.bucket) return;
+    if (backup.accessKeyId && backup.accessKeyId === storage.accessKeyId)
       throw new AlephaError(
-        `apps:backup:path: ${backup.path} is not an absolute path`,
+        "apps:backup:accessKeyId: this is also the apps' storage key (apps:storage:accessKeyId), and an app holding it could delete every backup: mint a separate key for backups",
       );
-    const data = config.apps.dataDir?.replace(/\/+$/, "");
     if (
-      backup.path &&
-      data &&
-      (`${backup.path.replace(/\/+$/, "")}/`.startsWith(`${data}/`) ||
-        `${data}/`.startsWith(`${backup.path.replace(/\/+$/, "")}/`))
+      backup.bucket === storage.bucket &&
+      (backup.endpoint ?? "") === (storage.endpoint ?? "") &&
+      ConfigStore.sameBucketPrefixes(backup.prefix, storage.prefix)
     )
       throw new AlephaError(
-        `apps:backup:path: ${backup.path} overlaps apps:dataDir (${data}): backups go on another disk than the data they keep`,
+        `apps:storage:prefix: the apps' uploads and the backups share bucket ${storage.bucket} under overlapping prefixes (${storage.prefix}, ${backup.prefix}): give them distinct prefixes, or distinct buckets`,
       );
-    return;
   }
-  if (backup.target !== "s3" || !storage.bucket) return;
-  if (backup.accessKeyId && backup.accessKeyId === storage.accessKeyId)
-    throw new AlephaError(
-      "apps:backup:accessKeyId: this is also the apps' storage key (apps:storage:accessKeyId), and an app holding it could delete every backup: mint a separate key for backups",
-    );
-  if (
-    backup.bucket === storage.bucket &&
-    (backup.endpoint ?? "") === (storage.endpoint ?? "") &&
-    sameBucketPrefixes(backup.prefix, storage.prefix)
-  )
-    throw new AlephaError(
-      `apps:storage:prefix: the apps' uploads and the backups share bucket ${storage.bucket} under overlapping prefixes (${storage.prefix}, ${backup.prefix}): give them distinct prefixes, or distinct buckets`,
-    );
-};
+}

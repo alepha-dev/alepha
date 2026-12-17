@@ -32,9 +32,8 @@ export interface InstallPaths {
   shim: string;
 }
 
-export const BAY_PACKAGE = "@alepha/bay";
-
 export class InstallLayout {
+  public static readonly BAY_PACKAGE = "@alepha/bay";
   protected readonly env = $env(
     z.object({
       BAY_HOME: z.text().optional(),
@@ -79,12 +78,23 @@ export class InstallLayout {
 
   /** The bundle a version directory runs. */
   public entry(versionDir: string): string {
-    return join(versionDir, "node_modules", BAY_PACKAGE, "dist", "bay.js");
+    return join(
+      versionDir,
+      "node_modules",
+      InstallLayout.BAY_PACKAGE,
+      "dist",
+      "bay.js",
+    );
   }
 
   /** The package.json of the Bay a version directory holds. */
   public manifest(versionDir: string): string {
-    return join(versionDir, "node_modules", BAY_PACKAGE, "package.json");
+    return join(
+      versionDir,
+      "node_modules",
+      InstallLayout.BAY_PACKAGE,
+      "package.json",
+    );
   }
 
   /** The version `current` points at, or undefined before the first install. */
@@ -105,8 +115,8 @@ export class InstallLayout {
     version: string,
     bunVersion: string,
   ): Promise<void> {
-    await swapLink(paths.bunCurrent, bunVersion);
-    await swapLink(paths.current, join("versions", version));
+    await InstallLayout.swapLink(paths.bunCurrent, bunVersion);
+    await InstallLayout.swapLink(paths.current, join("versions", version));
   }
 
   /**
@@ -128,15 +138,15 @@ export class InstallLayout {
       return undefined;
     }
   }
-}
 
-/**
- * Replace (or create) a symlink atomically: a temporary link renamed over it.
- */
-export const swapLink = async (link: string, target: string) => {
-  await mkdir(dirname(link), { recursive: true });
-  const temporary = `${link}.next-${process.pid}`;
-  await rm(temporary, { force: true });
-  await symlink(target, temporary);
-  await rename(temporary, link);
-};
+  /**
+   * Replace (or create) a symlink atomically: a temporary link renamed over it.
+   */
+  public static async swapLink(link: string, target: string): Promise<void> {
+    await mkdir(dirname(link), { recursive: true });
+    const temporary = `${link}.next-${process.pid}`;
+    await rm(temporary, { force: true });
+    await symlink(target, temporary);
+    await rename(temporary, link);
+  }
+}

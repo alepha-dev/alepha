@@ -16,17 +16,17 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { LinkProvider, type RemoteVirtualClient } from "alepha/server/links";
 
-import {
-  deletePath,
-  getPath,
-  type JsonObject,
-  setPath,
-} from "../config/colonPath.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import type { BayPathSet } from "../core/BayPaths.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import {
+  deletePath,
+  getPath,
+  type JsonObject,
+  setPath,
+} from "../helpers/colonPath.ts";
 
 /**
  * What a command handler is given: the machine API, and the one way to say
@@ -580,9 +580,9 @@ export class MachineLink {
         ...(frame.config as JsonObject),
         [MACHINE_LOCAL_CONFIG_SECTION]: raw[MACHINE_LOCAL_CONFIG_SECTION] ?? {},
       };
-      keepMachineLocalKeys(raw, next);
-      keepLocalSecrets(raw, next);
-      const overridden = overriddenKeys(
+      MachineLink.keepMachineLocalKeys(raw, next);
+      MachineLink.keepLocalSecrets(raw, next);
+      const overridden = MachineLink.overriddenKeys(
         raw,
         next,
         this.state.current.lore.config,
@@ -591,7 +591,7 @@ export class MachineLink {
       await this.config.reload();
       await this.state.update((state) => {
         state.lore.configRevision = frame.revision;
-        state.lore.config = baselineOf(next);
+        state.lore.config = MachineLink.baselineOf(next);
         state.lore.lastConfigSyncAt = this.dateTime.nowISOString();
       });
       this.send({
@@ -737,7 +737,9 @@ export class MachineLink {
    */
   protected async readReported(): Promise<JsonObject | undefined> {
     if (!this.paths) return undefined;
-    return reportedConfig(await this.config.readRaw(this.paths.config));
+    return MachineLink.reportedConfig(
+      await this.config.readRaw(this.paths.config),
+    );
   }
 
   protected modules(): string[] {
@@ -784,120 +786,124 @@ export class MachineLink {
     this.socket = undefined;
     socket?.close();
   }
-}
 
-/**
- * Keys a machine sets for itself and Lore's config never carries: who jobs
- * run as and the PATH `bay runners setup` recorded are facts of this host.
- * Kept as they are when Lore's config is written over the rest.
- */
-export const MACHINE_LOCAL_KEYS: Array<[string, string]> = [
-  ["runners", "user"],
-  ["runners", "path"],
-  ["runners", "workDir"],
-];
+  /**
+   * Keys a machine sets for itself and Lore's config never carries: who jobs
+   * run as and the PATH `bay runners setup` recorded are facts of this host.
+   * Kept as they are when Lore's config is written over the rest.
+   */
+  public static readonly MACHINE_LOCAL_KEYS: Array<[string, string]> = [
+    ["runners", "user"],
+    ["runners", "path"],
+    ["runners", "workDir"],
+  ];
 
-export const keepMachineLocalKeys = (
-  from: JsonObject,
-  to: JsonObject,
-): void => {
-  for (const [section, key] of MACHINE_LOCAL_KEYS) {
-    const value = (from[section] as JsonObject | undefined)?.[key];
-    if (value === undefined) continue;
-    const target = (to[section] ?? {}) as JsonObject;
-    to[section] = { ...target, [key]: value };
+  public static keepMachineLocalKeys(from: JsonObject, to: JsonObject): void {
+    for (const [section, key] of MachineLink.MACHINE_LOCAL_KEYS) {
+      const value = (from[section] as JsonObject | undefined)?.[key];
+      if (value === undefined) continue;
+      const target = (to[section] ?? {}) as JsonObject;
+      to[section] = { ...target, [key]: value };
+    }
   }
-};
 
-/**
- * What Lore copies of a raw `config.json`: everything but the machine's own
- * `lore` section, the {@link MACHINE_LOCAL_KEYS} and the secrets.
- */
-export const reportedConfig = (raw: JsonObject): JsonObject => {
-  let out = machineOwned(raw);
-  for (const key of MACHINE_CONFIG_SECRET_KEYS) {
-    out = deletePath(out, key);
+  /**
+   * What Lore copies of a raw `config.json`: everything but the machine's own
+   * `lore` section, the {@link MachineLink.MACHINE_LOCAL_KEYS} and the secrets.
+   */
+  public static reportedConfig(raw: JsonObject): JsonObject {
+    let out = MachineLink.machineOwned(raw);
+    for (const key of MACHINE_CONFIG_SECRET_KEYS) {
+      out = deletePath(out, key);
+    }
+    return out;
   }
-  return out;
-};
 
-/**
- * A secret the machine holds that Lore's config leaves out is kept: Lore
- * sends back every secret it holds, so one it leaves out was set here
- * (`bay set`), and Lore never had it to send.
- */
-export const keepLocalSecrets = (from: JsonObject, to: JsonObject): void => {
-  for (const key of MACHINE_CONFIG_SECRET_KEYS) {
-    const value = getPath(from, key);
-    if (value === undefined || getPath(to, key) !== undefined) continue;
-    Object.assign(to, setPath(to, key, value));
+  /**
+   * A secret the machine holds that Lore's config leaves out is kept: Lore
+   * sends back every secret it holds, so one it leaves out was set here
+   * (`bay set`), and Lore never had it to send.
+   */
+  public static keepLocalSecrets(from: JsonObject, to: JsonObject): void {
+    for (const key of MACHINE_CONFIG_SECRET_KEYS) {
+      const value = getPath(from, key);
+      if (value === undefined || getPath(to, key) !== undefined) continue;
+      Object.assign(to, setPath(to, key, value));
+    }
   }
-};
 
-/**
- * What a push is compared with later: the config as applied, without what
- * Lore never sends, each secret as a digest so `state.json` holds none.
- */
-export const baselineOf = (config: JsonObject): JsonObject => {
-  const out = machineOwned(config);
-  for (const key of MACHINE_CONFIG_SECRET_KEYS) {
-    const value = getPath(out, key);
-    if (typeof value !== "string") continue;
-    Object.assign(
-      out,
-      setPath(
+  /**
+   * What a push is compared with later: the config as applied, without what
+   * Lore never sends, each secret as a digest so `state.json` holds none.
+   */
+  public static baselineOf(config: JsonObject): JsonObject {
+    const out = MachineLink.machineOwned(config);
+    for (const key of MACHINE_CONFIG_SECRET_KEYS) {
+      const value = getPath(out, key);
+      if (typeof value !== "string") continue;
+      Object.assign(
         out,
-        key,
-        `sha256:${createHash("sha256").update(value).digest("hex")}`,
-      ),
+        setPath(
+          out,
+          key,
+          `sha256:${createHash("sha256").update(value).digest("hex")}`,
+        ),
+      );
+    }
+    return out;
+  }
+
+  /**
+   * The keys, as colon paths, that were changed on this machine since the
+   * config Lore last sent (`base`) and that Lore's new one (`to`) drops or
+   * sets otherwise. With no `base` (no push applied yet) every key the file
+   * holds was set here. A key Lore itself changed since its last push is not
+   * one: the machine still held Lore's value.
+   */
+  public static overriddenKeys(
+    from: JsonObject,
+    to: JsonObject,
+    base?: JsonObject,
+  ): { dropped: string[]; replaced: string[] } {
+    const now = MachineLink.baselineOf(from);
+    const next = MachineLink.baselineOf(to);
+    const paths = new Set([
+      ...MachineLink.leaves(now),
+      ...(base ? MachineLink.leaves(base) : []),
+    ]);
+    const dropped: string[] = [];
+    const replaced: string[] = [];
+    for (const path of paths) {
+      const here = getPath(now, path);
+      const local = base
+        ? !MachineLink.same(here, getPath(base, path))
+        : here !== undefined;
+      const pushed = getPath(next, path);
+      if (!local || MachineLink.same(here, pushed)) continue;
+      if (pushed === undefined) dropped.push(path);
+      else replaced.push(path);
+    }
+    return { dropped, replaced };
+  }
+
+  protected static leaves(tree: JsonObject, path: string[] = []): string[] {
+    return Object.entries(tree).flatMap(([key, value]) =>
+      typeof value === "object" && value !== null && !Array.isArray(value)
+        ? MachineLink.leaves(value as JsonObject, [...path, key])
+        : [[...path, key].join(":")],
     );
   }
-  return out;
-};
 
-/**
- * The keys, as colon paths, that were changed on this machine since the
- * config Lore last sent (`base`) and that Lore's new one (`to`) drops or
- * sets otherwise. With no `base` (no push applied yet) every key the file
- * holds was set here. A key Lore itself changed since its last push is not
- * one: the machine still held Lore's value.
- */
-export const overriddenKeys = (
-  from: JsonObject,
-  to: JsonObject,
-  base?: JsonObject,
-): { dropped: string[]; replaced: string[] } => {
-  const now = baselineOf(from);
-  const next = baselineOf(to);
-  const paths = new Set([...leaves(now), ...(base ? leaves(base) : [])]);
-  const dropped: string[] = [];
-  const replaced: string[] = [];
-  for (const path of paths) {
-    const here = getPath(now, path);
-    const local = base ? !same(here, getPath(base, path)) : here !== undefined;
-    const pushed = getPath(next, path);
-    if (!local || same(here, pushed)) continue;
-    if (pushed === undefined) dropped.push(path);
-    else replaced.push(path);
+  protected static same(a: unknown, b: unknown): boolean {
+    return JSON.stringify(a) === JSON.stringify(b);
   }
-  return { dropped, replaced };
-};
 
-const leaves = (tree: JsonObject, path: string[] = []): string[] =>
-  Object.entries(tree).flatMap(([key, value]) =>
-    typeof value === "object" && value !== null && !Array.isArray(value)
-      ? leaves(value as JsonObject, [...path, key])
-      : [[...path, key].join(":")],
-  );
-
-const same = (a: unknown, b: unknown): boolean =>
-  JSON.stringify(a) === JSON.stringify(b);
-
-const machineOwned = (raw: JsonObject): JsonObject => {
-  let out = structuredClone(raw);
-  delete out[MACHINE_LOCAL_CONFIG_SECTION];
-  for (const [section, key] of MACHINE_LOCAL_KEYS) {
-    out = deletePath(out, `${section}:${key}`);
+  protected static machineOwned(raw: JsonObject): JsonObject {
+    let out = structuredClone(raw);
+    delete out[MACHINE_LOCAL_CONFIG_SECTION];
+    for (const [section, key] of MachineLink.MACHINE_LOCAL_KEYS) {
+      out = deletePath(out, `${section}:${key}`);
+    }
+    return out;
   }
-  return out;
-};
+}

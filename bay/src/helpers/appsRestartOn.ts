@@ -1,4 +1,4 @@
-import type { BayConfig } from "../config/configSchema.ts";
+import type { BayConfig } from "../schemas/configSchema.ts";
 
 /**
  * The `apps` keys the apps parts read once, at start: turning apps on or

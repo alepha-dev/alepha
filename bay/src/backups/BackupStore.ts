@@ -23,7 +23,7 @@ import { createGunzip, createGzip } from "node:zlib";
 
 import { AlephaError } from "alepha";
 
-import { type BackupTarget, deleteBackupObjects } from "./BackupTarget.ts";
+import { type BackupTarget, S3Target } from "./BackupTarget.ts";
 import {
   type BackupEntry,
   checkTag,
@@ -32,7 +32,7 @@ import {
   parseStamp,
   planRetention,
   type RetentionRules,
-} from "./retention.ts";
+} from "../helpers/retention.ts";
 import {
   discoverSqlite,
   type Inspection,
@@ -40,12 +40,8 @@ import {
   SQLITE_SIDECARS,
   snapshot,
   verify,
-} from "./sqlite.ts";
-
-export const MANIFEST_FORMAT = 1;
-const MANIFEST = "manifest.json";
-const FILES = "files/";
-const APP_SECRET = "app-secret";
+} from "../helpers/sqlite.ts";
+import type { BackupTarget } from "./BackupTarget.ts";
 
 export interface ManifestFile extends Inspection {
   path: string;
@@ -102,23 +98,11 @@ export interface Fetched {
   appSecretStatus: "carried" | "absent" | "missing";
 }
 
-/** A restore that failed after setting the live files aside, and could not put them back. */
-import { checkAppSecret } from "../apps/appEnv.ts";
 import { NotRolledBackError } from "../errors/BayErrors.ts";
+/** A restore that failed after setting the live files aside, and could not put them back. */
+import { checkAppSecret } from "../helpers/appEnv.ts";
 
 export { NotRolledBackError };
-
-export const sha256Hex = (value: string | Uint8Array): string =>
-  createHash("sha256").update(value).digest("hex");
-
-const safeRelPath = (p: string): boolean =>
-  !!p &&
-  !p.startsWith("/") &&
-  !p.includes("\\") &&
-  posix.normalize(p) === p &&
-  p !== "." &&
-  p !== ".." &&
-  !p.startsWith("../");
 
 /**
  * Backups of one target: every SQLite database of an instance's `data/`
@@ -127,6 +111,27 @@ const safeRelPath = (p: string): boolean =>
  * one is an upload that did not finish.
  */
 export class BackupStore {
+  public static readonly MANIFEST_FORMAT = 1;
+  protected static readonly MANIFEST = "manifest.json";
+  protected static readonly FILES = "files/";
+  protected static readonly APP_SECRET = "app-secret";
+
+  public static sha256Hex(value: string | Uint8Array): string {
+    return createHash("sha256").update(value).digest("hex");
+  }
+
+  protected static safeRelPath(p: string): boolean {
+    return (
+      !!p &&
+      !p.startsWith("/") &&
+      !p.includes("\\") &&
+      posix.normalize(p) === p &&
+      p !== "." &&
+      p !== ".." &&
+      !p.startsWith("../")
+    );
+  }
+
   public readonly target: BackupTarget;
   protected readonly nowDate: () => Date;
 
@@ -181,7 +186,7 @@ export class BackupStore {
     const stamp = formatStamp(now) + (meta.tag ? `-${meta.tag}` : "");
     const prefix = `${BackupStore.dbPrefix(instance)}${stamp}/`;
     const manifest: Manifest = {
-      format: MANIFEST_FORMAT,
+      format: BackupStore.MANIFEST_FORMAT,
       createdAt: now.toISOString(),
       app,
       env,
@@ -201,9 +206,9 @@ export class BackupStore {
         const snap = join(tmp, `${i}.sqlite`);
         const inspection = snapshot(join(dataDir, ...rel.split("/")), snap);
         const packed = `${snap}.gz`;
-        const { raw, sum } = await gzipFile(snap, packed);
+        const { raw, sum } = await BackupStore.gzipFile(snap, packed);
         rmSync(snap, { force: true });
-        const key = `${prefix}${FILES}${rel}.gz`;
+        const key = `${prefix}${BackupStore.FILES}${rel}.gz`;
         uploaded.push(key);
         const stored = await this.target.putFile(key, packed);
         rmSync(packed, { force: true });
@@ -217,14 +222,14 @@ export class BackupStore {
         });
       }
       if (meta.appSecret) {
-        const key = `${prefix}${APP_SECRET}`;
+        const key = `${prefix}${BackupStore.APP_SECRET}`;
         uploaded.push(key);
         await this.target.put(key, meta.appSecret);
-        manifest.appSecretSha256 = sha256Hex(meta.appSecret);
+        manifest.appSecretSha256 = BackupStore.sha256Hex(meta.appSecret);
       }
       manifest.signature = this.sign(manifest);
       const body = JSON.stringify(manifest, null, 2);
-      const key = `${prefix}${MANIFEST}`;
+      const key = `${prefix}${BackupStore.MANIFEST}`;
       uploaded.push(key);
       await this.target.put(key, body);
       return {
@@ -267,7 +272,7 @@ export class BackupStore {
       if (!b) {
         b = {
           entry: {
-            key: `${prefix}${dir}/${MANIFEST}`,
+            key: `${prefix}${dir}/${BackupStore.MANIFEST}`,
             at: stamp.at,
             tag: stamp.tag,
             size: 0,
@@ -280,8 +285,8 @@ export class BackupStore {
       }
       b.entry.size += o.size;
       b.entry.objects.push(o.key);
-      if (inside === MANIFEST) b.done = true;
-      else if (inside.startsWith(FILES)) b.entry.files++;
+      if (inside === BackupStore.MANIFEST) b.done = true;
+      else if (inside.startsWith(BackupStore.FILES)) b.entry.files++;
     }
     const newestFirst = (a: BackupEntry, b: BackupEntry) =>
       b.at.getTime() - a.at.getTime() || b.key.localeCompare(a.key);
@@ -319,10 +324,12 @@ export class BackupStore {
       throw new AlephaError(
         `${given} is not a backup of ${instance} (its backups are under ${prefix})`,
       );
-    const dir = k.slice(prefix.length).replace(new RegExp(`/${MANIFEST}$`), "");
+    const dir = k
+      .slice(prefix.length)
+      .replace(new RegExp(`/${BackupStore.MANIFEST}$`), "");
     if (dir.includes("/") || !parseStamp(dir))
       throw new AlephaError(`${given} is not a backup key`);
-    return `${prefix}${dir}/${MANIFEST}`;
+    return `${prefix}${dir}/${BackupStore.MANIFEST}`;
   }
 
   // --------------------------------------------------------------- fetch
@@ -338,9 +345,9 @@ export class BackupStore {
         `${key} is not a manifest: ${(error as Error).message}`,
       );
     }
-    if (man.format !== MANIFEST_FORMAT)
+    if (man.format !== BackupStore.MANIFEST_FORMAT)
       throw new AlephaError(
-        `${key} has manifest format ${man.format}, this Bay reads ${MANIFEST_FORMAT}`,
+        `${key} has manifest format ${man.format}, this Bay reads ${BackupStore.MANIFEST_FORMAT}`,
       );
     this.checkSignature(key, man);
     return man;
@@ -355,7 +362,7 @@ export class BackupStore {
     key: string,
   ): Promise<{ fetched: Fetched; cleanup: () => void }> {
     const manifest = await this.manifest(key);
-    const prefix = key.slice(0, -MANIFEST.length);
+    const prefix = key.slice(0, -BackupStore.MANIFEST.length);
     if (!manifest.files?.length)
       throw new AlephaError(`${key} lists no database`);
     const dir = mkdtempSync(join(tmpdir(), "bay-restore-"));
@@ -368,15 +375,18 @@ export class BackupStore {
       };
       const seen = new Set<string>();
       for (const [i, f] of manifest.files.entries()) {
-        if (!safeRelPath(f.path) || seen.has(f.path))
+        if (!BackupStore.safeRelPath(f.path) || seen.has(f.path))
           throw new AlephaError(`${key}: refusing file path "${f.path}"`);
         seen.add(f.path);
-        if (f.key !== `${prefix}${FILES}${f.path}.gz`)
+        if (f.key !== `${prefix}${BackupStore.FILES}${f.path}.gz`)
           throw new AlephaError(
             `${key}: refusing key "${f.key}" for ${f.path}`,
           );
         const local = join(dir, `${i}.sqlite`);
-        const sum = await gunzipTo(await this.target.stream(f.key), local);
+        const sum = await BackupStore.gunzipTo(
+          await this.target.stream(f.key),
+          local,
+        );
         if (sum !== f.sha256)
           throw new AlephaError(
             `${f.key}: checksum mismatch (manifest ${f.sha256}, got ${sum})`,
@@ -387,14 +397,16 @@ export class BackupStore {
         fetched.files.push({ path: f.path, local, inspection });
       }
       if (manifest.appSecretSha256) {
-        const body = await this.target.get(`${prefix}${APP_SECRET}`);
+        const body = await this.target.get(
+          `${prefix}${BackupStore.APP_SECRET}`,
+        );
         if (!body) fetched.appSecretStatus = "missing";
         else {
           const value = Buffer.from(body).toString("utf8");
           checkAppSecret(value);
-          if (sha256Hex(value) !== manifest.appSecretSha256)
+          if (BackupStore.sha256Hex(value) !== manifest.appSecretSha256)
             throw new AlephaError(
-              `${prefix}${APP_SECRET} does not match the checksum its manifest records`,
+              `${prefix}${BackupStore.APP_SECRET} does not match the checksum its manifest records`,
             );
           fetched.appSecret = value;
           fetched.appSecretStatus = "carried";
@@ -432,181 +444,179 @@ export class BackupStore {
       if (d.keep) continue;
       const objects = d.entry.objects.toSorted(
         (a, b) =>
-          Number(b.endsWith(`/${MANIFEST}`)) -
-          Number(a.endsWith(`/${MANIFEST}`)),
+          Number(b.endsWith(`/${BackupStore.MANIFEST}`)) -
+          Number(a.endsWith(`/${BackupStore.MANIFEST}`)),
       );
-      const deleted = await deleteBackupObjects(this.target, objects, (key) =>
+      const deleted = await S3Target.deleteBackupObjects(this.target, objects, (key) =>
         onLocked?.(d.entry.key, key),
       );
       if (deleted) removed.push(d.entry);
     }
     return removed;
   }
-}
 
-// ---------------------------------------------------------------- install
+  // ---------------------------------------------------------------- install
 
-const syncDir = (dir: string) => {
-  try {
-    const fd = openSync(dir, "r");
+  protected static syncDir(dir: string): void {
+    try {
+      const fd = openSync(dir, "r");
+      fsyncSync(fd);
+      closeSync(fd);
+    } catch {
+      // not every filesystem syncs a folder
+    }
+  }
+
+  protected static copySynced(src: string, dest: string): void {
+    rmSync(dest, { force: true });
+    copyFileSync(src, dest);
+    const fd = openSync(dest, "r+");
     fsyncSync(fd);
     closeSync(fd);
-  } catch {
-    // not every filesystem syncs a folder
   }
-};
 
-const copySynced = (src: string, dest: string) => {
-  rmSync(dest, { force: true });
-  copyFileSync(src, dest);
-  const fd = openSync(dest, "r+");
-  fsyncSync(fd);
-  closeSync(fd);
-};
-
-const noSymlinkBetween = (root: string, dir: string) => {
-  const rel = relative(root, dir);
-  if (rel === ".." || rel.startsWith(`..${sep}`))
-    throw new AlephaError(`${dir} is outside ${root}`);
-  let p = root;
-  for (const part of rel ? rel.split(sep) : []) {
-    p = join(p, part);
-    if (!existsSync(p)) return;
-    if (lstatSync(p).isSymbolicLink())
-      throw new AlephaError(
-        `${p} is a symlink: a restore never writes through one`,
-      );
-  }
-};
-
-/**
- * Put one restored file in place of a live one: the live file and its
- * sidecars are set aside as `.before-restore-<stamp>`, and put back when
- * anything fails.
- */
-const installOne = (
-  restored: string,
-  live: string,
-  now: Date,
-): string | undefined => {
-  mkdirSync(dirname(live), { recursive: true });
-  const tmp = `${live}.restoring`;
-  copySynced(restored, tmp);
-  let aside: string | undefined;
-  const undo = (cause: Error): Error => {
-    rmSync(tmp, { force: true });
-    if (!aside) return cause;
-    const errors: string[] = [];
-    for (const suffix of ["", ...SQLITE_SIDECARS]) {
-      try {
-        if (existsSync(aside + suffix))
-          renameSync(aside + suffix, live + suffix);
-      } catch (error) {
-        errors.push((error as Error).message);
-      }
+  protected static noSymlinkBetween(root: string, dir: string): void {
+    const rel = relative(root, dir);
+    if (rel === ".." || rel.startsWith(`..${sep}`))
+      throw new AlephaError(`${dir} is outside ${root}`);
+    let p = root;
+    for (const part of rel ? rel.split(sep) : []) {
+      p = join(p, part);
+      if (!existsSync(p)) return;
+      if (lstatSync(p).isSymbolicLink())
+        throw new AlephaError(
+          `${p} is a symlink: a restore never writes through one`,
+        );
     }
-    syncDir(dirname(live));
-    return errors.length
-      ? new NotRolledBackError(
-          `${cause.message}; and putting the database back failed: ${errors.join("; ")}`,
-        )
-      : cause;
-  };
-  try {
-    if (existsSync(live)) {
-      aside = `${live}.before-restore-${formatStamp(now)}`;
-      renameSync(live, aside);
-      for (const suffix of SQLITE_SIDECARS)
-        if (existsSync(live + suffix))
-          renameSync(live + suffix, aside + suffix);
-    }
-    for (const suffix of SQLITE_SIDECARS)
-      rmSync(live + suffix, { force: true });
-    renameSync(tmp, live);
-    syncDir(dirname(live));
-    return aside;
-  } catch (error) {
-    throw undo(error as Error);
   }
-};
 
-/**
- * Install a fetched backup into `data/`: every database it holds, all or
- * none. Databases present that the backup does not hold are left as they
- * are, and named.
- */
-export const installBundle = (
-  fetched: Fetched,
-  dataDir: string,
-  now: Date = new Date(Math.round(performance.timeOrigin + performance.now())),
-): { untouched: string[] } => {
-  const done: Array<{ live: string; aside?: string }> = [];
-  for (const file of fetched.files) {
-    const live = join(dataDir, ...file.path.split("/"));
-    try {
-      noSymlinkBetween(dataDir, dirname(live));
-      const aside = installOne(file.local, live, now);
-      done.push({ live, aside });
-    } catch (error) {
-      const failures: string[] = [];
-      for (const d of done.toReversed()) {
+  protected static installOne(
+    restored: string,
+    live: string,
+    now: Date,
+  ): string | undefined {
+    mkdirSync(dirname(live), { recursive: true });
+    const tmp = `${live}.restoring`;
+    BackupStore.copySynced(restored, tmp);
+    let aside: string | undefined;
+    const undo = (cause: Error): Error => {
+      rmSync(tmp, { force: true });
+      if (!aside) return cause;
+      const errors: string[] = [];
+      for (const suffix of ["", ...SQLITE_SIDECARS]) {
         try {
-          unlinkSync(d.live);
-          if (d.aside)
-            for (const suffix of ["", ...SQLITE_SIDECARS])
-              if (existsSync(d.aside + suffix))
-                renameSync(d.aside + suffix, d.live + suffix);
-        } catch (e) {
-          failures.push((e as Error).message);
+          if (existsSync(aside + suffix))
+            renameSync(aside + suffix, live + suffix);
+        } catch (error) {
+          errors.push((error as Error).message);
         }
       }
-      if (failures.length || error instanceof NotRolledBackError)
-        throw new NotRolledBackError(
-          `${file.path}: ${(error as Error).message}${failures.length ? `; and putting back the databases already restored failed: ${failures.join("; ")}` : ""}`,
-        );
-      throw new AlephaError(`${file.path}: ${(error as Error).message}`);
+      BackupStore.syncDir(dirname(live));
+      return errors.length
+        ? new NotRolledBackError(
+            `${cause.message}; and putting the database back failed: ${errors.join("; ")}`,
+          )
+        : cause;
+    };
+    try {
+      if (existsSync(live)) {
+        aside = `${live}.before-restore-${formatStamp(now)}`;
+        renameSync(live, aside);
+        for (const suffix of SQLITE_SIDECARS)
+          if (existsSync(live + suffix))
+            renameSync(live + suffix, aside + suffix);
+      }
+      for (const suffix of SQLITE_SIDECARS)
+        rmSync(live + suffix, { force: true });
+      renameSync(tmp, live);
+      BackupStore.syncDir(dirname(live));
+      return aside;
+    } catch (error) {
+      throw undo(error as Error);
     }
   }
-  const inBundle = new Set(fetched.files.map((f) => f.path));
-  return {
-    untouched: discoverSqlite(dataDir).files.filter((p) => !inBundle.has(p)),
-  };
-};
 
-// ------------------------------------------------------------------- gzip
+  /**
+   * Install a fetched backup into `data/`: every database it holds, all or
+   * none. Databases present that the backup does not hold are left as they
+   * are, and named.
+   */
+  public static installBundle(
+    fetched: Fetched,
+    dataDir: string,
+    now: Date = new Date(
+      Math.round(performance.timeOrigin + performance.now()),
+    ),
+  ): { untouched: string[] } {
+    const done: Array<{ live: string; aside?: string }> = [];
+    for (const file of fetched.files) {
+      const live = join(dataDir, ...file.path.split("/"));
+      try {
+        BackupStore.noSymlinkBetween(dataDir, dirname(live));
+        const aside = BackupStore.installOne(file.local, live, now);
+        done.push({ live, aside });
+      } catch (error) {
+        const failures: string[] = [];
+        for (const d of done.toReversed()) {
+          try {
+            unlinkSync(d.live);
+            if (d.aside)
+              for (const suffix of ["", ...SQLITE_SIDECARS])
+                if (existsSync(d.aside + suffix))
+                  renameSync(d.aside + suffix, d.live + suffix);
+          } catch (e) {
+            failures.push((e as Error).message);
+          }
+        }
+        if (failures.length || error instanceof NotRolledBackError)
+          throw new NotRolledBackError(
+            `${file.path}: ${(error as Error).message}${failures.length ? `; and putting back the databases already restored failed: ${failures.join("; ")}` : ""}`,
+          );
+        throw new AlephaError(`${file.path}: ${(error as Error).message}`);
+      }
+    }
+    const inBundle = new Set(fetched.files.map((f) => f.path));
+    return {
+      untouched: discoverSqlite(dataDir).files.filter((p) => !inBundle.has(p)),
+    };
+  }
 
-const hashing = (hash: ReturnType<typeof createHash>) =>
-  new Transform({
-    transform(chunk, _enc, cb) {
-      hash.update(chunk);
-      cb(null, chunk);
-    },
-  });
+  // ------------------------------------------------------------------- gzip
 
-const gzipFile = async (
-  src: string,
-  dest: string,
-): Promise<{ raw: number; sum: string }> => {
-  const hash = createHash("sha256");
-  await pipeline(
-    createReadStream(src),
-    hashing(hash),
-    createGzip(),
-    createWriteStream(dest, { mode: 0o600, flags: "wx" }),
-  );
-  return { raw: statSync(src).size, sum: hash.digest("hex") };
-};
+  protected static hashing(hash: ReturnType<typeof createHash>) {
+    return new Transform({
+      transform(chunk, _enc, cb) {
+        hash.update(chunk);
+        cb(null, chunk);
+      },
+    });
+  }
 
-const gunzipTo = async (
-  body: ReadableStream<Uint8Array>,
-  dest: string,
-): Promise<string> => {
-  const hash = createHash("sha256");
-  await pipeline(
-    Readable.fromWeb(body as any),
-    createGunzip(),
-    hashing(hash),
-    createWriteStream(dest, { mode: 0o600, flags: "wx" }),
-  );
-  return hash.digest("hex");
-};
+  protected static async gzipFile(
+    src: string,
+    dest: string,
+  ): Promise<{ raw: number; sum: string }> {
+    const hash = createHash("sha256");
+    await pipeline(
+      createReadStream(src),
+      BackupStore.hashing(hash),
+      createGzip(),
+      createWriteStream(dest, { mode: 0o600, flags: "wx" }),
+    );
+    return { raw: statSync(src).size, sum: hash.digest("hex") };
+  }
+
+  protected static async gunzipTo(
+    body: ReadableStream<Uint8Array>,
+    dest: string,
+  ): Promise<string> {
+    const hash = createHash("sha256");
+    await pipeline(
+      Readable.fromWeb(body as any),
+      createGunzip(),
+      BackupStore.hashing(hash),
+      createWriteStream(dest, { mode: 0o600, flags: "wx" }),
+    );
+    return hash.digest("hex");
+  }
+}

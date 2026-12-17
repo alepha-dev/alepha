@@ -1,7 +1,7 @@
 import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 
-import { BayDoctor, doctorLine } from "../core/BayDoctor.ts";
+import { BayDoctor } from "../core/BayDoctor.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { userFlag } from "../helpers/flags.ts";
 
@@ -23,7 +23,7 @@ export class DoctorCommand {
         this.out.json(report);
       } else {
         for (const check of report.checks) {
-          this.out.line(doctorLine(check));
+          this.out.line(BayDoctor.line(check));
         }
       }
       if (!report.ok) {

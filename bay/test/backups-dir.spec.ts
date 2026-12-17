@@ -14,14 +14,14 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
-import { loadEnvFile, writeEnvFile } from "../src/apps/appEnv.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
 import { Backups } from "../src/backups/Backups.ts";
-import { checkDirTarget } from "../src/backups/BackupsDoctorChecks.ts";
+import { BackupsDoctorChecks } from "../src/backups/BackupsDoctorChecks.ts";
 import { DirTarget } from "../src/backups/BackupTarget.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
+import { loadEnvFile, writeEnvFile } from "../src/helpers/appEnv.ts";
 
 let dir: string;
 beforeEach(() => {
@@ -236,14 +236,14 @@ describe("the folder target's configuration and doctor check", () => {
   });
 
   it("fails a folder on the apps' own filesystem, and reports free space", () => {
-    const same = checkDirTarget(
+    const same = BackupsDoctorChecks.checkDirTarget(
       join(dir, "not-yet", "backups"),
       join(dir, "apps"),
     );
     expect(same.status).toBe("fail");
     expect(same.detail).toMatch(/same filesystem .* GiB free$/);
     // /dev is a filesystem of its own on Linux and macOS alike.
-    const other = checkDirTarget("/dev", dir);
+    const other = BackupsDoctorChecks.checkDirTarget("/dev", dir);
     expect(other.status).toBe("ok");
   });
 });

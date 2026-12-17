@@ -8,7 +8,7 @@ import {
   ACCOUNT_FED_TOOLS,
   noHostSignIn,
   signInCommand,
-} from "./hostChecks.ts";
+} from "../helpers/hostChecks.ts";
 import { ProcessRunner } from "./ProcessRunner.ts";
 import { ToolProbes } from "./ToolProbes.ts";
 
@@ -21,52 +21,6 @@ export interface Tool {
 }
 
 /**
- * `runners.tools`' verdict on what the jobs user has (#Q5267): no agent CLI
- * fails; a signed-in `lore` warns; a signed-out tool a job signs in on the
- * host (Antigravity, `cf`) warns with its sign-in command; a signed-out
- * Claude, Copilot or `gh` is the default, since Lore hands each job its
- * credentials, and only noted.
- */
-export const runnersToolsVerdict = (
-  tools: Tool[],
-  jobs: { name: string; asSelf: boolean },
-): DoctorResult => {
-  const agents = tools.filter((t) => t.kind === "agent" && t.found && !t.error);
-  if (agents.length === 0) {
-    return {
-      status: "fail",
-      detail: `no agent CLI is installed for ${jobs.name}`,
-    };
-  }
-  if (tools.some((t) => t.name === "lore" && t.signedIn)) {
-    return {
-      status: "warn",
-      detail: `the jobs user's lore CLI is signed in: a job would reach past its key's pins (lore logout as ${jobs.name})`,
-    };
-  }
-  const out = tools.filter((t) => t.signedIn === false && t.name !== "lore");
-  const host = out.filter((t) => !ACCOUNT_FED_TOOLS.has(t.name));
-  const fed = out.filter((t) => ACCOUNT_FED_TOOLS.has(t.name));
-  const notes = fed.map((t) => noHostSignIn(t.name));
-  if (host.length > 0) {
-    return {
-      status: "warn",
-      detail: [
-        ...host.map(
-          (t) =>
-            `${t.name} signed out (${signInCommand(t.name, jobs.name, !jobs.asSelf)})`,
-        ),
-        ...notes,
-      ].join("; "),
-    };
-  }
-  return {
-    status: "ok",
-    detail: [agents.map((t) => t.name).join(", "), ...notes].join("; "),
-  };
-};
-
-/**
  * `bay doctor`'s runners checks: who jobs run as, an agent CLI to run, and
  * the tools a job needs signed in (and `lore`, which must not be).
  */
@@ -76,6 +30,54 @@ export class RunnersDoctorChecks {
   protected readonly paths = $inject(BayPaths);
   protected readonly runner = $inject(ProcessRunner);
   protected readonly probes = $inject(ToolProbes);
+
+  /**
+   * `runners.tools`' verdict on what the jobs user has (#Q5267): no agent CLI
+   * fails; a signed-in `lore` warns; a signed-out tool a job signs in on the
+   * host (Antigravity, `cf`) warns with its sign-in command; a signed-out
+   * Claude, Copilot or `gh` is the default, since Lore hands each job its
+   * credentials, and only noted.
+   */
+  public static toolsVerdict(
+    tools: Tool[],
+    jobs: { name: string; asSelf: boolean },
+  ): DoctorResult {
+    const agents = tools.filter(
+      (t) => t.kind === "agent" && t.found && !t.error,
+    );
+    if (agents.length === 0) {
+      return {
+        status: "fail",
+        detail: `no agent CLI is installed for ${jobs.name}`,
+      };
+    }
+    if (tools.some((t) => t.name === "lore" && t.signedIn)) {
+      return {
+        status: "warn",
+        detail: `the jobs user's lore CLI is signed in: a job would reach past its key's pins (lore logout as ${jobs.name})`,
+      };
+    }
+    const out = tools.filter((t) => t.signedIn === false && t.name !== "lore");
+    const host = out.filter((t) => !ACCOUNT_FED_TOOLS.has(t.name));
+    const fed = out.filter((t) => ACCOUNT_FED_TOOLS.has(t.name));
+    const notes = fed.map((t) => noHostSignIn(t.name));
+    if (host.length > 0) {
+      return {
+        status: "warn",
+        detail: [
+          ...host.map(
+            (t) =>
+              `${t.name} signed out (${signInCommand(t.name, jobs.name, !jobs.asSelf)})`,
+          ),
+          ...notes,
+        ].join("; "),
+      };
+    }
+    return {
+      status: "ok",
+      detail: [agents.map((t) => t.name).join(", "), ...notes].join("; "),
+    };
+  }
 
   protected readonly onConfigure = $hook({
     on: "configure",
@@ -119,7 +121,7 @@ export class RunnersDoctorChecks {
             return { status: "skip", detail: "no jobs user" };
           }
           const tools = (await this.probes.readTools(jobs)) as Tool[];
-          return runnersToolsVerdict(tools, jobs);
+          return RunnersDoctorChecks.toolsVerdict(tools, jobs);
         },
       });
     },

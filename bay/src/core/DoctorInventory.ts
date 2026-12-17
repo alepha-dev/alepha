@@ -3,19 +3,7 @@ import { DateTimeProvider } from "alepha/datetime";
 
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
-import {
-  BayDoctor,
-  type DoctorCheck,
-  type DoctorResult,
-  doctorLine,
-  doctorModule,
-} from "./BayDoctor.ts";
-
-/** A local check's result is kept this long before it runs again. */
-export const DOCTOR_TTL_MILLIS = 10 * 60_000;
-
-/** A check that reaches past the machine keeps its result this long. */
-export const DOCTOR_NETWORK_TTL_MILLIS = 6 * 60 * 60_000;
+import { BayDoctor, type DoctorCheck, type DoctorResult } from "./BayDoctor.ts";
 
 /** One line of the inventory's `doctor` part. */
 export interface DoctorWarning {
@@ -33,6 +21,12 @@ export interface DoctorWarning {
  * An empty `checks` is a healthy Bay; no part at all is an older one.
  */
 export class DoctorInventory {
+  /** A local check's result is kept this long before it runs again. */
+  public static readonly TTL_MILLIS = 10 * 60_000;
+
+  /** A check that reaches past the machine keeps its result this long. */
+  public static readonly NETWORK_TTL_MILLIS = 6 * 60 * 60_000;
+
   protected readonly doctor = $inject(BayDoctor);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly daemon = $inject(BayDaemon);
@@ -56,16 +50,18 @@ export class DoctorInventory {
       if (result.status !== "warn" && result.status !== "fail") continue;
       checks.push({
         check: check.name,
-        module: doctorModule(check),
+        module: BayDoctor.module(check),
         level: result.status,
-        line: doctorLine({ name: check.name, ...result }),
+        line: BayDoctor.line({ name: check.name, ...result }),
       });
     }
     return { checks };
   }
 
   protected async result(check: DoctorCheck): Promise<DoctorResult> {
-    const ttl = check.network ? DOCTOR_NETWORK_TTL_MILLIS : DOCTOR_TTL_MILLIS;
+    const ttl = check.network
+      ? DoctorInventory.NETWORK_TTL_MILLIS
+      : DoctorInventory.TTL_MILLIS;
     const cached = this.cache.get(check.name);
     if (cached && this.dateTime.nowMillis() - cached.at < ttl)
       return cached.result;

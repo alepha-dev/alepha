@@ -4,23 +4,6 @@ export interface PoolMember {
   port: number;
 }
 
-/** Methods retried after a reset that may have reached the app: they change nothing. */
-export const IDEMPOTENT_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-
-/**
- * A fetch error that means nothing reached the app: the connection was
- * refused or could not be opened. Any method is safe to send elsewhere.
- */
-export const isDialFailure = (code: string): boolean =>
-  [
-    "ConnectionRefused",
-    "ECONNREFUSED",
-    "FailedToOpenSocket",
-    "EHOSTUNREACH",
-    "ENETUNREACH",
-    "ENOTFOUND",
-  ].includes(code);
-
 /**
  * What the proxy knows of each app's replicas between requests: how many
  * requests each is answering, and whose turn it is. HTTP goes to the
@@ -29,6 +12,28 @@ export const isDialFailure = (code: string): boolean =>
  * sessions: an app shares its state through REDIS_URL.
  */
 export class ReplicaPool {
+  /** Methods retried after a reset that may have reached the app: they change nothing. */
+  public static readonly IDEMPOTENT_METHODS = new Set([
+    "GET",
+    "HEAD",
+    "OPTIONS",
+  ]);
+
+  /**
+   * A fetch error that means nothing reached the app: the connection was
+   * refused or could not be opened. Any method is safe to send elsewhere.
+   */
+  public static isDialFailure(code: string): boolean {
+    return [
+      "ConnectionRefused",
+      "ECONNREFUSED",
+      "FailedToOpenSocket",
+      "EHOSTUNREACH",
+      "ENETUNREACH",
+      "ENOTFOUND",
+    ].includes(code);
+  }
+
   protected readonly inFlight = new Map<number, number>();
   protected readonly turns = new Map<string, number>();
 

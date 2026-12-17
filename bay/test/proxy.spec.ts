@@ -7,16 +7,13 @@ import { gzipSync } from "node:zlib";
 
 import { Alepha } from "alepha";
 
-import {
-  AppProxy,
-  cleanPath,
-  hashedCacheControl,
-  isEdgeHeader,
-} from "../src/apps/AppProxy.ts";
+import { AppProxy } from "../src/apps/AppProxy.ts";
 import { type AppRecord, AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
-import { isDialFailure, ReplicaPool } from "../src/apps/ReplicaPool.ts";
+import { ReplicaHealth } from "../src/apps/ReplicaHealth.ts";
+import { ReplicaPool } from "../src/apps/ReplicaPool.ts";
 import { StateStore } from "../src/config/StateStore.ts";
+import { TrustedPeers } from "../src/ingress/TrustedPeers.ts";
 
 /**
  * The proxy against plain Bun servers standing in for app containers: what
@@ -27,6 +24,7 @@ describe("AppProxy", () => {
   let proxy: AppProxy;
   let store: AppStore;
   let supervisor: AppSupervisor;
+  let trustedPeers: TrustedPeers;
   let backend: ReturnType<typeof Bun.serve>;
   let base: string;
   const seen: Array<Record<string, string>> = [];
@@ -75,6 +73,7 @@ describe("AppProxy", () => {
     await alepha.inject(StateStore).load(join(dir, "state.json"));
     store = alepha.inject(AppStore);
     supervisor = alepha.inject(AppSupervisor);
+    trustedPeers = alepha.inject(TrustedPeers);
     proxy = alepha.inject(AppProxy);
     backend = startBackend();
     const server: AppRecord = {
@@ -158,7 +157,7 @@ describe("AppProxy", () => {
   });
 
   it("keeps Cloudflare's headers from a trusted ingress peer, and calls it https", async () => {
-    proxy.trustedPeers.add("127.0.0.1");
+    trustedPeers.add("127.0.0.1");
     try {
       seen.length = 0;
       await get("api.example.app", "/t", {
@@ -177,7 +176,7 @@ describe("AppProxy", () => {
       });
       expect(headers["true-client-ip"]).toBeUndefined();
     } finally {
-      proxy.trustedPeers.clear();
+      trustedPeers.clear();
     }
   });
 
@@ -312,7 +311,6 @@ describe("AppProxy replica pool", () => {
   const dir = mkdtempSync(join(tmpdir(), "bay-pool-"));
   let proxy: AppProxy;
   let store: AppStore;
-  let supervisor: AppSupervisor;
   let base: string;
   const backends: Array<ReturnType<typeof Bun.serve>> = [];
   const hits: Array<Array<{ method: string; path: string }>> = [[], [], []];
@@ -365,11 +363,13 @@ describe("AppProxy replica pool", () => {
       headers: { host, ...(init.headers as Record<string, string>) },
     });
 
+  let replicaHealth: ReplicaHealth;
+
   beforeAll(async () => {
     const alepha = Alepha.create();
     await alepha.inject(StateStore).load(join(dir, "state.json"));
     store = alepha.inject(AppStore);
-    supervisor = alepha.inject(AppSupervisor);
+    replicaHealth = alepha.inject(ReplicaHealth);
     proxy = alepha.inject(AppProxy);
     for (const i of [0, 1, 2]) backends.push(replica(i));
     await store.upsert(
@@ -427,12 +427,12 @@ describe("AppProxy replica pool", () => {
     const port = backends[1]!.port!;
     await backends[1]!.stop(true);
     await Bun.sleep(500);
-    expect(supervisor.ejected.has(port)).toBe(true);
+    expect(replicaHealth.isEjected(port)).toBe(true);
     backends[1] = replica(1, port);
     const deadline = Date.now() + 5000;
-    while (supervisor.ejected.has(port) && Date.now() < deadline)
+    while (replicaHealth.isEjected(port) && Date.now() < deadline)
       await Bun.sleep(50);
-    expect(supervisor.ejected.has(port)).toBe(false);
+    expect(replicaHealth.isEjected(port)).toBe(false);
     hits[1]!.length = 0;
     await Bun.sleep(300);
     stop = true;
@@ -493,7 +493,7 @@ describe("AppProxy replica pool", () => {
       expect(post.status).toBe(502);
       expect(connections[0]! + connections[1]!).toBe(1);
       // A GET is tried once more, on the other replica, and no further.
-      supervisor.ejected.clear();
+      replicaHealth.clear();
       connections[0] = connections[1] = 0;
       const read = await get("resets.example.app", "/r");
       expect(read.status).toBe(502);
@@ -535,19 +535,21 @@ describe("ReplicaPool", () => {
     expect(pool.busy(1)).toBe(0);
     const picks = [0, 1, 2, 3].map((_) => pool.pick("a", members)!.port);
     expect(new Set(picks)).toEqual(new Set([1, 2]));
-    expect(isDialFailure("ECONNREFUSED")).toBe(true);
-    expect(isDialFailure("ECONNRESET")).toBe(false);
+    expect(ReplicaPool.isDialFailure("ECONNREFUSED")).toBe(true);
+    expect(ReplicaPool.isDialFailure("ECONNRESET")).toBe(false);
   });
 });
 
 describe("proxy helpers", () => {
   it("cleans paths, spots edge headers and hashed assets", () => {
-    expect(cleanPath("/a/../../b/")).toBe("/b");
-    expect(cleanPath("/%2e%2e/x")).toBe("/x");
-    expect(isEdgeHeader("CF-IPCountry")).toBe(true);
-    expect(isEdgeHeader("cloudfront-viewer-country")).toBe(true);
-    expect(isEdgeHeader("x-forwarded-for")).toBe(false);
-    expect(hashedCacheControl("/x/app.a1b2c3d4.js")).toContain("immutable");
-    expect(hashedCacheControl("/x/app.js")).toBe("no-cache");
+    expect(AppProxy.cleanPath("/a/../../b/")).toBe("/b");
+    expect(AppProxy.cleanPath("/%2e%2e/x")).toBe("/x");
+    expect(AppProxy.isEdgeHeader("CF-IPCountry")).toBe(true);
+    expect(AppProxy.isEdgeHeader("cloudfront-viewer-country")).toBe(true);
+    expect(AppProxy.isEdgeHeader("x-forwarded-for")).toBe(false);
+    expect(AppProxy.hashedCacheControl("/x/app.a1b2c3d4.js")).toContain(
+      "immutable",
+    );
+    expect(AppProxy.hashedCacheControl("/x/app.js")).toBe("no-cache");
   });
 });

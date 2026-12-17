@@ -14,13 +14,11 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
-import { AppProxy, isEdgeHeader } from "../src/apps/AppProxy.ts";
+import { AppProxy } from "../src/apps/AppProxy.ts";
 import { AppStore, type AppRecord } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
 import {
   type ContainerSpec,
-  containerName,
-  createBody,
   DockerClient,
   type NetworkSpec,
 } from "../src/apps/DockerClient.ts";
@@ -33,7 +31,7 @@ import {
   caddySpec,
   certExpiries,
   EDGE_HEADER_PATTERNS,
-} from "../src/ingress/caddy.ts";
+} from "../src/helpers/caddy.ts";
 import {
   FRONT_DOOR,
   FRONT_DOOR_PORT,
@@ -43,9 +41,10 @@ import {
   replicaKey,
   replicaSpec,
   tokenSerial,
-} from "../src/ingress/frontDoor.ts";
+} from "../src/helpers/frontDoor.ts";
 import { HostCommands } from "../src/ingress/HostCommands.ts";
 import { IngressSupervisor } from "../src/ingress/IngressSupervisor.ts";
+import { TrustedPeers } from "../src/ingress/TrustedPeers.ts";
 
 describe("the front door's pieces", () => {
   it("confines the replicas: the listener, the edge on 7844 and two resolvers, nothing else", () => {
@@ -79,7 +78,7 @@ describe("the front door's pieces", () => {
       "/var/lib/bay/ingress/cloudflared",
       tokenSerial("tok"),
     );
-    const body = createBody(spec);
+    const body = DockerClient.createBody(spec);
     expect(body.HostConfig).toMatchObject({
       NetworkMode: "bay-frontdoor",
       CapDrop: ["ALL"],
@@ -179,13 +178,15 @@ describe("the Caddy ingress's pieces", () => {
       "x-vercel-ip-country",
       "cloudfront-viewer-address",
     ]) {
-      expect(isEdgeHeader(name)).toBe(true);
+      expect(AppProxy.isEdgeHeader(name)).toBe(true);
       expect(covers(name)).toBe(true);
     }
   });
 
   it("runs Caddy on the host's network with only NET_BIND_SERVICE", () => {
-    const body = createBody(caddySpec(caddyDirs("/srv/bay"), "s1"));
+    const body = DockerClient.createBody(
+      caddySpec(caddyDirs("/srv/bay"), "s1"),
+    );
     expect(body.HostConfig).toMatchObject({
       NetworkMode: "host",
       CapDrop: ["ALL"],
@@ -275,7 +276,8 @@ class FakeDocker extends DockerClient {
   ): Promise<string | undefined> {
     const have = this.containers.get(name);
     if (!have || this.stopped.has(name)) return "not running";
-    return JSON.stringify(createBody(have)) === JSON.stringify(createBody(spec))
+    return JSON.stringify(DockerClient.createBody(have)) ===
+      JSON.stringify(DockerClient.createBody(spec))
       ? undefined
       : "spec changed";
   }
@@ -419,13 +421,16 @@ describe("IngressSupervisor", () => {
     ).toBe(true);
     expect(docker.calls).toContain("network bay-frontdoor");
     expect(docker.calls.filter((c) => c.startsWith("create"))).toEqual([
-      `create ${containerName(replicaKey(1))}`,
-      `create ${containerName(replicaKey(2))}`,
+      `create ${DockerClient.containerName(replicaKey(1))}`,
+      `create ${DockerClient.containerName(replicaKey(2))}`,
     ]);
     expect(
       proxy.listeners.has(`${FRONT_DOOR.gateway}:${FRONT_DOOR_PORT}`),
     ).toBe(true);
-    expect([...proxy.trustedPeers]).toEqual(["10.254.254.2", "10.254.254.3"]);
+    expect(alepha.inject(TrustedPeers).list()).toEqual([
+      "10.254.254.2",
+      "10.254.254.3",
+    ]);
     const token = join(dir, "data", "ingress", "cloudflared", "token");
     expect(readFileSync(token, "utf8")).toBe("eyJ-secret");
     expect(statSync(token).mode & 0o777).toBe(0o400);
@@ -446,10 +451,10 @@ describe("IngressSupervisor", () => {
       cloudflare: { tunnelToken: "eyJ-rotated" },
     });
     expect(docker.calls.filter((c) => c.startsWith("create"))).toHaveLength(2);
-    docker.stopped.add(containerName(replicaKey(2)));
+    docker.stopped.add(DockerClient.containerName(replicaKey(2)));
     await ingress.check();
     expect(docker.calls).toContain(
-      `POST /containers/${containerName(replicaKey(2))}/start`,
+      `POST /containers/${DockerClient.containerName(replicaKey(2))}/start`,
     );
 
     // A flushed ruleset is put back before anything starts again...
@@ -462,8 +467,8 @@ describe("IngressSupervisor", () => {
     docker.calls = [];
     await ingress.check();
     expect(docker.calls).toEqual([
-      `POST /containers/${containerName(replicaKey(1))}/stop`,
-      `POST /containers/${containerName(replicaKey(2))}/stop`,
+      `POST /containers/${DockerClient.containerName(replicaKey(1))}/stop`,
+      `POST /containers/${DockerClient.containerName(replicaKey(2))}/stop`,
     ]);
     expect(alepha.inject(StateStore).current.ingress).toMatchObject({
       ok: false,
@@ -496,11 +501,11 @@ describe("IngressSupervisor", () => {
     await store.upsert(app("crm", ["crm.example.app"]));
     await set({ mode: "caddy", caddy: { acmeEmail: "ops@example.app" } });
     expect(docker.calls.filter((c) => c.startsWith("create"))).toEqual([
-      `create ${containerName(CADDY_KEY)}`,
+      `create ${DockerClient.containerName(CADDY_KEY)}`,
     ]);
     const file = join(caddyDirs(join(dir, "data")).config, "Caddyfile");
     expect(readFileSync(file, "utf8")).toContain("crm.example.app {");
-    expect([...proxy.trustedPeers]).toEqual(["127.0.0.1", "::1"]);
+    expect(alepha.inject(TrustedPeers).list()).toEqual(["127.0.0.1", "::1"]);
 
     docker.calls = [];
     await store.upsert(app("shop", ["shop.example.app"]));
@@ -515,7 +520,7 @@ describe("IngressSupervisor", () => {
       caddy: { acmeEmail: "ops@example.app", httpsPort: 8443 },
     });
     expect(docker.calls.filter((c) => c.startsWith("create"))).toEqual([
-      `create ${containerName(CADDY_KEY)}`,
+      `create ${DockerClient.containerName(CADDY_KEY)}`,
     ]);
   });
 
@@ -525,7 +530,9 @@ describe("IngressSupervisor", () => {
       cloudflare: { tunnelToken: "eyJ-secret" },
     });
     await set({ mode: "caddy" });
-    expect(docker.containers.has(containerName(replicaKey(1)))).toBe(false);
+    expect(
+      docker.containers.has(DockerClient.containerName(replicaKey(1))),
+    ).toBe(false);
     expect(proxy.listeners.size).toBe(0);
     expect(
       host.runs.some((r) =>
@@ -534,11 +541,13 @@ describe("IngressSupervisor", () => {
     ).toBe(true);
     expect(existsSync(join(dir, "data", "ingress", "cloudflared"))).toBe(false);
     expect(docker.calls).toContain("rm-network bay-frontdoor");
-    expect(docker.containers.has(containerName(CADDY_KEY))).toBe(true);
+    expect(docker.containers.has(DockerClient.containerName(CADDY_KEY))).toBe(
+      true,
+    );
 
     await set({ mode: "none" });
     expect(docker.containers.size).toBe(0);
-    expect(proxy.trustedPeers.size).toBe(0);
+    expect(alepha.inject(TrustedPeers).size).toBe(0);
     expect(alepha.inject(StateStore).current.ingress).toMatchObject({
       mode: "none",
       ok: true,

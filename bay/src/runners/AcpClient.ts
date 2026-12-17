@@ -1,38 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { MCP_SERVER_NAME } from "./adapters.ts";
-
-export const ACP_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-export const CHAT_IDLE_MILLIS = 3 * 60_000;
-
-/**
- * Why a run given Lore's server cannot go on with the agent whose
- * `initialize` answered `result`, or "" when it can (#Q5197). Lore's server
- * is an `http` one, and an ACP agent takes one only when it declares
- * `agentCapabilities.mcpCapabilities.http`: one that does not drops it
- * without a word, and the job would run with no Lore tool and end green, as
- * Copilot CLI 1.0.20 did. A run given no server needs no capability.
- */
-export const acpMcpRefusal = (
-  mcpUrl: string | undefined,
-  result: any,
-): string => {
-  if (!mcpUrl) return "";
-  if (result?.agentCapabilities?.mcpCapabilities?.http === true) return "";
-  const info = result?.agentInfo ?? {};
-  const agent =
-    [info.name, info.version]
-      .filter((part) => typeof part === "string" && part)
-      .join(" ") || "the agent";
-  return (
-    `${agent} declares no MCP server over HTTP (agentCapabilities.mcpCapabilities.http), ` +
-    "so it would run without Lore's tools: update the agent CLI for the jobs user " +
-    "(copilot update for Copilot), then run the job again"
-  );
-};
-
 import { JobInputClosed } from "../errors/BayErrors.ts";
+import { MCP_SERVER_NAME } from "../helpers/adapters.ts";
 
 export { JobInputClosed };
 
@@ -42,6 +12,8 @@ export { JobInputClosed };
  * that resumes sends `session/load` with it.
  */
 export class AcpSession {
+  public static readonly SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
   public readonly file: string;
   public resume: boolean;
 
@@ -61,7 +33,7 @@ export class AcpSession {
   public agentId(): string | undefined {
     try {
       const id = readFileSync(this.file, "utf8").trim();
-      return ACP_SESSION_ID.test(id) ? id : undefined;
+      return AcpSession.SESSION_ID.test(id) ? id : undefined;
     } catch {
       return undefined;
     }
@@ -104,6 +76,31 @@ export interface AcpClientOptions {
  * prompt has its response: Bay closes the agent's stdin and it exits.
  */
 export class AcpClient {
+  public static readonly CHAT_IDLE_MILLIS = 3 * 60_000;
+
+  /**
+   * Why a run given Lore's server cannot go on with the agent whose
+   * `initialize` answered `result`, or "" when it can (#Q5197). Lore's server
+   * is an `http` one, and an ACP agent takes one only when it declares
+   * `agentCapabilities.mcpCapabilities.http`: one that does not drops it
+   * without a word, and the job would run with no Lore tool and end green, as
+   * Copilot CLI 1.0.20 did. A run given no server needs no capability.
+   */
+  public static mcpRefusal(mcpUrl: string | undefined, result: any): string {
+    if (!mcpUrl) return "";
+    if (result?.agentCapabilities?.mcpCapabilities?.http === true) return "";
+    const info = result?.agentInfo ?? {};
+    const agent =
+      [info.name, info.version]
+        .filter((part) => typeof part === "string" && part)
+        .join(" ") || "the agent";
+    return (
+      `${agent} declares no MCP server over HTTP (agentCapabilities.mcpCapabilities.http), ` +
+      "so it would run without Lore's tools: update the agent CLI for the jobs user " +
+      "(copilot update for Copilot), then run the job again"
+    );
+  }
+
   protected writeLine?: (line: string) => void;
   protected endInput?: () => void;
   protected closed = false;
@@ -187,7 +184,7 @@ export class AcpClient {
         if (error !== undefined)
           return this.fail(`the agent refused initialize: ${error}`);
         {
-          const why = acpMcpRefusal(this.options.mcpUrl, message.result);
+          const why = AcpClient.mcpRefusal(this.options.mcpUrl, message.result);
           if (why) return this.fail(why);
         }
         if (this.options.session?.resume) return this.loadSession();
@@ -200,7 +197,7 @@ export class AcpClient {
           );
         }
         if (this.options.session) {
-          if (!ACP_SESSION_ID.test(id)) {
+          if (!AcpSession.SESSION_ID.test(id)) {
             return this.fail(
               `the agent answered a session id Bay cannot keep: ${id}`,
             );
@@ -239,7 +236,7 @@ export class AcpClient {
     if (this.closed) return;
     this.options.onTurnEnd?.();
     clearTimeout(this.idleTimer);
-    const wait = this.options.idleMillis ?? CHAT_IDLE_MILLIS;
+    const wait = this.options.idleMillis ?? AcpClient.CHAT_IDLE_MILLIS;
     this.idleTimer = setTimeout(() => {
       if (this.closed || this.prompts > 0 || this.queued.length > 0) return;
       this.close();
@@ -388,7 +385,7 @@ export class ChunkMerger {
   }
 
   public line(line: string): void {
-    const chunk = this.pass ? undefined : chunkOf(line);
+    const chunk = this.pass ? undefined : ChunkMerger.chunkOf(line);
     if (!chunk) {
       this.flush();
       this.write(`${line}\n`);
@@ -420,30 +417,30 @@ export class ChunkMerger {
     message.params.update.content.text = group.text;
     this.write(`${JSON.stringify(message)}\n`);
   }
-}
 
-const chunkOf = (line: string) => {
-  if (!line.includes("_chunk")) return undefined;
-  let message: Record<string, any>;
-  try {
-    message = JSON.parse(line);
-  } catch {
-    return undefined;
+  protected static chunkOf(line: string) {
+    if (!line.includes("_chunk")) return undefined;
+    let message: Record<string, any>;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return undefined;
+    }
+    const update = message?.params?.update;
+    const kind = update?.sessionUpdate;
+    if (
+      message.method !== "session/update" ||
+      (kind !== "agent_message_chunk" && kind !== "agent_thought_chunk") ||
+      update.content?.type !== "text" ||
+      typeof update.content.text !== "string" ||
+      update.content.text.startsWith("Info: Operation cancelled by user")
+    ) {
+      return undefined;
+    }
+    return {
+      key: `${kind}\u0000${message.params.sessionId ?? ""}\u0000${update.messageId ?? ""}`,
+      message,
+      text: update.content.text as string,
+    };
   }
-  const update = message?.params?.update;
-  const kind = update?.sessionUpdate;
-  if (
-    message.method !== "session/update" ||
-    (kind !== "agent_message_chunk" && kind !== "agent_thought_chunk") ||
-    update.content?.type !== "text" ||
-    typeof update.content.text !== "string" ||
-    update.content.text.startsWith("Info: Operation cancelled by user")
-  ) {
-    return undefined;
-  }
-  return {
-    key: `${kind}\u0000${message.params.sessionId ?? ""}\u0000${update.messageId ?? ""}`,
-    message,
-    text: update.content.text as string,
-  };
-};
+}

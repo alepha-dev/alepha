@@ -6,12 +6,9 @@ import { join } from "node:path";
 import { AlephaError, $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
-import { seeDocs } from "../core/BayDocs.ts";
-import { AGENT_ADAPTERS, adapterNames } from "./adapters.ts";
-import { NAME_PATTERN } from "./jobSpec.ts";
-
-/** Where a job's user is explained, for the refusals below (#Q5268). */
-const JOBS_USER_DOCS = "lore-connector#who-a-job-runs-as";
+import { BayDocs } from "../core/BayDocs.ts";
+import { AGENT_ADAPTERS, adapterNames } from "../helpers/adapters.ts";
+import { NAME_PATTERN } from "../helpers/jobSpec.ts";
 
 /** Who a job runs as. */
 export interface JobsUser {
@@ -37,16 +34,6 @@ export interface RunResult {
 }
 
 /**
- * The shell that puts a job in its cgroup, then becomes the job: `$1` is the
- * cgroup, the rest the command.
- */
-const JOIN_CGROUP =
-  'echo 0 2>/dev/null > "$1/cgroup.procs" || echo "bay: the job could not join its cgroup $1 and runs without its memory cap" >&2; shift; exec "$@"';
-
-const USER_PATTERN = /^[a-z_][a-z0-9_-]{0,31}\$?$/i;
-const SYSTEM_PATH = ["/usr/local/bin", "/usr/bin", "/bin"];
-
-/**
  * Runs a job's processes on this host: as the jobs user when Bay is root,
  * as Bay's own user otherwise. The jobs user is a guard against accidents
  * (a job writing over Bay's files, a job as root), not a security boundary:
@@ -60,6 +47,20 @@ const SYSTEM_PATH = ["/usr/local/bin", "/usr/bin", "/bin"];
  */
 export class ProcessRunner {
   public static readonly KILL_GRACE_MILLIS = 10_000;
+  /** Where a job's user is explained, for the refusals below (#Q5268). */
+  protected static readonly JOBS_USER_DOCS = "lore-connector#who-a-job-runs-as";
+  /**
+   * The shell that puts a job in its cgroup, then becomes the job: `$1` is the
+   * cgroup, the rest the command.
+   */
+  protected static readonly JOIN_CGROUP =
+    'echo 0 2>/dev/null > "$1/cgroup.procs" || echo "bay: the job could not join its cgroup $1 and runs without its memory cap" >&2; shift; exec "$@"';
+  protected static readonly USER_PATTERN = /^[a-z_][a-z0-9_-]{0,31}\$?$/i;
+  protected static readonly SYSTEM_PATH = [
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+  ];
 
   protected readonly config = $inject(ConfigStore);
 
@@ -82,7 +83,7 @@ export class ProcessRunner {
       const me = userInfo();
       if (configured && configured !== me.username) {
         throw new AlephaError(
-          `bay runs as ${me.username} and cannot run a job as ${configured}: a jobs user is for a Bay running as root (bay del runners:user); ${seeDocs(JOBS_USER_DOCS)}`,
+          `bay runs as ${me.username} and cannot run a job as ${configured}: a jobs user is for a Bay running as root (bay del runners:user); ${BayDocs.seeDocs(ProcessRunner.JOBS_USER_DOCS)}`,
         );
       }
       return {
@@ -95,23 +96,23 @@ export class ProcessRunner {
     }
     if (!configured) {
       throw new AlephaError(
-        `this Bay runs as root and has no jobs user: run \`sudo bay runners setup --user <name>\` with a dedicated Unix user first; ${seeDocs(JOBS_USER_DOCS)}`,
+        `this Bay runs as root and has no jobs user: run \`sudo bay runners setup --user <name>\` with a dedicated Unix user first; ${BayDocs.seeDocs(ProcessRunner.JOBS_USER_DOCS)}`,
       );
     }
     const user = await this.lookupUser(configured);
-    checkJobsUser(user, this.selfUid);
+    ProcessRunner.checkJobsUser(user, this.selfUid);
     return user;
   }
 
   public async lookupUser(name: string): Promise<JobsUser> {
-    if (!USER_PATTERN.test(name)) {
+    if (!ProcessRunner.USER_PATTERN.test(name)) {
       throw new AlephaError(`"${name}" is not a Unix user name`);
     }
     const id = async (flag: string) => {
       const out = await this.capture("id", [flag, "--", name]);
       if (out.code !== 0) {
         throw new AlephaError(
-          `the jobs user "${name}" does not exist on this host; ${seeDocs(JOBS_USER_DOCS)}`,
+          `the jobs user "${name}" does not exist on this host; ${BayDocs.seeDocs(ProcessRunner.JOBS_USER_DOCS)}`,
         );
       }
       return Number(out.stdout.trim());
@@ -134,7 +135,7 @@ export class ProcessRunner {
     }
     if (!home.startsWith("/")) {
       throw new AlephaError(
-        `the jobs user "${name}" has no home directory; ${seeDocs(JOBS_USER_DOCS)}`,
+        `the jobs user "${name}" has no home directory; ${BayDocs.seeDocs(ProcessRunner.JOBS_USER_DOCS)}`,
       );
     }
     return { name, uid, gid, home, asSelf: false };
@@ -161,7 +162,7 @@ export class ProcessRunner {
       for (const rel of AGENT_ADAPTERS[name]!.homeBin)
         dirs.push(join(home, rel));
     }
-    if (!configured) dirs.push(...SYSTEM_PATH);
+    if (!configured) dirs.push(...ProcessRunner.SYSTEM_PATH);
     return [...new Set(dirs)];
   }
 
@@ -226,7 +227,14 @@ export class ProcessRunner {
           ]
         : [bin, args];
     if (options.cgroup) {
-      argv = ["-c", JOIN_CGROUP, "bay-job", options.cgroup, file, ...argv];
+      argv = [
+        "-c",
+        ProcessRunner.JOIN_CGROUP,
+        "bay-job",
+        options.cgroup,
+        file,
+        ...argv,
+      ];
       file = "/bin/sh";
     }
     return spawn(file, argv, {
@@ -249,10 +257,10 @@ export class ProcessRunner {
       "/usr/bin/setpriv",
       "/bin/setpriv",
       "/usr/sbin/setpriv",
-    ].find(isExecutable);
+    ].find((p) => ProcessRunner.isExecutable(p));
     if (!found) {
       throw new AlephaError(
-        `a Bay running as root runs jobs as its jobs user through setpriv (util-linux), which this host lacks: install util-linux; ${seeDocs(JOBS_USER_DOCS)}`,
+        `a Bay running as root runs jobs as its jobs user through setpriv (util-linux), which this host lacks: install util-linux; ${BayDocs.seeDocs(ProcessRunner.JOBS_USER_DOCS)}`,
       );
     }
     return found;
@@ -326,7 +334,9 @@ export class ProcessRunner {
     name: string,
     ...args: string[]
   ): Promise<void> {
-    const bin = SYSTEM_PATH.map((dir) => join(dir, name)).find(isExecutable);
+    const bin = ProcessRunner.SYSTEM_PATH.map((dir) => join(dir, name)).find(
+      (p) => ProcessRunner.isExecutable(p),
+    );
     if (!bin) throw new AlephaError(`${name} is not installed on this host`);
     const out = await this.run(user, bin, args, {
       cwd: user.home,
@@ -335,7 +345,7 @@ export class ProcessRunner {
     });
     if (out.code !== 0) {
       throw new AlephaError(
-        `${name} exited with status ${out.code}: ${cut((out.stdout + out.stderr).trim(), 300)}`,
+        `${name} exited with status ${out.code}: ${ProcessRunner.cut((out.stdout + out.stderr).trim(), 300)}`,
       );
     }
   }
@@ -370,37 +380,38 @@ export class ProcessRunner {
       timeoutMs: 15_000,
     });
   }
+
+  /**
+   * A jobs user is never root and never the user Bay runs as.
+   */
+  public static checkJobsUser(user: JobsUser, selfUid: number): void {
+    if (user.uid === 0) {
+      throw new AlephaError(
+        `jobs never run as root: name a dedicated user instead of ${user.name}`,
+      );
+    }
+    if (user.uid === selfUid) {
+      throw new AlephaError(
+        `jobs never run as the user bay runs as (${user.name}): name a dedicated user`,
+      );
+    }
+  }
+
+  public static cut(text: string, n: number): string {
+    const chars = Array.from(text);
+    return chars.length <= n ? text : `${chars.slice(0, n - 1).join("")}…`;
+  }
+
+  protected static isExecutable(path: string): boolean {
+    try {
+      accessSync(path, constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public static validWorkspaceName(name: string): boolean {
+    return NAME_PATTERN.test(name);
+  }
 }
-
-/**
- * A jobs user is never root and never the user Bay runs as.
- */
-export const checkJobsUser = (user: JobsUser, selfUid: number): void => {
-  if (user.uid === 0) {
-    throw new AlephaError(
-      `jobs never run as root: name a dedicated user instead of ${user.name}`,
-    );
-  }
-  if (user.uid === selfUid) {
-    throw new AlephaError(
-      `jobs never run as the user bay runs as (${user.name}): name a dedicated user`,
-    );
-  }
-};
-
-export const cut = (text: string, n: number): string => {
-  const chars = Array.from(text);
-  return chars.length <= n ? text : `${chars.slice(0, n - 1).join("")}…`;
-};
-
-const isExecutable = (path: string): boolean => {
-  try {
-    accessSync(path, constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-export const validWorkspaceName = (name: string): boolean =>
-  NAME_PATTERN.test(name);

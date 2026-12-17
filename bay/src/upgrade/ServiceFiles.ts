@@ -9,29 +9,13 @@ import type { BayMode, BayPathSet } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
 import type { InstallPaths } from "./InstallLayout.ts";
 
-/**
- * The first line of every unit and LaunchAgent the installer writes: how a
- * re-run knows the file is its own (and may rewrite it), and how a Go Bay's
- * file, which never carries it, is told apart.
- */
-export const SERVICE_MARKER = "Written by bay install";
-
-/**
- * The supervisor files `bay install` writes, and the check that refuses to
- * install over a Go Bay.
- *
- * The systemd unit runs the shim (never `bunx`) and carries `PIDFile=`, so
- * that when an upgrade hands over, systemd follows the new process instead
- * of restarting the service.
- *
- * It also carries what keeps one job's memory from taking Bay down (#Q5210):
- * `OOMPolicy=continue`, so a process the kernel OOM-kills dies alone instead
- * of systemd stopping the whole unit, and `Delegate=yes`, so Bay may give
- * each agent job a cgroup of its own with a memory cap (`JobCgroups`). A
- * unit an older Bay wrote gets both lines when a newer one starts under it
- * ({@link ServiceFiles.refresh}), so an upgrade brings them to every host.
- */
 export class ServiceFiles {
+  /**
+   * The first line of every unit and LaunchAgent the installer writes: how a
+   * re-run knows the file is its own (and may rewrite it), and how a Go Bay's
+   * file, which never carries it, is told apart.
+   */
+  public static readonly SERVICE_MARKER = "Written by bay install";
   protected readonly log = $logger();
   protected readonly services = $inject(ServiceManager);
   protected readonly env = $env(
@@ -52,7 +36,7 @@ export class ServiceFiles {
   public systemdUnit(install: InstallPaths, paths: BayPathSet): string {
     const user = paths.mode === "user";
     return [
-      `# ${SERVICE_MARKER}. \`bay install\` rewrites it; edit a drop-in instead.`,
+      `# ${ServiceFiles.SERVICE_MARKER}. \`bay install\` rewrites it; edit a drop-in instead.`,
       "[Unit]",
       "Description=Bay, the Alepha machine agent",
       "After=network-online.target docker.service",
@@ -117,7 +101,7 @@ export class ServiceFiles {
     try {
       if (!existsSync(unit)) return;
       const text = readFileSync(unit, "utf8");
-      if (!text.includes(SERVICE_MARKER)) return;
+      if (!text.includes(ServiceFiles.SERVICE_MARKER)) return;
       const next = ServiceFiles.withRequiredLines(text);
       if (next === undefined) return;
       await writeFile(unit, next);
@@ -140,7 +124,7 @@ export class ServiceFiles {
     const log = join(paths.dataDir, "bay.log");
     return [
       '<?xml version="1.0" encoding="UTF-8"?>',
-      `<!-- ${SERVICE_MARKER}. -->`,
+      `<!-- ${ServiceFiles.SERVICE_MARKER}. -->`,
       '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
       '<plist version="1.0">',
       "<dict>",
@@ -171,7 +155,7 @@ export class ServiceFiles {
     const unit = this.services.unitPath(mode);
     if (existsSync(unit)) {
       const text = readFileSync(unit, "utf8");
-      if (!text.includes(SERVICE_MARKER)) {
+      if (!text.includes(ServiceFiles.SERVICE_MARKER)) {
         return `${unit} is not one bay install wrote (a Go Bay's)`;
       }
     }

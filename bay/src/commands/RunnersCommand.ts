@@ -12,8 +12,8 @@ import {
   ACCOUNT_FED_TOOLS,
   noHostSignInReason,
   signInCommand,
-} from "../runners/hostChecks.ts";
-import { checkJobsUser, ProcessRunner } from "../runners/ProcessRunner.ts";
+} from "../helpers/hostChecks.ts";
+import { ProcessRunner } from "../runners/ProcessRunner.ts";
 import { ToolProbes } from "../runners/ToolProbes.ts";
 import type { JobWorkspace } from "../runners/Workspaces.ts";
 
@@ -88,7 +88,7 @@ export class RunnersCommand {
             throw new CommandError(`useradd ${name} failed`);
           user = await this.runner.lookupUser(name);
         }
-        checkJobsUser(user, this.runner.selfUid);
+        ProcessRunner.checkJobsUser(user, this.runner.selfUid);
         await this.store.set(paths.config, "runners:user", name);
       }
       if (process.env.PATH) {

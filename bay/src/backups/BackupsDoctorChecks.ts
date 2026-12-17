@@ -12,52 +12,57 @@ import { BayPaths } from "../core/BayPaths.ts";
 import { DirTarget, S3Target } from "./BackupTarget.ts";
 import { BackupTargetProvider } from "./BackupTargetProvider.ts";
 
-const GIB = 1024 ** 3;
-
-/** The device a path lives on, walking up to the nearest folder that exists. */
-const deviceOf = (path: string): number | undefined => {
-  for (let p = path; ; p = dirname(p)) {
-    try {
-      return statSync(p).dev;
-    } catch {
-      if (p === dirname(p)) return undefined;
-    }
-  }
-};
-
-const freeBytes = (path: string): number | undefined => {
-  for (let p = path; ; p = dirname(p)) {
-    try {
-      const s = statfsSync(p);
-      return s.bavail * s.bsize;
-    } catch {
-      if (p === dirname(p)) return undefined;
-    }
-  }
-};
-
-/**
- * Whether a folder target can outlive the disk it backs up: a folder on
- * the apps' own filesystem dies with it, and is no backup.
- */
-export const checkDirTarget = (
-  target: string,
-  dataDir: string,
-): { status: "ok" | "fail"; detail: string } => {
-  const free = freeBytes(target);
-  const space =
-    free === undefined ? "" : `, ${(free / GIB).toFixed(1)} GiB free`;
-  const a = deviceOf(target);
-  if (a !== undefined && a === deviceOf(dataDir))
-    return {
-      status: "fail",
-      detail: `${target} is on the same filesystem as the apps' data (${dataDir}): a backup that dies with the disk is not one; mount another disk there${space}`,
-    };
-  return { status: "ok", detail: `${target} is on its own filesystem${space}` };
-};
-
 /** `bay doctor`'s backups check: a target is set, and it answers. */
 export class BackupsDoctorChecks {
+  protected static readonly GIB = 1024 ** 3;
+
+  /** The device a path lives on, walking up to the nearest folder that exists. */
+  protected static deviceOf(path: string): number | undefined {
+    for (let p = path; ; p = dirname(p)) {
+      try {
+        return statSync(p).dev;
+      } catch {
+        if (p === dirname(p)) return undefined;
+      }
+    }
+  }
+
+  protected static freeBytes(path: string): number | undefined {
+    for (let p = path; ; p = dirname(p)) {
+      try {
+        const s = statfsSync(p);
+        return s.bavail * s.bsize;
+      } catch {
+        if (p === dirname(p)) return undefined;
+      }
+    }
+  }
+
+  /**
+   * Whether a folder target can outlive the disk it backs up: a folder on
+   * the apps' own filesystem dies with it, and is no backup.
+   */
+  public static checkDirTarget(
+    target: string,
+    dataDir: string,
+  ): { status: "ok" | "fail"; detail: string } {
+    const free = BackupsDoctorChecks.freeBytes(target);
+    const space =
+      free === undefined
+        ? ""
+        : `, ${(free / BackupsDoctorChecks.GIB).toFixed(1)} GiB free`;
+    const a = BackupsDoctorChecks.deviceOf(target);
+    if (a !== undefined && a === BackupsDoctorChecks.deviceOf(dataDir))
+      return {
+        status: "fail",
+        detail: `${target} is on the same filesystem as the apps' data (${dataDir}): a backup that dies with the disk is not one; mount another disk there${space}`,
+      };
+    return {
+      status: "ok",
+      detail: `${target} is on its own filesystem${space}`,
+    };
+  }
+
   protected readonly doctor = $inject(BayDoctor);
   protected readonly config = $inject(ConfigStore);
   protected readonly state = $inject(StateStore);
@@ -85,7 +90,7 @@ export class BackupsDoctorChecks {
             };
           let where = "";
           if (store.target instanceof DirTarget) {
-            const disk = checkDirTarget(
+            const disk = BackupsDoctorChecks.checkDirTarget(
               store.target.root,
               config.apps.dataDir ?? paths.dataDir,
             );

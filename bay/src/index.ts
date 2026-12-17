@@ -1,6 +1,10 @@
 import { $module } from "alepha";
 
+import { AppsBackupCommand } from "./commands/AppsBackupCommand.ts";
 import { AppsCommand } from "./commands/AppsCommand.ts";
+import { AppsRuntimesCommand } from "./commands/AppsRuntimesCommand.ts";
+import { AppsSecretCommand } from "./commands/AppsSecretCommand.ts";
+import { AppsStorageCommand } from "./commands/AppsStorageCommand.ts";
 import { ConfigCommand } from "./commands/ConfigCommand.ts";
 import { DocsCommand } from "./commands/DocsCommand.ts";
 import { DoctorCommand } from "./commands/DoctorCommand.ts";
@@ -10,11 +14,11 @@ import { LifecycleCommand } from "./commands/LifecycleCommand.ts";
 import { RunnersCommand } from "./commands/RunnersCommand.ts";
 import { StacksCommand } from "./commands/StacksCommand.ts";
 import { VersionCommand } from "./commands/VersionCommand.ts";
-import { AlephaBayCore } from "./core/AlephaBayCore.ts";
-import { AlephaBayDaemon } from "./daemon/AlephaBayDaemon.ts";
+import { AlephaBayCore } from "./modules/AlephaBayCore.ts";
+import { AlephaBayDaemon } from "./modules/AlephaBayDaemon.ts";
 
-export { AlephaBayCore } from "./core/AlephaBayCore.ts";
-export { AlephaBayDaemon } from "./daemon/AlephaBayDaemon.ts";
+export { AlephaBayCore } from "./modules/AlephaBayCore.ts";
+export { AlephaBayDaemon } from "./modules/AlephaBayDaemon.ts";
 
 /**
  * The `bay` CLI module: commands, doctor checks, installer and control client,
@@ -35,7 +39,11 @@ export const AlephaBayCli = $module({
     ConfigCommand,
     InstallCommand,
     RunnersCommand,
+    AppsBackupCommand,
+    AppsSecretCommand,
+    AppsStorageCommand,
     AppsCommand,
+    AppsRuntimesCommand,
     StacksCommand,
     HostCommand,
   ],

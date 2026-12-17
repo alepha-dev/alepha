@@ -5,41 +5,18 @@ import {
 import { AlephaError, $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
-import { appsRestartOn } from "../apps/appsRestartOn.ts";
-import { Backups } from "../backups/Backups.ts";
-import { policyLine } from "../backups/policy.ts";
+import { ServiceDumpRegistry } from "../backups/ServiceDumpRegistry.ts";
+import { policyLine } from "../helpers/policy.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { appsRestartOn } from "../helpers/appsRestartOn.ts";
 import { LoreCommands } from "../link/LoreCommands.ts";
 import { MachineInventory } from "../link/MachineInventory.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { StackBackups } from "./StackBackups.ts";
-import { Stacks, stackKey } from "./Stacks.ts";
-
-/** How often the TLS ports look again for a certificate Caddy issued since. */
-const TCP_SYNC_EVERY_MILLIS = 5 * 60_000;
-
-const keyOf = (value: unknown): { stack: string; env: string } => {
-  const key = (value as { key?: unknown })?.key;
-  if (typeof key !== "string" || key.split("/").length !== 2)
-    throw new ControlRefusal("a stack environment is named <stack>/<env>");
-  const [stack, env] = key.split("/") as [string, string];
-  Stacks.checkNames(stack, env);
-  return { stack, env };
-};
-
-const textOf = (value: unknown): string =>
-  typeof value === "string" ? value : "";
-
-const refusingAny = async <T>(run: () => Promise<T>): Promise<T> => {
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof ControlRefusal) throw error;
-    throw new ControlRefusal((error as Error).message);
-  }
-};
+import { Stacks } from "./Stacks.ts";
+import { StackStore } from "./StackStore.ts";
 
 /**
  * Stacks on the wire: the daemon part that opens their TCP ports, the
@@ -49,6 +26,30 @@ const refusingAny = async <T>(run: () => Promise<T>): Promise<T> => {
  * `<stack>.<service>`.
  */
 export class StackCommands {
+  /** How often the TLS ports look again for a certificate Caddy issued since. */
+  protected static readonly TCP_SYNC_EVERY_MILLIS = 5 * 60_000;
+
+  protected static keyOf(value: unknown): { stack: string; env: string } {
+    const key = (value as { key?: unknown })?.key;
+    if (typeof key !== "string" || key.split("/").length !== 2)
+      throw new ControlRefusal("a stack environment is named <stack>/<env>");
+    const [stack, env] = key.split("/") as [string, string];
+    Stacks.checkNames(stack, env);
+    return { stack, env };
+  }
+
+  protected static textOf(value: unknown): string {
+    return typeof value === "string" ? value : "";
+  }
+
+  protected static async refusingAny<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof ControlRefusal) throw error;
+      throw new ControlRefusal((error as Error).message);
+    }
+  }
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
   protected readonly daemon = $inject(BayDaemon);
@@ -58,7 +59,7 @@ export class StackCommands {
   protected readonly inventory = $inject(MachineInventory);
   protected readonly stacks = $inject(Stacks);
   protected readonly stackBackups = $inject(StackBackups);
-  protected readonly backups = $inject(Backups);
+  protected readonly serviceDumps = $inject(ServiceDumpRegistry);
   protected timer?: ReturnType<typeof setInterval>;
 
   protected readonly onConfigure = $hook({
@@ -83,7 +84,7 @@ export class StackCommands {
                 error,
               }),
             );
-          }, TCP_SYNC_EVERY_MILLIS);
+          }, StackCommands.TCP_SYNC_EVERY_MILLIS);
         },
         // A stack operation outlives no stop (#Q5258): its record is written
         // while the state store still takes writes.
@@ -103,18 +104,18 @@ export class StackCommands {
           ? { list: await this.stacks.status().catch(() => []) }
           : undefined,
       );
-      this.backups.serviceDumps = {
+      this.serviceDumps.register({
         backup: (stack, env, service, options) =>
           this.stackBackups.backup(stack, env, service, options),
         list: (stack, env, service) =>
           this.stackBackups.list(stack, env, service),
-        restore: (stack, env, service, key) =>
-          this.stackBackups.restore(stack, env, service, key),
+        restore: (stack, env, service, key, options) =>
+          this.stackBackups.restore(stack, env, service, key, options),
         verify: (stack, env, service, key) =>
           this.stackBackups.verify(stack, env, service, key),
         isStopped: (stack, env) =>
           this.stacks.get(stack, env)?.stopped === true,
-      };
+      });
       this.registerCommands();
       this.registerRoutes();
     },
@@ -222,7 +223,7 @@ export class StackCommands {
   protected registerRoutes(): void {
     const refusing = <T>(run: () => Promise<T>): Promise<T> =>
       this.stacks.inFlight.run(() =>
-        refusingAny(async () => {
+        StackCommands.refusingAny(async () => {
           this.stacks.refuseIfStopping();
           return run();
         }),
@@ -232,7 +233,7 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/deploy", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const input = body as {
           bundle?: unknown;
           revision?: unknown;
@@ -256,7 +257,7 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/rollback", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const record = this.stacks.get(stack, env);
         const wanted = Number((body as { revision?: unknown }).revision);
         const previous =
@@ -267,7 +268,7 @@ export class StackCommands {
             .sort((a, b) => b - a)[0];
         if (!previous)
           throw new ControlRefusal(
-            `${stackKey(stack, env)} has no earlier revision to roll back to`,
+            `${StackStore.stackKey(stack, env)} has no earlier revision to roll back to`,
           );
         return {
           outcome: await this.stacks.deploy({ stack, env, revision: previous }),
@@ -277,26 +278,26 @@ export class StackCommands {
     for (const verb of ["start", "stop"] as const)
       this.control.route("POST", `/v1/stacks/${verb}`, ({ body }) =>
         refusing(async () => {
-          const { stack, env } = keyOf(body);
+          const { stack, env } = StackCommands.keyOf(body);
           await this.stacks[verb](stack, env);
           return { ok: true };
         }),
       );
     this.control.route("POST", "/v1/stacks/scale", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const b = body as { service?: unknown; replicas?: unknown };
         return this.stacks.scale(
           stack,
           env,
-          textOf(b.service),
+          StackCommands.textOf(b.service),
           Number(b.replicas),
         );
       }),
     );
     this.control.route("POST", "/v1/stacks/destroy", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         return {
           removed: await this.stacks.destroy(
             stack,
@@ -308,7 +309,7 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/logs", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const b = body as { service?: unknown; lines?: unknown };
         return {
           text: await this.stacks.logs(
@@ -322,7 +323,7 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/env", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const b = body as { set?: Record<string, string>; unset?: string[] };
         const changed = b.set ? this.stacks.setVars(stack, env, b.set) : [];
         const removed = b.unset
@@ -337,7 +338,7 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/routes", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const b = body as {
           routes?: Array<{ service: string; domain: string }>;
           baseDomain?: string;
@@ -349,9 +350,9 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/backup", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const b = body as { service?: unknown; tag?: unknown };
-        const service = textOf(b.service);
+        const service = StackCommands.textOf(b.service);
         const tag = typeof b.tag === "string" ? b.tag : undefined;
         return {
           backup: await this.stackBackups.backup(stack, env, service, {
@@ -363,12 +364,12 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/backup/policy", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const b = body as { service?: unknown; policy?: unknown };
         const effective = await this.stackBackups.setPolicy(
           stack,
           env,
-          textOf(b.service),
+          StackCommands.textOf(b.service),
           b.policy,
         );
         return { policy: policyLine(effective) };
@@ -376,13 +377,13 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/backup/verify", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const b = body as { service?: unknown; backup?: unknown };
         return {
           verify: await this.stackBackups.verify(
             stack,
             env,
-            textOf(b.service),
+            StackCommands.textOf(b.service),
             typeof b.backup === "string" ? b.backup : undefined,
           ),
         };
@@ -390,9 +391,9 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/backups", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const b = body as { service?: unknown; plan?: unknown };
-        const service = textOf(b.service);
+        const service = StackCommands.textOf(b.service);
         if (b.plan === true) {
           return { plan: await this.stackBackups.plan(stack, env, service) };
         }
@@ -401,13 +402,13 @@ export class StackCommands {
     );
     this.control.route("POST", "/v1/stacks/restore", ({ body }) =>
       refusing(async () => {
-        const { stack, env } = keyOf(body);
+        const { stack, env } = StackCommands.keyOf(body);
         const b = body as { service?: unknown; backup?: unknown };
         return {
           restored: await this.stackBackups.restore(
             stack,
             env,
-            textOf(b.service),
+            StackCommands.textOf(b.service),
             typeof b.backup === "string" ? b.backup : undefined,
           ),
         };

@@ -1,7 +1,7 @@
 import { $logger } from "alepha/logger";
 
+import { type BayState, stateSchema } from "../schemas/stateSchema.ts";
 import { JsonFile } from "./JsonFile.ts";
-import { type BayState, stateSchema } from "./stateSchema.ts";
 
 /**
  * `state.json`, the daemon's own record, written atomically after every

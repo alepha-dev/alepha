@@ -4,38 +4,26 @@ import { $env, $hook, $inject, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { HttpClient } from "alepha/server";
 
-import { INGRESS_HEADER } from "../apps/AppProxy.ts";
-import {
-  containerName,
-  DockerClient,
-  dockerSocket,
-} from "../apps/DockerClient.ts";
+import { AppProxy } from "../apps/AppProxy.ts";
+import { DockerClient } from "../apps/DockerClient.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { BayDoctor } from "../core/BayDoctor.ts";
 import { BayPaths } from "../core/BayPaths.ts";
-import { ADMIN_SOCKET_MOUNT, CADDY_KEY, caddyDirs } from "./caddy.ts";
+import { ADMIN_SOCKET_MOUNT, CADDY_KEY, caddyDirs } from "../helpers/caddy.ts";
 import {
   FRONT_DOOR,
   FRONT_DOOR_PORT,
   NFT_TABLE,
   nftInstalled,
   UFW_ALLOW,
-} from "./frontDoor.ts";
+} from "../helpers/frontDoor.ts";
 import { HostCommands } from "./HostCommands.ts";
 import type { IngressReport } from "./IngressSupervisor.ts";
 
-/** A certificate this close to expiry is worth a warning. */
-const CERT_WARN_DAYS = 14;
-
-/**
- * `bay doctor`'s ingress checks: the mode and what the daemon last
- * reported of it (`state.json`), then the mode's own proof: for cloudflare
- * the nftables table and the front-door listener answering with Bay's
- * mark; for caddy its container and admin socket, and certificates near
- * expiry. A Bay with no Lore link is told cloudflare needs one.
- */
 export class IngressDoctorChecks {
+  /** A certificate this close to expiry is worth a warning. */
+  protected static readonly CERT_WARN_DAYS = 14;
   protected readonly doctor = $inject(BayDoctor);
   protected readonly config = $inject(ConfigStore);
   protected readonly state = $inject(StateStore);
@@ -132,11 +120,11 @@ export class IngressDoctorChecks {
 
           // caddy
           const docker = new DockerClient(
-            dockerSocket(this.env.DOCKER_HOST),
+            DockerClient.dockerSocket(this.env.DOCKER_HOST),
             this.http,
           );
           const running = await docker
-            .running(containerName(CADDY_KEY))
+            .running(DockerClient.containerName(CADDY_KEY))
             .catch(() => false);
           if (!running)
             return {
@@ -165,12 +153,12 @@ export class IngressDoctorChecks {
           const soon = (report.certs ?? []).filter(
             (cert) =>
               new Date(cert.notAfter).getTime() - this.dateTime.nowMillis() <
-              CERT_WARN_DAYS * 86_400_000,
+              IngressDoctorChecks.CERT_WARN_DAYS * 86_400_000,
           );
           if (soon.length)
             return {
               status: "warn",
-              detail: `certificates expiring within ${CERT_WARN_DAYS} days: ${soon.map((c) => `${c.domain} (${c.notAfter.slice(0, 10)})`).join(", ")}`,
+              detail: `certificates expiring within ${IngressDoctorChecks.CERT_WARN_DAYS} days: ${soon.map((c) => `${c.domain} (${c.notAfter.slice(0, 10)})`).join(", ")}`,
             };
           if (!ingress.caddy.acmeEmail)
             return {
@@ -192,7 +180,7 @@ export class IngressDoctorChecks {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
       await response.arrayBuffer();
-      return response.headers.get(INGRESS_HEADER) === "1";
+      return response.headers.get(AppProxy.INGRESS_HEADER) === "1";
     } catch {
       return false;
     }

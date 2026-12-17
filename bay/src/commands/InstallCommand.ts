@@ -15,12 +15,9 @@ import { type BayPathSet, BayPaths } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
 import { userFlag } from "../helpers/flags.ts";
 import { BunInstaller } from "../upgrade/BunInstaller.ts";
-import { BAY_PACKAGE, InstallLayout } from "../upgrade/InstallLayout.ts";
-import { SERVICE_MARKER, ServiceFiles } from "../upgrade/ServiceFiles.ts";
-import {
-  EXACT_VERSION,
-  VersionInstaller,
-} from "../upgrade/VersionInstaller.ts";
+import { InstallLayout } from "../upgrade/InstallLayout.ts";
+import { ServiceFiles } from "../upgrade/ServiceFiles.ts";
+import { VersionInstaller } from "../upgrade/VersionInstaller.ts";
 
 /**
  * `bay install` and `bay upgrade`.
@@ -181,7 +178,7 @@ export class InstallCommand {
     await this.config.reload();
 
     const version = wanted ?? (await this.latest());
-    if (!EXACT_VERSION.test(version)) {
+    if (!VersionInstaller.EXACT_VERSION.test(version)) {
       throw new AlephaError(`"${version}" is not an exact x.y.z version`);
     }
 
@@ -242,13 +239,13 @@ export class InstallCommand {
 
   protected async latest(): Promise<string> {
     const registry = this.installer.registry();
-    const url = `${registry}/${BAY_PACKAGE.replace("/", "%2f")}/latest`;
+    const url = `${registry}/${InstallLayout.BAY_PACKAGE.replace("/", "%2f")}/latest`;
     const response = await fetch(url, {
       headers: { accept: "application/json" },
     });
     if (!response.ok) {
       throw new AlephaError(
-        `${registry} has no latest ${BAY_PACKAGE} (GET ${url} answered ${response.status})`,
+        `${registry} has no latest ${InstallLayout.BAY_PACKAGE} (GET ${url} answered ${response.status})`,
       );
     }
     return ((await response.json()) as { version: string }).version;
@@ -290,7 +287,10 @@ export class InstallCommand {
         ? this.files.launchAgent(install, paths)
         : this.files.systemdUnit(install, paths);
     const current = existsSync(unit) ? await readFile(unit, "utf8") : undefined;
-    if (current === undefined || current.includes(SERVICE_MARKER)) {
+    if (
+      current === undefined ||
+      current.includes(ServiceFiles.SERVICE_MARKER)
+    ) {
       await mkdir(dirname(unit), { recursive: true });
       await writeFile(unit, text);
     }

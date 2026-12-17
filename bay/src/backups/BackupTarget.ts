@@ -60,67 +60,70 @@ export interface S3TargetOptions {
   signingKey?: string;
 }
 
-const PART_SIZE = 8 * 1024 * 1024;
-const SIGNING_KEY_HEX = /^[0-9a-f]{64}$/i;
-
-/**
- * Whether a target delete error is a bucket-lock refusal (Cloudflare R2
- * returns HTTP 409 with S3 error code `ObjectLockedByBucketPolicy`, exposed on
- * Bun's S3Error as `error.code`). Pruners defer locked entries to a later run
- * rather than failing the backup.
- */
-export const isLockedDeleteError = (error: unknown): boolean => {
-  if (!error || typeof error !== "object") return false;
-  return (error as { code?: unknown }).code === "ObjectLockedByBucketPolicy";
-};
-
-/**
- * Delete a backup's objects manifest-first. When deleting an object hits a
- * bucket lock, stop immediately without deleting remaining objects (so data is
- * never deleted while leaving a dangling manifest) and return `false`. Any
- * other delete error is rethrown.
- */
-export const deleteBackupObjects = async (
-  target: BackupTarget,
-  objectsManifestFirst: string[],
-  onLocked?: (key: string) => void,
-): Promise<boolean> => {
-  for (const key of objectsManifestFirst) {
-    try {
-      await target.delete(key);
-    } catch (error) {
-      if (isLockedDeleteError(error)) {
-        onLocked?.(key);
-        return false;
-      }
-      throw error;
-    }
-  }
-  return true;
-};
-
-/**
- * Legacy manifest signing key derived from an S3 secret access key.
- * Used when `apps:backup:signingKey` is unset, and stored by
- * `bay set apps:backup:signingKey --pin` before rotating the bucket key.
- */
-export const deriveS3SigningKey = (secretAccessKey: string): Buffer =>
-  createHash("sha256")
-    .update("bay-backup-manifest:v1\0")
-    .update(secretAccessKey)
-    .digest();
-
-const trimSlashes = (s: string) => s.replace(/^\/+|\/+$/g, "");
-
 /** The S3 target, on Bun's own client: signed, multipart, streaming. */
 export class S3Target implements BackupTarget {
+  protected static readonly PART_SIZE = 8 * 1024 * 1024;
+  protected static readonly SIGNING_KEY_HEX = /^[0-9a-f]{64}$/i;
+
+  /**
+   * Whether a target delete error is a bucket-lock refusal (Cloudflare R2
+   * returns HTTP 409 with S3 error code `ObjectLockedByBucketPolicy`, exposed on
+   * Bun's S3Error as `error.code`). Pruners defer locked entries to a later run
+   * rather than failing the backup.
+   */
+  public static isLockedDeleteError(error: unknown): boolean {
+    if (!error || typeof error !== "object") return false;
+    return (error as { code?: unknown }).code === "ObjectLockedByBucketPolicy";
+  }
+
+  /**
+   * Delete a backup's objects manifest-first. When deleting an object hits a
+   * bucket lock, stop immediately without deleting remaining objects (so data is
+   * never deleted while leaving a dangling manifest) and return `false`. Any
+   * other delete error is rethrown.
+   */
+  public static async deleteBackupObjects(
+    target: BackupTarget,
+    objectsManifestFirst: string[],
+    onLocked?: (key: string) => void,
+  ): Promise<boolean> {
+    for (const key of objectsManifestFirst) {
+      try {
+        await target.delete(key);
+      } catch (error) {
+        if (S3Target.isLockedDeleteError(error)) {
+          onLocked?.(key);
+          return false;
+        }
+        throw error;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Legacy manifest signing key derived from an S3 secret access key.
+   * Used when `apps:backup:signingKey` is unset, and stored by
+   * `bay set apps:backup:signingKey --pin` before rotating the bucket key.
+   */
+  public static deriveS3SigningKey(secretAccessKey: string): Buffer {
+    return createHash("sha256")
+      .update("bay-backup-manifest:v1\0")
+      .update(secretAccessKey)
+      .digest();
+  }
+
+  protected static trimSlashes(s: string): string {
+    return s.replace(/^\/+|\/+$/g, "");
+  }
+
   public readonly label: string;
   public readonly signingKey: Buffer;
   protected readonly client: Bun.S3Client;
   protected readonly prefix: string;
 
   constructor(options: S3TargetOptions) {
-    this.prefix = trimSlashes(options.prefix);
+    this.prefix = S3Target.trimSlashes(options.prefix);
     this.label = `s3://${options.bucket}${this.prefix ? `/${this.prefix}` : ""}`;
     this.client = new Bun.S3Client({
       endpoint: options.endpoint,
@@ -130,14 +133,14 @@ export class S3Target implements BackupTarget {
       secretAccessKey: options.secretAccessKey,
     });
     if (options.signingKey !== undefined) {
-      if (!SIGNING_KEY_HEX.test(options.signingKey)) {
-        throw new Error(
+      if (!S3Target.SIGNING_KEY_HEX.test(options.signingKey)) {
+        throw new AlephaError(
           "apps:backup:signingKey must be a 64-character hex string",
         );
       }
       this.signingKey = Buffer.from(options.signingKey, "hex");
     } else {
-      this.signingKey = deriveS3SigningKey(options.secretAccessKey);
+      this.signingKey = S3Target.deriveS3SigningKey(options.secretAccessKey);
     }
   }
 
@@ -149,7 +152,11 @@ export class S3Target implements BackupTarget {
     // Bun streams the file and switches to a multipart upload past one part.
     const file = Bun.file(path);
     await this.client
-      .file(this.full(key), { partSize: PART_SIZE, queueSize: 2, retry: 3 })
+      .file(this.full(key), {
+        partSize: S3Target.PART_SIZE,
+        queueSize: 2,
+        retry: 3,
+      })
       .write(file);
     return file.size;
   }
@@ -214,6 +221,7 @@ export class S3Target implements BackupTarget {
  * user who can read the folder, who can read the databases anyway.
  */
 export class DirTarget implements BackupTarget {
+  protected static readonly KEY_FILE = ".bay-backup-key";
   public readonly label: string;
   public readonly root: string;
   protected key?: Buffer;
@@ -226,7 +234,7 @@ export class DirTarget implements BackupTarget {
   public get signingKey(): Buffer {
     if (this.key) return this.key;
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    const file = join(this.root, KEY_FILE);
+    const file = join(this.root, DirTarget.KEY_FILE);
     if (!existsSync(file)) {
       try {
         writeFileSync(file, randomBytes(32).toString("hex"), {
@@ -345,5 +353,3 @@ export class DirTarget implements BackupTarget {
     void this.signingKey;
   }
 }
-
-const KEY_FILE = ".bay-backup-key";

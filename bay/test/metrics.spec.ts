@@ -24,10 +24,10 @@ import {
   parseSysctlLoadavg,
   parseUptime,
   parseVmStat,
-} from "../src/metrics/gaugeParsers.ts";
+} from "../src/helpers/gaugeParsers.ts";
 import { HostGauges } from "../src/metrics/HostGauges.ts";
 import { MetricsReporter } from "../src/metrics/MetricsReporter.ts";
-import { parseUnitShow, unitChanges } from "../src/metrics/UnitWatcher.ts";
+import { UnitWatcher } from "../src/metrics/UnitWatcher.ts";
 
 describe("Linux parsers", () => {
   it("reads /proc/loadavg", () => {
@@ -127,17 +127,17 @@ describe("macOS parsers", () => {
 
 describe("watched units", () => {
   it("reads systemctl show", () => {
-    expect(parseUnitShow("ActiveState=failed\nLoadState=loaded\n")).toBe(
-      "failed",
-    );
-    expect(parseUnitShow("LoadState=not-found\nActiveState=inactive\n")).toBe(
-      "not-found",
-    );
+    expect(
+      UnitWatcher.parseUnitShow("ActiveState=failed\nLoadState=loaded\n"),
+    ).toBe("failed");
+    expect(
+      UnitWatcher.parseUnitShow("LoadState=not-found\nActiveState=inactive\n"),
+    ).toBe("not-found");
   });
 
   it("reports changes, and a first look only when it is bad", () => {
     expect(
-      unitChanges(
+      UnitWatcher.unitChanges(
         { "a.service": "active", "b.service": "active" },
         {
           "a.service": "failed",

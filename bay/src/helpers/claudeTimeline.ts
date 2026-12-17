@@ -6,7 +6,7 @@ import {
   type SessionUsageRecord,
 } from "@alepha/lore/usage";
 
-import type { JobUsageBucket } from "./results.ts";
+import type { JobUsageBucket } from "../runners/results.ts";
 
 /**
  * The most buckets a job sends: twelve hours of minutes, for one model.

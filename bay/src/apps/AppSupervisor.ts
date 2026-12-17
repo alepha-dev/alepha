@@ -1,99 +1,19 @@
-import {
-  chownSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-} from "node:fs";
-import { availableParallelism, freemem, platform } from "node:os";
-import { join } from "node:path";
-
 import { AlephaError, $env, $inject, z } from "alepha";
-import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { HttpClient } from "alepha/server";
 
-import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
-import { allocatePort, instanceDir, swapRelease } from "./AppDeployer.ts";
-import { loadEnvFile, stackBringsDatabase } from "./appEnv.ts";
+import { AppDeployer } from "./AppDeployer.ts";
 import {
   type AppRecord,
   AppStore,
-  appKey,
-  checkReplicaCount,
   type ReplicaRecord,
   type ReplicaSlot,
-  replicaContainer,
-  replicaCountOf,
-  sqliteRefusal,
-  stackProject,
-  upstreamPort,
 } from "./AppStore.ts";
-import {
-  candidateName,
-  type ContainerSpec,
-  containerName,
-  DockerClient,
-  dockerSocket,
-} from "./DockerClient.ts";
-import { selectRuntime } from "./runtimeImages.ts";
-
-export const RELEASE_MOUNT = "/app";
-export const STOP_GRACE_SECONDS = 30;
-export const READY_TIMEOUT_MILLIS = 60_000;
-export const DEFAULT_MEMORY = 512 * 1024 * 1024;
-export const DEFAULT_PIDS = 256;
-export const ROLLBACK_WINDOW_MILLIS = 2 * 60_000;
-export const ROLLBACK_INTERVAL_MILLIS = 10_000;
-export const ROLLBACK_THRESHOLD = 3;
-/** How long a replica leaving the pool may finish what it serves before it is stopped. */
-export const DRAIN_GRACE_MILLIS = 15_000;
-
-/**
- * The memory the kernel could give new processes now: `MemAvailable` on
- * Linux; undefined elsewhere (apps run on Linux only), where the precheck
- * is skipped.
- */
-export const availableMemory = (): number | undefined => {
-  if (platform() !== "linux") return undefined;
-  try {
-    const line = readFileSync("/proc/meminfo", "utf8")
-      .split("\n")
-      .find((l) => l.startsWith("MemAvailable:"));
-    const kib = Number(line?.split(/\s+/)[1]);
-    return Number.isFinite(kib) ? kib * 1024 : freemem();
-  } catch {
-    return freemem();
-  }
-};
-
-/**
- * Blue/green runs 2×N containers at the peak: the N serving, already in
- * memory, and N new ones at their ceiling. Undefined when they fit, else
- * the refusal.
- */
-export const memoryRefusal = (
-  key: string,
-  starting: number,
-  ceiling: number,
-  available: number | undefined,
-): string | undefined => {
-  if (available === undefined) return undefined;
-  const needed = starting * ceiling;
-  if (needed <= available) return undefined;
-  const mib = (n: number) => `${Math.round(n / 1024 / 1024)} MiB`;
-  return `${key}: starting ${starting} replica(s) at ${mib(ceiling)} each needs ${mib(needed)}, and this machine has ${mib(available)} available: lower the count (bay apps scale), the memory ceiling (bay apps harden --memory), or free memory`;
-};
-export const RELAX_WRITABLE_ROOTFS = "writable-rootfs";
-export const RELAX_CAPABILITIES = "capabilities";
-export const RELAXABLE = [RELAX_WRITABLE_ROOTFS, RELAX_CAPABILITIES];
-
-/** The slot a blue/green deploy starts its replicas in: the one not serving. */
-export const otherSlot = (slot?: ReplicaSlot): ReplicaSlot =>
-  slot === "blue" ? "green" : "blue";
+import { ContainerSpecBuilder } from "./ContainerSpecBuilder.ts";
+import { type ContainerSpec, DockerClient } from "./DockerClient.ts";
+import { ReplicaHealth } from "./ReplicaHealth.ts";
+import { RollbackWatchdog } from "./RollbackWatchdog.ts";
 
 /** One replica as `bay apps status` shows it. */
 export interface ReplicaStatus {
@@ -104,125 +24,6 @@ export interface ReplicaStatus {
   restarts: number;
 }
 
-/** The pool's state: what every replica says, "degraded" when some serve and some do not. */
-export const poolState = (states: string[]): string => {
-  if (!states.length) return "absent";
-  if (states.every((s) => s === states[0])) return states[0]!;
-  return states.includes("running") ? "degraded" : states[0]!;
-};
-
-/** No app takes more than half the machine, and never less than one core. */
-export const nanoCpusFor = (cores: number): number =>
-  Math.max(100, cores * 50) * 1e7;
-
-/** A size like Docker's flags take: 768m, 2g; bounded to 64m..64g. */
-export const parseMemory = (raw: string): number | undefined => {
-  const text = raw.trim().toLowerCase();
-  if (!text || text === "default") return undefined;
-  const unit = { k: 1024, m: 1024 ** 2, g: 1024 ** 3 }[text.at(-1)!];
-  const n = Number(text.slice(0, -1));
-  if (!unit || !Number.isFinite(n) || n <= 0)
-    throw new AlephaError(
-      `memory "${raw}": give a size like 768m or 2g, or default`,
-    );
-  const bytes = Math.round(n * unit);
-  if (bytes < 64 * 1024 ** 2 || bytes > 64 * 1024 ** 3)
-    throw new AlephaError(`memory "${raw}" is outside 64m..64g`);
-  return bytes;
-};
-
-/** A pids ceiling: a count from 64 to 32768, or default. */
-export const parsePids = (raw: string): number | undefined => {
-  const text = raw.trim().toLowerCase();
-  if (!text || text === "default") return undefined;
-  const n = Number(text);
-  if (!Number.isInteger(n) || n < 64 || n > 32768)
-    throw new AlephaError(
-      `pids "${raw}": give a count from 64 to 32768, or default`,
-    );
-  return n;
-};
-
-/**
- * One look at an app: `GET /health` (or the app's own path) on its loopback
- * port. A process that accepts a connection is not one that is ready (an
- * Alepha app binds before its migrations run), and Docker's port proxy
- * accepts a connection even when nothing listens inside, so a bare TCP dial
- * proves nothing. Ready is an HTTP answer that is not a 5xx and does not
- * say `ready: false`; a 404 is an app without the route, serving.
- */
-/**
- * What a stack's app service runs with: the stack's variables, overlaid by
- * the app's own, which carry Bay's keys. One exception: a stack DATABASE_URL
- * that is not SQLite replaces the SQLite one Bay provisioned: the stack
- * brings its own database.
- */
-export const stackAppEnv = (
-  stackVars: Record<string, string>,
-  appEnv: Record<string, string>,
-): Record<string, string> => {
-  const out = { ...stackVars };
-  for (const [k, v] of Object.entries(appEnv)) {
-    if (
-      k === "DATABASE_URL" &&
-      v.startsWith("sqlite://") &&
-      stackVars[k] &&
-      !stackVars[k]!.startsWith("sqlite://")
-    )
-      continue;
-    out[k] = v;
-  }
-  return out;
-};
-
-export const checkHealth = async (
-  port: number,
-  path = "/health",
-  timeoutMs = 2000,
-): Promise<string | undefined> => {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-      signal: AbortSignal.timeout(timeoutMs),
-      redirect: "manual",
-    });
-    const text = await response.text().catch(() => "");
-    if (response.status >= 500) return `${path} answered ${response.status}`;
-    if (response.status === 404) return undefined;
-    try {
-      const body = JSON.parse(text) as { ready?: unknown };
-      if (body && typeof body === "object" && body.ready === false)
-        return "the app reports ready=false";
-    } catch {}
-    return undefined;
-  } catch (error) {
-    const cause = (error as Error & { code?: string }).code;
-    return `nothing answered on 127.0.0.1:${port}${cause ? ` (${cause})` : `: ${(error as Error).message}`}`;
-  }
-};
-
-/** Until the app is ready, or the deadline: the last reason on failure. */
-export const waitHealthy = async (
-  port: number,
-  path: string | undefined,
-  timeoutMs: number,
-  now: () => number = () => performance.now(),
-): Promise<void> => {
-  const deadline = now() + timeoutMs;
-  for (;;) {
-    const problem = await checkHealth(
-      port,
-      path,
-      Math.min(2000, Math.max(250, deadline - now())),
-    );
-    if (!problem) return;
-    if (now() >= deadline)
-      throw new AlephaError(
-        `not ready within ${timeoutMs / 1000}s: ${problem}`,
-      );
-    await Bun.sleep(200);
-  }
-};
-
 /**
  * Runs app instances as Docker containers, one per instance. A release is
  * mounted read-only at /app (resolved through `current` first, so a later
@@ -231,11 +32,16 @@ export const waitHealthy = async (
  * listens on 0.0.0.0 inside, published on the host's loopback only.
  */
 export class AppSupervisor {
+  public static readonly READY_TIMEOUT_MILLIS = 60_000;
+  /** How long a replica leaving the pool may finish what it serves before it is stopped. */
+  public static readonly DRAIN_GRACE_MILLIS = 15_000;
+
   protected readonly log = $logger();
   protected readonly store = $inject(AppStore);
-  protected readonly state = $inject(StateStore);
   protected readonly http = $inject(HttpClient);
-  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly replicaHealth = $inject(ReplicaHealth);
+  protected readonly specs = $inject(ContainerSpecBuilder);
+  protected readonly watchdog = $inject(RollbackWatchdog);
   protected readonly env = $env(
     z.object({
       DOCKER_HOST: z.text().optional(),
@@ -245,28 +51,21 @@ export class AppSupervisor {
     string,
     { count: number; released: Promise<void>; release: () => void }
   >();
-  protected readonly watches = new Map<string, AbortController>();
   protected readonly claims = new Map<string, string>();
-  /** Loopback ports of replicas the proxy took out of the pool until a probe passes. */
-  public readonly ejected = new Set<number>();
-  /**
-   * Set by the proxy: resolves once nothing it serves goes to `ports`, or
-   * the grace is over. A replica leaving the pool waits on it before it stops.
-   */
-  public drainer?: (ports: number[], graceMillis: number) => Promise<void>;
-  public drainGraceMillis = DRAIN_GRACE_MILLIS;
+  public drainGraceMillis = AppSupervisor.DRAIN_GRACE_MILLIS;
   /** Overridden by specs. */
-  public availableMemory: () => number | undefined = availableMemory;
+  public availableMemory: () => number | undefined = () =>
+    ContainerSpecBuilder.availableMemory();
   protected dockerClient?: DockerClient;
   /** Overridden by specs. */
-  public readyTimeoutMillis = READY_TIMEOUT_MILLIS;
-  public rollbackWindowMillis = ROLLBACK_WINDOW_MILLIS;
-  public rollbackIntervalMillis = ROLLBACK_INTERVAL_MILLIS;
+  public readyTimeoutMillis = AppSupervisor.READY_TIMEOUT_MILLIS;
+  public rollbackWindowMillis = RollbackWatchdog.WINDOW_MILLIS;
+  public rollbackIntervalMillis = RollbackWatchdog.INTERVAL_MILLIS;
   protected root = "";
 
   public get docker(): DockerClient {
     this.dockerClient ??= new DockerClient(
-      dockerSocket(this.env.DOCKER_HOST),
+      DockerClient.dockerSocket(this.env.DOCKER_HOST),
       this.http,
     );
     return this.dockerClient;
@@ -278,7 +77,7 @@ export class AppSupervisor {
   }
 
   public instance(app: AppRecord): string {
-    return instanceDir(this.root, app.name, app.env);
+    return AppDeployer.instanceDir(this.root, app.name, app.env);
   }
 
   /** Requests to this app wait while it is held: a stop-start, or the switch of a blue/green. */
@@ -333,14 +132,7 @@ export class AppSupervisor {
   }
 
   public runtimeRef(app: AppRecord): { ref: string; warning?: string } {
-    if (app.runtime === "image") return { ref: app.image! };
-    if (app.runtimeImage) return { ref: app.runtimeImage };
-    const locks = (this.state.current.runtimes?.locks ?? {}) as Record<
-      string,
-      string
-    >;
-    const selection = selectRuntime(app.runtime, app.runtimeVersion, locks);
-    return { ref: selection.ref, warning: selection.warning };
+    return this.specs.runtimeRef(app);
   }
 
   /**
@@ -348,158 +140,32 @@ export class AppSupervisor {
    * no DATABASE_URL of the user's (its own, or its stack's) replacing it.
    */
   public managesDatabase(app: AppRecord): boolean {
-    if (!app.databasePath) return false;
-    if (!app.stack) return true;
-    return !stackBringsDatabase(this.root, stackProject(app.stack, app.env));
+    return this.specs.managesDatabase(this.root, app);
   }
 
   /** A count Bay can run the app at: 1..32, and 1 while Bay manages its SQLite. */
   public checkReplicas(app: AppRecord, n: number): void {
-    try {
-      checkReplicaCount(n);
-    } catch (error) {
-      throw new ControlRefusal((error as Error).message);
-    }
-    if (n > 1 && this.managesDatabase(app))
-      throw new ControlRefusal(
-        { status: 409 },
-        { message: sqliteRefusal(appKey(app.name, app.env), n) },
-      );
+    this.specs.checkReplicas(this.root, app, n);
   }
 
   /** Refuse to start `starting` more containers than memory holds at their ceiling. */
   protected checkMemory(app: AppRecord, starting: number): void {
-    const refusal = memoryRefusal(
-      appKey(app.name, app.env),
-      starting,
-      app.memoryBytes || DEFAULT_MEMORY,
-      this.availableMemory(),
-    );
-    if (refusal)
-      throw new ControlRefusal({ status: 507 }, { message: refusal });
-  }
-
-  /** The uid:gid the container runs as: the app's own when Bay is root, Bay's otherwise. */
-  protected async user(app: AppRecord, writable: string[]): Promise<string> {
-    if (process.getuid?.() !== 0)
-      return `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`;
-    const uid = await this.store.ensureUid(appKey(app.name, app.env));
-    for (const dir of writable) {
-      mkdirSync(dir, { recursive: true, mode: 0o755 });
-      const walk = (path: string) => {
-        chownSync(path, uid, uid);
-        if (lstatSync(path).isDirectory())
-          for (const entry of readdirSync(path)) walk(join(path, entry));
-      };
-      walk(dir);
-    }
-    return `${uid}:${uid}`;
+    this.specs.checkMemory(app, starting, this.availableMemory());
   }
 
   /**
    * The container one replica runs: the app's own, with `BAY_REPLICA_INDEX`
    * (from 1) and `BAY_REPLICAS` (the count when it started) on top.
    */
-  public async containerSpec(
+  public containerSpec(
     app: AppRecord,
     hostPort?: number,
     replica: { index: number; count: number } = {
       index: 1,
-      count: replicaCountOf(app),
+      count: AppStore.replicaCountOf(app),
     },
   ): Promise<ContainerSpec> {
-    const spec = this.withReplica(
-      await this.memberSpec(app, hostPort),
-      replica,
-    );
-    return spec;
-  }
-
-  protected withReplica(
-    spec: ContainerSpec,
-    replica: { index: number; count: number },
-  ): ContainerSpec {
-    return {
-      ...spec,
-      env: {
-        ...spec.env,
-        BAY_REPLICA_INDEX: String(replica.index),
-        BAY_REPLICAS: String(replica.count),
-      },
-    };
-  }
-
-  protected async memberSpec(
-    app: AppRecord,
-    hostPort?: number,
-  ): Promise<ContainerSpec> {
-    const spec = await this.ownSpec(app, hostPort);
-    if (!app.stack || !app.service) return spec;
-    // A stack's app service: on the stack's network under its service name,
-    // with the stack's variables beneath its own (Bay's keys win, then the
-    // app's, then the stack's), so its compose neighbours reach it and it
-    // reaches them.
-    const project = stackProject(app.stack, app.env);
-    const vars = loadEnvFile(join(this.root, "stacks", project, ".env"));
-    return {
-      ...spec,
-      env: stackAppEnv(vars, spec.env),
-      network: `${project}_default`,
-      networkAliases: [app.service],
-    };
-  }
-
-  protected async ownSpec(
-    app: AppRecord,
-    hostPort?: number,
-  ): Promise<ContainerSpec> {
-    const instance = this.instance(app);
-    if (app.runtime === "image") {
-      // Run as its image defines it (command, directory, user, its own
-      // port), with only its .env added and no host path. The limits hold.
-      return {
-        key: appKey(app.name, app.env),
-        image: app.image!,
-        env: loadEnvFile(join(instance, ".env")),
-        mounts: [],
-        port: app.containerPort,
-        hostPort: hostPort ?? upstreamPort(app),
-        memoryBytes: app.memoryBytes || DEFAULT_MEMORY,
-        pidsLimit: app.pidsLimit || DEFAULT_PIDS,
-        nanoCpus: nanoCpusFor(availableParallelism()),
-        stopGraceSeconds: STOP_GRACE_SECONDS,
-      };
-    }
-    const release = realpathSync(join(instance, "current"));
-    const writable = ["data", "storage", "scratch"].map((d) =>
-      join(instance, d),
-    );
-    const env = loadEnvFile(join(instance, ".env"));
-    env.SERVER_HOST = "0.0.0.0";
-    const { ref } = this.runtimeRef(app);
-    const relaxed = new Set(app.relaxed ?? []);
-    return {
-      key: appKey(app.name, app.env),
-      image: ref,
-      cmd: [app.runtime, app.entry!],
-      env,
-      workDir: RELEASE_MOUNT,
-      mounts: [
-        { source: release, target: RELEASE_MOUNT, readOnly: true },
-        ...writable
-          .filter((d) => existsSync(d))
-          .map((d) => ({ source: d, target: d })),
-      ],
-      port: app.port,
-      hostPort: hostPort ?? upstreamPort(app),
-      memoryBytes: app.memoryBytes || DEFAULT_MEMORY,
-      pidsLimit: app.pidsLimit || DEFAULT_PIDS,
-      nanoCpus: nanoCpusFor(availableParallelism()),
-      user: await this.user(app, writable),
-      readOnlyRootfs: !relaxed.has(RELAX_WRITABLE_ROOTFS),
-      dropCapabilities: !relaxed.has(RELAX_CAPABILITIES),
-      stopGraceSeconds: STOP_GRACE_SECONDS,
-    };
+    return this.specs.build(this.root, app, hostPort, replica);
   }
 
   /** Pull the image an instance will start on, while its current process still serves. */
@@ -520,7 +186,11 @@ export class AppSupervisor {
     port: number,
   ): Promise<void> {
     if (app.runtime !== "image" || app.healthPath) {
-      await waitHealthy(port, app.healthPath, this.readyTimeoutMillis);
+      await ContainerSpecBuilder.waitHealthy(
+        port,
+        app.healthPath,
+        this.readyTimeoutMillis,
+      );
       if (app.runtime === "image")
         await this.noteCheck(app, `path ${app.healthPath}`);
       return;
@@ -534,12 +204,12 @@ export class AppSupervisor {
       await this.noteCheck(app, "image healthcheck");
       return;
     }
-    await waitHealthy(port, "/", this.readyTimeoutMillis);
+    await ContainerSpecBuilder.waitHealthy(port, "/", this.readyTimeoutMillis);
     await this.noteCheck(app, "http");
   }
 
   protected async noteCheck(app: AppRecord, check: string): Promise<void> {
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     if (!this.store.get(key)) return;
     await this.store.patch(key, (a) => {
       a.healthCheck = check;
@@ -570,7 +240,9 @@ export class AppSupervisor {
 
   /** The pool's state: "running", "degraded", "exited", ... or "absent" with no replica. */
   public async poolStateOf(app: AppRecord): Promise<string> {
-    return poolState((await this.replicaStates(app)).map((r) => r.state));
+    return ContainerSpecBuilder.poolState(
+      (await this.replicaStates(app)).map((r) => r.state),
+    );
   }
 
   /**
@@ -583,15 +255,15 @@ export class AppSupervisor {
     indexes: number[],
     keep: ReplicaRecord[] = [],
   ): Promise<ReplicaRecord[]> {
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     const used = this.store.usedPorts();
     const out: ReplicaRecord[] = [];
     for (const index of indexes) {
-      const container = replicaContainer(key, slot, index);
+      const container = AppStore.replicaContainer(key, slot, index);
       const kept = keep.find(
         (r) => r.index === index && r.container === container,
       );
-      const port = kept?.port ?? (await allocatePort(used));
+      const port = kept?.port ?? (await AppDeployer.allocatePort(used));
       used.add(port);
       out.push({ index, port, container });
     }
@@ -637,14 +309,17 @@ export class AppSupervisor {
   /** Out of the pool already: let what they serve finish, then stop and remove them. */
   protected async retire(replicas: ReplicaRecord[]): Promise<void> {
     if (!replicas.length) return;
-    await this.drainer?.(
+    await this.replicaHealth.drain(
       replicas.map((r) => r.port),
       this.drainGraceMillis,
     );
-    for (const r of replicas) this.ejected.delete(r.port);
+    this.replicaHealth.clearPorts(replicas.map((r) => r.port));
     await Promise.all(
       replicas.map(async (r) => {
-        await this.docker.stop(r.container, STOP_GRACE_SECONDS);
+        await this.docker.stop(
+          r.container,
+          ContainerSpecBuilder.STOP_GRACE_SECONDS,
+        );
         await this.docker.removeContainer(r.container);
       }),
     );
@@ -655,7 +330,7 @@ export class AppSupervisor {
     app: AppRecord,
     replica: ReplicaRecord,
   ): Promise<void> {
-    await this.launch(app, [replica], replicaCountOf(app));
+    await this.launch(app, [replica], AppStore.replicaCountOf(app));
   }
 
   /**
@@ -663,14 +338,14 @@ export class AppSupervisor {
    * on its own loopback port, and wait until every one is ready.
    */
   public async start(app: AppRecord): Promise<void> {
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     if (app.static) {
       await this.store.patch(key, (a) => {
         a.stopped = false;
       });
       return;
     }
-    const count = replicaCountOf(app);
+    const count = AppStore.replicaCountOf(app);
     const old = app.replicas ?? [];
     const slot = app.slot ?? "blue";
     const indexes = Array.from({ length: count }, (_, i) => i + 1);
@@ -682,13 +357,15 @@ export class AppSupervisor {
           {
             index: 1,
             port: app.port,
-            container: replicaContainer(key, slot, 1),
+            container: AppStore.replicaContainer(key, slot, 1),
           },
         ];
     // A record from before replicas and host ports names no container: the
     // one it ran under the old name holds the port the first replica takes.
     if (!old.length)
-      await this.docker.removeContainer(containerName(key)).catch(() => {});
+      await this.docker
+        .removeContainer(DockerClient.containerName(key))
+        .catch(() => {});
     const replicas = await this.allocate(app, slot, indexes, keep);
     const names = new Set(replicas.map((r) => r.container));
     await this.retire(old.filter((r) => !names.has(r.container)));
@@ -723,16 +400,16 @@ export class AppSupervisor {
    */
   public async replace(
     app: AppRecord,
-    count = replicaCountOf(app),
+    count = AppStore.replicaCountOf(app),
   ): Promise<void> {
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     // Only a pool that grows is held to the memory check: a deploy, a
     // restart or a rollback at the count it already runs never was, and
     // the watchdog's rollback must not be refused when memory is tight.
     const running = (this.store.get(key)?.replicas ?? app.replicas ?? [])
       .length;
     if (count > Math.max(1, running)) this.checkMemory(app, count);
-    const slot = otherSlot(app.slot);
+    const slot = ContainerSpecBuilder.otherSlot(app.slot);
     const indexes = Array.from({ length: count }, (_, i) => i + 1);
     const candidates = await this.allocate(app, slot, indexes);
     let spec: ContainerSpec | undefined;
@@ -758,7 +435,9 @@ export class AppSupervisor {
       a.stopped = false;
     });
     await this.retire(old);
-    await this.docker.removeContainer(candidateName(key)).catch(() => {});
+    await this.docker
+      .removeContainer(DockerClient.candidateName(key))
+      .catch(() => {});
     this.log.info("App ready", {
       app: key,
       replicas: count,
@@ -777,7 +456,7 @@ export class AppSupervisor {
     app: AppRecord,
     n: number,
   ): Promise<{ from: number; to: number; applied: boolean }> {
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     if (app.static)
       throw new ControlRefusal(
         { status: 409 },
@@ -786,7 +465,7 @@ export class AppSupervisor {
         },
       );
     this.checkReplicas(app, n);
-    const from = app.replicas?.length || replicaCountOf(app);
+    const from = app.replicas?.length || AppStore.replicaCountOf(app);
     if (app.stopped || !app.replicas?.length || !(await this.running(app))) {
       await this.store.patch(key, (a) => {
         a.replicaCount = n;
@@ -844,12 +523,15 @@ export class AppSupervisor {
 
   /** Out of service, durably: the restart policy is off, a reboot leaves it down. */
   public async stop(app: AppRecord): Promise<void> {
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     this.cancelWatch(key);
     if (!app.static)
       await Promise.all(
         (app.replicas ?? []).map((r) =>
-          this.docker.park(r.container, STOP_GRACE_SECONDS),
+          this.docker.park(
+            r.container,
+            ContainerSpecBuilder.STOP_GRACE_SECONDS,
+          ),
         ),
       );
     await this.store.patch(key, (a) => {
@@ -859,12 +541,16 @@ export class AppSupervisor {
 
   /** Its containers go; its data, `.env` and releases stay, so a deploy brings it back. */
   public async remove(app: AppRecord): Promise<void> {
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     this.cancelWatch(key);
-    await this.docker.removeContainer(candidateName(key)).catch(() => {});
+    await this.docker
+      .removeContainer(DockerClient.candidateName(key))
+      .catch(() => {});
     if (!app.static) {
       await this.retire(app.replicas ?? []);
-      await this.docker.removeContainer(containerName(key)).catch(() => {});
+      await this.docker
+        .removeContainer(DockerClient.containerName(key))
+        .catch(() => {});
     }
     await this.store.remove(key);
   }
@@ -874,9 +560,9 @@ export class AppSupervisor {
    * that order, so a failure leaves it pointing wholly at one release.
    */
   public async rollbackTo(app: AppRecord, release: string): Promise<void> {
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     try {
-      swapRelease(this.instance(app), release);
+      AppDeployer.swapRelease(this.instance(app), release);
     } catch (error) {
       throw new AlephaError(
         `could not point current at ${release}, the app is still on ${app.release}: ${(error as Error).message}`,
@@ -896,14 +582,12 @@ export class AppSupervisor {
   }
 
   protected cancelWatch(key: string): void {
-    this.watches.get(key)?.abort();
-    this.watches.delete(key);
+    this.watchdog.cancel(key);
   }
 
   /** Abort every active rollback watch so daemon stop returns immediately. */
   public cancelAllWatches(): void {
-    for (const controller of this.watches.values()) controller.abort();
-    this.watches.clear();
+    this.watchdog.cancelAll();
   }
 
   /**
@@ -916,75 +600,11 @@ export class AppSupervisor {
     app: AppRecord,
     previous: string,
   ): Promise<"held" | "rolled-back" | "cancelled" | "failed"> {
-    const key = appKey(app.name, app.env);
-    this.cancelWatch(key);
-    if (app.static) return Promise.resolve("held");
-    const controller = new AbortController();
-    this.watches.set(key, controller);
-    const signal = controller.signal;
-    return (async () => {
-      const until = this.dateTime.nowMillis() + this.rollbackWindowMillis;
-      let failures = 0;
-      let reason = "";
-      while (this.dateTime.nowMillis() < until && !signal.aborted) {
-        await this.dateTime.wait(this.rollbackIntervalMillis, { signal });
-        if (signal.aborted) break;
-        const current = this.store.get(key);
-        try {
-          // Every replica of the pool: one crash-looping fails the release.
-          const problems = await Promise.all(
-            (current?.replicas?.length
-              ? current.replicas
-              : [{ index: 1, port: 0 }]
-            ).map(async (r) => {
-              const problem = await checkHealth(r.port, app.healthPath);
-              return problem ? `replica #${r.index}: ${problem}` : undefined;
-            }),
-          );
-          const problem = problems.find(Boolean);
-          if (problem) throw new AlephaError(problem);
-          failures = 0;
-        } catch (error) {
-          failures++;
-          reason = (error as Error).message;
-          if (failures >= ROLLBACK_THRESHOLD) break;
-        }
-      }
-      if (this.watches.get(key) === controller) this.watches.delete(key);
-      if (signal.aborted) return "cancelled";
-      if (failures < ROLLBACK_THRESHOLD) {
-        this.log.info("Release held up", { app: key, release: app.release });
-        return "held";
-      }
-      // A deploy, restart or removal under way owns the app: it supersedes
-      // this release, and a rollback beside it would race its swap.
-      let release: () => void;
-      try {
-        release = this.claim(key, "rollback");
-      } catch {
-        return "cancelled";
-      }
-      const current = this.store.get(key);
-      if (!current || current.release !== app.release || current.stopped) {
-        release();
-        return "cancelled";
-      }
-      this.log.error("Release failed its health window, rolling back", {
-        app: key,
-        bad: app.release,
-        to: previous,
-        reason,
-      });
-      try {
-        await this.rollbackTo(current, previous);
-        this.log.warn("Rolled back", { app: key, now: previous });
-        return "rolled-back";
-      } catch (error) {
-        this.log.error("ROLLBACK FAILED, the app is down", { app: key, error });
-        return "failed";
-      } finally {
-        release();
-      }
-    })();
+    return this.watchdog.watch(app, previous, {
+      claim: (key, what) => this.claim(key, what),
+      rollbackTo: (current, target) => this.rollbackTo(current, target),
+      windowMillis: this.rollbackWindowMillis,
+      intervalMillis: this.rollbackIntervalMillis,
+    });
   }
 }

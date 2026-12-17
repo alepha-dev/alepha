@@ -209,7 +209,7 @@ export class JobCgroups {
    * is `off`.
    */
   public memoryMax(): number | undefined {
-    return parseMemoryMax(
+    return JobCgroups.parseMemoryMax(
       this.config.current.runners.memoryMax,
       this.totalMemory(),
     );
@@ -340,40 +340,42 @@ export class JobCgroups {
       return "";
     }
   }
+
+  /**
+   * `runners:memoryMax` in bytes: a share of `total` (`50%`), a size (`16G`,
+   * `512M`, a plain number of bytes), or undefined for `off`.
+   */
+  public static parseMemoryMax(
+    value: string,
+    total: number,
+  ): number | undefined {
+    const text = value.trim();
+    if (/^off$/i.test(text)) return undefined;
+    const share = /^(\d+(?:\.\d+)?)%$/.exec(text);
+    if (share) {
+      return Math.floor((total * Math.min(Number(share[1]), 100)) / 100);
+    }
+    const size = /^(\d+(?:\.\d+)?)\s*([KMGT]?)$/i.exec(text);
+    if (!size)
+      throw new AlephaError(`runners:memoryMax "${value}" is not a size`);
+    const unit = size[2]!.toUpperCase();
+    const power = unit ? "KMGT".indexOf(unit) + 1 : 0;
+    return Math.floor(Number(size[1]) * 1024 ** power);
+  }
+
+  /** A size for a person: `16 GB`, `512 MB`. */
+  public static formatBytes(bytes: number): string {
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit++;
+    }
+    const rounded =
+      value >= 10 || unit === 0
+        ? Math.round(value)
+        : Math.round(value * 10) / 10;
+    return `${rounded} ${units[unit]}`;
+  }
 }
-
-/**
- * `runners:memoryMax` in bytes: a share of `total` (`50%`), a size (`16G`,
- * `512M`, a plain number of bytes), or undefined for `off`.
- */
-export const parseMemoryMax = (
-  value: string,
-  total: number,
-): number | undefined => {
-  const text = value.trim();
-  if (/^off$/i.test(text)) return undefined;
-  const share = /^(\d+(?:\.\d+)?)%$/.exec(text);
-  if (share) {
-    return Math.floor((total * Math.min(Number(share[1]), 100)) / 100);
-  }
-  const size = /^(\d+(?:\.\d+)?)\s*([KMGT]?)$/i.exec(text);
-  if (!size)
-    throw new AlephaError(`runners:memoryMax "${value}" is not a size`);
-  const unit = size[2]!.toUpperCase();
-  const power = unit ? "KMGT".indexOf(unit) + 1 : 0;
-  return Math.floor(Number(size[1]) * 1024 ** power);
-};
-
-/** A size for a person: `16 GB`, `512 MB`. */
-export const formatBytes = (bytes: number): string => {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  const rounded =
-    value >= 10 || unit === 0 ? Math.round(value) : Math.round(value * 10) / 10;
-  return `${rounded} ${units[unit]}`;
-};

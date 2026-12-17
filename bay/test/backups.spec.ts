@@ -15,39 +15,39 @@ import { gunzipSync } from "node:zlib";
 
 import { Alepha } from "alepha";
 
-import { loadEnvFile, writeEnvFile } from "../src/apps/appEnv.ts";
 import { type AppRecord, AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
-import { anomalies, Backups, flatRestore } from "../src/backups/Backups.ts";
+import { BackupCommands } from "../src/backups/BackupCommands.ts";
+import { BackupInventory } from "../src/backups/BackupInventory.ts";
+import { Backups } from "../src/backups/Backups.ts";
 import { BackupsDoctorChecks } from "../src/backups/BackupsDoctorChecks.ts";
-import { BackupStore, installBundle } from "../src/backups/BackupStore.ts";
+import { BackupStore } from "../src/backups/BackupStore.ts";
 import {
   type BackupTarget,
-  deriveS3SigningKey,
   DirTarget,
-  isLockedDeleteError,
   S3Target,
 } from "../src/backups/BackupTarget.ts";
+import { StorageMigrator } from "../src/backups/StorageMigrator.ts";
+import { ConfigStore } from "../src/config/ConfigStore.ts";
+import { StateStore } from "../src/config/StateStore.ts";
+import { BayDoctor } from "../src/core/BayDoctor.ts";
+import { BayPaths } from "../src/core/BayPaths.ts";
+import { loadEnvFile, writeEnvFile } from "../src/helpers/appEnv.ts";
 import {
   checkPolicy,
   isDue,
   backupPolicySchema,
   readPolicy,
   resolvePolicy,
-} from "../src/backups/policy.ts";
+} from "../src/helpers/policy.ts";
 import {
   type BackupEntry,
   formatStamp,
   parseStamp,
   planRetention,
   type RetentionRules,
-} from "../src/backups/retention.ts";
-import { discoverSqlite, snapshot } from "../src/backups/sqlite.ts";
-import { StorageMigrator } from "../src/backups/StorageMigrator.ts";
-import { ConfigStore } from "../src/config/ConfigStore.ts";
-import { StateStore } from "../src/config/StateStore.ts";
-import { BayDoctor } from "../src/core/BayDoctor.ts";
-import { BayPaths } from "../src/core/BayPaths.ts";
+} from "../src/helpers/retention.ts";
+import { discoverSqlite, snapshot } from "../src/helpers/sqlite.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
 import { type FakeS3, startFakeS3 } from "./fixtures/fakeS3.ts";
 
@@ -508,7 +508,7 @@ describe("BackupStore", () => {
     live.close();
     makeDb(join(data, "extra.db"), 1).close();
     const { fetched, cleanup } = await store.fetch(r.key);
-    const { untouched } = installBundle(fetched, data);
+    const { untouched } = BackupStore.installBundle(fetched, data);
     cleanup();
     expect(untouched).toEqual(["extra.db"]);
     expect(count(join(data, "app.db"))).toBe(5);
@@ -524,7 +524,9 @@ describe("BackupStore", () => {
     symlinkSync(join(dir, "elsewhere"), join(data, "tenants"));
     makeDb(join(data, "app.db"), 42).close();
     const again = await store.fetch(r.key);
-    expect(() => installBundle(again.fetched, data)).toThrow(/symlink/);
+    expect(() => BackupStore.installBundle(again.fetched, data)).toThrow(
+      /symlink/,
+    );
     again.cleanup();
     expect(count(join(data, "app.db"))).toBe(5 + 42);
   });
@@ -548,7 +550,7 @@ describe("anomalies", () => {
       durationMs: 0,
     };
     expect(
-      anomalies(
+      BackupInventory.anomalies(
         {
           ...base,
           databases: [db("app.db", 1 << 20, 500), db("audit.db", 10, 1)],
@@ -604,6 +606,7 @@ const setup = async (machineId = "11111111-1111-4111-8111-111111111111") => {
   supervisor.use(root);
   const store = alepha.inject(AppStore);
   const backups = alepha.inject(Backups);
+  alepha.inject(BackupCommands);
   alepha.inject(StorageMigrator);
   await alepha.start();
   const app: AppRecord = {
@@ -1143,7 +1146,7 @@ describe("StorageMigrator", () => {
 describe("Lore's restore payload", () => {
   it("flattens a restore sent in the host vocabulary, the copy's own keys winning", () => {
     expect(
-      flatRestore({
+      BackupCommands.flatRestore({
         app: "acme-shop",
         environment: "production",
         restore: { key: "k1", reason: "bad migration", dryRun: true, app: "x" },
@@ -1156,7 +1159,7 @@ describe("Lore's restore payload", () => {
       environment: "production",
     });
     const flat = { app: "a", environment: "e", key: "k" };
-    expect(flatRestore(flat)).toBe(flat);
+    expect(BackupCommands.flatRestore(flat)).toBe(flat);
   });
 });
 

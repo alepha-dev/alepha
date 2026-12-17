@@ -7,11 +7,7 @@ import { join } from "node:path";
 import { Alepha } from "alepha";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
-import {
-  formatBytes,
-  JobCgroups,
-  parseMemoryMax,
-} from "../src/runners/JobCgroups.ts";
+import { JobCgroups } from "../src/runners/JobCgroups.ts";
 import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
 import { ServiceFiles } from "../src/upgrade/ServiceFiles.ts";
 
@@ -59,15 +55,17 @@ const tree = async (
 
 describe("runners:memoryMax", () => {
   it("reads a share of the host's memory, a size, or off", () => {
-    expect(parseMemoryMax("50%", 32 * GB)).toBe(16 * GB);
-    expect(parseMemoryMax("16G", 32 * GB)).toBe(16 * GB);
-    expect(parseMemoryMax("512M", 32 * GB)).toBe(512 * 1024 ** 2);
-    expect(parseMemoryMax("1.5g", 32 * GB)).toBe(1.5 * GB);
-    expect(parseMemoryMax("1073741824", 32 * GB)).toBe(GB);
-    expect(parseMemoryMax("off", 32 * GB)).toBeUndefined();
-    expect(() => parseMemoryMax("lots", 32 * GB)).toThrow("is not a size");
-    expect(formatBytes(16 * GB)).toBe("16 GB");
-    expect(formatBytes(1.5 * GB)).toBe("1.5 GB");
+    expect(JobCgroups.parseMemoryMax("50%", 32 * GB)).toBe(16 * GB);
+    expect(JobCgroups.parseMemoryMax("16G", 32 * GB)).toBe(16 * GB);
+    expect(JobCgroups.parseMemoryMax("512M", 32 * GB)).toBe(512 * 1024 ** 2);
+    expect(JobCgroups.parseMemoryMax("1.5g", 32 * GB)).toBe(1.5 * GB);
+    expect(JobCgroups.parseMemoryMax("1073741824", 32 * GB)).toBe(GB);
+    expect(JobCgroups.parseMemoryMax("off", 32 * GB)).toBeUndefined();
+    expect(() => JobCgroups.parseMemoryMax("lots", 32 * GB)).toThrow(
+      "is not a size",
+    );
+    expect(JobCgroups.formatBytes(16 * GB)).toBe("16 GB");
+    expect(JobCgroups.formatBytes(1.5 * GB)).toBe("1.5 GB");
   });
 
   it("refuses a value that is not one with bay set", async () => {

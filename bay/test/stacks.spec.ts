@@ -17,23 +17,19 @@ import { Alepha } from "alepha";
 
 import { AppDeployer } from "../src/apps/AppDeployer.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
-import { stackAppEnv } from "../src/apps/AppSupervisor.ts";
-import { createBody, RESTORE_TEST_LABEL } from "../src/apps/DockerClient.ts";
+import { ContainerSpecBuilder } from "../src/apps/ContainerSpecBuilder.ts";
+import { DockerClient } from "../src/apps/DockerClient.ts";
 import { Backups } from "../src/backups/Backups.ts";
 import { type BackupTarget, DirTarget } from "../src/backups/BackupTarget.ts";
-import { stdinAssignments } from "../src/commands/StacksCommand.ts";
+import { StacksCommand } from "../src/commands/StacksCommand.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
-import { caddyCertFor } from "../src/ingress/caddy.ts";
-import {
-  LoadedStack,
-  renderOverride,
-  unsetVariables,
-} from "../src/stacks/compose.ts";
-import { parseDumpKey, StackBackups } from "../src/stacks/StackBackups.ts";
+import { caddyCertFor } from "../src/helpers/caddy.ts";
+import { parseXLore } from "../src/helpers/xlore.ts";
+import { LoadedStack } from "../src/stacks/compose.ts";
+import { StackBackups } from "../src/stacks/StackBackups.ts";
 import { Stacks } from "../src/stacks/Stacks.ts";
 import { TcpForwarder } from "../src/stacks/TcpForwarder.ts";
-import { parseXLore } from "../src/stacks/xlore.ts";
 import { gzipTar, serverArtifact } from "./fixtures/tarball.ts";
 
 let dir: string;
@@ -131,11 +127,11 @@ describe("x-lore.replicas", () => {
 describe("compose file", () => {
   it("finds the variables used with no value and no default", () => {
     const text = "a: ${A}\nb: ${B:-x}\nc: $C\nd: $$E\ne: ${F-y}\nf: ${G:?need}";
-    expect(unsetVariables(text, { A: "1" })).toEqual(["C", "G"]);
+    expect(LoadedStack.unsetVariables(text, { A: "1" })).toEqual(["C", "G"]);
   });
 
   it("renders the override: loopback ports replacing the file's, apps parked", () => {
-    const yaml = renderOverride({
+    const yaml = LoadedStack.renderOverride({
       containerNames: { db: "bay-umami.db-production" },
       images: { db: "postgres@sha256:abc" },
       ports: { db: [{ target: 5432, hostPort: 41000 }] },
@@ -256,7 +252,7 @@ describe("compose file", () => {
 describe("a stack's app service", () => {
   it("runs on the stack's variables beneath its own, a stack database winning over SQLite", () => {
     expect(
-      stackAppEnv(
+      ContainerSpecBuilder.stackAppEnv(
         {
           DATABASE_URL: "postgres://db/app",
           REDIS_URL: "redis://kv",
@@ -352,11 +348,13 @@ describe("a stack's app service", () => {
 describe("stack variables", () => {
   it("read from stdin as a .env file writes them, quotes stripped", () => {
     expect(
-      stdinAssignments(
+      StacksCommand.stdinAssignments(
         "# vars\nDATABASE_TIMEOUT=\"10000\"\nNAME='a b'\n\nPLAIN=x=y\n",
       ),
     ).toEqual({ DATABASE_TIMEOUT: "10000", NAME: "a b", PLAIN: "x=y" });
-    expect(() => stdinAssignments("A=1\nA=2")).toThrow("assigned twice");
+    expect(() => StacksCommand.stdinAssignments("A=1\nA=2")).toThrow(
+      "assigned twice",
+    );
   });
 
   it("refuse a stack environment whose Compose project another one owns", async () => {
