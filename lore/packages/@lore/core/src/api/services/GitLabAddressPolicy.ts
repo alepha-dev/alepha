@@ -23,13 +23,12 @@ import { BadRequestError } from "alepha/server";
  * `allowPrivateAddresses` on in Admin > Parameters (`lore.gitlab.network`).
  * Off by default, and off on the public instance.
  *
- * The address rules are the framework's webhook destination rules. On
- * workerd there is no resolver, and the literal rules are the whole check.
- * On Node and Bun the address the check approved is pinned on the request
- * ({@link check}, `GitLabTransport`, #Q5222): the request connects to it
- * rather than resolving the name again, so a name that answers a public
- * address to the check and a private one a moment later (DNS rebinding)
- * never reaches the private one.
+ * The address rules are the framework's webhook destination rules. The
+ * address the check approved is pinned on the request ({@link check},
+ * `GitLabTransport`, #Q5222): the request connects to it rather than
+ * resolving the name again, so a name that answers a public address to the
+ * check and a private one a moment later (DNS rebinding) never reaches the
+ * private one.
  */
 export class GitLabAddressPolicy {
   protected readonly rules = $inject(WebhookDestinationPolicy);
@@ -58,9 +57,8 @@ export class GitLabAddressPolicy {
   /**
    * {@link refusal}, with the addresses the check approved when it resolved
    * the name (#Q5222): the ones the request may connect to. None when the
-   * host is written as an address, when private addresses are allowed, or
-   * when this runtime cannot resolve (workerd); `unresolved` when the
-   * lookup failed.
+   * host is written as an address or when private addresses are allowed;
+   * `unresolved` when the lookup failed.
    */
   public async check(url: string): Promise<GitLabAddressCheck> {
     if ((await this.network.get())?.allowPrivateAddresses === true) return {};

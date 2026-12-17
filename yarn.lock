@@ -2420,7 +2420,6 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
     lucide-react: "npm:^1.93.0"
-    miniflare: "npm:^5.20261210.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -7408,8 +7407,6 @@ __metadata:
   dependenciesMeta:
     esbuild:
       built: true
-    workerd:
-      built: true
   languageName: unknown
   linkType: soft
 
@@ -7444,7 +7441,6 @@ __metadata:
     tsx: "npm:^4.23.16"
     vite: "npm:^8.4.4"
     vitest: "npm:^5.1.2"
-    wrangler: "npm:^4.174.0"
     ws: "npm:^8.23.2"
   languageName: unknown
   linkType: soft

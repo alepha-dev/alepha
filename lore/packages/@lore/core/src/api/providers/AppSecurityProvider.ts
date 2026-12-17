@@ -52,16 +52,15 @@ export class AppSecurityProvider {
   /**
    * Whether mail can actually leave this instance.
    *
-   * Three transports satisfy it: SMTP (`EMAIL_HOST`), the Cloudflare
-   * `send_email` binding (`isServerless()`, which carries no environment
-   * variable), and Cloudflare Email Sending over REST (`CLOUDFLARE_ACCOUNT_ID`
-   * + `CLOUDFLARE_API_TOKEN`, owned by `CloudflareEmailProvider`).
+   * Two transports satisfy it: SMTP (`EMAIL_HOST`) and Cloudflare Email
+   * Sending over REST (`CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`,
+   * owned by `CloudflareEmailProvider`).
    *
-   * `EMAIL_ENABLED` overrides all of them. It exists for a transport this
-   * class cannot see - a sidecar relay, a provider substituted in code - and
-   * it is what the e2e suite sets: mail there is delivered to
-   * `${DATA_DIR}/emails`, which the suite reads, so the instance genuinely
-   * can deliver even though no external transport exists.
+   * `EMAIL_ENABLED` overrides both. It exists for a transport this class
+   * cannot see - a sidecar relay, a provider substituted in code - and it is
+   * what the e2e suite sets: mail there is delivered to `${DATA_DIR}/emails`,
+   * which the suite reads, so the instance genuinely can deliver even though
+   * no external transport exists.
    *
    * Everything gated on this is frozen into the settings row on first read,
    * like the rest of the block below.
@@ -71,8 +70,7 @@ export class AppSecurityProvider {
       Boolean(this.alepha.env.CLOUDFLARE_ACCOUNT_ID) &&
       Boolean(this.alepha.env.CLOUDFLARE_API_TOKEN);
     return (
-      this.env.EMAIL_ENABLED ??
-      (!!this.env.EMAIL_HOST || this.alepha.isServerless() || hasCloudflareRest)
+      this.env.EMAIL_ENABLED ?? (!!this.env.EMAIL_HOST || hasCloudflareRest)
     );
   }
 
@@ -233,12 +231,8 @@ export class AppSecurityProvider {
      * The self-hosted story: whoever registers first on a fresh instance
      * owns it. No seed command, no `ADMIN_PASSWORD` in shell history.
      *
-     * ⚠️ **Off on Workers, and the framework refuses it there rather than
-     * ignoring it**, so this expression is what keeps lore.alepha.app
-     * booting. On a Worker the lookup would run on every isolate forever,
-     * and a freshly deployed instance with an empty table would hand admin
-     * to whoever registered first. The deployed instance grants its
-     * administrator through `adminEmails` (`ADMIN_EMAIL`) instead.
+     * ⚠️ Off when `ALEPHA_SERVERLESS` is set, because the framework refuses
+     * `bootstrapFirstUser` in serverless mode rather than ignoring it.
      */
     bootstrapFirstUser: !this.alepha.isServerless(),
     /**

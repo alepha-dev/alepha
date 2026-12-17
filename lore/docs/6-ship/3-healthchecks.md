@@ -49,18 +49,12 @@ resumes it.
 
 A target cannot carry credentials.
 
-⚠️ **TCP and certificate monitors need a Lore on Node or Bun.** They open a
-raw socket, which Cloudflare Workers cannot do, so a Lore deployed as a Worker
-refuses to create, save or resume one, with a message saying so. HTTP and push
-monitors work everywhere. `lore.alepha.app` runs on Bun and a
-[self-hosted image](/lore/docs/start-self-hosting) on Node: both run them.
-
 A domain served by a [machine](/lore/docs/project-hosts) of the project's own
 with a Caddy ingress needs no certificate monitor: Bay's Caddy obtains and
 renews its certificates, the machine reports their expiry, and the
-**Certificates** card on the dashboard lists them beside the monitors', on
-Workers as on Node. They turn amber 14 days before expiry. A machine lent by
-another project is not listed, nor a proxy Bay does not run.
+**Certificates** card on the dashboard lists them beside the monitors'. They
+turn amber 14 days before expiry. A machine lent by another project is not
+listed, nor a proxy Bay does not run.
 
 | Setting              | Default | Range                       | What it does                                                                                |
 | -------------------- | ------- | --------------------------- | ------------------------------------------------------------------------------------------- |

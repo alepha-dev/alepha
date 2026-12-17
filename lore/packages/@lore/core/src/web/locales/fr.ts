@@ -201,7 +201,7 @@ export default {
   "notifications.channels.discordHelp":
     "Lore publie un message de test pour la vérifier, puis ne la montre plus jamais.",
   "notifications.channels.webhookHelp":
-    "Lore signe chaque appel (Standard Webhooks) et le réessaie en cas d'échec. Les adresses privées et de bouclage sont refusées. Un nom d'hôte qui pointe vers une adresse privée n'est pas détecté sur Cloudflare Workers.",
+    "Lore signe chaque appel (Standard Webhooks) et le réessaie en cas d'échec. Les adresses privées et de bouclage sont refusées.",
   "notifications.channels.save": "Enregistrer",
   "notifications.channels.cancel": "Annuler",
   "notifications.channels.edit": "Renommer ou remplacer l'URL",
@@ -3098,7 +3098,7 @@ export default {
   "app.settings.sigil.create": "Créer un sigil",
   "app.settings.sigil.remove.title": "Retirer le sigil",
   "app.settings.sigil.remove.description":
-    "Arrête les remontées de cette copie et retire du projet ce qu’elle a remonté. Les lignes brutes d’Analytics Engine restent jusqu’à leur expiration, sans plus être lues. L’application elle-même est conservée. Pour révoquer un jeton fuité sans perdre l’historique, renouvelez-le plutôt.",
+    "Arrête les remontées de cette copie et retire du projet ce qu’elle a remonté. L’application elle-même est conservée. Pour révoquer un jeton fuité sans perdre l’historique, renouvelez-le plutôt.",
   "app.settings.notAllowed": "Votre rang ne permet pas cette action.",
 
   "insights.range.1d": "Aujourd'hui",
@@ -3401,7 +3401,7 @@ export default {
   "sigils.rotate.confirm": "Renouveler",
   "sigils.delete.confirmTitle": "Supprimer $1 ?",
   "sigils.delete.confirmDescription":
-    "Cela retire du projet tout ce que cette application a remonté (pages vues, Web Vitals, visiteurs uniques et son budget d’erreurs) ainsi que son jeton. Les lignes brutes d’Analytics Engine restent jusqu’à leur expiration, sans plus être lues. Les fléaux déjà déposés sont conservés. Pour révoquer un jeton fuité sans perdre l’historique, renouvelez-le plutôt.",
+    "Cela retire du projet tout ce que cette application a remonté (pages vues, Web Vitals, visiteurs uniques et son budget d’erreurs) ainsi que son jeton. Les fléaux déjà déposés sont conservés. Pour révoquer un jeton fuité sans perdre l’historique, renouvelez-le plutôt.",
   "sigils.delete.confirm": "Supprimer",
   "sigils.toast.created": "Sigil créé",
   "sigils.toast.rotated": "Jeton renouvelé",
@@ -5243,10 +5243,7 @@ export default {
   "uptime.invalidTarget": "Utilisez une cible valide pour ce type de moniteur.",
   "uptime.target": "Cible",
   "uptime.httpTarget": "Une URL http ou https.",
-  "uptime.socketsUnavailable":
-    "Les contrôles TCP et de certificat nécessitent un Lore auto-hébergé sous Node, avec les sockets. Ce Lore n’en a pas et ne peut pas les exécuter.",
-  "uptime.socketTarget":
-    "Un hôte et un port, par exemple example.com:443. Ces contrôles nécessitent Lore auto-hébergé.",
+  "uptime.socketTarget": "Un hôte et un port, par exemple example.com:443.",
   "uptime.pushDescription":
     "Une URL privée apparaît une seule fois après la création. Appelez-la lorsque la tâche se termine.",
   "uptime.interval": "Intervalle (secondes)",

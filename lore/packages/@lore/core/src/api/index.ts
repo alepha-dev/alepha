@@ -249,39 +249,18 @@ export const LoreCoreApi = $module({
   // `AlephaApiOrganizations` owns the membership, rank, and invitation
   // lifecycle. Lore supplies the project-specific policy and notifications.
   imports: [
-    // The hosts websocket (epic #20), core's since #E166: on Cloudflare the
-    // build derives the Durable Object binding and its migration from the
-    // `$websocket`, and the `workerd` export condition picks the Durable
-    // Object provider over the Node one.
+    // The hosts and member-feed websockets (epic #20, #Q4759), core's since
+    // #E166. Runs over Redis pub/sub across replicas, or in-process on SQLite.
     AlephaWebSocket,
-    // `$rateLimit` on `HostController.refreshHost`. Its counters are actors,
-    // a Durable Object on workerd, which the Cloudflare build derives from the
-    // registered graph, so the module is imported explicitly.
+    // `$rateLimit` on `HostController.refreshHost` and chat typing.
     AlephaRateLimit,
     AlephaApiAnalyticsRollup,
     AlephaApiAnalyticsAdmin,
-    // ⚠️ **Without this every `$job` runs inside `executionCtx.waitUntil`,
-    // which Cloudflare cuts off about 30 seconds after the response.** That
-    // is not a slow path, it is a hard ceiling, and `deploys.run` is the
-    // job that lives past it: a `docs` deploy on 2026-09-09 logged
-    // `Uploaded 405 assets` at exactly 30s, the isolate was cancelled
-    // mid-upload, and because the run's own timer died with it the row read
-    // `running` until the sweep, while `lore apps deploy` polled it for the
-    // full ten minutes and CI reported nothing but a long step.
-    //
-    // A queue consumer gets 15 minutes of wall clock instead, which is the
-    // only surface Cloudflare offers that a deploy of somebody else's site
-    // fits inside. It also gives retries a real delay, since the transport
-    // can hold a delayed message rather than waiting for the outbox sweep.
-    //
-    // ⚠️ CPU is a SEPARATE budget and the queue does not raise it. That is
-    // `limits.cpu_ms` in `alepha.config.ts` (30 s, #Q4762).
-    //
-    // On Node (the self-hosted image, `alepha dev`, tests) this resolves to
-    // `MemoryQueueProvider`, so dispatch takes an in-process hop instead of
-    // running in front of the caller. Durability is unchanged either way:
-    // the outbox row is the guarantee and the reconciliation sweep is the
-    // backstop.
+    // Offloads `$job` execution (such as `deploys.run`) from the request path
+    // and distributes work across replicas over Redis (or in-process via
+    // `MemoryQueueProvider` on SQLite, `alepha dev` and tests). Durability is
+    // unchanged either way: the outbox row is the guarantee and the
+    // reconciliation sweep is the backstop.
     AlephaApiJobsQueue,
     // Registering this module installs the grants provider used by
     // `$ownsOrganization`, before the controllers whose gates depend on it.
@@ -289,7 +268,7 @@ export const LoreCoreApi = $module({
     // Webhook channels (#Q3900): a subscription calls an endpoint of the
     // framework's `$webhook`. Brings `webhook_endpoints`,
     // `webhook_deliveries`, its admin routes and its jobs; its purge runs on
-    // `0 * * * *`, which the Worker already has.
+    // `0 * * * *`.
     AlephaApiWebhooks,
   ],
   services: [

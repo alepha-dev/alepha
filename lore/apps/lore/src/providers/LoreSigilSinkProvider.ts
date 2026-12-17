@@ -7,16 +7,12 @@ import { $inject, AlephaError } from "alepha";
 /**
  * Lore reporting to Lore, without the network.
  *
- * Lore is the sink, so the ordinary path — POST to `SIGIL_SINK` — would have
- * the Worker fetch its own hostname. Cloudflare refuses that subrequest, and
- * both call sites in {@link SigilSinkProvider} are fail-open by design, so the
- * refusal surfaces nowhere: config falls back to "collect everything", flushes
- * are swallowed by a `log.warn`, and Lore looks enrolled while reporting
- * nothing. That is why the previous attempt at dogfooding was removed rather
- * than fixed.
+ * Lore is both the reporting app and the sink, so routing deliveries directly
+ * in process avoids a loopback HTTP hop through the public ingress while
+ * keeping authentication identical.
  *
- * Substituted for the base provider in `main.server.ts`. It overrides the two
- * transport methods and nothing else: aggregation, the flush window, the caps
+ * Substituted for the base provider in `main.server.ts`. It overrides the
+ * transport method and nothing else: aggregation, the flush window, the caps
  * and the fail-open handling stay in the base class, so the in-process path
  * cannot quietly start behaving differently from the one every other app uses.
  *

@@ -15,8 +15,7 @@ import { MemberFeedHandlers } from "../services/MemberFeedHandlers.ts";
  *
  * A signed-in tab opens ONE socket, `/ws/feed?roomId=<its own user id>`:
  * `$secure` says who it is, `canJoin` refuses any other id. The framework's
- * "room" is therefore the member, and on Cloudflare one Durable Object per
- * member, hibernating while idle.
+ * "room" is therefore the member.
  *
  * Every frame is sent by the server through `MemberFeed.emit`, naming the
  * members allowed to see it at that moment, read from the database by the

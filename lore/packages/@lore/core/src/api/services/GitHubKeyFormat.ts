@@ -6,7 +6,7 @@ import { AlephaError } from "alepha";
  *
  * GitHub gives an App's private key as PKCS#1 PEM (`BEGIN RSA PRIVATE KEY`),
  * and `crypto.subtle.importKey` takes PKCS#8 only (`BEGIN PRIVATE KEY`), on
- * Node and workerd alike. PKCS#8 is the PKCS#1 key wrapped in one more
+ * Node and Bun alike. PKCS#8 is the PKCS#1 key wrapped in one more
  * structure that names its algorithm, so the conversion is a few bytes of
  * DER around the original, with no dependency and no `node:crypto`:
  *

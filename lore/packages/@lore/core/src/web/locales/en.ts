@@ -196,7 +196,7 @@ export default {
   "notifications.channels.discordHelp":
     "Lore posts a test message to check it, then never shows the URL again.",
   "notifications.channels.webhookHelp":
-    "Lore signs each call (Standard Webhooks) and retries it on failure. Private and loopback addresses are refused. A host name that resolves to a private address is not caught on Cloudflare Workers.",
+    "Lore signs each call (Standard Webhooks) and retries it on failure. Private and loopback addresses are refused.",
   "notifications.channels.save": "Save",
   "notifications.channels.cancel": "Cancel",
   "notifications.channels.edit": "Rename or replace URL",
@@ -3094,7 +3094,7 @@ export default {
   "app.settings.sigil.create": "Create a sigil",
   "app.settings.sigil.remove.title": "Remove the sigil",
   "app.settings.sigil.remove.description":
-    "Stops this copy reporting and removes what it has reported from the project. Raw rows in Analytics Engine stay until they expire, unread. The app itself stays. To revoke a leaked token without losing the history, rotate it instead.",
+    "Stops this copy reporting and removes what it has reported from the project. The app itself stays. To revoke a leaked token without losing the history, rotate it instead.",
   "app.settings.notAllowed": "Your rank does not allow this.",
 
   "insights.range.1d": "Today",
@@ -3385,7 +3385,7 @@ export default {
   "sigils.rotate.confirm": "Rotate",
   "sigils.delete.confirmTitle": "Delete $1?",
   "sigils.delete.confirmDescription":
-    "This removes everything this app ever reported (page views, web vitals, unique visitors and its error budget) from the project, along with its token. Raw rows in Analytics Engine stay until they expire, unread. Errors already filed are kept. To revoke a leaked token without losing the history, rotate it instead.",
+    "This removes everything this app ever reported (page views, web vitals, unique visitors and its error budget) from the project, along with its token. Errors already filed are kept. To revoke a leaked token without losing the history, rotate it instead.",
   "sigils.delete.confirm": "Delete",
   "sigils.toast.created": "Sigil created",
   "sigils.toast.rotated": "Token rotated",
@@ -5201,10 +5201,7 @@ export default {
   "uptime.invalidTarget": "Use a valid target for this monitor kind.",
   "uptime.target": "Target",
   "uptime.httpTarget": "An http or https URL.",
-  "uptime.socketsUnavailable":
-    "TCP and certificate checks need a self-hosted Lore on Node, with socket support. This Lore has none, so it cannot run them.",
-  "uptime.socketTarget":
-    "A host and port, such as example.com:443. TCP and certificate checks require self-hosted Lore.",
+  "uptime.socketTarget": "A host and port, such as example.com:443.",
   "uptime.pushDescription":
     "A private URL appears once after creation. Call it whenever the job finishes.",
   "uptime.interval": "Interval (seconds)",

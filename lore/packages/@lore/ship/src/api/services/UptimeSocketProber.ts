@@ -1,35 +1,17 @@
 import type { Socket } from "node:net";
 import type { ConnectionOptions, TLSSocket } from "node:tls";
 
-import { $inject, Alepha, AlephaError } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
 import type { Monitor } from "../entities/monitors.ts";
 import type { ProbeResult } from "../schemas/probeResultSchema.ts";
 
 /**
- * Node socket probes. A runtime without sockets returns an explicit failure.
+ * TCP and TLS certificate socket probes over `node:net` and `node:tls`.
  */
 export class UptimeSocketProber {
-  protected readonly alepha = $inject(Alepha);
   protected readonly clock = $inject(DateTimeProvider);
-
-  /** Why a `tcp` or `cert` monitor cannot run here: a check's error and a refusal's. */
-  public readonly unavailableReason =
-    "TCP and certificate monitors require the self-hosted Node runtime with socket support";
-
-  protected supportsSockets(): boolean {
-    return this.alepha.meta.build.runtime !== "workerd";
-  }
-
-  /**
-   * Whether this runtime can run a `tcp` or `cert` check at all: creating or
-   * updating one is refused where it cannot (#Q4431), rather than accepted
-   * and failed on every check.
-   */
-  public available(): boolean {
-    return this.supportsSockets();
-  }
 
   protected tlsOptions(): ConnectionOptions {
     return {};
@@ -38,14 +20,6 @@ export class UptimeSocketProber {
   public async probe(monitor: Monitor): Promise<ProbeResult> {
     const started = this.clock.nowMillis();
     const latency = () => Math.max(0, this.clock.nowMillis() - started);
-    if (!this.supportsSockets()) {
-      return {
-        ok: false,
-        result: "connection",
-        latencyMs: 0,
-        error: this.unavailableReason,
-      };
-    }
     try {
       const target = new URL(`tcp://${monitor.target}`);
       const host = target.hostname.replace(/^\[|\]$/g, "");

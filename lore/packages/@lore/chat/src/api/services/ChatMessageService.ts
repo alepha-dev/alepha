@@ -132,8 +132,8 @@ export class ChatMessageService {
       return replay;
     }
 
-    // Read at once (#Q4112): on Workers each await is a round trip to D1
-    // or to a Durable Object, and the sender waits for every one of them.
+    // Read in parallel (#Q4112) so the sender does not wait for sequential
+    // database and rate-limit round trips.
     const [limited, membership, audience, roster, ownAgents] =
       await Promise.all([
         this.sendLimit.consume(userId),
@@ -259,9 +259,8 @@ export class ChatMessageService {
 
     const [resource] = await this.decorate([message]);
     // The sender's answer is the stored message. The frames to every reader
-    // (one Durable Object call per member on Workers, seconds in all) and
-    // the `@lore` run (#Q3930) go after the response, in this order, so the
-    // agent's answer never reaches a reader before the message it answers.
+    // and the `@lore` run (#Q3930) go after the response, in this order, so
+    // the agent's answer never reaches a reader before the message it answers.
     // Own signal: the request's is aborted when the sender's tab closes,
     // and the room must hear of a message that was stored.
     const joined = !membership;

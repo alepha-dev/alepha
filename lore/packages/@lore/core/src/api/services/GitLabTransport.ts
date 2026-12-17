@@ -1,4 +1,4 @@
-import { $inject, Alepha } from "alepha";
+import { $inject } from "alepha";
 import { BadRequestError, ServiceUnavailableError } from "alepha/server";
 
 import type {
@@ -17,7 +17,6 @@ import { GitLabAddressPolicy } from "./GitLabAddressPolicy.ts";
  * MemoryGitLabTransport })` (`@lore/core/testing`).
  */
 export class GitLabTransport {
-  protected readonly alepha = $inject(Alepha);
   protected readonly addresses = $inject(GitLabAddressPolicy);
 
   /**
@@ -31,10 +30,7 @@ export class GitLabTransport {
     const checked = await this.addresses.check(request.url);
     if (checked.refusal) throw new BadRequestError(checked.refusal);
     if (checked.unresolved) throw this.unreachable(request.url);
-    if (
-      checked.addresses?.length &&
-      this.alepha.meta.build.runtime !== "workerd"
-    ) {
+    if (checked.addresses?.length) {
       // Connected to an address the check approved, never to what the
       // name answers a moment later (#Q5222).
       try {

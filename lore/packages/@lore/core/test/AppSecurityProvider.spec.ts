@@ -176,28 +176,6 @@ describe("AppSecurityProvider", () => {
     await alepha.stop();
   });
 
-  /**
-   * The deployed instance sends through the Cloudflare `send_email` binding,
-   * which carries no environment variable at all. Reading `EMAIL_HOST` alone
-   * would declare lore.alepha.app mail-less and ship it with email
-   * verification off.
-   */
-  it("turns them on for a Worker, which has no EMAIL_HOST to read", async ({
-    expect,
-  }) => {
-    const { alepha, realm } = await boot({ ALEPHA_SERVERLESS: "true" });
-
-    // `realm.settings`, not `getSettings()`: the compiled default is what is
-    // under test, and a serverless container does not migrate on boot, so
-    // the `parameters` table the parameter would be read from is absent.
-    expect(realm.settings.verifyEmailRequired).toBe(true);
-    expect(realm.settings.resetPasswordAllowed).toBe(true);
-    expect(realm.settings.signIn).toEqual(["code", "password", "passkey"]);
-    expect(realm.settings.deviceTrust).toBe(true);
-
-    await alepha.stop();
-  });
-
   it("turns them on when Cloudflare Email Sending REST credentials are set", async ({
     expect,
   }) => {
@@ -261,10 +239,12 @@ describe("AppSecurityProvider", () => {
 
   /**
    * The reason `bootstrapFirstUser` is an expression rather than `true`:
-   * the framework refuses it on serverless, so an unconditional `true` here
-   * would stop lore.alepha.app from booting.
+   * the framework refuses it in serverless mode, so an unconditional `true`
+   * here would stop a serverless boot.
    */
-  it("does not ask for the bootstrap on Workers", async ({ expect }) => {
+  it("does not ask for the bootstrap in serverless mode", async ({
+    expect,
+  }) => {
     const { alepha, realm } = await boot({ ALEPHA_SERVERLESS: "true" });
 
     expect(realm.bootstrapFirstUser).toBe(false);

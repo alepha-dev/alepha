@@ -16,9 +16,8 @@ import { ChatRoomService } from "./ChatRoomService.ts";
  * the room's other readers, never stored.
  *
  * Relayed only for a room the sender may write in, and never back to the
- * sender: on Workers this runs in the sender's own Durable Object, which
- * must not call its own stub. Pages send it at most every few seconds; the
- * limit here only stops a page that does not.
+ * sender. Pages send it at most every few seconds; the limit here only stops
+ * a page that does not.
  */
 export class ChatTyping {
   protected readonly rooms = $inject(ChatRoomService);

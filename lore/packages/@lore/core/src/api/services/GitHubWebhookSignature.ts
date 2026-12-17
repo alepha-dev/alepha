@@ -5,7 +5,7 @@
  * The header is `sha256=<hex HMAC-SHA256 of the body, keyed on the webhook
  * secret>`. The check is WebCrypto's `verify`, which compares in constant
  * time, on the bytes received: a body parsed and serialized again is not
- * the body GitHub signed. Runs on workerd and Node alike.
+ * the body GitHub signed. Runs on Node and Bun alike.
  */
 export class GitHubWebhookSignature {
   async verify(
