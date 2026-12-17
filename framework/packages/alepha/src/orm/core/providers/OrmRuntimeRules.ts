@@ -40,6 +40,13 @@ export interface StatementSite {
    * trip, so no rule counts it.
    */
   cached?: boolean;
+
+  /**
+   * A statement of an atomic batch after its first, sharing the batch's call
+   * site: it counts toward the unit's statements, never as a repeat of its
+   * shape (`db.repeated-query`), since the batch is one call.
+   */
+  batched?: boolean;
 }
 
 /**
@@ -96,6 +103,10 @@ export class OrmRuntimeRules {
     "begin",
     "statement",
     "execute",
+    "executeAt",
+    "executeEach",
+    "atomicBatch",
+    "runAtomicBatch",
     "measured",
     "guard",
     "query",
@@ -211,6 +222,9 @@ export class OrmRuntimeRules {
     const state = this.track(unit);
     state.count += 1;
     state.durationMs += durationMs;
+    if (statement.batched) {
+      return;
+    }
     const key = `${statement.op} ${statement.table}`;
     let shape = state.shapes.get(key);
     if (!shape) {
