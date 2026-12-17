@@ -8,6 +8,7 @@ import { $repository, type PgQueryWhere } from "alepha/orm";
 
 import { quests } from "../entities/quests.ts";
 import { releases } from "../entities/releases.ts";
+import { linkedProjectErrorIds } from "../schemas/questSourceSchema.ts";
 
 /**
  * Work's half of lead time for changes (#Q3008): what completed in a window,
@@ -32,13 +33,14 @@ export class WorkDeliveryChanges {
   }
 
   protected async forwards(projectId: number): Promise<ProjectErrorForward[]> {
+    const seen = new Set<number>();
     const out: ProjectErrorForward[] = [];
     let after: number | undefined;
     for (;;) {
       const rows = await this.quests.findMany({
         where: {
           projectId: { eq: projectId },
-          source: { like: '%"projectErrorId"%' },
+          source: { like: '%"projectErrorId%' },
           ...(after !== undefined ? { id: { gt: after } } : {}),
         } as PgQueryWhere<typeof quests.schema>,
         columns: ["id", "source", "completedAt"],
@@ -46,9 +48,11 @@ export class WorkDeliveryChanges {
         limit: WorkDeliveryChanges.PAGE,
       });
       for (const row of rows) {
-        if (row.source?.projectErrorId !== undefined) {
+        for (const errorId of linkedProjectErrorIds(row.source)) {
+          if (seen.has(errorId)) continue;
+          seen.add(errorId);
           out.push({
-            errorId: row.source.projectErrorId,
+            errorId,
             ...(row.completedAt ? { completedAt: row.completedAt } : {}),
           });
         }

@@ -133,7 +133,7 @@ export class ProjectErrorTools {
   error_resolve = $tool({
     title: "Resolve an error",
     description:
-      'Close an error: it leaves the open inbox and the row stays for audit. Use once the underlying failure is fixed. The decision is PERMANENT: a later report of the same fingerprint keeps raising `count` and `lastSeenAt` but does NOT reopen the row, by design: a triage decision must not be undone by the next batch. So resolving a bug that is still happening hides it from the inbox for good; to check whether a failure is still live, call `insights_read` with segments=["errors"] first: its groups are per app and filtered on `lastSeenAt`, which is the question this inbox cannot answer. Needs `error:triage`.',
+      'Close an error: it leaves the open inbox and the row stays for audit. Use once the underlying failure is fixed. If the same fingerprint is reported again later, Lore reopens the row automatically (`sigil_reopened`); to check whether a failure is still live before resolving, call `insights_read` with segments=["errors"]. Needs `error:triage`.',
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: {
       params: projectErrorResolveParamsSchema,
@@ -154,7 +154,7 @@ export class ProjectErrorTools {
   error_forward = $tool({
     title: "Forward an error to a quest",
     description:
-      "Close an error by forwarding it to a quest. Without `quest_shortId` it creates a NEW quest carrying the failure's name and message as its title and the stack in its description, in a dedicated triage area. After `quest_create`, pass that quest's number as `quest_shortId` to link it instead: one quest, not two. The quest links back to the error either way. Fails if the error was already forwarded (one error, one quest), and refuses a quest of another project or one that already has a source. Needs `error:triage`.",
+      "Close an error by forwarding it to a quest. Without `quest_shortId` it creates a NEW quest carrying the failure's name and message as its title and the stack in its description, in a dedicated triage area. Pass an existing quest's number as `quest_shortId` to link it instead: several related error groups can link to the same root-cause quest. Fails if this error was already forwarded to a quest, or if the target quest belongs to another project or carries a non-error source. Needs `error:triage`.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: projectErrorForwardParamsSchema,

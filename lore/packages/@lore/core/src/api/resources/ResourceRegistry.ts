@@ -240,10 +240,10 @@ export interface ResourceKind {
 
   /**
    * Record where an existing one came from, for an action that crosses
-   * modules (an error forwarded to a quest already filed, #Q3802). Looked up
-   * by its per-project number in `projectId` only, so another project's is
-   * never found; refused when it already has a source, since overwriting it
-   * would lose that provenance.
+   * modules (an error forwarded to a quest already filed, #Q3802, #Q5385).
+   * Looked up by its per-project number in `projectId` only, so another
+   * project's is never found. Multiple error ids may be linked to one quest;
+   * refused when an unrelated non-error source is already present.
    */
   adopt?: (input: {
     projectId: number;
@@ -253,9 +253,10 @@ export interface ResourceKind {
 
   /**
    * Undo {@link ResourceKind.adopt} when the action that adopted it lost a
-   * race: the source goes, the resource stays.
+   * race: when `projectErrorId` is passed, removes only that error id so
+   * previously linked errors remain intact.
    */
-  disown?: (id: number) => Promise<void>;
+  disown?: (id: number, projectErrorId?: number) => Promise<void>;
 }
 
 /**

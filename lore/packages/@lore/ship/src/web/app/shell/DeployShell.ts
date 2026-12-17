@@ -25,6 +25,7 @@ import { currentInstancesAtom } from "../atoms/currentInstancesAtom.ts";
 import StatusBarApps from "../components/project/apps/StatusBarApps.tsx";
 import { useDashboardApps } from "../components/project/apps/useDashboardApps.ts";
 import { useReleaseArtifacts } from "../components/project/artifacts/useReleaseArtifacts.ts";
+import { useQuestErrorsRow } from "../components/project/quests/useQuestErrorsRow.tsx";
 import { useQuestLiveRow } from "../components/project/quests/useQuestLiveRow.tsx";
 
 /**
@@ -299,6 +300,16 @@ export class DeployShell {
       labelKey: "quest.rail.live",
       icon: Rocket,
       useValue: useQuestLiveRow,
+    });
+
+    // Error groups linked to a quest (#Q5385): a row on the quest page's rail.
+    this.rails.register({
+      resource: "quest",
+      key: "errors",
+      order: 55,
+      labelKey: "quest.rail.errors",
+      icon: Bug,
+      useValue: useQuestErrorsRow,
     });
 
     this.pickers.registerApps({ useApps: useDashboardApps });
