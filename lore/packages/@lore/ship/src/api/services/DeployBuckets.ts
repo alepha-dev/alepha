@@ -18,16 +18,14 @@ export class DeployBuckets {
    *
    * ## ⚠️ The ceiling, and what it is really bounding
    *
-   * {@link ArtifactLimits.MAX_ARTIFACT_BYTES}, 32 MB: the platform's ceiling,
-   * which the project's own cap (`lore.artifact.limits`, 25 MB by default,
-   * #Q4542) can only lower. A packed Alepha app is a few megabytes gzipped -
-   * Cloudflare's own Worker script limit is 10 MB compressed - so this is
-   * generous for the thing it is for and deliberately not open-ended.
+   * {@link ArtifactLimits.MAX_ARTIFACT_BYTES}, 96 MB: the ingress/buffering
+   * ceiling, which the project's own cap (`lore.artifact.limits`, 64 MB by
+   * default, #Q4542, #Q5324) can only lower.
    *
    * It is not only a storage quota. `z.file()` materialises the part before
    * `$secure` runs, so this number is also how much an UNAUTHENTICATED request
-   * can make a Worker isolate hold. That isolate has around 128 MB in total,
-   * which is the reason this is 32 and not 200.
+   * can buffer in RAM, and it stays under Cloudflare Tunnel's 100 MB request
+   * body cap with room for multipart framing and auxiliary parts.
    *
    * The MIME list is the zstd and gzip families plus the catch-all every
    * `curl -F` sends. It is a usability guard rather than a security control -

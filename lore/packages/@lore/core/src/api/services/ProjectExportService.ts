@@ -61,7 +61,7 @@ export class ProjectExportService {
 
   /**
    * How long an export may stay pending. Past it, the job that built it is
-   * taken for dead (a killed isolate, retries spent): the row reads failed,
+   * taken for dead (a crashed process, retries spent): the row reads failed,
    * so a waiting page or command stops, and its requester may start again.
    */
   public static readonly STALE_MINUTES = 30;

@@ -332,7 +332,7 @@ export class ArtifactController {
         /**
          * The pullable string, `ghcr.io/alepha-dev/lore:0.30.0`.
          *
-         * ⚠️ Untrusted input that decides which host the Worker then calls -
+         * ⚠️ Untrusted input that decides which host Lore then calls -
          * the only field in Lore with that property. `ImageRegistryClient`
          * parses and refuses it before any fetch; the bound here is only the
          * column's ceiling.

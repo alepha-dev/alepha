@@ -19,9 +19,8 @@ import { DeployService } from "../services/DeployService.ts";
  * ## ⚠️ A job, not an HTTP request, and both reasons still hold
  *
  * A deploy takes tens of seconds. Inside one request it is **cancelled when the
- * client goes away** - `waitUntil` extends only 30 s past the response - so the
- * operator closing a tab would abandon a half-uploaded Worker. A queued job is
- * dispatched and survives the response.
+ * client goes away**, so the operator closing a tab would abandon a
+ * half-uploaded deploy. A queued job is dispatched and survives the response.
  *
  * And a retried or rescheduled execution **replays work**, so every step has to
  * be idempotent. It is, and
@@ -131,15 +130,15 @@ export class DeployJobs {
 
   /**
    * The execution's own timeout: one minute past the longest deploy timer
-   * `DeployLimits` allows, and still under the queue consumer's 15 minutes.
+   * `DeployLimits` allows.
    *
    * ⚠️ **Its job is the crash threshold, not the abort.** The run is bounded
    * by `DeployService`'s own timer, which writes a readable failure; this
    * value exists because the sweep calls a silent execution dead after twice
    * the job's timeout, and with none declared that fell back to twice the
-   * default `runTimeout`, so a run the platform killed was noticed 30 to 45
-   * minutes later (error #616, #Q2344). It sits ABOVE the deploy timer so it
-   * never fires first on a run that is still going to report.
+   * default `runTimeout`, delaying crash detection (error #616, #Q2344). It
+   * sits ABOVE the deploy timer so it never fires first on a run that is still
+   * going to report.
    */
   public static readonly RUN_TIMEOUT_MS = DeployLimits.MAX_TIMEOUT_MS + 60_000;
 
@@ -343,24 +342,20 @@ export class DeployJobs {
   /**
    * Rows whose run stopped existing, closed.
    *
-   * ## ⚠️ Why the in-isolate timer is not enough
+   * ## ⚠️ Why the in-process timer is not enough
    *
    * `DeployService` races every run against a timer, and that timer runs in
-   * the same isolate as the run. It covers a deploy that HANGS. It cannot
-   * cover a deploy whose isolate DIES - the timer dies with it, no status is
+   * the same process as the run. It covers a deploy that HANGS. It cannot
+   * cover a deploy whose process dies - the timer dies with it, no status is
    * written, and the row reads `running` for ever while the UI follows it and
    * the operator cannot retry.
-   *
-   * That is not hypothetical: a `docs` deploy on 2026-09-08 exhausted the
-   * Worker's 128 MB unpacking a 60 MB artifact, and its row was still reading
-   * `["Fetching…", "Unpacking"]` an hour later.
    *
    * ## ⚠️ It says "stopped reporting", not "failed"
    *
    * The sweep knows one thing - that nothing has been heard - and must not
-   * claim more. The Worker upload may well have reached Cloudflare before the
-   * isolate went, so the message sends the operator to look rather than
-   * asserting that nothing shipped.
+   * claim more. The upload may well have reached Cloudflare before the process
+   * went, so the message sends the operator to look rather than asserting that
+   * nothing shipped.
    *
    * ## ⚠️ Except for a row that never started
    *
@@ -453,7 +448,7 @@ export class DeployJobs {
         });
         await this.registry.failed(
           row.id,
-          `This deploy stopped reporting after ${minutes} minutes and was abandoned. The run holding it is gone - a large artifact can exhaust the Worker's memory while unpacking - so it never got to write its own result. It may still have reached Cloudflare; check the Worker before retrying.`,
+          `This deploy stopped reporting after ${minutes} minutes and was abandoned. The run holding it stopped before it could write its own result (for example after a server restart or out-of-memory kill). It may still have reached Cloudflare; check the deployment before retrying.`,
         );
       }
     },

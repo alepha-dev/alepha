@@ -11,18 +11,18 @@ import { $parameter } from "alepha/api/parameters";
  * container; the poll step went with it too, because an in-process runner
  * writes its own rows and has nothing to poll.
  *
- * What survives is what a shared isolate still needs.
+ * What survives is what each Lore replica still needs to bound concurrent
+ * deploys and catch wedged runs.
  */
 export class DeployLimits {
   /**
-   * How many deploys may run at once in one isolate.
+   * How many deploys may run at once in one replica (#Q5324).
    *
-   * ⚠️ The reason CHANGED, and the number should be read against the new one.
-   * It used to be container billing; it is now a 128 MB ceiling shared with
-   * everything else Lore is doing. A deploy holds an unpacked artifact and its
-   * modules in memory, so twenty at once is an OOM rather than a slow queue.
+   * Each deploy holds an unpacked server bundle and its modules in memory
+   * alongside web traffic, so bounding per-replica concurrency keeps bursts
+   * queued cleanly rather than exhausting container RAM.
    */
-  public static readonly DEFAULT_CONCURRENCY = 2;
+  public static readonly DEFAULT_CONCURRENCY = 4;
 
   /**
    * How long one run may take before it is abandoned.
@@ -36,22 +36,13 @@ export class DeployLimits {
   public static readonly DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
   /**
-   * The most a run may be given, whatever an admin sets.
+   * The most a run may be given, whatever an admin sets (#Q5324).
    *
-   * ## ⚠️ Bounded by the platform, not by taste
-   *
-   * `deploys.run` executes inside a Cloudflare Queue consumer, which is killed
-   * after **15 minutes of wall clock**. A deploy timer set past that never
-   * fires: the platform kills the isolate first, the run writes nothing, and
-   * the only trace is `Execution assumed crashed (recovered by sweep)` half an
-   * hour later (error #616, #Q2344). The parameter used to accept 60 minutes.
-   *
-   * Thirteen, not fifteen: what runs before the timer starts (the gate, the
-   * artifact lookup, opening the secrets) and the failure write after it
-   * fires both spend the same fifteen minutes, and a margin of two is what
-   * leaves the run room to report its own timeout.
+   * Thirty minutes leaves headroom for large cold deploys and multi-step
+   * migrations while keeping `DeployJobs.RUN_TIMEOUT_MS` (`MAX_TIMEOUT_MS +
+   * 60_000`) and the abandoned-run sweep tightly bounded.
    */
-  public static readonly MAX_TIMEOUT_MS = 13 * 60 * 1000;
+  public static readonly MAX_TIMEOUT_MS = 30 * 60 * 1000;
 
   /**
    * Overridable from `/admin/parameters` without a redeploy, the way
@@ -67,10 +58,10 @@ export class DeployLimits {
   public readonly limits = $parameter({
     name: "lore.deploy.limits",
     description:
-      "How many deploys may run at once, and how long one may take. Both bound a shared 128 MB isolate.",
+      "How many deploys may run at once per replica, and how long one may take.",
     schema: z.object({
       concurrency: z.integer().min(1).max(20).optional(),
-      // Capped below the queue consumer's 15 minutes; see MAX_TIMEOUT_MS.
+      // Capped at MAX_TIMEOUT_MS; see DeployJobs.RUN_TIMEOUT_MS.
       timeoutMs: z
         .integer()
         .min(30_000)
@@ -93,8 +84,8 @@ export class DeployLimits {
    * The deploy timer, never past {@link MAX_TIMEOUT_MS}.
    *
    * ⚠️ Clamped here as well as in the schema: `ParameterProvider` hands back a
-   * version saved under an older schema as-is, so an override of 30 minutes
-   * set while the ceiling was 60 still reads as 30.
+   * version saved under an older schema as-is, so an override saved under a
+   * wider ceiling still gets clamped here.
    */
   public async timeoutMs(): Promise<number> {
     return Math.min(

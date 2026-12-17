@@ -26,10 +26,11 @@ export class ArtifactLimits {
   public static readonly DEFAULT_MAX_ARTIFACTS = 100;
 
   /**
-   * One archive's size when nothing says otherwise. Lore's own build, the
-   * largest pushed, is a few megabytes.
+   * One archive's size when nothing says otherwise (#Q5324). Sized well above
+   * typical packed Alepha apps while leaving headroom below Cloudflare
+   * Tunnel's 100 MB request body ceiling.
    */
-  public static readonly DEFAULT_MAX_ARTIFACT_BYTES = 25 * 1024 * 1024;
+  public static readonly DEFAULT_MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
 
   /**
    * The archives' total per project when nothing says otherwise.
@@ -39,15 +40,16 @@ export class ArtifactLimits {
   /**
    * The most one archive may weigh, whatever an admin sets.
    *
-   * ## ⚠️ Bounded by the platform, not by taste
+   * ## ⚠️ Bounded by ingress and buffering, not by taste
    *
-   * A push holds the whole archive in memory, in an isolate of 128 MB shared
-   * with everything else Lore is doing, and reading its manifest inflates
-   * part of it beside the bytes. This is the ceiling the push schema's
-   * `z.file({ maxBytes })` declares, so the multipart decode refuses a larger
-   * part before it is ever buffered; the parameter can only lower it.
+   * Cloudflare Tunnel (Free/Pro) enforces a 100 MB HTTP request body cap
+   * (`413` at the edge before reaching Lore), and `z.file({ maxBytes })`
+   * buffers the upload in RAM before `$secure` runs (`ServerMultipartProvider`).
+   * 96 MB stays under the 100 MB ingress limit with room for multipart framing
+   * and auxiliary parts (`assets`, `schema`, `commits`) while bounding
+   * unauthenticated buffering; the parameter can only lower it.
    */
-  public static readonly MAX_ARTIFACT_BYTES = 32 * 1024 * 1024;
+  public static readonly MAX_ARTIFACT_BYTES = 96 * 1024 * 1024;
 
   /**
    * Overridable from `/admin/parameters` without a redeploy, as
@@ -112,7 +114,7 @@ export class ArtifactLimits {
   }
 
   /**
-   * A byte count as a person reads it in a refusal: `25 MB`, `1.4 MB`.
+   * A byte count as a person reads it in a refusal: `64 MB`, `1.4 MB`.
    */
   public static megabytes(bytes: number): string {
     const mb = bytes / (1024 * 1024);

@@ -5,8 +5,8 @@
  * The archive writes its files in order and one at a time, so only the page
  * holding the file being written is kept: asking for a key of the next page
  * reads that page and lets the previous one go. A project's export holds one
- * page of rows, never all of them, which is what keeps a Worker under its
- * memory limit.
+ * page of rows, never all of them, which keeps container memory bounded even
+ * on large projects.
  *
  * Keys come in archive order; a page is at most `size` keys, kept under the
  * driver's bound-parameter ceiling by the caller.
