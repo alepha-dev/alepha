@@ -47,6 +47,7 @@ export class ChatShell {
       labelKey: "project.settings.tab.bots",
       capability: "chat",
       requires: "chat:read",
+      fullWidth: true,
       reads: [botsAvailableAtom],
       available: ({ get }, project) => {
         const bots = get(botsAvailableAtom);

@@ -56,7 +56,7 @@ test.describe("Chat agents", () => {
       await expect(page.getByTestId("chat-agents-ai-off")).toBeVisible();
       await expect(page.getByTestId("chat-agents-empty")).toBeVisible();
 
-      await page.getByTestId("chat-agent-create").click();
+      await page.getByRole("button", { name: "New bot" }).click();
       const form = page.getByTestId("chat-agent-form");
       await expect(form).toBeVisible();
       await form
@@ -120,9 +120,11 @@ test.describe("Chat agents", () => {
       expect((await saved).ok()).toBe(true);
       await expect(form).toBeHidden();
 
-      const row = page.locator(
-        '[data-testid="chat-agent-row"][data-handle="jarvis"]',
-      );
+      const row = page.locator("tbody tr").filter({
+        has: page.locator(
+          '[data-testid="chat-agent-row"][data-handle="jarvis"]',
+        ),
+      });
       await expect(row).toContainText("Jarvis");
       await expect(row).toContainText("claude-haiku-5-5");
       await expect(row).toContainText("2 tools");
@@ -141,12 +143,18 @@ test.describe("Chat agents", () => {
 
       // A Member reads the list and the playbook, and has no write control.
       await member.page.goto(`/${slug}/settings/members/bots`);
-      const theirs = member.page.locator(
-        '[data-testid="chat-agent-row"][data-handle="jarvis"]',
-      );
+      const theirs = member.page.locator("tbody tr").filter({
+        has: member.page.locator(
+          '[data-testid="chat-agent-row"][data-handle="jarvis"]',
+        ),
+      });
       await expect(theirs).toBeVisible();
-      await expect(member.page.getByTestId("chat-agent-create")).toHaveCount(0);
-      await expect(theirs.getByTestId("chat-agent-edit")).toHaveCount(0);
+      await expect(
+        member.page.getByRole("button", { name: "New bot" }),
+      ).toHaveCount(0);
+      await expect(
+        theirs.getByRole("button", { name: /row actions/i }),
+      ).toHaveCount(0);
       // Nor through the API: chat:agent is the owner's and the Admin's.
       const create = (await apiPath(member.page, "createChatAgent")).replace(
         ":projectId",
@@ -174,7 +182,8 @@ test.describe("Chat agents", () => {
 
       // Deleting asks, then frees the handle.
       await page.goto(`/${slug}/settings/members/bots`);
-      await row.getByTestId("chat-agent-delete").click();
+      await row.getByRole("button", { name: /row actions/i }).click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
       await confirmDialog(page, "Delete bot");
       await expect(row).toHaveCount(0);
     } finally {
@@ -203,7 +212,7 @@ test.describe("Chat agent dialog", () => {
       capabilities: ["chat"],
     });
     await page.goto(`/${slug}/settings/members/bots`);
-    await page.getByTestId("chat-agent-create").click();
+    await page.getByRole("button", { name: "New bot" }).click();
     const form = page.getByTestId("chat-agent-form");
     await expect(form).toBeVisible();
     await form.getByTestId("chat-agent-handle").locator("input").fill("bruce");

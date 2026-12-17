@@ -91,6 +91,7 @@ describe("settings tabs fullWidth", () => {
     expect(bots?.tab.labelKey).toBe("project.settings.tab.bots");
     expect(bots?.tab.capability).toBe("chat");
     expect(bots?.tab.requires).toBe("chat:read");
+    expect(bots?.tab.fullWidth).toBe(true);
     expect(bots?.tab.available).toBeTypeOf("function");
 
     const general = shell
