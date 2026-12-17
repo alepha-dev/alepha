@@ -28,7 +28,13 @@ export {
   type AppShellProps,
   type NavigationProgressOptions,
 } from "./AppShell.tsx";
-export type { NavGroup, NavItem, NavItemAction } from "./appShellNav.tsx";
+export type {
+  NavBadgeTone,
+  NavGroup,
+  NavItem,
+  NavItemAction,
+  NavTone,
+} from "./appShellNav.tsx";
 export { ButtonDark, type ButtonDarkProps } from "./ButtonDark.tsx";
 export { ButtonInbox, type ButtonInboxProps } from "./ButtonInbox.tsx";
 export { ButtonLanguage, type ButtonLanguageProps } from "./ButtonLanguage.tsx";

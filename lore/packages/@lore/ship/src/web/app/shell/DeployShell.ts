@@ -16,7 +16,7 @@ import {
   SettingsEntriesRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
-import { AppWindow, Bug, Layers, Package, Rocket } from "lucide-react";
+import { AppWindow, Box, Bug, Package, Rocket } from "lucide-react";
 
 import { currentErrorCountAtom } from "../atoms/currentErrorCountAtom.ts";
 import { currentInstanceAtom } from "../atoms/currentInstanceAtom.ts";
@@ -82,7 +82,7 @@ export class DeployShell {
         route: "projectStacks",
         permission: "app:read",
         labelKey: "stacks.title",
-        icon: Layers,
+        icon: Box,
         group: "ops",
         order: 15,
         option: "stacks",
@@ -117,6 +117,7 @@ export class DeployShell {
         permission: "error:read",
         labelKey: "project.menu.errors",
         icon: Bug,
+        tone: "danger",
         group: "work",
         order: 50,
         // Existing inbox items stay reachable with tracking off, including
@@ -133,6 +134,7 @@ export class DeployShell {
               it.sigil?.kinds.includes("errors"),
             )),
         badge: (ctx) => ctx.get(currentErrorCountAtom)?.count || undefined,
+        badgeTone: "danger",
       },
     ]);
 

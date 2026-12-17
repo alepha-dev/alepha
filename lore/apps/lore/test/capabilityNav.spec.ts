@@ -292,4 +292,24 @@ describe("the sidebar, derived from capabilities", () => {
 
     expect(new Set(all).size).toBe(all.length);
   });
+
+  it("gives Errors a danger tone/badge and Stacks a distinct icon from Epics (#Q5477)", ({
+    expect,
+  }) => {
+    const errors = shell
+      .navOf("ship")
+      .find((entry) => entry.route === "projectErrors");
+    expect(errors?.tone).toBe("danger");
+    expect(errors?.badgeTone).toBe("danger");
+
+    const epics = shell
+      .navOf("plan")
+      .find((entry) => entry.route === "projectEpics");
+    const stacks = shell
+      .navOf("ship")
+      .find((entry) => entry.route === "projectStacks");
+    expect(epics?.icon).toBeDefined();
+    expect(stacks?.icon).toBeDefined();
+    expect(stacks?.icon).not.toBe(epics?.icon);
+  });
 });

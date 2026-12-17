@@ -64,6 +64,7 @@ const ProjectSwitcher = () => {
             data-testid="project-title"
             aria-haspopup="dialog"
             onClick={() => setCard(true)}
+            className="border-sidebar-border/80 bg-card/65 hover:bg-hover dark:hover:bg-hover rounded-lg border transition-[width,height,padding,background-color,border-color] group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent dark:bg-white/[0.03]"
           >
             {/* The rail's card, compact (#Q3420): image and title. The
                 repository is the Git logo among the header's actions

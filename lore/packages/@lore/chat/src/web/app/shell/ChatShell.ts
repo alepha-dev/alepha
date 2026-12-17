@@ -36,6 +36,7 @@ export class ChatShell {
           if (!unread?.total) return undefined;
           return unread.mentions > 0 ? `@${unread.total}` : unread.total;
         },
+        badgeTone: "primary",
       },
     ]);
     // The project's bots (#E170) under Settings > Members, as #Q4260 had

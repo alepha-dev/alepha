@@ -6,7 +6,7 @@ void React;
 
 import { Link, NestedView } from "alepha/react/router";
 import { useSidebarState } from "alepha/react/ui";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Fragment, useState } from "react";
 
 import { AccountPasswordGuard } from "../account/AccountPasswordGuard.tsx";
@@ -35,17 +35,11 @@ import {
 import { Toaster } from "../core/Toaster.tsx";
 import { TooltipProvider } from "../core/Tooltip.tsx";
 import { DialogProvider } from "../core/useDialog.tsx";
-import {
-  ActionErrorToaster,
-  type ActionErrorToasterProps,
-} from "./ActionErrorToaster.tsx";
-import { findOpenPath, type NavGroup, samePath } from "./appShellNav.tsx";
+import { ActionErrorToaster, type ActionErrorToasterProps } from "./ActionErrorToaster.tsx";
+import { findOpenPath, type NavGroup, type NavItem, samePath } from "./appShellNav.tsx";
 import { AppShellSidebarNavItem } from "./AppShellSidebarNavItem.tsx";
 import { AppShellStatefulSidebarTrigger } from "./AppShellStatefulSidebarTrigger.tsx";
-import {
-  NavigationProgress,
-  type NavigationProgressOptions,
-} from "./NavigationProgress.tsx";
+import { NavigationProgress, type NavigationProgressOptions } from "./NavigationProgress.tsx";
 import { SidebarNavAutoClose } from "./SidebarNavAutoClose.tsx";
 
 /**
@@ -64,6 +58,28 @@ export interface AppShellProps {
    * Sidebar navigation groups.
    */
   nav?: NavGroup[];
+  /**
+   * Navigation items pinned to the sticky sidebar footer (such as Settings).
+   * Participates in accordion open-state tracking and collapses to an icon
+   * dropdown like top-level items in {@link nav}.
+   */
+  footerNav?: NavItem[];
+  /**
+   * Visual treatment of sidebar navigation rows.
+   * - `"default"`: plain icons with a left active indicator bar.
+   * - `"tiles"`: tinted icon squircle tiles that fill solid on the active item,
+   *   with semantic badge pills and hairline dividers between groups.
+   */
+  navStyle?: "default" | "tiles";
+  /**
+   * Extra classes on the sidebar's inner column (for subtle surface accents).
+   */
+  sidebarClassName?: string;
+  /**
+   * Extra inline styles on the sidebar's inner column (such as a per-tenant
+   * CSS variable).
+   */
+  sidebarStyle?: CSSProperties;
   /**
    * Keep at most ONE nav group open at a time. Defaults to `true`.
    *
@@ -189,13 +205,16 @@ export interface AppShellProps {
 export const AppShell = (props: AppShellProps) => {
   const { collapsed, setCollapsed } = useSidebarState();
   const nav = props.nav ?? [];
+  const footerNav = props.footerNav ?? [];
+  const navStyle = props.navStyle ?? "default";
 
   // The accordion's one open branch. Held here because exclusivity is a
   // question about SIBLINGS, and no nav item can see its own.
   const navAccordion = props.navAccordion ?? true;
   const navAnimate = props.navAnimate ?? true;
   const navToggleIcon = props.navToggleIcon ?? "caret";
-  const wantedOpenPath = findOpenPath(nav);
+  const allNavGroups = footerNav.length > 0 ? [...nav, { items: footerNav }] : nav;
+  const wantedOpenPath = findOpenPath(allNavGroups);
   const [openPath, setOpenPath] = useState(wantedOpenPath);
   // Follow the active page. Set during render of THIS component, which is the
   // supported way to react to changed input without a wasted frame; the same
@@ -248,14 +267,9 @@ export const AppShell = (props: AppShellProps) => {
                 <Fragment key={i}>
                   <BreadcrumbItem className="min-w-0">
                     {last || !crumb.href ? (
-                      <BreadcrumbPage className="truncate">
-                        {crumb.label}
-                      </BreadcrumbPage>
+                      <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
                     ) : (
-                      <BreadcrumbLink
-                        className="truncate"
-                        render={<Link href={crumb.href} />}
-                      >
+                      <BreadcrumbLink className="truncate" render={<Link href={crumb.href} />}>
                         {crumb.label}
                       </BreadcrumbLink>
                     )}
@@ -271,9 +285,7 @@ export const AppShell = (props: AppShellProps) => {
       {/* Wrapped rather than spread straight into the header: the actions have
           to be one `shrink-0` unit, and they keep the `gap-2` the header was
           giving them. */}
-      <div className="flex shrink-0 items-center gap-2">
-        {props.topbarActions}
-      </div>
+      <div className="flex shrink-0 items-center gap-2">{props.topbarActions}</div>
     </header>
   );
 
@@ -302,9 +314,7 @@ export const AppShell = (props: AppShellProps) => {
       className={cn(
         props.mainClassName,
         "relative",
-        props.fill
-          ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-          : "flex-1 overflow-auto",
+        props.fill ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "flex-1 overflow-auto",
       )}
     >
       {props.children ?? <NestedView />}
@@ -312,9 +322,7 @@ export const AppShell = (props: AppShellProps) => {
   );
   const renderBody = () => (
     <>
-      {progress !== false && (
-        <NavigationProgress {...(progress === true ? {} : progress)} />
-      )}
+      {progress !== false && <NavigationProgress {...(progress === true ? {} : progress)} />}
       <SidebarProvider
         open={!collapsed}
         onOpenChange={(o: boolean) => setCollapsed(!o)}
@@ -331,41 +339,71 @@ export const AppShell = (props: AppShellProps) => {
         }
       >
         <Sidebar collapsible="icon" variant={variant}>
-          {/* Wraps the WHOLE sidebar, brand slot and footer included, because
-              the links that leave this sheet are not only the nav items - the
-              project switcher lives in `brand` and each app puts its own
-              links in `sidebarFooter`. */}
-          <SidebarNavAutoClose>
-            <SidebarHeader>{props.brand}</SidebarHeader>
-            <SidebarContent>
-              {nav.map((group, gi) => (
-                <SidebarGroup key={gi}>
-                  {group.label && (
-                    <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+          <div
+            data-nav-style={navStyle}
+            className={cn(
+              "relative flex size-full min-h-0 flex-col",
+              navStyle === "tiles" && "overflow-hidden rounded-lg",
+              props.sidebarClassName,
+            )}
+            style={props.sidebarStyle}
+          >
+            {/* Wraps the WHOLE sidebar, brand slot and footer included, because
+                the links that leave this sheet are not only the nav items - the
+                project switcher lives in `brand` and each app puts its own
+                links in `sidebarFooter`. */}
+            <SidebarNavAutoClose>
+              <SidebarHeader className="relative z-10">{props.brand}</SidebarHeader>
+              <SidebarContent className="relative z-10">
+                {nav.map((group, gi) => (
+                  <SidebarGroup key={gi}>
+                    {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
+                    <SidebarGroupContent>
+                      <SidebarMenu>
+                        {group.items.map((item, ii) => (
+                          <AppShellSidebarNavItem
+                            key={item.href ?? `${gi}-${ii}`}
+                            item={item}
+                            path={[gi, ii]}
+                            accordion={navAccordion ? { openPath, setOpenPath } : undefined}
+                            animate={navAnimate}
+                            toggleIcon={navToggleIcon}
+                            navStyle={navStyle}
+                          />
+                        ))}
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
+                ))}
+              </SidebarContent>
+              {(footerNav.length > 0 || props.sidebarFooter) && (
+                <SidebarFooter
+                  className={cn(
+                    "relative z-10",
+                    footerNav.length > 0 &&
+                      "border-sidebar-border/60 no-scrollbar max-h-[50%] overflow-y-auto border-t bg-black/[0.02] dark:bg-black/20",
                   )}
-                  <SidebarGroupContent>
+                >
+                  {footerNav.length > 0 && (
                     <SidebarMenu>
-                      {group.items.map((item, ii) => (
+                      {footerNav.map((item, ii) => (
                         <AppShellSidebarNavItem
-                          key={item.href ?? `${gi}-${ii}`}
+                          key={item.href ?? `footer-${ii}`}
                           item={item}
-                          path={[gi, ii]}
-                          accordion={
-                            navAccordion ? { openPath, setOpenPath } : undefined
-                          }
+                          path={[nav.length, ii]}
+                          accordion={navAccordion ? { openPath, setOpenPath } : undefined}
                           animate={navAnimate}
                           toggleIcon={navToggleIcon}
+                          navStyle={navStyle}
                         />
                       ))}
                     </SidebarMenu>
-                  </SidebarGroupContent>
-                </SidebarGroup>
-              ))}
-            </SidebarContent>
-            {props.sidebarFooter && (
-              <SidebarFooter>{props.sidebarFooter}</SidebarFooter>
-            )}
-          </SidebarNavAutoClose>
+                  )}
+                  {props.sidebarFooter}
+                </SidebarFooter>
+              )}
+            </SidebarNavAutoClose>
+          </div>
         </Sidebar>
         {headerOutside ? (
           <div className="bg-sidebar flex flex-1 flex-col">
@@ -404,9 +442,7 @@ export const AppShell = (props: AppShellProps) => {
           {renderBody()}
           <Toaster />
           {errorToaster !== false && (
-            <ActionErrorToaster
-              {...(typeof errorToaster === "object" ? errorToaster : {})}
-            />
+            <ActionErrorToaster {...(typeof errorToaster === "object" ? errorToaster : {})} />
           )}
           {/* A temporary password an admin set is replaced before the app
             is used. Mounted nowhere before, so the mark was stored and never
