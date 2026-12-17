@@ -29,7 +29,8 @@ export type QuestTone =
   | "success"
   | "warning"
   | "danger"
-  | "violet";
+  | "violet"
+  | "cyan";
 
 /**
  * `shelved` is deliberately neutral: it is the absence of a state, and
@@ -53,7 +54,7 @@ export const QUEST_STATUS_TONE: Record<
   todo: "info",
   in_progress: "warning",
   on_hold: "danger",
-  landing: "info",
+  landing: "cyan",
   completed: "success",
   shelved: "neutral",
 };
@@ -108,9 +109,9 @@ export const QUEST_STATUS_LABEL_KEYS: Record<
 
 /**
  * A quest's status chip as drawn: its tone, glyph and label. A `landing`
- * quest (#Q5099), completed while its pull request is still open, reads
- * "Landing", `info` with the pull request glyph, rather than the green
- * tick: its work is done, not merged.
+ * quest (#Q5099, #Q5488), completed while its pull request is still open,
+ * reads "Landing", `cyan` with the pull request glyph, rather than `info`
+ * (To do) or the green tick: its work is done, not merged.
  */
 export const questStatusChip = (
   quest: Pick<QuestResource, "metadata">,

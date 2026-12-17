@@ -28,7 +28,7 @@ const ProjectJobLandingBatch = (props: ProjectJobLandingBatchProps) => {
             batch.status === "merged"
               ? "success"
               : batch.status === "open"
-                ? "info"
+                ? "cyan"
                 : "danger"
           }
         >
