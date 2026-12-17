@@ -3345,6 +3345,7 @@ export default {
   "errors.violation.rule": "Règle",
   "errors.violation.measured": "Mesuré",
   "errors.violation.limit": "Limite",
+  "errors.violation.fullTableLimit": "Requiert where ou limit",
   "errors.violation.coldStart": "Démarrage à froid",
   "errors.violation.coldStartYes":
     "Oui, jugé sur la limite de démarrage à froid",

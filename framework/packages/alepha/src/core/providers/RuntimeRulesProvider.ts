@@ -109,7 +109,7 @@ export class RuntimeRulesProvider {
       }
       this.logged.set(key, now);
       this.alepha.log?.warn(
-        `Runtime rule ${violation.rule}: ${violation.measured} ${violation.unit} over the limit of ${violation.limit}${violation.coldStart ? " (cold start)" : ""}`,
+        `Runtime rule ${violation.rule}: ${this.formatViolation(violation)}`,
         {
           rule: violation.rule,
           route: violation.route,
@@ -124,6 +124,22 @@ export class RuntimeRulesProvider {
       );
     },
   });
+
+  /**
+   * Format a violation's measure for the default `warn` log: full-table reads
+   * carry `limit: 0` as a structural sentinel, so they explain what was wrong
+   * rather than printing "0 rows over the limit of 0".
+   */
+  protected formatViolation(violation: RuntimeViolation): string {
+    const suffix = violation.coldStart ? " (cold start)" : "";
+    if (
+      violation.rule === "db.unbounded-read" &&
+      (violation.context.kind === "full-table" || violation.limit === 0)
+    ) {
+      return `full-table read without where or limit (${violation.measured} ${violation.unit})${suffix}`;
+    }
+    return `${violation.measured} ${violation.unit} over the limit of ${violation.limit}${suffix}`;
+  }
 
   /**
    * The clock every rule times with: monotonic and real, never the
@@ -355,6 +371,14 @@ export class RuntimeRulesProvider {
     if (limit === undefined || !(input.measured > limit)) {
       return undefined;
     }
+    const override = (
+      runtimeUnit?.overrides as Record<string, RuntimeRuleOverride | undefined>
+    )?.[input.rule];
+    const cold = runtimeUnit ? runtimeUnit.coldStart : this.isWarmingUp();
+    const coldStart =
+      cold &&
+      override?.limit === undefined &&
+      input.options?.coldStartLimit !== undefined;
     const violation: RuntimeViolation = {
       rule: input.rule,
       route: runtimeUnit?.route,
@@ -362,7 +386,7 @@ export class RuntimeRulesProvider {
       measured: Math.round(input.measured * 10) / 10,
       limit,
       unit: input.unit,
-      coldStart: runtimeUnit ? runtimeUnit.coldStart : this.isWarmingUp(),
+      coldStart,
       stack: input.stack,
       context: input.context ?? {},
     };

@@ -242,4 +242,35 @@ describe("lore error get, comment add and list", () => {
     expect(out).toMatch(/B42 .*resolved/);
     expect(out).toMatch(/B43 .*open/);
   });
+
+  it("formats full-table db.unbounded-read violations without a '0 rows' limit (#Q5491)", async ({
+    expect,
+  }) => {
+    const { run, printed, errors } = create();
+    const api = (errors as unknown as Record<string, any>).projectErrorApi;
+    api.getProjectError = async () => ({
+      error: {
+        ...ERROR,
+        name: "RuntimeViolation: db.unbounded-read",
+        message: "full-table read without where or limit (0 rows)",
+        violation: {
+          rule: "db.unbounded-read",
+          measured: 0,
+          limit: 0,
+          unit: "rows",
+          coldStart: false,
+        },
+      },
+      kind: "sigil",
+      apps: [],
+      rules: [],
+    });
+
+    await run(errors.get, "42");
+    const out = printed.join("\n");
+    expect(out).toContain(
+      "db.unbounded-read: full-table read without where or limit (0 rows)",
+    );
+    expect(out).not.toContain("against a limit of 0 rows");
+  });
 });

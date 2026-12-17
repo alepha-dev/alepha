@@ -413,6 +413,8 @@ describe("database runtime rules", () => {
         "db.unbounded-read": { enabled: true, limit: 3 },
       });
       const rules = alepha.inject(RuntimeRulesProvider);
+      // Even on a cold route, full-table reads have no cold-start limit (#Q5491).
+      rules.options.coldStart = true;
       await rules.runUnit({ kind: "request", route: "/api/notes" }, () =>
         api.notes.findMany({}),
       );
@@ -420,6 +422,7 @@ describe("database runtime rules", () => {
         route: "/api/notes",
         measured: 0,
         limit: 0,
+        coldStart: false,
         context: { kind: "full-table" },
       });
       // A job sweeping the table reads it all on purpose, and so may code
