@@ -100,10 +100,11 @@ export class EpicReviewService {
     this.workflow.assertReviewWritable(epic, "file a review");
     input.items.forEach((item, index) => this.assertItemShape(item, index));
 
-    const numbers: number[] = [];
-    for (const _item of input.items) {
-      numbers.push(await this.reviewItemNumber.next(String(epic.id)));
-    }
+    // One statement for the whole batch (#Q5372), never one per item.
+    const numbers = await this.reviewItemNumber.nextMany(
+      input.items.length,
+      String(epic.id),
+    );
 
     const review = await this.reviews.create({
       projectId: epic.projectId,

@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -40,7 +40,9 @@ const setup = async (): Promise<TestContext> => {
   alepha.with(AlephaApiUsers);
   alepha.with(LorePlanApi);
   const repos = alepha.inject(WorkTestEntities);
+  alepha.inject(RuntimeViolationRecorder);
   await alepha.start();
+  alepha.inject(RuntimeRulesProvider).options.coldStart = false;
   return { alepha, service: alepha.inject(EpicReviewService), repos };
 };
 
@@ -135,6 +137,37 @@ describe("EpicReviewService", () => {
 
       expect(filed.items).toEqual([]);
       expect(await ctx.service.reviewsOf(epic.id)).toHaveLength(1);
+    });
+
+    it("reserves >10 review item numbers in one sequence call with no db.repeated-query violation (#Q5372)", async ({
+      expect,
+    }) => {
+      const project = await createTestProject(ctx.alepha);
+      const epic = await createTestEpic(ctx.alepha, project);
+      const violations = ctx.alepha.inject(RuntimeViolationRecorder);
+      const rules = ctx.alepha.inject(RuntimeRulesProvider);
+      violations.clear();
+
+      const first = await rules.runUnit(
+        { kind: "request", route: "POST /mcp" },
+        () =>
+          ctx.service.create(epic, undefined, {
+            summary: "Large review",
+            items: Array.from({ length: 15 }, (_, index) => ({
+              kind: "decision" as const,
+              title: `Decision ${index + 1}`,
+              context: "Context",
+            })),
+          }),
+      );
+
+      violations.expectNone();
+      expect(first.items.map((item) => item.number)).toEqual(
+        Array.from({ length: 15 }, (_, index) => index + 1),
+      );
+
+      const second = await ctx.service.create(epic, undefined, review());
+      expect(second.items.map((item) => item.number)).toEqual([16, 17, 18]);
     });
 
     it("refuses a recommendation past the suggestions, writing nothing", async ({
