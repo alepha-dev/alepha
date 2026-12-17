@@ -8,12 +8,14 @@ import { describe, it } from "vitest";
 
 import { ElementReferenceRegistry } from "../../../registries/ElementReferenceRegistry.ts";
 import { I18n } from "../../../services/I18n.ts";
+import { preloadMarkdownEditor } from "../markdown-editor/MarkdownEditor.tsx";
 import LoreEditor from "./LoreEditor.tsx";
 import LoreViewer from "./LoreViewer.tsx";
 
 // Loaded up front so the editor's lazy chunk is in the module graph before a
 // render waits on it: a lazy import races a jsdom `waitFor`.
-await import("../markdown-editor/MarkdownEditorInner.client.tsx");
+await import("../markdown-editor/LoreMarkdownEditor.client.tsx");
+preloadMarkdownEditor();
 
 /**
  * The `[[` picker's lists are wanted by a focused editor only (#Q4817). A

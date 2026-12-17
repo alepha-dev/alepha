@@ -1434,58 +1434,6 @@ body::before {
 }
 
 /*
- * EXPLORATION (2026-08-28): fenced code blocks in EDIT mode.
- *
- * Painted from `fenceDecorations.ts`, which puts these classes on whole
- * lines rather than on the tokens the grammar produced - leading
- * indentation and blank lines inside a fence carry no tokens, so a
- * token-scoped rule would leave the block ragged and half of it in the
- * prose face.
- *
- * The mono face here is not a preference, it is a repair: the folio
- * document sets `.cm-content` in the theme's text face, and code in a
- * proportional face does not line up.
- */
-.lore-cm-code-line {
-  font-family: var(--font-mono);
-  font-size: 0.82em;
-  line-height: 1.55;
-  background-color: var(--color-muted);
-}
-
-.dark .lore-cm-code-line {
-  background-color: color-mix(in oklch, var(--color-muted) 55%, black);
-}
-
-.lore-cm-code-first {
-  border-top-left-radius: var(--radius-md);
-  border-top-right-radius: var(--radius-md);
-  padding-top: 0.35rem;
-}
-
-.lore-cm-code-last {
-  border-bottom-left-radius: var(--radius-md);
-  border-bottom-right-radius: var(--radius-md);
-  padding-bottom: 0.35rem;
-}
-
-/*
- * The markdown toolbars' buttons (the format bar and the selection bar):
- * the hover fill and colour ease in, and nothing moves.
- *
- * They used to lift 2px on hover, on an overshooting spring curve (an
- * exploration of 2026-08-28). The owner asked for it gone (#Q4506): a row of
- * buttons that hop under the pointer reads as restless. The fill is what
- * says a button is hovered, so it is all that stays, with no motion left for
- * `prefers-reduced-motion` to drop.
- */
-.lore-md-toolbar-button {
-  transition:
-    background-color 140ms ease-out,
-    color 140ms ease-out;
-}
-
-/*
  * EXPLORATION (2026-08-28): Preview's code blocks match Edit's.
  *
  * Syntax highlighting was never the problem - `rehype-highlight` emits
@@ -1501,7 +1449,8 @@ body::before {
  * disagreed with Edit twice over: no fill against a filled block, and 12px
  * against Edit's 0.82em of an 18px body, which is 14.8px.
  *
- * Every value below is copied from `.lore-cm-code-line` deliberately.
+ * Every value below is copied from `.alepha-cm-code-line` (in
+ * `@alepha/ui/src/markdown-editor/MarkdownEditor.css`) deliberately.
  * These two rules are one decision about how folio code looks, and if they
  * drift the ⌘E toggle starts resizing code again.
  *

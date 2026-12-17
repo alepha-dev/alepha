@@ -10,7 +10,8 @@ import {
   Textarea,
   useToast,
 } from "@alepha/ui";
-import { AttachmentLightbox, type I18n } from "@lore/core/web";
+import { AttachmentLightbox } from "@alepha/ui/lightbox";
+import type { I18n } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { currentUserAtom } from "alepha/security";

@@ -1,0 +1,36 @@
+/*
+ * Fenced code block lines in CodeMirror edit mode, applied by `fenceDecorations.ts`.
+ * Line decorations cover leading indentation and blank lines inside a fence so the
+ * whole block keeps a monospace face and uniform rounded background.
+ */
+.alepha-cm-code-line {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  line-height: 1.55;
+  background-color: var(--color-muted);
+}
+
+.dark .alepha-cm-code-line {
+  background-color: color-mix(in oklch, var(--color-muted) 55%, black);
+}
+
+.alepha-cm-code-first {
+  border-top-left-radius: var(--radius-md);
+  border-top-right-radius: var(--radius-md);
+  padding-top: 0.35rem;
+}
+
+.alepha-cm-code-last {
+  border-bottom-left-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+  padding-bottom: 0.35rem;
+}
+
+/*
+ * Formatting toolbar buttons (fixed format bar and floating selection bar).
+ */
+.alepha-md-toolbar-button {
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}

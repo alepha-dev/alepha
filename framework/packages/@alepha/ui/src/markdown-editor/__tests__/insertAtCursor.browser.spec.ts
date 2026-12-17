@@ -1,13 +1,8 @@
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 
-import { buildInsertion } from "./insertAtCursor.ts";
+import { buildInsertion } from "../insertAtCursor.ts";
 
-/**
- * Asserted against a bare `EditorState` for the same reason as
- * `codeMirrorSetup.browser.spec.ts`: building a transaction needs no layout,
- * dispatching one into a live view does.
- */
 describe("buildInsertion", () => {
   it("inserts at the caret, not at the start of the document", () => {
     const state = EditorState.create({
@@ -42,8 +37,6 @@ describe("buildInsertion", () => {
   });
 
   it("produces a spec that actually applies to the document", () => {
-    // The assertions above describe the spec; this one proves it means what
-    // it says once CodeMirror applies it.
     const state = EditorState.create({
       doc: "see: ",
       selection: { anchor: 5 },

@@ -15,9 +15,9 @@ import {
   UserAvatar,
   useToast,
 } from "@alepha/ui";
+import { AttachmentLightbox } from "@alepha/ui/lightbox";
 import {
   appendDictationText,
-  AttachmentLightbox,
   ChatInput,
   displayName,
   type I18n,
