@@ -21,11 +21,11 @@ const LORE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../lore");
  * The suite used to share a single server started by `webServer`, which is why
  * `fullyParallel` had to stay off: 133 tests against one database, one realm
  * and one mail directory cannot safely interleave. Per worker, they can, and
- * the price turns out to be small. Measured: `node dist` answers in ~360ms and
- * holds ~168MB, so seven workers cost about a second of startup and 1.2GB.
+ * the price turns out to be small. Measured: `bun dist` answers quickly and
+ * holds modest RAM per worker.
  *
- * ⚠️ `node dist` directly, never `yarn start`. That script is
- * `yarn build && node dist`, so using it here would rebuild the app once per
+ * ⚠️ `bun dist` directly, never `yarn start`. That script is
+ * `yarn build && bun dist`, so using it here would rebuild the app once per
  * worker. The build has to have happened already, which for `yarn v` it has.
  */
 export interface LoreServer {
@@ -67,7 +67,7 @@ const waitForServer = async (
 };
 
 /**
- * Boots one `node dist` on its own port and in-memory database, and resolves
+ * Boots one `bun dist` on its own port and in-memory database, and resolves
  * once it answers. `stop` kills it and removes its data directory.
  *
  * `env` overrides the suite's environment, `EMAIL_ENABLED: "false"` for an
@@ -79,7 +79,7 @@ export const startLore = async (
   env: Record<string, string> = {},
 ): Promise<{ url: string; stop: () => void }> => {
   const url = `http://localhost:${port}`;
-  const child = spawn("node", ["dist"], {
+  const child = spawn("bun", ["dist"], {
     cwd: LORE_DIR,
     env: {
       ...process.env,

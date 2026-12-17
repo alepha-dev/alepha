@@ -11,7 +11,7 @@ The end-to-end suites (#Q2628). They drive built artefacts and import no `apps/l
 
 ## ⚠️ Running e2e while another agent is running it
 
-This suite used to run on **3303 — the same port as `yarn dev`**. With `reuseExistingServer` on, a dev server left running in another terminal was adopted by Playwright, and the whole suite ran against hot-reloaded sources and the dev database instead of `node dist` and `:memory:`. Two agents in two worktrees hit the same trap through each other's servers.
+This suite used to run on **3303 — the same port as `yarn dev`**. With `reuseExistingServer` on, a dev server left running in another terminal was adopted by Playwright, and the whole suite ran against hot-reloaded sources and the dev database instead of `bun dist` and `:memory:`. Two agents in two worktrees hit the same trap through each other's servers.
 
 `framework/scripts/playwright.port.ts`, which the one Playwright config's fixtures call, makes both impossible. E2E allocates from a reserved **4300-4999** band that no dev server may use; within it the slot is derived from the **checkout path**, so two worktrees never meet; and the port is then **bind-tested**, stepping a full stride if anything answers. There is no `webServer` and so no `reuseExistingServer` any more: each worker spawns its own server on a port verified free.
 
@@ -23,11 +23,11 @@ This suite used to run on **3303 — the same port as `yarn dev`**. With `reuseE
 E2E_PORT=4999 yarn w e2e web quest.spec.ts
 ```
 
-Before killing anything on a busy port, check whose it is — `lsof -a -p <pid> -d cwd`. A `node dist` whose cwd sits under `.worktrees/` (or an older `.claude/worktrees/`) belongs to another agent's run.
+Before killing anything on a busy port, check whose it is — `lsof -a -p <pid> -d cwd`. A `bun dist` whose cwd sits under `.worktrees/` (or an older `.claude/worktrees/`) belongs to another agent's run.
 
 ## One Lore instance per worker, and why `fullyParallel` is on
 
-`apps/e2e/web/_fixtures.ts` boots `node dist` **per Playwright worker**, each on its own
+`apps/e2e/web/_fixtures.ts` boots `bun dist` **per Playwright worker**, each on its own
 `DATABASE_URL=:memory:` and its own `DATA_DIR`, and hands every spec a `baseURL`
 pointing at its worker's instance. There is no `webServer` block and no
 `global-setup.ts` any more; both existed to serve the single shared server.
@@ -57,7 +57,7 @@ CPU. The limit is CPU per Chromium-plus-server pair, not shared state, so privat
 instances make parallelism safe without making it bigger. The default (half the
 logical cores) is already the right number, and raising it is the wrong lever.
 
-⚠️ **`node dist`, never `yarn start`.** That script is `yarn build && node dist`,
+⚠️ **`bun dist`, never `yarn start`.** That script is `yarn build && bun dist`,
 so the fixture would rebuild the app once per worker. The build must already have
 happened, which under `yarn v` it has; running `yarn e2e` by hand in a tree with
 no `dist` needs a `yarn build` first.

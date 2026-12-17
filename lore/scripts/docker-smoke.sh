@@ -25,6 +25,8 @@
 #      HEALTHCHECK, on the first boot and after the restart (#Q3363): compose
 #      and Bay read that status as readiness.
 #   7. `sbom.cdx.json` ships in the image and is not served.
+#   8. On native builds, the same Bun image boots, migrates, registers and
+#      restarts cleanly against Postgres 17 when `DATABASE_URL=postgres://...`.
 #
 # The secret itself is never read out of the container or matched against a
 # log line: the assertions are on observable behaviour, which is what actually
@@ -46,16 +48,23 @@ PREFIX="lore-smoke-$$"
 FIRST="${PREFIX}-first"
 RESTARTED="${PREFIX}-restarted"
 FRESH="${PREFIX}-fresh"
+PG_DB="${PREFIX}-pg"
+PG_APP="${PREFIX}-pg-first"
+PG_RESTARTED="${PREFIX}-pg-restarted"
+NET="${PREFIX}-net"
 VOLUME_MAIN="${PREFIX}-data"
 VOLUME_FRESH="${PREFIX}-data-fresh"
+VOLUME_PG="${PREFIX}-data-pg"
 COOKIES="$(mktemp)"
+PG_COOKIES="$(mktemp)"
 
-# Registered so a failed assertion cannot leak a container and two volumes
+# Registered so a failed assertion cannot leak containers, networks or volumes
 # into the runner (or into a developer's machine).
 cleanup() {
-  docker rm -f "$FIRST" "$RESTARTED" "$FRESH" >/dev/null 2>&1 || true
-  docker volume rm "$VOLUME_MAIN" "$VOLUME_FRESH" >/dev/null 2>&1 || true
-  rm -f "$COOKIES"
+  docker rm -f "$FIRST" "$RESTARTED" "$FRESH" "$PG_APP" "$PG_RESTARTED" "$PG_DB" >/dev/null 2>&1 || true
+  docker network rm "$NET" >/dev/null 2>&1 || true
+  docker volume rm "$VOLUME_MAIN" "$VOLUME_FRESH" "$VOLUME_PG" >/dev/null 2>&1 || true
+  rm -f "$COOKIES" "$PG_COOKIES"
 }
 trap cleanup EXIT
 
@@ -157,10 +166,14 @@ EXPECTED_VERSION="$(git tag --points-at HEAD 2>/dev/null | head -n 1)"
   EXPECTED_VERSION="$(git describe --tags --match "[0-9]*.[0-9]*.[0-9]*" --match "v[0-9]*.[0-9]*.[0-9]*" 2>/dev/null || true)"
 EXPECTED_VERSION="${EXPECTED_VERSION#v}"
 [ -n "$EXPECTED_VERSION" ] || EXPECTED_VERSION="latest"
-VERSION="$(curl -fsS "${BASE}/version" | json_field version)"
+VERSION_JSON="$(curl -fsS "${BASE}/version")"
+VERSION="$(printf '%s' "$VERSION_JSON" | json_field version)"
 [ "$VERSION" = "$EXPECTED_VERSION" ] ||
   fail "/version reported '${VERSION}', expected '${EXPECTED_VERSION}'"
-ok "boots on a port and a volume, /version → ${VERSION}"
+RUNTIME="$(printf '%s' "$VERSION_JSON" | python3 -c 'import json,sys;print((json.load(sys.stdin).get("build") or {}).get("runtime",""))')"
+[ "$RUNTIME" = "bun" ] ||
+  fail "/version reported build.runtime '${RUNTIME}', expected 'bun'"
+ok "boots on a port and a volume, /version → ${VERSION} (${RUNTIME})"
 
 wait_for_healthy "$FIRST"
 ok "Docker reports it healthy, from the image's HEALTHCHECK"
@@ -248,6 +261,7 @@ docker rm -f "$RESTARTED" >/dev/null
 # ── 6. A fresh volume gets its own secret ───────────────────────────────────
 start "$FRESH" "$VOLUME_FRESH"
 wait_for_version "$FRESH"
+wait_for_healthy "$FRESH"
 
 # The same cookie against a different install. A baked constant would resolve
 # here; a per-install secret cannot.
@@ -256,6 +270,80 @@ FRESH_USER="$(curl -fsS -b "$COOKIES" "${BASE}/_auth/userinfo" \
 [ -z "$FRESH_USER" ] ||
   fail "a session from another install validated here — APP_SECRET is not per-install"
 ok "a fresh volume mints its own secret"
+
+docker rm -f "$FRESH" >/dev/null
+
+# ── 7. Postgres 17 boot, migrations and restart (native platform) ───────────
+# Proves the Bun image switches cleanly from BunSqliteProvider to
+# BunPostgresProvider when DATABASE_URL=postgres://... is given (#Q5323).
+# Skipped under QEMU emulation (DOCKER_DEFAULT_PLATFORM=linux/arm64) so the
+# emulated pass stays focused on the arm64 binary without emulating Postgres.
+if [ -z "${DOCKER_DEFAULT_PLATFORM:-}" ]; then
+  docker network create "$NET" >/dev/null
+  docker run -d --name "$PG_DB" --network "$NET" \
+    -e POSTGRES_DB=lore \
+    -e POSTGRES_USER=lore \
+    -e POSTGRES_PASSWORD=lore-smoke \
+    postgres:17-alpine >/dev/null
+
+  pg_ok=0
+  for _ in $(seq 1 60); do
+    if docker exec -e PGPASSWORD=lore-smoke "$PG_DB" \
+      psql -h 127.0.0.1 -U lore -d lore -tAc 'select 1' >/dev/null 2>&1; then
+      pg_ok=$((pg_ok + 1))
+      if [ "$pg_ok" -ge 3 ]; then break; fi
+    else
+      pg_ok=0
+    fi
+    sleep 1
+  done
+  [ "$pg_ok" -ge 3 ] || {
+    docker logs "$PG_DB" 2>&1 | tail -40 >&2
+    fail "postgres:17-alpine was not ready within 60s"
+  }
+
+  PG_URL="postgres://lore:lore-smoke@${PG_DB}:5432/lore"
+  docker run -d --name "$PG_APP" --network "$NET" \
+    -p "${PORT}:3000" -v "${VOLUME_PG}:/data" \
+    -e "DATABASE_URL=${PG_URL}" \
+    "$IMAGE" >/dev/null
+
+  wait_for_version "$PG_APP"
+  wait_for_healthy "$PG_APP"
+
+  PG_TABLES="$(docker exec -e PGPASSWORD=lore-smoke "$PG_DB" \
+    psql -h 127.0.0.1 -U lore -d lore -tAc \
+    "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'" | tr -d '[:space:]')"
+  [ "${PG_TABLES:-0}" -gt 0 ] ||
+    fail "expected Postgres migrations to create tables, found ${PG_TABLES:-0}"
+  ok "boots and migrates Postgres 17 (${PG_TABLES} tables)"
+
+  PG_ROLES="$(register "owner@example.com" | python3 -c 'import json,sys;print(",".join(json.load(sys.stdin)["roles"]))')"
+  case ",${PG_ROLES}," in
+    *,admin,*) ok "Postgres first account lands admin (${PG_ROLES})" ;;
+    *) fail "Postgres first account has roles '${PG_ROLES}', expected admin" ;;
+  esac
+
+  curl -fsS -c "$PG_COOKIES" -X POST "${BASE}/_auth/token?provider=credentials" \
+    -H 'content-type: application/json' \
+    -d '{"username":"owner@example.com","password":"SecurePassword123!"}' \
+    >/dev/null || fail "could not log in against Postgres"
+
+  docker rm -f "$PG_APP" >/dev/null
+  docker run -d --name "$PG_RESTARTED" --network "$NET" \
+    -p "${PORT}:3000" -v "${VOLUME_PG}:/data" \
+    -e "DATABASE_URL=${PG_URL}" \
+    "$IMAGE" >/dev/null
+
+  wait_for_version "$PG_RESTARTED"
+  wait_for_healthy "$PG_RESTARTED"
+
+  PG_USER_AFTER="$(curl -fsS -b "$PG_COOKIES" "${BASE}/_auth/userinfo" \
+    | python3 -c 'import json,sys;print((json.load(sys.stdin).get("user") or {}).get("email",""))')"
+  [ "$PG_USER_AFTER" = "owner@example.com" ] ||
+    fail "Postgres session stopped validating after restart (got '${PG_USER_AFTER}')"
+  ok "restarts cleanly against Postgres 17 (migrations replay, session persists)"
+fi
 
 echo
 echo "docker smoke test passed"
