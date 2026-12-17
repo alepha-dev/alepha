@@ -16,6 +16,11 @@ The database's runtime rules (`alepha.orm.rules.options`):
 - `db.repeated-query`: the same shape from the same call site more often
   than the limit in one unit (a request, a job run, a websocket message):
   a query in a loop;
+- `db.unbounded-read`: a repository read returning more rows than the limit,
+  or an unfiltered read with no limit;
+- `db.pool-wait`: time spent waiting to acquire a Postgres connection from
+  the pool on long-lived Node and Bun servers (off on serverless/workerd and
+  under test);
 - `sse.queries-per-event`: statements an `$sse` stream runs between two
   emitted events (or after the last emit on close), replacing
   `db.too-many-queries` on `$sse` endpoints;

@@ -1,4 +1,4 @@
-import { AlephaError } from "alepha";
+import { AlephaError, type RuntimeUnit } from "alepha";
 import { sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type postgres from "postgres";
@@ -8,7 +8,43 @@ import {
   PostgresProvider,
 } from "./PostgresProvider.ts";
 
+interface PostgresQueryTraceContext {
+  database?: string | null;
+  queued?: number | null;
+  sent?: number | null;
+}
+
+interface DiagnosticsTracingChannel {
+  subscribe(subscribers: {
+    start?: (message: unknown) => void;
+    asyncEnd?: (message: unknown) => void;
+  }): void;
+  unsubscribe(subscribers: {
+    start?: (message: unknown) => void;
+    asyncEnd?: (message: unknown) => void;
+  }): void;
+}
+
 export class NodePostgresProvider extends PostgresProvider {
+  /**
+   * Process-wide ref-counted `postgres:query` tracing channel registry so
+   * multiple `NodePostgresProvider` instances share one subscription and never
+   * double-report `db.pool-wait`.
+   */
+  protected static readonly activeNodePgProviders =
+    new Set<NodePostgresProvider>();
+  protected static readonly pendingNodePgQueries = new WeakMap<
+    object,
+    { provider: NodePostgresProvider; unit?: RuntimeUnit }
+  >();
+  protected static pgQueryChannel: DiagnosticsTracingChannel | undefined;
+  protected static pgQuerySubscribers:
+    | {
+        start: (message: unknown) => void;
+        asyncEnd: (message: unknown) => void;
+      }
+    | undefined;
+
   /**
    * A statement in flight is raced against its signal, never cancelled
    * (#Q3746): the caller is released at once, the statement finishes alone.
@@ -211,6 +247,7 @@ export class NodePostgresProvider extends PostgresProvider {
     await client`SELECT 1`; // test connection
 
     this.client = client;
+    await this.attachPoolWaitDiagnostics();
     this.pg = drizzle({
       // No in-flight cancel (#Q3746): see `racesStatementSignal`.
       client,
@@ -226,6 +263,7 @@ export class NodePostgresProvider extends PostgresProvider {
   }
 
   public async close(): Promise<void> {
+    this.detachPoolWaitDiagnostics();
     if (this.client) {
       this.log.debug("Close...");
 
@@ -236,6 +274,129 @@ export class NodePostgresProvider extends PostgresProvider {
 
       this.log.info("Connection closed");
     }
+  }
+
+  /**
+   * Subscribe to `postgres:query` diagnostics_channel (ref-counted across
+   * providers) to measure pool wait (`sent - queued`) while capturing the
+   * caller's ALS `RuntimeUnit` in `start`. No-op on serverless/test/browser.
+   */
+  protected async attachPoolWaitDiagnostics(): Promise<void> {
+    if (
+      this.alepha.isServerless() ||
+      this.alepha.isTest() ||
+      this.alepha.isBrowser()
+    ) {
+      return;
+    }
+    if (NodePostgresProvider.activeNodePgProviders.has(this)) {
+      return;
+    }
+    NodePostgresProvider.activeNodePgProviders.add(this);
+    if (NodePostgresProvider.pgQuerySubscribers) {
+      return;
+    }
+    try {
+      const dc = await import("node:diagnostics_channel");
+      if (typeof dc.tracingChannel !== "function") {
+        return;
+      }
+      const channel = dc.tracingChannel(
+        "postgres:query",
+      ) as unknown as DiagnosticsTracingChannel;
+      const subscribers = {
+        start: (message: unknown) => {
+          if (!message || typeof message !== "object") {
+            return;
+          }
+          const ctx = message as PostgresQueryTraceContext;
+          const provider = NodePostgresProvider.resolveOwner(ctx);
+          if (!provider) {
+            return;
+          }
+          NodePostgresProvider.pendingNodePgQueries.set(message, {
+            provider,
+            unit: provider.runtimeRules.currentUnit(),
+          });
+        },
+        asyncEnd: (message: unknown) => {
+          if (!message || typeof message !== "object") {
+            return;
+          }
+          const entry = NodePostgresProvider.pendingNodePgQueries.get(message);
+          if (!entry) {
+            return;
+          }
+          NodePostgresProvider.pendingNodePgQueries.delete(message);
+          const ctx = message as PostgresQueryTraceContext;
+          if (typeof ctx.sent === "number" && typeof ctx.queued === "number") {
+            const waitMs = ctx.sent - ctx.queued;
+            if (waitMs > 0) {
+              entry.provider.runtimeRules.onPoolWait(waitMs, entry.unit);
+            }
+          }
+        },
+      };
+      channel.subscribe(subscribers);
+      NodePostgresProvider.pgQueryChannel = channel;
+      NodePostgresProvider.pgQuerySubscribers = subscribers;
+    } catch {
+      // `node:diagnostics_channel` unavailable in this runtime; clean no-op.
+    }
+  }
+
+  protected detachPoolWaitDiagnostics(): void {
+    NodePostgresProvider.activeNodePgProviders.delete(this);
+    if (
+      NodePostgresProvider.activeNodePgProviders.size === 0 &&
+      NodePostgresProvider.pgQueryChannel &&
+      NodePostgresProvider.pgQuerySubscribers
+    ) {
+      try {
+        NodePostgresProvider.pgQueryChannel.unsubscribe(
+          NodePostgresProvider.pgQuerySubscribers,
+        );
+      } catch {
+        // Ignore unsubscribe failure on teardown.
+      }
+      NodePostgresProvider.pgQueryChannel = undefined;
+      NodePostgresProvider.pgQuerySubscribers = undefined;
+    }
+  }
+
+  protected static resolveOwner(
+    ctx: PostgresQueryTraceContext,
+  ): NodePostgresProvider | undefined {
+    let fallback: NodePostgresProvider | undefined;
+    for (const provider of NodePostgresProvider.activeNodePgProviders) {
+      if (provider.runtimeRules.currentUnit()) {
+        return provider;
+      }
+      if (!fallback && provider.alepha.context.exists()) {
+        fallback = provider;
+      }
+    }
+    if (fallback) {
+      return fallback;
+    }
+    if (NodePostgresProvider.activeNodePgProviders.size === 1) {
+      return NodePostgresProvider.activeNodePgProviders.values().next().value;
+    }
+    if (ctx.database) {
+      for (const provider of NodePostgresProvider.activeNodePgProviders) {
+        try {
+          const dbName = decodeURIComponent(
+            new URL(provider.url).pathname.replace("/", ""),
+          );
+          if (dbName === ctx.database) {
+            return provider;
+          }
+        } catch {
+          // Ignore malformed URL.
+        }
+      }
+    }
+    return undefined;
   }
 
   // -------------------------------------------------------------------------------------------------------------------

@@ -37,6 +37,7 @@ import { ServerEventLoopProbe } from "./providers/ServerEventLoopProbe.ts";
 import { ServerHealthProvider } from "./providers/ServerHealthProvider.ts";
 import { ServerHelmetProvider } from "./providers/ServerHelmetProvider.ts";
 import { ServerLoggerProvider } from "./providers/ServerLoggerProvider.ts";
+import { ServerMemoryProbe } from "./providers/ServerMemoryProbe.ts";
 import { ServerMultipartProvider } from "./providers/ServerMultipartProvider.ts";
 import { ServerNotReadyProvider } from "./providers/ServerNotReadyProvider.ts";
 import { ServerProvider } from "./providers/ServerProvider.ts";
@@ -204,6 +205,7 @@ export * from "./providers/ServerProvider.ts";
 export * from "./providers/ServerRouterProvider.ts";
 export * from "./providers/ServerRuntimeRules.ts";
 export * from "./providers/ServerEventLoopProbe.ts";
+export * from "./providers/ServerMemoryProbe.ts";
 export * from "./providers/ServerSurfaceProvider.ts";
 export * from "./helpers/staticPage.ts";
 export * from "./helpers/webRequest.ts";
@@ -272,6 +274,7 @@ export const AlephaServer = $module({
     ServerRequestMetricsProvider,
     ServerRuntimeRules,
     ServerEventLoopProbe,
+    ServerMemoryProbe,
     ServerSurfaceProvider,
     ServerSiteGateProvider,
   ],
