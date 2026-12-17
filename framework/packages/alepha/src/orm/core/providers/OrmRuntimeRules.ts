@@ -1,6 +1,7 @@
 import {
   $inject,
   $store,
+  type RuntimeRuleOptions,
   RuntimeRulesProvider,
   type RuntimeUnit,
 } from "alepha";
@@ -60,6 +61,17 @@ interface UnitStatements {
    * loop is already reported.
    */
   shapes: Map<string, { op: string; table: string; sites: Error[] }>;
+  /**
+   * Statements run since stream start or since the previous `emit()` on an
+   * `$sse` unit. Reset on every emit.
+   */
+  eventCount: number;
+  eventDurationMs: number;
+  /**
+   * Monotonic timestamp (`runtimeRules.now()`) when the current
+   * `sse.repeated-query` stream window began.
+   */
+  windowStartedAt: number;
 }
 
 /**
@@ -70,7 +82,13 @@ interface UnitStatements {
  *   once the response is over (a streamed page's loaders count);
  * - `db.repeated-query`: the same shape from the same call site more often
  *   than the limit in one unit (a request, a job run, a websocket message):
- *   a query in a loop.
+ *   a query in a loop;
+ * - `sse.queries-per-event`: statements an `$sse` stream runs between two
+ *   emitted events (or after the last emit on close), replacing
+ *   `db.too-many-queries` on `$sse` endpoints;
+ * - `sse.repeated-query`: the same shape from the same call site within one
+ *   stream window (`windowMs`) of an `$sse` endpoint, replacing
+ *   `db.repeated-query` on `$sse` endpoints.
  *
  * A statement is described by its shape, `<op> <table>`, never its SQL.
  *
@@ -184,7 +202,9 @@ export class OrmRuntimeRules {
       options["db.slow-query"].enabled ||
       options["db.too-many-queries"].enabled ||
       options["db.repeated-query"].enabled ||
-      options["db.unbounded-read"].enabled
+      options["db.unbounded-read"].enabled ||
+      options["sse.queries-per-event"].enabled ||
+      options["sse.repeated-query"].enabled
     );
   }
 
@@ -256,6 +276,11 @@ export class OrmRuntimeRules {
       return;
     }
     const state = this.track(unit);
+    if (unit.state.sse === true) {
+      this.rollSseWindowIfExpired(unit, state);
+      state.eventCount += 1;
+      state.eventDurationMs += durationMs;
+    }
     state.count += 1;
     state.durationMs += durationMs;
     if (statement.batched) {
@@ -389,18 +414,94 @@ export class OrmRuntimeRules {
   protected track(unit: RuntimeUnit): UnitStatements {
     let state = unit.state.orm as UnitStatements | undefined;
     if (!state) {
-      state = { count: 0, durationMs: 0, shapes: new Map() };
+      state = {
+        count: 0,
+        durationMs: 0,
+        shapes: new Map(),
+        eventCount: 0,
+        eventDurationMs: 0,
+        windowStartedAt: this.runtimeRules.now(),
+      };
       unit.state.orm = state;
       unit.ended.push((ended) => this.judgeUnit(ended, state!));
+      // Attach unconditionally: a `server:request:before` hook (session or API
+      // key lookup) may track the unit before `$sse.httpHandler` marks
+      // `unit.state.sse = true`. Only `$sse` calls `emitUnit`.
+      unit.emitted ??= [];
+      unit.emitted.push((emitted) => this.judgeSseEmit(emitted, state!));
     }
     return state;
   }
 
   /**
+   * An `$sse` stream emitted an event: judge how many statements ran since
+   * the previous emit (or stream start), reset the per-emit carrier, and roll
+   * the `sse.repeated-query` window if it has elapsed.
+   */
+  protected judgeSseEmit(unit: RuntimeUnit, state: UnitStatements): void {
+    this.rollSseWindowIfExpired(unit, state);
+    if (state.eventCount > 0) {
+      this.runtimeRules.judge({
+        rule: "sse.queries-per-event",
+        options: this.options["sse.queries-per-event"],
+        measured: state.eventCount,
+        unit: "queries",
+        runtimeUnit: unit,
+        context: { durationMs: Math.round(state.eventDurationMs) },
+      });
+      state.eventCount = 0;
+      state.eventDurationMs = 0;
+    }
+  }
+
+  /**
+   * When an `$sse` stream's current `sse.repeated-query` window has elapsed,
+   * judge the completed window and start a fresh one.
+   */
+  protected rollSseWindowIfExpired(
+    unit: RuntimeUnit,
+    state: UnitStatements,
+  ): void {
+    const repeated = this.options["sse.repeated-query"];
+    const windowMs = repeated.windowMs;
+    const now = this.runtimeRules.now();
+    if (windowMs <= 0 || now - state.windowStartedAt < windowMs) {
+      return;
+    }
+    this.judgeRepeated(unit, state, "sse.repeated-query", repeated);
+    state.shapes.clear();
+    state.windowStartedAt = now;
+  }
+
+  /**
    * The unit is over: judge how many statements it ran (a request only), and
-   * which shapes it ran in a loop.
+   * which shapes it ran in a loop. An `$sse` unit uses `sse.queries-per-event`
+   * (for any trailing statements since the last emit) and `sse.repeated-query`
+   * (for its final stream window) instead of whole-request limits.
    */
   protected judgeUnit(unit: RuntimeUnit, state: UnitStatements): void {
+    if (unit.state.sse === true) {
+      if (state.eventCount > 0) {
+        this.runtimeRules.judge({
+          rule: "sse.queries-per-event",
+          options: this.options["sse.queries-per-event"],
+          measured: state.eventCount,
+          unit: "queries",
+          runtimeUnit: unit,
+          context: { durationMs: Math.round(state.eventDurationMs) },
+        });
+        state.eventCount = 0;
+        state.eventDurationMs = 0;
+      }
+      this.judgeRepeated(
+        unit,
+        state,
+        "sse.repeated-query",
+        this.options["sse.repeated-query"],
+      );
+      return;
+    }
+
     if (unit.kind === "request") {
       this.runtimeRules.judge({
         rule: "db.too-many-queries",
@@ -412,12 +513,25 @@ export class OrmRuntimeRules {
       });
     }
 
-    const repeated = this.options["db.repeated-query"];
-    const limit = this.runtimeRules.limitOf(
-      "db.repeated-query",
-      repeated,
+    this.judgeRepeated(
       unit,
+      state,
+      "db.repeated-query",
+      this.options["db.repeated-query"],
     );
+  }
+
+  /**
+   * Judge `state.shapes` for repeated queries from the same call site against
+   * `rule` (`db.repeated-query` or `sse.repeated-query`).
+   */
+  protected judgeRepeated(
+    unit: RuntimeUnit,
+    state: UnitStatements,
+    rule: "db.repeated-query" | "sse.repeated-query",
+    options: RuntimeRuleOptions,
+  ): void {
+    const limit = this.runtimeRules.limitOf(rule, options, unit);
     if (limit === undefined) {
       return;
     }
@@ -437,8 +551,8 @@ export class OrmRuntimeRules {
       }
       for (const { stack, count } of bySite.values()) {
         this.runtimeRules.judge({
-          rule: "db.repeated-query",
-          options: repeated,
+          rule,
+          options,
           measured: count,
           unit: "queries",
           runtimeUnit: unit,

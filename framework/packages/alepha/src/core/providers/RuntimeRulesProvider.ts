@@ -230,6 +230,26 @@ export class RuntimeRulesProvider {
   }
 
   /**
+   * Notify `unit`'s `emitted` callbacks that a streaming unit (`$sse`)
+   * emitted an event. A callback that throws is logged, never thrown:
+   * judging must not break the stream.
+   */
+  public emitUnit(unit: RuntimeUnit): void {
+    if (!unit.emitted?.length) {
+      return;
+    }
+    for (const callback of unit.emitted) {
+      try {
+        callback(unit);
+      } catch (error) {
+        this.alepha.log?.error("A runtime rule failed to judge a stream emit", {
+          error,
+        });
+      }
+    }
+  }
+
+  /**
    * Run `fn` as a unit of its own (a job run, a websocket message), ended
    * when it settles.
    */

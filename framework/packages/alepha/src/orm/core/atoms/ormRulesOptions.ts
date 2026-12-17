@@ -26,12 +26,28 @@ export const ormRulesOptions = $atom({
           ),
       })
       .describe("Rows one repository read returns. A raw query is not judged."),
+    "sse.queries-per-event": runtimeRuleSchema.describe(
+      "Statements an `$sse` stream runs between two emitted events (or before the first emit, or after the last emit when the stream closes). Cache hits do not count.",
+    ),
+    "sse.repeated-query": runtimeRuleSchema
+      .extend({
+        windowMs: z
+          .number()
+          .describe(
+            "Length of one stream window in ms: the same `<op> <table>` from one call site more than `limit` times within a window is reported.",
+          ),
+      })
+      .describe(
+        "Statements of one shape (`<op> <table>`) from one call site within one stream window of an `$sse` endpoint: catches a polling loop or an N+1 per emitted event.",
+      ),
   }),
   default: {
     "db.slow-query": { enabled: true, limit: 500, coldStartLimit: 2000 },
     "db.too-many-queries": { enabled: true, limit: 60, coldStartLimit: 120 },
     "db.repeated-query": { enabled: true, limit: 10 },
     "db.unbounded-read": { enabled: true, limit: 1000, fullTable: true },
+    "sse.queries-per-event": { enabled: true, limit: 30, coldStartLimit: 60 },
+    "sse.repeated-query": { enabled: true, limit: 10, windowMs: 10_000 },
   },
   serverOnly: true,
 });
@@ -48,5 +64,7 @@ declare module "alepha" {
     "db.too-many-queries": true;
     "db.repeated-query": true;
     "db.unbounded-read": true;
+    "sse.queries-per-event": true;
+    "sse.repeated-query": true;
   }
 }

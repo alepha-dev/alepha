@@ -13,16 +13,18 @@ Every rule is on by default, in development, in production and under test.
 
 ## The rules
 
-| Rule                  | Judges                                                                                                                                                                                                                                                                                                                 | Unit    |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `request.slow-action` | An `$action`'s (or a route's) duration, from its handler: after the body is parsed, so a slow upload is not a slow handler.                                                                                                                                                                                            | ms      |
-| `request.slow-page`   | A `$page`'s time until its loaders resolved and the React shell is ready. The rest of a streamed page is not timed.                                                                                                                                                                                                    | ms      |
-| `response.too-large`  | A response body's size before compression, a stream counted as it is read. File replies and static files are skipped.                                                                                                                                                                                                  | bytes   |
-| `db.slow-query`       | One statement's duration, reported as `<op> <table>` with its call site, never its SQL. In a request or out of one.                                                                                                                                                                                                    | ms      |
-| `db.too-many-queries` | Statements one request runs, a streamed page's loaders included. Cache hits do not count.                                                                                                                                                                                                                              | queries |
-| `db.repeated-query`   | Statements of one shape from one call site in one request, job run or websocket message: a query in a loop.                                                                                                                                                                                                            | queries |
-| `db.unbounded-read`   | Rows one repository read returns; and, with `fullTable`, a read whose where names no column and has no limit (`findMany({})`), whatever it returns. A raw query is not judged.                                                                                                                                         | rows    |
-| `loop.blocked`        | Synchronous work that held the event loop (a large parse, a sort, a sync hash), measured by how late a timer fired. Named after the request in flight, or listing the requests in flight as suspects; never with a stack, since the blocking code has returned when it is seen. Node and Bun only, and off under test. | ms      |
+| Rule                    | Judges                                                                                                                                                                                                                                                                                                                 | Unit    |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `request.slow-action`   | An `$action`'s (or a route's) duration, from its handler: after the body is parsed, so a slow upload is not a slow handler.                                                                                                                                                                                            | ms      |
+| `request.slow-page`     | A `$page`'s time until its loaders resolved and the React shell is ready. The rest of a streamed page is not timed.                                                                                                                                                                                                    | ms      |
+| `response.too-large`    | A response body's size before compression, a stream counted as it is read. File replies and static files are skipped.                                                                                                                                                                                                  | bytes   |
+| `db.slow-query`         | One statement's duration, reported as `<op> <table>` with its call site, never its SQL. In a request or out of one.                                                                                                                                                                                                    | ms      |
+| `db.too-many-queries`   | Statements one request runs, a streamed page's loaders included. Cache hits do not count.                                                                                                                                                                                                                              | queries |
+| `db.repeated-query`     | Statements of one shape from one call site in one request, job run or websocket message: a query in a loop.                                                                                                                                                                                                            | queries |
+| `db.unbounded-read`     | Rows one repository read returns; and, with `fullTable`, a read whose where names no column and has no limit (`findMany({})`), whatever it returns. A raw query is not judged.                                                                                                                                         | rows    |
+| `sse.queries-per-event` | Statements an `$sse` stream runs between two emitted events (or before the first emit, or after the last emit when the stream closes). Cache hits do not count. Replaces `db.too-many-queries` on `$sse` endpoints.                                                                                                    | queries |
+| `sse.repeated-query`    | Statements of one shape from one call site within one stream window (`windowMs`) of an `$sse` endpoint: catches a polling loop or an N+1 per emitted event. Replaces `db.repeated-query` on `$sse` endpoints.                                                                                                          | queries |
+| `loop.blocked`          | Synchronous work that held the event loop (a large parse, a sort, a sync hash), measured by how late a timer fired. Named after the request in flight, or listing the requests in flight as suspects; never with a stack, since the blocking code has returned when it is seen. Node and Bun only, and off under test. | ms      |
 
 An atomic batch (`DatabaseProvider.atomicBatch`) is one call: its statements
 are reported at the line that called it, and count once toward
@@ -127,9 +129,11 @@ class ReportController {
 }
 ```
 
-`$page` takes the same `rules` option, and so do `$job` and `$websocket`,
-whose runs and messages are units of their own. A job that writes one row per
-item by design says so:
+`$page` and `$sse` take the same `rules` option, and so do `$job` and `$websocket`,
+whose runs and messages are units of their own. An `$sse` stream skips
+`request.slow-action` (its first emit may wait minutes) and uses
+`sse.queries-per-event` and `sse.repeated-query` instead of the whole-request
+database rules. A job that writes one row per item by design says so:
 
 ```typescript
 import { $job } from "alepha/api/jobs";
