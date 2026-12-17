@@ -410,6 +410,7 @@ export class PullRequestStateService {
    * with no event.
    */
   async backfill(connection: ProjectRepository): Promise<number> {
+    if (connection.codeProvider !== "github") return 0;
     const token = await this.repositories.readToken(connection);
     const repo = { owner: connection.owner, name: connection.name };
     const open = await this.client.listPullRequests(

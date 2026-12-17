@@ -26,10 +26,17 @@ export interface ProjectSettingsRepositoryConnectDialogProps {
   onOpenChange: (open: boolean) => void;
   projectId: number;
   /**
+   * Whether this project can connect its own Lore-hosted git repositories
+   * without an external code account (#Q5378).
+   */
+  loreAvailable?: boolean;
+  /**
    * Called once the repository is connected.
    */
   onConnected: () => void;
 }
+
+const LORE_SOURCE = "__lore__";
 
 /**
  * Connects the project's repository through a code account it holds, its
@@ -77,10 +84,11 @@ const ProjectSettingsRepositoryConnectDialog = (
     },
     handler: async (values) => {
       const id = /^\d+$/.test(values.repo) ? Number(values.repo) : undefined;
+      const isLore = values.account === LORE_SOURCE;
       const result = await code.connectCodeRepository({
         params: { projectId: props.projectId },
         body: {
-          account: values.account,
+          ...(isLore ? { provider: "lore" } : { account: values.account }),
           ...(id !== undefined
             ? { repositoryId: id }
             : { fullPath: values.repo }),
@@ -108,12 +116,25 @@ const ProjectSettingsRepositoryConnectDialog = (
       handler: () =>
         code.listCodeRepositories({
           params: { projectId: props.projectId },
-          query: { account: values.account! },
+          query:
+            values.account === LORE_SOURCE
+              ? { provider: "lore" }
+              : { account: values.account! },
         }),
       enabled: Boolean(values.account),
     },
     [code, props.projectId, values.account],
   );
+
+  const sourceItems = [
+    ...(props.loreAvailable
+      ? [{ value: LORE_SOURCE, label: tr("accounts.provider.lore") }]
+      : []),
+    ...usable.map((it) => ({
+      value: it.name,
+      label: `${it.name} (${tr(`accounts.provider.${it.provider}` as never)})`,
+    })),
+  ];
 
   const { copy } = useClipboard({
     copiedMessage: tr("accounts.addDialog.copied"),
@@ -183,7 +204,7 @@ const ProjectSettingsRepositoryConnectDialog = (
           </div>
         ) : (
           <form {...form.props} className="flex flex-col gap-4">
-            {accounts.data && usable.length === 0 ? (
+            {accounts.data && sourceItems.length === 0 ? (
               <div
                 className="flex flex-col items-start gap-3 text-sm"
                 data-testid="repository-connect-no-account"
@@ -206,10 +227,7 @@ const ProjectSettingsRepositoryConnectDialog = (
                 input={form.input.account}
                 label={tr("project.repository.connectDialog.account")}
                 disabled={state.loading}
-                items={usable.map((it) => ({
-                  value: it.name,
-                  label: `${it.name} (${tr(`accounts.provider.${it.provider}` as never)})`,
-                }))}
+                items={sourceItems}
               />
             )}
             {values.account && (

@@ -78,8 +78,13 @@ export class ChatAgentEngine {
    * Default source mode for a chat agent or `@lore`: `read` when the project
    * has a configured git remote (`jobRepositoryOf`), else `none`.
    */
-  public static defaultSource(repositoryUrl?: string | null): ChatAgentSource {
-    return jobRepositoryOf(repositoryUrl) ? "read" : "none";
+  public static defaultSource(
+    repositoryUrl?: string | null,
+    repositoryProvider?: string | null,
+  ): ChatAgentSource {
+    return jobRepositoryOf(repositoryUrl, { provider: repositoryProvider })
+      ? "read"
+      : "none";
   }
 
   /**
@@ -261,9 +266,16 @@ export class ChatAgentEngine {
     }
 
     // 4. Resolve source (`read` when project has a git remote, else `none`).
-    const hasRepo = jobRepositoryOf(project?.repositoryUrl) !== undefined;
+    const hasRepo =
+      jobRepositoryOf(project?.repositoryUrl, {
+        provider: project?.repositoryProvider,
+      }) !== undefined;
     const source: ChatAgentSource =
-      agent?.source ?? ChatAgentEngine.defaultSource(project?.repositoryUrl);
+      agent?.source ??
+      ChatAgentEngine.defaultSource(
+        project?.repositoryUrl,
+        project?.repositoryProvider,
+      );
     if (source === "read" && !hasRepo) {
       return {
         ok: false,

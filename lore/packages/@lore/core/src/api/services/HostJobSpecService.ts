@@ -83,7 +83,7 @@ export class HostJobSpecService {
       this.agentAccountFor(job),
       this.projects.findOne({ where: { id: { eq: job.projectId } } }),
     ]);
-    const source = this.sourceSpecOf(job, project);
+    const source = this.sourceSpecOf(job, project, origin);
     const [key, github] = await Promise.all([
       input.key
         ? this.port.mintKey(this.state.summary(job), input.key)
@@ -245,11 +245,20 @@ export class HostJobSpecService {
    */
   protected sourceSpecOf(
     job: HostJob,
-    project: { repositoryUrl?: string | null } | undefined,
+    project:
+      | { repositoryUrl?: string | null; repositoryProvider?: string | null }
+      | undefined,
+    origin?: string,
   ): Record<string, unknown> | undefined {
     const source = job.input.source;
     if (!source || source.mode === "none") return undefined;
-    const remote = jobRepositoryOf(project?.repositoryUrl);
+    // Any git remote since #Q4644, as the project names it: GitHub's in
+    // its canonical form, anything else as typed, plus same-origin `http://`
+    // for Lore Git in local E2E (#Q5378).
+    const remote = jobRepositoryOf(project?.repositoryUrl, {
+      provider: project?.repositoryProvider,
+      origin,
+    });
     const repository = remote ? (this.localRepository() ?? remote) : undefined;
     return {
       mode: source.mode,

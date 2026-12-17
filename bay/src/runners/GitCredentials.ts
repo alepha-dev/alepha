@@ -33,17 +33,20 @@ export class GitCredentials {
   protected readonly user: JobsUser;
   protected bot: JobGitHub;
   protected readonly switchUser: boolean;
+  protected readonly protocol: "http:" | "https:";
 
   protected constructor(
     dir: string,
     user: JobsUser,
     bot: JobGitHub,
     switchUser: boolean,
+    protocol: "http:" | "https:" = "https:",
   ) {
     this.dir = dir;
     this.user = user;
     this.bot = bot;
     this.switchUser = switchUser;
+    this.protocol = protocol;
     this.expires = Date.parse(bot.expiresAt);
   }
 
@@ -64,9 +67,21 @@ export class GitCredentials {
     user: JobsUser,
     id: string,
     github: JobGitHub,
+    options?: { repository?: string },
   ): Promise<GitCredentials> {
     const dir = join(runner.base(user), ".credentials", id);
-    const creds = new GitCredentials(dir, user, github, runner.switchUser);
+    const protocol: "http:" | "https:" = options?.repository?.startsWith(
+      "http://",
+    )
+      ? "http:"
+      : "https:";
+    const creds = new GitCredentials(
+      dir,
+      user,
+      github,
+      runner.switchUser,
+      protocol,
+    );
     await runner.asJobsUser(
       user,
       "mkdir",
@@ -102,7 +117,7 @@ export class GitCredentials {
 
   /** What makes git use the job's helper for its forge's host: paths only. */
   public gitEnv(): Record<string, string> {
-    const key = `credential.https://${this.bot.host ?? "github.com"}.helper`;
+    const key = `credential.${this.protocol}//${this.bot.host ?? "github.com"}.helper`;
     return {
       GIT_CONFIG_COUNT: "2",
       GIT_CONFIG_KEY_0: key,
