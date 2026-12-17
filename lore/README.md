@@ -71,7 +71,7 @@ within a fixed list of verbs.
 
 | Path                    | What                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------- |
-| `apps/lore`             | The Lore app (Cloudflare Workers and D1, or a container with SQLite)            |
+| `apps/lore`             | The Lore app, on Bun or Node, with SQLite or Postgres                           |
 | `packages/@alepha/lore` | `@alepha/lore` on npm: the `lore` CLI, the client and the sigil                 |
 | `apps/e2e`              | End-to-end suites over built artefacts: the browser and the CLI, Bay's included |
 | `docs/`                 | The documentation, published at [alepha.dev/lore](https://alepha.dev/lore)      |

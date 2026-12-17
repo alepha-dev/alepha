@@ -1,8 +1,6 @@
 import { defineConfig } from "alepha/cli/config";
 import { i18n } from "alepha/cli/i18n";
-import { bay, cloudflare, infra } from "alepha/cli/infra";
-
-import { RehearseMigrationCommand } from "./scripts/rehearsal/RehearseMigrationCommand.ts";
+import { bay, infra } from "alepha/cli/infra";
 
 export default defineConfig({
   // ⚠️ Top-level `image:`, not `build.docker`. Config follows the command that
@@ -78,13 +76,14 @@ export default defineConfig({
   // ⚠️ It no longer costs the ordinary build anything, and no longer needs a
   // target to stay out of its way. Docker left `alepha build` entirely:
   // `yarn build` produces `dist/` and `alepha image` turns it into an image,
-  // so the Cloudflare deploy and the self-hosted image read the same output
+  // so every deploy and the self-hosted image read the same output
   // instead of one of them steering the build.
   build: {
-    // ⚠️ Both slices, from one build. Lore ships to two places: a Cloudflare
-    // Worker (lore.alepha.app) and a self-hosted image (ghcr.io). They differ
+    // ⚠️ Every slice, from one build. lore.alepha.app runs the `bun` slice
+    // in a Bay stack, the self-hosted image (ghcr.io) the `node` one, and a
+    // Lore deployed as a Cloudflare Worker the `workerd` one. They differ
     // only in the server link, so the client bundle, the prerender and the
-    // asset compression are done once and the artifact carries both.
+    // asset compression are done once and the artifact carries them all.
     //
     // One universal archive (#Q5007). Order decides the primary, and node is
     // first on purpose: it is what `dist/package.json` points at, what
@@ -97,6 +96,9 @@ export default defineConfig({
     // Node server's static files serve it, and `lore artifacts push` archives
     // it like any other file.
     sbom: true,
+    // The `workerd` slice's Worker config. lore.alepha.app was that Worker,
+    // `lore-production` on D1, until 2026-12-17: the measurements below were
+    // taken on it, and stay true of a Lore deployed as a Worker.
     cloudflare: {
       config: {
         /**
@@ -218,29 +220,19 @@ export default defineConfig({
   },
   plugins: [
     infra({
-      // ⚠️ Pinned, and never a `project`: the Worker is `lore-production`, and
-      // any other name provisions an empty D1 and moves lore.alepha.app onto
-      // it. The package name says the same today; this keeps a rename of the
-      // package from renaming production.
+      // ⚠️ Pinned, and never a `project`: with the environment below it names
+      // the Bay stack `lore/next`, whose Postgres is production's data. Any
+      // other name deploys a new, empty stack. The package name says the same
+      // today; this keeps a rename of the package from moving production.
       name: "lore",
-      // Worker secrets are auto-detected from the build manifest's `env`
-      // list (every `$env`-declared key), so no `secrets.keys` is needed —
-      // CI delivers them via the deploy job's `env:` and the deploy step
-      // resolves each from `process.env`. Set `secrets.keys` only to override.
       environments: {
-        // Lore moved to lore.alepha.app (#Q3755). The old host stays attached
-        // while clients move: a zone rule on alepha.dev redirects its pages,
-        // and its websockets, API and MCP calls are still served here.
-        production: cloudflare({
-          domain: "lore.alepha.app",
-          aliases: ["lore.alepha.dev"],
-        }),
-        // lore-next.alepha.app, the breakable sandbox of the Bay rewrite
-        // (#Q4983, folio #F1597): the `web` service of the Bay stack
-        // `lore/next` on a VPS, beside its Postgres and Redis, on Bun. Deploy
-        // goes to it while `main` must not reach production, until the
-        // cutover (#Q4956). Its secrets live in the stack environment, so the
-        // deploy job passes none.
+        // lore.alepha.app and lore.alepha.dev, since 2026-12-17: the `web`
+        // service of the Bay stack `lore/next` on nfo-ovh-vps-3, on Bun,
+        // beside its Postgres 17 and Redis 7, behind the machine's Cloudflare
+        // tunnel. `next` is the name it had as the Bay rewrite's sandbox
+        // (#Q4983), kept because a new name is a new stack. Its secrets live
+        // in the stack environment, so the deploy job sends only
+        // SIGIL_CONFIG.
         next: bay({
           host: "ubuntu@51.255.160.17",
           stack: "lore",
@@ -421,9 +413,5 @@ export default defineConfig({
         "jobs.landingBatch.outcome.",
       ],
     }),
-    // `alepha rehearse`: the pending migrations applied to a throwaway copy
-    // of lore-production, row counts compared (#Q2603). Run only on an
-    // ephemeral CI runner with interruption cleanup, never from a laptop.
-    RehearseMigrationCommand,
   ],
 });
