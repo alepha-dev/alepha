@@ -70,6 +70,7 @@ export class WorkProjectEvents {
     this.catalog.register({
       name: "release.published",
       label: "Release published",
+      badge: { tone: "success", label: "Released" },
       resource: "releases",
       subject: "release",
       fields: {
@@ -89,6 +90,7 @@ export class WorkProjectEvents {
     this.catalog.register({
       name: "epic.completed",
       label: "Epic completed",
+      badge: { tone: "success", label: "Epic completed" },
       resource: "epics",
       subject: "epic",
       fields: { epic_id: "number", shortId: "number", quest_count: "number" },
@@ -194,6 +196,7 @@ export class WorkProjectEvents {
     this.catalog.register({
       name: "quest.held",
       label: "Quest put on hold",
+      badge: { tone: "warning", label: "Quest held" },
       resource: "quests",
       subject: "quest",
       fields: { ...quest },
@@ -220,6 +223,7 @@ export class WorkProjectEvents {
     this.catalog.register({
       name: "quest.completed",
       label: "Quest completed",
+      badge: { tone: "success", label: "Quest completed" },
       resource: "quests",
       subject: "quest",
       fields: { ...quest },

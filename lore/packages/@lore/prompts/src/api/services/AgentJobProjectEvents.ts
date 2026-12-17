@@ -61,11 +61,13 @@ export class AgentJobProjectEvents {
       name: "agent.job.succeeded",
       label: "Agent job succeeded",
       outcome: "succeeded",
+      badge: { tone: "success", label: "Job succeeded" },
     },
     {
       name: "agent.job.failed",
       label: "Agent job failed",
       outcome: "failed",
+      badge: { tone: "error", label: "Job failed" },
     },
   ] as const;
 
@@ -91,6 +93,7 @@ export class AgentJobProjectEvents {
       this.catalog.register({
         name: definition.name,
         label: definition.label,
+        badge: definition.badge,
         resource: "jobs",
         subject: "job",
         fields: {

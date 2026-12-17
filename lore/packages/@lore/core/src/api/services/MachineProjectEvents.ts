@@ -63,15 +63,28 @@ export class MachineProjectEvents {
       filter: { field: "machine_id", resource: "machine" },
     } as const;
 
-    for (const [name, label] of [
-      ["machine.expired", "Machine past its TTL"],
-      ["machine.offline", "Machine offline"],
-      ["machine.online", "Machine back online"],
+    for (const [name, label, badge] of [
+      [
+        "machine.expired",
+        "Machine past its TTL",
+        { tone: "warning", label: "Host expired" },
+      ],
+      [
+        "machine.offline",
+        "Machine offline",
+        { tone: "error", label: "Host offline" },
+      ],
+      [
+        "machine.online",
+        "Machine back online",
+        { tone: "success", label: "Host online" },
+      ],
     ] as const)
       this.catalog.register({
         ...common,
         name,
         label,
+        badge,
         fields: {
           machine_id: "text",
           machine: "text",
@@ -83,14 +96,23 @@ export class MachineProjectEvents {
           text: MachineProjectEvents.TEXTS[name],
         }),
       });
-    for (const [name, label] of [
-      ["machine.unit_failed", "Watched unit failed on a machine"],
-      ["machine.unit_recovered", "Watched unit recovered on a machine"],
+    for (const [name, label, badge] of [
+      [
+        "machine.unit_failed",
+        "Watched unit failed on a machine",
+        { tone: "error", label: "Unit failed" },
+      ],
+      [
+        "machine.unit_recovered",
+        "Watched unit recovered on a machine",
+        { tone: "success", label: "Recovered" },
+      ],
     ] as const)
       this.catalog.register({
         ...common,
         name,
         label,
+        badge,
         fields: {
           machine_id: "text",
           machine: "text",
@@ -103,14 +125,23 @@ export class MachineProjectEvents {
           text: `${typeof it.unit === "string" && it.unit ? `${it.unit}: ` : ""}${MachineProjectEvents.TEXTS[name]}`,
         }),
       });
-    for (const [name, label] of [
-      ["machine.resource_high", "Machine over a resource threshold"],
-      ["machine.resource_ok", "Machine back under a resource threshold"],
+    for (const [name, label, badge] of [
+      [
+        "machine.resource_high",
+        "Machine over a resource threshold",
+        { tone: "warning", label: "Resource high" },
+      ],
+      [
+        "machine.resource_ok",
+        "Machine back under a resource threshold",
+        { tone: "success", label: "Recovered" },
+      ],
     ] as const)
       this.catalog.register({
         ...common,
         name,
         label,
+        badge,
         fields: {
           machine_id: "text",
           machine: "text",

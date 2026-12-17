@@ -46,6 +46,7 @@ export class AccountCreditEvents {
     this.catalog.register({
       name: AccountCreditEvents.EVENT,
       label: "Your agent account ran out of credit",
+      badge: { tone: "warning", label: "Credits exhausted" },
       resource: "accounts",
       subject: "account",
       fields: {

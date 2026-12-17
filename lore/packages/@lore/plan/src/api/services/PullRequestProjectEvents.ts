@@ -1,5 +1,6 @@
 import {
   LoreDatabase,
+  type ProjectEventBadge,
   ProjectEventCatalog,
   ProjectEvents,
   PullRequestStateService,
@@ -62,10 +63,12 @@ export class PullRequestProjectEvents {
       name: string,
       label: string,
       message: (it: Record<string, unknown>) => { title: string; text: string },
+      badge?: ProjectEventBadge,
     ) =>
       this.catalog.register({
         name,
         label,
+        ...(badge ? { badge } : {}),
         resource: "quests",
         subject: "pull_request",
         fields: { ...PullRequestProjectEvents.FIELDS },
@@ -86,10 +89,15 @@ export class PullRequestProjectEvents {
       title: `Pull request ready: ${pr(it)}`,
       text: "It left draft.",
     }));
-    event("pull_request.merged", "Pull request merged", (it) => ({
-      title: `Pull request merged: ${pr(it)}`,
-      text: `Into ${this.text(it.base_ref)}.`,
-    }));
+    event(
+      "pull_request.merged",
+      "Pull request merged",
+      (it) => ({
+        title: `Pull request merged: ${pr(it)}`,
+        text: `Into ${this.text(it.base_ref)}.`,
+      }),
+      { tone: "success", label: "Merged" },
+    );
     event("pull_request.closed", "Pull request closed unmerged", (it) => ({
       title: `Pull request closed: ${pr(it)}`,
       text: "Closed without a merge.",
@@ -109,14 +117,24 @@ export class PullRequestProjectEvents {
           ? "It was approved."
           : "Changes were requested.",
     }));
-    event("pull_request.checks_failed", "Pull request checks failed", (it) => ({
-      title: `Checks failed: ${pr(it)}`,
-      text: "A check on its head failed.",
-    }));
-    event("pull_request.checks_passed", "Pull request checks passed", (it) => ({
-      title: `Checks passed: ${pr(it)}`,
-      text: "Every check on its head passed.",
-    }));
+    event(
+      "pull_request.checks_failed",
+      "Pull request checks failed",
+      (it) => ({
+        title: `Checks failed: ${pr(it)}`,
+        text: "A check on its head failed.",
+      }),
+      { tone: "error", label: "Checks failed" },
+    );
+    event(
+      "pull_request.checks_passed",
+      "Pull request checks passed",
+      (it) => ({
+        title: `Checks passed: ${pr(it)}`,
+        text: "Every check on its head passed.",
+      }),
+      { tone: "success", label: "Checks passed" },
+    );
     event("pull_request.trusted", "Pull request trusted", (it) => ({
       title: `Pull request trusted: ${pr(it)}`,
       text: "A member trusted it: agents may act on it now.",
@@ -124,6 +142,7 @@ export class PullRequestProjectEvents {
     this.catalog.register({
       name: "workflow_run.failed",
       label: "Workflow run failed on the default branch",
+      badge: { tone: "error", label: "Workflow failed" },
       resource: "quests",
       subject: "workflow_run",
       fields: {
