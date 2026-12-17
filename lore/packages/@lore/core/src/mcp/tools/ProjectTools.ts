@@ -21,6 +21,7 @@ import { LoreViewerAllowlist } from "../../api/security/LoreViewerAllowlist.ts";
 import { JobKeyService } from "../../api/services/JobKeyService.ts";
 import { McpProjectScope } from "../../api/services/McpProjectScope.ts";
 import { ProjectArchiveGuard } from "../../api/services/ProjectArchiveGuard.ts";
+import { ProjectMembershipService } from "../../api/services/ProjectMembershipService.ts";
 import { ProjectSecurityService } from "../../api/services/ProjectSecurityService.ts";
 import {
   projectActivityParamsSchema,
@@ -41,6 +42,7 @@ import { ProjectContextRegistry } from "../services/ProjectContextRegistry.ts";
  */
 export class ProjectTools {
   protected readonly projectController = $inject(ProjectController);
+  protected readonly membership = $inject(ProjectMembershipService);
   protected readonly projectMerges = $inject(ProjectMergeController);
   protected readonly contextSections = $inject(ProjectContextRegistry);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
@@ -205,7 +207,7 @@ export class ProjectTools {
     if (!me) {
       throw new UnauthorizedError();
     }
-    return this.projectController.listProjectsOf(me.id);
+    return this.membership.listProjectsOf(me.id);
   }
 
   /**

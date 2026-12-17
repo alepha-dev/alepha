@@ -10,7 +10,7 @@ import {
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { ProjectQualityReportService } from "../services/ProjectQualityReportService.ts";
 import { ProjectReportRegistry } from "../services/ProjectReportRegistry.ts";
-import { QualityController } from "./QualityController.ts";
+import { QualityService } from "../services/QualityService.ts";
 
 /**
  * The Reports Quality tab (#Q3070): coverage and test totals pushed by CI, a
@@ -18,7 +18,7 @@ import { QualityController } from "./QualityController.ts";
  */
 export class QualityReportsController {
   protected readonly quality = $inject(ProjectQualityReportService);
-  protected readonly qualityApi = $inject(QualityController);
+  protected readonly qualityService = $inject(QualityService);
   protected readonly sections = $inject(ProjectReportRegistry);
 
   constructor() {
@@ -27,7 +27,7 @@ export class QualityReportsController {
 
   protected report(id: number, query: ReportsQuery) {
     return this.quality.report(id, query, (run) =>
-      this.qualityApi.resource(run),
+      this.qualityService.resource(run),
     );
   }
 

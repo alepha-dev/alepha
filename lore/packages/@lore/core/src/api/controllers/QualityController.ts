@@ -38,8 +38,9 @@ export class QualityController {
    * another field is a field initializer, so a gate declared below its first
    * use is `undefined` at construction time.
    */
-  protected ownsProject = (requires: string | string[]) =>
-    $ownsProject({ requires, param: "projectId" });
+  protected ownsProject(requires: string | string[]) {
+    return $ownsProject({ requires, param: "projectId" });
+  }
 
   /**
    * How much history one read hands the tab. With one row per branch per day,
@@ -156,23 +157,6 @@ export class QualityController {
    * The row, flattened to what the API returns.
    */
   resource(run: QualityRun) {
-    return {
-      id: run.id,
-      projectId: run.projectId,
-      createdAt: run.createdAt,
-      updatedAt: run.updatedAt,
-      day: run.day,
-      commitSha: run.commitSha,
-      branch: run.branch,
-      coverageLines: run.coverageLines,
-      coverageStatements: run.coverageStatements,
-      coverageFunctions: run.coverageFunctions,
-      coverageBranches: run.coverageBranches,
-      testsTotal: run.testsTotal,
-      testsPassed: run.testsPassed,
-      testsFailed: run.testsFailed,
-      testsSkipped: run.testsSkipped,
-      durationMs: run.durationMs,
-    };
+    return this.quality.resource(run);
   }
 }

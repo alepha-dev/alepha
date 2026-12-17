@@ -1,5 +1,8 @@
 import type { RunController } from "@lore/plan-requirements/api";
-import type { QuestController } from "@lore/plan/api";
+import type {
+  QuestAttachmentController,
+  QuestController,
+} from "@lore/plan/api";
 import type { FolioAttachmentController } from "@lore/remember/api";
 import type { FolioController } from "@lore/remember/api";
 import { $inject, AlephaError, z } from "alepha";
@@ -50,6 +53,9 @@ export class AttachmentUploader {
    * ordering constraint every `$client` in this package carries.
    */
   protected readonly quests = $client<QuestController>(this.client.scope());
+  protected readonly questAttachments = $client<QuestAttachmentController>(
+    this.client.scope(),
+  );
   protected readonly runs = $client<RunController>(this.client.scope());
   protected readonly folios = $client<FolioController>(this.client.scope());
   protected readonly folioAttachments = $client<FolioAttachmentController>(
@@ -88,12 +94,12 @@ export class AttachmentUploader {
     );
 
     // `addAttachment` dedupes on the file id, so a retry cannot double up.
-    await this.quests.addAttachment({
+    await this.questAttachments.addAttachment({
       params: { id: quest.id },
       body: { fileId },
     });
 
-    const files = await this.quests.listQuestAttachments({
+    const files = await this.questAttachments.listQuestAttachments({
       params: { id: quest.id },
     });
     const stored = files.find((it) => it.fileId === fileId);

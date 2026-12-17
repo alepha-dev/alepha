@@ -8,7 +8,6 @@ import {
   personaShowcaseSchema,
 } from "../schemas/personaInsightSchemas.ts";
 import { PersonaInsightService } from "../services/PersonaInsightService.ts";
-import { PersonaController } from "./PersonaController.ts";
 
 /**
  * A persona's scope changes, where "Open as" leads, and its showcase
@@ -16,10 +15,10 @@ import { PersonaController } from "./PersonaController.ts";
  */
 export class PersonaInsightController {
   protected readonly insights = $inject(PersonaInsightService);
-  protected readonly personas = $inject(PersonaController);
 
-  protected ownsProject = () =>
-    $ownsProject({ requires: "persona:read", param: "projectId" });
+  protected ownsProject() {
+    return $ownsProject({ requires: "persona:read", param: "projectId" });
+  }
 
   getPersonaChanges = $action({
     method: "GET",
@@ -31,7 +30,7 @@ export class PersonaInsightController {
     },
     handler: async ({ params }) =>
       await this.insights.changesOf(
-        await this.personas.byNumber(params.projectId, params.number),
+        await this.insights.personaByNumber(params.projectId, params.number),
       ),
   });
 
@@ -45,7 +44,7 @@ export class PersonaInsightController {
     },
     handler: async ({ params }) =>
       await this.insights.appCopyOf(
-        await this.personas.byNumber(params.projectId, params.number),
+        await this.insights.personaByNumber(params.projectId, params.number),
       ),
   });
 
@@ -59,7 +58,7 @@ export class PersonaInsightController {
     },
     handler: async ({ params }) =>
       await this.insights.showcaseOf(
-        await this.personas.byNumber(params.projectId, params.number),
+        await this.insights.personaByNumber(params.projectId, params.number),
       ),
   });
 }

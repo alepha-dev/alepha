@@ -1,4 +1,7 @@
-import type { QuestController } from "@lore/plan/api";
+import type {
+  QuestAttachmentController,
+  QuestController,
+} from "@lore/plan/api";
 import type {
   FolioAttachmentController,
   FolioController,
@@ -31,6 +34,9 @@ export class AttachmentDownloader {
    * sees `undefined` if that field is declared below it.
    */
   protected readonly quests = $client<QuestController>(this.client.scope());
+  protected readonly questAttachments = $client<QuestAttachmentController>(
+    this.client.scope(),
+  );
   protected readonly folios = $client<FolioController>(this.client.scope());
   protected readonly folioAttachments = $client<FolioAttachmentController>(
     this.client.scope(),
@@ -82,7 +88,7 @@ export class AttachmentDownloader {
     const quest = await this.quests.getQuestByShortId({
       params: { projectId: input.projectId, shortId: input.questShortId },
     });
-    const files = await this.quests.listQuestAttachments({
+    const files = await this.questAttachments.listQuestAttachments({
       params: { id: quest.id },
     });
     const found =

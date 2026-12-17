@@ -181,6 +181,30 @@ export class QualityService {
   protected today(): string {
     return this.dateTime.nowISOString().slice(0, 10);
   }
+
+  /**
+   * The row, flattened to what the API returns.
+   */
+  public resource(run: QualityRun) {
+    return {
+      id: run.id,
+      projectId: run.projectId,
+      createdAt: run.createdAt,
+      updatedAt: run.updatedAt,
+      day: run.day,
+      commitSha: run.commitSha,
+      branch: run.branch,
+      coverageLines: run.coverageLines,
+      coverageStatements: run.coverageStatements,
+      coverageFunctions: run.coverageFunctions,
+      coverageBranches: run.coverageBranches,
+      testsTotal: run.testsTotal,
+      testsPassed: run.testsPassed,
+      testsFailed: run.testsFailed,
+      testsSkipped: run.testsSkipped,
+      durationMs: run.durationMs,
+    };
+  }
 }
 
 /**

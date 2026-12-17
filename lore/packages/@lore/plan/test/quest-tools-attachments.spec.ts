@@ -11,8 +11,11 @@ import { AlephaServer } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
 import { describe, expect, it } from "vitest";
 
-import { QuestController } from "../src/api/index.ts";
-import { LorePlanApi } from "../src/api/index.ts";
+import {
+  LorePlanApi,
+  QuestAttachmentController,
+  QuestController,
+} from "../src/api/index.ts";
 import { QuestTools } from "../src/mcp/index.ts";
 import { LorePlanMcp } from "../src/mcp/index.ts";
 
@@ -57,6 +60,7 @@ const setup = async () => {
   const counter = alepha.inject(ReadCounter);
   const questTools = alepha.inject(QuestTools);
   const questApi = alepha.inject(QuestController);
+  const attachmentApi = alepha.inject(QuestAttachmentController);
   const projectApi = alepha.inject(ProjectController);
   const users = alepha.inject(UserService);
   await alepha.start();
@@ -97,14 +101,14 @@ const setup = async () => {
     questId = quest.id,
   ): Promise<string> => {
     const uploaded = await asUser(OWNER, () =>
-      questApi.uploadAttachment({
+      attachmentApi.uploadAttachment({
         // Re-wrapped so the part is an `ArrayBuffer`-backed view: a bare
         // `Buffer` is `ArrayBufferLike` and does not satisfy `BlobPart`.
         body: { file: new File([new Uint8Array(bytes)], name, { type }) },
       }),
     );
     await asUser(OWNER, () =>
-      questApi.addAttachment({
+      attachmentApi.addAttachment({
         params: { id: questId },
         body: { fileId: uploaded.fileId },
       }),
@@ -117,6 +121,7 @@ const setup = async () => {
     counter,
     questTools,
     questApi,
+    attachmentApi,
     project,
     quest,
     call,
@@ -407,7 +412,8 @@ describe("Lore MCP: quest attachments", () => {
  */
 describe("listQuestAttachments", () => {
   it("lists every attachment in attach order, in one read", async () => {
-    const { questApi, quest, asUser, attach, counter, OWNER } = await setup();
+    const { attachmentApi, quest, asUser, attach, counter, OWNER } =
+      await setup();
 
     await attach("first.png", "image/png", PNG_BYTES);
     await attach("second.txt", "text/plain", Buffer.from("hello", "utf8"));
@@ -415,7 +421,7 @@ describe("listQuestAttachments", () => {
 
     counter.reset();
     const listed = await asUser(OWNER, () =>
-      questApi.listQuestAttachments({ params: { id: quest.id } }),
+      attachmentApi.listQuestAttachments({ params: { id: quest.id } }),
     );
 
     expect(listed.map((it) => it.name)).toEqual([
@@ -430,7 +436,8 @@ describe("listQuestAttachments", () => {
   });
 
   it("skips an attachment whose file row is gone, and keeps the rest", async () => {
-    const { alepha, questApi, quest, asUser, attach, OWNER } = await setup();
+    const { alepha, attachmentApi, quest, asUser, attach, OWNER } =
+      await setup();
 
     await attach("kept.png", "image/png", PNG_BYTES);
     const doomed = await attach("gone.png", "image/png", PNG_BYTES);
@@ -441,7 +448,7 @@ describe("listQuestAttachments", () => {
     await alepha.inject(FileService).fileRepository.deleteById(doomed);
 
     const listed = await asUser(OWNER, () =>
-      questApi.listQuestAttachments({ params: { id: quest.id } }),
+      attachmentApi.listQuestAttachments({ params: { id: quest.id } }),
     );
 
     // Absent from the batched result set has to mean exactly what the old
@@ -450,11 +457,11 @@ describe("listQuestAttachments", () => {
   });
 
   it("answers an empty list without reading anything", async () => {
-    const { questApi, quest, asUser, counter, OWNER } = await setup();
+    const { attachmentApi, quest, asUser, counter, OWNER } = await setup();
 
     counter.reset();
     const listed = await asUser(OWNER, () =>
-      questApi.listQuestAttachments({ params: { id: quest.id } }),
+      attachmentApi.listQuestAttachments({ params: { id: quest.id } }),
     );
 
     // `inArray: []` throws, so a quest with no attachments must return

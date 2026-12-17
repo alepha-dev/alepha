@@ -57,11 +57,12 @@ export class RequirementController {
    */
   protected requirementNumber = $sequence();
 
-  protected ownsProject = (requires: string) =>
-    $ownsProject({ requires, param: "projectId" });
+  protected ownsProject(requires: string) {
+    return $ownsProject({ requires, param: "projectId" });
+  }
 
-  protected ownsProjectForWrite = (requires: string) =>
-    $ownsProject({
+  protected ownsProjectForWrite(requires: string) {
+    return $ownsProject({
       requires,
       param: "projectId",
       capability: {
@@ -70,9 +71,10 @@ export class RequirementController {
         action: "write a requirement",
       },
     });
+  }
 
-  protected ownsRequirementForWrite = (requires: string) =>
-    $ownsProject({
+  protected ownsRequirementForWrite(requires: string) {
+    return $ownsProject({
       requires,
       repository: () => this.requirements,
       param: "id",
@@ -82,6 +84,7 @@ export class RequirementController {
         action: "write a requirement",
       },
     });
+  }
 
   protected async log(
     action: string,
@@ -512,11 +515,6 @@ export class RequirementController {
     projectId: number,
     number: number,
   ): Promise<Requirement> {
-    const [row] = await this.requirements.findMany({
-      where: { projectId: { eq: projectId }, number: { eq: number } },
-      limit: 1,
-    });
-    if (!row) throw new NotFoundError(`Requirement #S${number} not found`);
-    return row;
+    return this.service.byNumber(projectId, number);
   }
 }

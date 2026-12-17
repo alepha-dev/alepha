@@ -1,6 +1,7 @@
 import type { ProjectController, PullRequestController } from "@lore/core/api";
 import type { EpicController } from "@lore/plan/api";
 import type { FeedbackController } from "@lore/plan/api";
+import type { QuestAttachmentController } from "@lore/plan/api";
 import type { QuestCommentController } from "@lore/plan/api";
 import type { QuestController } from "@lore/plan/api";
 import type { QuestUsageController } from "@lore/plan/api";
@@ -85,6 +86,9 @@ export class QuestCommand {
    * below it sees `undefined`.
    */
   protected readonly questApi = $client<QuestController>(this.client.scope());
+  protected readonly attachmentApi = $client<QuestAttachmentController>(
+    this.client.scope(),
+  );
   protected readonly commentApi = $client<QuestCommentController>(
     this.client.scope(),
   );
@@ -282,7 +286,7 @@ export class QuestCommand {
         params: { id: quest.id },
         query: {},
       });
-      const attachments = await this.questApi.listQuestAttachments({
+      const attachments = await this.attachmentApi.listQuestAttachments({
         params: { id: quest.id },
       });
       // A quest in an epic with no pull request of its own shows the
@@ -1652,7 +1656,7 @@ export class QuestCommand {
       const quest = await this.questApi.getQuestByShortId({
         params: { projectId, shortId },
       });
-      const file = await this.questApi.getQuestAttachment({
+      const file = await this.attachmentApi.getQuestAttachment({
         params: { id: quest.id, fileId: flags.attachment },
       });
       const bytes = Buffer.from(file.data, "base64");

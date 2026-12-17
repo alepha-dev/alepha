@@ -1,7 +1,6 @@
-import { $inject, Alepha } from "alepha";
+import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
-import { ProjectController } from "../controllers/ProjectController.ts";
 import type { DashboardCardValue } from "../schemas/dashboardCardValueSchema.ts";
 import { DashboardMetricCatalog } from "../schemas/DashboardMetricCatalog.ts";
 import { DashboardMetricRegistry } from "./DashboardMetricRegistry.ts";
@@ -9,36 +8,28 @@ import type {
   DashboardMetricResolver,
   DashboardResolvable,
 } from "./DashboardMetricResolver.ts";
+import { ProjectActivityService } from "./ProjectActivityService.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 /**
  * The project's last recorded writes (#Q2659), as the Activity page lists
- * them: read through `ProjectController.activityPage`, the page's own read
+ * them: read through `ProjectActivityService.activityPage`, the page's own read
  * behind its gate, so the
  * tile is narrowed to the enabled capabilities exactly as the page is, and
  * names actors the same way.
  */
 export class ActivityFeedMetric implements DashboardMetricResolver {
-  protected readonly alepha = $inject(Alepha);
   protected readonly dashboard = $inject(DashboardMetricRegistry);
   protected readonly catalog = $inject(DashboardMetricCatalog);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly security = $inject(ProjectSecurityService);
+  protected readonly activity = $inject(ProjectActivityService);
 
   constructor() {
     this.dashboard.register(this);
   }
 
   readonly metric = "activityFeed";
-
-  /**
-   * Resolved on use, never held as a field: a field would make `ProjectController`
-   * injected by a boot service, so it could never be a pure controller
-   * created on its first request (#Q3399).
-   */
-  protected projects(): ProjectController {
-    return this.alepha.inject(ProjectController);
-  }
 
   /**
    * The typed reference prefix per resource kind, for the row's chip.
@@ -67,7 +58,7 @@ export class ActivityFeedMetric implements DashboardMetricResolver {
         continue;
       }
       // The board's window: the feed slot's data gate is "anything in it".
-      const page = await this.projects().activityPage(
+      const page = await this.activity.activityPage(
         project.id,
         {
           size: 8,

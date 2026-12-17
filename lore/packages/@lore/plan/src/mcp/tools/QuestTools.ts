@@ -1,8 +1,8 @@
-import { PullRequestStateService } from "@lore/core/api";
 import {
   JobKeyService,
   LiveQuestRegistry,
-  ProjectController,
+  ProjectMembershipService,
+  PullRequestStateService,
 } from "@lore/core/api";
 import {
   AttachmentContentService,
@@ -17,16 +17,20 @@ import { currentUserAtom } from "alepha/security";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import { EpicController } from "../../api/controllers/EpicController.ts";
-import { FeedbackController } from "../../api/controllers/FeedbackController.ts";
+import { QuestAttachmentController } from "../../api/controllers/QuestAttachmentController.ts";
 import { QuestCommentController } from "../../api/controllers/QuestCommentController.ts";
 import { QuestController } from "../../api/controllers/QuestController.ts";
 import { QuestUsageController } from "../../api/controllers/QuestUsageController.ts";
 import { ReleaseController } from "../../api/controllers/ReleaseController.ts";
 import { QUEST_EPIC_NONE } from "../../api/schemas/questEpicFilter.ts";
 import type { QuestStatus } from "../../api/schemas/questResourceSchema.ts";
+import { FeedbackTriageService } from "../../api/services/FeedbackTriageService.ts";
 import { PlanLiveQuests } from "../../api/services/PlanLiveQuests.ts";
 import { QuestAssignedAt } from "../../api/services/QuestAssignedAt.ts";
+import { QuestAttachmentService } from "../../api/services/QuestAttachmentService.ts";
+import { QuestCommentService } from "../../api/services/QuestCommentService.ts";
 import { QuestDraftService } from "../../api/services/QuestDraftService.ts";
+import { QuestQueryService } from "../../api/services/QuestQueryService.ts";
 import { QuestResourceMapper } from "../../api/services/QuestResourceMapper.ts";
 import { QuestUsageService } from "../../api/services/QuestUsageService.ts";
 import {
@@ -96,18 +100,17 @@ import { ProjectMemberResolver } from "../services/ProjectMemberResolver.ts";
  */
 export class QuestTools {
   protected readonly questController = $inject(QuestController);
-  protected readonly usageController = $inject(QuestUsageController);
+  protected readonly questQuery = $inject(QuestQueryService);
+  protected readonly questAttachments = $inject(QuestAttachmentService);
+  protected readonly questComments = $inject(QuestCommentService);
+  protected readonly feedbackTriage = $inject(FeedbackTriageService);
+  protected readonly membership = $inject(ProjectMembershipService);
   protected readonly usage = $inject(QuestUsageService);
   protected readonly pullRequestStates = $inject(PullRequestStateService);
   protected readonly drafts = $inject(QuestDraftService);
   protected readonly jobKeys = $inject(JobKeyService);
-  protected readonly projectController = $inject(ProjectController);
-  protected readonly feedbackController = $inject(FeedbackController);
-  protected readonly epicController = $inject(EpicController);
-  protected readonly releaseController = $inject(ReleaseController);
   protected readonly epicRefs = $inject(EpicRefService);
   protected readonly members = $inject(ProjectMemberResolver);
-  protected readonly commentController = $inject(QuestCommentController);
   protected readonly questMapper = $inject(QuestResourceMapper);
   /**
    * When a quest nobody started was handed to its assignee (#Q4822): the
@@ -166,8 +169,8 @@ export class QuestTools {
     discussionTruncated: boolean;
   }> {
     const [rows, users] = await Promise.all([
-      this.commentController.latestCommentsOf(questId, this.discussionCap + 1),
-      this.projectController.getProjectUsers({ params: { id: projectId } }),
+      this.questComments.latestCommentsOf(questId, this.discussionCap + 1),
+      this.membership.membersOf(projectId),
     ]);
     if (rows.length === 0) {
       return { discussion: [], discussionTruncated: false };
@@ -206,10 +209,7 @@ export class QuestTools {
     projectId: number,
     shortId: number,
   ): Promise<number> {
-    const found = await this.feedbackController.resolveShortId(
-      projectId,
-      shortId,
-    );
+    const found = await this.feedbackTriage.resolveShortId(projectId, shortId);
     if (found == null) {
       throw new NotFoundError(
         `Feedback with shortId ${shortId} not found in this project`,
@@ -230,7 +230,9 @@ export class QuestTools {
     tag: string,
   ): Promise<number> {
     const found = (
-      await this.releaseController.getReleases({ params: { projectId } })
+      await this.alepha
+        .inject(ReleaseController)
+        .getReleases({ params: { projectId } })
     ).find((release) => release.tag === tag);
     if (!found) {
       throw new NotFoundError(`Release '${tag}' not found in this project`);
@@ -315,20 +317,25 @@ export class QuestTools {
     },
     handler: async ({ params }) => {
       const id = await this.resolveQuestId(params);
-      const comment = await this.commentController.createQuestComment({
-        params: { id },
-        // Stamped unconditionally: this tool is only ever reached over MCP,
-        // so every comment it writes was written by a machine. Without it
-        // the row is indistinguishable from one the owner typed, because
-        // over MCP the session user IS the owner's account.
-        // `client` is self-reported, exactly as `clientInfo.name` would be,
-        // so taking it as a param costs nothing in trust. Reading it off
-        // `initialize` instead needs framework plumbing: the Streamable HTTP
-        // transport keeps no per-session state, and the provider is a
-        // process-global singleton, which is the same shape that already had
-        // to be backed out for protocol-version negotiation.
-        body: { body: params.body, source: { kind: "mcp", client: params.as } },
-      });
+      const comment = await this.alepha
+        .inject(QuestCommentController)
+        .createQuestComment({
+          params: { id },
+          // Stamped unconditionally: this tool is only ever reached over MCP,
+          // so every comment it writes was written by a machine. Without it
+          // the row is indistinguishable from one the owner typed, because
+          // over MCP the session user IS the owner's account.
+          // `client` is self-reported, exactly as `clientInfo.name` would be,
+          // so taking it as a param costs nothing in trust. Reading it off
+          // `initialize` instead needs framework plumbing: the Streamable HTTP
+          // transport keeps no per-session state, and the provider is a
+          // process-global singleton, which is the same shape that already had
+          // to be backed out for protocol-version negotiation.
+          body: {
+            body: params.body,
+            source: { kind: "mcp", client: params.as },
+          },
+        });
 
       // The author is the session user, so it is whoever the caller is —
       // resolving the name here would cost a round-trip to tell them
@@ -418,7 +425,7 @@ export class QuestTools {
       // may not read (#Q4287) and each row's owner by handle (#Q4822), one
       // read, none when no row has one.
       const [commentStats, hidden, handleOf] = await Promise.all([
-        this.commentController.commentStatsFor(
+        this.questComments.commentStatsFor(
           result.content.map((quest) => quest.id),
         ),
         this.jobKeys.hiddenFor(projectId),
@@ -539,7 +546,7 @@ export class QuestTools {
         : undefined;
       let epicId: number | undefined;
       if (params.epic_number != null) {
-        const epic = await this.epicController.getEpicByNumber({
+        const epic = await this.alepha.inject(EpicController).getEpicByNumber({
           params: { projectId, number: params.epic_number },
         });
         this.drafts.assertDraftableInto(epic, params.draft);
@@ -1036,10 +1043,11 @@ export class QuestTools {
           params.project,
           params.project_name,
         );
-        const epic = await this.epicController.getEpicByNumber({
+        const epicController = this.alepha.inject(EpicController);
+        const epic = await epicController.getEpicByNumber({
           params: { projectId, number: params.epic_number },
         });
-        const result = await this.epicController.markEpicLanded({
+        const result = await epicController.markEpicLanded({
           params: { id: epic.id },
         });
         return { epic: { number: result.number, status: result.status } };
@@ -1123,10 +1131,12 @@ export class QuestTools {
         project_name: _n,
         ...input
       } = params;
-      const entry = await this.usageController.addQuestUsage({
-        params: { id },
-        body: input,
-      });
+      const entry = await this.alepha
+        .inject(QuestUsageController)
+        .addQuestUsage({
+          params: { id },
+          body: input,
+        });
       const [quest, usage] = await Promise.all([
         this.questController.getQuestById({ params: { id } }),
         this.usage.usageOf(id),
@@ -1218,7 +1228,7 @@ export class QuestTools {
         usage,
       ] = await Promise.all([
         quest.dependsOn != null
-          ? this.questController.shortIdOf(quest.projectId, quest.dependsOn)
+          ? this.questQuery.shortIdOf(quest.projectId, quest.dependsOn)
           : undefined,
         // `quest_get` is direct addressing, so it never gates on the
         // epic's status (design §5.3): this is purely enrichment, and
@@ -1230,7 +1240,7 @@ export class QuestTools {
         // on a quest is exactly what the next session must find.
         this.loadDiscussion(quest.id, quest.projectId),
         // Skipped when the quest carries no files, the common case.
-        this.questController.attachmentFilesOf(quest.attachments ?? []),
+        this.questAttachments.attachmentFilesOf(quest.attachments ?? []),
         // Where its commits run (#E154), from Ship through core's registry;
         // undefined with no Ship module, and for a reader without
         // `app:read`, since it names apps (#Q3794).
@@ -1345,9 +1355,11 @@ export class QuestTools {
     },
     handler: async ({ params }) => {
       const id = await this.resolveQuestId(params);
-      const file = await this.questController.getQuestAttachment({
-        params: { id, fileId: params.attachmentId },
-      });
+      const file = await this.alepha
+        .inject(QuestAttachmentController)
+        .getQuestAttachment({
+          params: { id, fileId: params.attachmentId },
+        });
 
       return this.attachmentContent.render(file);
     },
@@ -1562,7 +1574,7 @@ export class QuestTools {
           epicDetachId = current.epicId;
         }
       } else if (params.epic_number != null && current) {
-        const epic = await this.epicController.getEpicByNumber({
+        const epic = await this.alepha.inject(EpicController).getEpicByNumber({
           params: { projectId: current.projectId, number: params.epic_number },
         });
         epicAttachId = epic.id;
@@ -1598,12 +1610,12 @@ export class QuestTools {
       // fields were written, which is the cost of that order.
       const moveEpic = async () => {
         if (epicAttachId != null) {
-          await this.epicController.attachQuest({
+          await this.alepha.inject(EpicController).attachQuest({
             params: { id: epicAttachId },
             body: { questId: id },
           });
         } else if (epicDetachId != null) {
-          await this.epicController.detachQuest({
+          await this.alepha.inject(EpicController).detachQuest({
             params: { id: epicDetachId, questId: id },
           });
         }

@@ -4,6 +4,7 @@ import { compareReleaseTags, epics, releases } from "@lore/plan/schemas";
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
+import { NotFoundError } from "alepha/server";
 
 import { personas } from "../entities/personas.ts";
 import { requirementMetricDays } from "../entities/requirementMetricDays.ts";
@@ -407,5 +408,20 @@ export class RequirementService {
         rows.flatMap((it) => (it.requirementId ? [it.requirementId] : [])),
       ),
     ];
+  }
+
+  /**
+   * A live requirement of the project by its number, or a 404.
+   */
+  public async byNumber(
+    projectId: number,
+    number: number,
+  ): Promise<Requirement> {
+    const [row] = await this.requirements.findMany({
+      where: { projectId: { eq: projectId }, number: { eq: number } },
+      limit: 1,
+    });
+    if (!row) throw new NotFoundError(`Requirement #S${number} not found`);
+    return row;
   }
 }

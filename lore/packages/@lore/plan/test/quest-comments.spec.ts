@@ -9,8 +9,12 @@ import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
-import { QuestCommentController, QuestController } from "../src/api/index.ts";
-import { LorePlanApi } from "../src/api/index.ts";
+import {
+  LorePlanApi,
+  QuestAttachmentController,
+  QuestCommentController,
+  QuestController,
+} from "../src/api/index.ts";
 import { createTestMemberByProjectId } from "../src/testing/index.ts";
 
 /**
@@ -34,6 +38,7 @@ interface TestContext {
   admin: AdminUserController;
   projects: ProjectController;
   quests: QuestController;
+  questAttachments: QuestAttachmentController;
   comments: QuestCommentController;
   probe: Probe;
   fake: FakeProvider;
@@ -60,6 +65,7 @@ const setup = async (): Promise<TestContext> => {
     admin: alepha.inject(AdminUserController),
     projects: alepha.inject(ProjectController),
     quests: alepha.inject(QuestController),
+    questAttachments: alepha.inject(QuestAttachmentController),
     comments: alepha.inject(QuestCommentController),
     fake: alepha.inject(FakeProvider),
   };
@@ -232,7 +238,7 @@ describe("QuestCommentController", () => {
       await createTestMemberByProjectId(ctx.alepha, projectId, member.id);
       const quest = await createQuest(ctx, owner, projectId);
 
-      const uploaded = await ctx.quests.uploadAttachment.fetch(
+      const uploaded = await ctx.questAttachments.uploadAttachment.fetch(
         { body: { file: png() } },
         { user: owner },
       );
@@ -290,7 +296,7 @@ describe("QuestCommentController", () => {
         ),
       ).rejects.toThrow(/body or an attachment/);
 
-      const theirs = await ctx.quests.uploadAttachment.fetch(
+      const theirs = await ctx.questAttachments.uploadAttachment.fetch(
         { body: { file: png() } },
         { user: member },
       );

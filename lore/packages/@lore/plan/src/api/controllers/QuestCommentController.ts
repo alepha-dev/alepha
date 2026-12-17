@@ -1,19 +1,18 @@
 import {
+  $ownsProject,
   CommentService,
   MentionNotifier,
-  $ownsProject,
   auditActor,
   auditScope,
 } from "@lore/core/api";
 import {
-  commentSourceSchema,
-  comments,
-  formatReference,
   type Comment,
+  comments,
+  commentSourceSchema,
+  formatReference,
   type Project,
 } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
-import { files } from "alepha/api/files";
 import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
@@ -31,7 +30,7 @@ import { questCommentResourceSchema } from "../schemas/questCommentResourceSchem
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { PlanAudits } from "../services/PlanAudits.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
-import { WorkFileAccess } from "../services/WorkFileAccess.ts";
+import { QuestCommentService } from "../services/QuestCommentService.ts";
 
 /**
  * The Discussion half of a quest: human comments, which the quest page
@@ -60,13 +59,13 @@ import { WorkFileAccess } from "../services/WorkFileAccess.ts";
 export class QuestCommentController {
   protected readonly comments = $repository(comments);
   protected readonly commentService = $inject(CommentService);
+  protected readonly questComments = $inject(QuestCommentService);
   protected readonly quests = $repository(quests);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly audits = $inject(PlanAudits);
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly ranks = $inject(RankService);
   protected readonly mentions = $inject(MentionNotifier);
-  protected readonly fileRepo = $repository(files);
 
   /**
    * How many files one comment may carry: the feedback comment's cap.
@@ -77,8 +76,13 @@ export class QuestCommentController {
    * Member gate on the project the quest named by `params.id` belongs to.
    * Used where the route names the quest.
    */
-  protected ownsQuest = (requires: string | string[]) =>
-    $ownsProject({ requires, repository: () => this.quests, param: "id" });
+  protected ownsQuest(requires: string | string[]) {
+    return $ownsProject({
+      requires,
+      repository: () => this.quests,
+      param: "id",
+    });
+  }
 
   /**
    * Member gate reached from a COMMENT id. A row of core's `comments`
@@ -86,40 +90,37 @@ export class QuestCommentController {
    * row is a QUEST's comment ({@link questComment}), since the table holds
    * every subject's.
    */
-  protected ownsComment = (requires: string | string[]) =>
-    $ownsProject({
+  protected ownsComment(requires: string | string[]) {
+    return $ownsProject({
       requires,
       repository: () => this.comments,
       param: "id",
     });
+  }
 
   /**
    * The same two gates plus the Plan capability, for the writes.
-   *
-   * A comment is part of a quest, so it belongs to Work: a project that has
-   * turned Work off has no quest page to comment on. Reading the thread stays
-   * open, because disabling hides and never deletes.
    */
-  protected ownsQuestForWork = (requires: string | string[]) =>
-    $ownsProject({
+  protected ownsQuestForWork(requires: string | string[]) {
+    return $ownsProject({
       requires,
       repository: () => this.quests,
       param: "id",
       capability: "plan",
     });
+  }
 
-  protected ownsCommentForWork = (requires: string | string[]) =>
-    $ownsProject({
+  protected ownsCommentForWork(requires: string | string[]) {
+    return $ownsProject({
       requires,
       repository: () => this.comments,
       param: "id",
       capability: "plan",
     });
+  }
 
   /**
-   * The comment the gate loaded, when it is a quest's. A feedback or an
-   * error comment reached by its id through a quest route does not exist
-   * here: a 404, never the row.
+   * The comment the gate loaded, when it is a quest's.
    */
   protected questComment(): Comment {
     const comment = this.owned.get<Comment>();
@@ -130,59 +131,19 @@ export class QuestCommentController {
   }
 
   /**
-   * A row of core's table as the quest thread has always answered it:
-   * `questId` for the subject.
+   * A row of core's table as the quest thread has always answered it.
    */
   protected toResource<T extends Comment>(comment: T) {
-    return { ...comment, questId: comment.subjectId };
+    return this.questComments.toResource(comment);
   }
 
   /**
-   * Comment counts and the newest comment stamp for a page of quests, in
-   * one query rather than one per quest.
-   *
-   * Lives here, next to the repository that owns the table, because two
-   * surfaces want the same two numbers: MCP's `quest_list` (an agent
-   * needs to know a row moved before it writes back over someone) and,
-   * later, the quest table in the UI. A plain method rather than an
-   * `$action`: it carries no gate of its own, so every caller must have
-   * already proven membership on the project the quests belong to, which
-   * is exactly what listing them required.
-   *
-   * Returns nothing for a quest with no comments; callers read a missing
-   * entry as zero rather than storing a row of zeroes per quest.
+   * Comment counts and the newest comment stamp for a page of quests.
    */
   async commentStatsFor(
     questIds: readonly number[],
   ): Promise<Map<number, { count: number; lastAt: string }>> {
-    const stats = new Map<number, { count: number; lastAt: string }>();
-    if (questIds.length === 0) {
-      return stats;
-    }
-
-    const rows = await this.comments.findMany({
-      where: {
-        subjectType: { eq: PlanCommentSubjects.QUEST },
-        subjectId: { inArray: [...questIds] },
-      },
-      columns: ["subjectId", "createdAt"],
-    });
-
-    for (const row of rows) {
-      const current = stats.get(row.subjectId);
-      if (!current) {
-        stats.set(row.subjectId, { count: 1, lastAt: row.createdAt });
-        continue;
-      }
-      current.count += 1;
-      // Parsed rather than compared as strings: the column is an ISO
-      // datetime, and nothing in the schema pins the offset to `Z`.
-      if (Date.parse(row.createdAt) > Date.parse(current.lastAt)) {
-        current.lastAt = row.createdAt;
-      }
-    }
-
-    return stats;
+    return this.questComments.commentStatsFor(questIds);
   }
 
   listQuestComments = $action({
@@ -192,97 +153,38 @@ export class QuestCommentController {
     schema: {
       params: z.object({ id: z.integer() }),
       query: z.object({
-        /**
-         * Oldest-first is the reading order of a conversation, so this caps
-         * the TAIL: the most recent `limit` comments. A quest that ever
-         * carries hundreds is the day this grows a cursor.
-         */
         limit: z.integer().min(1).max(200).optional(),
       }),
       response: z.array(questCommentResourceSchema),
     },
     handler: async ({ params, query }) =>
-      this.withAttachments(
-        await this.latestCommentsOf(params.id, query?.limit ?? 200),
+      this.questComments.withAttachments(
+        await this.questComments.latestCommentsOf(
+          params.id,
+          query?.limit ?? 200,
+        ),
       ),
   });
 
   /**
-   * Resolves each comment's `attachments` ids to what the thread draws, in
-   * one read for the whole page. A file gone from storage is left out.
+   * Resolves each comment's `attachments` ids to what the thread draws.
    */
   async withAttachments<T extends { attachments?: string[] }>(rows: T[]) {
-    const fileIds = [...new Set(rows.flatMap((row) => row.attachments ?? []))];
-    const fileRows = fileIds.length
-      ? await this.fileRepo.findMany({ where: { id: { inArray: fileIds } } })
-      : [];
-    const fileById = new Map(fileRows.map((f) => [f.id, f]));
-    return rows.map((row) => ({
-      ...row,
-      attachmentUrls: (row.attachments ?? []).flatMap((id) => {
-        const f = fileById.get(id);
-        return f
-          ? [
-              {
-                id: f.id,
-                name: f.name,
-                url: `/api/files/${f.id}`,
-                mimeType: f.mimeType,
-                size: f.size,
-              },
-            ]
-          : [];
-      }),
-    }));
+    return this.questComments.withAttachments(rows);
   }
 
-  /**
-   * Every id names a file the caller uploaded into the quest attachments
-   * bucket: nobody attaches someone else's file by guessing its id.
-   */
   protected async assertAttachmentsBelongToUser(
     ids: string[],
     userId: string,
   ): Promise<void> {
-    if (ids.length === 0) return;
-    const found = await this.fileRepo.findMany({
-      where: {
-        id: { inArray: ids },
-        creator: { eq: userId },
-        bucket: { eq: WorkFileAccess.QUEST_ATTACHMENT_BUCKET },
-      },
-    });
-    if (found.length !== ids.length) {
-      throw new BadRequestError("One or more attachments are invalid");
-    }
+    return this.questComments.assertAttachmentsBelongToUser(ids, userId);
   }
 
   /**
-   * The most recent `limit` comments of a quest, oldest first: the body of
-   * {@link listQuestComments}, without its gate. A plain method, like
-   * {@link commentStatsFor}, so `quest_get` reads the thread in the same
-   * parallel step as the rest of its enrichment instead of re-reading the
-   * quest through a second gate first (#Q2636). Every caller must already
-   * have read the quest through one.
+   * The most recent `limit` comments of a quest, oldest first.
    */
   async latestCommentsOf(questId: number, limit: number) {
-    const rows = await this.comments.findMany({
-      where: {
-        subjectType: { eq: PlanCommentSubjects.QUEST },
-        subjectId: { eq: questId },
-      },
-      // `id` breaks the tie, and it is not decoration: `createdAt` has
-      // millisecond resolution, so a burst of comments (an agent posting
-      // several in a loop, most obviously) lands several rows on the same
-      // stamp and the tail this takes would be an arbitrary subset of them.
-      orderBy: [
-        { column: "createdAt", direction: "desc" },
-        { column: "id", direction: "desc" },
-      ],
-      limit,
-    });
-
-    return rows.toReversed().map((row) => this.toResource(row));
+    return this.questComments.latestCommentsOf(questId, limit);
   }
 
   createQuestComment = $action({

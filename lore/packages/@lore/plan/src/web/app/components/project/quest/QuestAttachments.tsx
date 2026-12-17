@@ -6,7 +6,7 @@ import { useI18n } from "alepha/react/i18n";
 import { Loader2, Plus } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
 
-import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
+import type { QuestAttachmentController } from "../../../../../api/controllers/QuestAttachmentController.ts";
 import QuestAttachmentChip from "./QuestAttachmentChip.tsx";
 import { useExclusiveWindowPaste } from "./useExclusiveWindowPaste.ts";
 
@@ -43,7 +43,7 @@ interface AttachmentMeta {
  * list here would refuse files the server is happy to take.
  */
 const QuestAttachments = (props: QuestAttachmentsProps) => {
-  const questApi = useClient<QuestController>();
+  const questApi = useClient<QuestAttachmentController>();
   const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const toaster = useToast();
