@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Alepha } from "alepha";
+import { BunShellProvider, ShellProvider } from "alepha/system";
 
 import { DocsCommand } from "../src/commands/DocsCommand.ts";
 import { BayDocs } from "../src/core/BayDocs.ts";
@@ -69,7 +70,10 @@ describe("the pointers to bay docs", () => {
 
   it("every bay doctor check names a page and a section that exist", async () => {
     // Every module's checks, as the daemon and the CLI register them.
-    const alepha = Alepha.create();
+    const alepha = Alepha.create().with({
+      provide: ShellProvider,
+      use: BunShellProvider,
+    });
     for (const file of files(SRC).filter((it) =>
       it.endsWith("DoctorChecks.ts"),
     )) {
@@ -77,6 +81,7 @@ describe("the pointers to bay docs", () => {
         if (name.endsWith("DoctorChecks")) alepha.inject(value as never);
       }
     }
+    await alepha.start();
     const checks = alepha.inject(BayDoctor).list();
     expect(checks.length).toBeGreaterThan(10);
     for (const check of checks) {

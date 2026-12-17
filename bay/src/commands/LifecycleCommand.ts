@@ -1,12 +1,10 @@
 import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 
-import { StateStore } from "../config/StateStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
-import { BayDaemon } from "../daemon/BayDaemon.ts";
-import { Handoff } from "../upgrade/Handoff.ts";
+import { DaemonLauncher } from "../daemon/DaemonLauncher.ts";
 
 const userFlag = z
   .boolean()
@@ -23,10 +21,8 @@ const userFlag = z
 export class LifecycleCommand {
   protected readonly paths = $inject(BayPaths);
   protected readonly services = $inject(ServiceManager);
-  protected readonly daemon = $inject(BayDaemon);
   protected readonly control = $inject(ControlClient);
-  protected readonly handoff = $inject(Handoff);
-  protected readonly state = $inject(StateStore);
+  protected readonly launcher = $inject(DaemonLauncher);
 
   public readonly start = $command({
     name: "start",
@@ -41,16 +37,7 @@ export class LifecycleCommand {
     }),
     handler: async ({ flags }) => {
       if (flags.foreground) {
-        const from = this.handoff.predecessor();
-        if (from === undefined) {
-          await this.daemon.run(this.paths.resolve(flags.user));
-          return;
-        }
-        // Started by a handoff: no state write until the predecessor left.
-        this.state.freeze();
-        await this.daemon.run(this.paths.resolve(flags.user), {
-          takeOver: (paths) => this.handoff.takeOver(paths, from),
-        });
+        await this.launcher.runForeground(flags.user);
         return;
       }
       await this.service("start", flags.user);

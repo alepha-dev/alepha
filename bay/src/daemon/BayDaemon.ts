@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
 import type { BayConfig } from "../config/configSchema.ts";
@@ -72,13 +72,19 @@ export class BayDaemon {
   }
   protected restarting: Promise<void> = Promise.resolve();
 
-  constructor() {
-    this.config.onChange((next, previous) => {
-      if (!previous || !this.paths || this.stopping) return;
-      const due = this.parts.filter((part) => part.restartOn?.(next, previous));
-      if (due.length) return this.restart(due);
-    });
-  }
+  protected readonly configure = $hook({
+    on: "configure",
+    priority: "first",
+    handler: () => {
+      this.config.onChange((next, previous) => {
+        if (!previous || !this.paths || this.stopping) return;
+        const due = this.parts.filter((part) =>
+          part.restartOn?.(next, previous),
+        );
+        if (due.length) return this.restart(due);
+      });
+    },
+  });
 
   public register(part: DaemonPart): void {
     this.parts.push(part);

@@ -1,5 +1,8 @@
 import type { Writable } from "node:stream";
 
+import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+
 import type { AcpClient } from "./AcpClient.ts";
 import { JobInputClosed } from "./AcpClient.ts";
 
@@ -122,7 +125,7 @@ export class IdleError extends Error {}
  * One poke per job: a second silence is killed without one.
  */
 export class IdleGuard {
-  protected last = Date.now();
+  protected last: number;
   protected poked = false;
   protected pokedAt = 0;
   protected answered = false;
@@ -141,16 +144,18 @@ export class IdleGuard {
     poke: (text: string) => void,
     note: (line: string) => void,
     stop: (error: IdleError) => void,
-    now = () => Date.now(),
+    now?: () => number,
     tickMillis = 1_000,
   ) {
+    const clock =
+      now ?? (() => Alepha.create().inject(DateTimeProvider).nowMillis());
     this.idleSeconds = idleSeconds;
     this.poke = poke;
     this.note = note;
     this.stop = stop;
-    this.now = now;
+    this.now = clock;
     this.window = Math.min(idleSeconds, MAX_IDLE_POKE_WINDOW_SECONDS);
-    this.last = now();
+    this.last = clock();
     this.timer = setInterval(() => this.tick(), tickMillis);
   }
 

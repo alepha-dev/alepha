@@ -13,6 +13,8 @@ import {
 import { join } from "node:path";
 
 import type { MachineLogFrame } from "@lore/core/machine";
+import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 
 import { StreamRedactor } from "./redact.ts";
 
@@ -68,11 +70,13 @@ export class JobLog {
   public readonly id: string;
 
   public readonly dir: string;
+  protected readonly dateTime: DateTimeProvider;
 
-  constructor(id: string, dir: string) {
+  constructor(id: string, dir: string, dateTime?: DateTimeProvider) {
     this.id = id;
 
     this.dir = dir;
+    this.dateTime = dateTime ?? Alepha.create().inject(DateTimeProvider);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (const stream of JOB_STREAMS) {
       if (existsSync(this.path(stream))) {
@@ -122,7 +126,7 @@ export class JobLog {
   }
 
   public step(what: string): void {
-    this.note(`${new Date().toISOString().slice(11, 23)} ${what}`);
+    this.note(`${this.dateTime.nowISOString().slice(11, 23)} ${what}`);
   }
 
   /** The last `n` characters of stderr's spool, for a failure's reason. */

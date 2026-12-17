@@ -1,13 +1,13 @@
 import { statfsSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDoctor } from "../core/BayDoctor.ts";
 import { BayPaths } from "../core/BayPaths.ts";
-import { Backups } from "./Backups.ts";
 import { DirTarget } from "./BackupTarget.ts";
+import { BackupTargetResolver } from "./BackupTargetResolver.ts";
 
 const GIB = 1024 ** 3;
 
@@ -58,47 +58,50 @@ export class BackupsDoctorChecks {
   protected readonly doctor = $inject(BayDoctor);
   protected readonly config = $inject(ConfigStore);
   protected readonly paths = $inject(BayPaths);
-  protected readonly backups = $inject(Backups);
+  protected readonly targets = $inject(BackupTargetResolver);
 
-  constructor() {
-    this.doctor.register({
-      name: "apps.backup",
-      docs: "backups#where-backups-go",
-      network: true,
-      run: async (context) => {
-        const paths = this.paths.forDoctor(context);
-        const config = await this.config.ensure(paths.config);
-        if (!config.apps.enabled)
-          return { status: "skip", detail: "apps is off" };
-        const store = this.backups.target();
-        if (!store)
+  protected readonly configure = $hook({
+    on: "configure",
+    handler: () => {
+      this.doctor.register({
+        name: "apps.backup",
+        docs: "backups#where-backups-go",
+        network: true,
+        run: async (context) => {
+          const paths = this.paths.forDoctor(context);
+          const config = await this.config.ensure(paths.config);
+          if (!config.apps.enabled)
+            return { status: "skip", detail: "apps is off" };
+          const store = this.targets.target();
+          if (!store)
+            return {
+              status: "warn",
+              detail:
+                "no backup target: the apps' databases exist only on this disk (bay set apps:backup:endpoint ..., or apps:backup:target dir with apps:backup:path)",
+            };
+          let where = "";
+          if (store.target instanceof DirTarget) {
+            const disk = checkDirTarget(
+              store.target.root,
+              config.apps.dataDir ?? paths.dataDir,
+            );
+            if (disk.status === "fail") return disk;
+            where = ` (${disk.detail})`;
+          }
+          const health = await this.targets.probeOnce();
+          if (health.status !== "ok")
+            return {
+              status: "fail",
+              detail: `${store.target.label} does not answer: ${health.error ?? health.status}`,
+            };
           return {
-            status: "warn",
-            detail:
-              "no backup target: the apps' databases exist only on this disk (bay set apps:backup:endpoint ..., or apps:backup:target dir with apps:backup:path)",
+            status: config.apps.backup.enabled ? "ok" : "warn",
+            detail: config.apps.backup.enabled
+              ? `${store.target.label} answers; scheduled backups on${where}`
+              : `${store.target.label} answers, but scheduled backups are off (bay set apps:backup:enabled true)${where}`,
           };
-        let where = "";
-        if (store.target instanceof DirTarget) {
-          const disk = checkDirTarget(
-            store.target.root,
-            config.apps.dataDir ?? paths.dataDir,
-          );
-          if (disk.status === "fail") return disk;
-          where = ` (${disk.detail})`;
-        }
-        const health = await this.backups.probe();
-        if (health.status !== "ok")
-          return {
-            status: "fail",
-            detail: `${store.target.label} does not answer: ${health.lastError ?? health.status}`,
-          };
-        return {
-          status: config.apps.backup.enabled ? "ok" : "warn",
-          detail: config.apps.backup.enabled
-            ? `${store.target.label} answers; scheduled backups on${where}`
-            : `${store.target.label} answers, but scheduled backups are off (bay set apps:backup:enabled true)${where}`,
-        };
-      },
-    });
-  }
+        },
+      });
+    },
+  });
 }

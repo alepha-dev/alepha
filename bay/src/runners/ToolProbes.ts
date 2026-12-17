@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 
 import { seeDocs } from "../core/BayDocs.ts";
 import {
@@ -34,6 +35,7 @@ import { cut, type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
  */
 export class ToolProbes {
   protected readonly runner = $inject(ProcessRunner);
+  protected readonly dateTime = $inject(DateTimeProvider);
   /** How the usage endpoint is reached; a spec swaps it. */
   protected fetcher: typeof fetch = fetch;
   /** The last rate-limit windows a Claude job on the host login reported, by jobs user. */
@@ -57,7 +59,9 @@ export class ToolProbes {
    */
   public async claudeQuota(user: JobsUser): Promise<ToolQuota[] | undefined> {
     const stored = await this.claudeCredentials(user);
-    const token = stored ? claudeAccessToken(stored) : undefined;
+    const token = stored
+      ? claudeAccessToken(stored, this.dateTime.nowMillis())
+      : undefined;
     const quota = token
       ? await fetchClaudeUsage(token, this.fetcher)
       : undefined;

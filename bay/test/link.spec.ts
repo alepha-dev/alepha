@@ -107,6 +107,7 @@ async function setup(
   const daemon = alepha.inject(BayDaemon);
   const config = alepha.inject(ConfigStore);
   const state = alepha.inject(StateStore);
+  await alepha.start();
   // Apps run on Linux only: a config that enables them loads on macOS too.
   config.platform = "linux";
   await config.load(paths.config);
@@ -482,6 +483,7 @@ describe("the Lore link", () => {
     const link = alepha.inject(MachineLink);
     const config = alepha.inject(ConfigStore);
     const state = alepha.inject(StateStore);
+    await alepha.start();
     await config.load(paths.config);
     await state.load(paths.state);
 

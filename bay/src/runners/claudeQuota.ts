@@ -1,3 +1,6 @@
+import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+
 import type { ToolQuota } from "./hostChecks.ts";
 
 /**
@@ -129,7 +132,7 @@ export const parseRateLimitEvent = (line: string): ToolQuota[] | undefined => {
  */
 export const claudeAccessToken = (
   stored: string,
-  now = Date.now(),
+  now = Alepha.create().inject(DateTimeProvider).nowMillis(),
 ): string | undefined => {
   let parsed: Record<string, any>;
   try {

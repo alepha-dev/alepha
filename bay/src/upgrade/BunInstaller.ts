@@ -1,8 +1,9 @@
 import { chmod, mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { $inject } from "alepha";
+import { $env, $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
+import { ShellProvider } from "alepha/system";
 
 import { InstallLayout, type InstallPaths } from "./InstallLayout.ts";
 
@@ -22,7 +23,13 @@ export class BunInstaller {
     "https://github.com/oven-sh/bun/releases/download";
 
   protected readonly log = $logger();
+  protected readonly env = $env(
+    z.object({
+      BAY_BUN_RELEASES: z.string().optional(),
+    }),
+  );
   protected readonly layout = $inject(InstallLayout);
+  protected readonly shell = $inject(ShellProvider);
 
   /**
    * The release asset for this platform, without `.zip`.
@@ -35,7 +42,7 @@ export class BunInstaller {
   }
 
   public releases(): string {
-    return (process.env.BAY_BUN_RELEASES ?? BunInstaller.RELEASES).replace(
+    return (this.env.BAY_BUN_RELEASES ?? BunInstaller.RELEASES).replace(
       /\/$/,
       "",
     );
@@ -79,18 +86,20 @@ export class BunInstaller {
     try {
       const file = join(work, `${asset}.zip`);
       await Bun.write(file, zip);
-      const unzip = Bun.spawn(["unzip", "-q", "-o", file, "-d", work], {
-        stdout: "ignore",
-        stderr: "pipe",
-      });
-      if ((await unzip.exited) !== 0) {
-        throw new Error(
-          `unzip failed on ${asset}.zip: ${await new Response(unzip.stderr).text()}`,
-        );
+      const unzip = await this.shell.capture([
+        "unzip",
+        "-q",
+        "-o",
+        file,
+        "-d",
+        work,
+      ]);
+      if (unzip.exitCode !== 0) {
+        throw new Error(`unzip failed on ${asset}.zip: ${unzip.stderr}`);
       }
       const unpacked = join(work, asset, "bun");
       await chmod(unpacked, 0o755);
-      const reported = await bunVersionOf(unpacked);
+      const reported = await this.bunVersionOf(unpacked);
       if (reported !== version) {
         throw new Error(
           `the Bun in ${asset}.zip says ${reported}, not ${version}: refusing it`,
@@ -102,6 +111,11 @@ export class BunInstaller {
       await rm(work, { recursive: true, force: true });
     }
     return binary;
+  }
+
+  public async bunVersionOf(binary: string): Promise<string> {
+    const result = await this.shell.capture([binary, "--version"]);
+    return result.stdout.trim();
   }
 }
 

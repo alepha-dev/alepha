@@ -11,7 +11,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { AppProxy } from "../apps/AppProxy.ts";
@@ -99,12 +100,13 @@ export class IngressSupervisor {
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly host = $inject(HostCommands);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   protected root?: string;
   protected running = false;
   protected queue: Promise<void> = Promise.resolve();
   /** The passes queued or running: the stop waits for them. */
-  protected readonly inFlight = new InFlight();
+  protected readonly inFlight = new InFlight(this.dateTime);
   protected timer?: ReturnType<typeof setInterval>;
   protected debounce?: ReturnType<typeof setTimeout>;
   /** The mode the last pass applied; unset until the first, which cleans up. */
@@ -116,44 +118,47 @@ export class IngressSupervisor {
   public checkEveryMs = 30_000;
   protected subscribed = false;
 
-  constructor() {
-    this.daemon.register({
-      name: "ingress",
-      // Running, it follows the config itself (and tears down when apps goes
-      // off); stopped because apps was off, it starts when apps comes on.
-      restartOn: (next, previous) =>
-        !this.running && appsRestartOn(next, previous) && next.apps.enabled,
-      start: async ({ paths }) => {
-        const apps = this.config.current.apps;
-        if (!apps.enabled || this.config.platform !== "linux") return;
-        this.root = apps.dataDir ?? paths.dataDir;
-        this.running = true;
-        if (!this.subscribed) {
-          // Once: a restart (`restartOn`) starts this part again.
-          this.subscribed = true;
-          this.config.onChange(() => this.schedule(0));
-          this.store.onChange(() => this.schedule(500));
-        }
-        await this.reconcile();
-        this.timer = setInterval(() => void this.check(), this.checkEveryMs);
-      },
-      stop: async () => {
-        this.running = false;
-        if (this.timer) clearInterval(this.timer);
-        if (this.debounce) clearTimeout(this.debounce);
-        // The pass in flight outlives no stop (#Q5258): its report is
-        // written while the state store still takes writes.
-        if (!(await this.inFlight.drain())) {
-          this.log.warn(
-            "An ingress pass was still running when Bay stopped: its report is not recorded",
-          );
-        }
-      },
-    });
-    this.inventory.register("ingress", async () =>
-      this.report ? { ...this.report } : undefined,
-    );
-  }
+  protected readonly configure = $hook({
+    on: "configure",
+    handler: () => {
+      this.daemon.register({
+        name: "ingress",
+        // Running, it follows the config itself (and tears down when apps goes
+        // off); stopped because apps was off, it starts when apps comes on.
+        restartOn: (next, previous) =>
+          !this.running && appsRestartOn(next, previous) && next.apps.enabled,
+        start: async ({ paths }) => {
+          const apps = this.config.current.apps;
+          if (!apps.enabled || this.config.platform !== "linux") return;
+          this.root = apps.dataDir ?? paths.dataDir;
+          this.running = true;
+          if (!this.subscribed) {
+            // Once: a restart (`restartOn`) starts this part again.
+            this.subscribed = true;
+            this.config.onChange(() => this.schedule(0));
+            this.store.onChange(() => this.schedule(500));
+          }
+          await this.reconcile();
+          this.timer = setInterval(() => void this.check(), this.checkEveryMs);
+        },
+        stop: async () => {
+          this.running = false;
+          if (this.timer) clearInterval(this.timer);
+          if (this.debounce) clearTimeout(this.debounce);
+          // The pass in flight outlives no stop (#Q5258): its report is
+          // written while the state store still takes writes.
+          if (!(await this.inFlight.drain())) {
+            this.log.warn(
+              "An ingress pass was still running when Bay stopped: its report is not recorded",
+            );
+          }
+        },
+      });
+      this.inventory.register("ingress", async () =>
+        this.report ? { ...this.report } : undefined,
+      );
+    },
+  });
 
   public get docker(): DockerClient {
     return this.supervisor.docker;
@@ -333,10 +338,10 @@ export class IngressSupervisor {
   }
 
   protected async waitReady(i: number, timeoutMs: number): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
+    const deadline = this.dateTime.nowMillis() + timeoutMs;
+    while (this.dateTime.nowMillis() < deadline) {
       if ((await this.ready(i)).ready) return;
-      await Bun.sleep(1000);
+      await this.dateTime.wait(1000);
     }
     this.log.warn("A tunnel replica is not connected yet", { replica: i });
   }
@@ -359,7 +364,7 @@ export class IngressSupervisor {
       ...(connected === 0
         ? { error: "no tunnel replica holds a connection to Cloudflare" }
         : {}),
-      at: new Date().toISOString(),
+      at: this.dateTime.nowISOString(),
     };
   }
 
@@ -504,7 +509,10 @@ export class IngressSupervisor {
   protected async publish(
     report: Omit<IngressReport, "at"> & { at?: string },
   ): Promise<void> {
-    const full: IngressReport = { ...report, at: new Date().toISOString() };
+    const full: IngressReport = {
+      ...report,
+      at: this.dateTime.nowISOString(),
+    };
     this.report = full;
     await this.state.update((state) => {
       state.ingress = { ...full };

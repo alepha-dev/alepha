@@ -1,6 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+
 import { MCP_SERVER_NAME } from "./adapters.ts";
 
 export const ACP_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -381,14 +384,11 @@ export class ChunkMerger {
   protected readonly pass: boolean;
   protected readonly now: () => number;
 
-  constructor(
-    write: (line: string) => void,
-    pass = false,
-    now = () => Date.now(),
-  ) {
+  constructor(write: (line: string) => void, pass = false, now?: () => number) {
     this.write = write;
     this.pass = pass;
-    this.now = now;
+    this.now =
+      now ?? (() => Alepha.create().inject(DateTimeProvider).nowMillis());
   }
 
   public line(line: string): void {

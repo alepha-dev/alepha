@@ -1,4 +1,5 @@
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { StateStore } from "../config/StateStore.ts";
@@ -34,66 +35,70 @@ export class Restarter {
   protected readonly ledger = $inject(Ledger);
   protected readonly runners = $inject(Runners);
   protected readonly services = $inject(ServiceManager);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   /** How long the ack has to leave before the supervisor stops this Bay. */
   public delayMillis = 200;
 
-  constructor() {
-    this.link.handle("bay-restart", async (command, { ack }) => {
-      const paths = this.daemon.pathSet;
-      if (!paths) throw new Error("Bay is not running");
-      const jobs = this.runners.activeIds();
-      if (jobs.length > 0) {
-        throw new Error(
-          `Bay does not restart while ${jobs.length} job(s) run (${jobs.join(", ")}): a restart would kill them. Try again once they end`,
-        );
-      }
-      const restart = this.services.supervised(paths.mode)
-        ? this.services.selfRestart(paths.mode)
-        : undefined;
-      if (!restart) {
-        throw new Error(
-          "No supervisor runs this Bay (no systemd unit or LaunchAgent started it), so nothing would start it again: restart it on the machine",
-        );
-      }
-      // Freeze the ledger before acknowledging so no deploy, backup or write
-      // job can start while the restart is in flight.
-      this.ledger.freeze("restart");
-      // From the check above to the stop, no job is taken (#Q5290): one
-      // sent meanwhile is refused busy, and Lore queues it again.
-      this.runners.close(RESTARTING_REASON);
-      ack("running", { step: STEP_RESTARTING });
-      try {
-        await this.state.update((state) => {
-          state.restart = {
-            commandId: command.id,
-            at: new Date().toISOString(),
-            pid: process.pid,
-          };
-        });
-      } catch (error) {
-        this.runners.reopen(RESTARTING_REASON);
-        this.ledger.unfreeze();
-        throw error;
-      }
-      setTimeout(() => {
-        void this.services.run(restart).catch(async (error) => {
-          this.log.warn("The supervisor did not restart Bay", { error });
+  protected readonly configure = $hook({
+    on: "configure",
+    handler: () => {
+      this.link.handle("bay-restart", async (command, { ack }) => {
+        const paths = this.daemon.pathSet;
+        if (!paths) throw new Error("Bay is not running");
+        const jobs = this.runners.activeIds();
+        if (jobs.length > 0) {
+          throw new Error(
+            `Bay does not restart while ${jobs.length} job(s) run (${jobs.join(", ")}): a restart would kill them. Try again once they end`,
+          );
+        }
+        const restart = this.services.supervised(paths.mode)
+          ? this.services.selfRestart(paths.mode)
+          : undefined;
+        if (!restart) {
+          throw new Error(
+            "No supervisor runs this Bay (no systemd unit or LaunchAgent started it), so nothing would start it again: restart it on the machine",
+          );
+        }
+        // Freeze the ledger before acknowledging so no deploy, backup or write
+        // job can start while the restart is in flight.
+        this.ledger.freeze("restart");
+        // From the check above to the stop, no job is taken (#Q5290): one
+        // sent meanwhile is refused busy, and Lore queues it again.
+        this.runners.close(RESTARTING_REASON);
+        ack("running", { step: STEP_RESTARTING });
+        try {
+          await this.state.update((state) => {
+            state.restart = {
+              commandId: command.id,
+              at: this.dateTime.nowISOString(),
+              pid: process.pid,
+            };
+          });
+        } catch (error) {
           this.runners.reopen(RESTARTING_REASON);
           this.ledger.unfreeze();
-          await this.state.update((state) => {
-            state.restart = undefined;
+          throw error;
+        }
+        this.dateTime.createTimeout(() => {
+          void this.services.run(restart).catch(async (error) => {
+            this.log.warn("The supervisor did not restart Bay", { error });
+            this.runners.reopen(RESTARTING_REASON);
+            this.ledger.unfreeze();
+            await this.state.update((state) => {
+              state.restart = undefined;
+            });
+            ack("failed", {
+              reason:
+                `${restart.cmd.join(" ")} failed: ${(error as Error).message}`.slice(
+                  0,
+                  2000,
+                ),
+            });
           });
-          ack("failed", {
-            reason:
-              `${restart.cmd.join(" ")} failed: ${(error as Error).message}`.slice(
-                0,
-                2000,
-              ),
-          });
-        });
-      }, this.delayMillis);
-      return "deferred";
-    });
-  }
+        }, this.delayMillis);
+        return "deferred";
+      });
+    },
+  });
 }

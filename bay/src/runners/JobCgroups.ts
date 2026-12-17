@@ -10,7 +10,7 @@ import {
 import { totalmem } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { $inject } from "alepha";
+import { $env, $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -66,6 +66,11 @@ export interface JobProcess {
  */
 export class JobCgroups {
   protected readonly log = $logger();
+  protected readonly env = $env(
+    z.object({
+      INVOCATION_ID: z.string().optional(),
+    }),
+  );
   protected readonly config = $inject(ConfigStore);
 
   /** Seams for the tests: the cgroup v2 mount, this process's cgroup file, the host's memory. */
@@ -82,7 +87,7 @@ export class JobCgroups {
    * never carries it, so a Bay a job starts (a spec's) never touches the
    * cgroup of the Bay running that job.
    */
-  public underSystemd: () => boolean = () => !!process.env.INVOCATION_ID;
+  public underSystemd: () => boolean = () => !!this.env.INVOCATION_ID;
   /**
    * Whether systemd delegates `unit`'s cgroup to it, as its `Delegate`
    * property says: the memory controller shows in a unit's cgroup with

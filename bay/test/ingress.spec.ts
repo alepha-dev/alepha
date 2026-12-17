@@ -391,6 +391,7 @@ describe("IngressSupervisor", () => {
     ingress = alepha.inject(IngressSupervisor) as TestIngress;
     host = alepha.inject(HostCommands) as FakeHost;
     proxy = alepha.inject(AppProxy) as FakeProxy;
+    await alepha.start();
     ingress.use(join(dir, "data"));
   });
 

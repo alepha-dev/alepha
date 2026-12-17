@@ -609,6 +609,7 @@ describe.skipIf(!hasDocker)("app commands over the machine link", () => {
     const alepha = Alepha.create()
       .with(AlephaServerLinksClient)
       .with(AlephaBay);
+    await alepha.start();
     const config = alepha.inject(ConfigStore);
     config.platform = "linux";
     await config.load(paths.config);

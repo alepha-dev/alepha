@@ -1,3 +1,7 @@
+import { $inject } from "alepha";
+import { ShellProvider } from "alepha/system";
+
+import { ConfigStore } from "../config/ConfigStore.ts";
 import type { BayMode } from "../core/BayPaths.ts";
 
 /**
@@ -51,6 +55,21 @@ export const unitChanges = (
 };
 
 export class UnitWatcher {
+  protected readonly config = $inject(ConfigStore);
+  protected readonly shell = $inject(ShellProvider);
+
+  /** The units to watch, as Lore sends them: a bare name is a `.service`. */
+  public units(): string[] {
+    return [
+      ...new Set(
+        this.config.current.metrics.units
+          .map((it) => it.trim())
+          .filter(Boolean)
+          .map((it) => (it.includes(".") ? it : `${it}.service`)),
+      ),
+    ];
+  }
+
   /** Read each unit's state with `systemctl show`. */
   public async read(
     units: string[],
@@ -59,23 +78,19 @@ export class UnitWatcher {
     const states: Record<string, string> = {};
     for (const unit of units) {
       if (!UNIT_NAME.test(unit)) continue;
-      const proc = Bun.spawn(
-        [
-          "systemctl",
-          ...(mode === "user" ? ["--user"] : []),
-          "show",
-          "-p",
-          "ActiveState",
-          "-p",
-          "LoadState",
-          "--",
-          unit,
-        ],
-        { stdout: "pipe", stderr: "ignore" },
-      );
-      const out = await new Response(proc.stdout).text();
-      if ((await proc.exited) !== 0) continue;
-      const state = parseUnitShow(out);
+      const result = await this.shell.capture([
+        "systemctl",
+        ...(mode === "user" ? ["--user"] : []),
+        "show",
+        "-p",
+        "ActiveState",
+        "-p",
+        "LoadState",
+        "--",
+        unit,
+      ]);
+      if (result.exitCode !== 0) continue;
+      const state = parseUnitShow(result.stdout);
       if (state) states[unit] = state;
     }
     return states;

@@ -7,7 +7,8 @@ import {
   machineAppRestorePayloadSchema,
   type MachineAppOutcome,
 } from "@lore/core/machine";
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { loadEnvFile, writeEnvFile } from "../apps/appEnv.ts";
@@ -37,7 +38,8 @@ import {
   NotRolledBackError,
   sha256Hex,
 } from "./BackupStore.ts";
-import { type BackupTarget, DirTarget, S3Target } from "./BackupTarget.ts";
+import type { BackupTarget } from "./BackupTarget.ts";
+import { BackupTargetResolver } from "./BackupTargetResolver.ts";
 import {
   BUILT_IN_POLICY,
   type BackupPolicy,
@@ -187,6 +189,8 @@ export class Backups {
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly ledger = $inject(Ledger);
+  protected readonly targets = $inject(BackupTargetResolver);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly retries = new Map<
     string,
     { failures: number; at: number }
@@ -194,66 +198,45 @@ export class Backups {
   protected readonly running = new Set<string>();
   protected timer?: ReturnType<typeof setInterval>;
   protected probedAt = 0;
-  protected cached?: { signature: string; store: BackupStore };
   public health: TargetHealth = { status: "unknown", failures: 0 };
-  /** A target a test builds; otherwise the config's. */
-  public targetOverride?: BackupTarget;
 
-  constructor() {
-    this.daemon.register({
-      name: "backups",
-      start: () => {
-        if (!this.config.current.apps.enabled) return;
-        // The first tick waits a minute: the apps part has to have
-        // reconciled what runs before a backup looks at it.
-        this.timer = setInterval(() => void this.tick(), TICK_MILLIS);
-      },
-      stop: () => {
-        clearInterval(this.timer);
-      },
-    });
-    this.registerRoutes();
-    this.registerCommands();
-    this.inventory.register("backups", async () =>
-      this.config.current.apps.enabled ? this.inventoryPart() : undefined,
-    );
+  /** A target a test builds; otherwise the config's. */
+  public get targetOverride(): BackupTarget | undefined {
+    return this.targets.targetOverride;
   }
+
+  public set targetOverride(value: BackupTarget | undefined) {
+    this.targets.targetOverride = value;
+  }
+
+  protected readonly configure = $hook({
+    on: "configure",
+    handler: () => {
+      this.daemon.register({
+        name: "backups",
+        start: () => {
+          if (!this.config.current.apps.enabled) return;
+          // The first tick waits a minute: the apps part has to have
+          // reconciled what runs before a backup looks at it.
+          this.timer = setInterval(() => void this.tick(), TICK_MILLIS);
+        },
+        stop: () => {
+          clearInterval(this.timer);
+        },
+      });
+      this.registerRoutes();
+      this.registerCommands();
+      this.inventory.register("backups", async () =>
+        this.config.current.apps.enabled ? this.inventoryPart() : undefined,
+      );
+    },
+  });
 
   // -------------------------------------------------------------- target
 
   /** The configured target's store, or undefined when backups have nowhere to go. */
   public target(): BackupStore | undefined {
-    if (this.targetOverride) {
-      if (this.cached?.signature !== "override")
-        this.cached = {
-          signature: "override",
-          store: new BackupStore(this.targetOverride),
-        };
-      return this.cached.store;
-    }
-    const b = this.config.current.apps.backup;
-    const signature = JSON.stringify(b);
-    if (this.cached?.signature === signature) return this.cached.store;
-    let target: BackupTarget | undefined;
-    if (
-      b.target === "s3" &&
-      b.endpoint &&
-      b.bucket &&
-      b.accessKeyId &&
-      b.secretAccessKey
-    )
-      target = new S3Target({
-        endpoint: b.endpoint,
-        bucket: b.bucket,
-        prefix: b.prefix,
-        region: b.region,
-        accessKeyId: b.accessKeyId,
-        secretAccessKey: b.secretAccessKey,
-      });
-    else if (b.target === "dir" && b.path) target = new DirTarget(b.path);
-    if (!target) return undefined;
-    this.cached = { signature, store: new BackupStore(target) };
-    return this.cached.store;
+    return this.targets.target();
   }
 
   protected requireTarget(): BackupStore {
@@ -268,7 +251,7 @@ export class Backups {
   /** Ask the target once and record how it answered. */
   public async probe(): Promise<TargetHealth> {
     const store = this.target();
-    const now = new Date().toISOString();
+    const now = this.dateTime.nowISOString();
     const prev = this.health.status;
     if (!store) {
       this.health = { status: "unconfigured", failures: 0 };
@@ -421,7 +404,7 @@ export class Backups {
     if (this.running.has(key))
       throw new ControlRefusal(`a backup of ${key} is already running`, 409);
     this.running.add(key);
-    const started = Date.now();
+    const started = this.dateTime.nowMillis();
     try {
       // A pre-restore backup writes where the restore reads: that is the
       // takeover the collision check asks for.
@@ -448,7 +431,12 @@ export class Backups {
         await this.recordFailure(key, "backup", error as Error);
         throw error;
       }
-      const record = this.record(result, options, app, Date.now() - started);
+      const record = this.record(
+        result,
+        options,
+        app,
+        this.dateTime.nowMillis() - started,
+      );
       record.anomalies = anomalies(app.backup?.last, record);
       if (record.anomalies.length)
         this.log.warn("A backup looks unlike the previous one", {
@@ -549,7 +537,7 @@ export class Backups {
     this.log.error("Backup failed", { app: key, stage, error });
     const app = await this.patchBackup(key, (b) => {
       b.failure = {
-        at: new Date().toISOString(),
+        at: this.dateTime.nowISOString(),
         stage,
         error: clip(error.message),
         consecutive: (b.failure?.consecutive ?? 0) + 1,
@@ -597,7 +585,7 @@ export class Backups {
     if (!entries) return;
     await this.patchBackup(key, (b) => {
       b.catalog = {
-        listedAt: new Date().toISOString(),
+        listedAt: this.dateTime.nowISOString(),
         count: entries.length,
         totalBytes: entries.reduce((n, e) => n + e.size, 0),
         newestAt: entries[0]?.at.toISOString(),
@@ -730,14 +718,18 @@ export class Backups {
         const hold = this.supervisor.hold(key);
         try {
           if (wasRunning) await this.supervisor.stop(app);
-          const installed = installBundle(fetched, this.dataDir(app));
+          const installed = installBundle(
+            fetched,
+            this.dataDir(app),
+            this.dateTime.now().toDate(),
+          );
           const secret = await this.settleSecret(app, fetched, {
             withKey: options.withKey,
           });
           await this.patchBackup(key, (b) => {
             b.restorePending = undefined;
             b.lastRestore = {
-              at: new Date().toISOString(),
+              at: this.dateTime.nowISOString(),
               key: backupKey,
               trigger: options.trigger,
               reason: options.reason ? clip(options.reason) : undefined,
@@ -890,14 +882,14 @@ export class Backups {
       );
     }
     try {
-      installBundle(fetched, this.dataDir(app));
+      installBundle(fetched, this.dataDir(app), this.dateTime.now().toDate());
       const secret = await this.settleSecret(app, fetched, {
         fresh: secretFresh,
       });
       await this.patchBackup(key, (b) => {
         b.restorePending = undefined;
         b.lastRestore = {
-          at: new Date().toISOString(),
+          at: this.dateTime.nowISOString(),
           key: latest,
           trigger: "deploy",
           reason: "empty database on deploy, newest backup restored",
@@ -939,7 +931,7 @@ export class Backups {
     );
     const app = await this.patchBackup(key, (b) => {
       b.restorePending = {
-        since: new Date().toISOString(),
+        since: this.dateTime.nowISOString(),
         reason: clip(reason),
       };
     });
@@ -982,7 +974,7 @@ export class Backups {
   // ------------------------------------------------------------ schedule
 
   /** One minute of the scheduler: probe, due backups, due restore tests. */
-  public async tick(now = new Date()): Promise<void> {
+  public async tick(now = this.dateTime.now().toDate()): Promise<void> {
     if (!this.config.current.apps.enabled || !this.target()) {
       this.health = { status: "unconfigured", failures: 0 };
       return;
@@ -1035,7 +1027,7 @@ export class Backups {
   ) {
     const app = this.app(key);
     const store = this.requireTarget();
-    const at = new Date().toISOString();
+    const at = this.dateTime.nowISOString();
     let backupKey = "";
     try {
       backupKey = await this.resolveBackup(store, app, options);
@@ -1319,7 +1311,7 @@ export class Backups {
    */
   public inventoryFields(
     app: AppRecord,
-    now = new Date(),
+    now = this.dateTime.now().toDate(),
   ): InventoryBackupFields {
     if (isComposeMember(app) || this.backsUp(app)) return { backups: false };
     const b = app.backup ?? {};
@@ -1501,7 +1493,7 @@ export class Backups {
       type: "event",
       id: crypto.randomUUID(),
       kind,
-      at: new Date().toISOString(),
+      at: this.dateTime.nowISOString(),
       data: app ? { app: app.name, env: app.env, ...fields } : fields,
     });
   }

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { MACHINE_WS_PATH } from "@lore/core/machine";
 import { Alepha } from "alepha";
 import { AlephaServerLinksClient } from "alepha/server/links";
+import { BunShellProvider, ShellProvider } from "alepha/system";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
@@ -154,7 +155,9 @@ describe("watched units", () => {
 
 describe("HostGauges", () => {
   it("reads this machine's gauges", async () => {
-    const gauges = new HostGauges();
+    const gauges = Alepha.create()
+      .with({ provide: ShellProvider, use: BunShellProvider })
+      .inject(HostGauges);
     const reading = await gauges.read(tmpdir());
     expect(reading["cpu.count"]).toBeGreaterThan(0);
     expect(reading["memory.total"]).toBeGreaterThan(0);
@@ -211,10 +214,13 @@ describe("the metrics module", () => {
         metrics: { interval: "200ms" },
       }),
     );
-    const alepha = Alepha.create().with(AlephaServerLinksClient);
+    const alepha = Alepha.create()
+      .with({ provide: ShellProvider, use: BunShellProvider })
+      .with(AlephaServerLinksClient);
     alepha.inject(MetricsReporter);
     const daemon = alepha.inject(BayDaemon);
     const config = alepha.inject(ConfigStore);
+    await alepha.start();
     await config.load(paths.config);
     await alepha.inject(StateStore).load(paths.state);
     const running = daemon.run(paths);
@@ -248,7 +254,9 @@ describe("the metrics module", () => {
   it("does not collect or spool inventory frames while disconnected (#Q5447)", async () => {
     const dir = await mkdtemp(join(tmpdir(), "bay-metrics-offline-"));
     try {
-      const alepha = Alepha.create().with(AlephaServerLinksClient);
+      const alepha = Alepha.create()
+        .with({ provide: ShellProvider, use: BunShellProvider })
+        .with(AlephaServerLinksClient);
       const reporter = alepha.inject(MetricsReporter);
       const link = alepha.inject(
         (await import("../src/link/MachineLink.ts")).MachineLink,
@@ -256,6 +264,7 @@ describe("the metrics module", () => {
       const inventory = alepha.inject(
         (await import("../src/link/MachineInventory.ts")).MachineInventory,
       );
+      await alepha.start();
       await alepha.inject(ConfigStore).load(join(dir, "config.json"));
       await alepha.inject(StateStore).load(join(dir, "state.json"));
 

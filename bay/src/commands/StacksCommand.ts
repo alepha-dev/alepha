@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
+import { ShellProvider } from "alepha/system";
 
 import { parseAssignments } from "../apps/appEnv.ts";
 import { ControlClient } from "../control/ControlClient.ts";
@@ -63,6 +64,7 @@ export class StacksCommand {
   protected readonly paths = $inject(BayPaths);
   protected readonly control = $inject(ControlClient);
   protected readonly out = $inject(BayOutput);
+  protected readonly shell = $inject(ShellProvider);
 
   protected call<T>(
     user: boolean | undefined,
@@ -147,13 +149,16 @@ export class StacksCommand {
           // Packed where Bay can read it, then removed whatever happens.
           spool = mkdtempSync(join(tmpdir(), "bay-stack-"));
           const archive = join(spool, "bundle.tar.gz");
-          const tar = Bun.spawn(["tar", "-czf", archive, "-C", bundle, "."], {
-            stderr: "pipe",
-          });
-          if ((await tar.exited) !== 0)
-            throw new UsageError(
-              `tar failed: ${await new Response(tar.stderr).text()}`,
-            );
+          const tar = await this.shell.capture([
+            "tar",
+            "-czf",
+            archive,
+            "-C",
+            bundle,
+            ".",
+          ]);
+          if (tar.exitCode !== 0)
+            throw new UsageError(`tar failed: ${tar.stderr}`);
           chmodSync(spool, 0o755);
           chmodSync(archive, 0o644);
           bundle = archive;

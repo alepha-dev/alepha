@@ -2,6 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";
 
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { seeDocs } from "../core/BayDocs.ts";
@@ -124,6 +125,7 @@ export class AgentRunner {
   protected readonly info = $inject(BayInfo);
   protected readonly probes = $inject(ToolProbes);
   protected readonly cgroups = $inject(JobCgroups);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   /** Seams for the tests. */
   public settingsFiles = claudeSettingsFiles;
@@ -168,6 +170,7 @@ export class AgentRunner {
           user,
           job.id,
           spec.github,
+          this.dateTime,
         );
         if (job.renewGitHub) credentials.keepFresh(job.renewGitHub, log);
       }
@@ -259,7 +262,9 @@ export class AgentRunner {
     let acp: AcpClient | undefined;
     let merger: ChunkMerger | undefined;
     if (isAgent && adapter.acp) {
-      merger = new ChunkMerger(writeOut, isChat);
+      merger = new ChunkMerger(writeOut, isChat, () =>
+        this.dateTime.nowMillis(),
+      );
       let session: AcpSession | undefined;
       if (run.sessionId) {
         session = new AcpSession(
@@ -360,6 +365,7 @@ export class AgentRunner {
         (text) => input.send(text),
         (line) => log.note(line),
         (error) => stop(error),
+        () => this.dateTime.nowMillis(),
       );
     }
 

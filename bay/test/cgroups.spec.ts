@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Alepha } from "alepha";
+import { BunShellProvider, ShellProvider } from "alepha/system";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import {
@@ -282,7 +283,9 @@ describe("the service unit", () => {
   ].join("\n");
 
   it("carries OOMPolicy=continue and Delegate=yes", () => {
-    const files = Alepha.create().inject(ServiceFiles);
+    const files = Alepha.create()
+      .with({ provide: ShellProvider, use: BunShellProvider })
+      .inject(ServiceFiles);
     const unit = files.systemdUnit(
       {
         root: "/opt/bay",

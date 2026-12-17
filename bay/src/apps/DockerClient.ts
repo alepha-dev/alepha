@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 
+import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+
 /**
  * The slice of the Docker Engine API Bay speaks: plain HTTP over the
  * daemon's unix socket, the API version pinned in the path so a daemon
@@ -36,7 +39,7 @@ export class DockerError extends Error {
  * root-equivalent, and Bay only speaks it over a socket whose file mode is
  * the authorization.
  */
-export const dockerSocket = (host = process.env.DOCKER_HOST): string => {
+export const dockerSocket = (host?: string): string => {
   if (!host) return DEFAULT_DOCKER_SOCKET;
   if (host.startsWith("unix://")) return host.slice("unix://".length);
   throw new Error(
@@ -255,9 +258,11 @@ export const parseDockerLogs = (stream: Uint8Array): LogLine[] => {
  */
 export class DockerClient {
   public readonly socket: string;
+  protected readonly dateTime: DateTimeProvider;
 
-  constructor(socket = dockerSocket()) {
+  constructor(socket = dockerSocket(), dateTime?: DateTimeProvider) {
     this.socket = socket;
+    this.dateTime = dateTime ?? Alepha.create().inject(DateTimeProvider);
   }
 
   public async request(
@@ -524,7 +529,7 @@ export class DockerClient {
     name: string,
     timeoutMs: number,
   ): Promise<{ declared: boolean; error?: string }> {
-    const deadline = Date.now() + timeoutMs;
+    const deadline = this.dateTime.nowMillis() + timeoutMs;
     for (;;) {
       const info = await this.inspect(name);
       const health = info?.State?.Health;
@@ -536,12 +541,12 @@ export class DockerClient {
           declared: true,
           error: `the image's healthcheck reports unhealthy: ${last}`,
         };
-      if (Date.now() > deadline)
+      if (this.dateTime.nowMillis() > deadline)
         return {
           declared: true,
           error: `the image's healthcheck did not pass within ${timeoutMs / 1000}s: ${last}`,
         };
-      await Bun.sleep(500);
+      await this.dateTime.wait(500);
     }
   }
 

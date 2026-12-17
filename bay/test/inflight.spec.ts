@@ -97,6 +97,7 @@ describe("apps' stop", () => {
     const store = alepha.inject(AppStore);
     const daemon = alepha.inject(BayDaemon);
     const config = alepha.inject(ConfigStore);
+    await alepha.start();
     config.platform = "linux";
     await config.load(paths.config);
     await alepha.inject(StateStore).load(paths.state);
@@ -192,6 +193,7 @@ describe("stacks' stop", () => {
     const stacks = alepha.inject(Stacks);
     const daemon = alepha.inject(BayDaemon);
     const config = alepha.inject(ConfigStore);
+    await alepha.start();
     config.platform = "linux";
     await config.load(paths.config);
     await alepha.inject(StateStore).load(paths.state);

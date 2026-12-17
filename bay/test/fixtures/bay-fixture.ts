@@ -1,9 +1,9 @@
-import { Alepha, run } from "alepha";
+import { $hook, $inject, Alepha, run } from "alepha";
 import { AlephaCommand } from "alepha/command";
-import { AlephaServerLinksClient } from "alepha/server/links";
 
+import { AlephaBayCli } from "../../src/commands/AlephaBayCli.ts";
 import { BayDaemon } from "../../src/daemon/BayDaemon.ts";
-import { AlephaBay } from "../../src/index.ts";
+import { DaemonLauncher } from "../../src/daemon/DaemonLauncher.ts";
 
 /**
  * The real `bay` CLI, plus a stand-in for the apps proxy when FIXTURE_PORT
@@ -13,24 +13,37 @@ import { AlephaBay } from "../../src/index.ts";
 const alepha = Alepha.create({
   env: { APP_NAME: "BAY", CLI_NAME: "bay", LOG_LEVEL: "warn" },
 });
-alepha.with(AlephaCommand).with(AlephaServerLinksClient).with(AlephaBay);
+alepha.with(AlephaCommand).with(AlephaBayCli);
 
 const port = Number(process.env.FIXTURE_PORT);
 if (port) {
-  let server: ReturnType<typeof Bun.serve> | undefined;
-  alepha.inject(BayDaemon).register({
-    name: "fixture-proxy",
-    overlap: true,
-    start: () => {
-      server = Bun.serve({
-        port,
-        reusePort: true,
-        fetch: () => new Response(String(process.pid)),
-      });
-    },
-    // Stops accepting, then lets the requests in flight finish.
-    stop: () => server?.stop(),
-  });
+  class FixtureProxy {
+    protected readonly daemon = $inject(BayDaemon);
+    protected server?: ReturnType<typeof Bun.serve>;
+
+    protected readonly configure = $hook({
+      on: "configure",
+      handler: () => {
+        this.daemon.register({
+          name: "fixture-proxy",
+          overlap: true,
+          start: () => {
+            this.server = Bun.serve({
+              port,
+              reusePort: true,
+              fetch: () => new Response(String(process.pid)),
+            });
+          },
+          // Stops accepting, then lets the requests in flight finish.
+          stop: () => this.server?.stop(),
+        });
+      },
+    });
+  }
+
+  alepha.inject(DaemonLauncher).configure = (daemonAlepha) => {
+    daemonAlepha.with(FixtureProxy);
+  };
 }
 
 run(alepha);

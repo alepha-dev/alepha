@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Alepha } from "alepha";
+import { BunShellProvider, ShellProvider } from "alepha/system";
 
 import { appsRestartOn } from "../src/apps/appsRestartOn.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
@@ -27,6 +28,7 @@ describe("BayDaemon", () => {
     const alepha = Alepha.create();
     const daemon = alepha.inject(BayDaemon);
     const config = alepha.inject(ConfigStore);
+    await alepha.start();
     const log: string[] = [];
     daemon.register({
       name: "steady",
@@ -89,7 +91,10 @@ describe("Upgrader", () => {
       dataDir: dir,
     };
     await writeFile(paths.config, JSON.stringify({}));
-    const alepha = Alepha.create();
+    const alepha = Alepha.create().with({
+      provide: ShellProvider,
+      use: BunShellProvider,
+    });
     const daemon = alepha.inject(BayDaemon);
     await alepha.inject(ConfigStore).load(paths.config);
     let release = () => {};
@@ -108,6 +113,7 @@ describe("Upgrader", () => {
       stop: () => {},
     });
     const upgrader = alepha.inject(Upgrader);
+    await alepha.start();
     const running = daemon.run(paths);
     try {
       while (!starting) await Bun.sleep(5);

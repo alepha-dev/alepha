@@ -1,9 +1,27 @@
 import { describe, expect, it } from "bun:test";
 
+import { Alepha } from "alepha";
+import {
+  BunShellProvider,
+  MemoryShellProvider,
+  ShellProvider,
+} from "alepha/system";
+
 import { forbiddenInput } from "../scripts/build.ts";
+import { Apps } from "../src/apps/Apps.ts";
+import { Backups } from "../src/backups/Backups.ts";
+import { AlephaBayCli } from "../src/commands/AlephaBayCli.ts";
+import { ControlServer } from "../src/control/ControlServer.ts";
+import { AlephaBayCore } from "../src/core/AlephaBayCore.ts";
 import { BayDoctor } from "../src/core/BayDoctor.ts";
 import { BayPaths } from "../src/core/BayPaths.ts";
 import { ServiceManager } from "../src/core/ServiceManager.ts";
+import { BayDaemon } from "../src/daemon/BayDaemon.ts";
+import { HostCommands } from "../src/ingress/HostCommands.ts";
+import { MachineLink } from "../src/link/MachineLink.ts";
+import { Runners } from "../src/runners/Runners.ts";
+import { Stacks } from "../src/stacks/Stacks.ts";
+import { Upgrader } from "../src/upgrade/Upgrader.ts";
 
 describe("forbiddenInput", () => {
   it("refuses a Lore api module", () => {
@@ -116,63 +134,48 @@ describe("BayDoctor", () => {
 
 describe("BayPaths", () => {
   it("puts a user-mode Bay under BAY_HOME", () => {
-    const previous = process.env.BAY_HOME;
-    process.env.BAY_HOME = "/tmp/bay-home";
-    try {
-      const paths = new BayPaths().resolve(true);
-      expect(paths).toEqual({
-        mode: "user",
-        config: "/tmp/bay-home/config/config.json",
-        state: "/tmp/bay-home/data/state.json",
-        socket: "/tmp/bay-home/data/control.sock",
-        pidFile: "/tmp/bay-home/data/bay.pid",
-        dataDir: "/tmp/bay-home/data",
-      });
-    } finally {
-      if (previous === undefined) {
-        delete process.env.BAY_HOME;
-      } else {
-        process.env.BAY_HOME = previous;
-      }
-    }
+    const paths = Alepha.create({ env: { BAY_HOME: "/tmp/bay-home" } })
+      .inject(BayPaths)
+      .resolve(true);
+    expect(paths).toEqual({
+      mode: "user",
+      config: "/tmp/bay-home/config/config.json",
+      state: "/tmp/bay-home/data/state.json",
+      socket: "/tmp/bay-home/data/control.sock",
+      pidFile: "/tmp/bay-home/data/bay.pid",
+      dataDir: "/tmp/bay-home/data",
+    });
   });
 
   it("dials BAY_SOCKET first, then the user's own socket", () => {
-    const previous = {
-      socket: process.env.BAY_SOCKET,
-      home: process.env.BAY_HOME,
-    };
-    try {
-      process.env.BAY_SOCKET = "/srv/apps/control.sock";
-      expect(new BayPaths().controlSocket()).toBe("/srv/apps/control.sock");
-      delete process.env.BAY_SOCKET;
-      process.env.BAY_HOME = "/tmp/bay-home-none";
-      expect(new BayPaths().controlSocket(true)).toBe(
-        "/tmp/bay-home-none/data/control.sock",
-      );
-    } finally {
-      for (const [key, value] of [
-        ["BAY_SOCKET", previous.socket],
-        ["BAY_HOME", previous.home],
-      ] as const) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    }
+    const fromSocket = Alepha.create({
+      env: { BAY_SOCKET: "/srv/apps/control.sock" },
+    }).inject(BayPaths);
+    expect(fromSocket.controlSocket()).toBe("/srv/apps/control.sock");
+
+    const fromHome = Alepha.create({
+      env: { BAY_SOCKET: "", BAY_HOME: "/tmp/bay-home-none" },
+    }).inject(BayPaths);
+    expect(fromHome.controlSocket(true)).toBe(
+      "/tmp/bay-home-none/data/control.sock",
+    );
   });
 
   it("forces user mode with --user", () => {
-    expect(new BayPaths().mode(true)).toBe("user");
+    expect(Alepha.create().inject(BayPaths).mode(true)).toBe("user");
   });
 });
 
 describe("ServiceManager", () => {
   it("drives systemd per mode", () => {
-    const services = new (class extends ServiceManager {
+    class SystemdManager extends ServiceManager {
       override supervisor() {
         return "systemd" as const;
       }
-    })();
+    }
+    const services = Alepha.create()
+      .with({ provide: ShellProvider, use: BunShellProvider })
+      .inject(SystemdManager);
     expect(services.command("restart", "system")?.cmd).toEqual([
       "systemctl",
       "restart",
@@ -187,11 +190,52 @@ describe("ServiceManager", () => {
   });
 
   it("has nothing to drive without a supervisor", () => {
-    const services = new (class extends ServiceManager {
+    class NoSupervisorManager extends ServiceManager {
       override supervisor() {
         return "none" as const;
       }
-    })();
+    }
+    const services = Alepha.create()
+      .with({ provide: ShellProvider, use: BunShellProvider })
+      .inject(NoSupervisorManager);
     expect(services.command("start", "user")).toBeUndefined();
+  });
+});
+
+describe("AlephaBayCli module split & ShellProvider (#Q5448)", () => {
+  it("loads CLI commands and doctor checks without instantiating daemon services", async () => {
+    const alepha = Alepha.create().with(AlephaBayCli);
+    await alepha.start();
+    const checks = alepha.inject(BayDoctor).list();
+    expect(checks.length).toBeGreaterThan(10);
+    for (const daemonService of [
+      BayDaemon,
+      ControlServer,
+      Apps,
+      Backups,
+      Stacks,
+      Runners,
+      MachineLink,
+      Upgrader,
+    ]) {
+      expect(alepha.has(daemonService)).toBe(false);
+    }
+    await alepha.stop();
+  });
+
+  it("substitutes ShellProvider with MemoryShellProvider in unit tests", async () => {
+    const alepha = Alepha.create()
+      .with({ provide: ShellProvider, use: MemoryShellProvider })
+      .with(AlephaBayCore);
+    await alepha.start();
+    const shell = alepha.inject(MemoryShellProvider);
+    const services = alepha.inject(ServiceManager);
+    const host = alepha.inject(HostCommands);
+
+    await services.run({ cmd: ["systemctl", "restart", "bay.service"] });
+    await host.run(["nft", "list", "table", "inet", "bay_frontdoor"]);
+    expect(shell.wasCalled("systemctl restart bay.service")).toBe(true);
+    expect(shell.wasCalled("nft list table inet bay_frontdoor")).toBe(true);
+    await alepha.stop();
   });
 });

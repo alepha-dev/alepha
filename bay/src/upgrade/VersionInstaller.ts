@@ -1,8 +1,16 @@
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 
-import { $inject } from "alepha";
+import { $env, $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
+import { ShellProvider } from "alepha/system";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BunInstaller, exists } from "./BunInstaller.ts";
@@ -23,7 +31,7 @@ export const DEFAULT_REGISTRY = "https://registry.npmjs.org";
  */
 export const insecureRegistry = (
   registry: string,
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = {},
 ): boolean => {
   if (!env.BAY_INSECURE_REGISTRY || env.BAY_INSECURE_REGISTRY === "0")
     return false;
@@ -68,15 +76,22 @@ export interface InstalledVersion {
  */
 export class VersionInstaller {
   protected readonly log = $logger();
+  protected readonly env = $env(
+    z.object({
+      BAY_REGISTRY: z.string().optional(),
+      BAY_INSECURE_REGISTRY: z.string().optional(),
+    }),
+  );
   protected readonly layout = $inject(InstallLayout);
   protected readonly bun = $inject(BunInstaller);
   protected readonly provenance = $inject(Provenance);
   protected readonly config = $inject(ConfigStore);
+  protected readonly shell = $inject(ShellProvider);
 
   public registry(): string {
     return (
       this.config.current.lore.registry ??
-      process.env.BAY_REGISTRY ??
+      this.env.BAY_REGISTRY ??
       DEFAULT_REGISTRY
     ).replace(/\/$/, "");
   }
@@ -97,7 +112,7 @@ export class VersionInstaller {
 
     const registry = this.registry();
     const meta = await this.metadata(registry, version);
-    if (insecureRegistry(registry)) {
+    if (insecureRegistry(registry, this.env)) {
       this.log.warn(
         `BAY_INSECURE_REGISTRY: installing ${BAY_PACKAGE}@${version} from ${registry} WITHOUT checking its provenance`,
       );
@@ -121,7 +136,7 @@ export class VersionInstaller {
         join(work, "bunfig.toml"),
         `[install]\nregistry = "${registry}/"\n`,
       );
-      await run(
+      await this.runCommand(
         [process.execPath, "add", `${BAY_PACKAGE}@${version}`, "--exact"],
         work,
       );
@@ -151,7 +166,7 @@ export class VersionInstaller {
         );
       }
       const bun = await this.bun.ensure(paths, bunVersion);
-      const answered = await reportedVersion(bun, this.layout.entry(work));
+      const answered = await this.reportedVersion(bun, this.layout.entry(work));
       if (answered !== version) {
         throw new Error(
           `${BAY_PACKAGE}@${version} answers "bay version" with ${answered ?? "nothing"}`,
@@ -231,7 +246,67 @@ export class VersionInstaller {
     }
     return (await response.json()) as AttestationList;
   }
+
+  /**
+   * Remove every version but `keep`, and every Bun none of them pins.
+   */
+  public async prune(
+    install: InstallPaths,
+    keep: Array<string | undefined>,
+  ): Promise<void> {
+    const kept = new Set(keep.filter((it): it is string => !!it));
+    const buns = new Set<string>();
+    for (const version of await listDir(install.versions)) {
+      if (version.startsWith(".")) continue;
+      const dir = this.layout.versionDir(install, version);
+      if (kept.has(version)) {
+        const bun = await this.installed(dir, version);
+        if (bun) buns.add(bun);
+        continue;
+      }
+      await rm(dir, { recursive: true, force: true });
+    }
+    const active = await this.layout.activeBun(install);
+    if (active) buns.add(active);
+    for (const bun of await listDir(install.bunRoot)) {
+      if (bun === "current" || bun.startsWith(".") || buns.has(bun)) continue;
+      await rm(join(install.bunRoot, bun), { recursive: true, force: true });
+    }
+  }
+
+  protected async runCommand(cmd: string[], cwd: string): Promise<void> {
+    const result = await this.shell.capture(cmd, {
+      root: cwd,
+      env: { ...process.env, BUN_BE_BUN: "1" },
+    });
+    if (result.exitCode !== 0) {
+      throw new Error(
+        `${cmd.slice(1).join(" ")} failed (${result.exitCode}): ${(result.stderr || result.stdout).trim().slice(-2000)}`,
+      );
+    }
+  }
+
+  protected async reportedVersion(
+    bun: string,
+    entry: string,
+  ): Promise<string | undefined> {
+    const result = await this.shell.capture([bun, entry, "version", "--json"]);
+    if (result.exitCode !== 0) return undefined;
+    try {
+      return (JSON.parse(result.stdout) as { version?: string }).version;
+    } catch {
+      return undefined;
+    }
+  }
 }
+
+const listDir = async (dir: string): Promise<string[]> => {
+  try {
+    return await readdir(dir);
+  } catch {
+    return [];
+  }
+};
 
 /** The integrity `bun.lock` recorded for `@alepha/bay@<version>`. */
 export const lockedIntegrity = (
@@ -243,40 +318,4 @@ export const lockedIntegrity = (
   if (at < 0) return undefined;
   const end = lock.indexOf("]", at);
   return /"(sha512-[A-Za-z0-9+/=]+)"/.exec(lock.slice(at, end))?.[1];
-};
-
-const run = async (cmd: string[], cwd: string): Promise<void> => {
-  const proc = Bun.spawn(cmd, {
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, BUN_BE_BUN: "1" },
-  });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (code !== 0) {
-    throw new Error(
-      `${cmd.slice(1).join(" ")} failed (${code}): ${(err || out).trim().slice(-2000)}`,
-    );
-  }
-};
-
-const reportedVersion = async (
-  bun: string,
-  entry: string,
-): Promise<string | undefined> => {
-  const proc = Bun.spawn([bun, entry, "version", "--json"], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const out = await new Response(proc.stdout).text();
-  if ((await proc.exited) !== 0) return undefined;
-  try {
-    return (JSON.parse(out) as { version?: string }).version;
-  } catch {
-    return undefined;
-  }
 };

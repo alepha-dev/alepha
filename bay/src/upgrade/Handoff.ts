@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 
-import { $inject } from "alepha";
+import { $env, $hook, $inject, z } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { StateStore } from "../config/StateStore.ts";
@@ -41,6 +42,13 @@ export class Handoff {
   public static readonly FROM_ENV = "BAY_HANDOFF_FROM";
 
   protected readonly log = $logger();
+  protected readonly env = $env(
+    z.object({
+      BAY_HANDOFF_FROM: z.string().optional(),
+      BAY_HANDOFF_TIMEOUT_MS: z.string().optional(),
+    }),
+  );
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly daemon = $inject(BayDaemon);
   protected readonly state = $inject(StateStore);
   protected readonly ledger = $inject(Ledger);
@@ -48,31 +56,34 @@ export class Handoff {
   protected readonly client = $inject(ControlClient);
   protected waiting?: { pid: number; ready: () => void };
 
-  constructor() {
-    this.control.route("POST", "/v1/handoff/ready", ({ body }) => {
-      const pid = (body as { pid?: unknown } | undefined)?.pid;
-      if (!this.waiting || this.waiting.pid !== pid) {
-        throw new ControlRefusal(
-          "no handoff to this process is under way",
-          409,
-        );
-      }
-      this.waiting.ready();
-      return { ok: true };
-    });
-  }
+  protected readonly configure = $hook({
+    on: "configure",
+    handler: () => {
+      this.control.route("POST", "/v1/handoff/ready", ({ body }) => {
+        const pid = (body as { pid?: unknown } | undefined)?.pid;
+        if (!this.waiting || this.waiting.pid !== pid) {
+          throw new ControlRefusal(
+            "no handoff to this process is under way",
+            409,
+          );
+        }
+        this.waiting.ready();
+        return { ok: true };
+      });
+    },
+  });
 
   /**
    * The predecessor's PID when this process was started by a handoff.
    */
   public predecessor(): number | undefined {
-    const raw = process.env[Handoff.FROM_ENV];
+    const raw = this.env.BAY_HANDOFF_FROM;
     const pid = raw ? Number(raw) : Number.NaN;
     return Number.isInteger(pid) && pid > 1 ? pid : undefined;
   }
 
   public timeout(): number {
-    const raw = Number(process.env.BAY_HANDOFF_TIMEOUT_MS);
+    const raw = Number(this.env.BAY_HANDOFF_TIMEOUT_MS);
     return Number.isFinite(raw) && raw > 0 ? raw : Handoff.READY_TIMEOUT_MILLIS;
   }
 
@@ -145,9 +156,9 @@ export class Handoff {
     await this.client.request(paths.socket, "POST", "/v1/handoff/ready", {
       pid: process.pid,
     });
-    const deadline = Date.now() + Handoff.EXIT_TIMEOUT_MILLIS;
+    const deadline = this.dateTime.nowMillis() + Handoff.EXIT_TIMEOUT_MILLIS;
     while (alive(from)) {
-      if (Date.now() > deadline) {
+      if (this.dateTime.nowMillis() > deadline) {
         this.log.warn(
           `The previous Bay (pid ${from}) did not exit after draining: stopping it`,
         );
@@ -158,7 +169,7 @@ export class Handoff {
         }
         break;
       }
-      await Bun.sleep(100);
+      await this.dateTime.wait(100);
     }
     await this.state.thaw();
   }

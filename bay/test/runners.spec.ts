@@ -162,6 +162,7 @@ async function setup(specs: Record<string, Record<string, unknown>>) {
   );
   const alepha = Alepha.create().with(AlephaServerLinksClient).with(AlephaBay);
   const daemon = alepha.inject(BayDaemon);
+  await alepha.start();
   await alepha.inject(ConfigStore).load(paths.config);
   await alepha.inject(StateStore).load(paths.state);
   const runners = alepha.inject(Runners);

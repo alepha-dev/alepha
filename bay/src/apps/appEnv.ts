@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -82,7 +83,10 @@ export const writeEnvFile = (
       .sort()
       .map((k) => `${k}=${quoteEnvValue(env[k]!)}`),
   ];
-  const tmp = join(dirname(path), `.env-${process.pid}-${Date.now()}.tmp`);
+  const tmp = join(
+    dirname(path),
+    `.env-${process.pid}-${randomBytes(6).toString("hex")}.tmp`,
+  );
   writeFileSync(tmp, `${lines.join("\n")}\n`, { mode: 0o600 });
   renameSync(tmp, path);
 };

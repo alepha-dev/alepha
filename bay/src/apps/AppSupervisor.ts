@@ -10,7 +10,8 @@ import {
 import { availableParallelism, freemem, platform } from "node:os";
 import { join } from "node:path";
 
-import { $inject } from "alepha";
+import { $env, $inject, Alepha, z } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { StateStore } from "../config/StateStore.ts";
@@ -35,6 +36,7 @@ import {
   type ContainerSpec,
   containerName,
   DockerClient,
+  dockerSocket,
 } from "./DockerClient.ts";
 import { selectRuntime } from "./runtimeImages.ts";
 
@@ -198,18 +200,20 @@ export const waitHealthy = async (
   port: number,
   path: string | undefined,
   timeoutMs: number,
+  dateTime?: DateTimeProvider,
 ): Promise<void> => {
-  const deadline = Date.now() + timeoutMs;
+  const clock = dateTime ?? Alepha.create().inject(DateTimeProvider);
+  const deadline = clock.nowMillis() + timeoutMs;
   for (;;) {
     const problem = await checkHealth(
       port,
       path,
-      Math.min(2000, Math.max(250, deadline - Date.now())),
+      Math.min(2000, Math.max(250, deadline - clock.nowMillis())),
     );
     if (!problem) return;
-    if (Date.now() >= deadline)
+    if (clock.nowMillis() >= deadline)
       throw new Error(`not ready within ${timeoutMs / 1000}s: ${problem}`);
-    await Bun.sleep(200);
+    await clock.wait(200);
   }
 };
 
@@ -222,8 +226,14 @@ export const waitHealthy = async (
  */
 export class AppSupervisor {
   protected readonly log = $logger();
+  protected readonly env = $env(
+    z.object({
+      DOCKER_HOST: z.string().optional(),
+    }),
+  );
   protected readonly store = $inject(AppStore);
   protected readonly state = $inject(StateStore);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly holds = new Map<
     string,
     { count: number; released: Promise<void>; release: () => void }
@@ -248,7 +258,10 @@ export class AppSupervisor {
   protected root = "";
 
   public get docker(): DockerClient {
-    this.dockerClient ??= new DockerClient();
+    this.dockerClient ??= new DockerClient(
+      dockerSocket(this.env.DOCKER_HOST),
+      this.dateTime,
+    );
     return this.dockerClient;
   }
 
@@ -499,7 +512,12 @@ export class AppSupervisor {
     port: number,
   ): Promise<void> {
     if (app.runtime !== "image" || app.healthPath) {
-      await waitHealthy(port, app.healthPath, this.readyTimeoutMillis);
+      await waitHealthy(
+        port,
+        app.healthPath,
+        this.readyTimeoutMillis,
+        this.dateTime,
+      );
       if (app.runtime === "image")
         await this.noteCheck(app, `path ${app.healthPath}`);
       return;
@@ -513,7 +531,7 @@ export class AppSupervisor {
       await this.noteCheck(app, "image healthcheck");
       return;
     }
-    await waitHealthy(port, "/", this.readyTimeoutMillis);
+    await waitHealthy(port, "/", this.readyTimeoutMillis, this.dateTime);
     await this.noteCheck(app, "http");
   }
 
@@ -881,21 +899,6 @@ export class AppSupervisor {
     this.watches.clear();
   }
 
-  protected sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
-    if (signal.aborted) return Promise.resolve();
-    return new Promise((resolve) => {
-      const onAbort = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      const timer = setTimeout(() => {
-        signal.removeEventListener("abort", onAbort);
-        resolve();
-      }, ms);
-      signal.addEventListener("abort", onAbort, { once: true });
-    });
-  }
-
   /**
    * Undo a release that fails in its first two minutes: probe it every ten
    * seconds, and after three failures in a row put it back on the release
@@ -913,11 +916,11 @@ export class AppSupervisor {
     this.watches.set(key, controller);
     const signal = controller.signal;
     return (async () => {
-      const until = Date.now() + this.rollbackWindowMillis;
+      const until = this.dateTime.nowMillis() + this.rollbackWindowMillis;
       let failures = 0;
       let reason = "";
-      while (Date.now() < until && !signal.aborted) {
-        await this.sleepAbortable(this.rollbackIntervalMillis, signal);
+      while (this.dateTime.nowMillis() < until && !signal.aborted) {
+        await this.dateTime.wait(this.rollbackIntervalMillis, { signal });
         if (signal.aborted) break;
         const current = this.store.get(key);
         try {

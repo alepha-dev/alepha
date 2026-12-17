@@ -64,6 +64,7 @@ describe.skipIf(!asRoot)("runners as root", () => {
       }),
     );
     const alepha = Alepha.create().with(AlephaBay);
+    await alepha.start();
     await alepha.inject(ConfigStore).load(join(dir, "config.json"));
     return { dir, alepha };
   }

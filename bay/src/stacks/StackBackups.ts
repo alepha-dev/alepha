@@ -20,6 +20,7 @@ import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { type AppRecord, appKey, stackProject } from "../apps/AppStore.ts";
@@ -30,7 +31,7 @@ import type { BackupTarget } from "../backups/BackupTarget.ts";
 import { snapshot } from "../backups/sqlite.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
 import { Ledger } from "../daemon/Ledger.ts";
-import { compose, composeCommand } from "./compose.ts";
+import { ComposeRunner } from "./ComposeRunner.ts";
 import { Stacks, stackKey } from "./Stacks.ts";
 import type { StackBackup } from "./xlore.ts";
 
@@ -94,6 +95,8 @@ export class StackBackups {
   protected readonly backups = $inject(Backups);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly ledger = $inject(Ledger);
+  protected readonly compose = $inject(ComposeRunner);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   protected target(): BackupTarget {
     const store = this.backups.target();
@@ -182,7 +185,7 @@ export class StackBackups {
         createWriteStream(gz),
       );
       const target = this.target();
-      const at = new Date().toISOString();
+      const at = this.dateTime.nowISOString();
       const key = `${this.prefix(stack, env, service)}${at.replaceAll(":", "-")}.dump.gz`;
       const storedBytes = await target.putFile(key, gz);
       const manifest = {
@@ -456,14 +459,20 @@ export class StackBackups {
     const file = await this.hostPath(container, path);
     const owner = statSync(file);
     const project = stackProject(stack, env);
-    await compose(this.stacks.dir(stack, env), project, ["stop", service]);
+    await this.compose.run(this.stacks.dir(stack, env), project, [
+      "stop",
+      service,
+    ]);
     try {
       for (const side of ["-wal", "-shm", "-journal"])
         rmSync(`${file}${side}`, { force: true });
       copyFileSync(dump, file);
       if (process.getuid?.() === 0) chownSync(file, owner.uid, owner.gid);
     } finally {
-      await compose(this.stacks.dir(stack, env), project, ["start", service]);
+      await this.compose.run(this.stacks.dir(stack, env), project, [
+        "start",
+        service,
+      ]);
     }
   }
 
@@ -473,21 +482,15 @@ export class StackBackups {
     argv: string[],
     io: { stdin?: string; stdout?: string } = {},
   ): Promise<void> {
-    const proc = Bun.spawn(
-      [
-        composeCommand.bin,
-        "exec",
-        ...(io.stdin ? ["-i"] : []),
-        container,
-        ...argv,
-      ],
+    const proc = this.compose.spawn(
+      ["exec", ...(io.stdin ? ["-i"] : []), container, ...argv],
       {
         stdin: io.stdin ? Bun.file(io.stdin) : "ignore",
         stdout: io.stdout ? Bun.file(io.stdout) : "ignore",
         stderr: "pipe",
       },
     );
-    const err = await new Response(proc.stderr).text();
+    const err = await new Response(proc.stderr as ReadableStream).text();
     if ((await proc.exited) !== 0)
       throw new Error(
         `${argv.join(" ")} in ${container} failed: ${err.trim().split("\n").slice(-5).join("\n")}`,

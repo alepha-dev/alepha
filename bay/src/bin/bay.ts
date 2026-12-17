@@ -1,15 +1,16 @@
 #!/usr/bin/env bun
 import { Alepha, run } from "alepha";
 import { AlephaCommand } from "alepha/command";
-import { AlephaServerLinksClient } from "alepha/server/links";
 
-import { AlephaBay } from "../index.ts";
+import { AlephaBayCli } from "../commands/AlephaBayCli.ts";
 
 /**
  * The `bay` command.
  *
  * `AlephaCommand`, never `AlephaCli`: the latter is the whole Alepha build
- * toolchain, which has no business on a machine.
+ * toolchain, which has no business on a machine. Only `AlephaBayCli` is loaded
+ * here; `bay start --foreground` boots `AlephaServerLinksClient` and
+ * `AlephaBayDaemon` inside a fresh nested container via `DaemonLauncher`.
  */
 const alepha = Alepha.create({
   env: {
@@ -21,9 +22,6 @@ const alepha = Alepha.create({
 });
 
 alepha.with(AlephaCommand);
-// The client half of the links module: `$client<MachineApi>` and nothing
-// that serves.
-alepha.with(AlephaServerLinksClient);
-alepha.with(AlephaBay);
+alepha.with(AlephaBayCli);
 
 run(alepha);

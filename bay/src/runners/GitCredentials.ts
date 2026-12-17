@@ -10,6 +10,9 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+
 import type { JobLog } from "./JobLog.ts";
 import type { JobGitHub } from "./jobSpec.ts";
 import { validateGitHub } from "./jobSpec.ts";
@@ -40,17 +43,20 @@ export class GitCredentials {
   protected readonly user: JobsUser;
   protected bot: JobGitHub;
   protected readonly switchUser: boolean;
+  protected readonly dateTime: DateTimeProvider;
 
   protected constructor(
     dir: string,
     user: JobsUser,
     bot: JobGitHub,
     switchUser: boolean,
+    dateTime?: DateTimeProvider,
   ) {
     this.dir = dir;
     this.user = user;
     this.bot = bot;
     this.switchUser = switchUser;
+    this.dateTime = dateTime ?? Alepha.create().inject(DateTimeProvider);
     this.expires = Date.parse(bot.expiresAt);
   }
 
@@ -71,9 +77,16 @@ export class GitCredentials {
     user: JobsUser,
     id: string,
     github: JobGitHub,
+    dateTime?: DateTimeProvider,
   ): Promise<GitCredentials> {
     const dir = join(runner.base(user), ".credentials", id);
-    const creds = new GitCredentials(dir, user, github, runner.switchUser);
+    const creds = new GitCredentials(
+      dir,
+      user,
+      github,
+      runner.switchUser,
+      dateTime,
+    );
     await runner.asJobsUser(
       user,
       "mkdir",
@@ -150,7 +163,9 @@ export class GitCredentials {
       if (this.stopped) return;
       let wait = Math.max(
         0,
-        this.expires - GitCredentials.RENEW_MARGIN_MILLIS - Date.now(),
+        this.expires -
+          GitCredentials.RENEW_MARGIN_MILLIS -
+          this.dateTime.nowMillis(),
       );
       if (renewed && wait < 60_000) wait = 60_000;
       this.timer = setTimeout(async () => {

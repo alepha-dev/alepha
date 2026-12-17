@@ -1,3 +1,6 @@
+import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+
 /**
  * The operations a daemon part has in flight, so its stop can wait for them
  * (#Q5258): the state store closes after every module, and a write a module
@@ -18,7 +21,12 @@ export class InFlight {
     "Bay is stopping: try again once it is back";
 
   protected readonly work = new Set<Promise<unknown>>();
+  protected readonly dateTime: DateTimeProvider;
   protected closed = false;
+
+  constructor(dateTime?: DateTimeProvider) {
+    this.dateTime = dateTime ?? Alepha.create().inject(DateTimeProvider);
+  }
 
   /**
    * Its part is stopping: work that arrives from now on is refused
@@ -68,18 +76,16 @@ export class InFlight {
    * until `millis` pass. Answers whether everything settled.
    */
   public async drain(millis = InFlight.DRAIN_MILLIS): Promise<boolean> {
-    const deadline = Date.now() + millis;
+    const deadline = this.dateTime.nowMillis() + millis;
     while (this.work.size > 0) {
-      const left = deadline - Date.now();
+      const left = deadline - this.dateTime.nowMillis();
       if (left <= 0) return false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      const controller = new AbortController();
       await Promise.race([
         Promise.allSettled(this.work),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, left);
-        }),
+        this.dateTime.wait(left, { signal: controller.signal }),
       ]);
-      clearTimeout(timer);
+      controller.abort();
     }
     return true;
   }

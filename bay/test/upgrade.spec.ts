@@ -194,14 +194,27 @@ describe("installing and upgrading from a registry", () => {
     await rm(home, { recursive: true, force: true });
   });
 
-  const serve = async (bays: FakeBay[], options = {}) => {
+  const serve = async (
+    bays: FakeBay[],
+    options = {},
+    env: Record<string, string | undefined> = {},
+  ) => {
     release = await fakeRelease(bays, options);
     process.env.BAY_REGISTRY = release.registry;
     process.env.BAY_BUN_RELEASES = release.buns;
-    const alepha = Alepha.create()
-      .with({ provide: Provenance, use: UnsignedProvenance })
-      .with({ provide: BayOutput, use: RecordedOutput })
-      .with(AlephaBay);
+    const make = (overrides: Record<string, string | undefined> = {}) => {
+      const merged: Record<string, string> = {};
+      for (const [k, v] of Object.entries({ ...env, ...overrides })) {
+        if (v !== undefined) merged[k] = v;
+      }
+      const alepha = Alepha.create({ env: merged })
+        .with({ provide: Provenance, use: UnsignedProvenance })
+        .with({ provide: BayOutput, use: RecordedOutput })
+        .with(AlephaBay);
+      return alepha;
+    };
+    const alepha = make();
+    await alepha.start();
     const paths: BayPathSet = alepha.inject(BayPaths).resolve(true);
     await alepha.inject(ConfigStore).load(paths.config);
     const layout = alepha.inject(InstallLayout);
@@ -213,6 +226,7 @@ describe("installing and upgrading from a registry", () => {
       installer: alepha.inject(VersionInstaller),
       output: alepha.inject(BayOutput) as RecordedOutput,
       config: alepha.inject(ConfigStore),
+      make,
       command: alepha.inject(InstallCommand) as unknown as {
         run: (
           p: BayPathSet,
@@ -260,10 +274,11 @@ describe("installing and upgrading from a registry", () => {
   });
 
   it("installs an unsigned version from a loopback registry with BAY_INSECURE_REGISTRY", async () => {
-    const ctx = await serve([
-      { version: "1.0.0", bun: "9.9.1", unattested: true },
-    ]);
-    process.env.BAY_INSECURE_REGISTRY = "1";
+    const ctx = await serve(
+      [{ version: "1.0.0", bun: "9.9.1", unattested: true }],
+      {},
+      { BAY_INSECURE_REGISTRY: "1" },
+    );
     await ctx.installer.install(ctx.install, "1.0.0");
     expect(existsSync(ctx.layout.versionDir(ctx.install, "1.0.0"))).toBe(true);
   });
@@ -309,7 +324,11 @@ describe("installing and upgrading from a registry", () => {
   });
 
   it("keeps config.json on a re-run, and only sets the Lore keys it is given", async () => {
-    const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
+    const ctx = await serve(
+      [{ version: "1.0.0", bun: "9.9.1" }],
+      {},
+      { LORE_URL: "https://lore.example.com", LORE_TOKEN: "mch_enr_once" },
+    );
     await mkdir(join(home, "config"), { recursive: true });
     await writeFile(
       ctx.paths.config,
@@ -318,11 +337,21 @@ describe("installing and upgrading from a registry", () => {
         metrics: { interval: "5m" },
       }),
     );
-    process.env.LORE_URL = "https://lore.example.com";
-    process.env.LORE_TOKEN = "mch_enr_once";
     await ctx.command.run(ctx.paths, "1.0.0", true);
-    delete process.env.LORE_TOKEN;
-    await ctx.command.run(ctx.paths, "1.0.0", true);
+    const rerun = ctx.make({
+      LORE_URL: "https://lore.example.com",
+      LORE_TOKEN: "",
+    });
+    await rerun.start();
+    await (
+      rerun.inject(InstallCommand) as unknown as {
+        run: (
+          p: BayPathSet,
+          v: string | undefined,
+          skip: boolean,
+        ) => Promise<void>;
+      }
+    ).run(ctx.paths, "1.0.0", true);
 
     const written = JSON.parse(await readFile(ctx.paths.config, "utf8"));
     expect(written.runners.path).toBe("/opt/tools/bin");
@@ -347,19 +376,30 @@ describe("installing and upgrading from a registry", () => {
 
   it("sets a Caddy ingress for a Bay with no Lore link, and refuses one it cannot run", async () => {
     const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
-    process.env.BAY_INGRESS = "caddy";
-    expect(await failure(ctx.command.run(ctx.paths, "1.0.0", true))).toContain(
+    const runWith = async (overrides: Record<string, string>) => {
+      const a = ctx.make(overrides);
+      await a.start();
+      return (
+        a.inject(InstallCommand) as unknown as {
+          run: (
+            p: BayPathSet,
+            v: string | undefined,
+            skip: boolean,
+          ) => Promise<void>;
+        }
+      ).run(ctx.paths, "1.0.0", true);
+    };
+    expect(await failure(runWith({ BAY_INGRESS: "caddy" }))).toContain(
       "BAY_ACME_EMAIL",
     );
-    process.env.BAY_INGRESS = "cloudflare";
-    expect(await failure(ctx.command.run(ctx.paths, "1.0.0", true))).toContain(
+    expect(await failure(runWith({ BAY_INGRESS: "cloudflare" }))).toContain(
       "Cloudflare Account",
     );
-    process.env.BAY_INGRESS = "caddy";
-    process.env.BAY_ACME_EMAIL = "ops@example.app";
-    process.env.BAY_ACME_CA =
-      "https://acme-staging-v02.api.letsencrypt.org/directory";
-    await ctx.command.run(ctx.paths, "1.0.0", true);
+    await runWith({
+      BAY_INGRESS: "caddy",
+      BAY_ACME_EMAIL: "ops@example.app",
+      BAY_ACME_CA: "https://acme-staging-v02.api.letsencrypt.org/directory",
+    });
     const written = JSON.parse(await readFile(ctx.paths.config, "utf8"));
     expect(written.apps.ingress).toEqual({
       mode: "caddy",
@@ -410,17 +450,23 @@ describe("installing and upgrading from a registry", () => {
     });
 
     it("never prints it for a Bay given a Lore link", async () => {
-      const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
+      const ctx = await serve(
+        [{ version: "1.0.0", bun: "9.9.1" }],
+        {},
+        { LORE_URL: "https://lore.example.app" },
+      );
       ctx.config.platform = "linux";
-      process.env.LORE_URL = "https://lore.example.app";
       await ctx.command.run(ctx.paths, "1.0.0", true);
       expect(hint(ctx.output.lines)).toEqual([]);
     });
   });
 
   it("refuses the Go Bay's enrolment secret", async () => {
-    const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
-    process.env.LORE_ESTATE_SECRET = "est_old";
+    const ctx = await serve(
+      [{ version: "1.0.0", bun: "9.9.1" }],
+      {},
+      { LORE_ESTATE_SECRET: "est_old" },
+    );
     expect(await failure(ctx.command.run(ctx.paths, "1.0.0", true))).toContain(
       "LORE_TOKEN",
     );
@@ -443,6 +489,7 @@ describe("installing and upgrading from a registry", () => {
   it("takes no new job while it upgrades, and takes them again when it fails (#Q5290)", async () => {
     // No fake release: the install is replaced, and fails.
     const alepha = Alepha.create().with(AlephaBay);
+    await alepha.start();
     const upgrader = alepha.inject(Upgrader) as unknown as {
       paths?: BayPathSet;
       upgrade: (v: string) => Promise<string>;

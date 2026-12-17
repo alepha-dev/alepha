@@ -21,6 +21,9 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 
+import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+
 import type { BackupTarget } from "./BackupTarget.ts";
 import {
   type BackupEntry,
@@ -135,9 +138,11 @@ const safeRelPath = (p: string): boolean =>
  */
 export class BackupStore {
   public readonly target: BackupTarget;
+  protected readonly dateTime: DateTimeProvider;
 
-  constructor(target: BackupTarget) {
+  constructor(target: BackupTarget, dateTime?: DateTimeProvider) {
     this.target = target;
+    this.dateTime = dateTime ?? Alepha.create().inject(DateTimeProvider);
   }
 
   public static dbPrefix(instance: string): string {
@@ -176,7 +181,7 @@ export class BackupStore {
     if (!files.length)
       throw new Error(`no database to back up: no SQLite file in ${dataDir}`);
     if (meta.appSecret) checkAppSecretValue(meta.appSecret);
-    const now = new Date();
+    const now = this.dateTime.now().toDate();
     const stamp = formatStamp(now) + (meta.tag ? `-${meta.tag}` : "");
     const prefix = `${BackupStore.dbPrefix(instance)}${stamp}/`;
     const manifest: Manifest = {
@@ -406,7 +411,7 @@ export class BackupStore {
   public async plan(
     instance: string,
     rules: RetentionRules,
-    now = new Date(),
+    now = this.dateTime.now().toDate(),
   ): Promise<Decision[]> {
     const { complete, incomplete } = await this.listAll(instance);
     return planRetention(complete, incomplete, rules, now);
@@ -470,7 +475,11 @@ const noSymlinkBetween = (root: string, dir: string) => {
  * sidecars are set aside as `.before-restore-<stamp>`, and put back when
  * anything fails.
  */
-const installOne = (restored: string, live: string): string | undefined => {
+const installOne = (
+  restored: string,
+  live: string,
+  now: Date,
+): string | undefined => {
   mkdirSync(dirname(live), { recursive: true });
   const tmp = `${live}.restoring`;
   copySynced(restored, tmp);
@@ -496,7 +505,7 @@ const installOne = (restored: string, live: string): string | undefined => {
   };
   try {
     if (existsSync(live)) {
-      aside = `${live}.before-restore-${formatStamp(new Date())}`;
+      aside = `${live}.before-restore-${formatStamp(now)}`;
       renameSync(live, aside);
       for (const suffix of SQLITE_SIDECARS)
         if (existsSync(live + suffix))
@@ -520,13 +529,14 @@ const installOne = (restored: string, live: string): string | undefined => {
 export const installBundle = (
   fetched: Fetched,
   dataDir: string,
+  now = Alepha.create().inject(DateTimeProvider).now().toDate(),
 ): { untouched: string[] } => {
   const done: Array<{ live: string; aside?: string }> = [];
   for (const file of fetched.files) {
     const live = join(dataDir, ...file.path.split("/"));
     try {
       noSymlinkBetween(dataDir, dirname(live));
-      const aside = installOne(file.local, live);
+      const aside = installOne(file.local, live, now);
       done.push({ live, aside });
     } catch (error) {
       const failures: string[] = [];
