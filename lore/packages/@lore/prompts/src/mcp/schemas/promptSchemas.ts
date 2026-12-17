@@ -194,10 +194,6 @@ export const promptRunParamsSchema = projectParamsSchema.extend({
     .boolean()
     .describe("review-pr: push fixes to the pull request's branch.")
     .optional(),
-  trust: z
-    .boolean()
-    .describe("review-pr: you trust the pull request's author.")
-    .optional(),
   continue: z
     .uuid()
     .describe(

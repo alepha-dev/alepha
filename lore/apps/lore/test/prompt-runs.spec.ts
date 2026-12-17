@@ -386,7 +386,7 @@ describe("prompt runs", () => {
       timeoutSeconds: 14_400,
     });
     await expect(run("work-quest", { fix: true })).rejects.toThrow(
-      "Only review-pr takes fix and trust",
+      "Only review-pr takes fix",
     );
     const loose = await job((await run("work-loose-quests")).jobId);
     expect(loose.input.timeoutSeconds).toBe(43_200);

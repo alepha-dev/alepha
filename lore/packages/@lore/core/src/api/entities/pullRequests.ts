@@ -80,17 +80,14 @@ export const pullRequests = $entity({
     authorLogin: z.string().max(100).optional(),
     authorGithubId: z.integer().optional(),
     /**
-     * The author's permission on the repository, read once when the pull
-     * request is first seen (#Q4368): `admin`, `maintain`, `write`, ...
-     */
-    authorPermission: z.string().max(20).optional(),
-    /**
-     * A member's trust of a pull request from outside the team (#Q4368).
+     * Retired in #Q5367 (pull requests are trusted by default): kept as an
+     * unused nullable column until the next baseline collapse because its
+     * foreign key would force a SQLite table rebuild of `pull_requests`,
+     * which `migration-safety.spec.ts` forbids.
      */
     trustedBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
-    trustedAt: z.string().optional(),
     headRef: z.string().max(255),
     baseRef: z.string().max(255),
     headSha: z.string().max(64),

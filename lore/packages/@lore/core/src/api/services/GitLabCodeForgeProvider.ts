@@ -9,7 +9,6 @@ import { AccountService } from "./AccountService.ts";
 import {
   type CodeForgeGitToken,
   type CodeForgePullRequest,
-  type CodeForgePullRequestCheck,
   type CodeForgeRepository,
   type CodeForgeWebhookInput,
   CodeForgeRegistry,
@@ -27,9 +26,7 @@ import { GitLabCodeAccounts } from "./GitLabCodeAccounts.ts";
  * - **A job's git token** is the account's own token, `username: "oauth2"`:
  *   GitLab cannot mint a narrower one, so a read job carries it too. Bay
  *   scopes the credential helper to the instance's host.
- * - **A merge request** is fetched at `merge-requests/<iid>/head`; its
- *   author is trusted at access level 30 or above, and a fork is a source
- *   project that is not the target.
+ * - **A merge request** is fetched at `merge-requests/<iid>/head`.
  * - **A webhook** carries `X-Gitlab-Token`, the secret written when the
  *   repository was connected; Lore keeps only its SHA-256
  *   (`webhookSecretHash`) and compares in constant time.
@@ -65,7 +62,6 @@ export class GitLabCodeForgeProvider {
       getRepository: (account, ref) => this.getRepository(account, ref),
       mintGitToken: (input) => this.mintGitToken(input),
       getPullRequest: (row, number) => this.getPullRequest(row, number),
-      checkPullRequest: (row, number) => this.checkPullRequest(row, number),
       pullRequestRef: (number) => `merge-requests/${number}/head`,
       verifyWebhook: (input) => this.verifyWebhook(input),
     });
@@ -180,41 +176,6 @@ export class GitLabCodeForgeProvider {
     };
   }
 
-  public async checkPullRequest(
-    row: ProjectRepository,
-    number: number,
-  ): Promise<CodeForgePullRequestCheck> {
-    const account = await this.accountOf(row);
-    const token = await this.tokenOf(account);
-    const mr = await this.client.getMergeRequest(
-      row.baseUrl,
-      token,
-      row.repositoryId,
-      number,
-    );
-    if (!mr) {
-      throw new BadRequestError(
-        `No merge request !${number} on ${row.fullPath}`,
-      );
-    }
-    const level = mr.authorId
-      ? await this.client.accessLevel(
-          row.baseUrl,
-          token,
-          row.repositoryId,
-          mr.authorId,
-        )
-      : 0;
-    return {
-      trusted: level >= GitLabCodeForgeProvider.DEVELOPER,
-      fork:
-        mr.sourceProjectId !== undefined &&
-        mr.sourceProjectId !== row.repositoryId,
-      ref: `merge-requests/${number}/head`,
-      authorPermission: GitLabCodeForgeProvider.permissionOf(level),
-    };
-  }
-
   /**
    * When a job's copy of the token is renewed: within the hour, or at the
    * token's own expiry when that comes first.
@@ -225,19 +186,6 @@ export class GitLabCodeForgeProvider {
     return new Date(Number.isNaN(own) ? soon : Math.min(soon, own))
       .toISOString()
       .replace(/\.\d{3}Z$/, "Z");
-  }
-
-  /**
-   * A GitLab access level as GitHub's words for it, so the trust rules read
-   * one vocabulary.
-   */
-  public static permissionOf(level: number): string {
-    if (level >= 50) return "admin";
-    if (level >= 40) return "maintain";
-    if (level >= 30) return "write";
-    if (level >= 20) return "triage";
-    if (level > 0) return "read";
-    return "none";
   }
 
   /**

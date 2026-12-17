@@ -131,7 +131,7 @@ describe("lore prompt run, and prompt_run", () => {
     await rm(w.dataDir, { recursive: true, force: true });
   });
 
-  it("reviews a pull request as a read job at its head, the author checked unless a member trusts it, and fixes on its branch (#Q4251)", async ({
+  it("reviews a pull request as a read job at its head, and fixes on its branch (#Q4251, #Q5367)", async ({
     expect,
   }) => {
     await w.repos.projects.updateById(w.projectId, {
@@ -146,7 +146,6 @@ describe("lore prompt run, and prompt_run", () => {
       source: {
         mode: "read",
         ref: "pull/42/head",
-        trust: "pr-author-writes",
       },
     });
     // A prompt's run (#Q4275): its subject is the prompt, its arg the pull
@@ -164,19 +163,6 @@ describe("lore prompt run, and prompt_run", () => {
     expect(read.input.prompt).toContain("https://github.com/acme/web/pull/42");
     expect(read.input.prompt).toContain("gh pr review 42");
 
-    // A member's trust sends none: the host asks nothing of GitHub.
-    const trusted = await run(w, "review-pr", {
-      args: { pullRequest: "43" },
-      trust: true,
-    });
-    const trustedJob = await w.repos.jobs.getOne({
-      where: { id: { eq: trusted.jobId } },
-    });
-    expect(trustedJob.input.source).toEqual({
-      mode: "read",
-      ref: "pull/43/head",
-    });
-
     // Review and fix: a write job whose branch Bay asks GitHub for.
     const fix = await run(w, "review-pr", {
       args: { pullRequest: "44" },
@@ -188,7 +174,6 @@ describe("lore prompt run, and prompt_run", () => {
     expect(fixJob.input.source).toEqual({
       mode: "write",
       ref: "pull/44/head",
-      trust: "pr-author-writes",
     });
 
     await expect(run(w, "review-pr")).rejects.toThrow("pullRequest");

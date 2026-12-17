@@ -103,11 +103,11 @@ export class PromptRunService {
         "Choose either an agent account or a host agent, not both",
       );
     }
-    if ((body.fix || body.trust) && name !== "review-pr") {
-      throw new BadRequestError("Only review-pr takes fix and trust");
+    if (body.fix && name !== "review-pr") {
+      throw new BadRequestError("Only review-pr takes fix");
     }
-    if ((body.fix || body.trust) && cause.kind !== "hand") {
-      throw new BadRequestError("fix and trust are a run by hand's only");
+    if (body.fix && cause.kind !== "hand") {
+      throw new BadRequestError("fix is a run by hand's only");
     }
     const previous = body.continue
       ? await this.continuable(projectId, name, body)
@@ -255,10 +255,7 @@ export class PromptRunService {
         prompt,
         text,
         items,
-        options: {
-          ...(body.fix ? { fix: true } : {}),
-          ...(body.trust ? { trust: true } : {}),
-        },
+        options: body.fix ? { fix: true } : {},
         cause,
         source,
       })) ?? {};
@@ -586,11 +583,9 @@ export interface PromptRunBody {
   agent?: string;
   model?: string;
   /**
-   * `review-pr` only, by hand only: a write job at the pull request's head,
-   * and a member vouching for an outside author.
+   * `review-pr` only, by hand only: a write job at the pull request's head.
    */
   fix?: boolean;
-  trust?: boolean;
   /**
    * The job this run continues (#Q4340): one of the prompt's runs that
    * failed, timed out or was cancelled. Its args stand when none are given.

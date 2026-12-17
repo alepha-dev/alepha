@@ -102,18 +102,17 @@ export interface LandNowOutcome {
  *
  * A pull request is ready to land when it is not a draft, its head is a
  * branch of the connected repository (never a fork's, never the landing
- * branch `lore/land`) into the default branch, its author is on the team
- * (write, maintain or admin on the repository, or the App's own bot) or a
- * member trusted it, and it was not skipped at its current head sha (a
- * landing run's `landing_skip`, until its branch moves or a member asks to
- * land it).
+ * branch `lore/land`) into the default branch, and it was not skipped at its
+ * current head sha (a landing run's `landing_skip`, until its branch moves
+ * or a member asks to land it).
  *
  * A job's pull request (a `lore/*` branch a write job was given) is ready
  * once the newest job of its branch succeeded and none is queued or
  * running, or once it was marked ready after that job ended, whatever its
  * end (#Q5221): a member turning a job's draft ready is as good as Land the
- * PR, for the edge and for the daily re-arm alike. A member's own pull request (#Q5189) has no job to wait for: the
- * team's authors are trusted, so what they open, green, is landed.
+ * PR, for the edge and for the daily re-arm alike. A member's own pull
+ * request (#Q5189) has no job to wait for, so what they open, green, is
+ * landed.
  *
  * ## The wait
  *
@@ -1318,11 +1317,6 @@ export class JobPullRequestLander {
     if (!connection) return [];
     const candidates: LandablePullRequest[] = [];
     for (const it of await this.landable(projectId, connection)) {
-      // An author read as outside is read again (#Q5142): the App's own
-      // bot, read as `none` under an old name, is the team's.
-      if (this.states.outside(it.row) && this.eligibleBut(connection, it.row)) {
-        it.row = await this.states.rereadAuthor(connection, it.row);
-      }
       if (!this.eligible(connection, it.row)) continue;
       if (
         it.job &&
@@ -1408,21 +1402,9 @@ export class JobPullRequestLander {
   /**
    * Lore lands a pull request on the repository's own branch (a fork's head
    * reads `owner:branch`), never the landing branch, into its default
-   * branch, open, and not from outside the team: a job's, or a member's
-   * own (#Q5189).
+   * branch, open: a job's, or a member's own (#Q5189).
    */
   eligible(connection: ProjectRepository, row: PullRequestRow): boolean {
-    return this.eligibleBut(connection, row) && !this.states.outside(row);
-  }
-
-  /**
-   * {@link eligible} but for the author: what decides whether reading the
-   * author's permission again is worth a call.
-   */
-  protected eligibleBut(
-    connection: ProjectRepository,
-    row: PullRequestRow,
-  ): boolean {
     return (
       row.state === "open" &&
       this.repositories.sameRepository(row, connection) &&
@@ -2086,8 +2068,8 @@ export class JobPullRequestLander {
    * session's, ready by the same rule as on the lander's own cycle
    * ({@link ready}), its skip cleared and the note kept for the landing
    * run. Refused with what it lacks: unknown to Lore, merged or closed, a
-   * draft, a fork's, into another branch, from outside the team, or on a
-   * job's branch (`lore/*`) a job still works or none opened.
+   * draft, a fork's, into another branch, or on a job's branch (`lore/*`) a
+   * job still works or none opened.
    */
   protected async landMemberPullRequest(request: {
     projectId: number;
@@ -2099,7 +2081,7 @@ export class JobPullRequestLander {
     if (!connection) {
       throw new BadRequestError("This project is not connected to GitHub");
     }
-    let row = await this.states.byNumber(connection, request.number);
+    const row = await this.states.byNumber(connection, request.number);
     if (!row) {
       throw new NotFoundError(
         `Pull request #${request.number} is not one Lore knows on ${connection.owner}/${connection.name}`,
@@ -2138,13 +2120,9 @@ export class JobPullRequestLander {
         `Pull request #${row.number} goes into ${row.baseRef}: Lore lands only into ${connection.defaultBranch}`,
       );
     }
-    // An author read as outside is read again, as {@link ready} does.
-    if (this.states.outside(row) && this.eligibleBut(connection, row)) {
-      row = await this.states.rereadAuthor(connection, row);
-    }
     if (!this.eligible(connection, row)) {
       throw new BadRequestError(
-        `Pull request #${row.number} is not one Lore lands: its author is not on the team, and no member trusted it`,
+        `Pull request #${row.number} is not one Lore lands`,
       );
     }
     await this.refuseOpenBatch(request.projectId);
@@ -2208,7 +2186,7 @@ export class JobPullRequestLander {
       throw new BadRequestError(
         row.state !== "open"
           ? `Pull request #${row.number} is ${row.state}`
-          : `Pull request #${row.number} is not one Lore lands: it must be on a job's branch into ${connection.defaultBranch}, by the team or trusted by a member`,
+          : `Pull request #${row.number} is not one Lore lands: it must be on a job's branch into ${connection.defaultBranch}`,
       );
     }
     // A `lore/q<n>` branch is every write job's of its quest: one still at

@@ -889,7 +889,6 @@ describe("gitlab webhooks", () => {
       baseRef: "main",
       state: "open",
       authorLogin: "dev",
-      authorPermission: "write",
     });
 
     // An approval moves its review; a merge closes it as merged.
@@ -943,7 +942,7 @@ describe("gitlab webhooks", () => {
     expect(await send("unapproved", 901, 4)).toBe("none");
   });
 
-  it("reads a reporter's merge request as an outsider's, and a fork's branch as the fork's", async ({
+  it("records a fork's merge request branch as the fork's", async ({
     expect,
   }) => {
     const { ctx, secret, hookId } = await connected();
@@ -965,28 +964,7 @@ describe("gitlab webhooks", () => {
     const [pr] = await ctx.rows.pullRequests.findMany({});
     expect(pr).toMatchObject({
       number: 8,
-      authorPermission: "triage",
       headRef: "someone/app:lore/q12",
-    });
-    expect(ctx.states.outside(pr)).toBe(true);
-
-    ctx.gitlab.on("GET", /^gitlab\.com\/projects\/101\/merge_requests\/8$/, {
-      json: {
-        id: 55_002,
-        iid: 8,
-        state: "opened",
-        source_project_id: 999,
-        target_project_id: 101,
-        author: { id: 902, username: "someone" },
-        sha: "b".repeat(40),
-      },
-    });
-    const row = await ctx.repositories.connectionOf(ctx.home.id);
-    expect(await ctx.forge.checkPullRequest(row!, 8)).toEqual({
-      trusted: false,
-      fork: true,
-      ref: "merge-requests/8/head",
-      authorPermission: "triage",
     });
   });
 

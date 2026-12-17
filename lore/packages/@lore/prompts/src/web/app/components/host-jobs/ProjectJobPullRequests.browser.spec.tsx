@@ -60,7 +60,6 @@ const pr = (over: Partial<PullRequestState> = {}): PullRequestState => ({
   review: "approved",
   headRef: "lore/q5",
   baseRef: "main",
-  outside: false,
   failingChecks: [
     { id: 1, name: "test", url: "https://github.com/acme/web/actions/runs/1" },
   ],

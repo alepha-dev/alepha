@@ -200,9 +200,6 @@ const setup = async (
       permissions: {},
     },
   });
-  github.on("GET", /^\/repos\/acme\/web\/collaborators\/([^/]+)\/permission$/, {
-    json: { permission: "write", role_name: "write" },
-  });
   github.on("GET", /^\/users\/lore-acme\[bot\]$/, {
     json: { id: 123456, login: "lore-acme[bot]" },
   });
@@ -1073,7 +1070,6 @@ describe("pull requests from GitHub", () => {
         url: "https://github.com/acme/web/pull/118",
         state: "open",
         checks: "pending",
-        outside: false,
       }),
     ]);
   });
@@ -1248,54 +1244,7 @@ describe("pull request and CI events", () => {
       number: 118,
       quest_shortId: 5,
       head_ref: "fix/login",
-      outside: false,
     });
-  });
-
-  it("marks a pull request from outside the team, and a member's trust raises pull_request.trusted once", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    ctx.github.on("POST", /^\/app\/installations\/7\/access_tokens$/, {
-      status: 201,
-      json: {
-        token: "ghs_x",
-        expires_at: "2099-01-01T00:00:00Z",
-        permissions: {},
-      },
-    });
-    ctx.github.on(
-      "GET",
-      /^\/repos\/acme\/web\/collaborators\/([^/]+)\/permission$/,
-      {
-        json: { permission: "read", role_name: "read" },
-      },
-    );
-    await ctx.deliver("pull_request", {
-      action: "opened",
-      pull_request: ctx.pr(),
-    });
-    const [opened] = await ctx.rows.events.findMany({
-      where: { name: { eq: "pull_request.opened" } },
-    });
-    expect(opened.fields.outside).toBe(true);
-
-    const api = ctx.alepha.inject(PullRequestController);
-    const user = { id: ctx.project.createdBy!, roles: ["user"] };
-    const trusted = (
-      await api.trustPullRequest.fetch(
-        { params: { projectId: ctx.project.id, number: 118 } },
-        { user },
-      )
-    ).data;
-    expect(trusted).toMatchObject({ outside: false });
-    await api.trustPullRequest.fetch(
-      { params: { projectId: ctx.project.id, number: 118 } },
-      { user },
-    );
-    expect(
-      (await names(ctx)).filter((it) => it === "pull_request.trusted"),
-    ).toHaveLength(1);
   });
 
   it("raises workflow_run.failed on the default branch only", async ({
@@ -1324,45 +1273,6 @@ describe("pull request and CI events", () => {
       branch: "main",
       workflow: "Verify",
     });
-  });
-
-  it("holds what it cannot place: an unread permission is outside, and so is the quest it names", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    ctx.github.on(
-      "GET",
-      /^\/repos\/acme\/web\/collaborators\/([^/]+)\/permission$/,
-      { status: 502, json: { message: "Bad gateway" } },
-    );
-    await ctx.deliver("pull_request", {
-      action: "opened",
-      pull_request: ctx.pr(),
-    });
-    const events = await ctx.rows.events.findMany({
-      where: {
-        name: { inArray: ["pull_request.opened", "pull_request.added"] },
-      },
-    });
-    expect(
-      events
-        .map((it) => [it.name, it.fields.outside])
-        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-    ).toEqual([
-      ["pull_request.added", true],
-      ["pull_request.opened", true],
-    ]);
-    // GitHub answers on the next delivery: the permission is read again.
-    ctx.github.on(
-      "GET",
-      /^\/repos\/acme\/web\/collaborators\/([^/]+)\/permission$/,
-      { json: { permission: "write" } },
-    );
-    await ctx.deliver("pull_request", {
-      action: "edited",
-      pull_request: ctx.pr(),
-    });
-    expect((await ctx.row())!.authorPermission).toBe("write");
   });
 
   it("moves the review only on a review by someone with a say on the repository", async ({
@@ -1422,38 +1332,6 @@ describe("pull request and CI events", () => {
         where: { name: { eq: "workflow_run.failed" } },
       }),
     ).toHaveLength(0);
-  });
-
-  it("refuses an agent job's key the trust of a pull request", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    await ctx.deliver("pull_request", {
-      action: "opened",
-      pull_request: ctx.pr(),
-    });
-    const apiKeyId = crypto.randomUUID();
-    await ctx.rows.keys.create({
-      apiKeyId,
-      jobId: crypto.randomUUID(),
-      projectId: ctx.project.id,
-      userId: ctx.project.createdBy!,
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    });
-    const job = {
-      id: ctx.project.createdBy!,
-      roles: ["user"],
-      credential: { type: "api-key", id: apiKeyId },
-    };
-    await expect(
-      ctx.alepha.context.run(() => {
-        ctx.alepha.store.set(currentUserAtom, job as never);
-        ctx.alepha.store.set("alepha.http.request", { user: job } as never);
-        return ctx.alepha.inject(PullRequestController).trustPullRequest({
-          params: { projectId: ctx.project.id, number: 118 },
-        });
-      }),
-    ).rejects.toThrow("An agent job cannot trust");
   });
 
   it("lists the events only for a connected project", async ({ expect }) => {

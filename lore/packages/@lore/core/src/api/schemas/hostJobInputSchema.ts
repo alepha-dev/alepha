@@ -34,8 +34,6 @@ export const hostJobSourceSchema = z.object({
     .string()
     .regex(/^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/)
     .optional(),
-  /** A pull request whose author must be able to write (#Q4251). */
-  trust: z.enum(["pr-author-writes"]).optional(),
   /**
    * A write job continuing one that ended unfinished (#Q4340): Bay runs it
    * in the worktree that job kept on `branch`, its uncommitted changes

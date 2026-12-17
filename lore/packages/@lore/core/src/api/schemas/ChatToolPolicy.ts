@@ -31,8 +31,6 @@ export class ChatToolPolicy {
     "Turns a project's capabilities on and off, which widens or narrows what every rank may do: stays on Settings > Capabilities (#Q4727).";
   public static readonly MACHINE =
     "Enrols, upgrades, reconfigures, lends or deletes a machine running Bay (#Q4951): a member does it on the Machines page, never a chat agent.";
-  public static readonly TRUST =
-    "Trusts a pull request's text for agents (#Q4233): a member decides it on the page, never a model reading that text.";
 
   /**
    * The project-agent-only memory rewrite tool (#Q4612, #Q4897): never shown
@@ -119,7 +117,6 @@ export class ChatToolPolicy {
     prompt_delete: ChatToolPolicy.AGENTS,
     prompt_duplicate: ChatToolPolicy.AGENTS,
     prompt_update: ChatToolPolicy.AGENTS,
-    pull_request_trust: ChatToolPolicy.TRUST,
     quest_attachment_add: ChatToolPolicy.FILES,
     quest_attachment_get: ChatToolPolicy.FILES,
     sigil_create: ChatToolPolicy.SECRET,

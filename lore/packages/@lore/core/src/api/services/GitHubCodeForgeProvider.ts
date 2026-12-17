@@ -7,7 +7,6 @@ import { GITHUB_BASE_URL } from "../schemas/codeProviderSchema.ts";
 import {
   type CodeForgeGitToken,
   type CodeForgePullRequest,
-  type CodeForgePullRequestCheck,
   type CodeForgeRepository,
   type CodeForgeWebhookInput,
   CodeForgeRegistry,
@@ -77,7 +76,6 @@ export class GitHubCodeForgeProvider {
       getRepository: (account, ref) => this.getRepository(account, ref),
       mintGitToken: (input) => this.mintGitToken(input),
       getPullRequest: (row, number) => this.getPullRequest(row, number),
-      checkPullRequest: (row, number) => this.checkPullRequest(row, number),
       pullRequestRef: (number) => `pull/${number}/head`,
       verifyWebhook: (input) => this.verifyWebhook(input),
     });
@@ -191,43 +189,6 @@ export class GitHubCodeForgeProvider {
       ...(data.user?.login
         ? { authorLogin: this.client.text(data.user.login, 100) }
         : {}),
-    };
-  }
-
-  /**
-   * Whether the author may write to the repository (`write`, `maintain` or
-   * `admin`, or the App's own bot), and whether the head is a fork's.
-   */
-  public async checkPullRequest(
-    row: ProjectRepository,
-    number: number,
-  ): Promise<CodeForgePullRequestCheck> {
-    const token = await this.repositories.readToken(row);
-    const data = await this.client.getPullRequest(
-      token,
-      { owner: row.owner, name: row.name },
-      number,
-    );
-    const login = this.client.text(data?.user?.login, 100);
-    const headRepo = Number(data?.head?.repo?.id) || undefined;
-    const fork = headRepo !== row.repositoryId;
-    let authorPermission = "none";
-    if (login) {
-      const bot = await this.tokens.botIdentity().catch(() => undefined);
-      authorPermission =
-        bot && login === bot.name
-          ? "app"
-          : await this.client.getCollaboratorPermission(
-              token,
-              { owner: row.owner, name: row.name },
-              login,
-            );
-    }
-    return {
-      trusted: ["app", "admin", "maintain", "write"].includes(authorPermission),
-      fork,
-      ref: `pull/${number}/head`,
-      authorPermission,
     };
   }
 
