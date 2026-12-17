@@ -28,9 +28,8 @@ import {
  * publish the mapping.
  *
  * Every step plans first, reading the database and writing nothing; the
- * statements of every step then run as ONE atomic batch. D1 has no
- * transactions (#E69), and a merge half applied would leave two projects
- * that are each half of something.
+ * sequence raises and statements of every step then run inside one
+ * transaction, so a merge half applied rolls back completely.
  *
  * Deliberately not a permission check, for the reason `ProjectDeletionService`
  * gives: the caller gates first.
@@ -98,12 +97,14 @@ export class ProjectMergeService {
       );
     }
     if (!dryRun) {
-      // Before the batch, never lowered: a batch that fails then leaves a
-      // gap in the numbers, never one handed out twice.
-      for (const raise of plans.flatMap((plan) => plan.sequences ?? [])) {
-        await this.sequences.raise(raise.name, raise.scope, raise.atLeast);
-      }
-      await this.apply(plans.flatMap((plan) => plan.statements));
+      // Raise sequences and apply every step's statements in one transaction
+      // (#Q5327): a failed merge rolls back the sequence raises too.
+      await this.database.transactional(async () => {
+        for (const raise of plans.flatMap((plan) => plan.sequences ?? [])) {
+          await this.sequences.raise(raise.name, raise.scope, raise.atLeast);
+        }
+        await this.apply(plans.flatMap((plan) => plan.statements));
+      });
     }
     return {
       sourceProjectId,
@@ -142,12 +143,9 @@ export class ProjectMergeService {
   }
 
   /**
-   * Runs every statement as one atomic batch: D1's native batch, SQLite's
-   * exclusive transaction, or a transaction on a driver that has one.
+   * Runs every step's planned SQL statements inside the open transaction.
    */
   protected async apply(statements: SQLLike[]): Promise<void> {
-    // Unbounded: a merge emits one statement per rewritten row, well past
-    // the automation engine's 100.
     await this.database.atomicBatch(statements);
   }
 }

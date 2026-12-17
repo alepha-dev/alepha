@@ -1,7 +1,7 @@
 import { FolioCsv } from "@alepha/lore/csv";
 import { $ownsProject } from "@lore/core/api";
 import { $inject, z } from "alepha";
-import { $repository, DatabaseProvider } from "alepha/orm";
+import { $repository } from "alepha/orm";
 import { OwnedResourceProvider } from "alepha/security";
 import { $action, NotFoundError } from "alepha/server";
 
@@ -34,7 +34,6 @@ import { FolioTableService } from "../services/FolioTableService.ts";
 export class FolioTableController {
   protected readonly folios = $repository(folios);
   protected readonly tables = $inject(FolioTableService);
-  protected readonly database = $inject(DatabaseProvider);
   protected readonly owned = $inject(OwnedResourceProvider);
 
   /**
@@ -388,12 +387,6 @@ export class FolioTableController {
    * summary edits, which a row write must not refuse.
    */
   protected async touch(folio: Folio): Promise<void> {
-    await this.database.atomicBatch([
-      this.folios.updateStatement(
-        { id: { eq: folio.id } },
-        {},
-        { version: false, returning: false },
-      ),
-    ]);
+    await this.folios.updateById(folio.id, {}, { version: false });
   }
 }

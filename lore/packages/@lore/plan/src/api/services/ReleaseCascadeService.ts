@@ -1,6 +1,7 @@
 import { BoundParameters } from "@lore/core/api";
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
+import { $repository, DbError } from "alepha/orm";
+import { HttpError } from "alepha/server";
 
 import type { Epic } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
@@ -224,7 +225,14 @@ export class ReleaseCascadeService {
         );
         cascade.moved += moved.length;
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
+        // Only domain refusals from `attachment.resolve(...)` (published or
+        // missing release) belong in `cascade.refused`. Rethrow database or
+        // unexpected errors so an enclosing Postgres transaction rolls back
+        // cleanly instead of continuing in `25P02` (#Q5327).
+        if (error instanceof DbError || !(error instanceof HttpError)) {
+          throw error;
+        }
+        const reason = error.message;
         for (const quest of followers) {
           cascade.refused.push({ shortId: quest.shortId, reason });
         }

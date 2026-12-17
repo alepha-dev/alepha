@@ -1954,7 +1954,9 @@ export abstract class Repository<T extends ZObject> {
 
       // do not update the ID field
       delete row[this.id.key];
-      this.withVersionBump(row);
+      if (opts.version !== false) {
+        this.withVersionBump(row);
+      }
 
       const response = await this.rawUpdate(opts)
         .set(row)
@@ -2138,7 +2140,9 @@ export abstract class Repository<T extends ZObject> {
 
       where = this.withDeletedAt(where, opts);
       data = this.cast(data, false) as any;
-      this.withVersionBump(data as Record<string, unknown>);
+      if (opts.version !== false) {
+        this.withVersionBump(data as Record<string, unknown>);
+      }
       try {
         const entities = await this.rawUpdate(opts)
           .set(data as PgUpdateSetSource<PgTableWithColumns<any>>)
@@ -3371,6 +3375,15 @@ export interface UpdateOptions extends StatementOptions {
    * column it changes nothing.
    */
   touch?: boolean;
+
+  /**
+   * Bump the `db.version()` column. Defaults to `true`.
+   *
+   * `false` leaves `db.version()` untouched so a bookkeeping write (such as
+   * touching `updatedAt` or reindexing derived text) does not cause a
+   * concurrent edit's optimistic-lock `save()` to fail with 409.
+   */
+  version?: boolean;
 }
 
 export interface StatementOptions {

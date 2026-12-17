@@ -128,7 +128,7 @@ sigil with it. Rotate to revoke a leaked token, which keeps every row.
 **Where to look**
 
 - Entity: `src/api/entities/appInstances.ts` (its class doc opens with why there is no `apps` table)
-- The one write path: `src/api/services/AppService.ts` - normalization, the pair bound, the name mirror, the machine and account checks, and the orphan cleanup that deletes a fresh sigil when linking it to the instance fails (D1 has no transaction there, and an unlinked sigil is a live credential no page can reach)
+- The one write path: `src/api/services/AppService.ts` - normalization, the pair bound, the name mirror, the machine and account checks, and the transactional sigil create + instance link so an unlinked sigil can never be left behind (#Q5327)
 - Controller: `src/api/controllers/AppController.ts` (`listApps` / `getApp` / `createApp` / `updateApp` / `deleteApp`; `toResources` does two batched reads and projects field by field, so `tokenHash` can never ride along)
 - Default-instance rule: `src/api/schemas/defaultAppInstance.ts`
 - MCP: `src/mcp/tools/AppInstanceTools.ts` (`sigil_create` still works and now creates the instance when it is missing, defaulting `env` to `production` - safe there precisely because it creates the row rather than guessing among several)

@@ -93,11 +93,7 @@ const testUpdateOneAndSave = async (alepha: Alepha) => {
   const created = await app.releases.create({ projectId: 2, tag: "2.0.0" });
   await dateTime.travel(1, "hour");
 
-  const viaById = await app.releases.updateById(
-    created.id,
-    { tag: "2.0.1" },
-    { touch: false },
-  );
+  const viaById = await app.releases.updateById(created.id, { tag: "2.0.1" }, { touch: false });
   expect(viaById.tag).toBe("2.0.1");
   expect(iso(viaById.updatedAt)).toBe(iso(created.updatedAt));
 
@@ -123,27 +119,63 @@ const testNoUpdatedAtColumn = async (alepha: Alepha) => {
   await alepha.start();
 
   const row = await app.plain.create({ label: "a" });
-  const updated = await app.plain.updateById(
-    row.id,
-    { label: "b" },
-    { touch: false },
-  );
+  const updated = await app.plain.updateById(row.id, { label: "b" }, { touch: false });
   expect(updated.label).toBe("b");
 };
 
+const testVersionFalse = async (alepha: Alepha) => {
+  const app = alepha.inject(App);
+  const dateTime = alepha.inject(DateTimeProvider);
+  await alepha.start();
+
+  dateTime.pause();
+  const a = await app.releases.create({ projectId: 3, tag: "3.0.0" });
+  const stale = await app.releases.getById(a.id);
+
+  await dateTime.travel(1, "hour");
+  // `updateMany` with `version: false` leaves `version` intact while still
+  // stamping `updatedAt` and firing events.
+  await app.releases.updateMany({ id: { eq: a.id } }, { tag: "3.0.1" }, { version: false });
+  const afterMany = await app.releases.getById(a.id);
+  expect(afterMany.tag).toBe("3.0.1");
+  expect(afterMany.version).toBe(a.version);
+  expect(iso(afterMany.updatedAt)).toBe(dateTime.nowISOString());
+
+  // `updateById` / `updateOne` with `version: false` leave `version` intact,
+  // so a concurrent reader's optimistic-lock `save()` still succeeds.
+  const afterById = await app.releases.updateById(
+    a.id,
+    { tag: "3.0.2" },
+    { version: false, touch: false },
+  );
+  expect(afterById.version).toBe(a.version);
+  expect(iso(afterById.updatedAt)).toBe(dateTime.nowISOString());
+
+  stale.tag = "3.0.3";
+  await app.releases.save(stale, { version: false });
+  expect(stale.version).toBe(a.version);
+
+  // Default behavior still bumps `version`.
+  const bumped = await app.releases.updateOne({ id: { eq: a.id } }, { tag: "3.0.4" });
+  expect(bumped.version).toBe(a.version + 1);
+};
+
 /**
- * Compile-time only: reads and upserts do not take `touch`.
+ * Compile-time only: reads and upserts do not take `touch` or `version`.
  */
 const typeChecks = (app: App) => {
   // @ts-expect-error touch is an update option, not a read option
   void app.releases.findMany({}, { touch: false });
   // @ts-expect-error upsert always stamps updatedAt on conflict
   void app.releases.upsert({ projectId: 1, tag: "x" }, { touch: false });
+  // @ts-expect-error version is an update option, not a read option
+  void app.releases.findMany({}, { version: false });
+  // @ts-expect-error upsert does not accept version
+  void app.releases.upsert({ projectId: 1, tag: "x" }, { version: false });
 };
 void typeChecks;
 
-const sqlite = () =>
-  Alepha.create({ env: { DATABASE_URL: "sqlite://:memory:" } });
+const sqlite = () => Alepha.create({ env: { DATABASE_URL: "sqlite://:memory:" } });
 const postgres = () => Alepha.create().with(AlephaOrmTestPostgres);
 
 describe("UpdateOptions.touch", () => {
@@ -165,5 +197,15 @@ describe("UpdateOptions.touch", () => {
 
   it("is a no-op on a table without updatedAt", async () => {
     await testNoUpdatedAtColumn(sqlite());
+  });
+});
+
+describe("UpdateOptions.version", () => {
+  it("updateMany, updateById, updateOne and save honour version: false (sqlite)", async () => {
+    await testVersionFalse(sqlite());
+  });
+
+  it("updateMany, updateById, updateOne and save honour version: false (postgres)", async () => {
+    await testVersionFalse(postgres());
   });
 });

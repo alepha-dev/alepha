@@ -194,9 +194,7 @@ Execute raw SQL using the `sql` tagged template. Returns decoded entities.
 import { sql } from "alepha/orm";
 
 const t = this.repo.table;
-const results = await this.repo.query(
-  sql`SELECT * FROM ${t} WHERE ${t.price} > ${100}`,
-);
+const results = await this.repo.query(sql`SELECT * FROM ${t} WHERE ${t.price} > ${100}`);
 ```
 
 `repo.table` is a reference for raw SQL: interpolated, it renders the table name, and each property renders one of its columns. The same column references work as where-filter operands (`{ epicId: { eq: this.epics.table.id } }`) and in a write (``{ count: sql`${t.count} + 1` }``).
@@ -405,10 +403,7 @@ unless the call runs inside `$transactional`.
 Find a single entity by where clause and update it. Throws `DbEntityNotFoundError` if not found. Returns the updated entity.
 
 ```typescript
-const updated = await this.repo.updateOne(
-  { name: { eq: "Widget" } },
-  { price: 12.99 },
-);
+const updated = await this.repo.updateOne({ name: { eq: "Widget" } }, { price: 12.99 });
 ```
 
 ⚠️ **`updateOne` updates every row the where clause matches** and returns the first. Give it a clause that identifies one row (a primary key or a unique column), or use `updateMany`.
@@ -426,10 +421,7 @@ const updated = await this.repo.updateById("some-uuid", { price: 12.99 });
 Update multiple records matching a where clause. Returns an array of updated entity IDs.
 
 ```typescript
-const ids = await this.repo.updateMany(
-  { status: { eq: "draft" } },
-  { status: "published" },
-);
+const ids = await this.repo.updateMany({ status: { eq: "draft" } }, { status: "published" });
 ```
 
 ### Leaving `updatedAt` alone
@@ -444,7 +436,17 @@ await this.releases.updateMany(
 );
 ```
 
-`touch` is accepted by `updateOne`, `updateMany`, `updateById` and `save`, and skips the stamp only: a `db.version()` column is still bumped, events still fire and the query cache is still invalidated. An `updatedAt` written in the patch itself is stored as given. Reads and upserts do not take it; an upsert's conflict branch always stamps `updatedAt`.
+`touch` is accepted by `updateOne`, `updateMany`, `updateById` and `save`, and skips the stamp only: a `db.version()` column is still bumped unless `version: false` is also passed, events still fire and the query cache is still invalidated. An `updatedAt` written in the patch itself is stored as given. Reads and upserts do not take it; an upsert's conflict branch always stamps `updatedAt`.
+
+### Leaving `version` alone
+
+Every update method also bumps a `db.version()` column by default. Pass `version: false` on `updateOne`, `updateMany`, `updateById` or `save` when a background or derived-column write (such as reindexing derived text or touching metadata) should not cause a concurrent edit's optimistic-lock `save()` to fail with 409:
+
+```typescript
+await this.releases.updateById(releaseId, { tag: "1.0.0" }, { version: false });
+```
+
+Like `touch`, `version: false` skips only the version bump: `updatedAt` is still stamped (unless `touch: false` is also passed), events still fire and the query cache is still invalidated. Reads and upserts do not take it.
 
 ### save
 
@@ -456,7 +458,7 @@ entity.name = "Updated Name";
 await this.repo.save(entity);
 ```
 
-If the row was written since the entity was fetched (by `save` or any other update, all of which bump the version), `save` throws `DbVersionMismatchError`, a 409 over HTTP, and leaves the entity as it was loaded.
+If the row was written since the entity was fetched (by `save` or any other update that bumps the version), `save` throws `DbVersionMismatchError`, a 409 over HTTP, and leaves the entity as it was loaded.
 
 ## Delete Methods
 
@@ -749,15 +751,8 @@ A repository builds the statements of a batch without running them, with the cas
 
 ```typescript
 const [, [claimed]] = await database.atomicBatch([
-  this.runs.updateStatement(
-    { id: runId },
-    { status: "running" },
-    { touch: false },
-  ),
-  this.receipts.insertStatement(
-    { id, runId, status: "claimed" },
-    { onConflictDoNothing: true },
-  ),
+  this.runs.updateStatement({ id: runId }, { status: "running" }, { touch: false }),
+  this.receipts.insertStatement({ id, runId, status: "claimed" }, { onConflictDoNothing: true }),
 ]);
 const receipt = claimed ? this.receipts.decodeRow(claimed) : undefined;
 ```

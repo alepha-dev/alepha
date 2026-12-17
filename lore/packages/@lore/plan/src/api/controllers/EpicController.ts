@@ -60,8 +60,8 @@ import { WorkEventSources } from "../services/WorkEventSources.ts";
  * (`quest:read` to read, `quest:create` to mutate, `quest:delete` on
  * `deleteEpic` — matching `ReleaseController.deleteRelease` and
  * `QuestController.deleteQuest`, both of which gate delete on its own
- * permission rather than `quest:create`). No `$transactional()` anywhere:
- * Lore runs on D1, which has none (#E69).
+ * permission rather than `quest:create`). Multi-write endpoints keep a safe
+ * write order so retries stay idempotent.
  *
  * **Every endpoint here is member-gated, read and write alike** - the
  * `QuestController` / `FolioController` rule, not the
@@ -570,9 +570,7 @@ export class EpicController {
       // epic's whole quest set to rename it.
       //
       // AFTER the epic's own write, so a refusal on the epic itself never
-      // leaves quests pointing at a release the epic is not in. The other
-      // order cannot be fixed by catching, because there is no transaction
-      // here to roll back.
+      // leaves quests pointing at a release the epic is not in.
       const cascade =
         releaseId !== undefined && releaseId !== (epic.releaseId ?? null)
           ? await this.cascade.toQuests(
@@ -668,9 +666,9 @@ export class EpicController {
    * `in_progress`, `on_hold`) is handed back to `todo` and shelved through
    * `QuestShelvingService`, the path `shelveQuest` takes, marked
    * `shelvedWithEpic`. Completed quests and quests already shelved are left
-   * alone. With no transaction, a failure halfway leaves the epic `shelved`
-   * with some quests open, and calling this again finishes them: an epic
-   * already shelved is a retry, not a refusal.
+   * alone. A failure halfway leaves the epic `shelved` with some quests open,
+   * and calling this again finishes them: an epic already shelved is a retry,
+   * not a refusal.
    *
    * Moving the quests needs `quest:update` beside the gate's `epic:write`.
    * Answers the number of quests shelved, as `movedQuests`.
@@ -814,9 +812,8 @@ export class EpicController {
    * - **Folios are unfiled, never deleted**: they are knowledge and outlive
    *   plans, and `@lore/plan` does not reach into `@lore/remember`. The
    *   `filed` links go with the epic's outbound links below (#Q2626).
-   * - **No transaction (D1 has none), so the epic goes LAST.** A failure
-   *   halfway leaves the epic in place with the quests not yet deleted, and
-   *   a retry finishes the job.
+   * - **The epic goes LAST.** A failure halfway leaves the epic in place with
+   *   the quests not yet deleted, and a retry finishes the job.
    *
    * `epics` carries `deletedAt` (soft delete), so a plain `deleteById` would
    * only UPDATE the row; `force: true` makes it a real delete, which is what

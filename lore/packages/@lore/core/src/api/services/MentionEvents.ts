@@ -1,4 +1,4 @@
-import { $hook, $inject } from "alepha";
+import { $hook, $inject, Alepha } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
@@ -67,6 +67,7 @@ export interface MentionEventInput {
 export class MentionEvents {
   public static readonly EVENT = "mention";
 
+  protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly events = $inject(ProjectEvents);
@@ -134,6 +135,11 @@ export class MentionEvents {
         createdBy: memberId,
       });
     } catch (error) {
+      if (this.alepha.get("alepha.orm.tx")) {
+        // Inside an open transaction, swallowing a failed SQL statement leaves
+        // Postgres in 25P02; propagate so the transaction rolls back cleanly.
+        throw error;
+      }
       this.log.warn("Could not write a member's mention subscription", {
         projectId,
         memberId,

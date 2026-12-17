@@ -66,12 +66,10 @@ import { ProjectSecurityService } from "../services/ProjectSecurityService.ts";
  *
  * ## ⚠️ The gate is the READ HALF of the handler's check-then-write
  *
- * The row it loads is the row the handler then inspects and writes. No
- * transaction closes the window between the two: Lore runs on D1, which has
- * none, and holds no `$transactional` (#E69). A handler that writes the row
- * back does it with `save()`, so the entity's `db.version()` turns a write
- * landing in between into a 409 (`quests`, `folios`), or puts its
- * precondition in the write's WHERE.
+ * The row it loads is the row the handler then inspects and writes, outside
+ * any transaction. A handler that writes the row back does it with `save()`,
+ * so the entity's `db.version()` turns a write landing in between into a 409
+ * (`quests`, `folios`), or puts its precondition in the write's WHERE.
  *
  * ## Framework, or here
  *
