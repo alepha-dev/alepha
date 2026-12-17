@@ -98,4 +98,116 @@ describe("DashboardCard", () => {
     expect(classes).toContain("shadow-[inset_0_0_0_2px_var(--primary)]");
     expect(classes).not.toContain("hover:shadow");
   });
+
+  it("keeps See all pinned below a scrolling list tile (#Q5511)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+    alepha.inject(I18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DashboardCard
+          card={{ ...card, metric: "runningJobs" }}
+          presentation="list"
+          value={{
+            cardId: 1,
+            ok: true,
+            detail: {},
+            scopeNames: [],
+            link: {
+              route: "projectSettingsPromptJobs",
+              params: { projectSlug: "acme" },
+            },
+            rows: Array.from({ length: 8 }, (_, index) => ({
+              id: `job-${index + 1}`,
+              title: `Job ${index + 1}`,
+              link: {
+                route: "projectJob",
+                params: { projectSlug: "acme", jobId: `job-${index + 1}` },
+              },
+            })),
+          }}
+          labelKey="dashboard.metric.runningJobs"
+          icon="activity"
+          canEdit={false}
+          armed={false}
+          dragging={false}
+          over={false}
+          onArm={noop}
+          onDisarm={noop}
+          onDragStart={noop}
+          onDragOver={noop}
+          onDrop={noop}
+          onDragEnd={noop}
+          onChangeScope={noop}
+          onDuplicate={noop}
+          onRemove={noop}
+        />
+      </AlephaContext.Provider>,
+    );
+
+    const list = screen.getByTestId("tile-rows");
+    const seeAll = screen.getByTestId("dashboard-card-open");
+    expect(list.className).toContain("overflow-y-auto");
+    expect(list.className).toContain("min-h-0");
+    expect(list.className).toContain("flex-1");
+    expect(seeAll.className).toContain("shrink-0");
+    expect(list.contains(seeAll)).toBe(false);
+    expect(seeAll.parentElement?.children).toHaveLength(2);
+  });
+
+  it("does not wrap a scrollable status tile body inside a button when it has a card link (#Q5511)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+    alepha.inject(I18n);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DashboardCard
+          card={{ ...card, metric: "boardColumns" }}
+          presentation="status"
+          value={{
+            cardId: 1,
+            ok: true,
+            detail: {},
+            scopeNames: [],
+            link: {
+              route: "projectQuests",
+              params: { projectSlug: "acme" },
+            },
+            rows: [
+              { id: "todo", title: "To do", state: "ok" },
+              { id: "in_progress", title: "In progress", state: "ok" },
+            ],
+          }}
+          labelKey="dashboard.metric.boardColumns"
+          icon="layout-grid"
+          canEdit={false}
+          armed={false}
+          dragging={false}
+          over={false}
+          onArm={noop}
+          onDisarm={noop}
+          onDragStart={noop}
+          onDragOver={noop}
+          onDrop={noop}
+          onDragEnd={noop}
+          onChangeScope={noop}
+          onDuplicate={noop}
+          onRemove={noop}
+        />
+      </AlephaContext.Provider>,
+    );
+
+    const status = screen.getByTestId("tile-status");
+    const seeAll = screen.getByTestId("dashboard-card-open");
+    expect(status.closest("button")).toBeNull();
+    expect(seeAll.contains(status)).toBe(false);
+  });
 });

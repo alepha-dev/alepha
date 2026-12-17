@@ -20,7 +20,10 @@ export interface DashboardTileStatusProps {
 const DashboardTileStatus = (props: DashboardTileStatusProps) => {
   const { tr, l } = useI18n<I18n, "en">();
   return (
-    <ul className="flex flex-wrap gap-1.5" data-testid="tile-status">
+    <ul
+      className="flex min-h-0 w-full min-w-0 flex-1 flex-wrap content-start gap-1.5 overflow-x-hidden overflow-y-auto"
+      data-testid="tile-status"
+    >
       {props.rows.map((row) => (
         <li
           key={row.id ?? row.title}
