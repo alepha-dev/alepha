@@ -56,15 +56,35 @@ const ProjectSettings = () => {
       }))
     : [];
 
+  const content = (
+    <ProjectSettingsBody fullWidth={found?.tab.fullWidth}>
+      <NestedView />
+    </ProjectSettingsBody>
+  );
+
+  // A section with a single visible page (such as Machines or Accounts, #Q5500)
+  // needs no folder tab bar above it.
+  if (tabs.length <= 1) {
+    return (
+      <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
+        <div
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1); the lint rule does not know scroll containers
+          tabIndex={0}
+          className="bg-background focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
+        >
+          {content}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <PlateLayout
       tabsTestId="settings-tabs"
       tabs={tabs}
       active={found?.tab.route ?? activeRoute}
     >
-      <ProjectSettingsBody fullWidth={found?.tab.fullWidth}>
-        <NestedView />
-      </ProjectSettingsBody>
+      {content}
     </PlateLayout>
   );
 };

@@ -229,7 +229,7 @@ Bay sets it as `COPILOT_GH_HOST` on Copilot jobs only; a job never takes
 tenant. `sudo bay del runners:copilotHost` goes back to github.com. Once Lore
 holds a configuration for the machine, set `runners.copilotHost` there instead.
 
-Add one in **Settings ▸ Machines ▸ Accounts**, with **Add an account**, or from a
+Add one in **Settings ▸ Accounts**, with **Add an account**, or from a
 terminal, which reads the secret without printing it:
 
 ```bash
@@ -301,7 +301,7 @@ Any registered agent CLI that is signed in on the machine itself appears in the
   on `lore prompt run`, `lore prompt update` and `lore agent run` (or `agent`
   in `prompt_run`, `prompt_update` and `agent_run`). `--agent` and
   `--agent-account` are strictly mutually exclusive.
-- **As the project's default**: **Settings ▸ Machines ▸ Accounts** lists,
+- **As the project's default**: **Settings ▸ Accounts** lists,
   under the accounts, the agents signed in on the project's default Agent host,
   each with its quota. **Set as default** on one (or
   `lore agent default antigravity`; no MCP tool does this) makes it the

@@ -299,18 +299,18 @@ describe("the leaf crumb of a detail page", () => {
     );
   });
 
-  it("renders Project › Settings › Machines for the Machines and Accounts tabs (#Q4935), and Members for Bots (#Q5262)", async ({
+  it("renders Project › Settings › Machines for Machines, Accounts for Accounts (#Q5500), and Members for Bots (#Q5262)", async ({
     expect,
   }) => {
     const { alepha } = await setup();
     const trail = alepha.inject(ProjectTrail);
 
-    for (const route of [
-      "projectSettingsMachines",
-      "projectSettingsAccounts",
-    ]) {
-      expect(trail.title(route, {}), route).toBe("MCS › Settings › Machines");
-    }
+    expect(trail.title("projectSettingsMachines", {})).toBe(
+      "MCS › Settings › Machines",
+    );
+    expect(trail.title("projectSettingsAccounts", {})).toBe(
+      "MCS › Settings › Accounts",
+    );
     expect(trail.title("projectSettingsBots", {})).toBe(
       "MCS › Settings › Members",
     );

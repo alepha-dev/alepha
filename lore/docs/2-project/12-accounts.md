@@ -6,7 +6,7 @@ token for Copilot. Lore keeps it sealed, uses it for the work it was added
 for, and never shows it back: after you save it, Lore shows its last
 characters only.
 
-A project's accounts are on the **Accounts** tab of **Settings ▸ Machines**:
+A project's accounts are on **Settings ▸ Accounts**:
 the ones it is the home of, and the ones other projects lend it. A
 [machine](/lore/docs/project-hosts) is a server; an account is a credential.
 A job runs on a machine and signs in with an account, and a copy of an app
@@ -54,7 +54,7 @@ personal Google subscription, and appears beside the accounts as
 
 ## Adding an account
 
-1. Open **Settings ▸ Machines**, **Accounts** tab, and click **Add an account**.
+1. Open **Settings ▸ Accounts** and click **Add an account**.
 2. Pick the **Provider** and give the account a **Name**, such as
    `cf-production` or `team-max`. It is unique inside its home project.
 3. Fill in what the provider asks:
