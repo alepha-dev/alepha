@@ -1,3 +1,4 @@
+import { sigilViolation } from "@alepha/lore/sigil";
 import { projects } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
@@ -122,6 +123,15 @@ export const projectErrors = $entity({
      * reader's own permissions.
      */
     context: z.record(z.string().max(64), z.string().max(128)).optional(),
+    /**
+     * When the group is a runtime rule violation rather than a crash: the
+     * rule, the newest measure against its limit, and whether it was judged
+     * as a cold start. Its presence is the marker that sets a violation
+     * apart from a crash, in the inbox's filter and for anything Lore does
+     * on a new group. Server reports only, overwritten by each report that
+     * carries one, like `context`.
+     */
+    violation: sigilViolation.optional(),
   }),
   indexes: [
     { columns: ["projectId", "fingerprint"], unique: true },

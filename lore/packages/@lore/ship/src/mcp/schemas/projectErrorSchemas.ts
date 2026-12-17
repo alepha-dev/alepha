@@ -5,6 +5,7 @@ import { projectErrorDetailSchema } from "../../api/schemas/projectErrorDetailSc
 import { projectErrorResourceSchema } from "../../api/schemas/projectErrorResourceSchema.ts";
 import { projectErrorThreadEntrySchema } from "../../api/schemas/projectErrorThreadEntrySchema.ts";
 import { projectErrorTrendSchema } from "../../api/schemas/projectErrorTrendSchema.ts";
+import { projectErrorTypeSchema } from "../../api/schemas/projectErrorTypeSchema.ts";
 
 // -----------------------------------------------------------------------------
 // error_list
@@ -15,6 +16,11 @@ export const projectErrorListParamsSchema = projectParamsSchema.extend({
     .boolean()
     .describe(
       "Also return resolved and quest-forwarded errors. Default false — open only.",
+    )
+    .optional(),
+  type: projectErrorTypeSchema
+    .describe(
+      "`crash` for failures only, `violation` for runtime rule violations only (a slow statement, a query run in a loop, a slow request: rows carrying `violation`). Default both.",
     )
     .optional(),
 });

@@ -26,6 +26,7 @@ import {
   AppWindow,
   CheckCircle2,
   CircleDot,
+  Gauge,
   Send,
   ShieldCheck,
   ShieldOff,
@@ -36,6 +37,7 @@ import { useState } from "react";
 import type { ProjectErrorController } from "../../../../../api/controllers/ProjectErrorController.ts";
 import { QUEST_STATUS_PREFIX } from "../../../../../api/schemas/projectErrorQuestStatus.ts";
 import type { ProjectErrorResource } from "../../../../../api/schemas/projectErrorResourceSchema.ts";
+import { projectErrorTypeSchema } from "../../../../../api/schemas/projectErrorTypeSchema.ts";
 import { currentErrorCountAtom } from "../../../atoms/currentErrorCountAtom.ts";
 import ErrorLinkedLine from "./ErrorLinkedLine.tsx";
 import ErrorSourceCell from "./ErrorSourceCell.tsx";
@@ -43,6 +45,7 @@ import ErrorTrustIcon from "./ErrorTrustIcon.tsx";
 import ProjectErrorOriginBadge from "./ProjectErrorOriginBadge.tsx";
 import ProjectErrorStatusBadge from "./ProjectErrorStatusBadge.tsx";
 import { matchesProjectErrorStatus } from "./projectErrorStatusFilter.ts";
+import ProjectErrorViolationBadge from "./ProjectErrorViolationBadge.tsx";
 import { sigilNameParts } from "./sigilNameParts.ts";
 
 /**
@@ -324,6 +327,20 @@ const ProjectErrors = () => {
       },
     },
     /**
+     * Crashes or runtime rule violations (a row carrying `violation`).
+     * Absent means both, like an absent app.
+     */
+    type: {
+      schema: projectErrorTypeSchema,
+      label: tr("errors.filter.type"),
+      icon: Gauge,
+      items: [
+        { label: tr("errors.filter.crashes"), value: "crash" },
+        { label: tr("errors.filter.violations"), value: "violation" },
+      ],
+      control: { clearLabel: tr("errors.filter.allTypes") },
+    },
+    /**
      * Absent means every app, the same way an empty `status` means every
      * status. It carried a literal `"all"` until feedback #2098: the select
      * drew it as a row of its own, so "All sigils" sat in the list looking
@@ -385,9 +402,12 @@ const ProjectErrors = () => {
     const statusFiltered = res.items.filter((b) =>
       matchesProjectErrorStatus(b, statuses),
     );
-    const filtered = sigilId
-      ? statusFiltered.filter((b) => b.sigilId === sigilId)
-      : statusFiltered;
+    const type = filters?.type;
+    const filtered = statusFiltered.filter(
+      (b) =>
+        (!sigilId || b.sigilId === sigilId) &&
+        (!type || (type === "violation") === (b.violation != null)),
+    );
     const rows = sortProjectErrors(filtered, sort);
     const offset = page * size;
     const content = rows.slice(offset, offset + size);
@@ -504,6 +524,9 @@ const ProjectErrors = () => {
                     {b.name}
                   </Link>
                   <ProjectErrorOriginBadge origin={b.origin} />
+                  {b.violation && (
+                    <ProjectErrorViolationBadge rule={b.violation.rule} />
+                  )}
                   <ProjectErrorStatusBadge status={b.status} />
                   {(b.trustedAt || b.status === "open") && (
                     <ErrorTrustIcon

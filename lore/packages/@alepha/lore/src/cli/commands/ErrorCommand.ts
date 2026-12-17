@@ -105,6 +105,12 @@ export class ErrorCommand {
         .boolean()
         .describe("Also list resolved and quest-forwarded errors.")
         .optional(),
+      type: z
+        .enum(["crash", "violation"])
+        .describe(
+          "Only crashes, or only runtime rule violations (a slow statement, a query run in a loop). Default both.",
+        )
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
@@ -114,7 +120,10 @@ export class ErrorCommand {
 
         const inbox = await this.projectErrorApi.listProjectErrors({
           params: { projectId },
-          query: { includeResolved: flags["include-resolved"] },
+          query: {
+            includeResolved: flags["include-resolved"],
+            ...(flags.type ? { type: flags.type } : {}),
+          },
         });
 
         if (flags.output === "json") {
@@ -130,6 +139,7 @@ export class ErrorCommand {
             fields: [
               `${projectError.count} ${projectError.count === 1 ? "occurrence" : "occurrences"}`,
               projectError.status,
+              ...(projectError.violation ? ["violation"] : []),
             ],
           })),
           undefined,
@@ -182,6 +192,12 @@ export class ErrorCommand {
                 : error.trustedBy
                   ? `trusted by ${error.trustedByName ?? error.trustedBy}`
                   : "trusted on arrival",
+            ],
+            [
+              "Violation",
+              error.violation
+                ? `${error.violation.rule}: ${error.violation.measured} ${error.violation.unit} against a limit of ${error.violation.limit} ${error.violation.unit}${error.violation.coldStart ? " (cold start)" : ""}`
+                : undefined,
             ],
             ["Occurrences", String(error.count)],
             ["First seen", error.firstSeenAt],
