@@ -853,12 +853,29 @@ export class PlanPrompts {
       : [];
     const connection = await this.repositories.connectionOf(context.projectId);
     const landing = rows.find((it) => it.id === batch.landingPullRequestId);
+    // An open batch whose landing pull request already reads merged or closed
+    // (for instance before `reconcileOpenBatches` closes the batch) has nothing
+    // left to land (#Q5398): never hand it to a write run as an open PR to resume.
+    if (landing && (landing.state === "merged" || landing.state === "closed")) {
+      return {
+        prompt: [
+          AgentJobs.PREAMBLE_MARKER,
+          "",
+          context.text,
+          "",
+          "## The batch",
+          "",
+          `Landing pull request #${landing.number} (${landing.url}) is already ${landing.state}: there is nothing to land. Change nothing, push nothing, and end.`,
+        ].join("\n"),
+        workspace: "land",
+      };
+    }
     const lines = [
       "## The batch",
       "",
       `Base branch: \`${connection?.defaultBranch ?? "main"}\`.`,
       landing
-        ? `Landing pull request: #${landing.number} (${landing.url}), open: resume it on \`${QuestLandingService.LANDING_BRANCH}\`.`
+        ? `Landing pull request: #${landing.number} (${landing.url}), ${landing.state === "draft" ? "draft" : "open"}: resume it on \`${QuestLandingService.LANDING_BRANCH}\`.`
         : "Landing pull request: none yet, open it.",
       "",
       "Sources, in order:",
