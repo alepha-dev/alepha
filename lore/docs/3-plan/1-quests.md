@@ -78,7 +78,7 @@ its folios as Markdown, several kinds together in one zip (see
 
 ### Areas
 
-Areas are the project's map of itself. **Settings ▸ Plan ▸ Areas** lists them
+Areas are the project's map of itself. The **Areas** section of **Settings ▸ Plan ▸ Quests** lists them
 with their open quests, and lets someone whose rank may manage areas describe,
 rename, merge and delete them. Renaming an area onto an existing one merges the
 two. An area that still holds quests cannot be deleted: merge it into another
@@ -273,7 +273,7 @@ columns. The page reopens on the tab you used last.
 The board starts with **Draft**, **To do**, **In Progress** and **Completed**.
 Someone whose rank may change the project's settings (the owner and Admins, by
 default) keeps one to five columns between To do and Completed, adding them
-with **Add a column** on the board or in **Settings ▸ Plan ▸ Board**. A
+with **Add a column** on the board or under **Board** in **Settings ▸ Plan ▸ Quests**. A
 column's menu on the board renames it, colours it or deletes it once it is
 empty, as long as another column remains. The settings page orders the columns and
 sets, for each one:

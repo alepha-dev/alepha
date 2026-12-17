@@ -1,4 +1,5 @@
-import { Badge } from "@alepha/ui";
+import { Badge, CardContent } from "@alepha/ui";
+import { SettingsSection } from "@alepha/ui/settings";
 import type { ProjectController } from "@lore/core/api";
 import type { PaletteColor } from "@lore/core/schemas";
 import {
@@ -97,67 +98,67 @@ const ProjectSettingsTagColors = () => {
   if (!project) return null;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <span className="text-sm font-medium">
-          {tr("project.settings.kanban.tagColors.title")}
-        </span>
-        <span className="text-muted-foreground text-xs">
-          {tr("project.settings.kanban.tagColors.description")}
-        </span>
-      </div>
-
-      {tags.length === 0 ? (
-        <span className="text-muted-foreground text-xs">
-          {tr("project.settings.kanban.tagColors.empty")}
-        </span>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {tags.map((tag) => (
-            <div
-              key={tag}
-              data-testid="tag-color-row"
-              data-tag={tag}
-              className="flex flex-wrap items-center gap-2"
-            >
-              <span className="w-28 shrink-0">
-                <Badge
-                  variant="tint"
-                  tone={tagTone(colors[tag])}
-                  className="max-w-full truncate"
-                >
-                  {tag}
-                </Badge>
-              </span>
-              <div className="flex flex-wrap items-center gap-1">
-                {CHOICES.map((choice) => (
-                  <button
-                    key={choice ?? "none"}
-                    type="button"
-                    // Every row's swatches wait while any colour saves: the
-                    // key that held only the busy row over one action would
-                    // leave the others enabled, and `run()` would drop
-                    // their clicks (#E59 rule 10).
-                    disabled={
-                      setColor.loading || !projectApi.updateProjectById.can()
-                    }
-                    aria-label={choice ?? tr("common.none")}
-                    aria-pressed={colors[tag] === choice}
-                    data-color={choice ?? "none"}
-                    onClick={() => void setColor.run(tag, choice)}
-                    className={`size-5 rounded-full border transition-transform ${
-                      colors[tag] === choice
-                        ? "border-foreground scale-110"
-                        : "border-border"
-                    } ${choice ? SWATCH_CLASS[choice] : "bg-muted text-muted-foreground"}`}
-                  />
-                ))}
+    <SettingsSection
+      id="tags"
+      title={tr("project.settings.kanban.tagColors.title")}
+      description={tr("project.settings.kanban.tagColors.description")}
+    >
+      <CardContent className="px-4 py-4">
+        {tags.length === 0 ? (
+          <span className="text-muted-foreground text-xs">
+            {tr("project.settings.kanban.tagColors.empty")}
+          </span>
+        ) : (
+          <div
+            data-testid="settings-tags-scroll"
+            className="flex max-h-72 flex-col gap-2 overflow-y-auto"
+          >
+            {tags.map((tag) => (
+              <div
+                key={tag}
+                data-testid="tag-color-row"
+                data-tag={tag}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <span className="w-28 shrink-0">
+                  <Badge
+                    variant="tint"
+                    tone={tagTone(colors[tag])}
+                    className="max-w-full truncate"
+                  >
+                    {tag}
+                  </Badge>
+                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {CHOICES.map((choice) => (
+                    <button
+                      key={choice ?? "none"}
+                      type="button"
+                      // Every row's swatches wait while any colour saves: the
+                      // key that held only the busy row over one action would
+                      // leave the others enabled, and `run()` would drop
+                      // their clicks (#E59 rule 10).
+                      disabled={
+                        setColor.loading || !projectApi.updateProjectById.can()
+                      }
+                      aria-label={choice ?? tr("common.none")}
+                      aria-pressed={colors[tag] === choice}
+                      data-color={choice ?? "none"}
+                      onClick={() => void setColor.run(tag, choice)}
+                      className={`size-5 rounded-full border transition-transform ${
+                        colors[tag] === choice
+                          ? "border-foreground scale-110"
+                          : "border-border"
+                      } ${choice ? SWATCH_CLASS[choice] : "bg-muted text-muted-foreground"}`}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </SettingsSection>
   );
 };
 
