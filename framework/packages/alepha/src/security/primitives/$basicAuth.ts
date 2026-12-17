@@ -2,6 +2,7 @@ import { AlephaError, createMiddleware, type Middleware } from "alepha";
 import { ServerBasicAuth, UnauthorizedError } from "alepha/server";
 
 import { InvalidCredentialsError } from "../errors/InvalidCredentialsError.ts";
+import { withAuthorizedContext } from "../helpers/authorizedContext.ts";
 
 export interface BasicAuthOptions {
   username: string;
@@ -73,7 +74,7 @@ export function $basicAuth(options: BasicAuthOptions): Middleware {
           throw new InvalidCredentialsError();
         }
 
-        return next(...args);
+        return withAuthorizedContext(alepha, () => next(...args));
       };
     },
   });

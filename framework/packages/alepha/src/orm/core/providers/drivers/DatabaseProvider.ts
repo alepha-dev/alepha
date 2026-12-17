@@ -29,7 +29,7 @@ import {
 import { DbError } from "../../errors/DbError.ts";
 import { DbTimeoutError } from "../../errors/DbTimeoutError.ts";
 import { DbTransactionUnsupportedError } from "../../errors/DbTransactionUnsupportedError.ts";
-import { afterBatchOf } from "../../helpers/afterBatch.ts";
+import { afterBatchOf, batchWriteMetaOf } from "../../helpers/afterBatch.ts";
 import { assertAttrsReachable } from "../../helpers/pgAttr.ts";
 import type { DbTransaction } from "../../interfaces/DbTransaction.ts";
 import type { TransactionOptions } from "../../interfaces/TransactionOptions.ts";
@@ -365,6 +365,12 @@ export abstract class DatabaseProvider {
     },
     run: (site: StatementSite) => Promise<R>,
   ): Promise<R> {
+    if (kind === "write") {
+      this.notifyWrite(
+        options.shape?.op ?? "write",
+        options.shape?.table ?? "",
+      );
+    }
     const site = this.runtimeRules.begin(
       options.shape?.op ?? (kind === "read" ? "select" : "write"),
       options.shape?.table ?? "",
@@ -400,7 +406,9 @@ export abstract class DatabaseProvider {
       if (error instanceof TimeoutError) {
         throw new DbTimeoutError(
           `Query timed out after ${error.data.timeout} ms`,
-          { cause: error },
+          {
+            cause: error,
+          },
         );
       }
       throw error;
@@ -1177,6 +1185,12 @@ export abstract class DatabaseProvider {
     if (statements.length === 0) {
       return [];
     }
+    for (const statement of statements) {
+      const meta = batchWriteMetaOf(statement);
+      if (meta) {
+        this.notifyWrite(meta.op, meta.table);
+      }
+    }
     // The call site is captured here, while the caller's frame is still on
     // the stack: once the driver's transaction has started, a statement's
     // stack holds its frames, never the app's (#Q5355).
@@ -1191,6 +1205,23 @@ export abstract class DatabaseProvider {
       }
     }
     return rows;
+  }
+
+  /**
+   * Synchronously notify listeners (such as `SecurityRuntimeRules` for
+   * `security.open-write`) that a repository write is executing inside the
+   * caller's current async context. Always fires even when ORM perf rules
+   * (`OrmRuntimeRules.enabled`) are turned off.
+   */
+  protected notifyWrite(op: string, table: string): void {
+    const done = this.alepha.events.dispatch(
+      "orm:write:begin",
+      { op, table },
+      true,
+    );
+    if (done) {
+      done.catch(() => undefined);
+    }
   }
 
   /**
@@ -1369,7 +1400,9 @@ export abstract class DatabaseProvider {
       } catch (error) {
         throw new DbError(
           `Failed to synchronize ${this.dialect} database schema`,
-          { cause: error },
+          {
+            cause: error,
+          },
         );
       }
 

@@ -61,6 +61,13 @@ export class VerificationController {
     path: `${this.url}/:type/validate`,
     group: this.group,
     method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Public verification code submission guarded by rate limits and one-time token",
+      },
+    },
     schema: {
       params: z.object({
         type: verificationTypeEnumSchema,

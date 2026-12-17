@@ -155,6 +155,13 @@ export const mcpSseOptions = mcpStreamableHttpOptions;
  * ```
  */
 export class StreamableHttpMcpTransport {
+  /**
+   * Matches `SecurityRuntimeRules.AUTHORIZED_CONTEXT_KEY` without importing
+   * `alepha/security` into `alepha/mcp`.
+   */
+  protected static readonly AUTHORIZED_CONTEXT_KEY =
+    "alepha.security.authorized";
+
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly options = $store(mcpStreamableHttpOptions);
@@ -382,9 +389,8 @@ export class StreamableHttpMcpTransport {
           return this.streamResponse(request, rpcRequest, progressToken);
         }
 
-        const response = await this.mcpServer.handleMessage(
-          rpcRequest,
-          this.buildContext(request),
+        const response = await this.runAuthorized(request, () =>
+          this.mcpServer.handleMessage(rpcRequest, this.buildContext(request)),
         );
 
         if (response) {
@@ -457,6 +463,22 @@ export class StreamableHttpMcpTransport {
       default:
         return 200;
     }
+  }
+
+  /**
+   * Runs `fn` inside an authorized ALS context when this transport enforced
+   * `requireAuth` and verified `request.user`, so post-tool hooks and tools
+   * relying on transport-level auth do not trip `security.open-write`.
+   */
+  protected runAuthorized<T>(request: any, fn: () => Promise<T>): Promise<T> {
+    if (this.options.requireAuth && request.user) {
+      return this.alepha.context.overlay(
+        StreamableHttpMcpTransport.AUTHORIZED_CONTEXT_KEY,
+        true,
+        fn,
+      );
+    }
+    return fn();
   }
 
   /**
@@ -950,8 +972,9 @@ export class StreamableHttpMcpTransport {
             ),
         };
 
-        this.mcpServer
-          .handleMessage(rpcRequest, streamContext)
+        this.runAuthorized(request, () =>
+          this.mcpServer.handleMessage(rpcRequest, streamContext),
+        )
           .then((response) => {
             // A cancelled request yields null: no final message, just the
             // close. The client asked us to forget it.

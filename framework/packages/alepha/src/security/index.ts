@@ -13,6 +13,7 @@ import { JwtProvider } from "./providers/JwtProvider.ts";
 import { OwnedResourceProvider } from "./providers/OwnedResourceProvider.ts";
 import { ResourceGateMemoProvider } from "./providers/ResourceGateMemoProvider.ts";
 import { SecurityProvider } from "./providers/SecurityProvider.ts";
+import { SecurityRuntimeRules } from "./providers/SecurityRuntimeRules.ts";
 import { ServerSecurityProvider } from "./providers/ServerSecurityProvider.ts";
 import type { UserAccount } from "./schemas/userAccountInfoSchema.ts";
 
@@ -22,6 +23,8 @@ export * from "alepha/crypto";
 export * from "./atoms/currentAuthorityAtom.ts";
 export * from "./atoms/currentResourceAtom.ts";
 export * from "./atoms/currentUserAtom.ts";
+export * from "./atoms/securityRulesOptions.ts";
+export * from "./helpers/authorizedContext.ts";
 export * from "./errors/InvalidCredentialsError.ts";
 export * from "./errors/InvalidPermissionError.ts";
 export * from "./errors/InvalidTokenError.ts";
@@ -50,6 +53,7 @@ export * from "./providers/PermissionRegistryProvider.ts";
 export * from "./providers/ResourceGateMemoProvider.ts";
 export * from "./providers/ResourceGrantsProvider.ts";
 export * from "./providers/SecurityProvider.ts";
+export * from "./providers/SecurityRuntimeRules.ts";
 export * from "./providers/ServerSecurityProvider.ts";
 export * from "./providers/WebhookSigner.ts";
 export * from "./providers/WebAuthnVerifier.ts";
@@ -142,6 +146,7 @@ export const AlephaSecurity = $module({
   atoms: [currentUserAtom, currentResourceAtom, currentAuthorityAtom],
   services: [
     SecurityProvider,
+    SecurityRuntimeRules,
     EffectivePermissionsProvider,
     JwtProvider,
     ServerSecurityProvider,

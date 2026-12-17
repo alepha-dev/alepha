@@ -16,6 +16,7 @@ import {
 } from "alepha/server";
 
 import { currentUserAtom } from "../atoms/currentUserAtom.ts";
+import { withAuthorizedContext } from "../helpers/authorizedContext.ts";
 import type { UserAccountToken } from "../interfaces/UserAccountToken.ts";
 import { SecurityProvider } from "../providers/SecurityProvider.ts";
 import type { Permission } from "../schemas/permissionSchema.ts";
@@ -486,7 +487,7 @@ export function $secure(options?: SecureOptions): SecureMiddleware {
               }
             }
 
-            return await next(...args);
+            return await withAuthorizedContext(alepha, () => next(...args));
           } finally {
             for (const undo of restore) {
               undo();

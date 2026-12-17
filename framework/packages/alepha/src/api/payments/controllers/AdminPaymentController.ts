@@ -150,6 +150,13 @@ export class AdminPaymentController {
     path: "/payments/webhook",
     group: this.group,
     description: "PSP webhook endpoint",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "PSP webhook verified by provider signature over raw request body",
+      },
+    },
     schema: {
       response: okSchema,
     },

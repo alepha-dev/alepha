@@ -60,7 +60,7 @@ import { DbEntityNotFoundError } from "../errors/DbEntityNotFoundError.ts";
 import { DbError } from "../errors/DbError.ts";
 import { DbTimeoutError } from "../errors/DbTimeoutError.ts";
 import { DbVersionMismatchError } from "../errors/DbVersionMismatchError.ts";
-import { withAfterBatch } from "../helpers/afterBatch.ts";
+import { withAfterBatch, withBatchWriteMeta } from "../helpers/afterBatch.ts";
 import { getAttrFields, type PgAttrField } from "../helpers/pgAttr.ts";
 import type {
   AggregateOp,
@@ -1179,11 +1179,12 @@ export abstract class Repository<T extends ZObject> {
     opts: InsertStatementOptions = {},
   ): SQL {
     const insert = this.rawInsert().values(this.cast(data ?? {}, true));
-    const statement = (
-      opts.onConflictDoNothing ? insert.onConflictDoNothing() : insert
-    )
-      .returning(this.pgTable)
-      .getSQL();
+    const statement = withBatchWriteMeta(
+      (opts.onConflictDoNothing ? insert.onConflictDoNothing() : insert)
+        .returning(this.pgTable)
+        .getSQL(),
+      { op: "insert", table: this.tableName },
+    );
     if (opts.events === false) {
       return statement;
     }
@@ -1239,9 +1240,13 @@ export abstract class Repository<T extends ZObject> {
     const update = this.rawUpdate()
       .set(values as PgUpdateSetSource<PgTableWithColumns<any>>)
       .where(this.toSQL(scoped));
-    const statement = (
-      opts.returning === false ? update : update.returning(this.pgTable)
-    ).getSQL();
+    const statement = withBatchWriteMeta(
+      (opts.returning === false
+        ? update
+        : update.returning(this.pgTable)
+      ).getSQL(),
+      { op: "update", table: this.tableName },
+    );
     if (opts.events === false) {
       return statement;
     }
@@ -1275,12 +1280,21 @@ export abstract class Repository<T extends ZObject> {
     const scoped = this.withDeletedAt(where, opts);
     const remove = this.rawDelete().where(this.toSQL(scoped));
     if (opts.events === false) {
-      return remove.getSQL();
+      return withBatchWriteMeta(remove.getSQL(), {
+        op: "delete",
+        table: this.tableName,
+      });
     }
     // Only the key comes back: a delete can remove many rows, and D1 caps
     // the size of a result.
     const key = this.col(this.id.key as keyof Infer<T>);
-    const statement = remove.returning({ [key.name]: key }).getSQL();
+    const statement = withBatchWriteMeta(
+      remove.returning({ [key.name]: key }).getSQL(),
+      {
+        op: "delete",
+        table: this.tableName,
+      },
+    );
     return withAfterBatch(statement, async (rows) => {
       await this.invalidateCache({});
       await this.alepha.events.emit("repository:delete:after", {
