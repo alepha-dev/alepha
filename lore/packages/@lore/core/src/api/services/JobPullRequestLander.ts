@@ -378,7 +378,10 @@ export class JobPullRequestLander {
       before.headSha !== row.headSha ||
       (before.state === "draft" && row.state === "open");
     if (moved) {
-      if (await this.isReady(projectId, row)) await this.arm(projectId);
+      const ready = await this.ready(projectId);
+      if (ready.some((it) => it.row.id === row.id)) {
+        await this.arm(projectId, undefined, ready);
+      }
       return;
     }
     // A lone pull request that waited on its checks: their delivery
@@ -466,9 +469,13 @@ export class JobPullRequestLander {
    * request and lands them: pushed back by each new edge. With `beyond`,
    * only a ready pull request outside it arms.
    */
-  async arm(projectId: number, beyond?: Set<string>): Promise<boolean> {
+  async arm(
+    projectId: number,
+    beyond?: Set<string>,
+    preloadedReady?: LandablePullRequest[],
+  ): Promise<boolean> {
     if ((await this.policyOf(projectId)) === "review") return false;
-    const ready = await this.ready(projectId);
+    const ready = preloadedReady ?? (await this.ready(projectId));
     if (!ready.some((it) => !beyond?.has(it.row.id))) return false;
     const due = this.dateTime
       .now()
@@ -1309,7 +1316,7 @@ export class JobPullRequestLander {
   ): Promise<LandablePullRequest[]> {
     const connection = await this.repositories.connectionOf(projectId);
     if (!connection) return [];
-    const out: LandablePullRequest[] = [];
+    const candidates: LandablePullRequest[] = [];
     for (const it of await this.landable(projectId, connection)) {
       // An author read as outside is read again (#Q5142): the App's own
       // bot, read as `none` under an old name, is the team's.
@@ -1325,15 +1332,16 @@ export class JobPullRequestLander {
       ) {
         continue;
       }
-      if (
-        it.row.id !== include &&
-        (await this.batches.skippedAt(it.row.id, it.row.headSha))
-      ) {
-        continue;
-      }
-      out.push(it);
+      candidates.push(it);
     }
-    return out;
+    const skipped = await this.batches.skippedPullRequestIds(
+      candidates
+        .filter((it) => it.row.id !== include)
+        .map((it) => ({ id: it.row.id, headSha: it.row.headSha })),
+    );
+    return candidates.filter(
+      (it) => it.row.id === include || !skipped.has(it.row.id),
+    );
   }
 
   /**
@@ -1345,8 +1353,10 @@ export class JobPullRequestLander {
     projectId: number,
     connection: ProjectRepository,
   ): Promise<LandablePullRequest[]> {
-    const jobs: LandablePullRequest[] =
-      await this.jobPullRequests.open(projectId);
+    const jobs: LandablePullRequest[] = await this.jobPullRequests.open(
+      projectId,
+      connection,
+    );
     const members = await this.rows.findMany({
       where: {
         projectId: { eq: projectId },

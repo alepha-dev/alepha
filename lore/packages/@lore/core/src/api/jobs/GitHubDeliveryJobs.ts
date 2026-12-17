@@ -24,6 +24,13 @@ export class GitHubDeliveryJobs {
       "Retries GitHub deliveries left pending or failed, and prunes those past three days.",
     cron: "*/5 * * * *",
     timeout: [2, "minutes"],
+    rules: {
+      "db.repeated-query": {
+        limit: GitHubDeliveryService.SWEEP_BATCH_SIZE,
+        reason:
+          "Sweeps up to 50 queued deliveries individually: each row has its own guarded claim and finish updates and runs its webhook handlers.",
+      },
+    },
     handler: async () => {
       const { handled, pruned } = await this.deliveries.sweep();
       if (handled > 0 || pruned > 0) {
