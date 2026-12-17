@@ -83,8 +83,8 @@ export class ErrorTrustEvents {
     if (rows.length === 0) return;
     try {
       const project = await this.projects.getById(rows[0]!.projectId);
-      for (const error of rows) {
-        await this.events.emit({
+      await this.events.emitMany(
+        rows.map((error) => ({
           projectId: error.projectId,
           name: "error.trusted",
           subjectId: error.id,
@@ -94,8 +94,8 @@ export class ErrorTrustEvents {
           // should start from starting.
           jobId: null,
           fields: this.fields(project, error),
-        });
-      }
+        })),
+      );
     } catch (error) {
       this.log.warn("A trusted error group's event could not be recorded", {
         error,

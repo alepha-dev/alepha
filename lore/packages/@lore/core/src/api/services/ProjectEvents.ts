@@ -91,6 +91,53 @@ export class ProjectEvents {
   }
 
   /**
+   * Records several project events in one transaction (#Q5476): bulk-inserts
+   * every `project_events` row with one `createMany` and hands them to
+   * `ProjectEventDelivery.enqueueMany` so subscription/listener checks and
+   * delivery job inserts stay flat regardless of batch size.
+   */
+  public async emitMany(inputs: ProjectEventInput[]): Promise<ProjectEvent[]> {
+    if (inputs.length === 0) return [];
+    const now = this.dateTime.nowISOString();
+    const needsCallerJob = inputs.some((input) => input.jobId === undefined);
+    const defaultJobId = needsCallerJob ? await this.callerJob() : undefined;
+
+    const rows = inputs.map((input) => {
+      const definition = this.catalog.get(input.name);
+      const kinds = { ...ProjectEvents.COMMON, ...definition.fields };
+      const fields = this.fields(kinds, input.fields);
+      const jobId =
+        input.jobId === null ? undefined : (input.jobId ?? defaultJobId);
+      return {
+        id: this.crypto.randomUUID(),
+        projectId: input.projectId,
+        name: input.name,
+        subjectKind: definition.subject,
+        ...(input.subjectId === undefined
+          ? {}
+          : { subjectId: String(input.subjectId) }),
+        fields,
+        ...(input.actorId ? { actorId: input.actorId } : {}),
+        ...(jobId ? { jobId } : {}),
+        occurredAt: now,
+      };
+    });
+
+    return await this.database.transactional(async () => {
+      const created = await this.events.createMany(rows);
+      await this.delivery.enqueueMany(
+        created.map((event) => ({
+          projectId: event.projectId,
+          name: event.name,
+          eventId: event.id,
+          fields: event.fields,
+        })),
+      );
+      return created;
+    });
+  }
+
+  /**
    * The host job whose key made the current request (#Q4227), if a job key
    * made it. Resolved here rather than injected: the key service reaches
    * the MCP scope, which most event sources never load.
