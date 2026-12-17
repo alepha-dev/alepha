@@ -29,6 +29,7 @@ export class LedgerBusy extends ControlRefusal {
  */
 export class Ledger {
   protected frozen = false;
+  protected frozenReason?: string;
   protected next = 0;
   protected readonly work = new Map<number, string>();
 
@@ -48,7 +49,9 @@ export class Ledger {
   public begin(what: string): () => void {
     if (this.frozen) {
       throw new LedgerBusy(
-        "Bay is handing over to a new version, try again in a minute",
+        this.frozenReason === "upgrade"
+          ? "Bay is handing over to a new version, try again in a minute"
+          : `Bay is busy (${this.frozenReason ?? "frozen"}), try again in a minute`,
       );
     }
     const id = ++this.next;
@@ -70,20 +73,26 @@ export class Ledger {
   /**
    * Refuse new work, or throw a {@link LedgerBusy} naming what runs.
    */
-  public freeze(): void {
+  public freeze(reason = "upgrade"): void {
     if (this.frozen) {
-      throw new LedgerBusy("an upgrade is already running");
+      throw new LedgerBusy(
+        this.frozenReason === "upgrade"
+          ? "an upgrade is already running"
+          : `${this.frozenReason ?? "another operation"} is already running`,
+      );
     }
     const running = this.running();
     if (running.length > 0) {
       throw new LedgerBusy(
-        `Bay cannot upgrade while this is running: ${running.join(", ")}. Try again once it is done`,
+        `Bay cannot ${reason} while this is running: ${running.join(", ")}. Try again once it is done`,
       );
     }
     this.frozen = true;
+    this.frozenReason = reason;
   }
 
   public unfreeze(): void {
     this.frozen = false;
+    this.frozenReason = undefined;
   }
 }

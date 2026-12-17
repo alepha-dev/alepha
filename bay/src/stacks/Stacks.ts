@@ -2,11 +2,9 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -158,7 +156,7 @@ export class Stacks {
   protected readonly ledger = $inject(Ledger);
   public readonly tcp = new TcpForwarder();
   protected readonly locks = new Map<string, Promise<unknown>>();
-  protected readonly inFlight = new InFlight();
+  public readonly inFlight = new InFlight();
   protected root?: string;
 
   /** Point at the apps root: the daemon's start, or a spec. */
@@ -457,21 +455,17 @@ export class Stacks {
     mkdirSync(dirname(final), { recursive: true, mode: 0o700 });
     const tmp = mkdtempSync(join(dirname(final), ".incoming-"));
     try {
-      await untar(archive, tmp);
-      let total = 0;
-      const walk = (path: string) => {
-        for (const entry of readdirSync(path)) {
-          const full = join(path, entry);
-          const st = statSync(full);
-          if (st.isDirectory()) walk(full);
-          else total += st.size;
-          if (total > MAX_BUNDLE_BYTES)
-            throw new ComposeRefusal(
-              `bundle is over ${MAX_BUNDLE_BYTES >> 20} MiB unpacked: configuration belongs in a bundle, data in a volume or an image`,
-            );
+      try {
+        await untar(archive, tmp, MAX_BUNDLE_BYTES, MAX_BUNDLE_BYTES);
+      } catch (error) {
+        const message = (error as Error).message;
+        if (message.includes("limit")) {
+          throw new ComposeRefusal(
+            `bundle is over ${MAX_BUNDLE_BYTES >> 20} MiB unpacked: configuration belongs in a bundle, data in a volume or an image`,
+          );
         }
-      };
-      walk(tmp);
+        throw error;
+      }
       composeFile(tmp);
       rmSync(final, { recursive: true, force: true });
       renameSync(tmp, final);
@@ -693,7 +687,7 @@ export class Stacks {
         mode: 0o600,
       });
       await this.syncTcp();
-      this.prune(stack, env);
+      await this.prune(stack, env);
       return outcome;
     } finally {
       cleanup();
@@ -1110,7 +1104,7 @@ export class Stacks {
   }
 
   /** Keep the last revisions and the applied one; drop the rest from disk and state. */
-  protected prune(stack: string, env: string): void {
+  protected async prune(stack: string, env: string): Promise<void> {
     const record = this.get(stack, env);
     if (!record) return;
     const keep = new Set(
@@ -1127,7 +1121,7 @@ export class Stacks {
         recursive: true,
         force: true,
       });
-    void this.mutate(stack, env, (rec) => {
+    await this.mutate(stack, env, (rec) => {
       rec.revisions = rec.revisions.filter((r) => keep.has(r.number));
     });
   }

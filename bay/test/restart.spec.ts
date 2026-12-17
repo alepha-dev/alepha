@@ -12,6 +12,7 @@ import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { ServiceManager } from "../src/core/ServiceManager.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
+import { Ledger, LedgerBusy } from "../src/daemon/Ledger.ts";
 import { Runners } from "../src/runners/Runners.ts";
 import {
   RESTARTING_REASON,
@@ -106,6 +107,7 @@ async function setup(
     (runners as unknown as { starting: Set<string> }).starting.add(id);
   }
   const daemon = alepha.inject(BayDaemon);
+  const ledger = alepha.inject(Ledger);
   const state = alepha.inject(StateStore);
   await alepha.inject(ConfigStore).load(paths.config);
   await state.load(paths.state);
@@ -132,6 +134,7 @@ async function setup(
     final,
     state,
     runners,
+    ledger,
     restarts: () => restarts,
     cleanup,
   };
@@ -178,8 +181,10 @@ describe("bay-restart", () => {
         at: expect.any(String),
         pid: process.pid,
       });
-      // No job is taken until the stop (#Q5290).
+      // No job is taken until the stop (#Q5290), and the ledger is frozen (#Q5447).
       expect(ctx.runners.closedFor).toBe(RESTARTING_REASON);
+      expect(ctx.ledger.isFrozen).toBe(true);
+      expect(() => ctx.ledger.begin("deploy web/prod")).toThrow(LedgerBusy);
       await Bun.sleep(100);
       expect(ctx.final()).toBeUndefined();
     } finally {
@@ -198,8 +203,9 @@ describe("bay-restart", () => {
         }),
       );
       expect(ctx.state.current.restart).toBeUndefined();
-      // It did not restart: jobs are taken again (#Q5290).
+      // It did not restart: jobs are taken again (#Q5290) and ledger is unfrozen (#Q5447).
       expect(ctx.runners.closedFor).toBeUndefined();
+      expect(ctx.ledger.isFrozen).toBe(false);
     } finally {
       await ctx.cleanup();
     }

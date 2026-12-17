@@ -118,25 +118,27 @@ export class StackCommands {
         context: CommandContext,
       ) => Promise<Record<string, unknown>>,
     ) =>
-      this.link.handle(kind, async (command, context) => {
-        try {
-          this.stacks.refuseIfStopping();
-          if (!this.config.current.apps.enabled)
-            throw new Error(
-              "this machine does not run apps (apps:enabled is off)",
-            );
-          const extra = await run(command.id, command.payload, context);
-          await this.apps.finish(command.id, context, {
-            status: "done",
-            ...extra,
-          });
-        } catch (error) {
-          await this.apps.finish(command.id, context, {
-            status: "failed",
-            reason: (error as Error).message.slice(0, 2000),
-          });
-        }
-      });
+      this.link.handle(kind, (command, context) =>
+        this.stacks.inFlight.run(async () => {
+          try {
+            this.stacks.refuseIfStopping();
+            if (!this.config.current.apps.enabled)
+              throw new Error(
+                "this machine does not run apps (apps:enabled is off)",
+              );
+            const extra = await run(command.id, command.payload, context);
+            await this.apps.finish(command.id, context, {
+              status: "done",
+              ...extra,
+            });
+          } catch (error) {
+            await this.apps.finish(command.id, context, {
+              status: "failed",
+              reason: (error as Error).message.slice(0, 2000),
+            });
+          }
+        }),
+      );
 
     handle("stack-deploy", async (id, payload, context) => {
       const cmd = machineStackDeployPayloadSchema.parse(payload);
@@ -195,10 +197,12 @@ export class StackCommands {
 
   protected registerRoutes(): void {
     const refusing = <T>(run: () => Promise<T>): Promise<T> =>
-      refusingAny(async () => {
-        this.stacks.refuseIfStopping();
-        return run();
-      });
+      this.stacks.inFlight.run(() =>
+        refusingAny(async () => {
+          this.stacks.refuseIfStopping();
+          return run();
+        }),
+      );
     this.control.route("GET", "/v1/stacks", () =>
       refusing(async () => ({ stacks: await this.stacks.status() })),
     );

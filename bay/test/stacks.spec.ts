@@ -21,6 +21,7 @@ import { stackAppEnv } from "../src/apps/AppSupervisor.ts";
 import { Backups } from "../src/backups/Backups.ts";
 import { DirTarget } from "../src/backups/BackupTarget.ts";
 import { stdinAssignments } from "../src/commands/StacksCommand.ts";
+import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import { caddyCertFor } from "../src/ingress/caddy.ts";
 import {
@@ -585,6 +586,69 @@ describe("stack service dumps", () => {
     expect(
       existsSync(join(dir, "data", "stacks", "umami-production", ".backups")),
     ).toBe(false);
+  });
+
+  it("returns 412 when no target is configured, filters orphan dumps, and cleans up on manifest upload failure (#Q5447)", async () => {
+    const alepha = Alepha.create();
+    await alepha.inject(ConfigStore).load(join(dir, "config-orphan.json"));
+    await alepha.inject(StateStore).load(join(dir, "state-orphan.json"));
+    const stacks = alepha.inject(Stacks);
+    stacks.use(join(dir, "data-orphan"));
+    await alepha.inject(AppStore).upsert({
+      name: "umami.db",
+      env: "production",
+      domains: [],
+      release: "revision 1",
+      port: 5432,
+      runtime: "image",
+      image: "postgres@sha256:abc",
+      static: false,
+      stack: "umami",
+      service: "db",
+      serviceKind: "service",
+      stackBackup: { command: "echo hi" },
+    });
+    const backups = alepha.inject(StackBackups);
+
+    // Unconfigured target returns status 412 (matching Backups.ts).
+    const noTargetErr = await backups
+      .list("umami", "production", "db")
+      .catch((e: unknown) => e);
+    expect((noTargetErr as { status?: number }).status).toBe(412);
+
+    // Orphan .dump.gz without matching .dump.gz.json is hidden from list().
+    const target = new DirTarget(join(dir, "backups-orphan"));
+    alepha.inject(Backups).targetOverride = target;
+    const good = "stacks/umami-production/db/2026-12-13T10-00-00.000Z.dump.gz";
+    const orphan =
+      "stacks/umami-production/db/2026-12-13T11-00-00.000Z.dump.gz";
+    await target.put(good, new Uint8Array([1, 2, 3]));
+    await target.put(`${good}.json`, "{}");
+    await target.put(orphan, new Uint8Array([4, 5, 6]));
+    const listed = await backups.list("umami", "production", "db");
+    expect(listed.map((d) => d.key)).toEqual([good]);
+
+    // Manifest put failure cleans up the uploaded .dump.gz.
+    const origPut = target.put.bind(target);
+    target.put = async (k, body) => {
+      if (k.endsWith(".json")) throw new Error("manifest upload failed");
+      return origPut(k, body);
+    };
+    const internal = backups as unknown as {
+      dump: (container: string, hook: unknown, out: string) => Promise<void>;
+    };
+    internal.dump = async (_c, _h, out) => {
+      writeFileSync(out, "dump-data");
+    };
+    expect(
+      await failure(() => backups.backup("umami", "production", "db")),
+    ).toContain("manifest upload failed");
+    const remaining = await target.list("stacks/umami-production/db/");
+    expect(remaining.map((o) => o.key).sort()).toEqual([
+      good,
+      `${good}.json`,
+      orphan,
+    ]);
   });
 });
 
