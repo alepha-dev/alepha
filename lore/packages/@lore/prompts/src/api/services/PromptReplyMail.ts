@@ -1,8 +1,8 @@
 import {
   AgentJobs,
   type HostJobSummary,
+  LoreEmail,
   LoreInboxNotifications,
-  NotificationHtmlEscaper,
   ProjectRecipients,
   PromptRegistry,
   ReplyMarkdownHtml,
@@ -15,6 +15,10 @@ import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
 import { prompts } from "../entities/prompts.ts";
+import {
+  type PromptReplyChrome,
+  PromptReplyEmail,
+} from "../notifications/email/PromptReplyEmail.tsx";
 import { promptReplyNotificationSchema } from "../schemas/promptReplyNotificationSchema.ts";
 
 /**
@@ -45,17 +49,9 @@ export class PromptReplyMail {
   /**
    * The email's chrome per notification language.
    */
-  public static readonly CHROME: Record<
-    string,
-    {
-      subject: string;
-      open: string;
-      cut: string;
-      missing: string;
-      footer: string;
-    }
-  > = {
+  public static readonly CHROME: Record<string, PromptReplyChrome> = {
     en: {
+      badge: "Prompt reply",
       subject: "reply",
       open: "Open the job in Lore",
       cut: "The reply was cut: the job's page has the rest.",
@@ -64,6 +60,7 @@ export class PromptReplyMail {
       footer: "You receive this because the run named you in its member arg.",
     },
     fr: {
+      badge: "Réponse du prompt",
       subject: "réponse",
       open: "Ouvrir la tâche dans Lore",
       cut: "La réponse a été coupée : la page de la tâche a la suite.",
@@ -77,7 +74,7 @@ export class PromptReplyMail {
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly lang = $inject(LoreInboxNotifications).lang;
-  protected readonly escaper = $inject(NotificationHtmlEscaper);
+  protected readonly emails = $inject(LoreEmail);
   protected readonly markdown = $inject(ReplyMarkdownHtml);
   protected readonly recipients = $inject(ProjectRecipients);
   protected readonly registry = $inject(PromptRegistry);
@@ -95,22 +92,10 @@ export class PromptReplyMail {
     email: {
       subject: (it) =>
         `${it.projectTitle}: ${it.promptTitle}, ${this.chrome(it.lang).subject}`,
-      body: (it) => {
-        const chrome = this.chrome(it.lang);
-        const project = this.escaper.escape(it.projectTitle);
-        return `
-        <p style="margin: 0 0 4px; color: #6b7280; font-size: 13px;">${project}</p>
-        <h1 style="margin: 0 0 16px; font-size: 20px;">${this.escaper.escape(it.promptTitle)}</h1>
-        ${it.missing ? `<p style="margin: 0 0 12px;">${this.escaper.escape(chrome.missing)}</p>` : it.html}
-        ${it.cut ? `<p style="margin: 12px 0; color: #6b7280;">${this.escaper.escape(chrome.cut)}</p>` : ""}
-        <p style="margin: 24px 0;">
-          <a href="${this.escaper.escape(encodeURI(it.url))}" style="display: inline-block; padding: 10px 20px; background-color: #4f46e5; color: white; text-decoration: none; border-radius: 6px;">
-            ${this.escaper.escape(chrome.open)}
-          </a>
-        </p>
-        <p style="margin: 24px 0 0; padding-top: 12px; border-top: 1px solid #e5e7eb; color: #9ca3af; font-size: 12px;">${this.escaper.escape(chrome.footer)}</p>
-      `;
-      },
+      body: this.emails.render(PromptReplyEmail, (it) => ({
+        ...it,
+        chrome: this.chrome(it.lang),
+      })),
       text: (it) => {
         const chrome = this.chrome(it.lang);
         return [
