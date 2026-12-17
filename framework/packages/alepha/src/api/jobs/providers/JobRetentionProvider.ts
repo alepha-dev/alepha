@@ -1,12 +1,16 @@
 import { $inject, $store, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
+import type { Repository } from "alepha/orm";
 import { parseCronExpression } from "cron-schedule";
 
+import type { jobExecutionEntity } from "../entities/jobExecutionEntity.ts";
 import type {
   JobPrimitiveOptions,
   JobRetentionOptions,
   JobRetentionRule,
 } from "../primitives/$job.ts";
+import type { JobRuntimeRegistration } from "../providers/JobProvider.ts";
 import { jobConfig } from "../schemas/jobConfigAtom.ts";
 import type { JobRetention } from "../schemas/jobRetentionSchema.ts";
 
@@ -51,6 +55,16 @@ export interface RetentionLimit {
 export class JobRetentionProvider {
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly config = $store(jobConfig);
+  protected readonly log = $logger();
+
+  /**
+   * Ceiling on how much one trim tick will delete per (job, status).
+   *
+   * Bounds a single tick without being a silent cap: when it binds it is
+   * logged, and the next tick resumes, so the table still converges instead
+   * of growing forever.
+   */
+  public readonly trimMaxPerTick = 5_000;
 
   /**
    * The framework's opinion of how many successes a cron keeps, by how often
@@ -243,5 +257,292 @@ export class JobRetentionProvider {
     if (rule.days === undefined) return undefined;
     const days = typeof rule.days === "function" ? rule.days() : rule.days;
     return Number.isFinite(days) && days > 0 ? days : undefined;
+  }
+
+  // --- Ring-buffer trim ------------------------------------------------------------------------------------------
+
+  /**
+   * The where-clause that spares a row its retention floor: no
+   * `expiresAt`, or one already past.
+   */
+  public floorWhere(): Record<string, any> {
+    const now = this.dt.nowISOString();
+    return {
+      or: [{ expiresAt: { isNull: true } }, { expiresAt: { lte: now } }],
+    };
+  }
+
+  /**
+   * How many ids go into one `DELETE ... WHERE id IN (...)`.
+   *
+   * Sized from the driver: 500, or ten under its bound-parameter ceiling when
+   * that is lower. D1 binds at most 100 parameters per statement, so the chunk
+   * is 90 there, and stays 500 on SQLite and Postgres.
+   */
+  public trimChunkSize(
+    executions: Repository<typeof jobExecutionEntity.schema>,
+  ): number {
+    return Math.min(500, executions.provider.maxBoundParameters - 10);
+  }
+
+  /**
+   * The trim's first phase: delete every row whose job name no job in this
+   * container declares, whatever its status.
+   *
+   * Skipped when no job is registered.
+   */
+  public async purgeUnregistered(
+    executions: Repository<typeof jobExecutionEntity.schema>,
+    jobs: Map<string, JobRuntimeRegistration>,
+    chunkSize = this.trimChunkSize(executions),
+  ): Promise<void> {
+    if (jobs.size === 0) return;
+
+    let deleted = 0;
+    try {
+      const present = (await executions.aggregate({
+        select: { jobName: true },
+        groupBy: ["jobName"],
+      })) as Array<{ jobName: string }>;
+      const unknown = present
+        .map((row) => row.jobName)
+        .filter((name) => !jobs.has(name));
+      if (unknown.length === 0) return;
+
+      // The names go in groups of at most one chunk: each name is a bound
+      // parameter of the find, so a group plus the floor's two stays under
+      // the driver's ceiling (100 on D1) however many names were retired.
+      const size = chunkSize;
+      for (
+        let start = 0;
+        start < unknown.length && deleted < this.trimMaxPerTick;
+        start += size
+      ) {
+        const group = unknown.slice(start, start + size);
+        while (deleted < this.trimMaxPerTick) {
+          const chunk = Math.min(size, this.trimMaxPerTick - deleted);
+          const rows = await executions.findMany({
+            where: { jobName: { inArray: group }, ...this.floorWhere() },
+            columns: ["id"],
+            limit: chunk,
+          });
+          if (rows.length === 0) break;
+          await executions.deleteMany({
+            id: { inArray: rows.map((r) => r.id) },
+          });
+          deleted += rows.length;
+          if (rows.length < chunk) break;
+        }
+      }
+      if (deleted > 0) {
+        this.log.info(
+          `Purged ${deleted} execution row(s) of jobs no longer registered`,
+        );
+      }
+      if (deleted >= this.trimMaxPerTick) {
+        this.log.info(
+          `Purge of unregistered jobs hit its per-tick ceiling (${deleted} removed); the rest waits for the next tick`,
+        );
+      }
+    } catch (e) {
+      this.log.warn("Failed to purge rows of unregistered jobs", e);
+    }
+  }
+
+  /**
+   * Enforce every job's retention using one grouped query for the whole tick.
+   */
+  public async trimRingBuffers(
+    executions: Repository<typeof jobExecutionEntity.schema>,
+    jobs: Map<string, JobRuntimeRegistration>,
+    chunkSize = this.trimChunkSize(executions),
+  ): Promise<void> {
+    await this.purgeUnregistered(executions, jobs, chunkSize);
+
+    let groups: Array<{
+      jobName: string;
+      status: string;
+      id: { count: number };
+      completedAt: { min: unknown };
+    }>;
+    try {
+      groups = (await executions.aggregate({
+        select: {
+          jobName: true,
+          status: true,
+          id: { count: true },
+          completedAt: { min: true },
+        },
+        where: { status: { inArray: ["ok", "error", "cancelled"] } },
+        groupBy: ["jobName", "status"],
+      })) as typeof groups;
+    } catch (e) {
+      this.log.warn("Failed to read execution counts for trim", e);
+      return;
+    }
+
+    const now = this.dt.now();
+    for (const group of groups) {
+      const reg = jobs.get(group.jobName);
+      if (!reg) continue;
+      const status = group.status as "ok" | "error" | "cancelled";
+      const total = Number(group.id.count ?? 0);
+      if (total === 0) continue;
+
+      const limit = this.limitFor(reg.retention, reg.kind, status);
+      if (limit === false) {
+        // Not recorded: whatever is left from before goes.
+        await this.trimByStatus(
+          executions,
+          reg.name,
+          status,
+          {
+            total,
+            last: 0,
+            keepNewest: false,
+          },
+          chunkSize,
+        );
+        continue;
+      }
+
+      const overCount = limit.last !== undefined && total > limit.last;
+      const cutoff =
+        limit.days !== undefined
+          ? now.subtract(limit.days * 86_400_000, "millisecond")
+          : undefined;
+      const oldest = new Date(group.completedAt?.min as any).getTime();
+      const holdsOld =
+        cutoff !== undefined &&
+        // An unreadable minimum is left to the SQL comparison to decide.
+        (Number.isNaN(oldest) || oldest < cutoff.valueOf()) &&
+        // A cron's only row is its newest, which outlives the window.
+        !(limit.keepNewest && total <= 1);
+
+      if (!overCount && !holdsOld) continue;
+      await this.trimByStatus(
+        executions,
+        reg.name,
+        status,
+        {
+          total,
+          last: overCount ? limit.last : undefined,
+          cutoff: holdsOld ? cutoff?.toISOString() : undefined,
+          keepNewest: limit.keepNewest,
+        },
+        chunkSize,
+      );
+    }
+  }
+
+  /**
+   * Delete one status of one job back to its limits, in chunks: first every
+   * row past the newest `last`, then every row that completed before
+   * `cutoff`, sparing the newest row when `keepNewest`.
+   */
+  public async trimByStatus(
+    executions: Repository<typeof jobExecutionEntity.schema>,
+    jobName: string,
+    status: "ok" | "error" | "cancelled",
+    plan: {
+      total: number;
+      last?: number;
+      cutoff?: string;
+      keepNewest: boolean;
+    },
+    chunkSize = this.trimChunkSize(executions),
+  ): Promise<void> {
+    // `createdAt`, not `completedAt`: `(jobName, status, createdAt)` serves it.
+    // No index leads `completedAt`, so that order fetched and sorted every row
+    // of the job and status on each chunk, which on a busy job passed D1's 5 s
+    // timeout (#Q3019). The two only disagree on runs that overlapped.
+    const newestFirst = [
+      { column: "createdAt" as const, direction: "desc" as const },
+    ];
+    let deleted = 0;
+    let unfinished = false;
+    try {
+      if (plan.last !== undefined && plan.total > plan.last) {
+        const over = plan.total - plan.last;
+        let removed = 0;
+        while (removed < over && deleted < this.trimMaxPerTick) {
+          const chunk = Math.min(
+            chunkSize,
+            over - removed,
+            this.trimMaxPerTick - deleted,
+          );
+          // `offset: last` past a newest-first ordering is the tail. Re-read
+          // each round rather than paging: the previous chunk is gone, so the
+          // same offset lands on the next-oldest rows.
+          // A row inside its `expiresAt` floor is never trimmed.
+          const rows = await executions.findMany({
+            where: {
+              jobName: { eq: jobName },
+              status: { eq: status },
+              ...this.floorWhere(),
+            },
+            orderBy: newestFirst,
+            columns: ["id"],
+            offset: plan.last,
+            limit: chunk,
+          });
+          if (rows.length === 0) break;
+          await executions.deleteMany({
+            id: { inArray: rows.map((r) => r.id) },
+          });
+          removed += rows.length;
+          deleted += rows.length;
+        }
+        if (removed < over && deleted >= this.trimMaxPerTick) {
+          unfinished = true;
+        }
+      }
+
+      if (plan.cutoff !== undefined && deleted < this.trimMaxPerTick) {
+        let spare: string | undefined;
+        if (plan.keepNewest) {
+          const newest = await executions.findMany({
+            where: { jobName: { eq: jobName }, status: { eq: status } },
+            orderBy: newestFirst,
+            columns: ["id"],
+            limit: 1,
+          });
+          spare = newest[0]?.id;
+        }
+        while (deleted < this.trimMaxPerTick) {
+          const chunk = Math.min(chunkSize, this.trimMaxPerTick - deleted);
+          const where = executions.createQueryWhere();
+          where.jobName = { eq: jobName };
+          where.status = { eq: status };
+          where.completedAt = { lt: plan.cutoff };
+          Object.assign(where, this.floorWhere());
+          if (spare) where.id = { ne: spare };
+          const rows = await executions.findMany({
+            where,
+            columns: ["id"],
+            limit: chunk,
+          });
+          if (rows.length === 0) break;
+          await executions.deleteMany({
+            id: { inArray: rows.map((r) => r.id) },
+          });
+          deleted += rows.length;
+          if (rows.length < chunk) break;
+          if (deleted >= this.trimMaxPerTick) unfinished = true;
+        }
+      }
+
+      if (deleted > 0) {
+        this.log.debug(`Trimmed ${deleted} ${status} rows for '${jobName}'`);
+      }
+      if (unfinished) {
+        // Visible, unlike the cap this replaces. The next tick continues.
+        this.log.info(
+          `Trim of '${jobName}' ${status} rows hit its per-tick ceiling after ${deleted} removed, the rest waits for the next tick`,
+        );
+      }
+    } catch (e) {
+      this.log.warn(`Failed to trim ${status} rows for '${jobName}'`, e);
+    }
   }
 }

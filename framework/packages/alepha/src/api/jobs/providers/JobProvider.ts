@@ -34,7 +34,6 @@ import {
   jobExecutionEntity,
 } from "../entities/jobExecutionEntity.ts";
 import { JobInputExpiredError } from "../errors/JobInputExpiredError.ts";
-import { JobInputNotAwaitedError } from "../errors/JobInputNotAwaitedError.ts";
 import type {
   JobPrimitiveOptions,
   JobRescheduleOptions,
@@ -44,6 +43,11 @@ import type {
 import { jobConfig } from "../schemas/jobConfigAtom.ts";
 import type { JobRetention } from "../schemas/jobRetentionSchema.ts";
 import type { JobStep } from "../schemas/jobStepSchema.ts";
+import {
+  JobStepEngine,
+  type JobStepEngineHost,
+} from "../services/JobStepEngine.ts";
+import { JobSweeper, type JobSweeperHost } from "../services/JobSweeper.ts";
 import { DirectJobDispatcher } from "./DirectJobDispatcher.ts";
 import type { JobDispatcher, JobDispatchOptions } from "./JobDispatcher.ts";
 import { JobQueueProvider } from "./JobQueueProvider.ts";
@@ -132,7 +136,7 @@ export type JobEffectiveMode = "cron" | "queue" | "direct";
 /**
  * What a handler's `reschedule()` resolved to: the row's next stage.
  */
-interface RescheduleIntent {
+export interface RescheduleIntent {
   scheduledAt: string;
   payload: Record<string, unknown> | undefined;
 }
@@ -264,6 +268,8 @@ export class JobProvider {
   protected readonly abortControllers = new Map<string, AbortController>();
   protected readonly logBuffer = $inject(LogBufferProvider);
   protected readonly retention = $inject(JobRetentionProvider);
+  protected readonly stepEngine = $inject(JobStepEngine);
+  protected readonly sweeper = $inject(JobSweeper);
   protected stopping = false;
 
   protected readonly onCronOverlap = $hook({
@@ -272,6 +278,39 @@ export class JobProvider {
       this.judgeCronOverlap(name, expression);
     },
   });
+
+  protected readonly stepEngineHost: JobStepEngineHost = {
+    getExecutions: () => this.executions,
+    guardedUpdate: (executionId, fromStatuses, patch, label, fence) =>
+      this.guardedUpdate(executionId, fromStatuses, patch, label, fence),
+    dispatchDelayed: (jobName, executionId, scheduledAt) =>
+      this.dispatchDelayed(jobName, executionId, scheduledAt),
+  };
+
+  protected readonly sweeperHost: JobSweeperHost = {
+    getExecutions: () => this.executions,
+    getJobs: () => this.jobs,
+    getAbortControllers: () => this.abortControllers,
+    isStopping: () => this.stopping,
+    getMaxOptimisticDelayMs: () => this.maxOptimisticDelayMs,
+    getSweepTable: () => this.sweepTable(),
+    crashThresholdMs: (registration) => this.crashThresholdMs(registration),
+    guardedUpdate: (executionId, fromStatuses, patch, label, fence) =>
+      this.guardedUpdate(executionId, fromStatuses, patch, label, fence),
+    dropOrKeep: (executionId, statuses, fence, patch, label) =>
+      this.dropOrKeep(executionId, statuses, fence, patch, label),
+    handleFailure: (executionId, registration, attempt, error, logs, fence) =>
+      this.handleFailure(
+        executionId,
+        registration,
+        attempt,
+        error,
+        logs,
+        fence,
+      ),
+    dispatch: (jobName, executionId, options) =>
+      this.dispatch(jobName, executionId, options),
+  };
 
   constructor() {
     // Register the sweep + trim crons eagerly so the wrangler build
@@ -1248,9 +1287,7 @@ export class JobProvider {
           }
           this.log.warn(
             `Lease heartbeat failed for ${executionId}, will retry next tick`,
-            {
-              error,
-            },
+            { error },
           );
         } finally {
           if (lease?.renewing === renewal) lease.renewing = undefined;
@@ -1602,81 +1639,33 @@ export class JobProvider {
 
   // --- Reschedule ------------------------------------------------------------------------------------------------
 
-  /**
-   * Resolve a handler's `reschedule()` call into the row it asks for. Runs at
-   * call time, inside the handler, so a bad request fails the run there
-   * rather than parking garbage: the error takes the retry path like any
-   * other throw.
-   */
   protected rescheduleIntent(
     registration: JobRuntimeRegistration,
     currentPayload: Record<string, unknown> | undefined,
     options: JobRescheduleOptions,
   ): RescheduleIntent {
-    let scheduledAt: string;
-    if (options.scheduledAt) {
-      scheduledAt = options.scheduledAt.toISOString();
-    } else if (options.delay) {
-      scheduledAt = this.dt
-        .now()
-        .add(this.dt.duration(options.delay))
-        .toISOString();
-    } else {
-      throw new AlephaError(
-        `Job '${registration.name}' called reschedule() without a 'delay' or a 'scheduledAt'. A reschedule is a wait; say how long.`,
-      );
-    }
-    const payload =
-      options.payload === undefined
-        ? currentPayload
-        : (this.alepha.codec.validate(
-            registration.options.schema!,
-            options.payload,
-          ) as Record<string, unknown>);
-    return { scheduledAt, payload };
+    return this.stepEngine.rescheduleIntent(
+      registration,
+      currentPayload,
+      options,
+    );
   }
 
-  /**
-   * Put a running execution back to `scheduled` for its next stage.
-   *
-   * Guarded on `running`, like every other write that ends a run: a cancel
-   * that landed while the handler was finishing wins, and the reschedule is
-   * dropped without a dispatch. The row keeps its id, its key and its
-   * `maxAttempts`; `attempt` and `redispatchCount` start over, so each stage
-   * has the job's full retry budget. No success is recorded and no
-   * `job:success` is emitted: the execution is not over.
-   */
   protected async park(
     jobName: string,
     executionId: string,
     next: RescheduleIntent,
     fence?: JobClaimFence,
-    /**
-     * The `steps` the parked row carries: the run's record plus the sleep's
-     * entry for a `step.sleep`. Left out, the column is not touched.
-     */
     steps?: Record<string, JobStep> | null,
   ): Promise<void> {
-    const parked = await this.guardedUpdate(
+    return this.stepEngine.park(
+      this.stepEngineHost,
+      jobName,
       executionId,
-      ["running"],
-      {
-        status: "scheduled",
-        scheduledAt: next.scheduledAt,
-        payload: next.payload,
-        attempt: 0,
-        redispatchCount: 0,
-        ...(steps === undefined ? {} : { steps }),
-      },
-      steps ? "sleep" : "reschedule",
+      next,
       fence,
+      steps,
     );
-    if (!parked) return;
-    this.log.debug(`Job '${jobName}' rescheduled`, {
-      executionId,
-      scheduledAt: next.scheduledAt,
-    });
-    await this.dispatchDelayed(jobName, executionId, next.scheduledAt);
   }
 
   // --- Steps -----------------------------------------------------------------------------------------------------
@@ -1691,330 +1680,23 @@ export class JobProvider {
 
   public readonly maxStepNameLength = 64;
 
-  /**
-   * The `step` a run receives when it may not use steps at all: every
-   * method throws, naming why.
-   */
   protected refusedSteps(jobName: string, reason: string): JobSteps {
-    const refuse = (): never => {
-      throw new AlephaError(`Job '${jobName}' called step.*: ${reason}.`);
-    };
-    return {
-      run: async () => refuse(),
-      sleep: async () => refuse(),
-      sleepUntil: async () => refuse(),
-      input: async () => refuse(),
-    };
+    return this.stepEngine.refusedSteps(jobName, reason);
   }
 
-  /**
-   * The `step` of a pushed execution. See the contract folio of epic E123
-   * and {@link JobSteps}.
-   */
   protected createSteps(
     registration: JobRuntimeRegistration,
     executionId: string,
     run: JobStepRun,
     abortController: AbortController,
   ): JobSteps {
-    return {
-      run: (name, fn) =>
-        this.runStep(registration, executionId, run, abortController, name, fn),
-      sleep: async (name, duration) =>
-        this.sleepStep(
-          registration,
-          run,
-          name,
-          this.dt.now().add(this.dt.duration(duration)).toISOString(),
-        ),
-      sleepUntil: async (name, date) =>
-        this.sleepStep(registration, run, name, date.toISOString()),
-      input: async (name, requests, until) =>
-        this.inputStep(registration, run, name, requests, until.toISOString()),
-    };
-  }
-
-  /**
-   * The checks every `step.*` call makes before anything else, at call time:
-   * no transaction is open, the name is well formed and not yet used in this
-   * activation. Records the name as used.
-   */
-  protected assertStepCall(
-    registration: JobRuntimeRegistration,
-    run: JobStepRun,
-    name: string,
-  ): void {
-    const jobName = registration.name;
-    if (run.suspend) {
-      throw this.continuedAfterSleep(jobName, run);
-    }
-    if (this.executions.provider.inTransaction) {
-      throw new AlephaError(
-        `Job '${jobName}' called step '${name}' inside a transaction. The step's record would join it and roll back with a later throw, while the step's work stays done. Open the transaction inside the step's function instead, where it commits before the result is recorded.`,
-      );
-    }
-    if (run.inStep) {
-      throw new AlephaError(
-        `Job '${jobName}' called step '${name}' inside step '${run.inStep}'. Steps do not nest: call them one after another from the handler.`,
-      );
-    }
-    if (
-      typeof name !== "string" ||
-      name.length === 0 ||
-      name.length > this.maxStepNameLength ||
-      !this.stepNamePattern.test(name)
-    ) {
-      throw new AlephaError(
-        `Job '${jobName}' named a step '${name}'. A step name is 1 to ${this.maxStepNameLength} characters of lower-case kebab segments joined by dots (${this.stepNamePattern.source}), such as 'capture' or 'charge.3'.`,
-      );
-    }
-    if (run.used.has(name)) {
-      throw new AlephaError(
-        `Job '${jobName}' used the step name '${name}' twice in one run. A name identifies a step: name each iteration of a loop, as in step.run(\`charge.\${i}\`, ...).`,
-      );
-    }
-    run.used.add(name);
-  }
-
-  /**
-   * `step.run(name, fn)`: the stored result when the run already has one,
-   * otherwise run `fn`, record its result with one fenced write, and return
-   * it. A throwing `fn` records nothing.
-   */
-  protected async runStep<R>(
-    registration: JobRuntimeRegistration,
-    executionId: string,
-    run: JobStepRun,
-    abortController: AbortController,
-    name: string,
-    fn: () => R | Promise<R>,
-  ): Promise<R> {
-    this.assertStepCall(registration, run, name);
-    const existing = run.steps[name];
-    if (existing) {
-      if (existing.until !== undefined) {
-        throw new AlephaError(
-          `Job '${registration.name}' called step.run('${name}'), but this run recorded '${name}' as a sleep. One name, one kind of step.`,
-        );
-      }
-      return existing.result as R;
-    }
-
-    const startedMs = this.dt.nowMillis();
-    let result: R;
-    run.inStep = name;
-    try {
-      result = await fn();
-    } finally {
-      run.inStep = undefined;
-    }
-    const ms = Math.max(0, Math.round(this.dt.nowMillis() - startedMs));
-
-    const entry: JobStep = { at: this.dt.nowISOString(), ms };
-    if (result !== undefined) {
-      this.assertStepResult(registration.name, name, result);
-      entry.result = result;
-    }
-    const steps = { ...run.steps, [name]: entry };
-    this.assertStepSizes(registration.name, name, entry, steps);
-    await this.writeStep(
+    return this.stepEngine.createSteps(
+      this.stepEngineHost,
       registration,
       executionId,
       run,
       abortController,
-      name,
-      steps,
     );
-    this.log.debug(`step ${name} ok in ${ms}ms`, {
-      job: registration.name,
-      executionId,
-    });
-    return result;
-  }
-
-  /**
-   * Refuse a step result that would not come back the same from the row:
-   * only what JSON keeps structurally is accepted (strings, finite numbers,
-   * booleans, `null`, arrays and plain objects, recursively; a property whose
-   * value is `undefined` is dropped, as JSON drops it). A `Date`, a `Map`, a
-   * class instance, a `bigint` or a non-finite number would hand the first
-   * pass one value and every replay another. Throws inside the handler, so
-   * the run takes its retry path with the reason on the row.
-   */
-  protected assertStepResult(
-    jobName: string,
-    stepName: string,
-    value: unknown,
-    path = "result",
-    seen: Set<object> = new Set(),
-  ): void {
-    const refuse = (what: string): never => {
-      throw new AlephaError(
-        `Job '${jobName}', step '${stepName}': ${path} is ${what}, which a step cannot store. Step results are JSON: return plain objects, arrays, strings, finite numbers, booleans and null (a date as date.toISOString()).`,
-      );
-    };
-    if (value === null) return;
-    switch (typeof value) {
-      case "string":
-      case "boolean":
-        return;
-      case "number":
-        if (!Number.isFinite(value)) refuse(String(value));
-        return;
-      case "bigint":
-        return refuse("a bigint");
-      case "function":
-        return refuse("a function");
-      case "symbol":
-        return refuse("a symbol");
-      case "undefined":
-        return refuse("undefined");
-    }
-    const object = value as object;
-    if (seen.has(object)) refuse("a circular reference");
-    seen.add(object);
-    if (Array.isArray(object)) {
-      object.forEach((item, i) =>
-        this.assertStepResult(jobName, stepName, item, `${path}[${i}]`, seen),
-      );
-    } else {
-      const proto = Object.getPrototypeOf(object);
-      if (proto !== Object.prototype && proto !== null) {
-        refuse(`a ${object.constructor?.name ?? "class instance"}`);
-      }
-      for (const [key, item] of Object.entries(object)) {
-        if (item === undefined) continue;
-        this.assertStepResult(jobName, stepName, item, `${path}.${key}`, seen);
-      }
-    }
-    seen.delete(object);
-  }
-
-  /**
-   * Hold a step's result and the run's whole `steps` record to
-   * `jobConfig.stepResultMaxBytes` and `jobConfig.stepsMaxBytes`.
-   */
-  protected assertStepSizes(
-    jobName: string,
-    stepName: string,
-    entry: JobStep,
-    steps: Record<string, JobStep>,
-  ): void {
-    const bytes = (value: unknown) =>
-      new TextEncoder().encode(JSON.stringify(value)).byteLength;
-    if (entry.result !== undefined) {
-      const size = bytes(entry.result);
-      if (size > this.config.stepResultMaxBytes) {
-        throw new AlephaError(
-          `Job '${jobName}', step '${stepName}': its result is ${size} bytes of JSON, over jobConfig.stepResultMaxBytes (${this.config.stepResultMaxBytes}). Store large data elsewhere and return its id.`,
-        );
-      }
-    }
-    const total = bytes(steps);
-    if (total > this.config.stepsMaxBytes) {
-      throw new AlephaError(
-        `Job '${jobName}', step '${stepName}': the run's steps would be ${total} bytes of JSON, over jobConfig.stepsMaxBytes (${this.config.stepsMaxBytes}). Store large data elsewhere and return its id.`,
-      );
-    }
-  }
-
-  /**
-   * `step.sleep` and `step.sleepUntil`: return at once when the run's record
-   * says the wait is over, otherwise record the wait on the activation and
-   * unwind the handler with the run's suspend signal. Nothing is written
-   * here: the row is parked once the handler has unwound (see
-   * `processQueueExecution`), with the sleep's entry in its `steps`.
-   *
-   * A stored wait whose `until` is still ahead (the row ran early, through
-   * clock skew between replicas) parks again for the remainder, keeping the
-   * stored `until`.
-   */
-  protected async sleepStep(
-    registration: JobRuntimeRegistration,
-    run: JobStepRun,
-    name: string,
-    until: string,
-  ): Promise<void> {
-    this.assertStepCall(registration, run, name);
-    if (run.rescheduled) {
-      throw new AlephaError(
-        `Job '${registration.name}' called step.sleep('${name}') after reschedule() in the same run. One of them parks the row, not both: a reschedule starts the steps over, a sleep keeps them.`,
-      );
-    }
-    const existing = run.steps[name];
-    if (existing && existing.until === undefined) {
-      throw new AlephaError(
-        `Job '${registration.name}' called a sleep '${name}', but this run recorded '${name}' as a step.run. One name, one kind of step.`,
-      );
-    }
-    if (existing?.requests) {
-      throw new AlephaError(
-        `Job '${registration.name}' called a sleep '${name}', but this run recorded '${name}' as a step.input. One name, one kind of step.`,
-      );
-    }
-    const entry: JobStep = existing ?? {
-      at: this.dt.nowISOString(),
-      ms: 0,
-      until,
-    };
-    if (new Date(entry.until!).getTime() <= this.dt.nowMillis()) {
-      return;
-    }
-    const signal = new AlephaError(
-      `Job '${registration.name}' is sleeping in step '${name}' until ${entry.until}. This is the signal that unwinds the handler: do not catch it.`,
-    );
-    run.suspend = { name, entry, signal, intercepted: false };
-    throw signal;
-  }
-
-  /**
-   * `step.input`: the answers when the run's record holds them; otherwise
-   * park the run on an input entry until `until`, the way a sleep parks it,
-   * and unwind the handler. Reached past `until` unanswered (the sweep woke
-   * the run at expiry), the call throws {@link JobInputExpiredError}, which
-   * fails the run without a retry.
-   */
-  protected async inputStep(
-    registration: JobRuntimeRegistration,
-    run: JobStepRun,
-    name: string,
-    requests: Record<string, unknown>,
-    until: string,
-  ): Promise<Record<string, unknown>> {
-    this.assertStepCall(registration, run, name);
-    if (run.rescheduled) {
-      throw new AlephaError(
-        `Job '${registration.name}' called step.input('${name}') after reschedule() in the same run. One of them parks the row, not both.`,
-      );
-    }
-    const existing = run.steps[name];
-    if (existing && !existing.requests) {
-      throw new AlephaError(
-        `Job '${registration.name}' called step.input('${name}'), but this run recorded '${name}' as another kind of step. One name, one kind of step.`,
-      );
-    }
-    if (existing?.answers) {
-      return existing.answers;
-    }
-    const entry: JobStep = existing ?? {
-      at: this.dt.nowISOString(),
-      ms: 0,
-      until,
-      requests,
-    };
-    this.assertStepResult(registration.name, name, entry.requests, "requests");
-    if (new Date(entry.until!).getTime() <= this.dt.nowMillis()) {
-      throw new JobInputExpiredError({
-        job: registration.name,
-        step: name,
-        until: entry.until!,
-      });
-    }
-    const signal = new AlephaError(
-      `Job '${registration.name}' is waiting for input '${name}' until ${entry.until}. This is the signal that unwinds the handler: do not catch it.`,
-    );
-    run.suspend = { name, entry, signal, intercepted: false };
-    throw signal;
   }
 
   /**
@@ -2027,47 +1709,19 @@ export class JobProvider {
    * resumes without waiting for the sweep. Anything else (an unknown
    * execution, a running, finished or cancelled one, an input answered
    * already or past its `until`, a concurrent answer) is a
-   * {@link JobInputNotAwaitedError}.
+   * `JobInputNotAwaitedError`.
    */
   public async answerInput(
     executionId: string,
     name: string,
     answers: Record<string, unknown>,
   ): Promise<void> {
-    const refuse = () =>
-      new JobInputNotAwaitedError({ executionId, step: name });
-    const row = await this.executions
-      .findById(executionId)
-      .catch(() => undefined);
-    const entry = row?.steps?.[name];
-    if (
-      !row ||
-      row.status !== "scheduled" ||
-      !entry?.requests ||
-      entry.answers !== undefined ||
-      (entry.until !== undefined &&
-        new Date(entry.until).getTime() <= this.dt.nowMillis())
-    ) {
-      throw refuse();
-    }
-    const now = this.dt.nowISOString();
-    const steps = { ...row.steps, [name]: { ...entry, answers } };
-    try {
-      await this.executions.updateOne(
-        {
-          id: { eq: executionId },
-          status: { eq: "scheduled" },
-          updatedAt: { eq: row.updatedAt },
-        },
-        { steps, scheduledAt: now },
-      );
-    } catch (e) {
-      if (e instanceof DbEntityNotFoundError) {
-        throw refuse();
-      }
-      throw e;
-    }
-    await this.dispatchDelayed(row.jobName, executionId, now);
+    return this.stepEngine.answerInput(
+      this.stepEngineHost,
+      executionId,
+      name,
+      answers,
+    );
   }
 
   /**
@@ -2075,10 +1729,7 @@ export class JobProvider {
    * `expiresAt`, or one already past.
    */
   protected floorWhere(): Record<string, any> {
-    const now = this.dt.nowISOString();
-    return {
-      or: [{ expiresAt: { isNull: true } }, { expiresAt: { lte: now } }],
-    };
+    return this.retention.floorWhere();
   }
 
   /**
@@ -2106,33 +1757,10 @@ export class JobProvider {
     return this.guardedUpdate(executionId, statuses, patch, label, fence);
   }
 
-  /**
-   * The error of a handler that went on after `step.sleep` threw: it caught
-   * the signal. Thrown by every later `step.*` or `reschedule()` call, and
-   * recorded as the run's failure when the handler resolves or throws
-   * anything else.
-   */
   protected continuedAfterSleep(jobName: string, run: JobStepRun): AlephaError {
-    return new AlephaError(
-      `Job '${jobName}': the handler continued after step.sleep('${run.suspend?.name}'). A sleep unwinds the handler by throwing; do not catch around it.`,
-    );
+    return this.stepEngine.continuedAfterSleep(jobName, run);
   }
 
-  /**
-   * Record a completed step: ONE fenced, status-guarded `UPDATE` of the
-   * whole `steps` object (never a JSON-path update, so the dialects agree),
-   * and `attempt: 1` when the row's attempt is not 1 already, which makes the
-   * retry budget per step. The run's fence and attempt follow the write.
-   *
-   * Serialised with the lease heartbeat: it waits for a renewal in flight,
-   * and no renewal starts while it is in flight, since a renewal fenced on
-   * the old `attempt` landing after it would stop the heartbeat for good.
-   *
-   * A missed guard ends the activation: the row is no longer this run's.
-   * When it was cancelled, the run's signal aborts so the handler takes the
-   * cancel path; otherwise (a newer claim holds it) the throw lands in a
-   * failure path whose fenced writes all miss, as they should.
-   */
   protected async writeStep(
     registration: JobRuntimeRegistration,
     executionId: string,
@@ -2141,41 +1769,15 @@ export class JobProvider {
     name: string,
     steps: Record<string, JobStep>,
   ): Promise<void> {
-    run.lease.stepWriting = true;
-    try {
-      await run.lease.renewing?.catch(() => undefined);
-      const resetAttempt = run.attempt !== 1;
-      const written = await this.guardedUpdate(
-        executionId,
-        ["running"],
-        resetAttempt ? { steps, attempt: 1 } : { steps },
-        "step",
-        run.fence,
-      );
-      if (!written) {
-        const current = await this.executions
-          .findById(executionId)
-          .catch(() => undefined);
-        if (current?.status === "cancelled") {
-          if (!abortController.signal.aborted) {
-            abortController.abort(
-              new AbortedError(`Job execution ${executionId} cancelled`),
-            );
-          }
-          throw abortController.signal.reason;
-        }
-        throw new AlephaError(
-          `Job '${registration.name}' could not record step '${name}': execution ${executionId} is no longer held by this run (its lease went to a newer attempt, or it left 'running').`,
-        );
-      }
-      run.steps = steps;
-      if (resetAttempt) {
-        run.attempt = 1;
-        run.fence.attempt = 1;
-      }
-    } finally {
-      run.lease.stepWriting = false;
-    }
+    return this.stepEngine.writeStep(
+      this.stepEngineHost,
+      registration,
+      executionId,
+      run,
+      abortController,
+      name,
+      steps,
+    );
   }
 
   // --- Cancel ----------------------------------------------------------------------------------------------------
@@ -2336,9 +1938,7 @@ export class JobProvider {
     if (registration.kind !== "queue" && !registration.options.retry) {
       this.log.warn(
         `Job '${jobName}' has no outbox path (no schema and no retry): skipping`,
-        {
-          executionId,
-        },
+        { executionId },
       );
       return;
     }
@@ -2863,10 +2463,7 @@ export class JobProvider {
     } else {
       this.log.info(
         `Job '${jobName}' dead after ${currentAttempt} attempt(s)`,
-        {
-          executionId,
-          error: error.message,
-        },
+        { executionId, error: error.message },
       );
       if (this.retention.records(registration.retention, "error")) {
         await this.guardedUpdate(
@@ -3120,354 +2717,21 @@ export class JobProvider {
     };
   }
 
-  // --- Sweep ----------------------------------------------------------------------------------------------------
+  // --- Sweep & Trim ---------------------------------------------------------------------------------------------
 
   protected async sweep(): Promise<void> {
-    if (this.stopping) return;
-    this.log.trace("Starting job sweep");
-    const now = this.dt.now();
-
-    // Each phase is contained independently: one failing phase (or one bad
-    // row inside it) must not skip the others until the next tick, which is
-    // 15 minutes away by default.
-    for (const entry of this.sweepTable()) {
-      await this.sweepPhase(entry.label, () => this.runSweepEntry(entry, now));
-    }
+    await this.sweeper.sweep(this.sweeperHost);
   }
 
-  /**
-   * The sweep's recovery table: one entry per status the sweep may act on.
-   *
-   * This is data rather than three hand-written phases because the three used
-   * to disagree with each other. `redispatch-stale` measured age from
-   * `createdAt`, a column that never moves, so a row that `promote-due` had
-   * just lifted to `pending` in the SAME tick looked stale immediately and
-   * was dispatched a second time - every delayed job and every retry was
-   * delivered twice, forever, because `createdAt` only gets older.
-   *
-   * Two rules keep the entries honest, and both are visible here rather than
-   * spread across three methods:
-   *
-   * - **The statuses are disjoint.** No row can be claimed by two entries in
-   *   one tick. `ok`, `error` and `cancelled` appear nowhere, which is what
-   *   makes "the sweep never touches a terminal row" a property of the table
-   *   instead of an accident.
-   * - **One clock.** Staleness is `updatedAt`, the same value the lease
-   *   heartbeat renews, never `createdAt`.
-   */
   protected sweepTable(): SweepEntry[] {
-    return [
-      {
-        label: "promote-due",
-        status: "scheduled",
-        // Oldest due first, so a backlog is served in the order it fell due.
-        orderBy: { column: "scheduledAt", direction: "asc" },
-        // Due when its own scheduledAt has arrived.
-        where: (where, now) => {
-          where.scheduledAt = { lte: now.toISOString() };
-        },
-        act: (exec) => this.promoteDue(exec),
-      },
-      {
-        label: "redispatch-stale",
-        status: "pending",
-        // Longest untouched first, the same clock the phase measures
-        // staleness with, and the ordering `recover-crashed` already uses.
-        orderBy: { column: "updatedAt", direction: "asc" },
-        // Pending and untouched for `staleThreshold`: the delivery was lost.
-        // `updatedAt` is the clock, and the (status, updatedAt) index serves
-        // both the bound and the order.
-        where: (where, now) => {
-          where.updatedAt = {
-            lte: now
-              .subtract(this.config.staleThreshold, "millisecond")
-              .toISOString(),
-          };
-        },
-        act: (exec) => this.redispatchStale(exec),
-      },
-      {
-        label: "recover-crashed",
-        status: "running",
-        // No SQL bound: the lease length is per job, so the threshold cannot
-        // be expressed as one comparison across the whole result set.
-        where: () => {},
-        // It needs the batch bound like the other two - it reads every
-        // `running` row otherwise - but a bounded batch here is filtered
-        // again in JS by `claims`, so an arbitrary slice could be all
-        // live rows and leave the crashed ones unreached forever.
-        //
-        // Ordering by `updatedAt` ascending is what makes the bound safe:
-        // `updatedAt` is the value the lease heartbeat renews, so the oldest
-        // lease sorts first and a bounded batch is exactly the rows most
-        // likely to be crashed. A live job renews and sorts itself to the
-        // back.
-        orderBy: { column: "updatedAt", direction: "asc" },
-        claims: (exec, registration, now) => {
-          if (this.abortControllers.has(exec.id)) return false; // alive here
-          // The lease is whichever is fresher: the claim (startedAt) or the
-          // last heartbeat (updatedAt). A legitimately long-running job on
-          // another instance keeps renewing; only a stale lease is a crash.
-          const lastAliveMs = Math.max(
-            exec.startedAt ? new Date(exec.startedAt).getTime() : 0,
-            exec.updatedAt ? new Date(exec.updatedAt).getTime() : 0,
-          );
-          if (lastAliveMs === 0) return false;
-          return (
-            now.valueOf() - lastAliveMs > this.crashThresholdMs(registration)
-          );
-        },
-        act: (exec, registration) => this.recoverCrashed(exec, registration),
-      },
-    ];
+    return this.sweeper.sweepTable(this.sweeperHost);
   }
 
-  /**
-   * Run one entry of the sweep table: read the rows it owns, drop the ones
-   * its own predicate rejects, and act on the rest. Per-row containment lives
-   * in the actions, so one unrecoverable row cannot strand the others.
-   *
-   * The read is bounded by `sweepBatchSize`. It used to have no `limit` at
-   * all, and `Repository.findMany` emits no LIMIT clause when none is given,
-   * so every phase materialised every matching row. The failure mode was
-   * self-reinforcing rather than merely wasteful: a downstream outage turns
-   * the whole retrying population into rows `promote-due` matches on the very
-   * next tick, so the tick that has the most to do is the one that runs out
-   * of budget, and the next tick starts from the top of the same ordered set
-   * and redoes the same prefix. The sweep was least able to make progress
-   * exactly when it was most needed.
-   *
-   * Every phase's action moves the row out of the status the phase owns
-   * (`promote-due` promotes, `recover-crashed` fails, `redispatch-stale`
-   * stamps `updatedAt` past the stale window), so a bounded batch always
-   * makes progress: next tick reads the next rows, not the same ones.
-   *
-   * Every phase serves its oldest rows first, so under a backlog work is
-   * picked up in the order it has been waiting.
-   */
-  protected async runSweepEntry(
-    entry: SweepEntry,
-    now: DateTime,
-  ): Promise<void> {
-    const where = this.executions.createQueryWhere();
-    where.status = { eq: entry.status };
-    entry.where(where, now);
-
-    const limit = Math.max(1, this.config.sweepBatchSize);
-    const rows = (await this.executions.findMany({
-      where,
-      limit,
-      columns: [...this.sweepColumns],
-      ...(entry.orderBy ? { orderBy: entry.orderBy } : {}),
-    })) as JobExecutionEntity[];
-
-    if (rows.length >= limit) {
-      // A full batch means a backlog. Say so rather than leaving it to be
-      // inferred from a graph: from the outside a bounded sweep that is
-      // behind looks exactly like one that is up to date.
-      this.log.info(
-        `Sweep phase '${entry.label}' filled its batch (${rows.length}/${limit}); the remainder waits for the next tick`,
-      );
-    }
-
-    for (const exec of rows) {
-      const registration = this.jobs.get(exec.jobName);
-      if (!registration) continue;
-      if (entry.claims && !entry.claims(exec, registration, now)) continue;
-      await entry.act(exec, registration);
-    }
-  }
-
-  /**
-   * What a sweep read loads: the columns its three actions use, and nothing
-   * else. `steps` above all: every due `scheduled` row is a candidate for
-   * `promote-due`, a sleeping run is exactly that, and its `steps` may hold
-   * up to `jobConfig.stepsMaxBytes`; a full batch of them would be about
-   * 100 MB in one tick, on a runtime with 128 MB. `payload` and `logs` go
-   * for the same reason.
-   */
-  protected readonly sweepColumns = [
-    "id",
-    "jobName",
-    "status",
-    "attempt",
-    "startedAt",
-    "updatedAt",
-    "redispatchCount",
-  ] as const;
-
-  /**
-   * Sweep action for `redispatch-stale`: a `pending` row nobody claimed, so
-   * the dispatch was lost. Re-dispatch it, but count the attempts.
-   *
-   * `attempt` only moves inside `claim()`, so a payload that reliably kills
-   * the isolate between dispatch and claim never increments it and the
-   * post-claim `maxAttempts` bound never binds. This was the one path in the
-   * state machine with no terminal state: it looped once per sweep, forever.
-   *
-   * The counter write is guarded on `pending` and is what stamps `updatedAt`,
-   * which is also the phase's staleness clock, so a row re-dispatched here
-   * drops out of the phase's window for another `staleThreshold` instead of
-   * being picked again on every tick.
-   */
-  protected async redispatchStale(exec: JobExecutionEntity): Promise<void> {
-    const count = exec.redispatchCount ?? 0;
-    if (count >= this.config.maxRedispatch) {
-      this.log.warn(
-        `Job '${exec.jobName}' (${exec.id}) was never claimed after ${count} re-dispatch(es), marking it errored`,
-      );
-      const registration = this.jobs.get(exec.jobName);
-      if (
-        !registration ||
-        this.retention.records(registration.retention, "error")
-      ) {
-        await this.guardedUpdate(
-          exec.id,
-          ["pending"],
-          {
-            status: "error",
-            error: `Never claimed after ${count} sweep re-dispatch(es) (jobConfig.maxRedispatch)`,
-            completedAt: this.dt.nowISOString(),
-            key: null,
-          },
-          "redispatch-exhausted",
-          { attempt: exec.attempt, startedAt: exec.startedAt },
-        );
-      } else {
-        await this.dropOrKeep(
-          exec.id,
-          ["pending"],
-          { attempt: exec.attempt, startedAt: exec.startedAt },
-          {
-            status: "error",
-            error: `Never claimed after ${count} sweep re-dispatch(es) (jobConfig.maxRedispatch)`,
-            completedAt: this.dt.nowISOString(),
-            key: null,
-          },
-          "redispatch-exhausted",
-        );
-      }
-      await this.alepha.events.emit(
-        "job:error",
-        {
-          name: exec.jobName,
-          error: new AlephaError(
-            `Never claimed after ${count} sweep re-dispatch(es)`,
-          ),
-          executionId: exec.id,
-        },
-        { catch: true },
-      );
-      return;
-    }
-
-    // Count first: a re-dispatch we cannot record is one we must not make,
-    // or the cap above is unreachable. A row that left `pending` in the
-    // meantime was claimed by someone, and needs no help from us.
-    const bumped = await this.executions.updateMany(
-      { id: { eq: exec.id }, status: { eq: "pending" } },
-      { redispatchCount: count + 1 },
-    );
-    if (bumped.length === 0) {
-      this.log.trace(
-        `Sweep: skipping ${exec.jobName} (${exec.id}), no longer pending`,
-      );
-      return;
-    }
-
-    await this.dispatchSafe(exec.jobName, exec.id);
-  }
-
-  /**
-   * Sweep action for `recover-crashed`: the instance that claimed this row is
-   * gone, so fail it here and let the retry policy decide what happens next.
-   */
-  protected async recoverCrashed(
-    exec: JobExecutionEntity,
-    registration: JobRuntimeRegistration,
-  ): Promise<void> {
-    this.log.warn(
-      `Sweep: marking crashed ${exec.jobName} (${exec.id}) as failed`,
-    );
-    // The when, in the message itself: a killed isolate reports nothing, so
-    // this line is the whole record of a run that died, and "assumed crashed"
-    // alone could not say whether it died at start or an hour in (#Q2344).
-    // Still a plain `Error` with a fixed prefix: a sigil fingerprints on the
-    // error's name and throw site, never its message, so the timestamps do
-    // not split one recurring crash into many groups, while a new name would.
-    // alepha-allow no-bare-error: plain Error preserves Sigil crash-group fingerprinting on error name
-    const error = new Error(
-      `Execution assumed crashed (recovered by sweep): started ${exec.startedAt ?? "never"}, lease last renewed ${exec.updatedAt}, no renewal within ${Math.round(this.crashThresholdMs(registration) / 1000)}s`,
-    );
-    // Per-row containment: one unrecoverable row must not strand the
-    // remaining crashed executions until the next tick.
-    try {
-      // Fenced on the values just read: a worker that re-claimed the row
-      // between the sweep's read and this write is left alone.
-      await this.handleFailure(
-        exec.id,
-        registration,
-        exec.attempt,
-        error,
-        undefined,
-        {
-          attempt: exec.attempt,
-          startedAt: exec.startedAt,
-        },
-      );
-    } catch (e) {
-      this.log.error(`Sweep failed to recover crashed execution ${exec.id}`, {
-        error: e,
-      });
-    }
-  }
-
-  protected async sweepPhase(
-    label: string,
-    phase: () => Promise<void>,
-  ): Promise<void> {
-    try {
-      await phase();
-    } catch (error) {
-      this.log.error(`Sweep phase '${label}' failed`, { error });
-    }
-  }
-
-  /**
-   * Sweep action for `promote-due`: promote a due `scheduled` row to
-   * `pending` and dispatch. Guarded like `dispatchScheduled`, on the status
-   * and on `scheduledAt <= now`: a concurrent `cancel()` between the sweep's
-   * read and this write must win, not be resurrected, and a row that ran and
-   * parked itself again in between (a retry backoff, `reschedule()`, a
-   * sleep) is no longer due. A failure on one row must not abort the rest of
-   * the sweep tick.
-   */
   protected async promoteDue(exec: {
     id: string;
     jobName: string;
   }): Promise<void> {
-    try {
-      await this.executions.updateOne(
-        {
-          id: { eq: exec.id },
-          status: { eq: "scheduled" },
-          scheduledAt: { lte: this.dt.nowISOString() },
-        },
-        { status: "pending" },
-      );
-    } catch (error) {
-      if (error instanceof DbEntityNotFoundError) {
-        this.log.trace(
-          `Sweep: skipping ${exec.jobName} (${exec.id}), no longer scheduled and due`,
-        );
-        return;
-      }
-      this.log.warn(`Sweep failed to promote ${exec.jobName} (${exec.id})`, {
-        error,
-      });
-      return;
-    }
-    await this.dispatchSafe(exec.jobName, exec.id);
+    await this.sweeper.promoteDue(this.sweeperHost, exec);
   }
 
   protected async dispatchSafe(
@@ -3475,372 +2739,35 @@ export class JobProvider {
     executionId: string,
     options?: JobDispatchOptions,
   ): Promise<void> {
-    try {
-      await this.dispatch(jobName, executionId, options);
-    } catch (e) {
-      // Containment, not silence: the row keeps its own `scheduledAt` and
-      // the sweep is still the backstop, so a dispatch that could not be
-      // arranged costs latency, never an execution.
-      this.log.warn(`Failed to dispatch ${jobName} (${executionId})`, e);
-    }
+    await this.sweeper.dispatchSafe(
+      this.sweeperHost,
+      jobName,
+      executionId,
+      options,
+    );
   }
 
-  /**
-   * Move a row from `scheduled` → `pending` and dispatch it.
-   * Used by the optimistic retry/delay timer. If the sweep has already moved
-   * the row, or another worker has claimed it, the UPDATE guard fails silently.
-   * The `scheduledAt <= now` condition keeps a stray early timer (clock skew,
-   * timer overflow) from promoting a row ahead of schedule.
-   */
   protected async dispatchScheduled(
     jobName: string,
     executionId: string,
   ): Promise<void> {
-    if (this.stopping) return;
-    try {
-      await this.executions.updateOne(
-        {
-          id: { eq: executionId },
-          status: { eq: "scheduled" },
-          scheduledAt: { lte: this.dt.nowISOString() },
-        },
-        { status: "pending" },
-      );
-    } catch {
-      // Either the row already transitioned (sweep ran, another worker
-      // claimed it), or the timer fired a millisecond EARLY: timers run on
-      // the monotonic loop clock while `scheduledAt` is compared with the
-      // wall clock, and the two disagree by a millisecond often enough that
-      // a 10 ms retry backoff used to strand its row until the next sweep.
-      // Re-arm for the remainder when the row is still waiting for us.
-      const row = await this.executions
-        .findById(executionId)
-        .catch(() => undefined);
-      if (row?.status === "scheduled" && row.scheduledAt) {
-        const remaining =
-          new Date(row.scheduledAt).getTime() - this.dt.nowMillis();
-        if (remaining <= this.maxOptimisticDelayMs) {
-          this.dt.createTimeout(
-            () => {
-              void this.dispatchScheduled(jobName, executionId);
-            },
-            Math.max(1, remaining),
-          );
-        }
-      }
-      return;
-    }
-    await this.dispatchSafe(jobName, executionId);
+    await this.sweeper.dispatchScheduled(
+      this.sweeperHost,
+      jobName,
+      executionId,
+    );
   }
 
-  /**
-   * How many ids go into one `DELETE ... WHERE id IN (...)`.
-   *
-   * Sized from the driver: 500, or ten under its bound-parameter ceiling when
-   * that is lower. D1 binds at most 100 parameters per statement, so the chunk
-   * is 90 there, and stays 500 on SQLite and Postgres. A fixed 500 made every
-   * delete of more than 100 ids fail on D1, and a job past its retention by
-   * more than that was never trimmed again. The chunk is also why the
-   * catch-up below is a loop rather than one statement sized from the count.
-   */
   protected get trimChunkSize(): number {
-    return Math.min(500, this.executions.provider.maxBoundParameters - 10);
+    return this.retention.trimChunkSize(this.executions);
   }
 
-  /**
-   * Ceiling on how much one trim tick will delete per (job, status).
-   *
-   * Bounds a single tick without being the silent cap this replaces: when it
-   * binds it is logged, and the next tick resumes, so the table still
-   * converges instead of growing forever.
-   */
-  protected readonly trimMaxPerTick = 5_000;
-
-  /**
-   * The trim's first phase: delete every row whose job name no job in this
-   * container declares, whatever its status.
-   *
-   * The name is a job's identity in `job_executions`, and every other path
-   * filters on a registered name: rows under a name nothing declares any more
-   * are never swept, trimmed, retried or listed, so without this they stay
-   * forever. **Renaming a job therefore loses its rows**, pending and
-   * scheduled ones included, at the first trim tick after the deploy. That is
-   * accepted: there is no alias and no carry-over.
-   *
-   * Skipped when no job is registered. A container that declares none (a
-   * script that loaded `AlephaApiJobs` alone) is not an application whose job
-   * set means anything, and would otherwise empty the table.
-   *
-   * ⚠️ Any process pointed at the same database with a different job set
-   * deletes the rows of the jobs it does not declare: two applications
-   * sharing a database, or a script that started a container with only some
-   * of the application's modules. Give each its own database, or its own
-   * schema.
-   *
-   * **The names present are read first, from an index.** The purge used to
-   * ask for `id where jobName NOT IN (<registered>)` straight away: a `NOT IN`
-   * cannot seek and `id` is in no index, so in the usual case, nothing to
-   * purge, the database walked every row, `logs` included, to prove it. On D1
-   * that timed out every tick once the table grew. A `GROUP BY jobName` is
-   * answered from the `(jobName, …)` indexes alone, and the delete then seeks
-   * on the few unknown names.
-   */
-  protected async purgeUnregistered(): Promise<void> {
-    if (this.jobs.size === 0) return;
-
-    let deleted = 0;
-    try {
-      const present = (await this.executions.aggregate({
-        select: { jobName: true },
-        groupBy: ["jobName"],
-      })) as Array<{ jobName: string }>;
-      const unknown = present
-        .map((row) => row.jobName)
-        .filter((name) => !this.jobs.has(name));
-      if (unknown.length === 0) return;
-
-      // The names go in groups of at most one chunk: each name is a bound
-      // parameter of the find, so a group plus the floor's two stays under
-      // the driver's ceiling (100 on D1) however many names were retired.
-      const size = this.trimChunkSize;
-      for (
-        let start = 0;
-        start < unknown.length && deleted < this.trimMaxPerTick;
-        start += size
-      ) {
-        const group = unknown.slice(start, start + size);
-        while (deleted < this.trimMaxPerTick) {
-          const chunk = Math.min(size, this.trimMaxPerTick - deleted);
-          const rows = await this.executions.findMany({
-            where: { jobName: { inArray: group }, ...this.floorWhere() },
-            columns: ["id"],
-            limit: chunk,
-          });
-          if (rows.length === 0) break;
-          await this.executions.deleteMany({
-            id: { inArray: rows.map((r) => r.id) },
-          });
-          deleted += rows.length;
-          if (rows.length < chunk) break;
-        }
-      }
-      if (deleted > 0) {
-        this.log.info(
-          `Purged ${deleted} execution row(s) of jobs no longer registered`,
-        );
-      }
-      if (deleted >= this.trimMaxPerTick) {
-        this.log.info(
-          `Purge of unregistered jobs hit its per-tick ceiling (${deleted} removed); the rest waits for the next tick`,
-        );
-      }
-    } catch (e) {
-      this.log.warn("Failed to purge rows of unregistered jobs", e);
-    }
-  }
-
-  /**
-   * Enforce every job's retention.
-   *
-   * **One grouped query for the whole tick**, not two per registered job.
-   * The old shape issued a `findMany` per job per status regardless of
-   * activity: about sixteen jobs in Lore meant up to 32 queries an hour,
-   * roughly 770 a day, almost all of them returning nothing. Most of the
-   * hourly cron trigger's 172 ms of CPU was this.
-   *
-   * The group carries each status's count and its oldest `completedAt`, so a
-   * status that is neither over its `last` nor holding a row older than its
-   * `days` costs nothing more. `cancelled` is trimmed too, by the failure rule.
-   *
-   * **The clock is `completedAt`**, which every terminal write sets. Not
-   * `startedAt`: it is null on a row cancelled before any worker claimed it,
-   * and Postgres sorts that null first under `DESC` where SQLite sorts it
-   * last, so the two databases would delete different rows.
-   */
   protected async trimRingBuffers(): Promise<void> {
-    await this.purgeUnregistered();
-
-    let groups: Array<{
-      jobName: string;
-      status: string;
-      id: { count: number };
-      completedAt: { min: unknown };
-    }>;
-    try {
-      groups = (await this.executions.aggregate({
-        select: {
-          jobName: true,
-          status: true,
-          id: { count: true },
-          completedAt: { min: true },
-        },
-        where: { status: { inArray: ["ok", "error", "cancelled"] } },
-        groupBy: ["jobName", "status"],
-      })) as typeof groups;
-    } catch (e) {
-      this.log.warn("Failed to read execution counts for trim", e);
-      return;
-    }
-
-    const now = this.dt.now();
-    for (const group of groups) {
-      const reg = this.jobs.get(group.jobName);
-      if (!reg) continue;
-      const status = group.status as "ok" | "error" | "cancelled";
-      const total = Number(group.id.count ?? 0);
-      if (total === 0) continue;
-
-      const limit = this.retention.limitFor(reg.retention, reg.kind, status);
-      if (limit === false) {
-        // Not recorded: whatever is left from before goes.
-        await this.trimByStatus(reg.name, status, {
-          total,
-          last: 0,
-          keepNewest: false,
-        });
-        continue;
-      }
-
-      const overCount = limit.last !== undefined && total > limit.last;
-      const cutoff =
-        limit.days !== undefined
-          ? now.subtract(limit.days * 86_400_000, "millisecond")
-          : undefined;
-      const oldest = new Date(group.completedAt?.min as any).getTime();
-      const holdsOld =
-        cutoff !== undefined &&
-        // An unreadable minimum is left to the SQL comparison to decide.
-        (Number.isNaN(oldest) || oldest < cutoff.valueOf()) &&
-        // A cron's only row is its newest, which outlives the window.
-        !(limit.keepNewest && total <= 1);
-
-      if (!overCount && !holdsOld) continue;
-      await this.trimByStatus(reg.name, status, {
-        total,
-        last: overCount ? limit.last : undefined,
-        cutoff: holdsOld ? cutoff?.toISOString() : undefined,
-        keepNewest: limit.keepNewest,
-      });
-    }
-  }
-
-  /**
-   * Delete one status of one job back to its limits, in chunks: first every
-   * row past the newest `last`, then every row that completed before
-   * `cutoff`, sparing the newest row when `keepNewest`.
-   *
-   * It used to read `limit: keep + 50` and delete whatever was beyond
-   * `keep`, which meant a job producing more than 50 rows of a status per
-   * trim tick could **never** be trimmed back: the table grew without bound
-   * and nothing anywhere said so. Silently giving up was the one option to
-   * rule out, so both phases loop, under one per-tick ceiling that logs when
-   * it binds.
-   */
-  protected async trimByStatus(
-    jobName: string,
-    status: "ok" | "error" | "cancelled",
-    plan: {
-      total: number;
-      last?: number;
-      cutoff?: string;
-      keepNewest: boolean;
-    },
-  ): Promise<void> {
-    // `createdAt`, not `completedAt`: `(jobName, status, createdAt)` serves it.
-    // No index leads `completedAt`, so that order fetched and sorted every row
-    // of the job and status on each chunk, which on a busy job passed D1's 5 s
-    // timeout (#Q3019). The two only disagree on runs that overlapped.
-    const newestFirst = [
-      { column: "createdAt" as const, direction: "desc" as const },
-    ];
-    let deleted = 0;
-    let unfinished = false;
-    try {
-      if (plan.last !== undefined && plan.total > plan.last) {
-        const over = plan.total - plan.last;
-        let removed = 0;
-        while (removed < over && deleted < this.trimMaxPerTick) {
-          const chunk = Math.min(
-            this.trimChunkSize,
-            over - removed,
-            this.trimMaxPerTick - deleted,
-          );
-          // `offset: last` past a newest-first ordering is the tail. Re-read
-          // each round rather than paging: the previous chunk is gone, so the
-          // same offset lands on the next-oldest rows.
-          // A row inside its `expiresAt` floor is never trimmed.
-          const rows = await this.executions.findMany({
-            where: {
-              jobName: { eq: jobName },
-              status: { eq: status },
-              ...this.floorWhere(),
-            },
-            orderBy: newestFirst,
-            columns: ["id"],
-            offset: plan.last,
-            limit: chunk,
-          });
-          if (rows.length === 0) break;
-          await this.executions.deleteMany({
-            id: { inArray: rows.map((r) => r.id) },
-          });
-          removed += rows.length;
-          deleted += rows.length;
-        }
-        if (removed < over && deleted >= this.trimMaxPerTick) {
-          unfinished = true;
-        }
-      }
-
-      if (plan.cutoff !== undefined && deleted < this.trimMaxPerTick) {
-        let spare: string | undefined;
-        if (plan.keepNewest) {
-          const newest = await this.executions.findMany({
-            where: { jobName: { eq: jobName }, status: { eq: status } },
-            orderBy: newestFirst,
-            columns: ["id"],
-            limit: 1,
-          });
-          spare = newest[0]?.id;
-        }
-        while (deleted < this.trimMaxPerTick) {
-          const chunk = Math.min(
-            this.trimChunkSize,
-            this.trimMaxPerTick - deleted,
-          );
-          const where = this.executions.createQueryWhere();
-          where.jobName = { eq: jobName };
-          where.status = { eq: status };
-          where.completedAt = { lt: plan.cutoff };
-          Object.assign(where, this.floorWhere());
-          if (spare) where.id = { ne: spare };
-          const rows = await this.executions.findMany({
-            where,
-            columns: ["id"],
-            limit: chunk,
-          });
-          if (rows.length === 0) break;
-          await this.executions.deleteMany({
-            id: { inArray: rows.map((r) => r.id) },
-          });
-          deleted += rows.length;
-          if (rows.length < chunk) break;
-          if (deleted >= this.trimMaxPerTick) unfinished = true;
-        }
-      }
-
-      if (deleted > 0) {
-        this.log.debug(`Trimmed ${deleted} ${status} rows for '${jobName}'`);
-      }
-      if (unfinished) {
-        // Visible, unlike the cap this replaces. The next tick continues.
-        this.log.info(
-          `Trim of '${jobName}' ${status} rows hit its per-tick ceiling after ${deleted} removed, the rest waits for the next tick`,
-        );
-      }
-    } catch (e) {
-      this.log.warn(`Failed to trim ${status} rows for '${jobName}'`, e);
-    }
+    await this.retention.trimRingBuffers(
+      this.executions,
+      this.jobs,
+      this.trimChunkSize,
+    );
   }
 
   // --- Lifecycle -----------------------------------------------------------------------------------------------
@@ -3875,10 +2802,9 @@ export class JobProvider {
       }
 
       // Sweep + trim cron registrations live in the constructor, see
-      // the note there. CronProvider's `start` hook runs with
-      // `priority: "last"`, so timers arm only after database drivers
-      // connect/migrate and normal `start` hooks (including our initial
-      // sweep above) have finished.
+      // the note there. CronProvider's `start` hook (which runs before
+      // ours via DI order) has already booted them by the time we get
+      // here.
     },
   });
 
