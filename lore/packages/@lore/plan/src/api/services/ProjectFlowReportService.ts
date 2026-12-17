@@ -22,6 +22,12 @@ import { QuestHoldTime } from "./QuestHoldTime.ts";
  * Cycle time and aging start at `acceptedAt`, which a draft never has.
  */
 export class ProjectFlowReportService {
+  /**
+   * Rows per statement on paged reads: matches the `db.unbounded-read` limit
+   * (#Q5489).
+   */
+  protected static readonly PAGE = 1000;
+
   protected readonly quests = $repository(quests);
   protected readonly reports = $inject(ProjectReportsService);
   protected readonly flow = $inject(QuestFlowService);
@@ -180,26 +186,8 @@ export class ProjectFlowReportService {
       },
     };
     const [rows, heldRows] = await Promise.all([
-      this.quests.findMany({
-        where,
-        columns: [
-          "id",
-          "shortId",
-          "title",
-          "createdAt",
-          "readyAt",
-          "acceptedAt",
-          "completedAt",
-          "size",
-          "estimateMinutes",
-          "dueAt",
-          "timerSessions",
-        ],
-      }),
-      this.quests.findMany({
-        where: { ...where, history: { like: '%"held"%' } } as typeof where,
-        columns: ["id", "history"],
-      }),
+      this.readClosedRows(where),
+      this.readHeldRows(where),
     ]);
     const historyOf = new Map(heldRows.map((row) => [row.id, row.history]));
 
@@ -230,6 +218,69 @@ export class ProjectFlowReportService {
         onTime: row.dueAt ? done <= this.dt.of(row.dueAt).valueOf() : undefined,
       };
     });
+  }
+
+  /**
+   * Pages completed quests in the period by primary key so no query crosses
+   * `db.unbounded-read` (#Q5489).
+   */
+  protected async readClosedRows(where: PgQueryWhere<typeof quests.schema>) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          ...where,
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: [
+          "id",
+          "shortId",
+          "title",
+          "createdAt",
+          "readyAt",
+          "acceptedAt",
+          "completedAt",
+          "size",
+          "estimateMinutes",
+          "dueAt",
+          "timerSessions",
+        ],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectFlowReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectFlowReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages completed quests that carry a `held` history event so no query
+   * crosses `db.unbounded-read` (#Q5489).
+   */
+  protected async readHeldRows(where: PgQueryWhere<typeof quests.schema>) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          ...where,
+          history: { like: '%"held"%' },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        } as typeof where,
+        columns: ["id", "history"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectFlowReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectFlowReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
   }
 
   /**

@@ -14,6 +14,12 @@ import { releases } from "../entities/releases.ts";
  * with the release tag and the commits that place it in a deploy.
  */
 export class WorkDeliveryChanges {
+  /**
+   * Rows per statement on paged reads: matches the `db.unbounded-read` limit
+   * (#Q5489).
+   */
+  protected static readonly PAGE = 1000;
+
   protected readonly registry = $inject(DeliveryChangeRegistry);
   protected readonly quests = $repository(quests);
   protected readonly releases = $repository(releases);
@@ -26,23 +32,32 @@ export class WorkDeliveryChanges {
   }
 
   protected async forwards(projectId: number): Promise<ProjectErrorForward[]> {
-    const rows = await this.quests.findMany({
-      where: {
-        projectId: { eq: projectId },
-        source: { like: '%"projectErrorId"%' },
-      } as PgQueryWhere<typeof quests.schema>,
-      columns: ["source", "completedAt"],
-    });
-    return rows.flatMap((row) =>
-      row.source?.projectErrorId === undefined
-        ? []
-        : [
-            {
-              errorId: row.source.projectErrorId,
-              ...(row.completedAt ? { completedAt: row.completedAt } : {}),
-            },
-          ],
-    );
+    const out: ProjectErrorForward[] = [];
+    let after: number | undefined;
+    for (;;) {
+      const rows = await this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          source: { like: '%"projectErrorId"%' },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        } as PgQueryWhere<typeof quests.schema>,
+        columns: ["id", "source", "completedAt"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: WorkDeliveryChanges.PAGE,
+      });
+      for (const row of rows) {
+        if (row.source?.projectErrorId !== undefined) {
+          out.push({
+            errorId: row.source.projectErrorId,
+            ...(row.completedAt ? { completedAt: row.completedAt } : {}),
+          });
+        }
+      }
+      if (rows.length < WorkDeliveryChanges.PAGE) {
+        return out;
+      }
+      after = rows[rows.length - 1]!.id;
+    }
   }
 
   protected async changes(
@@ -50,17 +65,7 @@ export class WorkDeliveryChanges {
     window: { from?: string; to?: string },
   ): Promise<DeliveryChange[]> {
     const [rows, tags] = await Promise.all([
-      this.quests.findMany({
-        where: {
-          projectId: { eq: projectId },
-          completedAt: {
-            isNotNull: true,
-            ...(window.from ? { gte: window.from } : {}),
-            ...(window.to ? { lte: window.to } : {}),
-          },
-        },
-        columns: ["completedAt", "releaseId", "commits"],
-      }),
+      this.readCompletedQuests(projectId, window),
       this.releases.findMany({
         where: { projectId: { eq: projectId } },
         columns: ["id", "tag"],
@@ -79,5 +84,38 @@ export class WorkDeliveryChanges {
           ]
         : [];
     });
+  }
+
+  /**
+   * Pages completed quests in the window by primary key so large delivery
+   * reports stay under `db.unbounded-read` (#Q5489).
+   */
+  protected async readCompletedQuests(
+    projectId: number,
+    window: { from?: string; to?: string },
+  ) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          completedAt: {
+            isNotNull: true,
+            ...(window.from ? { gte: window.from } : {}),
+            ...(window.to ? { lte: window.to } : {}),
+          },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: ["id", "completedAt", "releaseId", "commits"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: WorkDeliveryChanges.PAGE,
+      });
+      out.push(...page);
+      if (page.length < WorkDeliveryChanges.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
   }
 }

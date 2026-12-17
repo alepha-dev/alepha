@@ -23,6 +23,12 @@ import { ReleaseForecast } from "./ReleaseForecast.ts";
  * display string, not an id: a renumbered epic's past moves no longer match.
  */
 export class ProjectPlanningReportService {
+  /**
+   * Rows per statement on paged reads: matches the `db.unbounded-read` limit
+   * (#Q5489).
+   */
+  protected static readonly PAGE = 1000;
+
   protected readonly epics = $repository(epics);
   protected readonly quests = $repository(quests);
   protected readonly releases = $repository(releases);
@@ -45,53 +51,22 @@ export class ProjectPlanningReportService {
     if (query.releaseId !== undefined) {
       where.releaseId = { eq: query.releaseId };
     }
-    const rows = (
-      await this.epics.findMany({
-        where,
-        columns: [
-          "id",
-          "number",
-          "title",
-          "status",
-          "startedAt",
-          "completedAt",
-        ],
-        orderBy: { column: "startedAt", direction: "asc" },
-      })
-    ).filter(
+    const rows = (await this.readEpics(where)).filter(
       (epic) =>
         (!query.from || !epic.completedAt || epic.completedAt >= query.from) &&
         (!query.to || !epic.startedAt || epic.startedAt <= query.to),
     );
 
-    const [members, moved] = await Promise.all([
-      this.quests.findMany({
-        where: {
-          projectId: { eq: projectId },
-          epicId: { isNotNull: true },
-        },
-        columns: [
-          "id",
-          "epicId",
-          "createdAt",
-          "acceptedAt",
-          "completedAt",
-          "shelvedAt",
-        ],
-      }),
-      this.quests.findMany({
-        where: {
-          projectId: { eq: projectId },
-          or: [
-            // A prefilter, read again below: Postgres's JSON text has a
-            // space after the colon, SQLite's none.
-            { history: { like: '%"field":%"epic"%' } },
-            { history: { like: '%"held"%' } },
-          ],
-        } as PgQueryWhere<typeof quests.schema>,
-        columns: ["id", "epicId", "history"],
-      }),
-    ]);
+    const [members, moved] =
+      rows.length > 0
+        ? await Promise.all([
+            this.readEpicMembers(
+              projectId,
+              rows.map((epic) => epic.id),
+            ),
+            this.readMovedQuests(projectId),
+          ])
+        : [[], []];
     const historyOf = new Map(moved.map((row) => [row.id, row.history]));
 
     const report = rows.map((epic) =>
@@ -140,21 +115,32 @@ export class ProjectPlanningReportService {
       .filter((row) => row.releasedAt)
       .toSorted((a, b) => b.releasedAt!.localeCompare(a.releasedAt!));
 
-    const members = await this.quests.findMany({
-      where: {
-        projectId: { eq: projectId },
-        releaseId: { isNotNull: true },
-        shelvedAt: { isNull: true },
-      },
-      columns: ["releaseId", "completedAt"],
-    });
-    const tally = (id: number) => {
-      const own = members.filter((quest) => quest.releaseId === id);
-      return {
-        total: own.length,
-        done: own.filter((quest) => quest.completedAt).length,
-      };
-    };
+    const tallyByRelease = new Map<number, { total: number; done: number }>();
+    if (openRows.length > 0) {
+      const counts = await this.quests.aggregate({
+        select: {
+          releaseId: true,
+          id: { count: true },
+          completedAt: { count: true },
+        },
+        where: {
+          projectId: { eq: projectId },
+          releaseId: { isNotNull: true },
+          shelvedAt: { isNull: true },
+        },
+        groupBy: ["releaseId"],
+      });
+      for (const row of counts) {
+        if (row.releaseId != null) {
+          tallyByRelease.set(row.releaseId, {
+            total: Number(row.id.count),
+            done: Number(row.completedAt.count),
+          });
+        }
+      }
+    }
+    const tally = (id: number) =>
+      tallyByRelease.get(id) ?? { total: 0, done: 0 };
 
     const open = openRows
       .map((row) => ({ row, ...tally(row.id) }))
@@ -244,6 +230,109 @@ export class ProjectPlanningReportService {
         };
       }),
     };
+  }
+
+  /**
+   * Pages started epics by primary key, then sorts by `startedAt` to preserve
+   * the report's chronological order without crossing `db.unbounded-read`
+   * (#Q5489).
+   */
+  protected async readEpics(where: PgQueryWhere<typeof epics.schema>) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.epics.findMany({
+        where: {
+          ...where,
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: [
+          "id",
+          "number",
+          "title",
+          "status",
+          "startedAt",
+          "completedAt",
+        ],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectPlanningReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectPlanningReportService.PAGE) {
+        return out.toSorted((a, b) =>
+          (a.startedAt ?? "").localeCompare(b.startedAt ?? ""),
+        );
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages quests belonging to the matched epics by primary key so no query
+   * crosses `db.unbounded-read` (#Q5489).
+   */
+  protected async readEpicMembers(projectId: number, epicIds: number[]) {
+    const epicFilter =
+      epicIds.length <= 500
+        ? { inArray: epicIds }
+        : ({ isNotNull: true } as const);
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          epicId: epicFilter,
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: [
+          "id",
+          "epicId",
+          "createdAt",
+          "acceptedAt",
+          "completedAt",
+          "shelvedAt",
+        ],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectPlanningReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectPlanningReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages quests with epic-move or hold history entries by primary key so no
+   * query crosses `db.unbounded-read` (#Q5489).
+   */
+  protected async readMovedQuests(projectId: number) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          projectId: { eq: projectId },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+          or: [
+            // A prefilter, read again below: Postgres's JSON text has a
+            // space after the colon, SQLite's none.
+            { history: { like: '%"field":%"epic"%' } },
+            { history: { like: '%"held"%' } },
+          ],
+        } as PgQueryWhere<typeof quests.schema>,
+        columns: ["id", "epicId", "history"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectPlanningReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectPlanningReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
   }
 
   protected epicRow(
