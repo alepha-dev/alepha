@@ -8,12 +8,14 @@ import {
   ConnectedMachineTransport,
   createTestMachine,
 } from "@lore/core/testing/machines";
+import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { AgentHostController, PromptController } from "@lore/prompts/api";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import { ApiKeyController } from "alepha/api/keys";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
-import { $repository, AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm, ormRulesOptions } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
@@ -57,8 +59,10 @@ const setup = async () => {
   bootLore(alepha, ["api", "mcp"]);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(Repos);
+  const violations = alepha.inject(RuntimeViolationRecorder);
   await registerTestMachines(alepha);
   await alepha.start();
+  alepha.inject(RuntimeRulesProvider).options.coldStart = false;
   const user = await entities.users.create({});
   const owner: UserAccountToken = { id: user.id, roles: ["user"] };
   const machine = await createTestMachine(alepha, {
@@ -85,6 +89,7 @@ const setup = async () => {
     projectId: machine.projectId,
     baseUrl: alepha.inject(NodeHttpServerProvider).hostname,
     prompts: alepha.inject(PromptController),
+    violations,
   };
 };
 
@@ -338,5 +343,44 @@ describe("lore prompt run, and prompt_run", () => {
     expect(
       await w.repos.jobs.findMany({ where: { kind: { eq: "agent" } } }),
     ).toHaveLength(1);
+  });
+
+  it("runs prompt_run (review-epic on a draft epic with quests) over POST /mcp with no runtime violations and well under the 60-query ceiling (#Q5391)", async ({
+    expect,
+  }) => {
+    const project = await w.repos.projects.getOne({
+      where: { id: { eq: w.projectId } },
+    });
+    const epic = await createTestEpic(w.alepha, project, {
+      status: "draft",
+      title: "Draft plan to review",
+    });
+    await createTestQuest(w.alepha, project, {
+      epicId: epic.id,
+      title: "First quest",
+    });
+    await createTestQuest(w.alepha, project, {
+      epicId: epic.id,
+      title: "Second quest",
+    });
+    const { token } = await w.alepha
+      .inject(ApiKeyController)
+      .createApiKey.run({ body: { name: "owner-mcp" } }, { user: w.owner });
+
+    // Lower db.too-many-queries ceiling from 60 to 40 to prove substantial headroom.
+    w.alepha.store.mut(ormRulesOptions, (current) => ({
+      ...current,
+      "db.too-many-queries": { ...current["db.too-many-queries"], limit: 40 },
+    }));
+    w.violations.clear();
+
+    const answer = await mcp(w, token, "prompt_run", {
+      project: w.projectId,
+      name: "review-epic",
+      set: [`epic=${epic.number}`],
+    });
+    expect(answer.error).toBeUndefined();
+    expect(answer.result?.isError).not.toBe(true);
+    w.violations.expectNone();
   });
 });

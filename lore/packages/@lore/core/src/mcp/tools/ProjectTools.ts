@@ -70,7 +70,10 @@ export class ProjectTools {
     // A write tool on an archived project is refused (#Q4051).
     const guard = this.alepha.inject(ProjectArchiveGuard);
     if (guard.mcpWrite()) {
-      const row = await this.projectSecurity.projects.findById(id);
+      const row = await this.projectSecurity.projects.findOne(
+        { where: { id: { eq: id } } },
+        { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+      );
       if (row) guard.assertWritable(row);
     }
     return id;
