@@ -4,7 +4,7 @@ import { useHead } from "alepha/react/head";
 import { useI18n } from "alepha/react/i18n";
 import { NestedView, useRouter, useRouterState } from "alepha/react/router";
 import { Cog } from "lucide-react";
-import { useEffect } from "react";
+import { type CSSProperties, useEffect } from "react";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { pageCrumbAtom } from "../../atoms/pageCrumbAtom.ts";
@@ -15,11 +15,12 @@ import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import HeaderRepositoryButton from "../shared/header/HeaderRepositoryButton.tsx";
 import HeaderSearchButton from "../shared/header/HeaderSearchButton.tsx";
+import { projectAccentColor } from "../shared/projectMonogram.ts";
 import { useAtomsVersion } from "../shared/useAtomsVersion.ts";
 import {
+  BAND_TONES,
   type CapabilityNavEntry,
   NAV_BANDS,
-  navGroupsWithSettings,
   type ProjectShellContext,
 } from "./capabilityNav.ts";
 import ProjectActionsCreateButton from "./ProjectActionsCreateButton.tsx";
@@ -145,9 +146,14 @@ const ProjectView = () => {
   const toItem = (entry: CapabilityNavEntry): NavGroup["items"][number] => ({
     label: tr(entry.labelKey),
     icon: entry.icon,
+    tone: entry.tone ?? BAND_TONES[entry.group],
     href: router.path(entry.route, { params: { projectSlug } }),
     active: entry.activeOn ? entry.activeOn(name) : name === entry.route,
     badge: entry.badge?.(context),
+    badgeTone:
+      typeof entry.badgeTone === "function"
+        ? entry.badgeTone(context)
+        : entry.badgeTone,
     action: navAction(entry.route),
   });
 
@@ -172,6 +178,7 @@ const ProjectView = () => {
     // is in General, which always is.
     label: tr("project.menu.settings"),
     icon: Cog,
+    tone: "neutral",
     children: shell.settingsSections().flatMap((section) => {
       const tabs = visibleSettingsTabs(section, project, context.get);
       const first = tabs[0];
@@ -188,15 +195,18 @@ const ProjectView = () => {
   };
 
   // Activity is a group of one, above Work, so the separator the groups
-  // already draw falls between it and Quests. A hand-placed divider would do
-  // the same thing once and then disagree with the four below it.
-  //
-  // It is alone rather than at the top of Work because it is not work: it is
-  // the view over every other group, and the project's landing page.
-  const nav: NavGroup[] = navGroupsWithSettings(
-    NAV_BANDS.map((band) => itemsOf(band)),
-    settingsItem,
-  );
+  // already draw falls between it and Quests. Settings is pinned to the
+  // sticky sidebar footer (`footerNav`, #Q5477) so it stays anchored across
+  // sparse and full-suite projects alike, while `publishedNav` still passes
+  // it to `ProjectViewNavPublisher` for the ⌘K palette.
+  const nav: NavGroup[] = NAV_BANDS.map((band) => ({
+    items: itemsOf(band),
+  })).filter((group) => group.items.length > 0);
+  const footerNav: NavGroup["items"] = [settingsItem];
+  const publishedNav: NavGroup[] = [...nav, { items: footerNav }];
+  const sidebarStyle = {
+    "--lore-project-glow": projectAccentColor(project.slug),
+  } as CSSProperties;
 
   // The trail is `ProjectTrail`'s, which the document title reads too
   // (#Q3408): one computation, so the header and the tab cannot disagree.
@@ -207,7 +217,7 @@ const ProjectView = () => {
       {/* Renders nothing; publishes `nav` for the ⌘K palette. Its own
           component because this view returns early above and hooks may not
           sit below a return. */}
-      <ProjectViewNavPublisher nav={nav} />
+      <ProjectViewNavPublisher nav={publishedNav} />
       <ProjectAiContextPublisher />
       {/* A row: the project rail (#Q3366), then the shell. The shell is
           `fill`, so its sidebar is anchored to this wrapper rather than to
@@ -242,8 +252,12 @@ const ProjectView = () => {
             // it needs a `.dark` variant: the mockup's dot is near-white, which is
             // invisible over a light page.
             mainClassName="lore-page-dots"
+            navStyle="tiles"
+            sidebarClassName="lore-project-sidebar"
+            sidebarStyle={sidebarStyle}
             brand={<ProjectSwitcher />}
             nav={nav}
+            footerNav={footerNav}
             breadcrumbs={breadcrumbs}
             topbarActions={
               <>
