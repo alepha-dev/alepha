@@ -4,6 +4,7 @@ import { $command } from "alepha/command";
 import { $logger } from "alepha/logger";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { GitContextService } from "../services/GitContextService.ts";
 import { GitQuestHistory } from "../services/GitQuestHistory.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
@@ -44,14 +45,12 @@ export class CommitsCommand {
     name: "push",
     description:
       "Record the quests the current commit's history names; on the default branch, complete the quests an agent automation built",
+    use: [
+      $projectFlag(
+        "Lore project slug, overriding LORE_PROJECT for this invocation",
+      ),
+    ],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description:
-            "Lore project slug, overriding LORE_PROJECT for this invocation",
-        })
-        .optional(),
       branch: z
         .text({
           description:

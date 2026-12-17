@@ -7,14 +7,11 @@ import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore feedback list | get | attachment get | comment add | accept | reject`.
@@ -39,7 +36,6 @@ export class FeedbackCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
   protected readonly fs = $inject(FileSystemProvider);
 
@@ -56,15 +52,6 @@ export class FeedbackCommand {
 
   protected static readonly TEXT_LIKE = /^(text\/|application\/(json|csv))/;
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
-
   protected static readonly REF_ARG = z.text({
     title: "ref",
     description:
@@ -75,8 +62,8 @@ export class FeedbackCommand {
     name: "list",
     description:
       "List a project's feedback, newest first: the pending inbox unless --status says otherwise",
+    use: [$projectFlag()],
     flags: z.object({
-      ...FeedbackCommand.PROJECT_FLAG,
       status: z
         .enum(["pending", "accepted", "rejected", "all"])
         .describe("Which items. Defaults to pending, the triage inbox.")
@@ -95,33 +82,30 @@ export class FeedbackCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const limit = flags.limit ?? 50;
-        const offset = flags.offset ?? 0;
+      const { projectId } = await this.projects.named(flags.project);
+      const limit = flags.limit ?? 50;
+      const offset = flags.offset ?? 0;
 
-        const page = await this.feedbackApi.listFeedback({
-          params: { projectId },
-          query: { status: flags.status, limit, offset },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, page);
-          return;
-        }
-
-        this.render.list(
-          print,
-          page.items.map((item) => ({
-            handle: `P${item.shortId}`,
-            title: item.title,
-            fields: [item.status, item.reporter?.name],
-          })),
-          page.hasMore ? { offset, limit } : undefined,
-          "No feedback here.",
-        );
+      const page = await this.feedbackApi.listFeedback({
+        params: { projectId },
+        query: { status: flags.status, limit, offset },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, page);
+        return;
+      }
+
+      this.render.list(
+        print,
+        page.items.map((item) => ({
+          handle: `P${item.shortId}`,
+          title: item.title,
+          fields: [item.status, item.reporter?.name],
+        })),
+        page.hasMore ? { offset, limit } : undefined,
+        "No feedback here.",
+      );
     },
   });
 
@@ -130,86 +114,83 @@ export class FeedbackCommand {
     description:
       "Show one feedback item: its report, where it was made from, its files, quests and discussion",
     args: FeedbackCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FeedbackCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const shortId = this.refs.feedback(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const shortId = this.refs.feedback(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const item = await this.feedbackApi.getFeedbackByShortId({
-          params: { projectId, shortId },
-        });
-        const comments = await this.commentApi.listFeedbackComments({
-          params: { id: item.id },
-          query: {},
-        });
+      const item = await this.feedbackApi.getFeedbackByShortId({
+        params: { projectId, shortId },
+      });
+      const comments = await this.commentApi.listFeedbackComments({
+        params: { id: item.id },
+        query: {},
+      });
 
-        if (flags.output === "json") {
-          this.render.json(print, { ...item, comments });
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, { ...item, comments });
+        return;
+      }
 
-        const source = item.source;
-        const files = item.attachmentUrls ?? [];
-        const quests = item.linkedQuests ?? [];
-        this.render.entity(print, {
-          fields: [
-            ["Feedback", `P${item.shortId}`],
-            ["Title", item.title],
-            ["Status", item.status],
-            ["Reporter", item.reporter?.name || item.reporter?.username],
-            ["Tags", item.tags?.join(", ")],
-            ["Page", source?.hostUrl],
-            ["Viewport", source?.viewport],
-            ["Browser", source?.userAgent],
-            ["Created", item.createdAt],
-          ],
-          body: item.description,
-          sections: [
-            ...(files.length
-              ? [
-                  {
-                    title: "Attachments",
-                    lines: files.map(
+      const source = item.source;
+      const files = item.attachmentUrls ?? [];
+      const quests = item.linkedQuests ?? [];
+      this.render.entity(print, {
+        fields: [
+          ["Feedback", `P${item.shortId}`],
+          ["Title", item.title],
+          ["Status", item.status],
+          ["Reporter", item.reporter?.name || item.reporter?.username],
+          ["Tags", item.tags?.join(", ")],
+          ["Page", source?.hostUrl],
+          ["Viewport", source?.viewport],
+          ["Browser", source?.userAgent],
+          ["Created", item.createdAt],
+        ],
+        body: item.description,
+        sections: [
+          ...(files.length
+            ? [
+                {
+                  title: "Attachments",
+                  lines: files.map(
+                    (file) =>
+                      `${file.id}  ${file.name}  ${file.mimeType}  ${file.size} bytes`,
+                  ),
+                },
+              ]
+            : []),
+          ...(quests.length
+            ? [
+                {
+                  title: "Quests",
+                  lines: quests.map(
+                    (quest) =>
+                      `Q${quest.shortId}  ${quest.title}  ${quest.status}`,
+                  ),
+                },
+              ]
+            : []),
+          ...(comments.length
+            ? [
+                {
+                  title: "Discussion",
+                  lines: comments.flatMap((comment) => [
+                    `${comment.authorName ?? "someone"}, ${comment.createdAt}:`,
+                    ...(comment.body ? [comment.body] : []),
+                    // Read like the item's own: `attachment get --attachment <id>`.
+                    ...(comment.attachmentUrls ?? []).map(
                       (file) =>
-                        `${file.id}  ${file.name}  ${file.mimeType}  ${file.size} bytes`,
+                        `  ${file.id}  ${file.name}  ${file.mimeType}  ${file.size} bytes`,
                     ),
-                  },
-                ]
-              : []),
-            ...(quests.length
-              ? [
-                  {
-                    title: "Quests",
-                    lines: quests.map(
-                      (quest) =>
-                        `Q${quest.shortId}  ${quest.title}  ${quest.status}`,
-                    ),
-                  },
-                ]
-              : []),
-            ...(comments.length
-              ? [
-                  {
-                    title: "Discussion",
-                    lines: comments.flatMap((comment) => [
-                      `${comment.authorName ?? "someone"}, ${comment.createdAt}:`,
-                      ...(comment.body ? [comment.body] : []),
-                      // Read like the item's own: `attachment get --attachment <id>`.
-                      ...(comment.attachmentUrls ?? []).map(
-                        (file) =>
-                          `  ${file.id}  ${file.name}  ${file.mimeType}  ${file.size} bytes`,
-                      ),
-                    ]),
-                  },
-                ]
-              : []),
-          ],
-        });
+                  ]),
+                },
+              ]
+            : []),
+        ],
       });
     },
   });
@@ -219,8 +200,8 @@ export class FeedbackCommand {
     description:
       "Read a file attached to a feedback item: text is printed, --out saves anything",
     args: FeedbackCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FeedbackCommand.PROJECT_FLAG,
       attachment: z
         .uuid()
         .describe(
@@ -231,34 +212,27 @@ export class FeedbackCommand {
         .optional(),
     }),
     handler: async ({ args, flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId, feedbackId } = await this.target(
-          args,
-          flags.project,
-          context,
-        );
-        const file = await this.feedbackApi.getFeedbackAttachment({
-          params: { projectId, feedbackId, attachmentId: flags.attachment },
-        });
-        const bytes = Buffer.from(file.data, "base64");
-
-        if (flags.out) {
-          const path = this.fs.resolve(root, flags.out);
-          await this.fs.writeFile(path, bytes);
-          this.render.write(print, `Saved ${file.name} to ${path}`);
-          return;
-        }
-
-        if (FeedbackCommand.TEXT_LIKE.test(file.mimeType)) {
-          print(bytes.toString("utf8"));
-          return;
-        }
-
-        throw new UsageError(
-          `${file.name} is ${file.mimeType} (${file.size} bytes), which does not print. Pass --out <path> to save it.`,
-        );
+      const { projectId, feedbackId } = await this.target(args, flags.project);
+      const file = await this.feedbackApi.getFeedbackAttachment({
+        params: { projectId, feedbackId, attachmentId: flags.attachment },
       });
+      const bytes = Buffer.from(file.data, "base64");
+
+      if (flags.out) {
+        const path = this.fs.resolve(root, flags.out);
+        await this.fs.writeFile(path, bytes);
+        this.render.write(print, `Saved ${file.name} to ${path}`);
+        return;
+      }
+
+      if (FeedbackCommand.TEXT_LIKE.test(file.mimeType)) {
+        print(bytes.toString("utf8"));
+        return;
+      }
+
+      throw new UsageError(
+        `${file.name} is ${file.mimeType} (${file.size} bytes), which does not print. Pass --out <path> to save it.`,
+      );
     },
   });
 
@@ -276,8 +250,8 @@ export class FeedbackCommand {
     description:
       "Leave a comment on a feedback item. The reporter reads it on their report, and can answer",
     args: FeedbackCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FeedbackCommand.PROJECT_FLAG,
       body: z.text({
         size: "rich",
         atFile: true,
@@ -293,28 +267,21 @@ export class FeedbackCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { feedbackId, shortId } = await this.target(
-          args,
-          flags.project,
-          context,
-        );
-        const comment = await this.commentApi.createFeedbackComment({
-          params: { id: feedbackId },
-          body: {
-            body: flags.body,
-            ...(flags.as ? { source: { kind: "cli", client: flags.as } } : {}),
-          },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          comment,
-          `Commented on P${shortId}`,
-        );
+      const { feedbackId, shortId } = await this.target(args, flags.project);
+      const comment = await this.commentApi.createFeedbackComment({
+        params: { id: feedbackId },
+        body: {
+          body: flags.body,
+          ...(flags.as ? { source: { kind: "cli", client: flags.as } } : {}),
+        },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        comment,
+        `Commented on P${shortId}`,
+      );
     },
   });
 
@@ -332,28 +299,19 @@ export class FeedbackCommand {
     description:
       "Accept a pending item: the request is valid. Quests come from lore quest create --feedback",
     args: FeedbackCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FeedbackCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId, feedbackId, shortId } = await this.target(
-          args,
-          flags.project,
-          context,
-        );
-        const result = await this.feedbackApi.acceptFeedback({
-          params: { projectId, feedbackId },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Accepted P${shortId}`,
-        );
+      const { projectId, feedbackId, shortId } = await this.target(
+        args,
+        flags.project,
+      );
+      const result = await this.feedbackApi.acceptFeedback({
+        params: { projectId, feedbackId },
       });
+      this.render.written(print, flags.output, result, `Accepted P${shortId}`);
     },
   });
 
@@ -361,28 +319,19 @@ export class FeedbackCommand {
     name: "reject",
     description: "Reject a pending item. The row stays, for the record",
     args: FeedbackCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...FeedbackCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId, feedbackId, shortId } = await this.target(
-          args,
-          flags.project,
-          context,
-        );
-        const result = await this.feedbackApi.rejectFeedback({
-          params: { projectId, feedbackId },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Rejected P${shortId}`,
-        );
+      const { projectId, feedbackId, shortId } = await this.target(
+        args,
+        flags.project,
+      );
+      const result = await this.feedbackApi.rejectFeedback({
+        params: { projectId, feedbackId },
       });
+      this.render.written(print, flags.output, result, `Rejected P${shortId}`);
     },
   });
 
@@ -392,24 +341,21 @@ export class FeedbackCommand {
       "The projects you may file a feedback into: yours, with Support on",
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const targets = await this.feedbackApi.listFeedbackTargets({});
-        if (flags.output === "json") {
-          this.render.json(print, { targets });
-          return;
-        }
-        this.render.list(
-          print,
-          targets.map((it) => ({
-            handle: it.slug,
-            title: it.title,
-            fields: [String(it.id)],
-          })),
-          undefined,
-          "No project of yours accepts feedback.",
-        );
-      });
+      const targets = await this.feedbackApi.listFeedbackTargets({});
+      if (flags.output === "json") {
+        this.render.json(print, { targets });
+        return;
+      }
+      this.render.list(
+        print,
+        targets.map((it) => ({
+          handle: it.slug,
+          title: it.title,
+          fields: [String(it.id)],
+        })),
+        undefined,
+        "No project of yours accepts feedback.",
+      );
     },
   });
 
@@ -417,8 +363,8 @@ export class FeedbackCommand {
     name: "submit",
     description:
       "File a feedback item into a project you belong to that accepts feedback (lore feedback targets lists them)",
+    use: [$projectFlag()],
     flags: z.object({
-      ...FeedbackCommand.PROJECT_FLAG,
       title: z.text({ description: "The feedback's title, one line." }),
       description: z.text({
         description: "What was seen or is asked for, in Markdown.",
@@ -441,38 +387,35 @@ export class FeedbackCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const tags = (flags.tags ?? "")
-          .split(",")
-          .map((it) => it.trim())
-          .filter(Boolean);
-        if (flags.as) tags.push(`agent:${flags.as.toLowerCase()}`);
-        // The type as Lore's request form tags it (#Q4037): first, once,
-        // replacing any other type tag. The CLI ships alone, so the four
-        // tags are spelled here rather than imported.
-        if (flags.type) {
-          const typeTags = new Set(["bug", "feature", "question", "other"]);
-          const kept = tags.filter((tag) => !typeTags.has(tag));
-          tags.splice(
-            0,
-            tags.length,
-            flags.type === "idea" ? "feature" : flags.type,
-            ...kept,
-          );
-        }
-        const created = await this.feedbackApi.submitFeedback({
-          params: { projectId },
-          body: { title: flags.title, description: flags.description, tags },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          { projectId, ...created },
-          `Filed P${created.shortId}`,
+      const { projectId } = await this.projects.named(flags.project);
+      const tags = (flags.tags ?? "")
+        .split(",")
+        .map((it) => it.trim())
+        .filter(Boolean);
+      if (flags.as) tags.push(`agent:${flags.as.toLowerCase()}`);
+      // The type as Lore's request form tags it (#Q4037): first, once,
+      // replacing any other type tag. The CLI ships alone, so the four
+      // tags are spelled here rather than imported.
+      if (flags.type) {
+        const typeTags = new Set(["bug", "feature", "question", "other"]);
+        const kept = tags.filter((tag) => !typeTags.has(tag));
+        tags.splice(
+          0,
+          tags.length,
+          flags.type === "idea" ? "feature" : flags.type,
+          ...kept,
         );
+      }
+      const created = await this.feedbackApi.submitFeedback({
+        params: { projectId },
+        body: { title: flags.title, description: flags.description, tags },
       });
+      this.render.written(
+        print,
+        flags.output,
+        { projectId, ...created },
+        `Filed P${created.shortId}`,
+      );
     },
   });
 
@@ -506,10 +449,9 @@ export class FeedbackCommand {
   protected async target(
     ref: string,
     project: string | undefined,
-    context: LoreRefusalContext,
   ): Promise<{ projectId: number; feedbackId: number; shortId: number }> {
     const shortId = this.refs.feedback(ref);
-    const { projectId } = await this.projects.named(project, context);
+    const { projectId } = await this.projects.named(project);
     const { id } = await this.feedbackApi.getFeedbackByShortId({
       params: { projectId, shortId },
     });

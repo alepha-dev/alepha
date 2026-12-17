@@ -7,14 +7,11 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore usecase list | get | create | update | delete | comment add |
@@ -42,7 +39,6 @@ export class UseCaseCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   protected readonly useCaseApi = $client<UseCaseController>(
@@ -52,15 +48,6 @@ export class UseCaseCommand {
     this.client.scope(),
   );
   protected readonly runApi = $client<RunController>(this.client.scope());
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
 
   protected static readonly REF_ARG = z.text({
     title: "ref",
@@ -219,8 +206,8 @@ export class UseCaseCommand {
   public readonly list = $command({
     name: "list",
     description: "List a project's use cases",
+    use: [$projectFlag()],
     flags: z.object({
-      ...UseCaseCommand.PROJECT_FLAG,
       status: z
         .enum(["draft", "ready", "validated", "deprecated"])
         .describe("Only use cases in this status.")
@@ -228,28 +215,25 @@ export class UseCaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const rows = await this.useCaseApi.getUseCases({
-          params: { projectId },
-          query: flags.status ? { status: flags.status } : {},
-        });
-        if (flags.output === "json") {
-          this.render.json(print, rows);
-          return;
-        }
-        this.render.list(
-          print,
-          rows.map((it) => ({
-            handle: `U${it.number}`,
-            title: it.title,
-            fields: [it.status, it.actors.map((a) => `A${a.number}`).join(",")],
-          })),
-          undefined,
-          "This project has no use cases.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const rows = await this.useCaseApi.getUseCases({
+        params: { projectId },
+        query: flags.status ? { status: flags.status } : {},
       });
+      if (flags.output === "json") {
+        this.render.json(print, rows);
+        return;
+      }
+      this.render.list(
+        print,
+        rows.map((it) => ({
+          handle: `U${it.number}`,
+          title: it.title,
+          fields: [it.status, it.actors.map((a) => `A${a.number}`).join(",")],
+        })),
+        undefined,
+        "This project has no use cases.",
+      );
     },
   });
 
@@ -258,65 +242,61 @@ export class UseCaseCommand {
     description:
       "Show one use case: actors, steps, alternatives, criteria and covering epics",
     args: UseCaseCommand.REF_ARG,
-    flags: z.object({ ...UseCaseCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.useCase(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const [uc, comments] = await Promise.all([
-          this.useCaseApi.getUseCaseByNumber({ params: { projectId, number } }),
-          this.useCaseApi.getUseCaseComments({ params: { projectId, number } }),
-        ]);
-        if (flags.output === "json") {
-          this.render.json(print, { ...uc, comments });
-          return;
-        }
-        const who = new Map(
-          uc.actors.map((a) => [a.personaId, `A${a.number}`]),
-        );
-        this.render.entity(print, {
-          fields: [
-            ["use case", `U${uc.number} ${uc.title}`],
-            ["status", uc.status],
-            ["priority", uc.priority],
-            ["version", String(uc.scenarioVersion)],
-            [
-              "actors",
-              uc.actors
-                .map((a) => `A${a.number} ${a.name} (${a.role})`)
-                .join(", "),
-            ],
-            ["covered by", uc.coveredBy.map((e) => `E${e.number}`).join(", ")],
-            ["starting data", uc.startingData],
-            ["automated test", uc.automatedTestPath],
+      const number = this.refs.useCase(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const [uc, comments] = await Promise.all([
+        this.useCaseApi.getUseCaseByNumber({ params: { projectId, number } }),
+        this.useCaseApi.getUseCaseComments({ params: { projectId, number } }),
+      ]);
+      if (flags.output === "json") {
+        this.render.json(print, { ...uc, comments });
+        return;
+      }
+      const who = new Map(uc.actors.map((a) => [a.personaId, `A${a.number}`]));
+      this.render.entity(print, {
+        fields: [
+          ["use case", `U${uc.number} ${uc.title}`],
+          ["status", uc.status],
+          ["priority", uc.priority],
+          ["version", String(uc.scenarioVersion)],
+          [
+            "actors",
+            uc.actors
+              .map((a) => `A${a.number} ${a.name} (${a.role})`)
+              .join(", "),
           ],
-          body: uc.preconditions || undefined,
-          sections: [
-            {
-              title: "Steps",
-              lines: uc.steps.map(
-                (s) =>
-                  `${s.position}. ${s.actorPersonaId ? `${who.get(s.actorPersonaId) ?? "?"}: ` : ""}${s.text}`,
-              ),
-            },
-            {
-              title: "Alternatives",
-              lines: uc.alternatives.map((a) => `${a.key}. ${a.text}`),
-            },
-            {
-              title: "Criteria",
-              lines: uc.criteria.map(
-                (c) =>
-                  `${c.key} [${c.method}] ${c.text ?? [c.givenText && `Given ${c.givenText}`, c.whenText && `When ${c.whenText}`, c.thenText && `Then ${c.thenText}`].filter(Boolean).join(" ")}`,
-              ),
-            },
-            {
-              title: "Discussion",
-              lines: comments.flatMap((it) => [it.createdAt, it.body]),
-            },
-          ].filter((section) => section.lines.length > 0),
-        });
+          ["covered by", uc.coveredBy.map((e) => `E${e.number}`).join(", ")],
+          ["starting data", uc.startingData],
+          ["automated test", uc.automatedTestPath],
+        ],
+        body: uc.preconditions || undefined,
+        sections: [
+          {
+            title: "Steps",
+            lines: uc.steps.map(
+              (s) =>
+                `${s.position}. ${s.actorPersonaId ? `${who.get(s.actorPersonaId) ?? "?"}: ` : ""}${s.text}`,
+            ),
+          },
+          {
+            title: "Alternatives",
+            lines: uc.alternatives.map((a) => `${a.key}. ${a.text}`),
+          },
+          {
+            title: "Criteria",
+            lines: uc.criteria.map(
+              (c) =>
+                `${c.key} [${c.method}] ${c.text ?? [c.givenText && `Given ${c.givenText}`, c.whenText && `When ${c.whenText}`, c.thenText && `Then ${c.thenText}`].filter(Boolean).join(" ")}`,
+            ),
+          },
+          {
+            title: "Discussion",
+            lines: comments.flatMap((it) => [it.createdAt, it.body]),
+          },
+        ].filter((section) => section.lines.length > 0),
       });
     },
   });
@@ -324,8 +304,8 @@ export class UseCaseCommand {
   public readonly create = $command({
     name: "create",
     description: "Create a use case, as a draft",
+    use: [$projectFlag()],
     flags: z.object({
-      ...UseCaseCommand.PROJECT_FLAG,
       title: z.text({
         minLength: 3,
         maxLength: 120,
@@ -335,23 +315,20 @@ export class UseCaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const created = await this.useCaseApi.createUseCase({
-          params: { projectId },
-          body: {
-            ...(await this.bodyOf(projectId, flags)),
-            title: flags.title,
-          } as never,
-        });
-        this.render.written(
-          print,
-          flags.output,
-          created,
-          `Created U${created.number} ${created.title}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const created = await this.useCaseApi.createUseCase({
+        params: { projectId },
+        body: {
+          ...(await this.bodyOf(projectId, flags)),
+          title: flags.title,
+        } as never,
       });
+      this.render.written(
+        print,
+        flags.output,
+        created,
+        `Created U${created.number} ${created.title}`,
+      );
     },
   });
 
@@ -359,8 +336,8 @@ export class UseCaseCommand {
     name: "update",
     description: "Change a use case; each list given replaces its own",
     args: UseCaseCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...UseCaseCommand.PROJECT_FLAG,
       title: z
         .text({ minLength: 3, maxLength: 120, description: "A new title." })
         .optional(),
@@ -368,26 +345,23 @@ export class UseCaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.useCase(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const uc = await this.useCaseApi.getUseCaseByNumber({
-          params: { projectId, number },
-        });
-        const body = await this.bodyOf(projectId, flags);
-        if (flags.title) body.title = flags.title;
-        const updated = await this.useCaseApi.updateUseCase({
-          params: { id: uc.id },
-          body: body as never,
-        });
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Updated U${updated.number} ${updated.title}`,
-        );
+      const number = this.refs.useCase(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const uc = await this.useCaseApi.getUseCaseByNumber({
+        params: { projectId, number },
       });
+      const body = await this.bodyOf(projectId, flags);
+      if (flags.title) body.title = flags.title;
+      const updated = await this.useCaseApi.updateUseCase({
+        params: { id: uc.id },
+        body: body as never,
+      });
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Updated U${updated.number} ${updated.title}`,
+      );
     },
   });
 
@@ -395,8 +369,8 @@ export class UseCaseCommand {
     name: "delete",
     description: "Delete a use case; its number is never reused",
     args: UseCaseCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...UseCaseCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe("Required: deleting a use case cannot be undone from here.")
@@ -404,26 +378,23 @@ export class UseCaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.useCase(args);
-        if (!flags.yes) {
-          throw new UsageError(
-            `Deleting U${number} cannot be undone from here: pass --yes.`,
-          );
-        }
-        const { projectId } = await this.projects.named(flags.project, context);
-        const uc = await this.useCaseApi.getUseCaseByNumber({
-          params: { projectId, number },
-        });
-        await this.useCaseApi.deleteUseCase({ params: { id: uc.id } });
-        this.render.written(
-          print,
-          flags.output,
-          { ok: true, number },
-          `Deleted U${number} ${uc.title}`,
+      const number = this.refs.useCase(args);
+      if (!flags.yes) {
+        throw new UsageError(
+          `Deleting U${number} cannot be undone from here: pass --yes.`,
         );
+      }
+      const { projectId } = await this.projects.named(flags.project);
+      const uc = await this.useCaseApi.getUseCaseByNumber({
+        params: { projectId, number },
       });
+      await this.useCaseApi.deleteUseCase({ params: { id: uc.id } });
+      this.render.written(
+        print,
+        flags.output,
+        { ok: true, number },
+        `Deleted U${number} ${uc.title}`,
+      );
     },
   });
 
@@ -431,8 +402,8 @@ export class UseCaseCommand {
     name: "add",
     description: "Leave a comment on a use case",
     args: UseCaseCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...UseCaseCommand.PROJECT_FLAG,
       body: z.text({
         size: "rich",
         atFile: true,
@@ -447,27 +418,24 @@ export class UseCaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.useCase(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const uc = await this.useCaseApi.getUseCaseByNumber({
-          params: { projectId, number },
-        });
-        const comment = await this.useCaseApi.addUseCaseComment({
-          params: { id: uc.id },
-          body: {
-            body: flags.body,
-            ...(flags.as ? { agent: true, agentClient: flags.as } : {}),
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          comment,
-          `Commented on U${uc.number}`,
-        );
+      const number = this.refs.useCase(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const uc = await this.useCaseApi.getUseCaseByNumber({
+        params: { projectId, number },
       });
+      const comment = await this.useCaseApi.addUseCaseComment({
+        params: { id: uc.id },
+        body: {
+          body: flags.body,
+          ...(flags.as ? { agent: true, agentClient: flags.as } : {}),
+        },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        comment,
+        `Commented on U${uc.number}`,
+      );
     },
   });
 
@@ -484,8 +452,8 @@ export class UseCaseCommand {
     name: "epic",
     description: "Make an epic cover a use case, or stop with --no-linked",
     args: UseCaseCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...UseCaseCommand.PROJECT_FLAG,
       epic: z.text({ description: "The epic: 12 or E12." }),
       linked: z
         .boolean()
@@ -494,28 +462,25 @@ export class UseCaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.useCase(args);
-        const epic = this.refs.epic(flags.epic);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const uc = await this.useCaseApi.getUseCaseByNumber({
-          params: { projectId, number },
-        });
-        const linked = flags.linked ?? true;
-        const updated = await this.useCaseApi.linkUseCaseEpic({
-          params: { id: uc.id },
-          body: { epicNumber: epic, linked },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          linked
-            ? `E${epic} now covers U${number}`
-            : `E${epic} no longer covers U${number}`,
-        );
+      const number = this.refs.useCase(args);
+      const epic = this.refs.epic(flags.epic);
+      const { projectId } = await this.projects.named(flags.project);
+      const uc = await this.useCaseApi.getUseCaseByNumber({
+        params: { projectId, number },
       });
+      const linked = flags.linked ?? true;
+      const updated = await this.useCaseApi.linkUseCaseEpic({
+        params: { id: uc.id },
+        body: { epicNumber: epic, linked },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        linked
+          ? `E${epic} now covers U${number}`
+          : `E${epic} no longer covers U${number}`,
+      );
     },
   });
 
@@ -524,8 +489,8 @@ export class UseCaseCommand {
     description:
       "Answer a use case's validation: validated, or changes_requested with a note",
     args: UseCaseCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...UseCaseCommand.PROJECT_FLAG,
       decision: z
         .enum(["validated", "changes_requested"])
         .describe("validated, or changes_requested (back to draft)."),
@@ -539,24 +504,21 @@ export class UseCaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.useCase(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const uc = await this.useCaseApi.getUseCaseByNumber({
-          params: { projectId, number },
-        });
-        const updated = await this.useCaseApi.validateUseCase({
-          params: { id: uc.id },
-          body: { decision: flags.decision, note: flags.note },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `U${number} is ${updated.status === "validated" ? "validated" : "back to draft"}`,
-        );
+      const number = this.refs.useCase(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const uc = await this.useCaseApi.getUseCaseByNumber({
+        params: { projectId, number },
       });
+      const updated = await this.useCaseApi.validateUseCase({
+        params: { id: uc.id },
+        body: { decision: flags.decision, note: flags.note },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `U${number} is ${updated.status === "validated" ? "validated" : "back to draft"}`,
+      );
     },
   });
 
@@ -565,8 +527,8 @@ export class UseCaseCommand {
     description:
       "Record a run of a use case: one result per criterion, where it ran, and a note",
     args: UseCaseCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...UseCaseCommand.PROJECT_FLAG,
       by: z
         .enum(["agent", "ci", "person"])
         .describe("Who played it: agent, ci or person."),
@@ -593,55 +555,52 @@ export class UseCaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.useCase(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const results = flags.result
-          .split(",")
-          .map((it) => it.trim())
-          .filter(Boolean)
-          .map((part) => {
-            const match =
-              /^(C\d+)\s*=\s*(passed|failed|not_run)(?::(.*))?$/i.exec(part);
-            if (!match) {
-              throw new UsageError(
-                `A result reads C2=passed or C2=failed:why, not '${part}'.`,
-              );
-            }
-            return {
-              key: match[1].toUpperCase(),
-              result: match[2].toLowerCase() as "passed" | "failed" | "not_run",
-              ...(match[3] ? { note: match[3].trim() } : {}),
-            };
-          });
-        const recorded = await this.runApi.recordUseCaseRun({
-          params: { projectId },
-          body: {
-            useCaseNumber: number,
-            by: flags.by,
-            client: flags.client,
-            app: flags.app,
-            env: flags.env,
-            note: flags.note,
-            results,
-          },
+      const number = this.refs.useCase(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const results = flags.result
+        .split(",")
+        .map((it) => it.trim())
+        .filter(Boolean)
+        .map((part) => {
+          const match =
+            /^(C\d+)\s*=\s*(passed|failed|not_run)(?::(.*))?$/i.exec(part);
+          if (!match) {
+            throw new UsageError(
+              `A result reads C2=passed or C2=failed:why, not '${part}'.`,
+            );
+          }
+          return {
+            key: match[1].toUpperCase(),
+            result: match[2].toLowerCase() as "passed" | "failed" | "not_run",
+            ...(match[3] ? { note: match[3].trim() } : {}),
+          };
         });
-        this.render.written(
-          print,
-          flags.output,
-          recorded,
-          `Recorded run ${recorded.run.id} of U${number}${
-            recorded.errorRule === "opened"
-              ? `; ${recorded.errorsOpened} error(s) opened`
-              : recorded.errorRule === "in_development"
-                ? "; failures are in development (a covering quest is open)"
-                : recorded.errorRule === "no_inbox"
-                  ? "; failures show as Failing (the project tracks no errors)"
-                  : ""
-          }. Attach evidence: lore attachments push <file> --run ${recorded.run.id}`,
-        );
+      const recorded = await this.runApi.recordUseCaseRun({
+        params: { projectId },
+        body: {
+          useCaseNumber: number,
+          by: flags.by,
+          client: flags.client,
+          app: flags.app,
+          env: flags.env,
+          note: flags.note,
+          results,
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        recorded,
+        `Recorded run ${recorded.run.id} of U${number}${
+          recorded.errorRule === "opened"
+            ? `; ${recorded.errorsOpened} error(s) opened`
+            : recorded.errorRule === "in_development"
+              ? "; failures are in development (a covering quest is open)"
+              : recorded.errorRule === "no_inbox"
+                ? "; failures show as Failing (the project tracks no errors)"
+                : ""
+        }. Attach evidence: lore attachments push <file> --run ${recorded.run.id}`,
+      );
     },
   });
 

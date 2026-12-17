@@ -377,6 +377,61 @@ when a mode is given. Pass a string instead of `true` to set a default, so a
 publish command can load production files without anyone typing
 `--mode production`.
 
+### Middleware and shared flags
+
+`$command` extends `PipelinePrimitive`, so `use:` composes middleware around
+the handler in both normal CLI execution and `CliProvider.run()`. Use
+`createCommandMiddleware` to share typed flags across commands without implicit
+parent-to-child inheritance, and `$commandMiddleware` to wrap every command in
+the CLI (for example to translate domain errors into `CommandError` exit codes):
+
+```typescript check
+import { createMiddleware, z } from "alepha";
+import {
+  $command,
+  $commandMiddleware,
+  CommandError,
+  createCommandMiddleware,
+} from "alepha/command";
+
+const $projectFlag = () =>
+  createCommandMiddleware({
+    name: "$projectFlag",
+    flags: z.object({
+      project: z
+        .text({ aliases: ["p"], description: "Project slug" })
+        .optional(),
+    }),
+  });
+
+export class ProjectCommands {
+  errors = $commandMiddleware({
+    use: [
+      createMiddleware({
+        name: "cliErrors",
+        handler:
+          ({ next }) =>
+          async (...args) => {
+            try {
+              return await next(...args);
+            } catch (error) {
+              if (error instanceof CommandError) throw error;
+              throw new CommandError({ exitCode: 1 }, { cause: error });
+            }
+          },
+      }),
+    ],
+  });
+
+  list = $command({
+    use: [$projectFlag()],
+    handler: async ({ flags, print }) => {
+      print(flags.project ?? "default");
+    },
+  });
+}
+```
+
 ## See also
 
 - [Migrations](/docs/guides-persistence-migrations) for the migration commands

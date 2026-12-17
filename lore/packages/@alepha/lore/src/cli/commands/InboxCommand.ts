@@ -4,13 +4,10 @@ import type { NotificationInboxController } from "alepha/api/notifications";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore inbox` and `lore notifications` (#Q3914): the caller's own inbox,
@@ -24,7 +21,6 @@ import {
 export class InboxCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -38,22 +34,12 @@ export class InboxCommand {
     this.client.scope(),
   );
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description:
-          "Only this project, by slug or id. Every project by default.",
-      })
-      .optional(),
-  };
-
   public readonly list = $command({
     name: "list",
     description:
       "Your inbox, newest first, across every project or one: title, project, when, and whether you read it",
+    use: [$projectFlag("Only this project, by slug or id.")],
     flags: z.object({
-      ...InboxCommand.PROJECT_FLAG,
       unread: z.boolean().describe("Only what you have not read.").optional(),
       limit: z
         .integer()
@@ -67,38 +53,35 @@ export class InboxCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const scope = await this.scope(flags.project);
-        const page = await this.inboxApi.listInbox({
-          query: {
-            ...(scope ? { scope } : {}),
-            ...(flags.unread ? { unreadOnly: true } : {}),
-            ...(flags.limit ? { limit: flags.limit } : {}),
-            ...(flags.cursor ? { cursor: flags.cursor } : {}),
-          },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, page);
-          return;
-        }
-        this.render.list(
-          print,
-          page.items.map((item) => ({
-            handle: item.id,
-            title: item.title,
-            fields: [
-              ...(item.scopeLabel ? [item.scopeLabel] : []),
-              item.createdAt,
-              item.readAt ? "read" : "unread",
-            ],
-          })),
-          undefined,
-          "Nothing in your inbox.",
-        );
-        print(`${page.unreadCount} unread`);
-        if (page.nextCursor) print(`More: --cursor ${page.nextCursor}`);
+      const scope = await this.scope(flags.project);
+      const page = await this.inboxApi.listInbox({
+        query: {
+          ...(scope ? { scope } : {}),
+          ...(flags.unread ? { unreadOnly: true } : {}),
+          ...(flags.limit ? { limit: flags.limit } : {}),
+          ...(flags.cursor ? { cursor: flags.cursor } : {}),
+        },
       });
+      if (flags.output === "json") {
+        this.render.json(print, page);
+        return;
+      }
+      this.render.list(
+        print,
+        page.items.map((item) => ({
+          handle: item.id,
+          title: item.title,
+          fields: [
+            ...(item.scopeLabel ? [item.scopeLabel] : []),
+            item.createdAt,
+            item.readAt ? "read" : "unread",
+          ],
+        })),
+        undefined,
+        "Nothing in your inbox.",
+      );
+      print(`${page.unreadCount} unread`);
+      if (page.nextCursor) print(`More: --cursor ${page.nextCursor}`);
     },
   });
 
@@ -109,29 +92,26 @@ export class InboxCommand {
     args: z
       .text({ title: "id", description: "The message, from lore inbox list." })
       .optional(),
+    use: [$projectFlag("Only this project, by slug or id.")],
     flags: z.object({
-      ...InboxCommand.PROJECT_FLAG,
       all: z.boolean().describe("Mark every message read.").optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
       if (!args && !flags.all)
         throw new UsageError("Give a message id, or --all");
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (args) {
-          await this.inboxApi.markInboxRead({ params: { id: args } });
-          if (flags.output === "json") this.render.json(print, { ok: true });
-          else print(`Read ${args}`);
-          return;
-        }
-        const scope = await this.scope(flags.project);
-        const result = (await this.inboxApi.markAllInboxRead({
-          query: scope ? { scope } : {},
-        })) as { ok: boolean; count?: number };
-        if (flags.output === "json") this.render.json(print, result);
-        else print(`Marked ${result.count ?? 0} read`);
-      });
+      if (args) {
+        await this.inboxApi.markInboxRead({ params: { id: args } });
+        if (flags.output === "json") this.render.json(print, { ok: true });
+        else print(`Read ${args}`);
+        return;
+      }
+      const scope = await this.scope(flags.project);
+      const result = (await this.inboxApi.markAllInboxRead({
+        query: scope ? { scope } : {},
+      })) as { ok: boolean; count?: number };
+      if (flags.output === "json") this.render.json(print, result);
+      else print(`Marked ${result.count ?? 0} read`);
     },
   });
 
@@ -150,19 +130,16 @@ export class InboxCommand {
       "Your notification preferences: whether email is on, and the kinds of message you muted",
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const prefs = await this.preferenceApi.getMyNotificationPreferences({});
-        if (flags.output === "json") {
-          this.render.json(print, prefs);
-          return;
-        }
-        print(`Email: ${prefs.emailEnabled ? "on" : "off"}`);
-        for (const category of prefs.categories ?? [])
-          print(
-            `${prefs.mutedCategories.includes(category) ? "muted" : "on   "}  ${category}`,
-          );
-      });
+      const prefs = await this.preferenceApi.getMyNotificationPreferences({});
+      if (flags.output === "json") {
+        this.render.json(print, prefs);
+        return;
+      }
+      print(`Email: ${prefs.emailEnabled ? "on" : "off"}`);
+      for (const category of prefs.categories ?? [])
+        print(
+          `${prefs.mutedCategories.includes(category) ? "muted" : "on   "}  ${category}`,
+        );
     },
   });
 
@@ -194,35 +171,30 @@ export class InboxCommand {
           .split(",")
           .map((it) => it.trim())
           .filter(Boolean);
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const current = await this.preferenceApi.getMyNotificationPreferences(
-          {},
+      const current = await this.preferenceApi.getMyNotificationPreferences({});
+      const unknown = [...list(flags.mute), ...list(flags.unmute)].filter(
+        (it) => !(current.categories ?? []).includes(it),
+      );
+      if (unknown.length)
+        throw new UsageError(
+          `Unknown kind: ${unknown.join(", ")}. Kinds: ${(current.categories ?? []).join(", ")}`,
         );
-        const unknown = [...list(flags.mute), ...list(flags.unmute)].filter(
-          (it) => !(current.categories ?? []).includes(it),
-        );
-        if (unknown.length)
-          throw new UsageError(
-            `Unknown kind: ${unknown.join(", ")}. Kinds: ${(current.categories ?? []).join(", ")}`,
-          );
-        const muted = new Set(current.mutedCategories);
-        for (const it of list(flags.mute)) muted.add(it);
-        for (const it of list(flags.unmute)) muted.delete(it);
-        const prefs = await this.preferenceApi.updateMyNotificationPreferences({
-          body: {
-            ...(flags.email ? { emailEnabled: flags.email === "on" } : {}),
-            ...(flags.mute || flags.unmute
-              ? { mutedCategories: [...muted] }
-              : {}),
-          },
-        });
-        if (flags.output === "json") this.render.json(print, prefs);
-        else
-          print(
-            `Email: ${prefs.emailEnabled ? "on" : "off"}; muted: ${prefs.mutedCategories.join(", ") || "nothing"}`,
-          );
+      const muted = new Set(current.mutedCategories);
+      for (const it of list(flags.mute)) muted.add(it);
+      for (const it of list(flags.unmute)) muted.delete(it);
+      const prefs = await this.preferenceApi.updateMyNotificationPreferences({
+        body: {
+          ...(flags.email ? { emailEnabled: flags.email === "on" } : {}),
+          ...(flags.mute || flags.unmute
+            ? { mutedCategories: [...muted] }
+            : {}),
+        },
       });
+      if (flags.output === "json") this.render.json(print, prefs);
+      else
+        print(
+          `Email: ${prefs.emailEnabled ? "on" : "off"}; muted: ${prefs.mutedCategories.join(", ") || "nothing"}`,
+        );
     },
   });
 

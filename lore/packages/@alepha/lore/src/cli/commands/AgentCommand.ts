@@ -8,13 +8,10 @@ import { $command, ConsoleInputProvider, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 import { PromptCommand } from "./PromptCommand.ts";
 
 /**
@@ -27,7 +24,6 @@ import { PromptCommand } from "./PromptCommand.ts";
 export class AgentCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -43,13 +39,6 @@ export class AgentCommand {
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly prompts = $inject(PromptCommand);
 
-  protected readonly projectFlag = z
-    .text({
-      aliases: ["p"],
-      description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-    })
-    .optional();
-
   public readonly defaultAgent = $command({
     name: "default",
     description:
@@ -58,22 +47,20 @@ export class AgentCommand {
       title: "agent",
       description: "claude, copilot or antigravity",
     }),
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const set = await this.hostsApi.setDefaultHostAgent({
-          params: { projectId },
-          body: { agent: args },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          set,
-          `${AgentCommand.hostAgentLabel(set.defaultAgent)} is the project's default`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const set = await this.hostsApi.setDefaultHostAgent({
+        params: { projectId },
+        body: { agent: args },
       });
+      this.render.written(
+        print,
+        flags.output,
+        set,
+        `${AgentCommand.hostAgentLabel(set.defaultAgent)} is the project's default`,
+      );
     },
   });
 
@@ -100,8 +87,8 @@ export class AgentCommand {
         maxLength: 131_072,
       })
       .optional(),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       file: z.text({ description: "Read the text from this file" }).optional(),
       host: z
         .text({
@@ -158,51 +145,48 @@ export class AgentCommand {
     }),
     handler: async ({ args, flags, print, root }) => {
       const text = await this.textOf(args, flags.file, root);
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const started = await this.runsApi.runAgent({
-          params: { projectId },
-          body: {
-            text,
-            ...(flags.host ? { host: flags.host } : {}),
-            ...(flags["agent-account"]
-              ? { agentAccount: flags["agent-account"] }
-              : {}),
-            ...(flags.agent ? { agent: flags.agent } : {}),
-            ...(flags.model ? { model: flags.model } : {}),
-            ...(flags.ref ? { ref: flags.ref } : {}),
-            ...(flags.timeout ? { timeout: flags.timeout } : {}),
-            ...(flags.idle ? { idle: flags.idle } : {}),
-            ...(flags.continue ? { continue: flags.continue } : {}),
-          },
-        });
-        const job = await this.jobsApi.getJob({
-          params: { jobId: started.jobId },
-        });
-        const url = started.url.startsWith("http")
-          ? started.url
-          : `${this.client.hostname()}${started.url}`;
-        const facts = {
-          jobId: job.id,
-          host: job.machineSlug ?? job.machineId ?? "",
-          agent: job.input.agent,
-          ...(job.input.model ? { model: job.input.model } : {}),
-          workspace: job.input.workspace,
-          url,
-        };
-        if (!flags.wait) {
-          if (flags.output === "json") {
-            this.render.json(print, facts);
-            return;
-          }
-          this.printRun(print, facts);
-          print(`Follow it with lore job logs ${job.id} --follow`);
+      const { projectId } = await this.projects.named(flags.project);
+      const started = await this.runsApi.runAgent({
+        params: { projectId },
+        body: {
+          text,
+          ...(flags.host ? { host: flags.host } : {}),
+          ...(flags["agent-account"]
+            ? { agentAccount: flags["agent-account"] }
+            : {}),
+          ...(flags.agent ? { agent: flags.agent } : {}),
+          ...(flags.model ? { model: flags.model } : {}),
+          ...(flags.ref ? { ref: flags.ref } : {}),
+          ...(flags.timeout ? { timeout: flags.timeout } : {}),
+          ...(flags.idle ? { idle: flags.idle } : {}),
+          ...(flags.continue ? { continue: flags.continue } : {}),
+        },
+      });
+      const job = await this.jobsApi.getJob({
+        params: { jobId: started.jobId },
+      });
+      const url = started.url.startsWith("http")
+        ? started.url
+        : `${this.client.hostname()}${started.url}`;
+      const facts = {
+        jobId: job.id,
+        host: job.machineSlug ?? job.machineId ?? "",
+        agent: job.input.agent,
+        ...(job.input.model ? { model: job.input.model } : {}),
+        workspace: job.input.workspace,
+        url,
+      };
+      if (!flags.wait) {
+        if (flags.output === "json") {
+          this.render.json(print, facts);
           return;
         }
         this.printRun(print, facts);
-        await this.prompts.follow(job.id, print);
-      });
+        print(`Follow it with lore job logs ${job.id} --follow`);
+        return;
+      }
+      this.printRun(print, facts);
+      await this.prompts.follow(job.id, print);
     },
   });
 
@@ -255,76 +239,66 @@ export class AgentCommand {
     name: "hosts",
     description:
       "The project's Agent hosts, each with its status, whether it is the default, its agent CLIs and the tools its jobs user has",
+    use: [$projectFlag()],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-        })
-        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { items } = await this.hostsApi.listProjectAgentHosts({
-          params: { projectId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, { hosts: items });
-          return;
-        }
-        this.render.list(
-          print,
-          items.map((host) => {
-            const tools = host.tools
-              .map((tool) => {
-                if (!tool.found) return `${tool.name} missing`;
-                const parts = [
-                  tool.name,
-                  tool.error ? `(${tool.error})` : (tool.version ?? ""),
-                ].filter(Boolean);
-                if (tool.kind === "agent" && !tool.error) {
-                  if (tool.signedIn === true) {
-                    parts.push(
-                      tool.account
-                        ? `signed in as ${tool.account}`
-                        : "signed in",
-                    );
-                    if (tool.quota?.length) {
-                      const primary = tool.quota.slice(0, 2);
-                      parts.push(
-                        `quota: ${primary.map((q) => `${q.label} ${Math.round(q.usedPercent)}%`).join(", ")}`,
-                      );
-                    }
-                  } else if (tool.signIn === "account") {
-                    // Signed in per job (#Q5267), whatever the host says.
-                    parts.push(`via account ${tool.projectAccount}`);
-                  } else if (tool.signedIn === false) {
-                    parts.push("signed out on the host");
-                  }
-                } else if (tool.name === "gh" && tool.signedIn === false) {
-                  parts.push("jobs get their own token");
-                }
-                return parts.join(" ");
-              })
-              .join("; ");
-            return {
-              handle: host.slug,
-              title: `${host.status ?? "unknown"}${host.default ? ", default" : ""}`,
-              fields: [
-                host.agents.length
-                  ? `agents: ${host.agents.join(", ")}`
-                  : "no agent CLI",
-                [tools, host.error].filter(Boolean).join(" · "),
-              ],
-            };
-          }),
-          undefined,
-          "This project has no Agent host.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const { items } = await this.hostsApi.listProjectAgentHosts({
+        params: { projectId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, { hosts: items });
+        return;
+      }
+      this.render.list(
+        print,
+        items.map((host) => {
+          const tools = host.tools
+            .map((tool) => {
+              if (!tool.found) return `${tool.name} missing`;
+              const parts = [
+                tool.name,
+                tool.error ? `(${tool.error})` : (tool.version ?? ""),
+              ].filter(Boolean);
+              if (tool.kind === "agent" && !tool.error) {
+                if (tool.signedIn === true) {
+                  parts.push(
+                    tool.account ? `signed in as ${tool.account}` : "signed in",
+                  );
+                  if (tool.quota?.length) {
+                    const primary = tool.quota.slice(0, 2);
+                    parts.push(
+                      `quota: ${primary.map((q) => `${q.label} ${Math.round(q.usedPercent)}%`).join(", ")}`,
+                    );
+                  }
+                } else if (tool.signIn === "account") {
+                  // Signed in per job (#Q5267), whatever the host says.
+                  parts.push(`via account ${tool.projectAccount}`);
+                } else if (tool.signedIn === false) {
+                  parts.push("signed out on the host");
+                }
+              } else if (tool.name === "gh" && tool.signedIn === false) {
+                parts.push("jobs get their own token");
+              }
+              return parts.join(" ");
+            })
+            .join("; ");
+          return {
+            handle: host.slug,
+            title: `${host.status ?? "unknown"}${host.default ? ", default" : ""}`,
+            fields: [
+              host.agents.length
+                ? `agents: ${host.agents.join(", ")}`
+                : "no agent CLI",
+              [tools, host.error].filter(Boolean).join(" · "),
+            ],
+          };
+        }),
+        undefined,
+        "This project has no Agent host.",
+      );
     },
   });
 

@@ -6,7 +6,10 @@ import {
   type Async,
   createPrimitive,
   type Infer,
-  Primitive,
+  type Middleware,
+  type MiddlewareProvides,
+  PipelinePrimitive,
+  type PipelinePrimitiveOptions,
   type ZObject,
   type ZType,
   z,
@@ -14,6 +17,7 @@ import {
 import { KIND } from "alepha/internal";
 
 import type { AskMethods } from "../helpers/Asker.ts";
+import { getCommandMiddlewareFlags } from "../helpers/commandMiddleware.ts";
 import type { RunnerMethod } from "../helpers/Runner.ts";
 
 /**
@@ -27,9 +31,23 @@ import type { RunnerMethod } from "../helpers/Runner.ts";
  * `--compile=false` turns it off. A `--` token ends flag parsing, so every
  * token after it is an argument even when it starts with a dash.
  */
-export const $command = <T extends ZObject, A extends ZType, E extends ZObject>(
-  options: CommandPrimitiveOptions<T, A, E>,
-) => createPrimitive(CommandPrimitive<T, A, E>, options);
+export const $command = <
+  T extends ZObject = ZObject,
+  A extends ZType = ZType,
+  E extends ZObject = ZObject,
+  const TUse extends readonly Middleware[] = [],
+>(
+  options: CommandPrimitiveOptions<T, A, E, TUse>,
+) =>
+  createPrimitive(
+    CommandPrimitive<T, A, E>,
+    options as unknown as CommandPrimitiveOptions<
+      T,
+      A,
+      E,
+      readonly Middleware[]
+    >,
+  );
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -37,7 +55,17 @@ export interface CommandPrimitiveOptions<
   T extends ZObject,
   A extends ZType,
   E extends ZObject = ZObject,
+  TUse extends readonly Middleware[] = readonly Middleware[],
+> extends PipelinePrimitiveOptions<
+  (args: CommandHandlerArgs<T, A, E, TUse>) => Async<void>
 > {
+  /**
+   * Middlewares wrapping this command's handler. A middleware created with
+   * {@link createCommandMiddleware} may also contribute typed CLI flags that
+   * are merged into `command.flags`.
+   */
+  use?: TUse;
+
   /**
    * The handler function to execute when the command is matched.
    *
@@ -45,7 +73,7 @@ export interface CommandPrimitiveOptions<
    * - The parent command is invoked without a subcommand
    * - The parent command is invoked with --help (to show available subcommands)
    */
-  handler: (args: CommandHandlerArgs<T, A, E>) => Async<void>;
+  handler: (args: CommandHandlerArgs<T, A, E, TUse>) => Async<void>;
 
   /**
    * The name of the command. If omitted, the property key is used.
@@ -262,7 +290,7 @@ export interface CommandPrimitiveOptions<
     | boolean
     | string
     | ((
-        context: CommandExclusiveContext<T, A, E>,
+        context: CommandExclusiveContext<T, A, E, TUse>,
       ) => boolean | string | undefined);
 
   /**
@@ -352,15 +380,38 @@ export class CommandPrimitive<
   T extends ZObject = ZObject,
   A extends ZType = ZType,
   E extends ZObject = ZObject,
-> extends Primitive<CommandPrimitiveOptions<T, A, E>> {
+> extends PipelinePrimitive<
+  CommandPrimitiveOptions<T, A, E, readonly Middleware[]>
+> {
   /**
    * `boot` for the pure controller rule: read by CliProvider at run.
    */
   public static override readonly side: PrimitiveSide = "boot";
 
-  public readonly flags = this.options.flags ?? z.object({});
+  public readonly flags: ZObject = this.resolveFlags();
   public readonly env = this.options.env ?? z.object({});
   public readonly aliases = this.options.aliases ?? [];
+
+  protected resolveFlags(): ZObject {
+    const middlewareFlags: ZObject[] = [];
+    for (const mw of this.options.use ?? []) {
+      const extra = getCommandMiddlewareFlags(mw);
+      if (extra) {
+        middlewareFlags.push(extra);
+      }
+    }
+    if (middlewareFlags.length === 0) {
+      return this.options.flags ?? z.object({});
+    }
+    const shape: Record<string, ZType> = {};
+    for (const extra of middlewareFlags) {
+      Object.assign(shape, extra.shape);
+    }
+    if (this.options.flags) {
+      Object.assign(shape, this.options.flags.shape);
+    }
+    return z.object(shape);
+  }
 
   protected onInit() {
     if (this.options.pre || this.options.post) {
@@ -417,11 +468,12 @@ $command[KIND] = CommandPrimitive;
  * deliberately absent: a key must be a pure function of the invocation, or two
  * processes computing it would not agree on which queue they are in.
  */
-export interface CommandExclusiveContext<
+export type CommandExclusiveContext<
   T extends ZObject,
   A extends ZType = ZType,
   E extends ZObject = ZObject,
-> {
+  TUse extends readonly Middleware[] = [],
+> = {
   flags: Infer<T>;
   args: Infer<A>;
   env: Infer<E>;
@@ -430,9 +482,18 @@ export interface CommandExclusiveContext<
    * The root directory where the command is executed.
    */
   root: string;
-}
+} & (MiddlewareProvides<TUse> extends { flags: infer F }
+  ? { flags: F }
+  : unknown);
 
-export interface CommandHandlerArgs<
+export type CommandHandlerArgs<
+  T extends ZObject,
+  A extends ZType = ZType,
+  E extends ZObject = ZObject,
+  TUse extends readonly Middleware[] = [],
+> = CommandHandlerBaseArgs<T, A, E> & MiddlewareProvides<TUse>;
+
+export interface CommandHandlerBaseArgs<
   T extends ZObject,
   A extends ZType = ZType,
   E extends ZObject = ZObject,

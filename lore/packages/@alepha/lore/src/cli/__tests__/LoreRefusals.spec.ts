@@ -1,5 +1,5 @@
 import { $inject, Alepha, AlephaError, z } from "alepha";
-import { CommandError } from "alepha/command";
+import { $command, CliProvider, CommandError } from "alepha/command";
 import {
   $secure,
   AlephaSecurity,
@@ -273,5 +273,64 @@ describe("LoreRefusals", () => {
         throw unknown;
       }),
     ).rejects.toBe(unknown);
+  });
+
+  it("intercepts every $command via $commandMiddleware in CliProvider.run() without leaking project context", async ({
+    expect,
+  }) => {
+    const { hostname, token } = await serve();
+
+    class SampleCommands {
+      public readonly refusals = $inject(LoreRefusals);
+      public readonly api = $client<Board>($inject(LoreClientService).scope());
+
+      public readonly first = $command({
+        name: "first",
+        handler: async () => {
+          this.refusals.setProject("alpha");
+          await this.api.createCard();
+        },
+      });
+
+      public readonly second = $command({
+        name: "second",
+        handler: async () => {
+          await this.api.createCard();
+        },
+      });
+    }
+
+    const alepha = Alepha.create({
+      env: {
+        LOG_LEVEL: "error",
+        LORE_API_KEY: token,
+        LORE_URL: hostname,
+        LORE_PROJECT: "",
+        HOME: "/nonexistent",
+      },
+    }).with(AlephaServerLinksClient);
+    const cmds = alepha.inject(SampleCommands);
+    const runner = alepha.inject(CliProvider);
+
+    const firstErr = await runner.run(cmds.first).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(firstErr).toBeInstanceOf(CommandError);
+    expect((firstErr as CommandError).data.exitCode).toBe(4);
+    expect((firstErr as CommandError).message).toBe(
+      "Project alpha: Your rank (Contributor) does not grant quest:create. Ask somebody who holds rank:manage.",
+    );
+
+    // Second run on the same container has no project set — must NOT inherit "alpha"
+    const secondErr = await runner.run(cmds.second).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(secondErr).toBeInstanceOf(CommandError);
+    expect((secondErr as CommandError).data.exitCode).toBe(4);
+    expect((secondErr as CommandError).message).toBe(
+      "Your rank (Contributor) does not grant quest:create. Ask somebody who holds rank:manage.",
+    );
   });
 });

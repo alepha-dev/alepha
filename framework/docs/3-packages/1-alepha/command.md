@@ -25,6 +25,7 @@ Declarative CLI command framework.
 ### Primitives
 
 - [`$command`](/docs/reference-primitives-$command) - Declares a CLI command.
+- [`$commandMiddleware`](/docs/reference-primitives-$commandmiddleware) - Applies middleware functions (such as CLI-wide error translation or context
 
 ### Providers
 

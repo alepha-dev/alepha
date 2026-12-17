@@ -10,14 +10,11 @@ import { $logger } from "alepha/logger";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider, ShellProvider } from "alepha/system";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore releases` - the release job's side of a Lore release.
@@ -102,17 +99,7 @@ export class ReleaseCommand {
   protected readonly epicApi = $client<EpicController>(this.client.scope());
   protected readonly questApi = $client<QuestController>(this.client.scope());
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
 
   protected static readonly TARGET_FLAGS = {
     epic: z.text({ description: "An epic: 45 or E45." }).optional(),
@@ -130,14 +117,12 @@ export class ReleaseCommand {
     name: "publish",
     description:
       "Publish the Lore release carrying a version tag, when there is one",
+    use: [
+      $projectFlag(
+        "Lore project slug, overriding LORE_PROJECT for this invocation",
+      ),
+    ],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description:
-            "Lore project slug, overriding LORE_PROJECT for this invocation",
-        })
-        .optional(),
       tag: z.text({
         aliases: ["t"],
         description:
@@ -268,14 +253,12 @@ export class ReleaseCommand {
     name: "check",
     description:
       "Fail when the open Lore release carrying a version tag still has unfinished quests",
+    use: [
+      $projectFlag(
+        "Lore project slug, overriding LORE_PROJECT for this invocation",
+      ),
+    ],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description:
-            "Lore project slug, overriding LORE_PROJECT for this invocation",
-        })
-        .optional(),
       tag: z.text({
         aliases: ["t"],
         description:
@@ -313,14 +296,12 @@ export class ReleaseCommand {
     name: "changelog",
     description:
       "Print the changelog of the open Lore release carrying a version tag, as Markdown",
+    use: [
+      $projectFlag(
+        "Lore project slug, overriding LORE_PROJECT for this invocation",
+      ),
+    ],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description:
-            "Lore project slug, overriding LORE_PROJECT for this invocation",
-        })
-        .optional(),
       tag: z.text({
         aliases: ["t"],
         description: "The release's tag, byte for byte: `0.28.0`.",
@@ -334,18 +315,11 @@ export class ReleaseCommand {
     }),
     handler: async ({ flags, print }) => {
       if (flags.frozen) {
-        const context: LoreRefusalContext = {};
-        await this.refusals.guard(context, async () => {
-          const { release } = await this.byTag(
-            flags.tag,
-            flags.project,
-            context,
-          );
-          const { markdown } = await this.api.getReleaseChangelog({
-            params: { id: release.id },
-          });
-          print(markdown);
+        const { release } = await this.byTag(flags.tag, flags.project);
+        const { markdown } = await this.api.getReleaseChangelog({
+          params: { id: release.id },
         });
+        print(markdown);
         return;
       }
       print(await this.notes(flags.tag, flags.project));
@@ -386,14 +360,12 @@ export class ReleaseCommand {
     name: "cut",
     description:
       "Bump package.json, prepend the Lore release's notes to CHANGELOG.md, commit and tag, locally",
+    use: [
+      $projectFlag(
+        "Lore project slug, overriding LORE_PROJECT for this invocation",
+      ),
+    ],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description:
-            "Lore project slug, overriding LORE_PROJECT for this invocation",
-        })
-        .optional(),
       bump: z
         .enum(["major", "minor", "patch"])
         .describe("Which part of package.json's version to bump"),
@@ -473,103 +445,97 @@ export class ReleaseCommand {
   public readonly list = $command({
     name: "list",
     description: "List every release in a project, open and published",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ReleaseCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const releases = await this.api.getReleases({ params: { projectId } });
-        const sorted = [...releases].sort((a, b) => a.number - b.number);
+      const releases = await this.api.getReleases({ params: { projectId } });
+      const sorted = [...releases].sort((a, b) => a.number - b.number);
 
-        if (flags.output === "json") {
-          this.render.json(print, sorted);
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, sorted);
+        return;
+      }
 
-        this.render.list(
-          print,
-          sorted.map((release) => ({
-            handle: release.tag ?? `R${release.number}`,
-            title: release.title,
-            fields: [
-              `${release.progress.completed}/${release.progress.total}`,
-              release.releasedAt
-                ? `released ${release.releasedAt}`
-                : release.defaultSince
-                  ? "open, default"
-                  : "open",
-            ],
-          })),
-          undefined,
-          "This project has no releases.",
-        );
-      });
+      this.render.list(
+        print,
+        sorted.map((release) => ({
+          handle: release.tag ?? `R${release.number}`,
+          title: release.title,
+          fields: [
+            `${release.progress.completed}/${release.progress.total}`,
+            release.releasedAt
+              ? `released ${release.releasedAt}`
+              : release.defaultSince
+                ? "open, default"
+                : "open",
+          ],
+        })),
+        undefined,
+        "This project has no releases.",
+      );
     },
   });
 
   public readonly get = $command({
     name: "get",
     description: "One release, with the epics and quests attached to it",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ReleaseCommand.PROJECT_FLAG,
       ...ReleaseCommand.TAG_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { release } = await this.byTag(flags.tag, flags.project, context);
-        const contents = await this.api.getReleaseContents({
-          params: { id: release.id },
-        });
+      const { release } = await this.byTag(flags.tag, flags.project);
+      const contents = await this.api.getReleaseContents({
+        params: { id: release.id },
+      });
 
-        if (flags.output === "json") {
-          this.render.json(print, { ...release, ...contents });
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, { ...release, ...contents });
+        return;
+      }
 
-        this.render.entity(print, {
-          fields: [
-            ["Release", release.tag ?? undefined],
-            ["Title", release.title],
-            [
-              "Progress",
-              `${release.progress.completed}/${release.progress.total}`,
-            ],
-            ["Target", release.targetDate],
-            ["Released", release.releasedAt],
-            ["Default since", release.defaultSince],
+      this.render.entity(print, {
+        fields: [
+          ["Release", release.tag ?? undefined],
+          ["Title", release.title],
+          [
+            "Progress",
+            `${release.progress.completed}/${release.progress.total}`,
           ],
-          body: release.description ?? undefined,
-          sections: [
-            ...(contents.epics.length
-              ? [
-                  {
-                    title: "Epics",
-                    lines: contents.epics.map(
-                      (epic) =>
-                        `E${epic.number}  ${epic.title}  ${epic.status}  ${epic.completed}/${epic.total}`,
-                    ),
-                  },
-                ]
-              : []),
-            ...(contents.looseQuests.length
-              ? [
-                  {
-                    title: "Loose quests",
-                    lines: contents.looseQuests.map(
-                      (quest) =>
-                        `Q${quest.shortId}  ${quest.title}  ${quest.completedAt ? "completed" : "open"}`,
-                    ),
-                  },
-                ]
-              : []),
-          ],
-        });
+          ["Target", release.targetDate],
+          ["Released", release.releasedAt],
+          ["Default since", release.defaultSince],
+        ],
+        body: release.description ?? undefined,
+        sections: [
+          ...(contents.epics.length
+            ? [
+                {
+                  title: "Epics",
+                  lines: contents.epics.map(
+                    (epic) =>
+                      `E${epic.number}  ${epic.title}  ${epic.status}  ${epic.completed}/${epic.total}`,
+                  ),
+                },
+              ]
+            : []),
+          ...(contents.looseQuests.length
+            ? [
+                {
+                  title: "Loose quests",
+                  lines: contents.looseQuests.map(
+                    (quest) =>
+                      `Q${quest.shortId}  ${quest.title}  ${quest.completedAt ? "completed" : "open"}`,
+                  ),
+                },
+              ]
+            : []),
+        ],
       });
     },
   });
@@ -578,8 +544,8 @@ export class ReleaseCommand {
     name: "create",
     description:
       "Create a release. Any number may be open at once, and a new one is never the default",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ReleaseCommand.PROJECT_FLAG,
       ...ReleaseCommand.TAG_FLAG,
       title: z
         .text({ description: "A display title. Defaults to the tag." })
@@ -598,27 +564,24 @@ export class ReleaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const created = await this.api.createRelease({
-          params: { projectId },
-          body: {
-            tag: flags.tag,
-            title: flags.title,
-            description: flags.description,
-            targetDate: flags["target-date"],
-          },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          created,
-          `Created release ${created.tag}`,
-        );
+      const created = await this.api.createRelease({
+        params: { projectId },
+        body: {
+          tag: flags.tag,
+          title: flags.title,
+          description: flags.description,
+          targetDate: flags["target-date"],
+        },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        created,
+        `Created release ${created.tag}`,
+      );
     },
   });
 
@@ -626,8 +589,8 @@ export class ReleaseCommand {
     name: "update",
     description:
       "Edit an open release. --new-tag moves its URL and breaks every shared link",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ReleaseCommand.PROJECT_FLAG,
       ...ReleaseCommand.TAG_FLAG,
       "new-tag": z
         .text({
@@ -652,37 +615,34 @@ export class ReleaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const date = flags["target-date"];
-        const body = {
-          ...(flags["new-tag"] === undefined ? {} : { tag: flags["new-tag"] }),
-          ...(flags.title === undefined ? {} : { title: flags.title }),
-          ...(flags.description === undefined
-            ? {}
-            : { description: flags.description }),
-          ...(date === undefined ? {} : { targetDate: date || null }),
-        };
-        const changed = Object.keys(body);
-        if (changed.length === 0) {
-          throw new UsageError(
-            "Nothing to update: pass at least one of --new-tag, --title, --description or --target-date.",
-          );
-        }
-
-        const { release } = await this.byTag(flags.tag, flags.project, context);
-        const updated = await this.api.updateRelease({
-          params: { id: release.id },
-          body,
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Updated release ${updated.tag}: ${changed.join(", ")}`,
+      const date = flags["target-date"];
+      const body = {
+        ...(flags["new-tag"] === undefined ? {} : { tag: flags["new-tag"] }),
+        ...(flags.title === undefined ? {} : { title: flags.title }),
+        ...(flags.description === undefined
+          ? {}
+          : { description: flags.description }),
+        ...(date === undefined ? {} : { targetDate: date || null }),
+      };
+      const changed = Object.keys(body);
+      if (changed.length === 0) {
+        throw new UsageError(
+          "Nothing to update: pass at least one of --new-tag, --title, --description or --target-date.",
         );
+      }
+
+      const { release } = await this.byTag(flags.tag, flags.project);
+      const updated = await this.api.updateRelease({
+        params: { id: release.id },
+        body,
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Updated release ${updated.tag}: ${changed.join(", ")}`,
+      );
     },
   });
 
@@ -690,29 +650,22 @@ export class ReleaseCommand {
     name: "attach",
     description:
       "Put an epic or a quest in a release. An epic carries its quests with it",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ReleaseCommand.PROJECT_FLAG,
       ...ReleaseCommand.TAG_FLAG,
       ...ReleaseCommand.TARGET_FLAGS,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId, release } = await this.byTag(
-          flags.tag,
-          flags.project,
-          context,
-        );
-        await this.move(projectId, flags, release.id);
+      const { projectId, release } = await this.byTag(flags.tag, flags.project);
+      await this.move(projectId, flags, release.id);
 
-        this.render.written(
-          print,
-          flags.output,
-          { ok: true, tag: flags.tag },
-          `Attached to ${flags.tag}`,
-        );
-      });
+      this.render.written(
+        print,
+        flags.output,
+        { ok: true, tag: flags.tag },
+        `Attached to ${flags.tag}`,
+      );
     },
   });
 
@@ -720,29 +673,22 @@ export class ReleaseCommand {
     name: "detach",
     description:
       "Take an epic or a quest out of a release. An epic takes the quests following it",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ReleaseCommand.PROJECT_FLAG,
       ...ReleaseCommand.TAG_FLAG,
       ...ReleaseCommand.TARGET_FLAGS,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.byTag(
-          flags.tag,
-          flags.project,
-          context,
-        );
-        await this.move(projectId, flags, null);
+      const { projectId } = await this.byTag(flags.tag, flags.project);
+      await this.move(projectId, flags, null);
 
-        this.render.written(
-          print,
-          flags.output,
-          { ok: true, tag: flags.tag },
-          `Detached from ${flags.tag}`,
-        );
-      });
+      this.render.written(
+        print,
+        flags.output,
+        { ok: true, tag: flags.tag },
+        `Detached from ${flags.tag}`,
+      );
     },
   });
 
@@ -750,8 +696,8 @@ export class ReleaseCommand {
     name: "delete",
     description:
       "Delete a release. What is in it is detached, and a published one's frozen record goes",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ReleaseCommand.PROJECT_FLAG,
       ...ReleaseCommand.TAG_FLAG,
       yes: z
         .boolean()
@@ -760,24 +706,21 @@ export class ReleaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (!flags.yes) {
-          throw new UsageError(
-            `Nothing deleted: ${flags.tag} would go for good. Pass --yes to delete it.`,
-          );
-        }
-
-        const { release } = await this.byTag(flags.tag, flags.project, context);
-        await this.api.deleteRelease({ params: { id: release.id } });
-
-        this.render.written(
-          print,
-          flags.output,
-          { ok: true },
-          `Deleted release ${flags.tag}`,
+      if (!flags.yes) {
+        throw new UsageError(
+          `Nothing deleted: ${flags.tag} would go for good. Pass --yes to delete it.`,
         );
-      });
+      }
+
+      const { release } = await this.byTag(flags.tag, flags.project);
+      await this.api.deleteRelease({ params: { id: release.id } });
+
+      this.render.written(
+        print,
+        flags.output,
+        { ok: true },
+        `Deleted release ${flags.tag}`,
+      );
     },
   });
 
@@ -785,8 +728,8 @@ export class ReleaseCommand {
     name: "default",
     description:
       "Point the project's intake at a release, or --clear it. A published one is refused",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ReleaseCommand.PROJECT_FLAG,
       tag: ReleaseCommand.TAG_FLAG.tag.optional(),
       clear: z
         .boolean()
@@ -795,32 +738,29 @@ export class ReleaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (!flags.tag === !flags.clear) {
-          throw new UsageError("Pass --tag, or --clear to clear the default.");
-        }
+      if (!flags.tag === !flags.clear) {
+        throw new UsageError("Pass --tag, or --clear to clear the default.");
+      }
 
-        const { projectId } = await this.projects.named(flags.project, context);
-        const release = flags.tag
-          ? (await this.byTag(flags.tag, flags.project, context)).release
-          : undefined;
+      const { projectId } = await this.projects.named(flags.project);
+      const release = flags.tag
+        ? (await this.byTag(flags.tag, flags.project)).release
+        : undefined;
 
-        const releases = await this.api.setDefaultRelease({
-          params: { projectId },
-          body: { releaseId: release?.id ?? null },
-        });
-
-        const current = releases.find((it) => it.defaultSince);
-        this.render.written(
-          print,
-          flags.output,
-          current ? { tag: current.tag } : {},
-          current
-            ? `${current.tag} is now the default release`
-            : "This project now has no default release",
-        );
+      const releases = await this.api.setDefaultRelease({
+        params: { projectId },
+        body: { releaseId: release?.id ?? null },
       });
+
+      const current = releases.find((it) => it.defaultSince);
+      this.render.written(
+        print,
+        flags.output,
+        current ? { tag: current.tag } : {},
+        current
+          ? `${current.tag} is now the default release`
+          : "This project now has no default release",
+      );
     },
   });
 
@@ -863,12 +803,8 @@ export class ReleaseCommand {
    * The release a tag names, which `getReleases` is the only way to reach: see
    * "Why the release is found client-side".
    */
-  protected async byTag(
-    tag: string,
-    project: string | undefined,
-    context: LoreRefusalContext,
-  ) {
-    const { projectId } = await this.projects.named(project, context);
+  protected async byTag(tag: string, project: string | undefined) {
+    const { projectId } = await this.projects.named(project);
     const releases = await this.api.getReleases({ params: { projectId } });
     const release = releases.find((it) => it.tag === tag);
     if (!release) {

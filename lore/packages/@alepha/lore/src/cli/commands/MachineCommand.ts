@@ -9,15 +9,12 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreJobStatus } from "../services/LoreJobStatus.ts";
 import { LoreMachineProvisioner } from "../services/LoreMachineProvisioner.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 import { HostProviders } from "../services/providers/HostProviders.ts";
 
 /**
@@ -42,7 +39,6 @@ import { HostProviders } from "../services/providers/HostProviders.ts";
 export class MachineCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
   protected readonly providers = $inject(HostProviders);
   protected readonly provisioner = $inject(LoreMachineProvisioner);
@@ -53,16 +49,6 @@ export class MachineCommand {
   );
 
   protected readonly jobsApi = $client<HostJobController>(this.client.scope());
-
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description:
-          "The project, by slug or id. Defaults to LORE_PROJECT, then .alepha/lore.json.",
-      })
-      .optional(),
-  };
 
   protected static readonly MACHINE_ARG = z.text({
     title: "machine",
@@ -111,22 +97,20 @@ export class MachineCommand {
     name: "list",
     description:
       "The machines the project holds or borrows: state, Bay version, modules and ingress",
-    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { items } = await this.api.listMachines({
-          params: { projectId },
-        });
-        if (flags.output === "json") return this.render.json(print, items);
-        this.render.list(
-          print,
-          items.map((it) => this.row(it)),
-          undefined,
-          "This project has no machine. Enrol one with: lore machine create <name>",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const { items } = await this.api.listMachines({
+        params: { projectId },
       });
+      if (flags.output === "json") return this.render.json(print, items);
+      this.render.list(
+        print,
+        items.map((it) => this.row(it)),
+        undefined,
+        "This project has no machine. Enrol one with: lore machine create <name>",
+      );
     },
   });
 
@@ -135,64 +119,62 @@ export class MachineCommand {
     description:
       "One machine: what it reported (inventory, stats, events) and its last commands",
     args: MachineCommand.MACHINE_ARG,
-    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const machine = await this.api.getMachine({
-          params: { projectId, machine: args },
-        });
-        if (flags.output === "json") return this.render.json(print, machine);
-        this.render.entity(print, {
-          fields: [
-            ["machine", machine.slug],
-            ["id", machine.id],
-            ["state", this.state(machine)],
-            ["version", machine.version],
-            ["target", machine.targetVersion],
-            [
-              "platform",
-              [machine.platform, machine.arch].filter(Boolean).join("/"),
-            ],
-            ["modules", machine.modules.join(", ")],
-            ["ingress", machine.ingress],
-            ["public ip", machine.publicIp],
-            [
-              "alerts",
-              machine.alertDiskPercent || machine.alertMemoryPercent
-                ? [
-                    machine.alertDiskPercent
-                      ? `disk ${machine.alertDiskPercent}%`
-                      : undefined,
-                    machine.alertMemoryPercent
-                      ? `memory ${machine.alertMemoryPercent}%`
-                      : undefined,
-                  ]
-                    .filter(Boolean)
-                    .join(", ")
-                : undefined,
-            ],
-            ["last seen", machine.lastSeenAt],
-            [
-              "config",
-              machine.configRevision
-                ? `revision ${machine.configRevision}, applied ${machine.configAckRevision ?? "none"}${machine.configError ? `, refused: ${machine.configError}` : ""}`
-                : undefined,
-            ],
+      const { projectId } = await this.projects.named(flags.project);
+      const machine = await this.api.getMachine({
+        params: { projectId, machine: args },
+      });
+      if (flags.output === "json") return this.render.json(print, machine);
+      this.render.entity(print, {
+        fields: [
+          ["machine", machine.slug],
+          ["id", machine.id],
+          ["state", this.state(machine)],
+          ["version", machine.version],
+          ["target", machine.targetVersion],
+          [
+            "platform",
+            [machine.platform, machine.arch].filter(Boolean).join("/"),
           ],
-          sections: machine.commands.length
-            ? [
-                {
-                  title: "Commands",
-                  lines: machine.commands.map(
-                    (it) =>
-                      `${it.createdAt}  ${it.kind}  ${it.status}${it.error ? `  ${it.error}` : ""}`,
-                  ),
-                },
-              ]
-            : [],
-        });
+          ["modules", machine.modules.join(", ")],
+          ["ingress", machine.ingress],
+          ["public ip", machine.publicIp],
+          [
+            "alerts",
+            machine.alertDiskPercent || machine.alertMemoryPercent
+              ? [
+                  machine.alertDiskPercent
+                    ? `disk ${machine.alertDiskPercent}%`
+                    : undefined,
+                  machine.alertMemoryPercent
+                    ? `memory ${machine.alertMemoryPercent}%`
+                    : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(", ")
+              : undefined,
+          ],
+          ["last seen", machine.lastSeenAt],
+          [
+            "config",
+            machine.configRevision
+              ? `revision ${machine.configRevision}, applied ${machine.configAckRevision ?? "none"}${machine.configError ? `, refused: ${machine.configError}` : ""}`
+              : undefined,
+          ],
+        ],
+        sections: machine.commands.length
+          ? [
+              {
+                title: "Commands",
+                lines: machine.commands.map(
+                  (it) =>
+                    `${it.createdAt}  ${it.kind}  ${it.status}${it.error ? `  ${it.error}` : ""}`,
+                ),
+              },
+            ]
+          : [],
       });
     },
   });
@@ -202,26 +184,23 @@ export class MachineCommand {
     description:
       "Enrol a machine in the project. Prints the one command to run on it; its token is shown once and valid 30 minutes",
     args: z.text({ title: "name", description: "The machine's slug." }),
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       label: z.text({ description: "A free label." }).optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const minted = await this.api.createMachine({
-          params: { projectId },
-          body: { slug: args, ...(flags.label ? { label: flags.label } : {}) },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          { ...minted, install: this.installLine(minted.enrolmentToken) },
-          `Created machine ${minted.machine.slug}. On the machine, within 30 minutes, run:\n  ${this.installLine(minted.enrolmentToken)}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const minted = await this.api.createMachine({
+        params: { projectId },
+        body: { slug: args, ...(flags.label ? { label: flags.label } : {}) },
       });
+      this.render.written(
+        print,
+        flags.output,
+        { ...minted, install: this.installLine(minted.enrolmentToken) },
+        `Created machine ${minted.machine.slug}. On the machine, within 30 minutes, run:\n  ${this.installLine(minted.enrolmentToken)}`,
+      );
     },
   });
 
@@ -230,21 +209,19 @@ export class MachineCommand {
     description:
       "A new one-time token for a machine whose first one expired or whose disk was wiped; the bearer it held stops working",
     args: MachineCommand.MACHINE_ARG,
-    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const minted = await this.api.reenrolMachine({
-          params: { projectId, machine: args },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          { ...minted, install: this.installLine(minted.enrolmentToken) },
-          `New token for ${minted.machine.slug}. On the machine, within 30 minutes, run:\n  ${this.installLine(minted.enrolmentToken)}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const minted = await this.api.reenrolMachine({
+        params: { projectId, machine: args },
       });
+      this.render.written(
+        print,
+        flags.output,
+        { ...minted, install: this.installLine(minted.enrolmentToken) },
+        `New token for ${minted.machine.slug}. On the machine, within 30 minutes, run:\n  ${this.installLine(minted.enrolmentToken)}`,
+      );
     },
   });
 
@@ -253,8 +230,8 @@ export class MachineCommand {
     description:
       "Rename a machine, change its label, or set its disk and memory alert thresholds",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       name: z.text({ description: "Its new slug." }).optional(),
       label: z
         .text({ description: "Its new label; an empty one clears it." })
@@ -274,53 +251,45 @@ export class MachineCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (
-          flags.name === undefined &&
-          flags.label === undefined &&
-          flags["alert-disk"] === undefined &&
-          flags["alert-memory"] === undefined
-        ) {
-          throw new UsageError(
-            "Nothing to change: pass --name, --label, --alert-disk or --alert-memory.",
-          );
-        }
-        const alertDisk =
-          flags["alert-disk"] === undefined
-            ? undefined
-            : MachineCommand.percentLimitOf(
-                "--alert-disk",
-                flags["alert-disk"],
-              );
-        const alertMemory =
-          flags["alert-memory"] === undefined
-            ? undefined
-            : MachineCommand.percentLimitOf(
-                "--alert-memory",
-                flags["alert-memory"],
-              );
-        const { projectId } = await this.projects.named(flags.project, context);
-        const updated = await this.api.updateMachine({
-          params: { projectId, machine: args },
-          body: {
-            ...(flags.name !== undefined ? { slug: flags.name } : {}),
-            ...(flags.label !== undefined
-              ? { label: flags.label || null }
-              : {}),
-            ...(alertDisk !== undefined ? { alertDiskPercent: alertDisk } : {}),
-            ...(alertMemory !== undefined
-              ? { alertMemoryPercent: alertMemory }
-              : {}),
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Updated machine ${updated.slug}`,
+      if (
+        flags.name === undefined &&
+        flags.label === undefined &&
+        flags["alert-disk"] === undefined &&
+        flags["alert-memory"] === undefined
+      ) {
+        throw new UsageError(
+          "Nothing to change: pass --name, --label, --alert-disk or --alert-memory.",
         );
+      }
+      const alertDisk =
+        flags["alert-disk"] === undefined
+          ? undefined
+          : MachineCommand.percentLimitOf("--alert-disk", flags["alert-disk"]);
+      const alertMemory =
+        flags["alert-memory"] === undefined
+          ? undefined
+          : MachineCommand.percentLimitOf(
+              "--alert-memory",
+              flags["alert-memory"],
+            );
+      const { projectId } = await this.projects.named(flags.project);
+      const updated = await this.api.updateMachine({
+        params: { projectId, machine: args },
+        body: {
+          ...(flags.name !== undefined ? { slug: flags.name } : {}),
+          ...(flags.label !== undefined ? { label: flags.label || null } : {}),
+          ...(alertDisk !== undefined ? { alertDiskPercent: alertDisk } : {}),
+          ...(alertMemory !== undefined
+            ? { alertMemoryPercent: alertMemory }
+            : {}),
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Updated machine ${updated.slug}`,
+      );
     },
   });
 
@@ -329,8 +298,8 @@ export class MachineCommand {
     description:
       "Delete a machine; refused while an app, a stack or a job names it. Nothing on the machine stops",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe("Required: the machine's link and history go with it.")
@@ -338,24 +307,21 @@ export class MachineCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        if (!flags.yes) {
-          throw new UsageError(
-            "Nothing deleted: the machine's link and history would go. Pass --yes to delete it.",
-          );
-        }
-        const { projectId } = await this.projects.named(flags.project, context);
-        const result = await this.api.deleteMachine({
-          params: { projectId, machine: args },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Deleted machine ${args}`,
+      if (!flags.yes) {
+        throw new UsageError(
+          "Nothing deleted: the machine's link and history would go. Pass --yes to delete it.",
         );
+      }
+      const { projectId } = await this.projects.named(flags.project);
+      const result = await this.api.deleteMachine({
+        params: { projectId, machine: args },
       });
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        `Deleted machine ${args}`,
+      );
     },
   });
 
@@ -363,21 +329,19 @@ export class MachineCommand {
     name: "upgrade-all",
     description:
       "Upgrade every machine of the project that runs an older Bay than this Lore installs",
-    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const result = await this.api.upgradeAllMachines({
-          params: { projectId },
-        });
-        if (flags.output === "json") return this.render.json(print, result);
-        for (const it of result.queued)
-          print(`${it.slug}: upgrading to Bay ${it.version}`);
-        for (const it of result.skipped) print(`${it.slug}: ${it.reason}`);
-        if (!result.queued.length && !result.skipped.length)
-          print("This project has no machine.");
+      const { projectId } = await this.projects.named(flags.project);
+      const result = await this.api.upgradeAllMachines({
+        params: { projectId },
       });
+      if (flags.output === "json") return this.render.json(print, result);
+      for (const it of result.queued)
+        print(`${it.slug}: upgrading to Bay ${it.version}`);
+      for (const it of result.skipped) print(`${it.slug}: ${it.reason}`);
+      if (!result.queued.length && !result.skipped.length)
+        print("This project has no machine.");
     },
   });
 
@@ -386,26 +350,23 @@ export class MachineCommand {
     description:
       "Upgrade a machine's Bay, to the version this Lore installs unless --version names one",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       version: z.text({ description: "The release, x.y.z." }).optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const queued = await this.api.upgradeMachine({
-          params: { projectId, machine: args },
-          body: flags.version ? { version: flags.version } : {},
-        });
-        this.render.written(
-          print,
-          flags.output,
-          queued,
-          `Upgrading ${args} to Bay ${queued.version}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const queued = await this.api.upgradeMachine({
+        params: { projectId, machine: args },
+        body: flags.version ? { version: flags.version } : {},
       });
+      this.render.written(
+        print,
+        flags.output,
+        queued,
+        `Upgrading ${args} to Bay ${queued.version}`,
+      );
     },
   });
 
@@ -414,21 +375,19 @@ export class MachineCommand {
     description:
       "Restart a machine's Bay through its supervisor; refused offline and while a job runs on it",
     args: MachineCommand.MACHINE_ARG,
-    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const queued = await this.api.restartMachine({
-          params: { projectId, machine: args },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          queued,
-          `Restarting Bay on ${args}: lore machine commands ${args} shows how it ended`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const queued = await this.api.restartMachine({
+        params: { projectId, machine: args },
       });
+      this.render.written(
+        print,
+        flags.output,
+        queued,
+        `Restarting Bay on ${args}: lore machine commands ${args} shows how it ended`,
+      );
     },
   });
 
@@ -437,8 +396,8 @@ export class MachineCommand {
     description:
       "Run one app of a machine, or a stack's app service (<stack>.<service>), at 1 to 32 replicas, live",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       app: z.text({
         description:
           "The app, as the machine's Apps tab lists it: <stack>.<service> for a stack's.",
@@ -448,24 +407,21 @@ export class MachineCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const queued = await this.api.scaleMachineApp({
-          params: { projectId, machine: args },
-          body: {
-            app: flags.app,
-            environment: flags.environment,
-            replicas: flags.replicas,
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          queued,
-          `Scaling ${flags.app}/${flags.environment} on ${args} to ${flags.replicas} replicas: \`lore machine commands ${args}\` shows how it went`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const queued = await this.api.scaleMachineApp({
+        params: { projectId, machine: args },
+        body: {
+          app: flags.app,
+          environment: flags.environment,
+          replicas: flags.replicas,
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        queued,
+        `Scaling ${flags.app}/${flags.environment} on ${args} to ${flags.replicas} replicas: \`lore machine commands ${args}\` shows how it went`,
+      );
     },
   });
 
@@ -480,31 +436,28 @@ export class MachineCommand {
     name: "commands",
     description: "The commands a machine was sent, newest first",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       limit: z.integer().min(1).max(200).describe("How many.").optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { items } = await this.api.listMachineCommands({
-          params: { projectId, machine: args },
-          query: flags.limit ? { limit: flags.limit } : {},
-        });
-        if (flags.output === "json") return this.render.json(print, items);
-        this.render.list(
-          print,
-          items.map((it) => ({
-            handle: it.createdAt,
-            title: `${it.kind} ${it.status}`,
-            fields: [it.step, it.error],
-          })),
-          undefined,
-          "No command was sent to this machine.",
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const { items } = await this.api.listMachineCommands({
+        params: { projectId, machine: args },
+        query: flags.limit ? { limit: flags.limit } : {},
       });
+      if (flags.output === "json") return this.render.json(print, items);
+      this.render.list(
+        print,
+        items.map((it) => ({
+          handle: it.createdAt,
+          title: `${it.kind} ${it.status}`,
+          fields: [it.step, it.error],
+        })),
+        undefined,
+        "No command was sent to this machine.",
+      );
     },
   });
 
@@ -519,8 +472,8 @@ export class MachineCommand {
     description:
       "Every job that ran on a machine, newest first, whatever its project; --cancel stops one",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       status: z
         .enum([
           "queued",
@@ -548,54 +501,48 @@ export class MachineCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const machine = await this.api.getMachine({
-          params: { projectId, machine: args },
-        });
-        if (flags.cancel) {
-          const job = await this.jobsApi.cancelHostJob({
-            params: { machineId: machine.id, jobId: flags.cancel },
-          });
-          this.render.written(
-            print,
-            flags.output,
-            job,
-            job.status === "cancelled"
-              ? `Cancelled job ${job.id} on ${machine.slug}`
-              : `Stopping job ${job.id} on ${machine.slug}`,
-          );
-          return;
-        }
-        const limit = flags.limit ?? 50;
-        const { items } = await this.jobsApi.listHostJobs({
-          params: { machineId: machine.id },
-          query: { limit: flags.status ? 500 : limit },
-        });
-        const jobs = (
-          flags.status
-            ? items.filter((item) => item.status === flags.status)
-            : items
-        ).slice(0, limit);
-        if (flags.output === "json") {
-          this.render.json(print, { machine: machine.slug, jobs });
-          return;
-        }
-        this.render.list(
-          print,
-          jobs.map((job) => ({
-            handle: job.id,
-            title: `${job.prompt ?? job.kind} ${job.status}`,
-            fields: [
-              `in ${job.project.slug ?? job.project.title}`,
-              job.queuedAt,
-            ],
-          })),
-          undefined,
-          this.jobStatus.empty(flags.status, "on this machine"),
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const machine = await this.api.getMachine({
+        params: { projectId, machine: args },
       });
+      if (flags.cancel) {
+        const job = await this.jobsApi.cancelHostJob({
+          params: { machineId: machine.id, jobId: flags.cancel },
+        });
+        this.render.written(
+          print,
+          flags.output,
+          job,
+          job.status === "cancelled"
+            ? `Cancelled job ${job.id} on ${machine.slug}`
+            : `Stopping job ${job.id} on ${machine.slug}`,
+        );
+        return;
+      }
+      const limit = flags.limit ?? 50;
+      const { items } = await this.jobsApi.listHostJobs({
+        params: { machineId: machine.id },
+        query: { limit: flags.status ? 500 : limit },
+      });
+      const jobs = (
+        flags.status
+          ? items.filter((item) => item.status === flags.status)
+          : items
+      ).slice(0, limit);
+      if (flags.output === "json") {
+        this.render.json(print, { machine: machine.slug, jobs });
+        return;
+      }
+      this.render.list(
+        print,
+        jobs.map((job) => ({
+          handle: job.id,
+          title: `${job.prompt ?? job.kind} ${job.status}`,
+          fields: [`in ${job.project.slug ?? job.project.title}`, job.queuedAt],
+        })),
+        undefined,
+        this.jobStatus.empty(flags.status, "on this machine"),
+      );
     },
   });
 
@@ -604,27 +551,24 @@ export class MachineCommand {
     description:
       "Lend a machine to another project, which may then deploy onto it; machine:lend in both",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       to: z.text({ description: "The project to lend it to, by slug or id." }),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const to = await this.projects.named(flags.to, context);
-        const lent = await this.api.lendMachine({
-          params: { projectId, machine: args },
-          body: { projectId: to.projectId },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          lent,
-          `Lent ${lent.slug} to ${flags.to}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const to = await this.projects.named(flags.to);
+      const lent = await this.api.lendMachine({
+        params: { projectId, machine: args },
+        body: { projectId: to.projectId },
       });
+      this.render.written(
+        print,
+        flags.output,
+        lent,
+        `Lent ${lent.slug} to ${flags.to}`,
+      );
     },
   });
 
@@ -633,21 +577,19 @@ export class MachineCommand {
     description:
       "Make a machine the project holds or borrows its default: the one a run that names no machine takes; it must run jobs",
     args: MachineCommand.MACHINE_ARG,
-    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const machine = await this.api.setDefaultMachine({
-          params: { projectId, machine: args },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          machine,
-          `${machine.slug} is the project's default machine`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const machine = await this.api.setDefaultMachine({
+        params: { projectId, machine: args },
       });
+      this.render.written(
+        print,
+        flags.output,
+        machine,
+        `${machine.slug} is the project's default machine`,
+      );
     },
   });
 
@@ -655,30 +597,27 @@ export class MachineCommand {
     name: "unlend",
     description: "Take a machine's loan to another project back",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       from: z.text({ description: "The borrowing project, by slug or id." }),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const from = await this.projects.named(flags.from, context);
-        const result = await this.api.unlendMachine({
-          params: {
-            projectId,
-            machine: args,
-            otherProjectId: from.projectId,
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Took ${args} back from ${flags.from}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const from = await this.projects.named(flags.from);
+      const result = await this.api.unlendMachine({
+        params: {
+          projectId,
+          machine: args,
+          otherProjectId: from.projectId,
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        `Took ${args} back from ${flags.from}`,
+      );
     },
   });
 
@@ -690,38 +629,36 @@ export class MachineCommand {
       MachineCommand.MACHINE_ARG,
       z.text({ title: "config", description: "JSON, @file, or - for stdin." }),
     ]),
-    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const [machine, raw] = args;
-        const text =
-          raw === "-"
-            ? readFileSync(0, "utf8")
-            : raw.startsWith("@")
-              ? readFileSync(raw.slice(1), "utf8")
-              : raw;
-        let config: unknown;
-        try {
-          config = JSON.parse(text);
-        } catch {
-          throw new UsageError("The configuration is not valid JSON.");
-        }
-        if (!config || typeof config !== "object" || Array.isArray(config)) {
-          throw new UsageError("The configuration is a JSON object.");
-        }
-        const { projectId } = await this.projects.named(flags.project, context);
-        const result = await this.api.configureMachine({
-          params: { projectId, machine },
-          body: { config: config as Record<string, unknown> },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Sent configuration revision ${result.revision} to ${machine}`,
-        );
+      const [machine, raw] = args;
+      const text =
+        raw === "-"
+          ? readFileSync(0, "utf8")
+          : raw.startsWith("@")
+            ? readFileSync(raw.slice(1), "utf8")
+            : raw;
+      let config: unknown;
+      try {
+        config = JSON.parse(text);
+      } catch {
+        throw new UsageError("The configuration is not valid JSON.");
+      }
+      if (!config || typeof config !== "object" || Array.isArray(config)) {
+        throw new UsageError("The configuration is a JSON object.");
+      }
+      const { projectId } = await this.projects.named(flags.project);
+      const result = await this.api.configureMachine({
+        params: { projectId, machine },
+        body: { config: config as Record<string, unknown> },
       });
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        `Sent configuration revision ${result.revision} to ${machine}`,
+      );
     },
   });
 
@@ -730,8 +667,8 @@ export class MachineCommand {
     description:
       "Set some keys of the configuration Lore holds for a machine, keeping every other: --set runners:memoryMax=85% --set runners:concurrency:write=2 (a value is read as JSON when it parses, else as text; null removes the key)",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       set: z
         .array(z.text())
         .describe("key=value, by Bay's colon path; repeated."),
@@ -745,26 +682,23 @@ export class MachineCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const set = MachineCommand.patchOf(flags.set);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const result = await this.api.patchMachineConfig({
-          params: { projectId, machine: args },
-          body: {
-            set,
-            ...(flags.expectedRevision === undefined
-              ? {}
-              : { expectedRevision: flags.expectedRevision }),
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Sent configuration revision ${result.revision} to ${args}`,
-        );
+      const set = MachineCommand.patchOf(flags.set);
+      const { projectId } = await this.projects.named(flags.project);
+      const result = await this.api.patchMachineConfig({
+        params: { projectId, machine: args },
+        body: {
+          set,
+          ...(flags.expectedRevision === undefined
+            ? {}
+            : { expectedRevision: flags.expectedRevision }),
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        `Sent configuration revision ${result.revision} to ${args}`,
+      );
     },
   });
 
@@ -806,35 +740,33 @@ export class MachineCommand {
     description:
       "How a machine takes public traffic: cloudflare, caddy or none, and what it last reported",
     args: MachineCommand.MACHINE_ARG,
-    flags: z.object({ ...MachineCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const ingress = await this.api.getMachineIngress({
-          params: { projectId, machine: args },
-        });
-        if (flags.output === "json") return this.render.json(print, ingress);
-        this.render.entity(print, {
-          fields: [
-            ["mode", ingress.mode],
-            [
-              "account",
-              ingress.accountName
-                ? `${ingress.accountName} (${ingress.accountId})`
-                : ingress.accountId,
-            ],
-            ["tunnel token", ingress.tunnelTokenSet ? "set" : undefined],
-            ["replicas", ingress.replicas?.toString()],
-            ["acme email", ingress.acmeEmail],
-            [
-              "ports",
-              ingress.httpPort || ingress.httpsPort
-                ? `${ingress.httpPort ?? 80}/${ingress.httpsPort ?? 443}`
-                : undefined,
-            ],
+      const { projectId } = await this.projects.named(flags.project);
+      const ingress = await this.api.getMachineIngress({
+        params: { projectId, machine: args },
+      });
+      if (flags.output === "json") return this.render.json(print, ingress);
+      this.render.entity(print, {
+        fields: [
+          ["mode", ingress.mode],
+          [
+            "account",
+            ingress.accountName
+              ? `${ingress.accountName} (${ingress.accountId})`
+              : ingress.accountId,
           ],
-        });
+          ["tunnel token", ingress.tunnelTokenSet ? "set" : undefined],
+          ["replicas", ingress.replicas?.toString()],
+          ["acme email", ingress.acmeEmail],
+          [
+            "ports",
+            ingress.httpPort || ingress.httpsPort
+              ? `${ingress.httpPort ?? 80}/${ingress.httpsPort ?? 443}`
+              : undefined,
+          ],
+        ],
       });
     },
   });
@@ -844,8 +776,8 @@ export class MachineCommand {
     description:
       "Set how a machine takes public traffic: cloudflare (an Account or a tunnel token), caddy (ACME) or none",
     args: MachineCommand.MACHINE_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       mode: z.enum(["cloudflare", "caddy", "none"]).describe("The ingress."),
       account: z
         .text({
@@ -885,34 +817,31 @@ export class MachineCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const token =
-          flags["tunnel-token"] === "-"
-            ? readFileSync(0, "utf8").trim()
-            : flags["tunnel-token"];
-        const ingress = await this.api.setMachineIngress({
-          params: { projectId, machine: args },
-          body: {
-            mode: flags.mode,
-            ...(flags.account ? { accountId: flags.account } : {}),
-            ...(token ? { tunnelToken: token } : {}),
-            ...(flags.replicas ? { replicas: flags.replicas } : {}),
-            ...(flags["acme-email"] ? { acmeEmail: flags["acme-email"] } : {}),
-            ...(flags["http-port"] ? { httpPort: flags["http-port"] } : {}),
-            ...(flags["https-port"] ? { httpsPort: flags["https-port"] } : {}),
-          },
-        });
-        this.render.written(
-          print,
-          flags.output,
-          ingress,
-          ingress.mode === "cloudflare" && ingress.accountName
-            ? `${args} now takes public traffic through cloudflare, with the account ${ingress.accountName}`
-            : `${args} now takes public traffic through ${ingress.mode}`,
-        );
+      const { projectId } = await this.projects.named(flags.project);
+      const token =
+        flags["tunnel-token"] === "-"
+          ? readFileSync(0, "utf8").trim()
+          : flags["tunnel-token"];
+      const ingress = await this.api.setMachineIngress({
+        params: { projectId, machine: args },
+        body: {
+          mode: flags.mode,
+          ...(flags.account ? { accountId: flags.account } : {}),
+          ...(token ? { tunnelToken: token } : {}),
+          ...(flags.replicas ? { replicas: flags.replicas } : {}),
+          ...(flags["acme-email"] ? { acmeEmail: flags["acme-email"] } : {}),
+          ...(flags["http-port"] ? { httpPort: flags["http-port"] } : {}),
+          ...(flags["https-port"] ? { httpsPort: flags["https-port"] } : {}),
+        },
       });
+      this.render.written(
+        print,
+        flags.output,
+        ingress,
+        ingress.mode === "cloudflare" && ingress.accountName
+          ? `${args} now takes public traffic through cloudflare, with the account ${ingress.accountName}`
+          : `${args} now takes public traffic through ${ingress.mode}`,
+      );
     },
   });
 
@@ -927,8 +856,8 @@ export class MachineCommand {
     name: "provision",
     description:
       "Buy a server from a cloud provider, install Bay on it and enrol it as a machine of the project; waits until it is online",
+    use: [$projectFlag()],
     flags: z.object({
-      ...MachineCommand.PROJECT_FLAG,
       provider: z
         .text({
           description:
@@ -957,30 +886,27 @@ export class MachineCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const provider = this.providers.pick(flags.provider);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const done = await this.provisioner.provision(
-          {
-            provider,
-            projectId,
-            ...(flags.name ? { name: flags.name } : {}),
-            type: flags.type ?? provider.defaults.type,
-            zone: flags.zone ?? provider.defaults.zone,
-            timeoutSeconds: flags.timeout ?? 300,
-          },
-          flags.output === "json" ? () => {} : print,
-        );
-        this.render.written(
-          print,
-          flags.output,
-          done,
-          done.online
-            ? `Machine ${done.slug} is online at ${done.publicIp}`
-            : `Machine ${done.slug} was created at ${done.publicIp} but is not online yet: lore machine get ${done.slug}`,
-        );
-      });
+      const provider = this.providers.pick(flags.provider);
+      const { projectId } = await this.projects.named(flags.project);
+      const done = await this.provisioner.provision(
+        {
+          provider,
+          projectId,
+          ...(flags.name ? { name: flags.name } : {}),
+          type: flags.type ?? provider.defaults.type,
+          zone: flags.zone ?? provider.defaults.zone,
+          timeoutSeconds: flags.timeout ?? 300,
+        },
+        flags.output === "json" ? () => {} : print,
+      );
+      this.render.written(
+        print,
+        flags.output,
+        done,
+        done.online
+          ? `Machine ${done.slug} is online at ${done.publicIp}`
+          : `Machine ${done.slug} was created at ${done.publicIp} but is not online yet: lore machine get ${done.slug}`,
+      );
     },
   });
 

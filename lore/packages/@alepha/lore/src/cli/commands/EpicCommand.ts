@@ -4,6 +4,7 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import {
   pullRequestBodyOf,
   pullRequestFlags,
@@ -14,10 +15,6 @@ import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 import { ProjectExporter } from "../services/ProjectExporter.ts";
 
 /**
@@ -49,7 +46,6 @@ export class EpicCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly refs = $inject(LoreReferences);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -64,15 +60,6 @@ export class EpicCommand {
     this.client.scope(),
   );
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
-
   protected static readonly REF_ARG = z.text({
     title: "ref",
     description:
@@ -82,33 +69,31 @@ export class EpicCommand {
   public readonly list = $command({
     name: "list",
     description: "List every epic of a project, whatever its status",
-    flags: z.object({ ...EpicCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const epics = await this.epicApi.getEpics({ params: { projectId } });
+      const epics = await this.epicApi.getEpics({ params: { projectId } });
 
-        if (flags.output === "json") {
-          this.render.json(print, epics);
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, epics);
+        return;
+      }
 
-        this.render.list(
-          print,
-          epics.map((epic) => ({
-            handle: `E${epic.number}`,
-            title: epic.title,
-            fields: [
-              epic.status,
-              `${epic.progress.completed}/${epic.progress.total}`,
-            ],
-          })),
-          undefined,
-          "This project has no epics.",
-        );
-      });
+      this.render.list(
+        print,
+        epics.map((epic) => ({
+          handle: `E${epic.number}`,
+          title: epic.title,
+          fields: [
+            epic.status,
+            `${epic.progress.completed}/${epic.progress.total}`,
+          ],
+        })),
+        undefined,
+        "This project has no epics.",
+      );
     },
   });
 
@@ -117,115 +102,113 @@ export class EpicCommand {
     description:
       "Show one epic: its status, progress, plan, pull requests and the folios filed under it",
     args: EpicCommand.REF_ARG,
-    flags: z.object({ ...EpicCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const number = this.refs.epic(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const epic = await this.epicApi.getEpicDetailByNumber({
-          params: { projectId, number },
-        });
-        // `reviews` is what `epic_get` turns into `review` (#E121): the open
-        // questions and the decision log.
-        const { reviews } = epic;
-        const pullRequests = await this.withStates(
-          projectId,
-          epic.pullRequests ?? [],
-        );
+      const epic = await this.epicApi.getEpicDetailByNumber({
+        params: { projectId, number },
+      });
+      // `reviews` is what `epic_get` turns into `review` (#E121): the open
+      // questions and the decision log.
+      const { reviews } = epic;
+      const pullRequests = await this.withStates(
+        projectId,
+        epic.pullRequests ?? [],
+      );
 
-        if (flags.output === "json") {
-          this.render.json(print, { ...epic, pullRequests });
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, { ...epic, pullRequests });
+        return;
+      }
 
-        const items = reviews.reviews
-          .flatMap((review) => review.items)
-          .sort((a, b) => a.number - b.number);
-        const open = items.filter((item) => item.state === "open");
-        // Blockers first and apart (#Q3634): a problem that stops the plan
-        // outranks a question about it.
-        const openBlockers = open.filter((item) => item.kind === "blocker");
-        const openQuestions = open.filter((item) => item.kind !== "blocker");
-        const log = items.filter((item) =>
-          item.kind === "question" || item.kind === "blocker"
-            ? item.state === "answered"
-            : item.kind === "decision" && item.replacedBy == null,
-        );
-        const lines = (list: typeof open) =>
-          list.flatMap((item) => [
-            `${item.number}. ${item.title}`,
-            ...item.suggestions.map(
-              (suggestion, index) =>
-                `   ${index}${item.recommended === index ? "*" : " "} ${suggestion.label}${suggestion.cost ? ` (${suggestion.cost})` : ""}`,
-            ),
-          ]);
+      const items = reviews.reviews
+        .flatMap((review) => review.items)
+        .sort((a, b) => a.number - b.number);
+      const open = items.filter((item) => item.state === "open");
+      // Blockers first and apart (#Q3634): a problem that stops the plan
+      // outranks a question about it.
+      const openBlockers = open.filter((item) => item.kind === "blocker");
+      const openQuestions = open.filter((item) => item.kind !== "blocker");
+      const log = items.filter((item) =>
+        item.kind === "question" || item.kind === "blocker"
+          ? item.state === "answered"
+          : item.kind === "decision" && item.replacedBy == null,
+      );
+      const lines = (list: typeof open) =>
+        list.flatMap((item) => [
+          `${item.number}. ${item.title}`,
+          ...item.suggestions.map(
+            (suggestion, index) =>
+              `   ${index}${item.recommended === index ? "*" : " "} ${suggestion.label}${suggestion.cost ? ` (${suggestion.cost})` : ""}`,
+          ),
+        ]);
 
-        const { progress } = epic;
-        this.render.entity(print, {
-          fields: [
-            ["Epic", `E${epic.number}`],
-            ["Title", epic.title],
-            ["Status", epic.status],
-            [
-              "Progress",
-              `${progress.completed} done, ${progress.inProgress} in progress, ${progress.shelved} shelved, of ${progress.total}`,
-            ],
-            [
-              "After",
-              epic.dependsOnNumber
-                ? `E${epic.dependsOnNumber} (${epic.dependsOnStatus})`
-                : undefined,
-            ],
-            ["Started", epic.startedAt],
-            ["Completed", epic.completedAt],
+      const { progress } = epic;
+      this.render.entity(print, {
+        fields: [
+          ["Epic", `E${epic.number}`],
+          ["Title", epic.title],
+          ["Status", epic.status],
+          [
+            "Progress",
+            `${progress.completed} done, ${progress.inProgress} in progress, ${progress.shelved} shelved, of ${progress.total}`,
           ],
-          body: epic.description,
-          sections: [
-            ...(epic.folios.length
-              ? [
-                  {
-                    title: "Folios",
-                    lines: epic.folios.map(
-                      (folio) => `F${folio.shortId}  ${folio.title}`,
-                    ),
-                  },
-                ]
-              : []),
-            ...(pullRequests.length
-              ? [
-                  {
-                    title: "Pull requests",
-                    lines: pullRequests.map(pullRequestLineOf),
-                  },
-                ]
-              : []),
-            ...(openBlockers.length
-              ? [{ title: "Open review blockers", lines: lines(openBlockers) }]
-              : []),
-            ...(openQuestions.length
-              ? [
-                  {
-                    title: "Open review questions",
-                    lines: lines(openQuestions),
-                  },
-                ]
-              : []),
-            ...(log.length
-              ? [
-                  {
-                    title: "Decision log",
-                    lines: log.map((item) =>
-                      item.kind === "question" || item.kind === "blocker"
-                        ? `${item.number}. ${item.kind === "blocker" ? "blocker: " : ""}${item.title} Answer: ${item.answer ?? ""}`
-                        : `${item.number}. decision: ${item.title}`,
-                    ),
-                  },
-                ]
-              : []),
+          [
+            "After",
+            epic.dependsOnNumber
+              ? `E${epic.dependsOnNumber} (${epic.dependsOnStatus})`
+              : undefined,
           ],
-        });
+          ["Started", epic.startedAt],
+          ["Completed", epic.completedAt],
+        ],
+        body: epic.description,
+        sections: [
+          ...(epic.folios.length
+            ? [
+                {
+                  title: "Folios",
+                  lines: epic.folios.map(
+                    (folio) => `F${folio.shortId}  ${folio.title}`,
+                  ),
+                },
+              ]
+            : []),
+          ...(pullRequests.length
+            ? [
+                {
+                  title: "Pull requests",
+                  lines: pullRequests.map(pullRequestLineOf),
+                },
+              ]
+            : []),
+          ...(openBlockers.length
+            ? [{ title: "Open review blockers", lines: lines(openBlockers) }]
+            : []),
+          ...(openQuestions.length
+            ? [
+                {
+                  title: "Open review questions",
+                  lines: lines(openQuestions),
+                },
+              ]
+            : []),
+          ...(log.length
+            ? [
+                {
+                  title: "Decision log",
+                  lines: log.map((item) =>
+                    item.kind === "question" || item.kind === "blocker"
+                      ? `${item.number}. ${item.kind === "blocker" ? "blocker: " : ""}${item.title} Answer: ${item.answer ?? ""}`
+                      : `${item.number}. decision: ${item.title}`,
+                  ),
+                },
+              ]
+            : []),
+        ],
       });
     },
   });
@@ -234,8 +217,8 @@ export class EpicCommand {
     name: "create",
     description:
       "Create an epic, as a draft: its quests are drafts, not ready to be taken, until it is marked ready",
+    use: [$projectFlag()],
     flags: z.object({
-      ...EpicCommand.PROJECT_FLAG,
       title: z.text({
         minLength: 3,
         maxLength: 80,
@@ -257,26 +240,23 @@ export class EpicCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const created = await this.epicApi.createEpic({
-          params: { projectId },
-          body: {
-            title: flags.title,
-            description: flags.description,
-            dependsOn: await this.dependsOn(projectId, flags["depends-on"]),
-          },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          created,
-          `Created E${created.number} ${created.title}, as a draft`,
-        );
+      const created = await this.epicApi.createEpic({
+        params: { projectId },
+        body: {
+          title: flags.title,
+          description: flags.description,
+          dependsOn: await this.dependsOn(projectId, flags["depends-on"]),
+        },
       });
+
+      this.render.written(
+        print,
+        flags.output,
+        created,
+        `Created E${created.number} ${created.title}, as a draft`,
+      );
     },
   });
 
@@ -284,8 +264,8 @@ export class EpicCommand {
     name: "update",
     description: "Change an epic's title, plan or predecessor",
     args: EpicCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...EpicCommand.PROJECT_FLAG,
       title: z
         .text({ minLength: 3, maxLength: 80, description: "A new title." })
         .optional(),
@@ -305,41 +285,38 @@ export class EpicCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const changed = [
-          ...(flags.title !== undefined ? ["title"] : []),
-          ...(flags.description !== undefined ? ["description"] : []),
-          ...(flags["depends-on"] !== undefined ? ["depends-on"] : []),
-        ];
-        if (changed.length === 0) {
-          throw new UsageError(
-            "Nothing to update: pass at least one of --title, --description or --depends-on.",
-          );
-        }
-
-        const { projectId } = await this.projects.named(flags.project, context);
-
-        const target = await this.epicApi.getEpicByNumber({
-          params: { projectId, number },
-        });
-        const updated = await this.epicApi.updateEpic({
-          params: { id: target.id },
-          body: {
-            title: flags.title,
-            description: flags.description,
-            dependsOn: await this.dependsOn(projectId, flags["depends-on"]),
-          },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Updated E${number}: ${changed.join(", ")}`,
+      const number = this.refs.epic(args);
+      const changed = [
+        ...(flags.title !== undefined ? ["title"] : []),
+        ...(flags.description !== undefined ? ["description"] : []),
+        ...(flags["depends-on"] !== undefined ? ["depends-on"] : []),
+      ];
+      if (changed.length === 0) {
+        throw new UsageError(
+          "Nothing to update: pass at least one of --title, --description or --depends-on.",
         );
+      }
+
+      const { projectId } = await this.projects.named(flags.project);
+
+      const target = await this.epicApi.getEpicByNumber({
+        params: { projectId, number },
       });
+      const updated = await this.epicApi.updateEpic({
+        params: { id: target.id },
+        body: {
+          title: flags.title,
+          description: flags.description,
+          dependsOn: await this.dependsOn(projectId, flags["depends-on"]),
+        },
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Updated E${number}: ${changed.join(", ")}`,
+      );
     },
   });
 
@@ -348,8 +325,8 @@ export class EpicCommand {
     description:
       "Set an epic to draft or ready. The other statuses follow from its quests",
     args: EpicCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...EpicCommand.PROJECT_FLAG,
       status: z
         .enum(["draft", "ready"])
         .describe(
@@ -358,34 +335,31 @@ export class EpicCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const number = this.refs.epic(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const target = await this.epicApi.getEpicByNumber({
-          params: { projectId, number },
-        });
-        const updated = await this.epicApi.setEpicStatus({
-          params: { id: target.id },
-          body: { status: flags.status },
-        });
-
-        const open = updated.openQuestions ?? 0;
-        const blockers = updated.openBlockers ?? 0;
-        const still = [
-          blockers > 0 ? `${blockers} review blockers` : undefined,
-          open > 0 ? `${open} review questions` : undefined,
-        ].filter(Boolean);
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          still.length > 0
-            ? `E${number} is now ${updated.status}, with ${still.join(" and ")} still open`
-            : `E${number} is now ${updated.status}`,
-        );
+      const target = await this.epicApi.getEpicByNumber({
+        params: { projectId, number },
       });
+      const updated = await this.epicApi.setEpicStatus({
+        params: { id: target.id },
+        body: { status: flags.status },
+      });
+
+      const open = updated.openQuestions ?? 0;
+      const blockers = updated.openBlockers ?? 0;
+      const still = [
+        blockers > 0 ? `${blockers} review blockers` : undefined,
+        open > 0 ? `${open} review questions` : undefined,
+      ].filter(Boolean);
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        still.length > 0
+          ? `E${number} is now ${updated.status}, with ${still.join(" and ")} still open`
+          : `E${number} is now ${updated.status}`,
+      );
     },
   });
 
@@ -394,32 +368,29 @@ export class EpicCommand {
     description:
       "Record a pull request against an epic, in any status: every quest of the epic with none of its own shows it",
     args: EpicCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...EpicCommand.PROJECT_FLAG,
       ...pullRequestFlags,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const number = this.refs.epic(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const target = await this.epicApi.getEpicByNumber({
-          params: { projectId, number },
-        });
-        const updated = await this.epicApi.addEpicPullRequest({
-          params: { id: target.id },
-          body: pullRequestBodyOf(flags),
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Recorded ${pullRequestLabelOf(flags)} on E${number}`,
-        );
+      const target = await this.epicApi.getEpicByNumber({
+        params: { projectId, number },
       });
+      const updated = await this.epicApi.addEpicPullRequest({
+        params: { id: target.id },
+        body: pullRequestBodyOf(flags),
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Recorded ${pullRequestLabelOf(flags)} on E${number}`,
+      );
     },
   });
 
@@ -449,27 +420,25 @@ export class EpicCommand {
     name: "shelve",
     description: "Set an epic and its open quests aside, as not done",
     args: EpicCommand.REF_ARG,
-    flags: z.object({ ...EpicCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const number = this.refs.epic(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const target = await this.epicApi.getEpicByNumber({
-          params: { projectId, number },
-        });
-        const shelved = await this.epicApi.shelveEpic({
-          params: { id: target.id },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          shelved,
-          `Shelved E${number}, with ${shelved.movedQuests} open quests`,
-        );
+      const target = await this.epicApi.getEpicByNumber({
+        params: { projectId, number },
       });
+      const shelved = await this.epicApi.shelveEpic({
+        params: { id: target.id },
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        shelved,
+        `Shelved E${number}, with ${shelved.movedQuests} open quests`,
+      );
     },
   });
 
@@ -478,27 +447,25 @@ export class EpicCommand {
     description:
       "Bring a shelved epic back, with the quests its shelve took: in progress if it had started, else a draft to mark ready again",
     args: EpicCommand.REF_ARG,
-    flags: z.object({ ...EpicCommand.PROJECT_FLAG, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const number = this.refs.epic(args);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const target = await this.epicApi.getEpicByNumber({
-          params: { projectId, number },
-        });
-        const unshelved = await this.epicApi.unshelveEpic({
-          params: { id: target.id },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          unshelved,
-          `Unshelved E${number}, with ${unshelved.movedQuests} quests`,
-        );
+      const target = await this.epicApi.getEpicByNumber({
+        params: { projectId, number },
       });
+      const unshelved = await this.epicApi.unshelveEpic({
+        params: { id: target.id },
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        unshelved,
+        `Unshelved E${number}, with ${unshelved.movedQuests} quests`,
+      );
     },
   });
 
@@ -507,8 +474,8 @@ export class EpicCommand {
     description:
       "Delete a draft, ready or shelved epic AND every quest filed under it, for good",
     args: EpicCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...EpicCommand.PROJECT_FLAG,
       yes: z
         .boolean()
         .describe(
@@ -518,31 +485,28 @@ export class EpicCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        if (!flags.yes) {
-          throw new UsageError(
-            `Nothing deleted: E${number} and every quest filed under it would go for good. Pass --yes to delete them.`,
-          );
-        }
-
-        const { projectId } = await this.projects.named(flags.project, context);
-
-        const target = await this.epicApi.getEpicByNumber({
-          params: { projectId, number },
-        });
-        const result = await this.epicApi.deleteEpic({
-          params: { id: target.id },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          `Deleted E${number}, with ${result.count ?? 0} quests`,
+      const number = this.refs.epic(args);
+      if (!flags.yes) {
+        throw new UsageError(
+          `Nothing deleted: E${number} and every quest filed under it would go for good. Pass --yes to delete them.`,
         );
+      }
+
+      const { projectId } = await this.projects.named(flags.project);
+
+      const target = await this.epicApi.getEpicByNumber({
+        params: { projectId, number },
       });
+      const result = await this.epicApi.deleteEpic({
+        params: { id: target.id },
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        `Deleted E${number}, with ${result.count ?? 0} quests`,
+      );
     },
   });
 
@@ -556,8 +520,8 @@ export class EpicCommand {
     description:
       "File a review of a draft or ready epic: its questions, decisions and changes, in one record",
     args: EpicCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...EpicCommand.PROJECT_FLAG,
       summary: z
         .text({
           maxLength: 2000,
@@ -573,38 +537,35 @@ export class EpicCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const items = this.parseItems(flags.items);
-        const { projectId } = await this.projects.named(flags.project, context);
+      const number = this.refs.epic(args);
+      const items = this.parseItems(flags.items);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const target = await this.epicApi.getEpicByNumber({
-          params: { projectId, number },
-        });
-        const review = await this.reviewApi.createEpicReview({
-          params: { id: target.id },
-          body: { summary: flags.summary, items },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, review);
-          return;
-        }
-        if (review.items.length > 0) {
-          print(`Filed a review of E${number}, ${review.items.length} items:`);
-        }
-        this.render.list(
-          print,
-          review.items.map((item) => ({
-            handle: String(item.number),
-            title: item.title,
-            fields: [item.kind],
-          })),
-          undefined,
-          `Filed an empty review of E${number}.`,
-        );
+      const target = await this.epicApi.getEpicByNumber({
+        params: { projectId, number },
       });
+      const review = await this.reviewApi.createEpicReview({
+        params: { id: target.id },
+        body: { summary: flags.summary, items },
+      });
+
+      if (flags.output === "json") {
+        this.render.json(print, review);
+        return;
+      }
+      if (review.items.length > 0) {
+        print(`Filed a review of E${number}, ${review.items.length} items:`);
+      }
+      this.render.list(
+        print,
+        review.items.map((item) => ({
+          handle: String(item.number),
+          title: item.title,
+          fields: [item.kind],
+        })),
+        undefined,
+        `Filed an empty review of E${number}.`,
+      );
     },
   });
 
@@ -617,8 +578,8 @@ export class EpicCommand {
     description:
       "Record the owner's answer to a review item: text, a suggestion, or a waive",
     args: EpicCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...EpicCommand.PROJECT_FLAG,
       item: z
         .integer()
         .min(1)
@@ -643,33 +604,30 @@ export class EpicCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const item = flags.item;
-        const { projectId } = await this.projects.named(flags.project, context);
+      const number = this.refs.epic(args);
+      const item = flags.item;
+      const { projectId } = await this.projects.named(flags.project);
 
-        const target = await this.epicApi.getEpicByNumber({
-          params: { projectId, number },
-        });
-        const result = await this.reviewApi.answerEpicReviewItem({
-          params: { id: target.id, number: item },
-          body: {
-            answer: flags.answer,
-            suggestion: flags.suggestion,
-            waive: flags.waive,
-          },
-        });
-
-        this.render.written(
-          print,
-          flags.output,
-          result,
-          result.replacement
-            ? `Overturned item ${item} of E${number}: decision ${result.replacement.number} replaces it`
-            : `Item ${item} of E${number} is ${result.outcome}`,
-        );
+      const target = await this.epicApi.getEpicByNumber({
+        params: { projectId, number },
       });
+      const result = await this.reviewApi.answerEpicReviewItem({
+        params: { id: target.id, number: item },
+        body: {
+          answer: flags.answer,
+          suggestion: flags.suggestion,
+          waive: flags.waive,
+        },
+      });
+
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        result.replacement
+          ? `Overturned item ${item} of E${number}: decision ${result.replacement.number} replaces it`
+          : `Item ${item} of E${number} is ${result.outcome}`,
+      );
     },
   });
 
@@ -696,8 +654,8 @@ export class EpicCommand {
     description:
       "Export an epic, its quests and the folios it files as a zip of Markdown files, and save it",
     args: EpicCommand.REF_ARG,
+    use: [$projectFlag()],
     flags: z.object({
-      ...EpicCommand.PROJECT_FLAG,
       out: z
         .text({
           aliases: ["o"],
@@ -708,22 +666,19 @@ export class EpicCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print, root }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const number = this.refs.epic(args);
-        const { projectId } = await this.projects.named(flags.project, context);
-        const result = await this.exporter.run({
-          projectId,
-          root,
-          out: flags.out,
-          body: { filters: { epic: number } },
-          fallback: () => `E${number}.zip`,
-          started: () => {
-            if (flags.output !== "json") print(`Exporting E${number}...`);
-          },
-        });
-        this.exporter.report(print, flags.output, result);
+      const number = this.refs.epic(args);
+      const { projectId } = await this.projects.named(flags.project);
+      const result = await this.exporter.run({
+        projectId,
+        root,
+        out: flags.out,
+        body: { filters: { epic: number } },
+        fallback: () => `E${number}.zip`,
+        started: () => {
+          if (flags.output !== "json") print(`Exporting E${number}...`);
+        },
       });
+      this.exporter.report(print, flags.output, result);
     },
   });
 

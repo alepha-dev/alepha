@@ -3,13 +3,10 @@ import { $inject, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 
 /**
  * `lore threshold get` and `lore threshold set` (#Q3914): the coverage and
@@ -18,7 +15,6 @@ import {
 export class ThresholdCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
 
   /**
@@ -29,31 +25,19 @@ export class ThresholdCommand {
     this.client.scope(),
   );
 
-  protected static readonly PROJECT_FLAG = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-      })
-      .optional(),
-  };
-
   public readonly get = $command({
     name: "get",
     description: "The project's coverage and open-errors alert thresholds",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ThresholdCommand.PROJECT_FLAG,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const row = await this.api.getProjectThresholds({
-          params: { projectId },
-        });
-        this.show(print, flags.output, row);
+      const { projectId } = await this.projects.named(flags.project);
+      const row = await this.api.getProjectThresholds({
+        params: { projectId },
       });
+      this.show(print, flags.output, row);
     },
   });
 
@@ -61,8 +45,8 @@ export class ThresholdCommand {
     name: "set",
     description:
       "Set or clear a threshold: --coverage-min (percent, needs app:manage), --open-errors-max (needs error:triage); none clears one",
+    use: [$projectFlag()],
     flags: z.object({
-      ...ThresholdCommand.PROJECT_FLAG,
       "coverage-min": z
         .text({
           description:
@@ -93,18 +77,15 @@ export class ThresholdCommand {
         !Number.isInteger(openErrorsMax)
       )
         throw new AlephaError("--open-errors-max is a whole number");
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const row = await this.api.setProjectThresholds({
-          params: { projectId },
-          body: {
-            ...(coverageMin !== undefined ? { coverageMin } : {}),
-            ...(openErrorsMax !== undefined ? { openErrorsMax } : {}),
-          },
-        });
-        this.show(print, flags.output, row);
+      const { projectId } = await this.projects.named(flags.project);
+      const row = await this.api.setProjectThresholds({
+        params: { projectId },
+        body: {
+          ...(coverageMin !== undefined ? { coverageMin } : {}),
+          ...(openErrorsMax !== undefined ? { openErrorsMax } : {}),
+        },
       });
+      this.show(print, flags.output, row);
     },
   });
 

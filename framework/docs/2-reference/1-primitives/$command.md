@@ -22,6 +22,7 @@ token after it is an argument even when it starts with a dash.
 
 | Option        | Type                           | Required | Description                                                    |
 | ------------- | ------------------------------ | -------- | -------------------------------------------------------------- |
+| `use`         | `TUse`                         | No       | Middlewares wrapping this command's handler                    |
 | `handler`     | `Object`                       | Yes      | The handler function to execute when the command is matched    |
 | `name`        | `string`                       | No       | The name of the command                                        |
 | `description` | `string`                       | No       | A short description of the command, shown in the help message. |

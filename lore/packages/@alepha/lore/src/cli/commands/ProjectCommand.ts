@@ -14,14 +14,12 @@ import { $command, UsageError } from "alepha/command";
 import { DateTimeProvider } from "alepha/datetime";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectLink } from "../services/LoreProjectLink.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
+import { LoreRefusals } from "../services/LoreRefusals.ts";
 
 /**
  * `lore project list` and `lore project info`.
@@ -98,13 +96,6 @@ export class ProjectCommand {
     this.client.scope(),
   );
 
-  protected readonly capabilityProjectFlag = z
-    .text({
-      aliases: ["p"],
-      description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-    })
-    .optional();
-
   /**
    * `lore project capability list | enable | disable` (#Q3141), over the
    * action the Capabilities settings page uses. Keys and option names come
@@ -114,30 +105,27 @@ export class ProjectCommand {
     name: "list",
     description:
       "Every capability, whether this project has it on, and its options",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.capabilityProjectFlag,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { items } = await this.capabilityApi.listCapabilities({
-          params: { projectId },
-        });
-        if (flags.output === "json") {
-          this.render.json(print, items);
-          return;
-        }
-        for (const capability of items) {
-          print(
-            `${capability.enabled ? "[x]" : "[ ]"} ${capability.key.padEnd(10)} ${capability.name}`,
-          );
-          for (const option of capability.options) {
-            print(`      ${option.enabled ? "on " : "off"} ${option.key}`);
-          }
-        }
+      const { projectId } = await this.projects.named(flags.project);
+      const { items } = await this.capabilityApi.listCapabilities({
+        params: { projectId },
       });
+      if (flags.output === "json") {
+        this.render.json(print, items);
+        return;
+      }
+      for (const capability of items) {
+        print(
+          `${capability.enabled ? "[x]" : "[ ]"} ${capability.key.padEnd(10)} ${capability.name}`,
+        );
+        for (const option of capability.options) {
+          print(`      ${option.enabled ? "on " : "off"} ${option.key}`);
+        }
+      }
     },
   });
 
@@ -146,8 +134,8 @@ export class ProjectCommand {
     description:
       "Turn a capability on, or change its options; options not named keep their value, and an off capability starts from its default ones",
     args: z.text({ title: "key", description: "The capability, such as apps" }),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.capabilityProjectFlag,
       option: z
         .array(z.text())
         .describe(
@@ -157,59 +145,56 @@ export class ProjectCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const { items } = await this.capabilityApi.listCapabilities({
-          params: { projectId },
-        });
-        const capability = items.find((it) => it.key === args);
-        if (!capability) {
+      const { projectId } = await this.projects.named(flags.project);
+      const { items } = await this.capabilityApi.listCapabilities({
+        params: { projectId },
+      });
+      const capability = items.find((it) => it.key === args);
+      if (!capability) {
+        throw new UsageError(
+          `No capability called ${args}. There are: ${items.map((it) => it.key).join(", ")}.`,
+        );
+      }
+      // `setCapability` takes the options WHOLE: start from what is on now,
+      // or enabling `track` would turn `deploy` off as a side effect. Off to
+      // on starts from the options Settings preselects on a first enable,
+      // so `enable ship` turns Ship on with `track` (#Q4728).
+      const options: Record<string, boolean> = Object.fromEntries(
+        capability.options.map((option) => [
+          option.key,
+          capability.enabled ? option.enabled : option.preselected === true,
+        ]),
+      );
+      for (const raw of flags.option ?? []) {
+        const [name, value, ...rest] = raw.split("=");
+        if (
+          rest.length > 0 ||
+          (value !== undefined && value !== "true" && value !== "false")
+        ) {
           throw new UsageError(
-            `No capability called ${args}. There are: ${items.map((it) => it.key).join(", ")}.`,
+            `--option ${raw}: write name (on) or name=false.`,
           );
         }
-        // `setCapability` takes the options WHOLE: start from what is on now,
-        // or enabling `track` would turn `deploy` off as a side effect. Off to
-        // on starts from the options Settings preselects on a first enable,
-        // so `enable ship` turns Ship on with `track` (#Q4728).
-        const options: Record<string, boolean> = Object.fromEntries(
-          capability.options.map((option) => [
-            option.key,
-            capability.enabled ? option.enabled : option.preselected === true,
-          ]),
-        );
-        for (const raw of flags.option ?? []) {
-          const [name, value, ...rest] = raw.split("=");
-          if (
-            rest.length > 0 ||
-            (value !== undefined && value !== "true" && value !== "false")
-          ) {
-            throw new UsageError(
-              `--option ${raw}: write name (on) or name=false.`,
-            );
-          }
-          if (!capability.options.some((option) => option.key === name)) {
-            throw new UsageError(
-              `${args} has no option ${name}. Its options: ${capability.options.map((option) => option.key).join(", ") || "none"}.`,
-            );
-          }
-          options[name] = value !== "false";
+        if (!capability.options.some((option) => option.key === name)) {
+          throw new UsageError(
+            `${args} has no option ${name}. Its options: ${capability.options.map((option) => option.key).join(", ") || "none"}.`,
+          );
         }
-        const updated = await this.capabilityApi.setCapability({
-          params: { projectId, key: capability.key as never },
-          body: { enabled: true, options },
-        });
-        const on = Object.entries(options)
-          .filter(([, enabled]) => enabled)
-          .map(([name]) => name);
-        this.render.written(
-          print,
-          flags.output,
-          updated,
-          `Enabled ${capability.key}${capability.options.length ? `: ${on.join(", ") || "no option on"}` : ""}`,
-        );
+        options[name] = value !== "false";
+      }
+      const updated = await this.capabilityApi.setCapability({
+        params: { projectId, key: capability.key as never },
+        body: { enabled: true, options },
       });
+      const on = Object.entries(options)
+        .filter(([, enabled]) => enabled)
+        .map(([name]) => name);
+      this.render.written(
+        print,
+        flags.output,
+        updated,
+        `Enabled ${capability.key}${capability.options.length ? `: ${on.join(", ") || "no option on"}` : ""}`,
+      );
     },
   });
 
@@ -217,20 +202,17 @@ export class ProjectCommand {
     name: "disable",
     description: "Turn a capability off",
     args: z.text({ title: "key", description: "The capability, such as apps" }),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.capabilityProjectFlag,
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const updated = await this.capabilityApi.setCapability({
-          params: { projectId, key: args as never },
-          body: { enabled: false },
-        });
-        this.render.written(print, flags.output, updated, `Disabled ${args}`);
+      const { projectId } = await this.projects.named(flags.project);
+      const updated = await this.capabilityApi.setCapability({
+        params: { projectId, key: args as never },
+        body: { enabled: false },
       });
+      this.render.written(print, flags.output, updated, `Disabled ${args}`);
     },
   });
 
@@ -253,33 +235,29 @@ export class ProjectCommand {
     description: "List the projects you are a member of, by slug",
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
-      await this.refusals.guard({}, async () => {
-        // An explicit size: `pageQuerySchema` defaults it to 10, so leaving it
-        // out would print ten projects and say nothing about the rest.
-        const projects = await this.projectApi.getMyProjects({
-          query: { size: 100 },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, projects);
-          return;
-        }
-
-        this.render.list(
-          print,
-          projects.map((project) => ({
-            handle: project.slug,
-            title: project.title,
-            fields: [
-              project.capabilities
-                .map((capability) => capability.key)
-                .join(","),
-            ],
-          })),
-          undefined,
-          "You are not a member of any project.",
-        );
+      // An explicit size: `pageQuerySchema` defaults it to 10, so leaving it
+      // out would print ten projects and say nothing about the rest.
+      const projects = await this.projectApi.getMyProjects({
+        query: { size: 100 },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, projects);
+        return;
+      }
+
+      this.render.list(
+        print,
+        projects.map((project) => ({
+          handle: project.slug,
+          title: project.title,
+          fields: [
+            project.capabilities.map((capability) => capability.key).join(","),
+          ],
+        })),
+        undefined,
+        "You are not a member of any project.",
+      );
     },
   });
 
@@ -287,91 +265,83 @@ export class ProjectCommand {
     name: "info",
     description:
       "Show one project: your rank and permissions in it, its areas, and its members",
+    use: [$projectFlag()],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-        })
-        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const found = await this.projectApi.getProjectById({
-          params: { id: projectId },
-        });
-        const areas = await this.areaApi.getAreas({ params: { projectId } });
-        // Who a quest can be assigned to (#E196), by the handle
-        // `lore quest assign` takes.
-        const members = await this.projectApi.getProjectUsers({
-          params: { id: projectId },
-          query: { assignable: true, ranks: true },
-        });
+      const found = await this.projectApi.getProjectById({
+        params: { id: projectId },
+      });
+      const areas = await this.areaApi.getAreas({ params: { projectId } });
+      // Who a quest can be assigned to (#E196), by the handle
+      // `lore quest assign` takes.
+      const members = await this.projectApi.getProjectUsers({
+        params: { id: projectId },
+        query: { assignable: true, ranks: true },
+      });
 
-        if (flags.output === "json") {
-          this.render.json(print, { ...found, areas, members });
-          return;
-        }
+      if (flags.output === "json") {
+        this.render.json(print, { ...found, areas, members });
+        return;
+      }
 
-        this.render.entity(print, {
-          fields: [
-            ["Project", found.slug],
-            ["Title", found.title],
-            ["Id", found.id],
-            ["Rank", found.rank?.name],
-            ["Access", this.readOnly(found) ? "read-only" : undefined],
-            ["Members", found.memberCount],
-            [
-              "Capabilities",
-              found.capabilities.map((capability) => capability.key).join(", "),
-            ],
+      this.render.entity(print, {
+        fields: [
+          ["Project", found.slug],
+          ["Title", found.title],
+          ["Id", found.id],
+          ["Rank", found.rank?.name],
+          ["Access", this.readOnly(found) ? "read-only" : undefined],
+          ["Members", found.memberCount],
+          [
+            "Capabilities",
+            found.capabilities.map((capability) => capability.key).join(", "),
           ],
-          sections: [
-            {
-              title: "Permissions",
-              lines: [found.permissions.join(", ") || "(none)"],
-            },
-            {
-              title: "Areas",
-              lines: areas.length
-                ? areas.map(
-                    (area) =>
-                      `${area.name}  (${area.openQuestCount} open of ${area.questCount})`,
-                  )
-                : ["(none)"],
-            },
-            {
-              title: "Members",
-              lines: members.length
-                ? members.map((member) =>
-                    [
-                      member.username ? `@${member.username}` : member.id,
-                      [member.firstName, member.lastName]
-                        .filter(Boolean)
-                        .join(" "),
-                      member.rank ? `(${member.rank})` : "",
-                      member.assignable ? "" : "cannot be assigned quests",
-                    ]
+        ],
+        sections: [
+          {
+            title: "Permissions",
+            lines: [found.permissions.join(", ") || "(none)"],
+          },
+          {
+            title: "Areas",
+            lines: areas.length
+              ? areas.map(
+                  (area) =>
+                    `${area.name}  (${area.openQuestCount} open of ${area.questCount})`,
+                )
+              : ["(none)"],
+          },
+          {
+            title: "Members",
+            lines: members.length
+              ? members.map((member) =>
+                  [
+                    member.username ? `@${member.username}` : member.id,
+                    [member.firstName, member.lastName]
                       .filter(Boolean)
-                      .join("  "),
-                  )
-                : ["(none)"],
-            },
-            {
-              title: "Your quests",
-              lines: found.quests.length
-                ? found.quests.map(
-                    (quest) =>
-                      `Q${quest.shortId}  ${quest.title}${quest.started === false ? "  (up next)" : ""}`,
-                  )
-                : ["(none)"],
-            },
-          ],
-        });
+                      .join(" "),
+                    member.rank ? `(${member.rank})` : "",
+                    member.assignable ? "" : "cannot be assigned quests",
+                  ]
+                    .filter(Boolean)
+                    .join("  "),
+                )
+              : ["(none)"],
+          },
+          {
+            title: "Your quests",
+            lines: found.quests.length
+              ? found.quests.map(
+                  (quest) =>
+                    `Q${quest.shortId}  ${quest.title}${quest.started === false ? "  (up next)" : ""}`,
+                )
+              : ["(none)"],
+          },
+        ],
       });
     },
   });
@@ -390,32 +360,24 @@ export class ProjectCommand {
         description: "The section, summary by default",
       })
       .optional(),
+    use: [$projectFlag()],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-        })
-        .optional(),
       days: z
         .integer()
         .describe("The period: the last N days, 30 by default")
         .optional(),
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        const now = this.dt.now();
-        const report = await this.reportApi.getProjectReport({
-          params: { id: projectId, section: args ?? "summary" },
-          query: {
-            from: now.subtract(flags.days ?? 30, "day").toISOString(),
-            to: now.toISOString(),
-          },
-        });
-        this.render.json(print, report);
+      const { projectId } = await this.projects.named(flags.project);
+      const now = this.dt.now();
+      const report = await this.reportApi.getProjectReport({
+        params: { id: projectId, section: args ?? "summary" },
+        query: {
+          from: now.subtract(flags.days ?? 30, "day").toISOString(),
+          to: now.toISOString(),
+        },
       });
+      this.render.json(print, report);
     },
   });
 
@@ -445,32 +407,30 @@ export class ProjectCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      await this.refusals.guard({}, async () => {
-        const created = await this.projectApi.createProject({
-          body: {
-            title: args,
-            capabilities: [{ key: "ship", options: { deploy: true } }],
-          },
-        });
-        const path = flags["no-link"]
-          ? undefined
-          : await this.link.write(
-              process.cwd(),
-              created.slug ?? String(created.id),
-            );
-        if (flags.output === "json") {
-          this.render.json(print, {
-            id: created.id,
-            slug: created.slug,
-            linked: path,
-          });
-          return;
-        }
-        print(`Created ${created.slug} (id ${created.id})`);
-        if (path) {
-          print(`Linked this directory: ${path}`);
-        }
+      const created = await this.projectApi.createProject({
+        body: {
+          title: args,
+          capabilities: [{ key: "ship", options: { deploy: true } }],
+        },
       });
+      const path = flags["no-link"]
+        ? undefined
+        : await this.link.write(
+            process.cwd(),
+            created.slug ?? String(created.id),
+          );
+      if (flags.output === "json") {
+        this.render.json(print, {
+          id: created.id,
+          slug: created.slug,
+          linked: path,
+        });
+        return;
+      }
+      print(`Created ${created.slug} (id ${created.id})`);
+      if (path) {
+        print(`Linked this directory: ${path}`);
+      }
     },
   });
 
@@ -490,16 +450,14 @@ export class ProjectCommand {
         .optional(),
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = { project: args };
-      await this.refusals.guard(context, async () => {
-        await this.projects.resolve(args);
-        const path = await this.link.write(
-          process.cwd(),
-          args,
-          flags.force ?? false,
-        );
-        print(`Linked this directory to ${args}: ${path}`);
-      });
+      this.refusals.setProject(args);
+      await this.projects.resolve(args);
+      const path = await this.link.write(
+        process.cwd(),
+        args,
+        flags.force ?? false,
+      );
+      print(`Linked this directory to ${args}: ${path}`);
     },
   });
 
@@ -512,13 +470,8 @@ export class ProjectCommand {
     name: "context",
     description:
       "Orient yourself in a project: areas, your quests, open epics, releases, the folio index and pinned folios",
+    use: [$projectFlag()],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-        })
-        .optional(),
       "all-epics": z
         .boolean()
         .describe("List the completed epics too, in the human output.")
@@ -532,122 +485,119 @@ export class ProjectCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const found = await this.projectApi.getProjectById({
-          params: { id: projectId },
-        });
-        const enabled = new Set(
-          found.capabilities.map((capability) => capability.key),
-        );
-        const params = { projectId };
+      const found = await this.projectApi.getProjectById({
+        params: { id: projectId },
+      });
+      const enabled = new Set(
+        found.capabilities.map((capability) => capability.key),
+      );
+      const params = { projectId };
 
-        const work = enabled.has("plan")
-          ? {
-              areas: await this.areaApi.getAreas({ params }),
-              epics: await this.epicApi.getEpics({ params }),
-              openReleases: await this.releaseApi.getOpenReleaseProgress({
-                params,
-              }),
-            }
-          : {};
-        const folios = enabled.has("remember")
-          ? await this.folioApi.index({
+      const work = enabled.has("plan")
+        ? {
+            areas: await this.areaApi.getAreas({ params }),
+            epics: await this.epicApi.getEpics({ params }),
+            openReleases: await this.releaseApi.getOpenReleaseProgress({
               params,
-              query: { limit: flags.limit, pinnedContent: true },
-            })
-          : undefined;
+            }),
+          }
+        : {};
+      const folios = enabled.has("remember")
+        ? await this.folioApi.index({
+            params,
+            query: { limit: flags.limit, pinnedContent: true },
+          })
+        : undefined;
 
-        if (flags.output === "json") {
-          this.render.json(print, {
-            ...found,
-            ...work,
-            ...(folios ? { folios } : {}),
-          });
-          return;
-        }
-
-        const pinned = (folios ?? []).filter(
-          (folio) => folio.pinned && !folio.protected && folio.content,
-        );
-        const epics = (work.epics ?? []).filter(
-          (epic) => flags["all-epics"] || epic.status !== "completed",
-        );
-        this.render.entity(print, {
-          fields: [
-            ["Project", found.slug],
-            ["Title", found.title],
-            ["Id", found.id],
-            ["Rank", found.rank?.name],
-            ["Access", this.readOnly(found) ? "read-only" : undefined],
-            ["Language", found.preferredLanguage],
-            [
-              "Capabilities",
-              found.capabilities.map((capability) => capability.key).join(", "),
-            ],
-          ],
-          sections: [
-            ...(work.areas
-              ? [
-                  {
-                    title: "Areas",
-                    lines: work.areas.map((area) =>
-                      area.description
-                        ? `${area.name}  ${area.description}`
-                        : area.name,
-                    ),
-                  },
-                  {
-                    title: "Your quests",
-                    lines: found.quests.length
-                      ? found.quests.map(
-                          (quest) =>
-                            `Q${quest.shortId}  ${quest.title}${quest.started === false ? "  (up next)" : ""}`,
-                        )
-                      : ["(none)"],
-                  },
-                  {
-                    title: "Epics",
-                    lines: epics.length
-                      ? epics.map(
-                          (epic) =>
-                            `E${epic.number}  ${epic.title}  ${epic.status}  ${epic.progress.completed}/${epic.questCount}`,
-                        )
-                      : ["(none)"],
-                  },
-                  {
-                    title: "Open releases",
-                    lines: work.openReleases?.length
-                      ? work.openReleases.map(
-                          (release) =>
-                            `${release.tag}  ${release.completed}/${release.total}${release.defaultSince ? "  default" : ""}`,
-                        )
-                      : ["(none)"],
-                  },
-                ]
-              : []),
-            ...(folios
-              ? [
-                  {
-                    title: "Folios",
-                    lines: folios.length
-                      ? folios.map((folio) =>
-                          folio.summary?.trim()
-                            ? `F${folio.shortId}  ${folio.title}: ${folio.summary}`
-                            : `F${folio.shortId}  ${folio.title}`,
-                        )
-                      : ["(none)"],
-                  },
-                ]
-              : []),
-            ...pinned.map((folio) => ({
-              title: `Pinned: F${folio.shortId} ${folio.title}`,
-              lines: [folio.content ?? ""],
-            })),
-          ],
+      if (flags.output === "json") {
+        this.render.json(print, {
+          ...found,
+          ...work,
+          ...(folios ? { folios } : {}),
         });
+        return;
+      }
+
+      const pinned = (folios ?? []).filter(
+        (folio) => folio.pinned && !folio.protected && folio.content,
+      );
+      const epics = (work.epics ?? []).filter(
+        (epic) => flags["all-epics"] || epic.status !== "completed",
+      );
+      this.render.entity(print, {
+        fields: [
+          ["Project", found.slug],
+          ["Title", found.title],
+          ["Id", found.id],
+          ["Rank", found.rank?.name],
+          ["Access", this.readOnly(found) ? "read-only" : undefined],
+          ["Language", found.preferredLanguage],
+          [
+            "Capabilities",
+            found.capabilities.map((capability) => capability.key).join(", "),
+          ],
+        ],
+        sections: [
+          ...(work.areas
+            ? [
+                {
+                  title: "Areas",
+                  lines: work.areas.map((area) =>
+                    area.description
+                      ? `${area.name}  ${area.description}`
+                      : area.name,
+                  ),
+                },
+                {
+                  title: "Your quests",
+                  lines: found.quests.length
+                    ? found.quests.map(
+                        (quest) =>
+                          `Q${quest.shortId}  ${quest.title}${quest.started === false ? "  (up next)" : ""}`,
+                      )
+                    : ["(none)"],
+                },
+                {
+                  title: "Epics",
+                  lines: epics.length
+                    ? epics.map(
+                        (epic) =>
+                          `E${epic.number}  ${epic.title}  ${epic.status}  ${epic.progress.completed}/${epic.questCount}`,
+                      )
+                    : ["(none)"],
+                },
+                {
+                  title: "Open releases",
+                  lines: work.openReleases?.length
+                    ? work.openReleases.map(
+                        (release) =>
+                          `${release.tag}  ${release.completed}/${release.total}${release.defaultSince ? "  default" : ""}`,
+                      )
+                    : ["(none)"],
+                },
+              ]
+            : []),
+          ...(folios
+            ? [
+                {
+                  title: "Folios",
+                  lines: folios.length
+                    ? folios.map((folio) =>
+                        folio.summary?.trim()
+                          ? `F${folio.shortId}  ${folio.title}: ${folio.summary}`
+                          : `F${folio.shortId}  ${folio.title}`,
+                      )
+                    : ["(none)"],
+                },
+              ]
+            : []),
+          ...pinned.map((folio) => ({
+            title: `Pinned: F${folio.shortId} ${folio.title}`,
+            lines: [folio.content ?? ""],
+          })),
+        ],
       });
     },
   });
@@ -662,13 +612,8 @@ export class ProjectCommand {
     name: "activity",
     description:
       "What happened in a project since a timestamp, oldest first; your own events included",
+    use: [$projectFlag()],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-        })
-        .optional(),
       since: z.datetime().describe("The stamp to read from, exclusive."),
       limit: z
         .integer()
@@ -679,39 +624,36 @@ export class ProjectCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
+      const { projectId } = await this.projects.named(flags.project);
 
-        const page = await this.projectApi.getProjectActivity({
-          params: { id: projectId },
-          query: { after: flags.since, size: flags.limit, sort: "createdAt" },
-        });
-        // `after` excludes the boundary at the column's precision; this does
-        // at the caller's, the millisecond stamp `Next` hands out.
-        const events = page.content.filter(
-          (event) => event.createdAt > flags.since,
-        );
-
-        if (flags.output === "json") {
-          this.render.json(print, { ...page, content: events });
-          return;
-        }
-
-        if (events.length === 0) {
-          print("Nothing since then.");
-          return;
-        }
-        for (const event of events) {
-          const times =
-            (event.eventCount ?? 1) > 1 ? ` x${event.eventCount}` : "";
-          const title = event.description ? ` (${event.description})` : "";
-          print(
-            `${event.createdAt}  ${event.action}${times} ${event.type} ${event.resourceId ?? ""}${title}`,
-          );
-        }
-        print(`Next: --since ${events.at(-1)?.createdAt}`);
+      const page = await this.projectApi.getProjectActivity({
+        params: { id: projectId },
+        query: { after: flags.since, size: flags.limit, sort: "createdAt" },
       });
+      // `after` excludes the boundary at the column's precision; this does
+      // at the caller's, the millisecond stamp `Next` hands out.
+      const events = page.content.filter(
+        (event) => event.createdAt > flags.since,
+      );
+
+      if (flags.output === "json") {
+        this.render.json(print, { ...page, content: events });
+        return;
+      }
+
+      if (events.length === 0) {
+        print("Nothing since then.");
+        return;
+      }
+      for (const event of events) {
+        const times =
+          (event.eventCount ?? 1) > 1 ? ` x${event.eventCount}` : "";
+        const title = event.description ? ` (${event.description})` : "";
+        print(
+          `${event.createdAt}  ${event.action}${times} ${event.type} ${event.resourceId ?? ""}${title}`,
+        );
+      }
+      print(`Next: --since ${events.at(-1)?.createdAt}`);
     },
   });
 
@@ -736,39 +678,36 @@ export class ProjectCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        context.project = flags.source;
-        const source = await this.projects.resolve(flags.source);
-        const target = await this.projects.resolve(flags.target);
-        const dryRun = flags["dry-run"] !== false;
+      this.refusals.setProject(flags.source);
+      const source = await this.projects.resolve(flags.source);
+      const target = await this.projects.resolve(flags.target);
+      const dryRun = flags["dry-run"] !== false;
 
-        const result = await this.mergeApi.mergeProject({
-          params: { id: source },
-          body: { target, dryRun },
-        });
-
-        if (flags.output === "json") {
-          this.render.json(print, result);
-          return;
-        }
-
-        print(
-          `${dryRun ? "Plan to merge" : "Merged"} ${flags.source} into ${flags.target}:`,
-        );
-        for (const step of result.steps) {
-          const moved = Object.entries(step.moved)
-            .map(([kind, count]) => `${count} ${kind}`)
-            .join(", ");
-          print(`  ${step.name}: ${moved || "nothing to move"}`);
-          for (const conflict of step.conflicts ?? []) {
-            print(`  CONFLICT ${conflict.kind} ${conflict.key}`);
-          }
-        }
-        if (dryRun) {
-          print("Nothing was written. --no-dry-run applies it.");
-        }
+      const result = await this.mergeApi.mergeProject({
+        params: { id: source },
+        body: { target, dryRun },
       });
+
+      if (flags.output === "json") {
+        this.render.json(print, result);
+        return;
+      }
+
+      print(
+        `${dryRun ? "Plan to merge" : "Merged"} ${flags.source} into ${flags.target}:`,
+      );
+      for (const step of result.steps) {
+        const moved = Object.entries(step.moved)
+          .map(([kind, count]) => `${count} ${kind}`)
+          .join(", ");
+        print(`  ${step.name}: ${moved || "nothing to move"}`);
+        for (const conflict of step.conflicts ?? []) {
+          print(`  CONFLICT ${conflict.kind} ${conflict.key}`);
+        }
+      }
+      if (dryRun) {
+        print("Nothing was written. --no-dry-run applies it.");
+      }
     },
   });
 
@@ -796,27 +735,25 @@ export class ProjectCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = { project: args };
-      await this.refusals.guard(context, async () => {
-        const projectId = await this.projects.resolve(args);
-        const counts = await this.deletionCounts(projectId);
+      this.refusals.setProject(args);
+      const projectId = await this.projects.resolve(args);
+      const counts = await this.deletionCounts(projectId);
 
-        if (flags.confirm !== args) {
-          this.printDeletionPlan(print, args, counts);
-          throw new UsageError(
-            flags.confirm === undefined
-              ? `Deleting ${args} cannot be undone. Type its slug again to confirm: lore project delete ${args} --confirm ${args}`
-              : `--confirm ${flags.confirm} does not match ${args}; nothing was deleted.`,
-          );
-        }
+      if (flags.confirm !== args) {
+        this.printDeletionPlan(print, args, counts);
+        throw new UsageError(
+          flags.confirm === undefined
+            ? `Deleting ${args} cannot be undone. Type its slug again to confirm: lore project delete ${args} --confirm ${args}`
+            : `--confirm ${flags.confirm} does not match ${args}; nothing was deleted.`,
+        );
+      }
 
-        await this.projectApi.deleteProjectById({ params: { id: projectId } });
-        if (flags.output === "json") {
-          this.render.json(print, { ok: true, project: args, ...counts });
-          return;
-        }
-        this.printDeletionPlan(print, args, counts, true);
-      });
+      await this.projectApi.deleteProjectById({ params: { id: projectId } });
+      if (flags.output === "json") {
+        this.render.json(print, { ok: true, project: args, ...counts });
+        return;
+      }
+      this.printDeletionPlan(print, args, counts, true);
     },
   });
 
@@ -836,49 +773,41 @@ export class ProjectCommand {
         description: "The repository's URL or git remote",
       })
       .optional(),
+    use: [$projectFlag()],
     flags: z.object({
-      project: z
-        .text({
-          aliases: ["p"],
-          description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-        })
-        .optional(),
       clear: z.boolean().describe("Remove the repository").optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
-      const context: LoreRefusalContext = {};
-      await this.refusals.guard(context, async () => {
-        const { projectId } = await this.projects.named(flags.project, context);
-        if (args === undefined && !flags.clear) {
-          const found = await this.projectApi.getProjectById({
-            params: { id: projectId },
-          });
-          if (flags.output === "json") {
-            this.render.json(print, {
-              repositoryUrl: found.repositoryUrl ?? null,
-            });
-            return;
-          }
-          print(found.repositoryUrl ?? "No repository.");
-          return;
-        }
-        const updated = await this.projectApi.updateProjectById({
+      const { projectId } = await this.projects.named(flags.project);
+      if (args === undefined && !flags.clear) {
+        const found = await this.projectApi.getProjectById({
           params: { id: projectId },
-          body: { repositoryUrl: flags.clear ? null : args },
         });
         if (flags.output === "json") {
           this.render.json(print, {
-            repositoryUrl: updated.repositoryUrl ?? null,
+            repositoryUrl: found.repositoryUrl ?? null,
           });
           return;
         }
-        print(
-          updated.repositoryUrl
-            ? `Repository: ${updated.repositoryUrl}`
-            : "Repository removed.",
-        );
+        print(found.repositoryUrl ?? "No repository.");
+        return;
+      }
+      const updated = await this.projectApi.updateProjectById({
+        params: { id: projectId },
+        body: { repositoryUrl: flags.clear ? null : args },
       });
+      if (flags.output === "json") {
+        this.render.json(print, {
+          repositoryUrl: updated.repositoryUrl ?? null,
+        });
+        return;
+      }
+      print(
+        updated.repositoryUrl
+          ? `Repository: ${updated.repositoryUrl}`
+          : "Repository removed.",
+      );
     },
   });
 

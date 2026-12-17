@@ -7,6 +7,7 @@ import { isHttpError } from "alepha/server";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreSecretsService } from "../services/LoreSecretsService.ts";
@@ -52,12 +53,6 @@ export class SecretsCommand {
   );
 
   protected static readonly TARGET_FLAGS = {
-    project: z
-      .text({
-        aliases: ["p"],
-        description: "Lore project slug, overriding LORE_PROJECT.",
-      })
-      .optional(),
     app: z
       .text({
         description:
@@ -81,6 +76,7 @@ export class SecretsCommand {
           "KEY=VALUE, or KEY alone to take the value of that variable from the environment.",
       })
       .optional(),
+    use: [$projectFlag()],
     flags: z.object({
       ...SecretsCommand.TARGET_FLAGS,
       file: z
@@ -127,6 +123,7 @@ export class SecretsCommand {
   public readonly list = $command({
     name: "list",
     description: "List a copy's secrets, masked",
+    use: [$projectFlag()],
     flags: z.object(SecretsCommand.TARGET_FLAGS),
     handler: async ({ flags, root }) => {
       const { projectId, instanceId, label } = await this.target(flags, root);
@@ -147,6 +144,7 @@ export class SecretsCommand {
     name: "unset",
     description: "Remove one secret from a copy",
     args: z.text({ title: "KEY", description: "The key to remove." }),
+    use: [$projectFlag()],
     flags: z.object(SecretsCommand.TARGET_FLAGS),
     handler: async ({ args, flags, root }) => {
       const { projectId, instanceId, label } = await this.target(flags, root);

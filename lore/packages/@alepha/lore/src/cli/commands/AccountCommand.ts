@@ -7,13 +7,10 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
+import { $projectFlag } from "../schemas/projectFlag.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
-import {
-  type LoreRefusalContext,
-  LoreRefusals,
-} from "../services/LoreRefusals.ts";
 import { LoreSecretInput } from "../services/LoreSecretInput.ts";
 
 /**
@@ -26,7 +23,6 @@ import { LoreSecretInput } from "../services/LoreSecretInput.ts";
 export class AccountCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
-  protected readonly refusals = $inject(LoreRefusals);
   protected readonly render = $inject(LoreOutput);
   protected readonly secrets = $inject(LoreSecretInput);
 
@@ -39,13 +35,6 @@ export class AccountCommand {
   protected readonly github = $client<ProjectGitHubController>(
     this.client.scope(),
   );
-
-  protected readonly projectFlag = z
-    .text({
-      aliases: ["p"],
-      description: "The project, by slug or id. Defaults to LORE_PROJECT.",
-    })
-    .optional();
 
   protected readonly nameArg = z.text({
     title: "name",
@@ -71,17 +60,12 @@ export class AccountCommand {
     flag: string | undefined,
     run: (projectId: number) => Promise<void>,
   ): Promise<void> {
-    const context: LoreRefusalContext = {};
-    await this.refusals.guard(context, async () => {
-      const { projectId } = await this.projects.named(flag, context);
-      await run(projectId);
-    });
+    const { projectId } = await this.projects.named(flag);
+    await run(projectId);
   }
 
   protected async otherProject(ref: string): Promise<number> {
-    const context: LoreRefusalContext = {};
-    const { projectId } = await this.projects.named(ref, context);
-    return projectId;
+    return this.projects.resolve(ref);
   }
 
   protected static listOf(value: string | undefined): string[] | undefined {
@@ -142,8 +126,8 @@ export class AccountCommand {
     name: "list",
     description:
       "The project's accounts: its own and the ones lent to it, never a secret",
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       provider: z
         .text({
           maxLength: 32,
@@ -204,7 +188,8 @@ export class AccountCommand {
     name: "get",
     description: "One account of the project, own or lent, never its secret",
     args: this.nameArg,
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.inProject(flags.project, async (projectId) => {
         const account = await this.api.getAccount({
@@ -261,8 +246,8 @@ export class AccountCommand {
     description:
       "Add an account: --provider cloudflare (with --account-id), claude (with --kind subscription or api_key), copilot, gitlab (with --base-url for a self-hosted GitLab) or github (prints the GitHub App's install link: GitHub's answer creates the account, named after its owner). The secret is read from stdin or typed at the terminal without echo, never from an argument, and never printed",
     args: z.text({ title: "name", description: "The account's name" }),
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       provider: z.text({
         maxLength: 32,
         description: "cloudflare, claude, copilot, gitlab or github",
@@ -368,8 +353,8 @@ export class AccountCommand {
     description:
       "Rename an account of this project, or change the capabilities it serves. Never its secret: that is lore account rotate",
     args: this.nameArg,
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       "new-name": z
         .text({ maxLength: 64, description: "Its new name" })
         .optional(),
@@ -406,7 +391,8 @@ export class AccountCommand {
     description:
       "Replace an account's secret, then verify it. The new secret is read from stdin or typed at the terminal without echo, never from an argument",
     args: this.nameArg,
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.inProject(flags.project, async (projectId) => {
         const secret = await this.secrets.read("New token (hidden): ");
@@ -429,7 +415,8 @@ export class AccountCommand {
     description:
       "Ask the provider whether an account still works, and record its status",
     args: this.nameArg,
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.inProject(flags.project, async (projectId) => {
         const verified = await this.api.verifyAccount({
@@ -450,8 +437,8 @@ export class AccountCommand {
     description:
       "Make an account, own or lent, the project's default for one capability",
     args: this.nameArg,
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       capability: z.text({
         maxLength: 32,
         description: "agent or ingress (deploy takes no default)",
@@ -479,8 +466,8 @@ export class AccountCommand {
     description:
       "Lend an account of this project to another one, for all its capabilities or only some",
     args: this.nameArg,
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       to: this.toFlag,
       capabilities: this.capabilitiesFlag,
       ...LoreOutput.FLAGS,
@@ -510,8 +497,8 @@ export class AccountCommand {
     description:
       "End a loan of an account, from its home project or from the borrower",
     args: this.nameArg,
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       to: this.toFlag,
       ...LoreOutput.FLAGS,
     }),
@@ -539,8 +526,8 @@ export class AccountCommand {
     description:
       "Give an account of this project another home project; its secret, id and loans stay",
     args: this.nameArg,
+    use: [$projectFlag()],
     flags: z.object({
-      project: this.projectFlag,
       to: this.toFlag,
       ...LoreOutput.FLAGS,
     }),
@@ -569,7 +556,8 @@ export class AccountCommand {
     description:
       "Revoke an account: kept as a record, never usable again; what would use it fails",
     args: this.nameArg,
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.inProject(flags.project, async (projectId) => {
         const updated = await this.api.revokeAccount({
@@ -590,7 +578,8 @@ export class AccountCommand {
     description:
       "Delete an account of this project and its loans; refused while something uses it",
     args: this.nameArg,
-    flags: z.object({ project: this.projectFlag, ...LoreOutput.FLAGS }),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
       await this.inProject(flags.project, async (projectId) => {
         const answer = await this.api.deleteAccount({
