@@ -1,12 +1,16 @@
 import {
   Badge,
-  Button,
-  Card,
-  CardContent,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   useDialog,
   useToast,
 } from "@alepha/ui";
-import { settingsCardEdge } from "@alepha/ui/settings";
+import {
+  DataTable,
+  type DataTableFilterFields,
+  type RowActionEntry,
+} from "@alepha/ui/table";
 import { agentSpecOf } from "@lore/core/schemas";
 import {
   canInProject,
@@ -16,6 +20,7 @@ import {
   loreDocsUrl,
   useProjectUsers,
 } from "@lore/core/web";
+import { z } from "alepha";
 import {
   useAction,
   useClient,
@@ -25,16 +30,29 @@ import {
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { Brain, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  Bot,
+  Brain,
+  FolderGit2,
+  KeyRound,
+  Pencil,
+  Plus,
+  Server,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 
 import type { ChatAgentController } from "../../../../api/controllers/ChatAgentController.ts";
-import type { ChatAgentResource } from "../../../../api/schemas/chatAgentResourceSchema.ts";
+import {
+  CHAT_AGENT_SOURCES,
+  type ChatAgentResource,
+} from "../../../../api/schemas/chatAgentResourceSchema.ts";
 import ChatAgentAvatar from "../ChatAgentAvatar.tsx";
 import BotDialog from "./BotDialog.tsx";
 
 /**
- * Settings > Members > Bots (#E170, #Q4199, #Q4935, #Q5262): the project's bots.
+ * Settings > Members > Bots (#E170, #Q4199, #Q4935, #Q5262, #Q5502): the
+ * project's bots in a full-width `DataTable`.
  *
  * Every rank that reads chat sees the list, the built-in `@lore` first when
  * AI is on; creating, editing and deleting are `chat:agent`'s, hidden
@@ -55,7 +73,7 @@ const BotsSettingsPage = () => {
     undefined,
   );
 
-  const { data } = useQuery(
+  const { data, loading } = useQuery(
     {
       key: ["chat-agents", projectId],
       enabled: projectId > 0,
@@ -94,164 +112,347 @@ const BotsSettingsPage = () => {
       : tr("chat.bots.toolCount.other", { args: [String(count)] });
   };
 
-  const creator = (agent: ChatAgentResource) => {
+  const creatorOf = (agent: ChatAgentResource) => {
     const user = users.find((it) => it.id === agent.createdBy);
     return user ? displayName(user) : undefined;
   };
 
+  const accountOf = (agent: ChatAgentResource) =>
+    agent.agentAccountName ??
+    (agent.agent
+      ? `${agentSpecOf(agent.agent)?.name ?? agent.agent} (host)`
+      : undefined);
+
+  const hostOptions = [
+    ...new Set(agents.map((it) => it.hostSlug).filter(Boolean) as string[]),
+  ].sort();
+
+  const accountOptions = [
+    ...new Set(agents.map(accountOf).filter(Boolean) as string[]),
+  ].sort();
+
+  const fields = {
+    search: {
+      preset: "search",
+      placeholder: tr("chat.bots.filter.search"),
+    },
+    kind: {
+      schema: z.array(z.enum(["builtin", "custom"])),
+      label: tr("chat.bots.filter.kind"),
+      icon: Bot,
+      items: [
+        { value: "builtin", label: tr("chat.bots.filter.kind.builtin") },
+        { value: "custom", label: tr("chat.bots.filter.kind.custom") },
+      ],
+    },
+    source: {
+      schema: z.array(z.enum(CHAT_AGENT_SOURCES)),
+      label: tr("chat.bots.table.source"),
+      icon: FolderGit2,
+      column: "source",
+      items: [
+        { value: "read", label: tr("chat.bots.source.read") },
+        { value: "none", label: tr("chat.bots.source.none") },
+      ],
+    },
+    host: {
+      schema: z.array(z.string()),
+      label: tr("chat.bots.table.host"),
+      icon: Server,
+      column: "host",
+      hidden: hostOptions.length === 0,
+      items: hostOptions.map((slug) => ({ value: slug, label: slug })),
+    },
+    account: {
+      schema: z.array(z.string()),
+      label: tr("chat.bots.table.account"),
+      icon: KeyRound,
+      column: "account",
+      hidden: accountOptions.length === 0,
+      items: accountOptions.map((name) => ({ value: name, label: name })),
+    },
+  } satisfies DataTableFilterFields;
+
+  const rowActions = (
+    agent: ChatAgentResource,
+  ): RowActionEntry<ChatAgentResource>[] => {
+    if (!canWrite || agent.builtin) return [];
+    return [
+      {
+        icon: Pencil,
+        label: tr("chat.bots.edit"),
+        disabled: () => remove.loading,
+        onClick: () => setEditing(agent),
+      },
+      {
+        icon: Trash2,
+        label: tr("chat.bots.delete"),
+        destructive: true,
+        disabled: () => remove.loading,
+        onClick: () => void remove.run(agent),
+      },
+    ];
+  };
+
+  const docsLink = (
+    <a
+      href={loreDocsUrl("project-chat-agents")}
+      target="_blank"
+      rel="noreferrer"
+      className="text-primary underline-offset-2 hover:underline"
+    >
+      {tr("chat.bots.docs")}
+    </a>
+  );
+
   return (
-    <div className="flex flex-col gap-4">
-      <Card className={settingsCardEdge}>
-        <CardContent className="flex flex-col gap-4 px-4 py-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-sm font-medium">
-                {tr("chat.bots.title")}
-              </span>
-              <span className="text-muted-foreground text-xs">
-                {tr("chat.bots.description")}
-              </span>
-            </div>
-            {canWrite && (
-              <Button
-                size="sm"
-                onClick={() => setEditing("new")}
-                data-testid="chat-agent-create"
+    // Bleeds over the settings body's padding, matching Machines & Accounts.
+    <div className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6">
+      {data && !data.enabled && (
+        <p
+          className="text-muted-foreground border-b px-4 py-2 text-xs md:px-6"
+          data-testid="chat-agents-ai-off"
+        >
+          {tr("chat.bots.aiOff")}
+        </p>
+      )}
+      {data && own.length === 0 && agents.length > 0 && (
+        <p
+          className="text-muted-foreground border-b px-4 py-2 text-xs md:px-6"
+          data-testid="chat-agents-empty"
+        >
+          {tr("chat.bots.empty")} {docsLink}
+        </p>
+      )}
+
+      <DataTable<ChatAgentResource, typeof fields>
+        className="min-h-0 flex-1"
+        flat
+        data={agents}
+        query={{ data: data ? agents : undefined, loading }}
+        rowKey={(agent) => agent.id}
+        defaultSize={100}
+        filters={{ fields }}
+        filter={(agent, values) => {
+          const q = values.search?.trim().toLowerCase();
+          if (q) {
+            const haystack = [
+              agent.name,
+              agent.handle,
+              `@${agent.handle}`,
+              agent.hostSlug,
+              accountOf(agent),
+              agent.model,
+            ]
+              .filter(Boolean)
+              .join(" ")
+              .toLowerCase();
+            if (!haystack.includes(q)) return false;
+          }
+          if (values.kind?.length) {
+            const kind = agent.builtin ? "builtin" : "custom";
+            if (!values.kind.includes(kind)) return false;
+          }
+          if (values.source?.length) {
+            if (!agent.source || !values.source.includes(agent.source)) {
+              return false;
+            }
+          }
+          if (values.host?.length) {
+            if (!agent.hostSlug || !values.host.includes(agent.hostSlug)) {
+              return false;
+            }
+          }
+          if (values.account?.length) {
+            const acct = accountOf(agent);
+            if (!acct || !values.account.includes(acct)) return false;
+          }
+          return true;
+        }}
+        noMatchState={{ title: tr("chat.bots.filter.noMatch") }}
+        actions={
+          canWrite
+            ? [
+                {
+                  icon: Plus,
+                  label: tr("chat.bots.create"),
+                  primary: true,
+                  onClick: () => setEditing("new"),
+                },
+              ]
+            : []
+        }
+        emptyState={{
+          icon: Bot,
+          title: tr("chat.bots.title"),
+          description: (
+            <span data-testid="chat-agents-empty">
+              {tr("chat.bots.empty")} {docsLink}
+            </span>
+          ),
+        }}
+        rowActions={canWrite ? rowActions : undefined}
+        columns={{
+          bot: {
+            label: tr("chat.bots.table.bot"),
+            sortable: true,
+            sortValue: (agent) => agent.name,
+            cell: (agent) => (
+              <div
+                className="flex min-w-0 items-center gap-2.5"
+                data-testid="chat-agent-row"
+                data-handle={agent.handle}
               >
-                <Plus className="size-4" aria-hidden="true" />
-                {tr("chat.bots.create")}
-              </Button>
-            )}
-          </div>
-
-          {data && !data.enabled && (
-            <p
-              className="text-muted-foreground text-xs"
-              data-testid="chat-agents-ai-off"
-            >
-              {tr("chat.bots.aiOff")}
-            </p>
-          )}
-
-          {data && own.length === 0 && (
-            <p
-              className="text-muted-foreground text-sm"
-              data-testid="chat-agents-empty"
-            >
-              {tr("chat.bots.empty")}{" "}
-              <a
-                href={loreDocsUrl("project-chat-agents")}
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary underline-offset-2 hover:underline"
-              >
-                {tr("chat.bots.docs")}
-              </a>
-            </p>
-          )}
-
-          {agents.length > 0 && (
-            <ul className="divide-y rounded-md border">
-              {agents.map((agent) => (
-                <li
-                  key={agent.id}
-                  data-testid="chat-agent-row"
-                  data-handle={agent.handle}
-                  className="flex items-center gap-3 px-3 py-2"
-                >
-                  <ChatAgentAvatar
-                    name={agent.name}
-                    avatarId={agent.avatarId}
-                    builtin={agent.builtin}
-                  />
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="truncate text-sm font-medium">
-                        {agent.name}
-                      </span>
-                      <span className="text-muted-foreground text-xs">
-                        @{agent.handle}
-                      </span>
-                      {agent.builtin && (
-                        <Badge variant="tint" tone="violet">
-                          {tr("chat.bots.builtin")}
-                        </Badge>
-                      )}
-                    </div>
-                    {!agent.builtin && (
-                      <span className="text-muted-foreground truncate text-xs">
-                        {[
-                          agent.hostSlug,
-                          agent.agentAccountName ??
-                            (agent.agent
-                              ? `${agentSpecOf(agent.agent)?.name ?? agent.agent} (host)`
-                              : undefined),
-                          agent.model ?? tr("chat.bots.defaultModel"),
-                          agent.source,
-                          agent.tools?.length ? toolCount(agent) : undefined,
-                          creator(agent)
-                            ? tr("chat.bots.by", { args: [creator(agent)!] })
-                            : undefined,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
+                <ChatAgentAvatar
+                  name={agent.name}
+                  avatarId={agent.avatarId}
+                  builtin={agent.builtin}
+                />
+                <div className="flex min-w-0 flex-col">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-sm font-medium">
+                      {agent.name}
+                    </span>
+                    {agent.builtin && (
+                      <Badge variant="tint" tone="violet">
+                        {tr("chat.bots.builtin")}
+                      </Badge>
                     )}
                   </div>
-                  {/* Its memory (#Q4612): a folio anyone who reads the
-                      project's folios may open, edit and trace. */}
-                  {agent.memoryFolioShortId !== undefined && project && (
-                    <Link
-                      href={`/${project.slug}/folios/${agent.memoryFolioShortId}`}
-                      className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-xs"
-                      data-testid="chat-agent-memory"
-                    >
-                      <Brain className="size-3.5" aria-hidden="true" />
-                      {tr("chat.bots.memory")}
-                    </Link>
-                  )}
-                  {canWrite && !agent.builtin && (
-                    <div className="flex shrink-0 gap-1">
-                      <Button
-                        size="sm"
-                        variant="minimal"
-                        aria-label={tr("chat.bots.edit")}
-                        onClick={() => setEditing(agent)}
-                        data-testid="chat-agent-edit"
-                      >
-                        <Pencil className="size-4" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="minimal"
-                        aria-label={tr("chat.bots.delete")}
-                        onClick={() => void remove.run(agent)}
-                        data-testid="chat-agent-delete"
-                      >
-                        <Trash2 className="size-4" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+                  <span className="text-muted-foreground truncate text-xs">
+                    @{agent.handle}
+                  </span>
+                </div>
+              </div>
+            ),
+          },
+          host: {
+            label: tr("chat.bots.table.host"),
+            sortable: true,
+            sortValue: (agent) => agent.hostSlug ?? "",
+            cell: (agent) =>
+              agent.hostSlug ? (
+                <span className="text-sm">{agent.hostSlug}</span>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  {tr("chat.bots.form.projectDefaultNone")}
+                </span>
+              ),
+          },
+          account: {
+            label: tr("chat.bots.table.account"),
+            sortable: true,
+            sortValue: (agent) => accountOf(agent) ?? "",
+            cell: (agent) => {
+              const label = accountOf(agent);
+              return label ? (
+                <span className="text-sm">{label}</span>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  {tr("chat.bots.form.projectDefaultNone")}
+                </span>
+              );
+            },
+          },
+          model: {
+            label: tr("chat.bots.table.model"),
+            sortable: true,
+            sortValue: (agent) => agent.model ?? "",
+            cell: (agent) =>
+              agent.model ? (
+                <span className="font-mono text-xs">{agent.model}</span>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  {tr("chat.bots.defaultModel")}
+                </span>
+              ),
+          },
+          source: {
+            label: tr("chat.bots.table.source"),
+            sortable: true,
+            sortValue: (agent) => agent.source ?? "",
+            cell: (agent) =>
+              agent.source ? (
+                <Badge
+                  variant="tint"
+                  tone={agent.source === "read" ? "blue" : "neutral"}
+                >
+                  {agent.source === "read"
+                    ? tr("chat.bots.source.read")
+                    : tr("chat.bots.source.none")}
+                </Badge>
+              ) : (
+                <span className="text-muted-foreground text-xs">—</span>
+              ),
+          },
+          tools: {
+            label: tr("chat.bots.table.tools"),
+            cell: (agent) => {
+              const tools = agent.tools ?? [];
+              if (tools.length === 0) {
+                return (
+                  <span className="text-muted-foreground text-xs">
+                    {tr("chat.bots.form.toolsPlaceholder")}
+                  </span>
+                );
+              }
+              return (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={<Badge variant="outline">{toolCount(agent)}</Badge>}
+                  />
+                  <TooltipContent className="max-w-xs whitespace-normal">
+                    {tools.join(", ")}
+                  </TooltipContent>
+                </Tooltip>
+              );
+            },
+          },
+          creator: {
+            label: tr("chat.bots.table.creator"),
+            sortable: true,
+            sortValue: (agent) => creatorOf(agent) ?? "",
+            cell: (agent) => {
+              const name = creatorOf(agent);
+              return name ? (
+                <span className="text-sm">{name}</span>
+              ) : (
+                <span className="text-muted-foreground text-xs">—</span>
+              );
+            },
+          },
+          memory: {
+            label: tr("chat.bots.table.memory"),
+            cell: (agent) =>
+              agent.memoryFolioShortId !== undefined && project ? (
+                <Link
+                  href={`/${project.slug}/folios/${agent.memoryFolioShortId}`}
+                  className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-xs"
+                  data-testid="chat-agent-memory"
+                >
+                  <Brain className="size-3.5" aria-hidden="true" />
+                  {tr("chat.bots.memory")}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground text-xs">—</span>
+              ),
+          },
+        }}
+      />
 
-          {editing && (
-            <BotDialog
-              projectId={projectId}
-              agentId={editing === "new" ? undefined : editing.id}
-              tools={data?.tools ?? []}
-              onClose={() => setEditing(undefined)}
-              onSaved={() => {
-                setEditing(undefined);
-                refresh();
-                toaster.success(tr("chat.bots.saved"));
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
+      {editing && (
+        <BotDialog
+          projectId={projectId}
+          agentId={editing === "new" ? undefined : editing.id}
+          tools={data?.tools ?? []}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            refresh();
+            toaster.success(tr("chat.bots.saved"));
+          }}
+        />
+      )}
     </div>
   );
 };

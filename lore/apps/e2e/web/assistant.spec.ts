@@ -587,7 +587,7 @@ test.describe("host-backed chat agent", () => {
       await page.goto(`/${project.slug}/settings/members/bots`);
       await page.waitForLoadState("networkidle");
       await expect(page.getByTestId("chat-agents-ai-off")).toHaveCount(0);
-      await page.getByTestId("chat-agent-create").click();
+      await page.getByRole("button", { name: "New bot" }).click();
       const form = page.getByTestId("chat-agent-form");
       await expect(form).toBeVisible();
       await form.getByTestId("chat-agent-handle").locator("input").fill("ops");

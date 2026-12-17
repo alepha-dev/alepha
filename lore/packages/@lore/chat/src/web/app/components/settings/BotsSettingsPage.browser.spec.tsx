@@ -1,11 +1,18 @@
-import { DialogProvider } from "@alepha/ui";
+import { DialogProvider, TooltipProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
   currentProjectAtom,
   I18n,
   preloadMarkdownEditor,
 } from "@lore/core/web";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -14,7 +21,8 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { ValidationError } from "alepha/server";
 import { LinkProvider } from "alepha/server/links";
-import { afterEach, describe, it } from "vitest";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { ChatAgentResource } from "../../../../api/schemas/chatAgentResourceSchema.ts";
 import BotsSettingsPage from "./BotsSettingsPage.tsx";
@@ -22,12 +30,18 @@ import BotsSettingsPage from "./BotsSettingsPage.tsx";
 // The lazy editor chunk, loaded before any spec waits on the dialog.
 preloadMarkdownEditor();
 
+const CREATOR_ID = crypto.randomUUID();
+
 const JARVIS: ChatAgentResource = {
   id: crypto.randomUUID(),
   handle: "jarvis",
   name: "Jarvis",
   builtin: false,
+  hostSlug: "agent-1",
+  agentAccountName: "claude-main",
   model: "claude-haiku-5-5",
+  source: "read",
+  createdBy: CREATOR_ID,
   prePrompt: "Check things.",
 };
 const LORE: ChatAgentResource = {
@@ -35,6 +49,7 @@ const LORE: ChatAgentResource = {
   handle: "lore",
   name: "Lore",
   builtin: true,
+  source: "none",
 };
 
 /**
@@ -80,7 +95,14 @@ class FakeLinkProvider extends LinkProvider {
           },
         ],
       }),
-      getProjectUsers: async () => [],
+      getProjectUsers: async () => [
+        {
+          id: CREATOR_ID,
+          username: "alice",
+          firstName: "Alice",
+          lastName: "Smith",
+        },
+      ],
       getChatAgent: async () =>
         FakeLinkProvider.items.find((it) => it.id === JARVIS.id) ?? JARVIS,
       updateChatAgent: async (config: { body: Record<string, unknown> }) => {
@@ -106,17 +128,22 @@ class FakeLinkProvider extends LinkProvider {
   }
 }
 
-describe("Settings > Hosts > Bots", () => {
+describe("Settings > Members > Bots (#Q5502)", () => {
   let alepha: Alepha | undefined;
 
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
   afterEach(async () => {
+    cleanup();
     await alepha?.stop();
     alepha = undefined;
     FakeLinkProvider.enabled = true;
     FakeLinkProvider.items = [LORE, JARVIS];
   });
 
-  const mount = async (permissions: string[] = ["*"]) => {
+  const mount = async (permissions: string[] = ["*"], waitRows = true) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -133,16 +160,38 @@ describe("Settings > Hosts > Bots", () => {
     );
     render(
       <AlephaContext.Provider value={alepha}>
-        <DialogProvider>
-          <BotsSettingsPage />
-        </DialogProvider>
+        <TooltipProvider>
+          <DialogProvider>
+            <BotsSettingsPage />
+          </DialogProvider>
+        </TooltipProvider>
       </AlephaContext.Provider>,
     );
-    await screen.findAllByTestId("chat-agent-row");
+    if (waitRows) {
+      await screen.findAllByTestId("chat-agent-row");
+    }
     return alepha.inject(FakeLinkProvider);
   };
 
-  it("lists lore and the project's agents, with their model", async ({
+  const tableRowOf = (handle: string) => {
+    const marker = screen
+      .getAllByTestId("chat-agent-row")
+      .find((it) => it.getAttribute("data-handle") === handle);
+    return marker?.closest("tr") as HTMLElement;
+  };
+
+  const openRowMenu = async (handle: string) => {
+    fireEvent.click(
+      within(tableRowOf(handle)).getByRole("button", { name: /row actions/i }),
+    );
+    return await waitFor(() => {
+      const found = [...document.querySelectorAll('[role="menuitem"]')];
+      if (found.length === 0) throw new Error("row menu not open yet");
+      return found;
+    });
+  };
+
+  it("renders rich columns in a DataTable for built-in and custom bots", async ({
     expect,
   }) => {
     await mount();
@@ -152,8 +201,104 @@ describe("Settings > Hosts > Bots", () => {
       "lore",
       "jarvis",
     ]);
-    expect(rows[0]!.textContent).toContain("built-in");
-    expect(rows[1]!.textContent).toContain("claude-haiku-5-5");
+
+    const loreRow = tableRowOf("lore");
+    expect(loreRow.textContent).toContain("built-in");
+    expect(loreRow.textContent).toContain("@lore");
+    expect(loreRow.textContent).toContain("None");
+    expect(
+      within(loreRow).queryByRole("button", { name: /row actions/i }),
+    ).toBeNull();
+
+    const jarvisRow = tableRowOf("jarvis");
+    expect(jarvisRow.textContent).toContain("@jarvis");
+    expect(jarvisRow.textContent).toContain("agent-1");
+    expect(jarvisRow.textContent).toContain("claude-main");
+    expect(jarvisRow.textContent).toContain("claude-haiku-5-5");
+    expect(jarvisRow.textContent).toContain("Read");
+    expect(jarvisRow.textContent).toContain("Alice Smith");
+  });
+
+  it("filters bots by search query (including @handle) and facet filters in the DataTable toolbar", async ({
+    expect,
+  }) => {
+    await mount();
+
+    const search = screen.getByPlaceholderText("Search bots...");
+    fireEvent.change(search, { target: { value: "@jarvis" } });
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByTestId("chat-agent-row")
+          .map((it) => it.getAttribute("data-handle")),
+      ).toEqual(["jarvis"]),
+    );
+
+    fireEvent.change(search, { target: { value: "nonexistent-bot" } });
+    await screen.findByText("No bot matches these filters.");
+
+    fireEvent.change(search, { target: { value: "" } });
+    await waitFor(() =>
+      expect(screen.getAllByTestId("chat-agent-row")).toHaveLength(2),
+    );
+
+    const pick = async (filter: string, option: string) => {
+      if (!screen.queryByRole("combobox", { name: filter })) {
+        fireEvent.keyDown(screen.getByRole("button", { name: "Add filters" }), {
+          key: "ArrowDown",
+        });
+        const menu = await screen.findByRole("menu");
+        fireEvent.click(
+          within(menu).getByRole("menuitem", {
+            name: new RegExp(`^${filter}`),
+          }),
+        );
+      } else {
+        fireEvent.keyDown(screen.getByRole("combobox", { name: filter }), {
+          key: "ArrowDown",
+        });
+      }
+      fireEvent.click(await screen.findByRole("option", { name: option }));
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: "Escape",
+      });
+    };
+
+    // Filter by Type = Built-in -> only @lore remains.
+    await pick("Type", "Built-in");
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByTestId("chat-agent-row")
+          .map((it) => it.getAttribute("data-handle")),
+      ).toEqual(["lore"]),
+    );
+
+    // Clear Type filter, then filter by Source = Read -> only @jarvis remains.
+    await pick("Type", "Built-in");
+    await waitFor(() =>
+      expect(screen.getAllByTestId("chat-agent-row")).toHaveLength(2),
+    );
+    await pick("Source", "Read");
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByTestId("chat-agent-row")
+          .map((it) => it.getAttribute("data-handle")),
+      ).toEqual(["jarvis"]),
+    );
+
+    // Filter by Host and Account facets as well.
+    await pick("Host", "agent-1");
+    await pick("Account", "claude-main");
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByTestId("chat-agent-row")
+          .map((it) => it.getAttribute("data-handle")),
+      ).toEqual(["jarvis"]),
+    );
   });
 
   it("links an agent's memory folio from its row (#Q4612)", async ({
@@ -175,15 +320,18 @@ describe("Settings > Hosts > Bots", () => {
   it("hides create, edit and delete without chat:agent", async ({ expect }) => {
     await mount(["project:read", "chat:read", "chat:write"]);
 
-    expect(screen.queryByTestId("chat-agent-create")).toBeNull();
-    expect(screen.queryByTestId("chat-agent-edit")).toBeNull();
-    expect(screen.queryByTestId("chat-agent-delete")).toBeNull();
+    expect(screen.queryByRole("button", { name: "New bot" })).toBeNull();
+    expect(
+      within(tableRowOf("jarvis")).queryByRole("button", {
+        name: /row actions/i,
+      }),
+    ).toBeNull();
   });
 
   it("shows a refused handle under its field", async ({ expect }) => {
     const fake = await mount();
 
-    fireEvent.click(screen.getByTestId("chat-agent-create"));
+    fireEvent.click(screen.getByRole("button", { name: "New bot" }));
     const handle = (
       await screen.findByTestId("chat-agent-handle")
     ).querySelector("input")!;
@@ -211,10 +359,9 @@ describe("Settings > Hosts > Bots", () => {
     ];
     const fake = await mount();
 
-    expect(screen.getAllByTestId("chat-agent-row")[1]!.textContent).toContain(
-      "2 tools",
-    );
-    fireEvent.click(screen.getByTestId("chat-agent-edit"));
+    expect(tableRowOf("jarvis").textContent).toContain("2 tools");
+    const items = await openRowMenu("jarvis");
+    fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
     const field = await screen.findByTestId("chat-agent-tools");
     expect(field.textContent).toContain("Tools");
     expect(field.textContent).toContain("2 tools");
@@ -230,11 +377,11 @@ describe("Settings > Hosts > Bots", () => {
     expect,
   }) => {
     await mount();
-    fireEvent.click(screen.getByTestId("chat-agent-create"));
+    fireEvent.click(screen.getByRole("button", { name: "New bot" }));
     const hostField = await screen.findByTestId("chat-agent-host");
-    const accountField = screen.getByTestId("chat-agent-account");
-    const modelField = screen.getByTestId("chat-agent-model");
-    const sourceField = screen.getByTestId("chat-agent-source");
+    const accountField = await screen.findByTestId("chat-agent-account");
+    const modelField = await screen.findByTestId("chat-agent-model");
+    const sourceField = await screen.findByTestId("chat-agent-source");
     expect(hostField.textContent).toContain("Agent host");
     expect(accountField.textContent).toContain("Agent account");
     expect(modelField.textContent).toContain("Model");
@@ -247,7 +394,8 @@ describe("Settings > Hosts > Bots", () => {
   }) => {
     const fake = await mount();
 
-    fireEvent.click(screen.getByTestId("chat-agent-delete"));
+    const items = await openRowMenu("jarvis");
+    fireEvent.click(items.find((it) => it.textContent?.includes("Delete"))!);
     const confirm = await screen.findByText(/Its past answers keep showing/);
     expect(confirm).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete bot" }));
@@ -263,14 +411,24 @@ describe("Settings > Hosts > Bots", () => {
     await mount();
     expect(screen.getByTestId("chat-agents-ai-off")).toBeTruthy();
 
+    cleanup();
     await alepha!.stop();
     alepha = undefined;
-    document.body.innerHTML = "";
     FakeLinkProvider.items = [LORE];
     FakeLinkProvider.enabled = true;
     await mount();
     const empty = screen.getByTestId("chat-agents-empty");
     expect(empty.querySelector("a")?.getAttribute("href")).toBe(
+      "https://alepha.dev/lore/docs/project-chat-agents",
+    );
+
+    cleanup();
+    await alepha!.stop();
+    alepha = undefined;
+    FakeLinkProvider.items = [];
+    await mount(["*"], false);
+    const fullEmpty = await screen.findByTestId("chat-agents-empty");
+    expect(fullEmpty.querySelector("a")?.getAttribute("href")).toBe(
       "https://alepha.dev/lore/docs/project-chat-agents",
     );
   });
