@@ -1,6 +1,11 @@
 import { $inject } from "alepha";
 import { RankService } from "alepha/api/organizations";
-import { $repository, type PgQueryWhere } from "alepha/orm";
+import {
+  $repository,
+  type Page,
+  type PageQuery,
+  type PgQueryWhere,
+} from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -438,12 +443,29 @@ export class MachineConsoleService {
     return order > 0 ? "behind" : "current";
   }
 
-  /** Every machine of the instance, for the admin page. */
-  async listAll(): Promise<MachineResource[]> {
-    const rows = await this.machines.findMany({
-      orderBy: [{ column: "createdAt", direction: "desc" }],
-    });
-    return this.resources(rows, undefined, undefined);
+  /**
+   * Every machine of the instance, paginated for the admin page (#Q5519).
+   */
+  async listAll(
+    query: PageQuery & { search?: string } = {},
+  ): Promise<Page<MachineResource>> {
+    const where = this.machines.createQueryWhere();
+    const search = query.search?.trim();
+    if (search) {
+      where.or = [
+        { slug: { ilike: `%${search}%` } },
+        { label: { ilike: `%${search}%` } },
+      ];
+    }
+    const result = await this.machines.paginate(
+      { ...query, sort: query.sort ?? "-createdAt" },
+      { where },
+      { count: true },
+    );
+    return {
+      page: result.page,
+      content: await this.resources(result.content, undefined, undefined),
+    };
   }
 
   /** One machine of the project (home or borrowed), by id or slug. */
