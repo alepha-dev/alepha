@@ -4,6 +4,7 @@ import { $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
+import type { ModelPrice } from "../entities/modelPrices.ts";
 import { quests } from "../entities/quests.ts";
 import { questUsage } from "../entities/questUsage.ts";
 import type { QuestUsageCostKind } from "../schemas/questUsageCostKindSchema.ts";
@@ -92,7 +93,21 @@ export class QuestJobUsage {
         : undefined;
     const split = targets.length > 1;
     const parts = this.partsOf(job, totals);
-    let written = 0;
+    // Resolve price rows once per distinct model needing pricing before the
+    // quest loop so multi-quest jobs never trip `db.repeated-query` on
+    // `model_prices` (#Q5495).
+    const modelsToPrice = parts
+      .filter(
+        (part) =>
+          part.costUsd == null && part.costKind === "unknown" && !!part.model,
+      )
+      .map((part) => part.model as string);
+    const priceRows: Map<string, ModelPrice> =
+      modelsToPrice.length > 0
+        ? await this.prices.findByModels(modelsToPrice)
+        : new Map();
+
+    const entries: Parameters<typeof this.rows.createMany>[0] = [];
     for (const [index, { quest }] of targets.entries()) {
       for (const part of parts) {
         // A model the transcript does not name keeps the time split.
@@ -106,8 +121,14 @@ export class QuestJobUsage {
         // A quest the transcript says spent nothing with this model.
         if (this.isEmpty(share)) continue;
         // No dollars from the agent: priced from the model's row (#Q5136).
-        const priced = await this.prices.price(share);
-        await this.rows.create({
+        const priceRow =
+          share.costUsd == null && share.costKind === "unknown" && share.model
+            ? priceRows.get(share.model)
+            : undefined;
+        const priced = priceRow
+          ? this.prices.costOf(share, priceRow)
+          : undefined;
+        entries.push({
           projectId: job.projectId,
           questId: quest!.id,
           ...share,
@@ -119,10 +140,11 @@ export class QuestJobUsage {
             ? { split: byMessage ? ("message" as const) : ("time" as const) }
             : {}),
         });
-        written++;
       }
     }
-    return written;
+    if (entries.length === 0) return 0;
+    await this.rows.createMany(entries);
+    return entries.length;
   }
 
   /**
