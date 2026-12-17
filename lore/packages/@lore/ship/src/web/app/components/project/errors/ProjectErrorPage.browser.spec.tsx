@@ -405,6 +405,37 @@ describe("ProjectErrorPage", () => {
     expect(block.textContent).toContain("cold-start limit");
   });
 
+  it("labels a full-table db.unbounded-read limit cleanly instead of 0 rows (#Q5491)", async ({
+    expect,
+  }) => {
+    await show(
+      detail({
+        error: {
+          name: "RuntimeViolation: db.unbounded-read",
+          message: "full-table read without where or limit (73 rows)",
+          violation: {
+            rule: "db.unbounded-read",
+            measured: 73,
+            limit: 0,
+            unit: "rows",
+            coldStart: false,
+          },
+        },
+      }),
+    );
+
+    const block = screen.getByTestId("error-rail-violation");
+    expect(block.textContent).toContain("db.unbounded-read");
+    expect(
+      screen.getByTestId("error-rail-violation-measured").textContent,
+    ).toContain("73 rows");
+    expect(
+      screen.getByTestId("error-rail-violation-limit").textContent,
+    ).toContain("Requires where or limit");
+    expect(block.textContent).not.toContain("0 rows");
+    expect(block.textContent).not.toContain("cold-start");
+  });
+
   it("draws no violation block for a crash", async ({ expect }) => {
     await show(detail());
     expect(screen.queryByTestId("error-rail-violation")).toBeNull();

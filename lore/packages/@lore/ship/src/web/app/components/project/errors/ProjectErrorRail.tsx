@@ -148,8 +148,14 @@ const ProjectErrorRail = (props: ProjectErrorRailProps) => {
           >
             {`${l(error.violation.measured)} ${error.violation.unit}`}
           </ProjectErrorRailRow>
-          <ProjectErrorRailRow label={tr("errors.violation.limit")}>
-            {`${l(error.violation.limit)} ${error.violation.unit}`}
+          <ProjectErrorRailRow
+            label={tr("errors.violation.limit")}
+            testId="error-rail-violation-limit"
+          >
+            {error.violation.rule === "db.unbounded-read" &&
+            error.violation.limit === 0
+              ? tr("errors.violation.fullTableLimit")
+              : `${l(error.violation.limit)} ${error.violation.unit}`}
           </ProjectErrorRailRow>
           <ProjectErrorRailRow label={tr("errors.violation.coldStart")}>
             {error.violation.coldStart

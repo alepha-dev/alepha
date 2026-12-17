@@ -28,7 +28,7 @@ class Api {
     handler: () => {
       this.rules.judge({
         rule: "db.slow-query",
-        options: { enabled: true, limit: 100 },
+        options: { enabled: true, limit: 100, coldStartLimit: 200 },
         measured: 420,
         unit: "ms",
         stack: "Error\n    at ProjectService.load (projects.ts:12:3)",
@@ -70,7 +70,7 @@ describe("SigilServerErrors — runtime rule violations", () => {
       violation: {
         rule: "db.slow-query",
         measured: 420,
-        limit: 100,
+        limit: 200,
         unit: "ms",
         coldStart: true,
       },
@@ -103,6 +103,36 @@ describe("SigilServerErrors — runtime rule violations", () => {
     expect(sink.ingested[0].errors[0]).toMatchObject({
       action: "loop.blocked",
       route: "GET /api/a, job nightly",
+    });
+    await alepha.stop();
+  });
+
+  it("formats full-table db.unbounded-read violations without '0 over 0' (#Q5491)", async () => {
+    const alepha = make();
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+    alepha.inject(RuntimeRulesProvider).report({
+      rule: "db.unbounded-read",
+      route: "/api/items",
+      method: "GET",
+      measured: 73,
+      limit: 0,
+      unit: "rows",
+      coldStart: false,
+      context: { op: "select", table: "items", kind: "full-table" },
+    });
+    const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+    await expect.poll(() => sink.ingested.length).toBe(1);
+    expect(sink.ingested[0].errors[0]).toMatchObject({
+      name: "RuntimeViolation: db.unbounded-read",
+      message: "full-table read without where or limit (73 rows)",
+      violation: {
+        rule: "db.unbounded-read",
+        measured: 73,
+        limit: 0,
+        unit: "rows",
+        coldStart: false,
+      },
     });
     await alepha.stop();
   });

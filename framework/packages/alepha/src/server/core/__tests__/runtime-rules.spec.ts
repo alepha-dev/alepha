@@ -278,6 +278,96 @@ describe("runtime rules", () => {
       expect(rules.now() - before).toBeLessThan(10_000);
       await alepha.stop();
     });
+
+    it("sets coldStart only when coldStartLimit applies and not overridden (#Q5491)", async ({
+      expect,
+    }) => {
+      const { alepha, violations } = await boot();
+      const rules = alepha.inject(RuntimeRulesProvider);
+
+      // Rule with coldStartLimit on a cold unit -> coldStart: true.
+      await rules.runUnit({ kind: "request", route: "/api/cold-with" }, () => {
+        rules.judge({
+          rule: "spec.rule",
+          options: { enabled: true, limit: 10, coldStartLimit: 100 },
+          measured: 150,
+          unit: "ms",
+        });
+      });
+      // Rule without coldStartLimit on a cold unit -> coldStart: false.
+      await rules.runUnit(
+        { kind: "request", route: "/api/cold-without" },
+        () => {
+          rules.judge({
+            rule: "spec.rule",
+            options: { enabled: true, limit: 10 },
+            measured: 150,
+            unit: "ms",
+          });
+        },
+      );
+      // Rule with coldStartLimit overridden by a per-route limit -> coldStart: false.
+      await rules.runUnit(
+        {
+          kind: "request",
+          route: "/api/cold-overridden",
+          overrides: {
+            "spec.rule": { limit: 50, reason: "spec override" },
+          },
+        },
+        () => {
+          rules.judge({
+            rule: "spec.rule",
+            options: { enabled: true, limit: 10, coldStartLimit: 100 },
+            measured: 150,
+            unit: "ms",
+          });
+        },
+      );
+
+      const recorded = violations.of("spec.rule");
+      expect(recorded).toHaveLength(3);
+      expect(recorded[0]).toMatchObject({
+        route: "/api/cold-with",
+        limit: 100,
+        coldStart: true,
+      });
+      expect(recorded[1]).toMatchObject({
+        route: "/api/cold-without",
+        limit: 10,
+        coldStart: false,
+      });
+      expect(recorded[2]).toMatchObject({
+        route: "/api/cold-overridden",
+        limit: 50,
+        coldStart: false,
+      });
+      await alepha.stop();
+    });
+
+    it("formats full-table db.unbounded-read warnings cleanly (#Q5491)", async ({
+      expect,
+    }) => {
+      const { alepha, warnings } = await boot();
+      const rules = alepha.inject(RuntimeRulesProvider);
+      rules.report({
+        rule: "db.unbounded-read",
+        route: "/api/items",
+        method: "GET",
+        measured: 0,
+        limit: 0,
+        unit: "rows",
+        coldStart: false,
+        context: { op: "select", table: "items", kind: "full-table" },
+      });
+      const warn = warnings().find((message) =>
+        message.includes("db.unbounded-read"),
+      );
+      expect(warn).toBe(
+        "Runtime rule db.unbounded-read: full-table read without where or limit (0 rows)",
+      );
+      await alepha.stop();
+    });
   });
 
   describe("overrides", () => {
