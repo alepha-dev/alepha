@@ -3,6 +3,7 @@ import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
 import { EpicController, QuestController } from "@lore/plan/api";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { PromptTriggers } from "@lore/prompts/api";
+import type { RuntimeViolation } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -237,6 +238,32 @@ describe("prompt triggers", () => {
       event: "feedback.created",
     });
     expect((await row("triage")).pending).toBe(false);
+  });
+
+  it("settles a triggered run reading its project a few times, not once per check, breaking no runtime rule (#Q5352)", async ({
+    expect,
+  }) => {
+    await set("triage", { on: "event:feedback.created" });
+    for (const title of ["1", "2", "3"]) await w.submit(title);
+    await w.drain();
+    const violations: RuntimeViolation[] = [];
+    w.alepha.events.on("runtime:rule:violated", (violation) => {
+      if (violation.route === "prompts.settle") violations.push(violation);
+    });
+    let projectReads = 0;
+    w.alepha.events.on("repository:read:before", ({ tableName }) => {
+      if (tableName === "projects") projectReads += 1;
+    });
+
+    await time.travel(301, "seconds");
+    await w.drain(["prompts.settle"]);
+
+    expect(await agentJobs()).toHaveLength(1);
+    // The gate, the freeze check, the reader's permissions (twice) and the
+    // triage's own read: the run's resolution (its host, account, agent,
+    // repository) reads through the project cache. 18 before #Q5352.
+    expect(projectReads).toBeLessThanOrEqual(6);
+    expect(violations).toEqual([]);
   });
 
   it("leaves one follow-up for the events that arrive during a settled run, started by its end (#Q4501)", async ({

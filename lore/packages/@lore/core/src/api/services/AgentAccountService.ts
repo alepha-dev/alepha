@@ -31,6 +31,7 @@ import {
 import { AccountService } from "./AccountService.ts";
 import { AgentAccountBackfill } from "./AgentAccountBackfill.ts";
 import { AgentAccountProviders } from "./AgentAccountProviders.ts";
+import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 /**
  * Agent accounts (#Q4635, epic #E187): what an agent CLI signs in with on an
@@ -328,9 +329,11 @@ export class AgentAccountService {
    * when its default is an account (or none is set).
    */
   public async defaultAgentOf(projectId: number): Promise<string | undefined> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
+    // Through the project cache (#Q5352): every run resolves it.
+    const project = await this.projects.findOne(
+      { where: { id: { eq: projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
     return project?.defaultAgent ?? undefined;
   }
 
