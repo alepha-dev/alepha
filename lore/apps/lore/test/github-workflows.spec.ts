@@ -254,6 +254,8 @@ const setup = async () => {
   };
 };
 
+const RUN_ID = 49_985_309_916;
+
 describe("GitHub workflows from Lore", () => {
   it("lists the active workflows that declare workflow_dispatch, with their inputs, and the recent runs", async ({
     expect,
@@ -317,6 +319,9 @@ describe("GitHub workflows from Lore", () => {
     ).rejects.toThrow("not connected to GitHub");
   });
 
+  // GitHub's run ids are past 2^31 (49,985,309,916 in December 2026): a
+  // 32-bit column fails the lookup on Postgres, and with it every
+  // workflow_run delivery (#Q5348).
   it("dispatches with checked inputs on an actions:write token, writes the activity, and links the run GitHub starts", async ({
     expect,
   }) => {
@@ -387,24 +392,24 @@ describe("GitHub workflows from Lore", () => {
     expect((await w.rows.dispatches.findById(id))!.runId).toBeUndefined();
     await w.handle(
       w.run({
-        id: 701,
+        id: RUN_ID,
         workflow_id: 11,
         event: "workflow_dispatch",
         head_branch: "main",
         status: "queued",
         created_at: later,
-        html_url: "https://github.com/acme/web/actions/runs/701",
+        html_url: `https://github.com/acme/web/actions/runs/${RUN_ID}`,
       }),
     );
     expect(await w.rows.dispatches.findById(id)).toMatchObject({
-      runId: 701,
+      runId: RUN_ID,
       runStatus: "queued",
-      runUrl: "https://github.com/acme/web/actions/runs/701",
+      runUrl: `https://github.com/acme/web/actions/runs/${RUN_ID}`,
     });
     await w.handle(
       w.run(
         {
-          id: 701,
+          id: RUN_ID,
           workflow_id: 11,
           event: "workflow_dispatch",
           head_branch: "main",
@@ -416,7 +421,7 @@ describe("GitHub workflows from Lore", () => {
       ),
     );
     expect(await w.rows.dispatches.findById(id)).toMatchObject({
-      runId: 701,
+      runId: RUN_ID,
       runStatus: "completed",
       runConclusion: "success",
     });

@@ -19,7 +19,7 @@ export const workflowDispatches = $entity({
     projectId: db.ref(z.integer(), () => projects.cols.id, {
       onDelete: "cascade",
     }),
-    workflowId: z.integer(),
+    workflowId: z.int64(),
     workflowName: z.string().min(1).max(200),
     ref: z.string().min(1).max(255),
     inputs: z.record(z.string(), z.string().max(1_000)).optional(),
@@ -27,7 +27,7 @@ export const workflowDispatches = $entity({
       onDelete: "set null",
     }),
     requestedAt: z.string(),
-    runId: z.integer().optional(),
+    runId: z.int64().optional(),
     runUrl: z.string().max(500).optional(),
     runStatus: z.string().max(20).optional(),
     runConclusion: z.string().max(20).optional(),

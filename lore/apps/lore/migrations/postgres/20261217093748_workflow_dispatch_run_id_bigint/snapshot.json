@@ -1,0 +1,58 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f2557ae5-9322-4610-9b87-e17c2eff7bbd",
+  "prevIds": ["9c2ffad8-d009-4b27-a724-d2573cd15f49"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workflow_dispatches",
+        "workflow_id"
+      ],
+      "writes": [
+        "s|colprop|public.workflow_dispatches.workflow_id.type",
+        "s|colprop|public.workflow_dispatches.workflow_id.default"
+      ],
+      "reads": [
+        "n|tbl|public.workflow_dispatches",
+        "n|sch|public",
+        "n|col|public.workflow_dispatches.workflow_id"
+      ],
+      "sqlHash": "2d6adafef620fce2"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "workflow_dispatches", "run_id"],
+      "writes": [
+        "s|colprop|public.workflow_dispatches.run_id.type",
+        "s|colprop|public.workflow_dispatches.run_id.default"
+      ],
+      "reads": [
+        "n|tbl|public.workflow_dispatches",
+        "n|sch|public",
+        "n|col|public.workflow_dispatches.run_id"
+      ],
+      "sqlHash": "626ee0c0431f54ac"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"workflow_dispatches\",\"workflow_id\"]",
+      "set": {
+        "type": "bigint"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"workflow_dispatches\",\"run_id\"]",
+      "set": {
+        "type": "bigint"
+      }
+    }
+  ]
+}
