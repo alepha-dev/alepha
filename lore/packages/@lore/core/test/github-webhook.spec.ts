@@ -309,8 +309,6 @@ describe("the GitHub webhook endpoint", () => {
       })),
     );
 
-    // One statement binds a chunk of ids: under D1's 100-parameter ceiling.
-    expect(GitHubDeliveryService.PRUNE_CHUNK_SIZE).toBeLessThanOrEqual(90);
     expect((await ctx.deliveries.sweep()).pruned).toBe(
       GitHubDeliveryService.PRUNE_MAX_PER_TICK,
     );

@@ -281,7 +281,7 @@ export class FolioDirectoryService {
     this.assertNotSystem(directory, "deleted");
 
     // The whole subtree is read first (#Q2550), so every write below knows
-    // what it covers. Id lists go in batches under D1's 100 bound values.
+    // what it covers. Id lists go in bounded batches through `BoundParameters`.
     const directoryIds = [id];
     let frontier = [id];
     while (frontier.length > 0) {

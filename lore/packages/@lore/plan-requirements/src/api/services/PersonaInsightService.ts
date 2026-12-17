@@ -66,7 +66,7 @@ export class PersonaInsightService {
       columns: ["useCaseId"],
     });
     const ids = [...new Set(rows.map((it) => it.useCaseId))];
-    // Batched under D1's bind limit (#Q3959), then sorted whole.
+    // Batched through `BoundParameters`, then sorted whole.
     const found = await this.bound.collect(ids, (batch) =>
       this.useCases.findMany({ where: { id: { inArray: batch } } }),
     );
@@ -388,7 +388,7 @@ export class PersonaInsightService {
 
   /**
    * Newest first: rows read in batches come back newest first per batch
-   * only (#Q3959).
+   * only.
    */
   protected byRanAtDesc<T extends { ranAt: string }>(rows: T[]): T[] {
     return rows.sort((a, b) => b.ranAt.localeCompare(a.ranAt));

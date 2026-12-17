@@ -357,7 +357,7 @@ export class FolioAttachmentService {
    */
   /**
    * The framework file ids behind every attachment of these folios, read
-   * in batches under D1's bound-parameter ceiling.
+   * in batches through `BoundParameters`.
    */
   public async fileIdsOf(folioIds: readonly string[]): Promise<string[]> {
     const rows = await this.bound.collect(folioIds, (batch) =>

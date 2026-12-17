@@ -1,4 +1,5 @@
 import {
+  BoundParameters,
   DashboardMetricRegistry,
   type DashboardMetricResolver,
   type DashboardResolvable,
@@ -60,13 +61,8 @@ export class RecentDeploymentsMetric implements DashboardMetricResolver {
     2: 6,
   };
 
-  /**
-   * The most copy ids one query binds: under D1's hundred-parameter
-   * ceiling (folio #F1173), with room for the project id.
-   */
-  public static readonly CHUNK = 90;
-
   protected readonly dashboard = $inject(DashboardMetricRegistry);
+  protected readonly bound = $inject(BoundParameters);
 
   constructor() {
     this.dashboard.register(this);
@@ -199,16 +195,8 @@ export class RecentDeploymentsMetric implements DashboardMetricResolver {
     projectId: number,
     limit: number,
   ): Promise<RunRow[]> {
-    const chunks: string[][] = [];
-    for (
-      let i = 0;
-      i < instanceIds.length;
-      i += RecentDeploymentsMetric.CHUNK
-    ) {
-      chunks.push(instanceIds.slice(i, i + RecentDeploymentsMetric.CHUNK));
-    }
     const reads = await Promise.all(
-      chunks.map((ids) =>
+      this.bound.chunk(instanceIds).map((ids) =>
         this.deployments.findMany({
           columns: [
             "id",

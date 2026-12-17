@@ -204,7 +204,7 @@ export class RequirementCoverageService {
     const caseNumbers = [
       ...new Set(resource.criteria.map((it) => it.useCaseNumber)),
     ];
-    // Batched under D1's bind limit (#Q3959).
+    // Batched through `BoundParameters`.
     const caseRows = await this.bound.collect(caseNumbers, (batch) =>
       this.useCases.findMany({
         where: {

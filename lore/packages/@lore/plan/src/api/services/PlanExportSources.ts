@@ -33,7 +33,7 @@ import { QuestResourceMapper } from "./QuestResourceMapper.ts";
  *
  * Every read is paged, so no row cap applies: quests and their comments in
  * pages of {@link PlanExportSources.PAGE}, people and filings in batches
- * under D1's bound-parameter ceiling.
+ * through `BoundParameters`.
  */
 export class PlanExportSources {
   public static readonly PAGE = 500;

@@ -135,8 +135,8 @@ export class CommentService {
 
   /**
    * Remove the threads of deleted subjects, by hand: nothing cascades from
-   * a subject. Chunked under D1's 100 bound parameters, so a bulk delete or
-   * a purge of any size is as many statements as it needs.
+   * a subject. Chunked through `BoundParameters`, so a bulk delete or
+   * a purge of any size stays bounded.
    */
   public async deleteForSubjects(
     type: string,

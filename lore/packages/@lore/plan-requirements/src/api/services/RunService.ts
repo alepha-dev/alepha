@@ -60,7 +60,7 @@ export class RunService {
       { run: UseCaseRun; results: UseCaseRunResult[] }
     >();
     if (useCaseIds.length === 0) return latest;
-    // Batched under D1's bind limit (#Q3959); a use case's runs share a
+    // Batched through `BoundParameters`; a use case's runs share a
     // batch, so "first seen" is still its latest.
     const runs = await this.bound.collect(useCaseIds, (batch) =>
       this.runs.findMany({

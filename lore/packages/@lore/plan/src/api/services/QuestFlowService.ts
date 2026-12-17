@@ -69,8 +69,8 @@ export class QuestFlowService {
             projectId: { eq: projectId },
             dimension: { eq: subject.dimension },
             subject: { eq: subject.subject },
-            // A range and never `inArray: axis`: a year is 365 bound values,
-            // and D1 refuses more than 100 in a statement.
+            // A range rather than `inArray: axis`: uses the day index directly
+            // without binding one parameter per day.
             day: { gte: axis[0], lte: axis.at(-1) },
           },
         })

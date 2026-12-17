@@ -105,10 +105,9 @@ export class ReleaseContentService {
     // the ids the first read returns, so none waits on another.
     //
     // Split direct-release quests and epic-inherited quests into two disjoint
-    // chunked reads through `BoundParameters` so neither statement can exceed
-    // D1's 100-variable ceiling when a project carries >100 open releases
-    // (#Q4941). The two sets are strictly disjoint because the epic branch
-    // requires `releaseId IS NULL`, while the direct branch requires
+    // chunked reads through `BoundParameters` (#Q4941). The two sets are
+    // strictly disjoint because the epic branch requires `releaseId IS NULL`,
+    // while the direct branch requires
     // `releaseId IN (...)`.
     const [allEpics, directQuests, epicQuests] = await Promise.all([
       this.bound.collect(releaseIds, (batch) =>

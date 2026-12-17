@@ -1,30 +1,23 @@
 /**
- * Splits a list of ids into batches small enough to bind as query parameters.
+ * Splits a list of ids into bounded batches for `inArray` queries (#Q5328).
  *
- * Every value in an `inArray` is one bound parameter, and a statement that
- * exceeds the driver's ceiling fails outright. Lore runs on Cloudflare D1,
- * whose ceiling is **100** - probed on `lore-production`: 100 placeholders
- * run, 101 fail with `too many SQL variables at offset 266: SQLITE_ERROR`.
- * That is low enough to be crossed by ordinary growth rather than by abuse:
- * the feedback list started 500ing the day project 1's accepted feedback
- * carried its 101st attachment, having worked for months.
+ * Every value in an `inArray` is one bound parameter. SQLite allows up to
+ * 32,766 and Postgres up to 65,535, so ordinary pages and project lists run in
+ * a single statement at {@link BoundParameters.limit}, while genuinely
+ * unbounded lists (project exports, bulk deletes, commit ancestry, coverage
+ * reads) stay bounded instead of bloating query planning with tens of
+ * thousands of placeholders.
  *
- * So an unbounded `inArray` over a list that grows with the data is a cliff,
- * not a round-trip optimisation. Anything bounded by a page size (the 50 rows
- * of one listing) is fine as it is; anything bounded by what the rows happen
- * to contain goes through here.
- *
- * The bound is deliberately under D1's 100 rather than at it, because a
- * statement binds more than its `inArray`: the repository adds its own
- * predicates (soft delete, tenancy) and the caller usually adds a filter or
- * two of their own.
+ * Also acts as the shared empty-array guard: `{ inArray: [] }` throws from the
+ * repository, while {@link BoundParameters.chunk} yields zero batches.
  */
 export class BoundParameters {
   /**
-   * Values per statement. 90, matching `ProjectErrorJobs.PURGE_BATCH_SIZE`, which
-   * arrived at the same number for the same reason.
+   * Values per statement. 1,000 keeps every normal board/page/project read in
+   * one query while staying well under SQLite's 32,766 and Postgres's 65,535
+   * bound-parameter ceilings.
    */
-  readonly limit = 90;
+  readonly limit = 1_000;
 
   /**
    * Split ids into batches of at most {@link BoundParameters.limit}.
@@ -41,12 +34,7 @@ export class BoundParameters {
   }
 
   /**
-   * Run `read` once per batch and concatenate the rows.
-   *
-   * Sequential rather than parallel on purpose: these run inside a Worker
-   * request, where a fan-out of D1 statements buys latency at the cost of
-   * subrequest budget, and the lists this covers are one or two batches in
-   * practice.
+   * Run `read` once per batch and concatenate the rows, sequentially.
    */
   async collect<T, R>(
     ids: readonly T[],

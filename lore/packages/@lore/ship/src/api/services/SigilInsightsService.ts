@@ -1,3 +1,4 @@
+import { BoundParameters } from "@lore/core/api";
 import { $inject, AlephaError, z } from "alepha";
 import {
   type AnalyticsFilter,
@@ -145,7 +146,7 @@ type Window = { from: number; to: number };
  *
  * **Several apps.** Every count here adds up per app, which is now exact:
  * one person on two apps is two hashes. That is also what lets every read
- * be cut into chunks of apps for D1's 100 bound parameters.
+ * be cut into bounded chunks of apps through `BoundParameters`.
  */
 export class SigilInsightsService {
   /**
@@ -154,12 +155,6 @@ export class SigilInsightsService {
    * is always whole.
    */
   public static readonly LOG_DAYS = 89;
-
-  /**
-   * Apps per relational statement, under D1's 100 bound parameters with
-   * room for the window and the filters.
-   */
-  protected readonly SIGIL_CHUNK = 80;
 
   /**
    * An hourly grain is refused beyond a week: that many buckets is a chart
@@ -179,6 +174,7 @@ export class SigilInsightsService {
    */
   public static readonly MAX_BUCKETS = 1_000;
 
+  protected readonly bound = $inject(BoundParameters);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly datasets = $inject(DeployAnalytics);
@@ -754,7 +750,7 @@ export class SigilInsightsService {
         duration: number;
       }
     >();
-    for (const chunk of this.chunked(query.sigilIds)) {
+    for (const chunk of this.bound.chunk(query.sigilIds)) {
       const rows = await this.database.run(
         sql`SELECT ${group ?? sql`NULL`} AS key,
           COUNT(DISTINCT ${t.sessionId}) AS visitors,
@@ -910,7 +906,7 @@ export class SigilInsightsService {
   protected async readV2Start(sigilIds: string[]): Promise<number | undefined> {
     const t = this.sessions.table;
     let first: string | undefined;
-    for (const chunk of this.chunked(sigilIds)) {
+    for (const chunk of this.bound.chunk(sigilIds)) {
       const [row] = await this.database.run(
         sql`SELECT MIN(${t.firstSeenAt}) AS first FROM ${t} WHERE ${t.sigilId} IN (${sql.join(
           chunk.map((id) => sql`${id}`),
@@ -932,7 +928,7 @@ export class SigilInsightsService {
     window: Window,
   ): Promise<boolean> {
     const t = this.sessions.table;
-    for (const chunk of this.chunked(sigilIds)) {
+    for (const chunk of this.bound.chunk(sigilIds)) {
       const rows = await this.database.run(
         sql`SELECT ${t.sigilId} AS id FROM ${t}
           WHERE ${t.sigilId} IN (${sql.join(
@@ -994,7 +990,7 @@ export class SigilInsightsService {
     let estimated = false;
     if (window.from >= window.to) return { total, byBucket, estimated };
     const read = query.grain === "hour" ? "hour" : "day";
-    for (const chunk of this.chunked(query.sigilIds)) {
+    for (const chunk of this.bound.chunk(query.sigilIds)) {
       const where = this.sigilViewsWhere(query, chunk, traffic);
       if (!where) break;
       const result = await this.datasets.views.query({
@@ -1040,7 +1036,7 @@ export class SigilInsightsService {
     ) {
       return { rows: [], estimated };
     }
-    for (const chunk of this.chunked(query.sigilIds)) {
+    for (const chunk of this.bound.chunk(query.sigilIds)) {
       const where = this.sigilViewsWhere(query, chunk, traffic);
       if (!where) break;
       const result = await this.datasets.views.query({
@@ -1150,13 +1146,5 @@ export class SigilInsightsService {
       start = this.bucketEnd(start, query.grain);
     }
     return buckets;
-  }
-
-  protected chunked(sigilIds: string[]): string[][] {
-    const chunks: string[][] = [];
-    for (let index = 0; index < sigilIds.length; index += this.SIGIL_CHUNK) {
-      chunks.push(sigilIds.slice(index, index + this.SIGIL_CHUNK));
-    }
-    return chunks;
   }
 }

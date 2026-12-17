@@ -477,10 +477,9 @@ export class FeedbackController {
         /**
          * How many rows this page holds. Ten by default, fifty at most.
          *
-         * The list is what pays the D1 bill and what tripped the
-         * 100-parameter ceiling (#1730): `toResources` binds every row's
-         * attachment ids, so an unbounded list scales its statement with the
-         * inbox. Project 1 had 106 accepted rows rendering at once.
+         * The list bounds the attachment-lookup statement: `toResources` binds
+         * every row's attachment ids, so an unbounded list scales with inbox
+         * size.
          */
         limit: z.integer().min(1).max(50).optional(),
         /**
@@ -1475,9 +1474,8 @@ export class FeedbackController {
     // Attachments are a `uuid[]` column, not a foreign key, so this one stays
     // a lookup: there is no relation to declare over a JSON array. The
     // reporter and the linked quests arrived with the row.
-    // Chunked: this list grows with the attachments the rows happen to carry,
-    // not with the page size, so on D1 it crosses the 100-parameter ceiling on
-    // data volume alone. It did, in production, on 2026-09-02.
+    // Chunked through `BoundParameters`: this list grows with the attachments
+    // the rows happen to carry rather than with the page size.
     const fileIds = [...new Set(rows.flatMap((p) => p.attachments ?? []))];
     const fileEntities = await this.bound.collect(fileIds, (batch) =>
       this.fileRepo.findMany({ where: { id: { inArray: batch } } }),

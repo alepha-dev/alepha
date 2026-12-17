@@ -1,3 +1,4 @@
+import { BoundParameters } from "@lore/core/api";
 import { projectCapabilities } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $job } from "alepha/api/jobs";
@@ -11,7 +12,7 @@ import {
   type MonitorIncident,
   monitorIncidents,
 } from "../entities/monitorIncidents.ts";
-import { type Monitor, monitors } from "../entities/monitors.ts";
+import { monitors } from "../entities/monitors.ts";
 import { UptimeActivityService } from "../services/UptimeActivityService.ts";
 import { UptimeErrorService } from "../services/UptimeErrorService.ts";
 import { UptimeProber } from "../services/UptimeProber.ts";
@@ -35,6 +36,7 @@ export class UptimeJobs {
   protected readonly prober = $inject(UptimeProber);
   protected readonly state = $inject(UptimeStateService);
   protected readonly clock = $inject(DateTimeProvider);
+  protected readonly bound = $inject(BoundParameters);
   protected readonly log = $logger();
   protected readonly concurrency = 10;
 
@@ -53,30 +55,24 @@ export class UptimeJobs {
       const projects = enabled
         .filter((row) => row.options.uptime === true)
         .map((row) => row.projectId);
-      const due: Monitor[] = [];
-      // Each project id is a D1 parameter, so select in bounded batches.
-      for (let index = 0; index < projects.length; index += 90) {
-        due.push(
-          ...(await this.monitors.findMany({
-            where: {
-              active: true,
-              nextCheckAt: { lte: new Date(started).toISOString() },
-              projectId: { inArray: projects.slice(index, index + 90) },
-            },
-            orderBy: [{ column: "nextCheckAt", direction: "asc" }],
-          })),
-        );
-      }
+      const due = await this.bound.collect(projects, (batch) =>
+        this.monitors.findMany({
+          where: {
+            active: true,
+            nextCheckAt: { lte: new Date(started).toISOString() },
+            projectId: { inArray: batch },
+          },
+          orderBy: [{ column: "nextCheckAt", direction: "asc" }],
+        }),
+      );
       if (due.length === 0) return;
       // One read for every due monitor's open incident, not one per probe
       // (#Q3749): a monitor that was up and stays up then costs nothing more.
       const open = new Map<string, MonitorIncident>();
-      for (let index = 0; index < due.length; index += 90) {
+      for (const batch of this.bound.chunk(due.map((row) => row.id))) {
         const rows = await this.incidents.findMany({
           where: {
-            monitorId: {
-              inArray: due.slice(index, index + 90).map((row) => row.id),
-            },
+            monitorId: { inArray: batch },
             endedAt: { isNull: true },
           },
         });
