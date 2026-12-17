@@ -27,14 +27,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
  * (#Q5160): a message sent with files uploaded for it.
  */
 export interface UseAssistantChat extends UseAiChat {
+  messages: ChatMessageResource[];
+  jobIdByMessageId: Record<string, string>;
   sendWithFiles: (
     message: string,
     files: AiChatFile[],
+    overrides?: {
+      modelOverride?: string | null;
+      sourceOverride?: "none" | null;
+    },
   ) => Promise<RunResult<void>>;
 }
 
 export interface UseAssistantChatOptions {
   projectId: number;
+  projectSlug?: string;
+  canReadMachine?: boolean;
   agentId?: string;
   invalidates?: unknown[][];
   onToolsRan?: (names: string[]) => void;
@@ -64,8 +72,10 @@ const upsertMessage = (
 const deriveView = (
   messages: ChatMessageResource[],
   optimisticUser?: { id: string; body: string; files?: AiChatFile[] },
+  traceContext?: { projectSlug?: string; canReadMachine?: boolean },
 ) => {
   const items: AiChatItem[] = [];
+  const jobIdByMessageId: Record<string, string> = {};
   let streaming = "";
   let activity: string | undefined;
   let pending: UseAiChat["pending"];
@@ -86,8 +96,44 @@ const deriveView = (
     }
 
     const run = msg.agentRun;
+    if (run?.jobId) {
+      jobIdByMessageId[msg.id] = run.jobId;
+    }
+    const jobUrl =
+      traceContext?.canReadMachine && traceContext.projectSlug && run?.jobId
+        ? `/${traceContext.projectSlug}/jobs/${run.jobId}`
+        : undefined;
     const isLast = index === messages.length - 1;
     const tools = run?.tools ?? [];
+
+    const pushToolStep = (
+      step: NonNullable<
+        NonNullable<ChatMessageResource["agentRun"]>["tools"]
+      >[number],
+      t: number,
+    ) => {
+      items.push({
+        id: `${msg.id}-tool-${t}`,
+        role: "tool",
+        content: "",
+        name: step.name,
+        isError: step.state === "failed",
+        running: step.state === "running",
+        ...(step.id ? { stepId: step.id } : {}),
+        ...(step.kind ? { kind: step.kind } : {}),
+        ...(step.target ? { detail: step.target } : {}),
+        ...(step.preview !== undefined ? { result: step.preview } : {}),
+        ...(step.startedAt ? { startedAt: step.startedAt } : {}),
+        ...(step.durationMs !== undefined
+          ? { durationMs: step.durationMs }
+          : {}),
+        ...(step.previewTruncated ? { previewTruncated: true } : {}),
+        ...(step.summary ? { summary: step.summary } : {}),
+        ...(run?.startedAt ? { turnStartedAt: run.startedAt } : {}),
+        ...(run?.finishedAt ? { turnFinishedAt: run.finishedAt } : {}),
+        ...(jobUrl ? { jobUrl } : {}),
+      });
+    };
 
     if (run?.status === "running" || run?.status === "paused") {
       hasActiveRun = true;
@@ -96,16 +142,8 @@ const deriveView = (
         const step = tools[t];
         if (step.state === "running") {
           activity = step.name;
-        } else {
-          items.push({
-            id: `${msg.id}-tool-${t}`,
-            role: "tool",
-            content: "",
-            name: step.name,
-            isError: step.state === "failed",
-            ...(step.summary ? { summary: step.summary } : {}),
-          });
         }
+        pushToolStep(step, t);
       }
       if (msg.body) {
         streaming = msg.body;
@@ -122,15 +160,7 @@ const deriveView = (
     }
 
     for (let t = 0; t < tools.length; t += 1) {
-      const step = tools[t];
-      items.push({
-        id: `${msg.id}-tool-${t}`,
-        role: "tool",
-        content: "",
-        name: step.name,
-        isError: step.state === "failed",
-        ...(step.summary ? { summary: step.summary } : {}),
-      });
+      pushToolStep(tools[t], t);
     }
 
     if (run?.status === "failed" && isLast && msg.body) {
@@ -151,6 +181,7 @@ const deriveView = (
 
   return {
     items,
+    jobIdByMessageId,
     streaming,
     activity,
     pending,
@@ -343,6 +374,10 @@ export const useAssistantChat = (
         forcedRoomId: string | undefined;
         forcedAgentId: string | undefined;
         files?: AiChatFile[];
+        overrides?: {
+          modelOverride?: string | null;
+          sourceOverride?: "none" | null;
+        };
       },
     ],
     void
@@ -383,6 +418,12 @@ export const useAssistantChat = (
                 ? { attachments: files.map((file) => file.id) }
                 : {}),
               pageContext: pageContext(),
+              ...(input.overrides?.modelOverride !== undefined
+                ? { modelOverride: input.overrides.modelOverride }
+                : {}),
+              ...(input.overrides?.sourceOverride !== undefined
+                ? { sourceOverride: input.overrides.sourceOverride }
+                : {}),
             },
           });
 
@@ -435,8 +476,12 @@ export const useAssistantChat = (
       forcedRoomId: string | undefined,
       forcedAgentId: string | undefined,
       files?: AiChatFile[],
+      overrides?: {
+        modelOverride?: string | null;
+        sourceOverride?: "none" | null;
+      },
     ): Promise<RunResult<void>> =>
-      sendAction.run({ body, forcedRoomId, forcedAgentId, files }),
+      sendAction.run({ body, forcedRoomId, forcedAgentId, files, overrides }),
     [sendAction],
   );
 
@@ -448,8 +493,21 @@ export const useAssistantChat = (
 
   // Files uploaded for the message (#Q5160), sent with it in the same room.
   const sendWithFiles = useCallback(
-    (message: string, files: AiChatFile[]) =>
-      sendToRoom(message, roomIdRef.current, agentIdRef.current, files),
+    (
+      message: string,
+      files: AiChatFile[],
+      overrides?: {
+        modelOverride?: string | null;
+        sourceOverride?: "none" | null;
+      },
+    ) =>
+      sendToRoom(
+        message,
+        roomIdRef.current,
+        agentIdRef.current,
+        files,
+        overrides,
+      ),
     [sendToRoom],
   );
 
@@ -526,8 +584,12 @@ export const useAssistantChat = (
   );
 
   const view = useMemo(
-    () => deriveView(messages, optimisticUser),
-    [messages, optimisticUser],
+    () =>
+      deriveView(messages, optimisticUser, {
+        projectSlug: options.projectSlug,
+        canReadMachine: options.canReadMachine,
+      }),
+    [messages, optimisticUser, options.projectSlug, options.canReadMachine],
   );
 
   const decideAction = useAction<[decision: "approve" | "deny"], void>(
@@ -590,6 +652,8 @@ export const useAssistantChat = (
 
   return {
     conversationId,
+    messages,
+    jobIdByMessageId: view.jobIdByMessageId,
     items: view.items,
     streaming: view.streaming,
     activity: view.activity,
