@@ -26,6 +26,15 @@ const questBodySchema = z.object({
   email: z.email(),
 });
 
+const patchAgentBodySchema = z
+  .object({
+    name: z.text(),
+    model: z.text().nullable().optional(),
+    host: z.text().nullable().optional(),
+    note: z.text().optional(),
+  })
+  .partial();
+
 class Api {
   public readonly calls: Array<{ body: unknown; params: unknown }> = [];
 
@@ -66,6 +75,20 @@ class Api {
     method: "GET",
     schema: { response: z.text() },
     handler: () => "pong",
+  });
+
+  updateAgent = $action({
+    path: "/agents/:agentId",
+    method: "PATCH",
+    schema: {
+      params: z.object({ agentId: z.text() }),
+      body: patchAgentBodySchema,
+      response: z.object({ ok: z.boolean() }),
+    },
+    handler: ({ body, params }) => {
+      this.calls.push({ body, params });
+      return { ok: true };
+    },
   });
 }
 
@@ -241,6 +264,39 @@ describe("useActionForm", () => {
     expect(ui.getByTestId("form-error").textContent).toBe(
       "Quest already exists",
     );
+  });
+
+  it("sends null in the PATCH body when clearing a nullable optional field (#Q5516)", async ({
+    expect,
+  }) => {
+    const { alepha, api } = await setup();
+    let model: FormModel<typeof patchAgentBodySchema> | undefined;
+    const PatchProbe = () => {
+      const a = useInject(Api);
+      const form = useActionForm(a.updateAgent, {
+        id: "patch-agent",
+        schema: patchAgentBodySchema,
+        params: { agentId: "a1" },
+        initialValues: { name: "Jarvis", model: "claude-sonnet", note: "hi" },
+      });
+      model = form;
+      return <form {...form.props} data-testid="patch-form" />;
+    };
+
+    const ui = mount(alepha, <PatchProbe />);
+    model!.input.model.set(undefined);
+    model!.input.note.set(undefined);
+    fireEvent.submit(ui.getByTestId("patch-form"));
+
+    await waitFor(() => expect(api.calls).toHaveLength(1));
+    const body = api.calls[0].body as Record<string, unknown>;
+    expect(body.model).toBeNull();
+    expect(Object.hasOwn(body, "host")).toBe(false);
+    expect(body.note).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(body))).toEqual({
+      name: "Jarvis",
+      model: null,
+    });
   });
 
   it("refuses a schema that is not the action's body, and an action with no body", () => {

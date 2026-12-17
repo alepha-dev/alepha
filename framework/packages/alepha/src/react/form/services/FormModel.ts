@@ -89,7 +89,9 @@ export class FormModel<T extends ZObject> {
       const decoded = this.alepha.codec.decode(
         options.schema.partial(),
         options.initialValues,
-        { validation: false },
+        {
+          validation: false,
+        },
       ) as Record<string, any>;
       Object.assign(
         this.values,
@@ -1143,6 +1145,7 @@ export class FormModel<T extends ZObject> {
     // merges the chain, and re-tagging returns a NEW schema rather than
     // mutating zod's registry for a shared instance.
     const chainMeta = z.schema.meta(rawField);
+    const nullable = this.isNullableSchema(rawField);
     const unwrapped = z.schema.unwrap(rawField) as typeof rawField;
     const field = (
       Object.keys(chainMeta).length ? unwrapped.meta(chainMeta) : unwrapped
@@ -1152,7 +1155,7 @@ export class FormModel<T extends ZObject> {
     const path = `/${key.replaceAll(".", "/")}`;
 
     const set = (value: any) => {
-      const typedValue = this.getValueFromInput(value, field);
+      const typedValue = this.getValueFromInput(value, field, nullable);
       const previous = context.store[key];
       if (this.options.submitOnChange && this.submitInProgress) {
         return;
@@ -1169,7 +1172,10 @@ export class FormModel<T extends ZObject> {
       context.store[key] = typedValue;
       this.touched.add(key);
       const objectField = z.schema.unwrap(field);
-      if (typedValue === undefined && z.schema.isObject(objectField)) {
+      if (
+        (typedValue === undefined || typedValue === null) &&
+        z.schema.isObject(objectField)
+      ) {
         // Clearing an object clears its flattened children too, or
         // `restructureValues` rebuilds the object from them at submit.
         for (const storeKey of Object.keys(context.store)) {
@@ -1357,18 +1363,53 @@ export class FormModel<T extends ZObject> {
   }
 
   /**
+   * Whether `schema` accepts `null` anywhere in its wrapper chain
+   * (`.nullable()`, `.nullable().optional()`, `.optional().nullable()`,
+   * `.nullable().default(...)`, `z.null()`, or a union containing one).
+   *
+   * Used when clearing a field: a nullable field stores `null` so JSON PATCH
+   * payloads carry `key: null` instead of dropping the key as `undefined`,
+   * while a non-nullable optional field keeps clearing to `undefined`.
+   */
+  protected isNullableSchema(schema: ZType): boolean {
+    let cur: any = schema;
+    while (cur) {
+      if (z.schema.isNullable(cur) || z.schema.isNull(cur)) {
+        return true;
+      }
+      if (z.schema.isOptional(cur) || z.schema.isDefault(cur)) {
+        cur =
+          typeof cur.unwrap === "function"
+            ? cur.unwrap()
+            : cur?._zod?.def?.innerType;
+        continue;
+      }
+      if (z.schema.isUnion(cur)) {
+        return z.schema.options(cur).some((opt) => this.isNullableSchema(opt));
+      }
+      return false;
+    }
+    return false;
+  }
+
+  /**
    * Convert an input value to the correct type based on the schema.
    * Handles raw DOM values (strings, booleans from checkboxes, Files, etc.)
    */
-  protected getValueFromInput(input: any, schema: ZType): any {
-    // Treat null/undefined as "unset" for every schema. Without this the
-    // string branch below stringifies them to "null"/"undefined" (and
-    // the date branches throw on `new Date(undefined)`), which then
-    // round-trips into controlled inputs as literal text: most
-    // visible after the Clear (X) affordance in Control sets
+  protected getValueFromInput(
+    input: any,
+    schema: ZType,
+    nullable = false,
+  ): any {
+    const empty = nullable ? null : undefined;
+    // Treat null/undefined as "unset" for every schema (`null` when the field
+    // allows null, `undefined` otherwise). Without this the string branch below
+    // stringifies them to "null"/"undefined" (and the date branches throw on
+    // `new Date(undefined)`), which then round-trips into controlled inputs as
+    // literal text: most visible after the Clear (X) affordance in Control sets
     // value=undefined and the input promptly displays "undefined".
     if (input === null || input === undefined) {
-      return undefined;
+      return empty;
     }
     if (input instanceof File) {
       // for file inputs, return the File object directly
@@ -1383,19 +1424,19 @@ export class FormModel<T extends ZObject> {
       // Handle string representations from Select components (Yes/No dropdown)
       if (input === "true") return true;
       if (input === "false") return false;
-      if (input === "" || input === null || input === undefined)
-        return undefined;
+      if (input === "" || input === null || input === undefined) return empty;
       // Handle actual boolean values
       return !!input;
     }
 
     if (z.schema.isNumber(schema)) {
       // A cleared field is "no value", not 0 (`Number("")` is 0), and text
-      // that is not a number is no value either; `null` would fail an
-      // optional number at submit with a message about the wrong thing.
-      if (input === "") return undefined;
+      // that is not a number is no value either; `null` would fail a
+      // non-nullable optional number at submit with a message about the wrong
+      // thing, whereas a nullable number clears to `null`.
+      if (input === "") return empty;
       const num = Number(input);
-      return Number.isNaN(num) ? undefined : num;
+      return Number.isNaN(num) ? empty : num;
     }
 
     if (z.schema.isString(schema)) {
@@ -1403,10 +1444,10 @@ export class FormModel<T extends ZObject> {
       if (format === "date" || format === "time" || format === "date-time") {
         // A cleared native date/time input emits "": treat it (and any
         // unparseable value) as unset instead of throwing on toISOString().
-        if (input === "") return undefined;
+        if (input === "") return empty;
         const date =
           format === "time" ? new Date(`1970-01-01T${input}`) : new Date(input);
-        if (Number.isNaN(date.getTime())) return undefined;
+        if (Number.isNaN(date.getTime())) return empty;
         if (format === "date-time") {
           return date.toISOString();
         }

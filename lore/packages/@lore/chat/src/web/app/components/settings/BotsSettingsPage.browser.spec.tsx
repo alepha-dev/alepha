@@ -190,7 +190,9 @@ describe("Settings > Hosts > Bots", () => {
     fireEvent.change(handle, { target: { value: "lore" } });
     fireEvent.change(
       screen.getByTestId("chat-agent-name").querySelector("input")!,
-      { target: { value: "Lore two" } },
+      {
+        target: { value: "Lore two" },
+      },
     );
     fireEvent.click(screen.getByTestId("chat-agent-save"));
 
@@ -240,6 +242,60 @@ describe("Settings > Hosts > Bots", () => {
     expect(modelField.textContent).toContain("Model");
     expect(sourceField.textContent).toContain("Source");
     expect(sourceField.textContent).toContain("ai:chat");
+  });
+
+  it("clears host, agentAccount, and model to null when editing a bot (#Q5516)", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.items = [
+      LORE,
+      {
+        ...JARVIS,
+        hostSlug: "agent-1",
+        agentAccountName: "claude-main",
+        model: "claude-haiku-5-5",
+      },
+    ];
+    const fake = await mount();
+
+    const editButton = screen.queryByTestId("chat-agent-edit");
+    if (editButton) {
+      fireEvent.click(editButton);
+    } else {
+      const row = screen
+        .getAllByTestId("chat-agent-row")
+        .find((it) => it.getAttribute("data-handle") === "jarvis")!
+        .closest("tr")!;
+      fireEvent.click(
+        row.querySelector('button[aria-label="Open row actions"]')!,
+      );
+      const items = await waitFor(() => {
+        const found = [...document.querySelectorAll('[role="menuitem"]')];
+        expect(found.length).toBeGreaterThan(0);
+        return found;
+      });
+      fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
+    }
+    const hostField = await screen.findByTestId("chat-agent-host");
+    const accountField = screen.getByTestId("chat-agent-account");
+    const modelField = screen.getByTestId("chat-agent-model");
+
+    fireEvent.click(hostField.querySelector('[data-slot="control-clear"]')!);
+    fireEvent.click(accountField.querySelector('[data-slot="control-clear"]')!);
+    fireEvent.click(modelField.querySelector('[data-slot="control-clear"]')!);
+
+    fireEvent.click(screen.getByTestId("chat-agent-save"));
+
+    await waitFor(() => expect(fake.updated).toHaveLength(1));
+    const body = fake.updated[0] as Record<string, unknown>;
+    expect(body.host).toBeNull();
+    expect(body.agentAccount).toBeNull();
+    expect(body.model).toBeNull();
+    expect(JSON.parse(JSON.stringify(body))).toMatchObject({
+      host: null,
+      agentAccount: null,
+      model: null,
+    });
   });
 
   it("asks before deleting, saying past answers stay and the handle is freed", async ({
