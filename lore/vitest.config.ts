@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 import { workspaceProjects } from "../framework/scripts/vitest.projects.ts";
 import { projects as lore } from "./apps/lore/vitest.config.ts";
 import { projects as loreSdk } from "./packages/@alepha/lore/vitest.config.ts";
+import { projects as loreBuild } from "./packages/@lore/build/vitest.config.ts";
 import { projects as loreChat } from "./packages/@lore/chat/vitest.config.ts";
 import { projects as loreCore } from "./packages/@lore/core/vitest.config.ts";
 import { projects as lorePlanRequirements } from "./packages/@lore/plan-requirements/vitest.config.ts";
@@ -34,6 +35,7 @@ export default defineConfig({
       ...lorePlan,
       ...lorePlanRequirements,
       ...loreRemember,
+      ...loreBuild,
       ...loreChat,
       ...lorePrompts,
       ...loreShip,

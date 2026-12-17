@@ -103,12 +103,13 @@ describe("CapabilityRegistry", () => {
     await ctx.alepha.stop();
   });
 
-  it("declares the seven capabilities, in declaration order", ({ expect }) => {
+  it("declares the eight capabilities, in declaration order", ({ expect }) => {
     // The wizard and Settings draw the General ones (activity, chat,
     // prompts, reports) above the pillars (#Q4007); this order is the enum's.
     expect(ctx.registry.all().map((c) => c.key)).toEqual([
       "plan",
       "remember",
+      "build",
       "ship",
       "chat",
       "prompts",

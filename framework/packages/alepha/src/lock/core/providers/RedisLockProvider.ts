@@ -82,6 +82,24 @@ export class RedisLockProvider extends LockProvider {
     return Number(deleted) === 1;
   }
 
+  /**
+   * Compare owner and extend expiry (`PEXPIRE`) in one server-side Lua script,
+   * leaving no window for another holder's lock to be extended after expiry.
+   */
+  public override async renewIfOwner(
+    key: string,
+    ownerId: string,
+    px: number,
+  ): Promise<boolean> {
+    const renewed = await this.redisProvider.eval(
+      RedisLockProvider.RENEW_IF_OWNER,
+      [this.prefix(key)],
+      [ownerId, String(px)],
+    );
+
+    return Number(renewed) === 1;
+  }
+
   protected static readonly DEL_IF_OWNER = `
 local value = redis.call("GET", KEYS[1])
 if value == false then
@@ -94,6 +112,22 @@ if sep then
 end
 if owner == ARGV[1] then
   return redis.call("DEL", KEYS[1])
+end
+return 0
+`;
+
+  protected static readonly RENEW_IF_OWNER = `
+local value = redis.call("GET", KEYS[1])
+if value == false then
+  return 0
+end
+local sep = string.find(value, ",", 1, true)
+local owner = value
+if sep then
+  owner = string.sub(value, 1, sep - 1)
+end
+if owner == ARGV[1] then
+  return redis.call("PEXPIRE", KEYS[1], tonumber(ARGV[2]))
 end
 return 0
 `;

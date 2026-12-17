@@ -1,3 +1,4 @@
+import { buildCapabilityOptionsSchema } from "@lore/build/schemas";
 import { chatCapabilityOptionsSchema } from "@lore/chat/schemas";
 import { CapabilityRegistry } from "@lore/core/schemas";
 import { planCapabilityOptionsSchema } from "@lore/plan/schemas";
@@ -19,6 +20,7 @@ describe("capability options schemas", () => {
   const owned = {
     plan: planCapabilityOptionsSchema,
     remember: rememberCapabilityOptionsSchema,
+    build: buildCapabilityOptionsSchema,
     ship: shipCapabilityOptionsSchema,
     chat: chatCapabilityOptionsSchema,
     prompts: promptsCapabilityOptionsSchema,

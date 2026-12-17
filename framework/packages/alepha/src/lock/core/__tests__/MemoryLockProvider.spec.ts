@@ -9,6 +9,7 @@ import {
   testDelIfOwner,
   testLockBasic,
   testLockWait,
+  testRenewIfOwner,
 } from "./shared.ts";
 
 describe("MemoryLockProvider", () => {
@@ -24,6 +25,10 @@ describe("MemoryLockProvider", () => {
 
   it("delIfOwner only deletes the caller's own lock", async () => {
     await testDelIfOwner(Provider);
+  });
+
+  it("renewIfOwner only extends the caller's own lock and extends expiry", async () => {
+    await testRenewIfOwner(Provider);
   });
 
   it("delIfOwner does not yield between the compare and the delete", async () => {

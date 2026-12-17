@@ -48,6 +48,8 @@ export class LorePackageGraph {
     core: [],
     plan: ["core"],
     remember: ["core"],
+    // Build, the fourth pillar (#E162, #E219): native git hosting.
+    build: ["core"],
     ship: ["core"],
     // Plan's Requirements (#E153): the first package with sibling edges,
     // because it writes Ship's errors, reads Ship's telemetry and Remember's

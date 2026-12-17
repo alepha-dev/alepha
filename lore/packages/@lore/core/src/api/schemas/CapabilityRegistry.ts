@@ -521,6 +521,23 @@ export class CapabilityRegistry {
       permissionGroups: ["folio"],
     },
     {
+      // Build, the fourth pillar (#E162, restored in #E219): native git
+      // repositories hosted by Lore. Off by default, and off hides without
+      // deleting. Quality stays permanently in core under `reports.quality`.
+      key: "build",
+      name: "Build",
+      labelKey: "project.capability.build.label",
+      descriptionKey: "project.capability.build.description",
+      group: "pillar",
+      preselectedCapability: false,
+      options: [],
+      mcpTools: ["code_repo_list", "code_repo_create", "code_repo_delete"],
+      searchKinds: [],
+      activityKinds: ["code"],
+      dashboardCards: [],
+      permissionGroups: ["code"],
+    },
+    {
       key: "ship",
       name: "Ship",
       labelKey: "project.capability.ship.label",

@@ -13,6 +13,7 @@ import { ArtifactCommand } from "./commands/ArtifactCommand.ts";
 import { AttachmentCommand } from "./commands/AttachmentCommand.ts";
 import { ChannelCommand } from "./commands/ChannelCommand.ts";
 import { ChatCommand } from "./commands/ChatCommand.ts";
+import { CodeCommand } from "./commands/CodeCommand.ts";
 import { CommitsCommand } from "./commands/CommitsCommand.ts";
 import { DashboardCommand } from "./commands/DashboardCommand.ts";
 import { DeployCommand } from "./commands/DeployCommand.ts";
@@ -49,6 +50,8 @@ import { WorkflowCommand } from "./commands/WorkflowCommand.ts";
 import type { LoreEnvironmentOptions } from "./schemas/loreEnvironmentOptions.ts";
 import { AttachmentDownloader } from "./services/AttachmentDownloader.ts";
 import { AttachmentUploader } from "./services/AttachmentUploader.ts";
+import { LoreCodeImport } from "./services/LoreCodeImport.ts";
+import { LoreGitCredentials } from "./services/LoreGitCredentials.ts";
 import { LoreOutput } from "./services/LoreOutput.ts";
 import { LoreReferences } from "./services/LoreReferences.ts";
 import { LoreRefusals } from "./services/LoreRefusals.ts";
@@ -135,6 +138,8 @@ export const AlephaLoreCli = $module({
     // Stack bundles and the shared stack lookups (#E80).
     LoreStackBundler,
     LoreStackService,
+    LoreGitCredentials,
+    LoreCodeImport,
     ProjectCommand,
     QuestCommand,
     EpicCommand,
@@ -176,6 +181,8 @@ export const AlephaLoreCli = $module({
     PromptCommand,
     // The commit push that records a quest's commits (#Q4234).
     CommitsCommand,
+    // Lore-hosted git repositories, clone, import and git credential helper (#Q5377).
+    CodeCommand,
     // The GitHub App and a project's repository (epic #E177).
     GitHubCommand,
     // A project's repository on any forge, through a code account (#Q4972).

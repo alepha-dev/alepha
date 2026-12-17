@@ -98,6 +98,9 @@ export class LorePermissions {
     "area:read",
     "folio:read",
     "folio:write",
+    // Build (#E162, #E219): every member clones and pushes.
+    "code:read",
+    "code:write",
     "app:read",
     "artifact:read",
     "artifact:push",
@@ -143,6 +146,8 @@ export class LorePermissions {
     "invitation:create",
     "release:manage",
     "area:manage",
+    // Creating and deleting git repositories (#E162, #E219): an Admin's.
+    "code:admin",
     "app:manage",
     "deploy:manage",
     // Starting, re-running and cancelling the connected repository's GitHub
@@ -404,6 +409,35 @@ export class LorePermissions {
     group: "folio",
     name: "write",
     label: "permission.folio.write",
+  });
+
+  // ---------------------------------------------------------------------------
+  // Code (Build, #E162, #E219)
+  // ---------------------------------------------------------------------------
+
+  codeRead = $permission({
+    group: "code",
+    name: "read",
+    label: "permission.code.read",
+    groupLabel: "permission.group.code",
+    groupOrder: 25,
+  });
+
+  codeWrite = $permission({
+    group: "code",
+    name: "write",
+    label: "permission.code.write",
+  });
+
+  /**
+   * Creating and deleting a repository. An Admin's, and never an MCP token's:
+   * an MCP OAuth token is refused it (`LoreOAuthScopes`), so a repository is
+   * created or deleted with a CLI login, a signed-in session or an API key.
+   */
+  codeAdmin = $permission({
+    group: "code",
+    name: "admin",
+    label: "permission.code.admin",
   });
 
   // ---------------------------------------------------------------------------

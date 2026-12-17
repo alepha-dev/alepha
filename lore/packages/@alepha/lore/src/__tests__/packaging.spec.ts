@@ -174,6 +174,7 @@ describe("@alepha/lore packaging", () => {
       "@lore/core",
       "@lore/plan",
       "@lore/remember",
+      "@lore/build",
       "@lore/ship",
     ]) {
       expect(manifest.peerDependencies[pkg]).toBe("*");

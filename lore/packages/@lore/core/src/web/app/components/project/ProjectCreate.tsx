@@ -20,6 +20,7 @@ import {
   BarChart3,
   BookOpen,
   Bot,
+  GitBranch,
   Hammer,
   MessagesSquare,
   SquareCheckBig,
@@ -56,6 +57,7 @@ export const CAPABILITY_ICONS: Record<
 > = {
   plan: SquareCheckBig,
   remember: BookOpen,
+  build: GitBranch,
   ship: AppWindow,
   chat: MessagesSquare,
   prompts: Bot,

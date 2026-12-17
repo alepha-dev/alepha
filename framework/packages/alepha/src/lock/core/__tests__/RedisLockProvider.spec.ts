@@ -6,7 +6,12 @@ import { RedisProvider } from "alepha/redis";
 import { describe, expect, it } from "vitest";
 
 import { MemoryLockProvider, RedisLockProvider } from "../index.ts";
-import { testDelIfOwner, testLockBasic, testLockWait } from "./shared.ts";
+import {
+  testDelIfOwner,
+  testLockBasic,
+  testLockWait,
+  testRenewIfOwner,
+} from "./shared.ts";
 
 // The shared test env sets no REDIS_URL, so nothing else turns Redis on; this
 // file runs against the compose `redis` service (16379, CI's port too). A
@@ -75,6 +80,25 @@ describe("RedisLockProvider", () => {
 
   it("delIfOwner only deletes the caller's own lock", async () => {
     await testDelIfOwner(Provider);
+  });
+
+  it("renewIfOwner only extends the caller's own lock via atomic Lua", async () => {
+    await testRenewIfOwner(Provider);
+    const lock = (await boot(
+      CountingRedisLockProvider,
+    )) as CountingRedisLockProvider;
+    const key = `renew-atomic-${randomUUID()}`;
+
+    await lock.set(key, `owner-1,${new Date().toISOString()}`, true, 1_000);
+    lock.reads = 0;
+    lock.deletes = 0;
+
+    expect(await lock.renewIfOwner(key, "owner-1", 30_000)).toBe(true);
+    expect(lock.reads).toBe(0);
+    expect(lock.deletes).toBe(0);
+    expect(await lock.renewIfOwner(key, "owner-2", 30_000)).toBe(false);
+
+    await lock.del(key);
   });
 
   it("the two-step release deletes a lock taken over mid-release", async () => {
