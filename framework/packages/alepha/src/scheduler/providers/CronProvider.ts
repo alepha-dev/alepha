@@ -199,6 +199,11 @@ export class CronProvider {
           this.log.warn(
             `Cron task '${task.name}' is still running, skipping this invocation`,
           );
+          void this.alepha.events.emit(
+            "scheduler:cron:overlapped",
+            { name: task.name, expression: task.expression },
+            { catch: true },
+          );
           this.run(task, this.dt.of(nextRun));
           return;
         }
@@ -269,6 +274,11 @@ export class CronProvider {
         if (job.executing) {
           this.log.warn(
             `Cron job '${job.name}' is still running, skipping this invocation`,
+          );
+          await this.alepha.events.emit(
+            "scheduler:cron:overlapped",
+            { name: job.name, expression: job.expression },
+            { catch: true },
           );
           return;
         }

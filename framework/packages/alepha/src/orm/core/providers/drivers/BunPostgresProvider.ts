@@ -142,6 +142,8 @@ export class BunPostgresProvider extends PostgresProvider {
           : undefined,
     });
 
+    this.wrapPoolAcquire(this.client);
+
     // Test connection
     await this.client.execute("SELECT 1");
 
@@ -155,6 +157,37 @@ export class BunPostgresProvider extends PostgresProvider {
     });
 
     this.log.info("Connection OK");
+  }
+
+  /**
+   * Wrap `pool.acquire()` to measure exclusive connection checkout wait
+   * (`transaction`/`begin`, `batch`, `connect`, `cursor`, non-pipelined
+   * queries) in the caller's ALS context (`db.pool-wait`). No-op on
+   * serverless, browser, and under test.
+   *
+   * @internal Driver plumbing, outside semver.
+   */
+  protected wrapPoolAcquire(pool: Pick<Pool, "acquire">): void {
+    if (
+      this.alepha.isServerless() ||
+      this.alepha.isTest() ||
+      this.alepha.isBrowser()
+    ) {
+      return;
+    }
+    const originalAcquire = pool.acquire.bind(pool);
+    pool.acquire = async () => {
+      const unit = this.runtimeRules.currentUnit();
+      const started = this.runtimeRules.now();
+      try {
+        return await originalAcquire();
+      } finally {
+        const waitMs = this.runtimeRules.now() - started;
+        if (waitMs > 0) {
+          this.runtimeRules.onPoolWait(waitMs, unit);
+        }
+      }
+    };
   }
 
   public async close(): Promise<void> {

@@ -24,6 +24,7 @@ import {
 } from "alepha/orm";
 import { CronProvider } from "alepha/scheduler";
 import { type Span, Tracer } from "alepha/tracing";
+import { parseCronExpression } from "cron-schedule";
 
 import { jobRulesOptions } from "../atoms/jobRulesOptions.ts";
 import { jobCronClaimEntity } from "../entities/jobCronClaimEntity.ts";
@@ -265,6 +266,13 @@ export class JobProvider {
   protected readonly retention = $inject(JobRetentionProvider);
   protected stopping = false;
 
+  protected readonly onCronOverlap = $hook({
+    on: "scheduler:cron:overlapped",
+    handler: ({ name, expression }) => {
+      this.judgeCronOverlap(name, expression);
+    },
+  });
+
   constructor() {
     // Register the sweep + trim crons eagerly so the wrangler build
     // step (which reads `CronProvider.getCronJobs()` without running
@@ -492,6 +500,7 @@ export class JobProvider {
       this.log.debug(
         `Cron '${registration.name}' skipped: a run is already in progress in this process`,
       );
+      this.judgeCronOverlap(registration.name, registration.options.cron);
       return;
     }
     this.runningCrons.add(registration.name);
@@ -792,6 +801,7 @@ export class JobProvider {
     attempt: number,
     handler: () => Promise<R>,
   ): Promise<R> {
+    const registration = this.jobs.get(name);
     // A run is a unit of work the runtime rules judge on its own: a query
     // in a loop inside a job is an N+1 like one inside a request.
     const fn = () =>
@@ -799,9 +809,26 @@ export class JobProvider {
         {
           kind: "job",
           route: name,
-          overrides: this.jobs.get(name)?.options.rules,
+          overrides: registration?.options.rules,
         },
-        handler,
+        async () => {
+          const trackOverrun =
+            registration?.kind === "cron" &&
+            typeof registration.options.cron === "string" &&
+            !this.alepha.isServerless() &&
+            !this.alepha.isTest();
+          const started = trackOverrun ? this.runtimeRules.now() : 0;
+          try {
+            return await handler();
+          } finally {
+            if (trackOverrun && registration) {
+              this.judgeJobOverrun(
+                registration,
+                this.runtimeRules.now() - started,
+              );
+            }
+          }
+        },
       );
     if (!this.tracer.recording) {
       return fn();
@@ -2955,6 +2982,108 @@ export class JobProvider {
       if (firedBurst) {
         this.retryTimestamps.set(registration.name, []);
       }
+    }
+  }
+
+  /**
+   * Judge `job.overrun` for a cron job execution (inline or retry-dispatched)
+   * on long-lived servers by comparing handler duration to the schedule's
+   * interval between consecutive fires.
+   */
+  protected judgeJobOverrun(
+    registration: JobRuntimeRegistration,
+    durationMs: number,
+  ): void {
+    if (
+      this.alepha.isServerless() ||
+      this.alepha.isTest() ||
+      this.alepha.isBrowser()
+    ) {
+      return;
+    }
+    const opt = this.jobRules["job.overrun"];
+    if (!opt.enabled || !registration.options.cron) {
+      return;
+    }
+    const intervalMs = this.cronIntervalMs(
+      registration.options.cron,
+      this.dt.now().toDate(),
+    );
+    if (!intervalMs || intervalMs <= 0) {
+      return;
+    }
+    const pct = (durationMs / intervalMs) * 100;
+    const measured = Math.round(pct * 10) / 10;
+    const unit = this.jobRuleUnit(registration);
+    this.runtimeRules.judge({
+      rule: "job.overrun",
+      options: opt,
+      measured,
+      unit: "%",
+      ignoreColdStart: true,
+      runtimeUnit: unit,
+      context: {
+        target: registration.name,
+        durationMs: Math.round(durationMs),
+        intervalMs,
+        cron: registration.options.cron,
+      },
+    });
+  }
+
+  /**
+   * Judge `job.overrun` immediately when a scheduled tick or trigger overlaps
+   * an already-running execution of the same cron job on a long-lived server.
+   */
+  protected judgeCronOverlap(name: string, expression?: string): void {
+    if (
+      this.alepha.isServerless() ||
+      this.alepha.isTest() ||
+      this.alepha.isBrowser()
+    ) {
+      return;
+    }
+    const opt = this.jobRules["job.overrun"];
+    if (!opt.enabled) {
+      return;
+    }
+    const registration = this.jobs.get(name);
+    const unit = registration
+      ? this.jobRuleUnit(registration)
+      : {
+          kind: "job" as const,
+          route: name,
+          coldStart: false,
+          startedAt: this.runtimeRules.now(),
+          state: {},
+          ended: [],
+        };
+    const cron = expression ?? registration?.options.cron;
+    this.runtimeRules.judge({
+      rule: "job.overrun",
+      options: opt,
+      measured: Math.max(opt.limit + 1, 101),
+      unit: "%",
+      ignoreColdStart: true,
+      runtimeUnit: unit,
+      context: {
+        target: name,
+        overlap: true,
+        ...(cron ? { cron } : {}),
+      },
+    });
+  }
+
+  protected cronIntervalMs(expression: string, from: Date): number | undefined {
+    try {
+      const dates = parseCronExpression(expression).getNextDates(2, from);
+      if (dates.length < 2) {
+        return undefined;
+      }
+      const interval = dates[1]!.getTime() - dates[0]!.getTime();
+      return interval > 0 ? interval : undefined;
+    } catch {
+      return undefined;
     }
   }
 
