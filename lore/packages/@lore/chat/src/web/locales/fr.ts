@@ -121,6 +121,10 @@ export default {
     "Ce qu'un message mentionne : lettres minuscules, chiffres et tirets.",
   "chat.bots.form.name": "Nom",
   "chat.bots.form.avatar": "Avatar",
+  "chat.bots.form.avatarUpload": "Importer un avatar",
+  "chat.bots.form.avatarReplace": "Remplacer l'avatar",
+  "chat.bots.form.avatarRemove": "Supprimer l'avatar",
+  "chat.bots.form.avatarTooBig": "$1 dépasse $2",
   "chat.bots.form.host": "Hôte d'agent",
   "chat.bots.form.hostHint":
     "L'hôte d'agent qui exécute les sessions de ce bot. Vide, il utilise celui par défaut du projet.",

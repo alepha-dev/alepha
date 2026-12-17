@@ -64,10 +64,28 @@ class FakeLinkProvider extends LinkProvider {
   public created: unknown[] = [];
   public updated: unknown[] = [];
   public deleted: string[] = [];
+  public uploaded: Array<{ bucket?: string; name: string }> = [];
+  public uploadIds: string[] = [];
 
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
+      uploadFile: async (config: {
+        body: { file: File };
+        query?: { bucket?: string };
+      }) => {
+        this.uploaded.push({
+          bucket: config.query?.bucket,
+          name: config.body.file.name,
+        });
+        const id = this.uploadIds.shift() ?? crypto.randomUUID();
+        return {
+          id,
+          name: config.body.file.name,
+          mimeType: config.body.file.type,
+          size: config.body.file.size,
+        };
+      },
       listChatAgents: async () => ({
         items: FakeLinkProvider.items,
         enabled: FakeLinkProvider.enabled,
@@ -445,6 +463,84 @@ describe("Settings > Members > Bots (#Q5502)", () => {
       agentAccount: null,
       model: null,
     });
+  });
+
+  it("uploads, previews, replaces, and removes a square avatar in BotDialog (#Q5503)", async ({
+    expect,
+  }) => {
+    const existingAvatarId = crypto.randomUUID();
+    const uploadedAvatarId = crypto.randomUUID();
+    const droppedAvatarId = crypto.randomUUID();
+    FakeLinkProvider.items = [
+      LORE,
+      {
+        ...JARVIS,
+        avatarId: existingAvatarId,
+      },
+    ];
+    const fake = await mount();
+    fake.uploadIds = [uploadedAvatarId, droppedAvatarId];
+
+    const editButton = screen.queryByTestId("chat-agent-edit");
+    if (editButton) {
+      fireEvent.click(editButton);
+    } else {
+      const row = screen
+        .getAllByTestId("chat-agent-row")
+        .find((it) => it.getAttribute("data-handle") === "jarvis")!
+        .closest("tr")!;
+      fireEvent.click(
+        row.querySelector('button[aria-label="Open row actions"]')!,
+      );
+      const items = await waitFor(() => {
+        const found = [...document.querySelectorAll('[role="menuitem"]')];
+        expect(found.length).toBeGreaterThan(0);
+        return found;
+      });
+      fireEvent.click(items.find((it) => it.textContent?.includes("Edit"))!);
+    }
+
+    // Existing avatar renders full-bleed inside the square box.
+    const box = await screen.findByTestId("chat-agent-avatar-box");
+    expect(box.className).toContain("aspect-square");
+    const initialImg = screen.getByTestId(
+      "chat-agent-avatar-preview",
+    ) as HTMLImageElement;
+    expect(initialImg.getAttribute("src")).toBe(
+      `/api/files/${existingAvatarId}`,
+    );
+
+    // Upload a replacement image via file input.
+    const input = screen.getByTestId(
+      "chat-agent-avatar-input",
+    ) as HTMLInputElement;
+    const png = new File(["png-bytes"], "bot.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [png] } });
+
+    await waitFor(() => expect(fake.uploaded).toHaveLength(1));
+    expect(fake.uploaded[0]).toEqual({
+      bucket: "chat-agent-avatars",
+      name: "bot.png",
+    });
+
+    // Drop another image to replace via drag-and-drop.
+    const dropped = new File(["jpg-bytes"], "bot2.jpg", {
+      type: "image/jpeg",
+    });
+    fireEvent.drop(box, { dataTransfer: { files: [dropped] } });
+    await waitFor(() => expect(fake.uploaded).toHaveLength(2));
+    expect(fake.uploaded[1]).toEqual({
+      bucket: "chat-agent-avatars",
+      name: "bot2.jpg",
+    });
+
+    // Remove the avatar and save -> submits `avatar: null`.
+    fireEvent.click(screen.getByTestId("chat-agent-avatar-remove"));
+    expect(screen.queryByTestId("chat-agent-avatar-preview")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("chat-agent-save"));
+    await waitFor(() => expect(fake.updated).toHaveLength(1));
+    expect((fake.updated[0] as Record<string, unknown>).avatar).toBeNull();
   });
 
   it("asks before deleting, saying past answers stay and the handle is freed", async ({

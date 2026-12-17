@@ -120,6 +120,10 @@ export default {
     "What a message mentions: lowercase letters, digits and dashes.",
   "chat.bots.form.name": "Name",
   "chat.bots.form.avatar": "Avatar",
+  "chat.bots.form.avatarUpload": "Upload avatar",
+  "chat.bots.form.avatarReplace": "Replace avatar",
+  "chat.bots.form.avatarRemove": "Remove avatar",
+  "chat.bots.form.avatarTooBig": "$1 exceeds $2",
   "chat.bots.form.host": "Agent host",
   "chat.bots.form.hostHint":
     "The Agent host that runs this bot's sessions. Empty uses the project default.",
