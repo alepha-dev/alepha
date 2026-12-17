@@ -7,6 +7,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { settingsCardEdge } from "@alepha/ui/settings";
+import { agentSpecOf } from "@lore/core/schemas";
 import {
   canInProject,
   currentProjectAtom,
@@ -181,7 +182,10 @@ const BotsSettingsPage = () => {
                       <span className="text-muted-foreground truncate text-xs">
                         {[
                           agent.hostSlug,
-                          agent.agentAccountName,
+                          agent.agentAccountName ??
+                            (agent.agent
+                              ? `${agentSpecOf(agent.agent)?.name ?? agent.agent} (host)`
+                              : undefined),
                           agent.model ?? tr("chat.bots.defaultModel"),
                           agent.source,
                           agent.tools?.length ? toolCount(agent) : undefined,

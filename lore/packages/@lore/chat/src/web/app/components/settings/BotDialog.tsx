@@ -9,6 +9,7 @@ import {
 import { Control } from "@alepha/ui/form";
 import {
   AGENT_MODELS,
+  agentSpecOf,
   agentSupportsChat,
   DEFAULT_AGENT,
   jobRepositoryOf,
@@ -99,6 +100,8 @@ const BotDialog = (props: BotDialogProps) => {
   );
 };
 
+const HOST_AGENT_PREFIX = "host:";
+
 const CreateForm = (props: BotDialogProps) => {
   const api = useClient<ChatAgentController>();
   const [project] = useStore(currentProjectAtom);
@@ -136,6 +139,9 @@ const EditForm = (props: BotDialogProps & { agent: ChatAgentResource }) => {
   const api = useClient<ChatAgentController>();
   const [project] = useStore(currentProjectAtom);
   const hasRepo = jobRepositoryOf(project?.repositoryUrl) !== undefined;
+  const initialAccountValue = props.agent.agent
+    ? `${HOST_AGENT_PREFIX}${props.agent.agent}`
+    : (props.agent.agentAccountName ?? props.agent.agentAccountId ?? null);
   const form = useActionForm(api.updateChatAgent, {
     id: "chat-agent-edit",
     schema: chatAgentBodySchema.partial(),
@@ -146,8 +152,7 @@ const EditForm = (props: BotDialogProps & { agent: ChatAgentResource }) => {
       prePrompt: props.agent.prePrompt ?? "",
       avatar: props.agent.avatarId ?? null,
       host: props.agent.hostSlug ?? props.agent.hostId ?? null,
-      agentAccount:
-        props.agent.agentAccountName ?? props.agent.agentAccountId ?? null,
+      agentAccount: initialAccountValue,
       model: props.agent.model ?? null,
       source: props.agent.source ?? (hasRepo ? "read" : "none"),
       tools: props.agent.tools ?? [],
@@ -218,28 +223,58 @@ const AgentForm = (props: {
       : []),
   ];
 
-  const chatAccounts = (defaults.accounts ?? []).filter((account) =>
-    agentSupportsChat(account.agent),
-  );
-  const accountItems = [
-    ...chatAccounts.map((account) => ({
-      value: account.name,
-      label: account.name,
-    })),
-    ...(selectedAccount &&
-    !chatAccounts.some((account) => account.name === selectedAccount)
-      ? [{ value: selectedAccount, label: selectedAccount }]
-      : []),
-  ];
-
   const effectiveHostSlug = selectedHost || defaults.defaultHost;
   const effectiveHostItem = defaults.hosts?.find(
     (host) => host.slug === effectiveHostSlug || host.id === effectiveHostSlug,
   );
+
+  const hostRunnerItems = (effectiveHostItem?.tools ?? [])
+    .filter(
+      (tool) =>
+        tool.kind === "agent" &&
+        tool.found &&
+        !tool.error &&
+        tool.messages &&
+        tool.signedIn !== false &&
+        agentSupportsChat(tool.name),
+    )
+    .map((tool) => ({
+      value: `${HOST_AGENT_PREFIX}${tool.name}`,
+      label: `${agentSpecOf(tool.name)?.name ?? tool.name} (host)`,
+    }));
+
+  const chatAccounts = (defaults.accounts ?? []).filter((account) =>
+    agentSupportsChat(account.agent),
+  );
+  const baseAccountItems = [
+    ...chatAccounts.map((account) => ({
+      value: account.name,
+      label: account.name,
+    })),
+    ...hostRunnerItems,
+  ];
+  const accountItems = [
+    ...baseAccountItems,
+    ...(selectedAccount &&
+    !baseAccountItems.some((item) => item.value === selectedAccount)
+      ? [
+          {
+            value: selectedAccount,
+            label: selectedAccount.startsWith(HOST_AGENT_PREFIX)
+              ? `${agentSpecOf(selectedAccount.slice(HOST_AGENT_PREFIX.length))?.name ?? selectedAccount.slice(HOST_AGENT_PREFIX.length)} (host)`
+              : selectedAccount,
+          },
+        ]
+      : []),
+  ];
+
   const effectiveAccountName = selectedAccount || defaults.defaultAccount;
-  const effectiveAgent =
-    defaults.accounts?.find((acc) => acc.name === effectiveAccountName)
-      ?.agent ?? DEFAULT_AGENT;
+  const effectiveAgent = selectedAccount.startsWith(HOST_AGENT_PREFIX)
+    ? selectedAccount.slice(HOST_AGENT_PREFIX.length)
+    : (defaults.accounts?.find((acc) => acc.name === effectiveAccountName)
+        ?.agent ??
+      defaults.defaultAgent ??
+      DEFAULT_AGENT);
 
   const liveModels = effectiveHostItem?.tools?.find(
     (tool) =>

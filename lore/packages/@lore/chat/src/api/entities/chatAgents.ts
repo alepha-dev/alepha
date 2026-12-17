@@ -52,9 +52,16 @@ export const chatAgents = $entity({
     hostId: z.uuid().optional(),
     /**
      * The agent account this agent signs its CLI in with (#E202, #Q4891).
-     * Absent means the project's default agent account. No foreign key.
+     * Absent means the project's default agent account. Mutually exclusive
+     * with `agent`. No foreign key.
      */
     agentAccountId: z.uuid().optional(),
+    /**
+     * A host-signed-in agent CLI (`antigravity`, `claude`, `copilot`) used
+     * without a project agent account (#E223, #Q5418). Mutually exclusive with
+     * `agentAccountId`. Nullable with no default: plain `ADD COLUMN`.
+     */
+    agent: z.text({ maxLength: 32 }).optional(),
     /**
      * Whether the agent sees the project's repository read-only at `./src`
      * (`read`) or works without source code (`none`) (#E202, #Q4891). Never

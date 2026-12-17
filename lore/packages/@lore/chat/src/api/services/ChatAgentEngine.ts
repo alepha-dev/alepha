@@ -33,16 +33,18 @@ export type ChatAgentEngineRefusalCode =
   | "account_revoked"
   | "unsupported_agent"
   | "agent_missing_on_host"
+  | "agent_signed_out"
   | "invalid_model"
   | "source_needs_repository";
 
 /**
- * Resolved execution engine for `@lore` or a project chat agent (#Q4891).
+ * Resolved execution engine for `@lore` or a project chat agent (#Q4891, #Q5418).
  */
 export interface ChatAgentEngineResolved {
   ok: true;
   host: AgentHostRef;
-  account: { id: string; name: string; agent: string };
+  account?: { id: string; name: string; agent: string };
+  hostLogin?: boolean;
   agent: string;
   model?: string;
   source: ChatAgentSource;
@@ -97,7 +99,7 @@ export class ChatAgentEngine {
     projectId: number,
     agent?: Pick<
       ChatAgent,
-      "hostId" | "agentAccountId" | "model" | "source"
+      "hostId" | "agentAccountId" | "agent" | "model" | "source"
     > | null,
   ): Promise<ChatAgentEngineResult> {
     const project = await this.projects.findOne({
@@ -146,9 +148,13 @@ export class ChatAgentEngine {
       };
     }
 
-    // 2. Resolve agent account (must support sessions + stdin messages).
+    // 2. Resolve host-login CLI or agent account (#Q4891, #Q5418).
     let account: AgentAccount | undefined;
-    if (agent?.agentAccountId) {
+    let hostLoginCli: string | undefined;
+
+    if (agent?.agent?.trim()) {
+      hostLoginCli = agent.agent.trim();
+    } else if (agent?.agentAccountId) {
       try {
         account = await this.agentAccounts.find(
           projectId,
@@ -173,49 +179,83 @@ export class ChatAgentEngine {
         };
       }
     } else {
-      account = await this.agentAccounts.defaultFor(projectId);
-      if (!account) {
-        return {
-          ok: false,
-          code: "no_account",
-          reason: `This project has no default agent account for chat: add a ${ChatAgentEngine.supportedAgentNames()} account in Settings > Accounts.`,
-        };
+      // @lore or project agent with neither explicit account nor explicit host CLI:
+      // 1) project's default host agent (#Q4914) if chat-capable,
+      // 2) project's default agent account,
+      // 3) zero-account fallback to first signed-in chat-capable host agent.
+      const defaultAgent = await this.agentAccounts.defaultAgentOf(projectId);
+      if (defaultAgent && agentSupportsChat(defaultAgent)) {
+        hostLoginCli = defaultAgent;
+      } else {
+        account = await this.agentAccounts.defaultFor(projectId);
+        if (!account) {
+          const fallbackCli = (await this.hasZeroAccounts(projectId, project))
+            ? (host.hostAgents ?? []).find(
+                (cli) =>
+                  agentSupportsChat(cli) &&
+                  (!host.messageAgents || host.messageAgents.includes(cli)) &&
+                  !host.signedOutAgents?.includes(cli),
+              )
+            : undefined;
+          if (fallbackCli) {
+            hostLoginCli = fallbackCli;
+          } else {
+            return {
+              ok: false,
+              code: "no_account",
+              reason: `This project has no default agent account for chat: add a ${ChatAgentEngine.supportedAgentNames()} account in Settings > Accounts or sign in a host agent.`,
+            };
+          }
+        }
       }
     }
 
-    if (!agentSupportsChat(account.agent)) {
-      const name = agentSpecOf(account.agent)?.name ?? account.agent;
+    const cli = hostLoginCli ?? account!.agent;
+    const isHostLogin = Boolean(hostLoginCli);
+
+    if (!agentSupportsChat(cli)) {
+      const name = agentSpecOf(cli)?.name ?? cli;
       return {
         ok: false,
         code: "unsupported_agent",
-        reason: `Agent account "${account.name}" runs ${name}, which cannot hold a chat session: chat requires ${ChatAgentEngine.supportedAgentNames()}.`,
+        reason: isHostLogin
+          ? `${name} cannot hold a chat session: chat requires ${ChatAgentEngine.supportedAgentNames()}.`
+          : `Agent account "${account!.name}" runs ${name}, which cannot hold a chat session: chat requires ${ChatAgentEngine.supportedAgentNames()}.`,
       };
     }
 
-    if (host.agents && !host.agents.includes(account.agent)) {
+    if (host.agents && !host.agents.includes(cli)) {
       return {
         ok: false,
         code: "agent_missing_on_host",
-        reason: `Agent host "${host.slug}" does not have ${account.agent} installed.`,
+        reason: `Agent host "${host.slug}" does not have ${cli} installed.`,
       };
     }
-    if (host.messageAgents && !host.messageAgents.includes(account.agent)) {
+    if (host.messageAgents && !host.messageAgents.includes(cli)) {
       return {
         ok: false,
         code: "unsupported_agent",
-        reason: `${account.agent} on host "${host.slug}" does not support chat messages.`,
+        reason: `${cli} on host "${host.slug}" does not support chat messages.`,
+      };
+    }
+    if (isHostLogin && host.signedOutAgents?.includes(cli)) {
+      const spec = agentSpecOf(cli);
+      return {
+        ok: false,
+        code: "agent_signed_out",
+        reason: `${spec?.name ?? cli} is signed out on "${host.slug}"${spec?.signInCommand ? `: run ${spec.signInCommand}` : ""}.`,
       };
     }
 
     // 3. Validate model (guards legacy rows with invalid or mismatched models).
     const model = agent?.model?.trim() || undefined;
     if (model) {
-      const hostModels = host.hostAgentModels?.[account.agent];
-      if (!modelBelongsTo(account.agent, model, hostModels)) {
+      const hostModels = host.hostAgentModels?.[cli];
+      if (!modelBelongsTo(cli, model, hostModels)) {
         return {
           ok: false,
           code: "invalid_model",
-          reason: `The model "${model}" does not belong to ${account.agent}: pick one of its models or clear it to use the default.`,
+          reason: `The model "${model}" does not belong to ${cli}: pick one of its models or clear it to use the default.`,
         };
       }
     }
@@ -235,10 +275,31 @@ export class ChatAgentEngine {
     return {
       ok: true,
       host,
-      account: { id: account.id, name: account.name, agent: account.agent },
-      agent: account.agent,
+      ...(account
+        ? {
+            account: {
+              id: account.id,
+              name: account.name,
+              agent: account.agent,
+            },
+          }
+        : { hostLogin: true }),
+      agent: cli,
       ...(model ? { model } : {}),
       source,
     };
+  }
+
+  /**
+   * True only when the project has no agent accounts at all and no saved
+   * default account id (mirroring `AgentJobService.hasZeroAccounts`, #Q5418).
+   */
+  protected async hasZeroAccounts(
+    projectId: number,
+    project?: { defaultAgentAccountId?: string } | null,
+  ): Promise<boolean> {
+    const existing = await this.agentAccounts.list(projectId);
+    if (existing.length > 0) return false;
+    return !project?.defaultAgentAccountId;
   }
 }
