@@ -43,6 +43,7 @@ const ACTIVITY_RESOURCE_ICONS: Record<string, LucideIcon> = {
   app: AppWindow,
   sigil: KeyRound,
   host: Server,
+  machine: Server,
   monitor: Activity,
   project: FolderKanban,
   error: Bug,

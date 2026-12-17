@@ -1,8 +1,9 @@
 import {
   CommentService,
-  LoreAudits,
   MentionNotifier,
   ProjectSecurityService,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import {
   type Comment,
@@ -32,6 +33,7 @@ import {
 import { feedback } from "../entities/feedback.ts";
 import { feedbackCommentResourceSchema } from "../schemas/feedbackCommentResourceSchema.ts";
 import { FeedbackRateLimiter } from "../services/FeedbackRateLimiter.ts";
+import { PlanAudits } from "../services/PlanAudits.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
 
@@ -74,7 +76,7 @@ export class FeedbackCommentController {
   projects = $repository(projects);
   fileRepo = $repository(files);
   rateLimiter = $inject(FeedbackRateLimiter);
-  audits = $inject(LoreAudits);
+  audits = $inject(PlanAudits);
   mentions = $inject(MentionNotifier);
   eventSources = $inject(WorkEventSources);
   log = $logger();
@@ -302,8 +304,8 @@ export class FeedbackCommentController {
       // reason a quest comment is filed under `quest`: the reader filtering by
       // resource is asking what happened to the feedback.
       await this.audits.feedback.logSuccess("comment", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(row.projectId),
+        ...auditActor(user),
+        ...auditScope(row.projectId),
         resourceType: "feedback",
         resourceId: String(row.shortId),
         description: row.title,

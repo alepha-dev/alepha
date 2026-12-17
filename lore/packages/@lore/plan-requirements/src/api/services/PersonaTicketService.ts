@@ -1,5 +1,5 @@
 import { LORE_PERSONA_PATH, PersonaTicketCodec } from "@alepha/lore/personas";
-import { LoreAudits } from "@lore/core/api";
+import { auditActor, auditScope } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { AppPersonaModeService, AppSecretService } from "@lore/ship/api";
 import { appInstances, appSecrets, deployments } from "@lore/ship/schemas";
@@ -12,6 +12,7 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 import type { Persona } from "../entities/personas.ts";
 import { personaTickets } from "../entities/personaTickets.ts";
 import { PersonaSnapshotService } from "./PersonaSnapshotService.ts";
+import { PlanRequirementsAudits } from "./PlanRequirementsAudits.ts";
 
 /**
  * Mints persona sign-in tickets (#Q4599): signed with the copy's
@@ -40,7 +41,7 @@ export class PersonaTicketService {
   protected readonly snapshots = $inject(PersonaSnapshotService);
   protected readonly codec = $inject(PersonaTicketCodec);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanRequirementsAudits);
 
   /**
    * Whether a persona's copy can take a ticket now, and why not.
@@ -192,8 +193,8 @@ export class PersonaTicketService {
       expiresAt,
     });
     await this.audits.persona.logSuccess("signin", {
-      ...this.audits.actor(input.caller),
-      ...this.audits.scope(input.persona.projectId),
+      ...auditActor(input.caller),
+      ...auditScope(input.persona.projectId),
       resourceType: "persona",
       resourceId: String(input.persona.number),
       description: `${input.persona.name} on ${copy.app}/${copy.env}`,

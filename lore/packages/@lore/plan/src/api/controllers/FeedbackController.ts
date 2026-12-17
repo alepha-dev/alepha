@@ -2,9 +2,10 @@ import { sigilScrubUrl } from "@alepha/lore/sigil";
 import {
   $ownsProject,
   CommentService,
-  LoreAudits,
   ProjectController,
   ProjectSecurityService,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import {
   comments,
@@ -51,6 +52,7 @@ import {
 } from "../schemas/trustedReporterResourceSchema.ts";
 import { FeedbackRateLimiter } from "../services/FeedbackRateLimiter.ts";
 import { FeedbackTrustedReporters } from "../services/FeedbackTrustedReporters.ts";
+import { PlanAudits } from "../services/PlanAudits.ts";
 import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { WorkBuckets } from "../services/WorkBuckets.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
@@ -115,7 +117,7 @@ export class FeedbackController {
   protected readonly alepha = $inject(Alepha);
 
   protected rateLimiter = $inject(FeedbackRateLimiter);
-  protected audits = $inject(LoreAudits);
+  protected audits = $inject(PlanAudits);
   protected dateTime = $inject(DateTimeProvider);
   protected security = $inject(ProjectSecurityService);
   protected fileService = $inject(FileService);
@@ -228,8 +230,8 @@ export class FeedbackController {
       });
 
       await this.audits.feedback.logSuccess("create", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "feedback",
         resourceId: String(created.shortId),
         description: created.title,
@@ -828,8 +830,8 @@ export class FeedbackController {
         };
       }
       await this.audits.feedback.logSuccess("trust", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "feedback",
         resourceId: String(item.shortId),
         description: item.title,
@@ -921,8 +923,8 @@ export class FeedbackController {
         // items it reached are on the record either way.
         if (created || trusted.length > 0) {
           await this.audits.feedback.logSuccess("trust-reporter", {
-            ...this.audits.actor(user),
-            ...this.audits.scope(params.projectId),
+            ...auditActor(user),
+            ...auditScope(params.projectId),
             resourceType: "feedback",
             resourceId: String(item.shortId),
             description: item.title,
@@ -1025,8 +1027,8 @@ export class FeedbackController {
         throw new NotFoundError("This reporter is not trusted in the project");
       }
       await this.audits.feedback.logSuccess("untrust-reporter", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "user",
         resourceId: params.userId,
         metadata: { userId: params.userId },
@@ -1081,8 +1083,8 @@ export class FeedbackController {
       // change: the row survives either way, and what is worth recording is
       // who decided and when.
       await this.audits.feedback.logSuccess("accept", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "feedback",
         // The shortId, not the row id: it is what the inbox addresses a
         // feedback item by, so the row carries a link rather than a uuid.
@@ -1136,8 +1138,8 @@ export class FeedbackController {
       });
 
       await this.audits.feedback.logSuccess("reject", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "feedback",
         // The shortId, not the row id: it is what the inbox addresses a
         // feedback item by, so the row carries a link rather than a uuid.

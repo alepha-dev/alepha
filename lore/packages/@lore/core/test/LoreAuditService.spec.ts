@@ -147,7 +147,7 @@ describe("LoreAuditService", () => {
     it("stamps the channel the request arrived on, and system with none", async ({
       expect,
     }) => {
-      await ctx.audits.quest.logSuccess("complete", {
+      await ctx.audits.machine.logSuccess("enrol", {
         ...ctx.audits.scope(7),
       });
       expect(await readChannels(ctx)).toEqual(["system"]);
@@ -155,7 +155,7 @@ describe("LoreAuditService", () => {
       await ctx.alepha.context.run(async () => {
         // What the `server:request:before` hook leaves on the request layer.
         ctx.alepha.context.set(ActivityChannel.KEY, "mcp");
-        await ctx.audits.quest.logSuccess("complete", {
+        await ctx.audits.machine.logSuccess("enrol", {
           ...ctx.audits.scope(7),
         });
       });
@@ -166,18 +166,18 @@ describe("LoreAuditService", () => {
     it("writes one point beside a project-scoped audit row", async ({
       expect,
     }) => {
-      await ctx.audits.quest.logSuccess("complete", {
+      await ctx.audits.machine.logSuccess("enrol", {
         ...ctx.audits.scope(7),
         userId: "11111111-1111-4111-8111-111111111111",
-        resourceType: "quest",
-        resourceId: "q1",
+        resourceType: "machine",
+        resourceId: "m1",
       });
 
       expect(await readPoints(ctx)).toEqual([
         {
           project: "7",
-          type: "quest",
-          action: "complete",
+          type: "machine",
+          action: "enrol",
           actor: "11111111-1111-4111-8111-111111111111",
           count: 1,
         },
@@ -187,7 +187,7 @@ describe("LoreAuditService", () => {
     it("records `system` as the actor when no token is behind the write", async ({
       expect,
     }) => {
-      await ctx.audits.folio.logSuccess("create", ctx.audits.scope(3));
+      await ctx.audits.account.logSuccess("create", ctx.audits.scope(3));
 
       const [point] = await readPoints(ctx);
       expect(point.actor).toBe("system");
@@ -217,17 +217,17 @@ describe("LoreAuditService", () => {
       const options = {
         ...ctx.audits.scope(4),
         userId: "22222222-2222-4222-8222-222222222222",
-        resourceType: "quest",
-        resourceId: "q9",
+        resourceType: "project",
+        resourceId: "p9",
       };
       for (let n = 0; n < 5; n++) {
-        await ctx.audits.quest.logSuccess("update", options);
+        await ctx.audits.project.logSuccess("update", options);
       }
 
-      // `quest` coalesces `update` over five minutes, so the audit log holds
+      // `project` coalesces `update` over five minutes, so the audit log holds
       // ONE row carrying the count.
       const rows = await ctx.repos.audits.findMany({
-        where: { type: { eq: "quest" }, action: { eq: "update" } },
+        where: { type: { eq: "project" }, action: { eq: "update" } },
       });
       expect(rows).toHaveLength(1);
       expect(rows[0].eventCount).toBe(5);
@@ -243,9 +243,9 @@ describe("LoreAuditService", () => {
     });
 
     it("folds hour buckets into days, per project", async ({ expect }) => {
-      await ctx.audits.quest.logSuccess("create", ctx.audits.scope(1));
-      await ctx.audits.folio.logSuccess("create", ctx.audits.scope(1));
-      await ctx.audits.epic.logSuccess("create", ctx.audits.scope(2));
+      await ctx.audits.machine.logSuccess("create", ctx.audits.scope(1));
+      await ctx.audits.account.logSuccess("create", ctx.audits.scope(1));
+      await ctx.audits.member.logSuccess("join", ctx.audits.scope(2));
 
       const result = await ctx.datasets.activity.query({
         since: "2000-01-01",
@@ -268,7 +268,7 @@ describe("LoreAuditService", () => {
     it("answers nothing for a project outside the filter", async ({
       expect,
     }) => {
-      await ctx.audits.quest.logSuccess("create", ctx.audits.scope(1));
+      await ctx.audits.machine.logSuccess("create", ctx.audits.scope(1));
 
       const result = await ctx.datasets.activity.query({
         since: "2000-01-01",
@@ -286,14 +286,14 @@ describe("LoreAuditService", () => {
     });
 
     it("still writes the audit row", async ({ expect }) => {
-      await ctx.audits.quest.logSuccess("create", {
+      await ctx.audits.machine.logSuccess("create", {
         ...ctx.audits.scope(5),
-        resourceType: "quest",
-        resourceId: "q2",
+        resourceType: "machine",
+        resourceId: "m2",
       });
 
       const rows = await ctx.repos.audits.findMany({
-        where: { type: { eq: "quest" } },
+        where: { type: { eq: "machine" } },
       });
       expect(rows).toHaveLength(1);
       expect(rows[0].action).toBe("create");

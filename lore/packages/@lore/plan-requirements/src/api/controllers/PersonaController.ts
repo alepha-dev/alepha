@@ -1,4 +1,9 @@
-import { $ownsProject, BestEffort, LoreAudits } from "@lore/core/api";
+import {
+  $ownsProject,
+  BestEffort,
+  auditActor,
+  auditScope,
+} from "@lore/core/api";
 import { type Project, projects } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
 import { appInstances } from "@lore/ship/schemas";
@@ -28,6 +33,7 @@ import { personaRoleChoicesSchema } from "../schemas/personaRoleChoicesSchema.ts
 import { requirementsCommentResourceSchema } from "../schemas/requirementsCommentResourceSchema.ts";
 import { PersonaRoleService } from "../services/PersonaRoleService.ts";
 import { PersonaTicketService } from "../services/PersonaTicketService.ts";
+import { PlanRequirementsAudits } from "../services/PlanRequirementsAudits.ts";
 import { RequirementsBuckets } from "../services/RequirementsBuckets.ts";
 import { RequirementsCommentService } from "../services/RequirementsCommentService.ts";
 
@@ -40,7 +46,7 @@ import { RequirementsCommentService } from "../services/RequirementsCommentServi
  */
 export class PersonaController {
   protected readonly personas = $repository(personas);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanRequirementsAudits);
   protected readonly owned = $inject(OwnedResourceProvider);
   protected readonly comments = $inject(RequirementsCommentService);
   protected readonly bestEffort = $inject(BestEffort);
@@ -96,8 +102,8 @@ export class PersonaController {
     user: UserAccountToken | undefined,
   ): Promise<void> {
     await this.audits.persona.logSuccess(action, {
-      ...this.audits.actor(user),
-      ...this.audits.scope(persona.projectId),
+      ...auditActor(user),
+      ...auditScope(persona.projectId),
       resourceType: "persona",
       resourceId: String(persona.number),
       description: persona.name,

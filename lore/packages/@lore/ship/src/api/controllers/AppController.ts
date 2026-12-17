@@ -1,7 +1,8 @@
 import {
   $ownsProject,
-  LoreAudits,
   ProjectSecurityService,
+  auditActor,
+  auditScope,
 } from "@lore/core/api";
 import {
   type Account,
@@ -38,6 +39,7 @@ import {
   DeployedBuildService,
 } from "../services/DeployedBuildService.ts";
 import { LiveQuestService } from "../services/LiveQuestService.ts";
+import { ShipAudits } from "../services/ShipAudits.ts";
 import { TeardownService } from "../services/TeardownService.ts";
 import { UptimeMonitorOwners } from "../services/UptimeMonitorOwners.ts";
 
@@ -85,7 +87,7 @@ export class AppController {
   protected readonly bay = $inject(BayRemovalService);
   protected readonly log = $logger();
   protected readonly accountRows = $repository(accounts);
-  protected audits = $inject(LoreAudits);
+  protected audits = $inject(ShipAudits);
 
   /**
    * Every instance in the project, plus the distinct app names.
@@ -261,8 +263,8 @@ export class AppController {
       }
 
       await this.audits.app.logSuccess("create", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "app",
         resourceId: instance.id,
         description: `${instance.app}/${instance.env}`,
@@ -391,8 +393,8 @@ export class AppController {
       }
 
       await this.audits.app.logSuccess("update", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "app",
         resourceId: instance.id,
         description: `${instance.app}/${instance.env}`,
@@ -448,8 +450,8 @@ export class AppController {
         updatedBy: user?.id,
       });
       await this.audits.app.logSuccess("update", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "app",
         resourceId: instance.id,
         description: `${instance.app}/${instance.env}: protected`,
@@ -488,8 +490,8 @@ export class AppController {
       );
       await this.protection.unprotect(instance);
       await this.audits.app.logSuccess("update", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "app",
         resourceId: instance.id,
         description: `${instance.app}/${instance.env}: unprotected`,
@@ -636,8 +638,8 @@ export class AppController {
         // A sigil is a credential, so its whole life is audited and kept
         // longer than the rest.
         await this.audits.sigil.logSuccess("create", {
-          ...this.audits.actor(user),
-          ...this.audits.scope(params.projectId),
+          ...auditActor(user),
+          ...auditScope(params.projectId),
           resourceType: "sigil",
           resourceId: instance.id,
           description: `${instance.app}/${instance.env}`,
@@ -732,8 +734,8 @@ export class AppController {
       if (onBay) {
         const queued = await this.bay.removeCopy(instance, user.id);
         await this.audits.app.logSuccess("destroy", {
-          ...this.audits.actor(user),
-          ...this.audits.scope(params.projectId),
+          ...auditActor(user),
+          ...auditScope(params.projectId),
           severity: "warning",
           resourceType: "app",
           resourceId: instance.id,
@@ -758,8 +760,8 @@ export class AppController {
       // just been deleted.
       try {
         await this.audits.app.logSuccess("destroy", {
-          ...this.audits.actor(user),
-          ...this.audits.scope(params.projectId),
+          ...auditActor(user),
+          ...auditScope(params.projectId),
           severity: "warning",
           resourceType: "app",
           resourceId: instance.id,
@@ -863,8 +865,8 @@ export class AppController {
       await this.service.delete(instance);
 
       await this.audits.app.logSuccess("delete", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         severity: "warning",
         resourceType: "app",
         resourceId: instance.id,

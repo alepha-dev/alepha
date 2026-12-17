@@ -30,6 +30,7 @@ export class LoreActivityPermissions {
     sigil: "app:read",
     monitor: "app:read",
     host: "machine:read",
+    machine: "machine:read",
     account: "account:read",
     github: "project:read",
     persona: "persona:read",

@@ -1,10 +1,11 @@
-import { LoreAudits } from "@lore/core/api";
+import { auditActor, auditScope } from "@lore/core/api";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 
 import { type Quest, quests } from "../entities/quests.ts";
+import { PlanAudits } from "./PlanAudits.ts";
 
 /**
  * The quest writes of shelving and unshelving, shared by
@@ -22,7 +23,7 @@ import { type Quest, quests } from "../entities/quests.ts";
 export class QuestShelvingService {
   protected readonly quests = $repository(quests);
   protected readonly dt = $inject(DateTimeProvider);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(PlanAudits);
 
   /**
    * Shelve a `todo` quest.
@@ -117,8 +118,8 @@ export class QuestShelvingService {
     withEpic: boolean | undefined,
   ): Promise<void> {
     await this.audits.quest.logSuccess(action, {
-      ...this.audits.actor(user),
-      ...this.audits.scope(quest.projectId),
+      ...auditActor(user),
+      ...auditScope(quest.projectId),
       resourceType: "quest",
       resourceId: String(quest.shortId),
       description: quest.title,

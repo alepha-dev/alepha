@@ -1,4 +1,9 @@
-import { $ownsProject, LoreAudits, ProjectLimits } from "@lore/core/api";
+import {
+  $ownsProject,
+  ProjectLimits,
+  auditActor,
+  auditScope,
+} from "@lore/core/api";
 import { RELEASE_TAG_PATTERN, releaseTagSchema } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
 import { $inject, type Infer, z } from "alepha";
@@ -27,6 +32,7 @@ import {
 import { releaseContentQuestSchema } from "../schemas/releaseContentQuestSchema.ts";
 import { releaseResourceSchema } from "../schemas/releaseResourceSchema.ts";
 import { DefaultReleaseService } from "../services/DefaultReleaseService.ts";
+import { PlanAudits } from "../services/PlanAudits.ts";
 import {
   type ReleaseContents,
   ReleaseContentService,
@@ -40,7 +46,7 @@ export class ReleaseController {
   releases = $repository(releases);
   quests = $repository(quests);
   dt = $inject(DateTimeProvider);
-  audits = $inject(LoreAudits);
+  audits = $inject(PlanAudits);
 
   limits = $inject(ProjectLimits);
   contents = $inject(ReleaseContentService);
@@ -68,8 +74,8 @@ export class ReleaseController {
     metadata?: Record<string, unknown>,
   ): Promise<void> {
     await this.audits.release.logSuccess(action, {
-      ...this.audits.actor(user),
-      ...this.audits.scope(release.projectId),
+      ...auditActor(user),
+      ...auditScope(release.projectId),
       resourceType: "release",
       resourceId: release.tag ?? String(release.number),
       description: release.title,

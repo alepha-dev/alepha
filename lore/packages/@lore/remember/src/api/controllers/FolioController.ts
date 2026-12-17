@@ -2,8 +2,8 @@ import {
   type ResourceRef,
   $ownsProject,
   BestEffort,
-  LoreAudits,
   ResourceLinkService,
+  auditResource,
 } from "@lore/core/api";
 import type { LinkSourceKind, LinkTargetKind } from "@lore/core/schemas";
 import { displayName } from "@lore/core/web";
@@ -56,6 +56,7 @@ import { FolioRecentlyDeleted } from "../services/FolioRecentlyDeleted.ts";
 import { FolioRevisionStatsService } from "../services/FolioRevisionStatsService.ts";
 import { FolioSearchTerms } from "../services/FolioSearchTerms.ts";
 import { FolioTableService } from "../services/FolioTableService.ts";
+import { RememberAudits } from "../services/RememberAudits.ts";
 
 /**
  * The columns of `folio_directories` any ancestor walk needs — the tree
@@ -107,7 +108,7 @@ export class FolioController {
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly revisionStats = $inject(FolioRevisionStatsService);
   protected readonly tables = $inject(FolioTableService);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(RememberAudits);
   protected readonly owned = $inject(OwnedResourceProvider);
 
   /**
@@ -129,7 +130,7 @@ export class FolioController {
   ): Promise<void> {
     await this.audits.folio.logSuccess(
       action,
-      this.audits.resource("folio", folio, user, metadata),
+      auditResource("folio", folio, user, metadata),
     );
   }
 

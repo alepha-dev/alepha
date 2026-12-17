@@ -1,4 +1,4 @@
-import { $ownsProject, LoreAudits } from "@lore/core/api";
+import { $ownsProject, auditActor, auditScope } from "@lore/core/api";
 import { releaseTagSchema } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $action, NotFoundError, okSchema } from "alepha/server";
@@ -6,6 +6,7 @@ import { $action, NotFoundError, okSchema } from "alepha/server";
 import { DeployJobs } from "../jobs/DeployJobs.ts";
 import { DeployService } from "../services/DeployService.ts";
 import { RollbackService } from "../services/RollbackService.ts";
+import { ShipAudits } from "../services/ShipAudits.ts";
 
 /**
  * Starting a deploy, and following one.
@@ -28,7 +29,7 @@ export class DeployController {
   protected readonly deploys = $inject(DeployService);
   protected readonly jobs = $inject(DeployJobs);
   protected readonly rollbacks = $inject(RollbackService);
-  protected readonly audits = $inject(LoreAudits);
+  protected readonly audits = $inject(ShipAudits);
 
   /**
    * Declared above the actions: a `use: [...]` entry reading another field is
@@ -133,8 +134,8 @@ export class DeployController {
       );
 
       await this.audits.app.logSuccess("deploy", {
-        ...this.audits.actor(user),
-        ...this.audits.scope(params.projectId),
+        ...auditActor(user),
+        ...auditScope(params.projectId),
         resourceType: "app",
         resourceId: params.instanceId,
         description: `${row.app} ${row.tag}`,
