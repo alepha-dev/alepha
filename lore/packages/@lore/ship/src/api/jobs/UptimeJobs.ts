@@ -45,6 +45,13 @@ export class UptimeJobs {
     cron: "* * * * *",
     lock: true,
     timeout: [2, "minutes"],
+    rules: {
+      "db.repeated-query": {
+        enabled: false,
+        reason:
+          "One version-guarded monitor save per probed monitor, bounded by the monitors due in a minute (#Q5341).",
+      },
+    },
     handler: async () => {
       const started = this.clock.nowMillis();
       const enabled = await this.capabilities.findMany({
