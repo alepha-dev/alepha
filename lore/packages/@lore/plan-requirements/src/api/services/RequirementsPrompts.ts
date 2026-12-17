@@ -354,7 +354,7 @@ export class RequirementsPrompts {
     const verifying = await this.criteria.findMany({
       where: { requirementId: { eq: row.id } },
     });
-    // Batched under D1's bind limit (#Q3959).
+    // Batched through `BoundParameters`.
     const cases = await this.bound.collect(
       [...new Set(verifying.map((it) => it.useCaseId))],
       (batch) =>

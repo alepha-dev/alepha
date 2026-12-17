@@ -1022,9 +1022,8 @@ export class ProjectErrorController {
   /**
    * The apps that reported this fingerprint, busiest first: one statement
    * for the project's apps and one for their groups, whatever their number.
-   * The groups are scoped by a subquery on the project's sigils, never by a
-   * list of ids, which a project with many apps would push past D1's bound
-   * parameters.
+   * The groups are scoped by a subquery on the project's sigils rather than
+   * binding a large list of ids.
    */
   protected async appsOf(
     row: ProjectError,

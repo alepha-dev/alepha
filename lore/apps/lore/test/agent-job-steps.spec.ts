@@ -413,7 +413,7 @@ describe("an agent job's steps", () => {
     expect(once).toBe(1);
     expect(counter.of("quests")).toBe(1);
     // An ended job with no count kept is not read again: the list of them
-    // grows with the project, and D1 binds 100 parameters at most.
+    // grows with the project, so querying them would waste work on old rows.
     const ended = rows.map((row) => ({ ...row, status: "succeeded" as const }));
     counter.reset();
     expect((await service.stepsOf(ended)).size).toBe(0);

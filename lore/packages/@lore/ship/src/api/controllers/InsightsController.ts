@@ -3,7 +3,7 @@ import {
   VITALS_THRESHOLDS,
   type VitalMetric,
 } from "@alepha/lore/sigil";
-import { $ownsProject } from "@lore/core/api";
+import { $ownsProject, BoundParameters } from "@lore/core/api";
 import { $inject, type Infer, z } from "alepha";
 import type { AnalyticsDataset, AnalyticsFilter } from "alepha/api/analytics";
 import { DateTimeProvider } from "alepha/datetime";
@@ -167,28 +167,7 @@ export class InsightsController {
    */
   protected readonly VITALS_PATH_MIN_SAMPLES = 30;
 
-  /**
-   * How many sigil ids may ride in one relational `IN (…)`.
-   *
-   * ⚠️ **D1 refuses a statement carrying more than 100 bound parameters**
-   * (folio #F1173, probed: 100 ok, 101 fails), and a project-wide read binds
-   * one per app. Ninety leaves room for the read's other terms - the error
-   * budget adds two date bounds - and the margin is deliberate rather than
-   * tuned: nothing here is faster at 98.
-   *
-   * ⚠️ **In-memory SQLite does not enforce the ceiling**, so a spec that
-   * "passes with 101 sigils" proves nothing on its own. The cap is D1's, and
-   * `InsightsController.spec.ts` asserts the SHAPE - that no chunk exceeds
-   * this, and that a chunked read still answers about the whole set.
-   *
-   * Only the reads that hit D1 need it. `sigil_error_groups` is a
-   * relational table; views, vitals and the error
-   * SERIES are `$analytics()` datasets, answered in production by Analytics
-   * Engine, whose provider quotes its `IN` lists as literals and binds
-   * nothing. Each site says which it is where it is built.
-   */
-  protected readonly SIGIL_CHUNK = 90;
-
+  protected bound = $inject(BoundParameters);
   protected datasets = $inject(DeployAnalytics);
   protected dateTime = $inject(DateTimeProvider);
   protected sigils = $repository(sigils);
@@ -860,11 +839,7 @@ export class InsightsController {
     since: string,
     until: string,
   ): Promise<InsightsResource["errorGroups"]> {
-    // ⚠️ D1, and one bound parameter per app — see `SIGIL_CHUNK`. Chunked
-    // rather than scoped by a `projectId` subquery because the repository's
-    // where-filter has no way to express one: `FilterOperators` offers value
-    // comparisons and set membership, and nothing that takes a SELECT.
-    //
+    // Chunked via `BoundParameters` so large app sets stay bounded.
     // The merge is where a chunked leaderboard goes wrong, so it is done
     // BEFORE the slice: each chunk returns its own top twenty, and the top
     // twenty overall are then taken from the union. Taking twenty per chunk is
@@ -876,7 +851,7 @@ export class InsightsController {
     // With one chunk this is the query it has always been, in the order the
     // database returned it: `sort` is stable, so equal counts keep it.
     const pages = await Promise.all(
-      this.chunked(sigilIds).map((ids) =>
+      this.bound.chunk(sigilIds).map((ids) =>
         this.errorGroups.findMany({
           where: {
             sigilId: { inArray: ids },
@@ -926,24 +901,6 @@ export class InsightsController {
       firstSeenAt: row.firstSeenAt,
       lastSeenAt: row.lastSeenAt,
     }));
-  }
-
-  /**
-   * The sigil ids, cut into lists a relational statement can bind.
-   *
-   * No chunks at all for an empty list, which is what makes the caller's
-   * `Promise.all` answer "no rows" rather than ask a question it cannot
-   * phrase: `{ inArray: [] }` is an `AlephaError` from the repository, not an
-   * empty result. Every read that reaches here has already returned early on
-   * an empty app set, so this is a guard against the next caller, not this
-   * one.
-   */
-  protected chunked(sigilIds: string[]): string[][] {
-    const chunks: string[][] = [];
-    for (let index = 0; index < sigilIds.length; index += this.SIGIL_CHUNK) {
-      chunks.push(sigilIds.slice(index, index + this.SIGIL_CHUNK));
-    }
-    return chunks;
   }
 
   /**

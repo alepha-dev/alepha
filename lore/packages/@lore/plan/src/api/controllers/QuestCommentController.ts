@@ -160,9 +160,8 @@ export class QuestCommentController {
       return stats;
     }
 
-    // Chunked (#Q4634): `quest_list` pages up to 100 quests, and 100 ids
-    // plus the subject filter is 101 bound parameters, one more than D1
-    // accepts.
+    // Chunked through `BoundParameters` so large quest lists stay within SQL
+    // bound-parameter limits (#Q4634, #Q5328).
     const rows = await this.bound.collect(questIds, (batch) =>
       this.comments.findMany({
         where: {

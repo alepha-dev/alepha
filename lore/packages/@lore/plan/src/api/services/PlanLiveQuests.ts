@@ -74,9 +74,9 @@ export class PlanLiveQuests {
    * ⚠️ **Nothing is listed while any deployed copy's set is unknown or
    * partial**: "not live" is never claimed from a set Lore does not hold.
    *
-   * ⚠️ D1 refuses more than 100 bound parameters, so the live set is never
-   * bound into the query: the matching ids are read, the live ones dropped
-   * in memory, then the page is read by id in chunks.
+   * The live set can hold thousands of quest numbers, so it is never bound
+   * into the query: the matching ids are read, the live ones dropped in
+   * memory, then the page is read by id in bounded chunks.
    */
   public async notLivePage(
     projectId: number,

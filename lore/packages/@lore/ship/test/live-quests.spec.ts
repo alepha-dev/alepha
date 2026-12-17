@@ -547,7 +547,7 @@ describe("live quests", () => {
   });
 
   describe("the known-commits read", () => {
-    it("answers which of 200 shas have a set, in the order asked, past D1's parameter limit", async ({
+    it("answers which of 200 shas have a set, in the order asked", async ({
       expect,
     }) => {
       const w = await world();

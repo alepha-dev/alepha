@@ -50,7 +50,7 @@ export class RequirementService {
   ): Promise<RequirementResource[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((it) => it.id);
-    // Every id list below goes in batches under D1's bind limit (#Q3959).
+    // Every id list below goes in batches through `BoundParameters`.
     const criteria = await this.bound.collect(ids, (batch) =>
       this.criteria.findMany({
         where: { requirementId: { inArray: batch } },

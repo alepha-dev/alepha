@@ -79,12 +79,7 @@ export class DeployDashboard {
 
     this.scopes.registerScope("apps", async (scope, visibleById) => {
       const ids = scope.sigilIds ?? [];
-      // ⚠️ D1, and one bound parameter per app — but bounded already, and by
-      // the schema rather than by anything here: `dashboardScopeSchema` caps
-      // `sigilIds` at 50, well under D1's hundred-parameter ceiling (folio
-      // #F1173). Said out loud because the cap is a validation rule two files
-      // away, and raising it past 90 would break this read with no error
-      // anyone reads until a card with that many apps is resolved.
+      // Bounded by `dashboardScopeSchema`, which caps `sigilIds` at 50.
       const rows = await this.sigils.findMany({
         where: { id: { inArray: ids } },
       });

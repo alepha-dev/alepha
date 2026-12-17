@@ -1287,20 +1287,7 @@ describe("InsightsController", () => {
       ).rejects.toThrow();
     });
   });
-  /*
-    ⚠️ **In-memory SQLite does not enforce D1's hundred-parameter ceiling**, so
-    none of these can fail by hitting it. They assert the SHAPE that keeps a
-    project-wide read under it, and they are only meaningful read together with
-    the reason recorded on `InsightsController.SIGIL_CHUNK`: D1 refuses a
-    statement carrying more than 100
-    bound parameters (folio #F1173, probed: 100 ok, 101 fails), and a
-    project-wide read binds one per app.
-
-    The error budget's read carries a project-wide app set, chunked. Views, vitals
-    and the error series are `$analytics()` datasets and are not in this band
-    at all.
-  */
-  describe("a project with more apps than D1 will bind", () => {
+  describe("a project with many apps", () => {
     /**
      * `count` apps in `projectId`, written straight to the table.
      *
@@ -1330,11 +1317,8 @@ describe("InsightsController", () => {
       const projectId = await createProject(ctx, owner);
       const appIds = await enrolApps(projectId, 200);
 
-      // One group per app, `count` rising with the index, so at a chunk size
-      // of 90 every one of the twenty worst sits in the LAST chunk. A read
-      // that concatenates the chunks and slices without re-sorting answers
-      // with the first chunk's twenty, which are the mildest failures in the
-      // project.
+      // One group per app, `count` rising with the index, so the top twenty
+      // are at the end of the app list.
       await ctx.probe.errorGroups.createMany(
         appIds.map((sigilId, index) => ({
           sigilId,
@@ -1357,35 +1341,6 @@ describe("InsightsController", () => {
       expect(res.data.errorGroups.map((group) => group.count)).toEqual(
         Array.from({ length: 20 }, (_, index) => 200 - index),
       );
-    });
-
-    it("cuts a project-wide app set into chunks D1 can bind", async ({
-      expect,
-    }) => {
-      // The shape assertion the two cases above cannot make, because the
-      // database they run against binds a thousand parameters happily.
-      //
-      // ⚠️ Reached by a cast rather than by the repo's TestProvider subclass
-      // pattern, and for a reason worth stating: `$action` names are global to
-      // a container, so injecting a second `InsightsController` — even a
-      // subclass whose only addition is a bound method — is a duplicate-name
-      // boot failure. `chunked` is protected, which is a compile-time claim
-      // about who calls it, not a runtime one.
-      const controller = ctx.insightsController as unknown as {
-        chunked(ids: string[]): string[][];
-      };
-      const ids = Array.from({ length: 250 }, () => crypto.randomUUID());
-
-      const chunks = controller.chunked(ids);
-
-      expect(chunks.flat()).toEqual(ids);
-      expect(
-        Math.max(...chunks.map((chunk) => chunk.length)),
-      ).toBeLessThanOrEqual(90);
-      // An empty set asks nothing rather than asking `IN ()`: the repository
-      // throws an `AlephaError` on an empty `inArray`, so a chunk of nothing
-      // is a failure and not an empty answer.
-      expect(controller.chunked([])).toEqual([]);
     });
   });
 });

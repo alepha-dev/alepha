@@ -1,3 +1,4 @@
+import { BoundParameters } from "@lore/core/api";
 import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import {
@@ -25,9 +26,9 @@ import { folioNames } from "../entities/folioNames.ts";
  *
  * Reservations live in `folio_names`. The UNIQUE INDEX on
  * `(parent_directory_id, root_scope, lower_name)` is the actual
- * uniqueness guarantee. There is no transaction around the reservation
- * and its entity row (Lore runs on D1, which has none), so a create
- * CLAIMS the name first ({@link claim}), before its row exists: a racer
+ * uniqueness guarantee. Because `claim` catches `DbConflictError` in a retry
+ * loop (which would abort a Postgres transaction with `25P02`), a create
+ * claims the name first ({@link claim}), before its row exists: a racer
  * that loses the UNIQUE index retries with the next suffix, and nothing
  * is left half-written. This service offers the convenience layer:
  * claim, reserve, release, and "auto-suffix to first available name"
@@ -48,6 +49,7 @@ export interface ScopeKey {
 
 export class FolioNameService {
   protected readonly names = $repository(folioNames);
+  protected readonly bound = $inject(BoundParameters);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -173,7 +175,7 @@ export class FolioNameService {
 
   /**
    * Drop the reservations of several entities in one statement. The caller
-   * batches the list under D1's bound-parameter ceiling.
+   * batches the list through `BoundParameters`.
    */
   public async releaseByEntities(entityIds: readonly string[]): Promise<void> {
     if (entityIds.length === 0) return;
@@ -277,8 +279,7 @@ export class FolioNameService {
       else renamed.push(entry);
     }
     const kinds = new Map(entries.map((it) => [it.entityId, it.kind]));
-    for (let i = 0; i < kept.length; i += FolioNameService.BATCH) {
-      const batch = kept.slice(i, i + FolioNameService.BATCH);
+    for (const batch of this.bound.chunk(kept)) {
       let moved: unknown[];
       try {
         moved = await this.names.updateMany(
@@ -342,17 +343,12 @@ export class FolioNameService {
   }
 
   /**
-   * Ids per statement in {@link moveMany}: under D1's 100 bound parameters.
-   */
-  protected static readonly BATCH = 90;
-
-  /**
    * Move `entityId`'s reservation to `desired` (suffixed if taken) under
    * `scope`, in ONE UPDATE of its own row, and return the name it holds
    * (#Q2549).
    *
-   * Not release-then-reserve: with no transaction (D1), a reserve failing
-   * after the release left the name unguarded. Here a UNIQUE conflict
+   * Not release-then-reserve: a reserve failing after the release would leave
+   * the name unguarded. Here a UNIQUE conflict
    * refuses the UPDATE (409) and the old reservation stands. The entity's
    * own row is not counted as a sibling, so "Abc" to "abc" stays "abc"
    * rather than "abc (1)". An entity with no reservation row at all (one

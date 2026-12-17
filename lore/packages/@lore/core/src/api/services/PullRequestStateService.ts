@@ -231,7 +231,7 @@ export class PullRequestStateService {
       return number === undefined ? [] : [{ url, number }];
     });
     if (mine.length === 0) return open;
-    // Batched under D1's 100 bound parameters: a board or the epic list
+    // Batched through `BoundParameters`: a board or the epic list
     // passes every pull request the project ever recorded.
     const rows = await this.bound.collect(
       [...new Set(mine.map((it) => it.number))],
@@ -345,8 +345,7 @@ export class PullRequestStateService {
       const mine = wanted.filter((it) => it.job.projectId === projectId);
       const connection = await this.repositories.latestOf(projectId);
       if (!connection) continue;
-      // Batched under D1's 100 bound parameters (#Q4798): the Jobs tab lists
-      // 200 jobs, and one `inArray` over every branch failed the whole list.
+      // Batched through `BoundParameters` so large job lists stay bounded.
       const keys = [
         ...new Set(
           mine.map((it) =>
