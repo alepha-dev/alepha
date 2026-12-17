@@ -3,7 +3,7 @@ import { CoreTestEntities, createTestProject } from "@lore/core/testing";
 import { ReportsSummaryMarkdown } from "@lore/core/web";
 import { ProjectReportsService } from "@lore/plan/api";
 import { createTestQuest, WorkTestEntities } from "@lore/plan/testing";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -47,6 +47,7 @@ describe("ReportsSummaryRegistry", () => {
     bootLore(alepha);
     alepha.inject(CoreTestEntities);
     alepha.inject(WorkTestEntities);
+    alepha.inject(RuntimeViolationRecorder);
     await alepha.start();
   });
 
@@ -172,10 +173,16 @@ describe("ReportsSummaryRegistry", () => {
       await reports.overview(project.id, { ...previous, compare: false }),
     ];
     reports.overviews = 0;
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    violations.clear();
 
     const lines = await alepha
-      .inject(ReportsSummaryRegistry)
-      .lines(project.id, query);
+      .inject(RuntimeRulesProvider)
+      .runUnit(
+        { kind: "request", route: "/api/projects/:projectId/reports" },
+        () => alepha.inject(ReportsSummaryRegistry).lines(project.id, query),
+      );
+    violations.expectNone();
     const byKey = new Map(lines.map((line) => [line.key, line]));
 
     expect(reports.overviews).toBe(0);

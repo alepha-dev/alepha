@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import {
   AnalyticsProvider,
   type AnalyticsRow,
@@ -101,6 +101,7 @@ const setup = async (options: { d1?: boolean; counting?: boolean } = {}) => {
   const insights = alepha.inject(SigilInsightsService);
   const analytics = alepha.inject(DeployAnalytics);
   const dateTime = alepha.inject(DateTimeProvider);
+  alepha.inject(RuntimeViolationRecorder);
   await alepha.start();
   dateTime.pause();
   await dateTime.travel(Date.parse(NOW) - dateTime.nowMillis());
@@ -775,7 +776,9 @@ describe.skipIf(onPostgres)("SigilInsightsService on D1", () => {
 
 describe("SigilInsightsService's first session", () => {
   it("is read once for a page's reading and leaderboards asked at once (#Q5337)", async () => {
-    const { insights, app, visit, query } = await setup({ counting: true });
+    const { alepha, insights, app, visit, query } = await setup({
+      counting: true,
+    });
     const counting = insights as CountingInsights;
     const a = await app();
     const b = await app();
@@ -785,13 +788,21 @@ describe("SigilInsightsService's first session", () => {
       start: "2026-11-02T10:00:00.000Z",
       views: [{ path: "/", minute: 0 }],
     });
+    const violations = alepha.inject(RuntimeViolationRecorder);
     const page = (sigilIds: string[]) =>
-      Promise.all([
-        insights.read(query({ sigilIds })),
-        ...(["path", "country", "referrer", "exit"] as const).map((it) =>
-          insights.leaderboard(query({ sigilIds }), it, 10),
-        ),
-      ]);
+      alepha
+        .inject(RuntimeRulesProvider)
+        .runUnit(
+          { kind: "request", route: "/api/projects/:projectId/insights" },
+          () =>
+            Promise.all([
+              insights.read(query({ sigilIds })),
+              ...(["path", "country", "referrer", "exit"] as const).map((it) =>
+                insights.leaderboard(query({ sigilIds }), it, 10),
+              ),
+            ]),
+        );
+    violations.clear();
 
     const [reading] = await page([a]);
     expect(reading.totals.visitors).toBe(1);
@@ -801,5 +812,6 @@ describe("SigilInsightsService's first session", () => {
     counting.firstSessionReads = 0;
     await page([b]);
     expect(counting.firstSessionReads).toBe(1);
+    violations.expectNone();
   });
 });

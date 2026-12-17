@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -63,6 +63,7 @@ describe("FolioTableService", () => {
     alepha.with(LoreRememberApi);
     repos = alepha.inject(KnowledgeTestEntities);
     tables = alepha.inject(TableRepos);
+    alepha.inject(RuntimeViolationRecorder);
     await alepha.start();
   });
 
@@ -418,13 +419,25 @@ describe("FolioTableService", () => {
       }) => {
         const folio = await tableOf(30);
         recording().reads = [];
+        const violations = alepha.inject(RuntimeViolationRecorder);
+        violations.clear();
 
-        const added = await service().addRows(folio, [
-          { cells: { Name: "after 1, first" }, after: 1 },
-          { cells: { Name: "bottom" } },
-          { cells: { Name: "after 1, second" }, after: 1 },
-          { cells: { Name: "after the last" }, after: 30 },
-        ]);
+        // Twenty rows more than the four named: one number each, which
+        // `db.repeated-query` reported as a loop while each was a statement.
+        const added = await alepha
+          .inject(RuntimeRulesProvider)
+          .runUnit({ kind: "request", route: "/api/folios/:id/rows" }, () =>
+            service().addRows(folio, [
+              { cells: { Name: "after 1, first" }, after: 1 },
+              { cells: { Name: "bottom" } },
+              { cells: { Name: "after 1, second" }, after: 1 },
+              { cells: { Name: "after the last" }, after: 30 },
+              ...Array.from({ length: 20 }, (_, i) => ({
+                cells: { Name: `more ${i}` },
+              })),
+            ]),
+          );
+        violations.expectNone();
 
         // Every read is one row, or the rows named: none lists the table.
         const reads = recording().reads!;
@@ -439,9 +452,12 @@ describe("FolioTableService", () => {
         const listed = await service().listRows(folio);
         const [first, bottom, second, afterLast] = added.map((r) => r.number);
         const order = listed.rows.map((r) => r.number);
-        expect(listed.total).toBe(34);
+        expect(listed.total).toBe(54);
         expect(order.slice(0, 4)).toEqual([1, first, second, 2]);
-        expect(order.slice(-3)).toEqual([30, afterLast, bottom]);
+        expect(order.slice(31, 34)).toEqual([30, afterLast, bottom]);
+        expect(added.map((r) => r.number)).toEqual(
+          Array.from({ length: 24 }, (_, i) => 31 + i),
+        );
         await expect(
           service().addRows(folio, [{ cells: {}, after: 99 }]),
         ).rejects.toThrow(/No row 99/);

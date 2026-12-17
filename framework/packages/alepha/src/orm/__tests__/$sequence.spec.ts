@@ -45,6 +45,18 @@ describe("$sequence", () => {
     expect(await app.perCampaign.current("never-touched")).toBeNull();
   });
 
+  it("reserves a block of values in one call, new counter or not (#Q5347)", async () => {
+    expect(await app.seq2.nextMany(3, "block")).toEqual([100, 102, 104]);
+    expect(await app.seq2.next("block")).toBe(106);
+    expect(await app.seq2.nextMany(2, "block")).toEqual([108, 110]);
+    expect(await app.seq2.current("block")).toBe(110);
+    expect(await app.seq2.nextMany(0, "block")).toEqual([]);
+    expect(await app.seq2.current("block")).toBe(110);
+    await expect(app.seq2.nextMany(-1, "block")).rejects.toThrow(
+      "cannot reserve",
+    );
+  });
+
   it("should reset to an explicit value", async () => {
     await app.perCampaign.reset(42, "campaign-1");
     expect(await app.perCampaign.current("campaign-1")).toBe(42);
