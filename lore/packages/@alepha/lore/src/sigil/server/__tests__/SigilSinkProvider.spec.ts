@@ -124,6 +124,61 @@ describe("SigilSinkProvider", () => {
     expect(sent.errors[0].count).toBe(2);
   });
 
+  it("updates message alongside violation when folding runtime violations in a batch (#Q5492)", async () => {
+    const alepha = withSink();
+    const sink = alepha.inject(SigilSinkProvider);
+    const http = alepha.inject(HttpClient) as RecordingHttpClient;
+    await alepha.start();
+
+    await sink.ingest({
+      errors: [
+        {
+          name: "RuntimeViolation: db.slow-query",
+          message: "2500 ms over the limit of 2000 ms (cold start)",
+          stack: "at findMany (a.js:1:1)",
+          sourceUrl: "https://app/",
+          action: "db.slow-query /api/items select items",
+          violation: {
+            rule: "db.slow-query",
+            measured: 2500,
+            limit: 2000,
+            unit: "ms",
+            coldStart: true,
+          },
+        },
+      ],
+    });
+    await sink.ingest({
+      errors: [
+        {
+          name: "RuntimeViolation: db.slow-query",
+          message: "600 ms over the limit of 500 ms",
+          stack: "at findMany (a.js:1:1)",
+          sourceUrl: "https://app/",
+          action: "db.slow-query /api/items select items",
+          violation: {
+            rule: "db.slow-query",
+            measured: 600,
+            limit: 500,
+            unit: "ms",
+            coldStart: false,
+          },
+        },
+      ],
+    });
+    await sink.flush();
+
+    const sent = JSON.parse(ingests(http).at(-1)!.body);
+    expect(sent.errors).toHaveLength(1);
+    expect(sent.errors[0].count).toBe(2);
+    expect(sent.errors[0].message).toBe("600 ms over the limit of 500 ms");
+    expect(sent.errors[0].violation).toMatchObject({
+      measured: 600,
+      limit: 500,
+      coldStart: false,
+    });
+  });
+
   it("keeps distinct throw sites apart", async () => {
     const alepha = withSink();
     const sink = alepha.inject(SigilSinkProvider);
