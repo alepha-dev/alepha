@@ -260,8 +260,7 @@ export class AreaController {
     projectId: number,
     areaId: number,
   ): Promise<AreaResource> {
-    const all = await this.service.listWithStats(projectId);
-    const found = all.find((a) => a.id === areaId);
+    const found = await this.service.getWithStats(projectId, areaId);
     if (!found) {
       throw new BadRequestError("Area not found");
     }
