@@ -1,6 +1,6 @@
 import { ProjectController, ProjectDashboardController } from "@lore/core/api";
 import type { DashboardScope, ReportsQuery } from "@lore/core/schemas";
-import { createPresetRanks } from "@lore/core/testing";
+import { createPresetRanks, ReadCounter } from "@lore/core/testing";
 import { ProjectReportsService } from "@lore/plan/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
@@ -75,6 +75,7 @@ describe("dashboard shared reads", () => {
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
     bootLore(alepha);
+    alepha.with(ReadCounter);
     repos = alepha.inject(TestEntityRepositories);
     await alepha.start();
     board = alepha.inject(ProjectDashboardController);
@@ -246,6 +247,24 @@ describe("dashboard shared reads", () => {
 
       expect(loaded.values[0]!.value).toBe(0);
       expect(loaded.values[0]!.empty).toBe("noData");
+    });
+  });
+
+  describe("the reader's rank", () => {
+    it("is read once for a computed board, however many waves it resolves in (#Q5337)", async ({
+      expect,
+    }) => {
+      await complete(1);
+      await complete(3);
+      const counter = alepha.inject(ReadCounter);
+      counter.reset();
+
+      const loaded = await load();
+
+      expect(loaded.computed).toBe(true);
+      // The gate on the route reads it once, the board once more: never
+      // once per wave of the board.
+      expect(counter.of("organization_members")).toBeLessThanOrEqual(2);
     });
   });
 });

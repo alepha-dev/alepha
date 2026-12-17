@@ -1,5 +1,5 @@
 import { ProjectController } from "@lore/core/api";
-import { Alepha } from "alepha";
+import { $hook, Alepha } from "alepha";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -12,6 +12,35 @@ import {
   FolioDirectoryService,
   LoreRememberApi,
 } from "../src/api/index.ts";
+
+/**
+ * The statements a call sends to `folios` and `folio_names`: reads, creates
+ * and updates, as the repository announces them.
+ */
+class FolioStatements {
+  public count = 0;
+
+  protected readonly tables = new Set(["folios", "folio_names"]);
+
+  protected readonly onRead = $hook({
+    on: "repository:read:before",
+    handler: ({ tableName }) => this.add(tableName),
+  });
+
+  protected readonly onCreate = $hook({
+    on: "repository:create:before",
+    handler: ({ tableName }) => this.add(tableName),
+  });
+
+  protected readonly onUpdate = $hook({
+    on: "repository:update:before",
+    handler: ({ tableName }) => this.add(tableName),
+  });
+
+  protected add(tableName: string): void {
+    if (this.tables.has(tableName)) this.count += 1;
+  }
+}
 
 /**
  * Moving a selection in one request (#Q3697): the tree's multi-row drop.
@@ -31,6 +60,7 @@ describe("moveFolioItems", () => {
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
     alepha.with(LoreRememberApi);
+    alepha.with(FolioStatements);
     await alepha.start();
     const user = await alepha
       .inject(UserService)
@@ -95,6 +125,47 @@ describe("moveFolioItems", () => {
     expect(answer.folios.find((f) => f.id === many[0].id)?.title).not.toBe(
       "Note 0",
     );
+  });
+
+  it("moves twenty folios in a few statements, not a read and two writes per folio (#Q5337)", async ({
+    expect,
+  }) => {
+    const target = await directories().create({ projectId, name: "Target" });
+    const many: Array<{ id: string }> = [];
+    for (let i = 0; i < 20; i += 1) many.push(await folio(`Note ${i}`));
+    await folio("Note 0", target.id);
+
+    const statements = alepha.inject(FolioStatements);
+    statements.count = 0;
+
+    const answer = (
+      await move({
+        folioIds: many.map((f) => f.id),
+        directoryIds: [],
+        parentId: target.id,
+      })
+    ).data;
+
+    // The selection, the target's names, the names kept, the suffixed
+    // one's name (a read and an update), the folios kept, the suffixed one.
+    expect(statements.count).toBeLessThanOrEqual(7);
+    expect(answer.folios).toHaveLength(20);
+    const suffixed = answer.folios.find((f) => f.id === many[0].id)!;
+    expect(suffixed.title).toBe("Note 0 (1)");
+
+    // Rows and reservations moved: each folio reads in the target, and its
+    // name is taken there.
+    for (const f of many) {
+      const row = (await folios().get.fetch(
+        { params: { id: f.id } },
+        { user: owner },
+      )) as { data: { directoryId?: string; title: string } };
+      expect(row.data.directoryId).toBe(target.id);
+    }
+    expect(await folio("Note 5", target.id)).toMatchObject({
+      title: "Note 5 (1)",
+    });
+    expect(await folio("Note 5")).toMatchObject({ title: "Note 5" });
   });
 
   it("leaves rows already in the target alone, and moves to the root with null", async ({

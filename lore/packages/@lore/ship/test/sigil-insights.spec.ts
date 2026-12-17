@@ -66,12 +66,29 @@ interface SeedView {
   minute: number;
 }
 
-const setup = async (options: { d1?: boolean } = {}) => {
+/**
+ * Counts the reads of v2's first session that reach the database.
+ */
+class CountingInsights extends SigilInsightsService {
+  public firstSessionReads = 0;
+
+  protected override async readV2Start(
+    sigilIds: string[],
+  ): Promise<number | undefined> {
+    this.firstSessionReads += 1;
+    return super.readV2Start(sigilIds);
+  }
+}
+
+const setup = async (options: { d1?: boolean; counting?: boolean } = {}) => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:" },
   });
   if (options.d1) {
     alepha.with({ provide: DatabaseProvider, use: D1CeilingProvider });
+  }
+  if (options.counting) {
+    alepha.with({ provide: SigilInsightsService, use: CountingInsights });
   }
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
@@ -753,5 +770,36 @@ describe.skipIf(onPostgres)("SigilInsightsService on D1", () => {
     expect(reading.totals).toMatchObject({ visitors: 1, visits: 1, views: 1 });
     const board = await insights.leaderboard(query({ sigilIds }), "country", 5);
     expect(board.rows).toEqual([{ value: "FR", visitors: 1, views: 1 }]);
+  });
+});
+
+describe("SigilInsightsService's first session", () => {
+  it("is read once for a page's reading and leaderboards asked at once (#Q5337)", async () => {
+    const { insights, app, visit, query } = await setup({ counting: true });
+    const counting = insights as CountingInsights;
+    const a = await app();
+    const b = await app();
+    await visit({
+      sigilId: a,
+      visitor: "v1",
+      start: "2026-11-02T10:00:00.000Z",
+      views: [{ path: "/", minute: 0 }],
+    });
+    const page = (sigilIds: string[]) =>
+      Promise.all([
+        insights.read(query({ sigilIds })),
+        ...(["path", "country", "referrer", "exit"] as const).map((it) =>
+          insights.leaderboard(query({ sigilIds }), it, 10),
+        ),
+      ]);
+
+    const [reading] = await page([a]);
+    expect(reading.totals.visitors).toBe(1);
+    expect(counting.firstSessionReads).toBe(1);
+
+    // An app with no session yet is not cached, but still read once a page.
+    counting.firstSessionReads = 0;
+    await page([b]);
+    expect(counting.firstSessionReads).toBe(1);
   });
 });
