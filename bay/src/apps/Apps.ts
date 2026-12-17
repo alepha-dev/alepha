@@ -19,7 +19,8 @@ import {
   machineAppPayloadSchema,
   machineAppScalePayloadSchema,
 } from "@lore/core/machine";
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { RE2JS } from "re2js";
 
@@ -296,40 +297,44 @@ export class Apps {
   protected readonly backups = $inject(Backups);
   protected readonly hostChanges = $inject(HostChangeNotifier);
   protected readonly stacks = $inject(Stacks);
+  protected readonly dateTime = $inject(DateTimeProvider);
   /** Every command and control call running: the stop waits for them. */
   protected readonly inFlight = new InFlight();
   protected root?: string;
 
-  constructor() {
-    this.daemon.register({
-      name: "apps",
-      restartOn: appsRestartOn,
-      start: async ({ paths }) => {
-        this.inFlight.open();
-        if (!this.config.current.apps.enabled) return;
-        this.root = this.config.current.apps.dataDir ?? paths.dataDir;
-        this.supervisor.use(this.root);
-        await this.reconcile();
-      },
-      // A deploy outlives no stop (#Q5258): its record is written while the
-      // state store still takes writes, which it closes after every module.
-      // One that arrives once the stop began is refused: the link still
-      // takes commands while the parts after this one stop.
-      stop: async () => {
-        this.supervisor.cancelAllWatches();
-        this.inFlight.close();
-        if (!(await this.inFlight.drain())) {
-          this.log.warn(
-            "An app operation was still running when Bay stopped: what it changes is not recorded",
-            { running: this.inFlight.size },
-          );
-        }
-      },
-    });
-    this.inventory.register("apps", () => this.inventoryPart());
-    this.registerCommands();
-    this.registerRoutes();
-  }
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.daemon.register({
+        name: "apps",
+        restartOn: appsRestartOn,
+        start: async ({ paths }) => {
+          this.inFlight.open();
+          if (!this.config.current.apps.enabled) return;
+          this.root = this.config.current.apps.dataDir ?? paths.dataDir;
+          this.supervisor.use(this.root);
+          await this.reconcile();
+        },
+        // A deploy outlives no stop (#Q5258): its record is written while the
+        // state store still takes writes, which it closes after every module.
+        // One that arrives once the stop began is refused: the link still
+        // takes commands while the parts after this one stop.
+        stop: async () => {
+          this.supervisor.cancelAllWatches();
+          this.inFlight.close();
+          if (!(await this.inFlight.drain())) {
+            this.log.warn(
+              "An app operation was still running when Bay stopped: what it changes is not recorded",
+              { running: this.inFlight.size },
+            );
+          }
+        },
+      });
+      this.inventory.register("apps", () => this.inventoryPart());
+      this.registerCommands();
+      this.registerRoutes();
+    },
+  });
 
   protected get appsRoot(): string {
     if (!this.root || !this.config.current.apps.enabled) {
@@ -440,7 +445,7 @@ export class Apps {
         !existing.stopped &&
         (await this.supervisor.running(existing)),
       );
-      const deployStart = new Date();
+      const deployStart = this.dateTime.now().toDate();
       if (input.backupPolicy && existing)
         await this.backups.declare(key, input.backupPolicy).catch((error) => {
           throw new DeployFailure(
@@ -745,7 +750,7 @@ export class Apps {
     const merged = mergeReplicaLogs(
       per,
       lines,
-      logPredicate(filter, Date.now()),
+      logPredicate(filter, this.dateTime.nowMillis()),
     );
     // One replica named on a pool of several still says which it is.
     if (replica !== "all" && (app.replicas?.length ?? 0) > 1)
@@ -971,7 +976,7 @@ export class Apps {
     Record<string, unknown> | undefined
   > {
     if (!this.config.current.apps.enabled || !this.root) return undefined;
-    const now = new Date();
+    const now = this.dateTime.now().toDate();
     const list = await this.status().catch(() => []);
     // Each app's backups in the host shape (#Q5104), so Lore reads a
     // machine copy's Backups tab and freshness tile like a Bay host's.

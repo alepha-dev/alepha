@@ -215,6 +215,7 @@ describe.skipIf(!(socket && hasCompose))(
       stacks = alepha.inject(Stacks);
       stacks.use(root);
       proxy = alepha.inject(AppProxy);
+      await alepha.start();
       proxy.start(root, "127.0.0.1", 0);
       stacks.setVars("rep", env, {
         PGPASS: "secret-pass",

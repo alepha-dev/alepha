@@ -14,6 +14,7 @@ import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { HeadersFileReader } from "alepha/server/static";
 
 import {
@@ -134,9 +135,8 @@ export const allocatePort = async (used: Set<number>): Promise<number> => {
   throw new Error("no free port found");
 };
 
-const releaseName = (instance: string): string => {
+const releaseName = (instance: string, iso: string): string => {
   // 2026-12-13-104512.123, UTC: sorts in deploy order.
-  const iso = new Date().toISOString();
   const base = `${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 23)}`;
   const dir = join(instance, "releases");
   if (!existsSync(join(dir, base))) return base;
@@ -180,6 +180,7 @@ const checkHeaders = (release: string): void => {
  */
 export class AppDeployer {
   protected readonly store = $inject(AppStore);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
    * A name Bay can use: the pattern, or a stack's app service
@@ -281,7 +282,7 @@ export class AppDeployer {
       if (opts.secrets) refuseBayOwned(opts.secrets);
 
       const instance = instanceDir(opts.root, name, opts.env);
-      const release = releaseName(instance);
+      const release = releaseName(instance, this.dateTime.nowISOString());
       const releaseDir = join(instance, "releases", release);
       mkdirSync(dirname(releaseDir), { recursive: true, mode: 0o755 });
       renameSync(staging, releaseDir);
@@ -336,7 +337,7 @@ export class AppDeployer {
         databasePath: provisioned?.databasePath,
         crons: manifest.crons.length,
         secretSource: provisioned?.secretSource,
-        deployedAt: new Date().toISOString(),
+        deployedAt: this.dateTime.nowISOString(),
         ...(replicas ? { replicaCount: replicas } : {}),
       };
       if (app.static) delete app.hostPort;
@@ -445,7 +446,7 @@ export class AppDeployer {
       image: opts.image,
       containerPort: opts.containerPort,
       healthPath: opts.healthPath,
-      deployedAt: new Date().toISOString(),
+      deployedAt: this.dateTime.nowISOString(),
       ...(opts.replicas === undefined
         ? {}
         : { replicaCount: checkReplicaCount(opts.replicas) }),

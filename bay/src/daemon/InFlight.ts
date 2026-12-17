@@ -68,9 +68,9 @@ export class InFlight {
    * until `millis` pass. Answers whether everything settled.
    */
   public async drain(millis = InFlight.DRAIN_MILLIS): Promise<boolean> {
-    const deadline = Date.now() + millis;
+    const deadline = performance.now() + millis;
     while (this.work.size > 0) {
-      const left = deadline - Date.now();
+      const left = deadline - performance.now();
       if (left <= 0) return false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([

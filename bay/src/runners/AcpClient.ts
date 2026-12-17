@@ -384,7 +384,7 @@ export class ChunkMerger {
   constructor(
     write: (line: string) => void,
     pass = false,
-    now = () => Date.now(),
+    now: () => number = () => performance.now(),
   ) {
     this.write = write;
     this.pass = pass;

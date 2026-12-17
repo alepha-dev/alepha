@@ -2,12 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { $inject } from "alepha";
+import { $env, $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
 
 import type { BayMode, BayPathSet } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
-import { BayDaemon } from "../daemon/BayDaemon.ts";
 import type { InstallPaths } from "./InstallLayout.ts";
 
 /**
@@ -35,7 +34,11 @@ export const SERVICE_MARKER = "Written by bay install";
 export class ServiceFiles {
   protected readonly log = $logger();
   protected readonly services = $inject(ServiceManager);
-  protected readonly daemon = $inject(BayDaemon);
+  protected readonly env = $env(
+    z.object({
+      INVOCATION_ID: z.text().optional(),
+    }),
+  );
 
   /**
    * The `[Service]` lines every unit Bay writes carries, and that
@@ -45,14 +48,6 @@ export class ServiceFiles {
     "OOMPolicy=continue",
     "Delegate=yes",
   ];
-
-  constructor() {
-    this.daemon.register({
-      name: "service-unit",
-      start: ({ paths }) => this.refresh(paths),
-      stop: () => {},
-    });
-  }
 
   public systemdUnit(install: InstallPaths, paths: BayPathSet): string {
     const user = paths.mode === "user";
@@ -117,7 +112,7 @@ export class ServiceFiles {
    */
   public async refresh(paths: BayPathSet): Promise<void> {
     if (this.services.supervisor() !== "systemd") return;
-    if (!process.env.INVOCATION_ID) return;
+    if (!this.env.INVOCATION_ID) return;
     const unit = this.services.unitPath(paths.mode);
     try {
       if (!existsSync(unit)) return;

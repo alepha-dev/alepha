@@ -122,7 +122,7 @@ export class IdleError extends Error {}
  * One poke per job: a second silence is killed without one.
  */
 export class IdleGuard {
-  protected last = Date.now();
+  protected last: number;
   protected poked = false;
   protected pokedAt = 0;
   protected answered = false;
@@ -141,7 +141,7 @@ export class IdleGuard {
     poke: (text: string) => void,
     note: (line: string) => void,
     stop: (error: IdleError) => void,
-    now = () => Date.now(),
+    now: () => number = () => performance.now(),
     tickMillis = 1_000,
   ) {
     this.idleSeconds = idleSeconds;

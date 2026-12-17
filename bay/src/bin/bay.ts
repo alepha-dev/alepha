@@ -1,15 +1,18 @@
 #!/usr/bin/env bun
 import { Alepha, run } from "alepha";
 import { AlephaCommand } from "alepha/command";
-import { AlephaServerLinksClient } from "alepha/server/links";
+import { BunShellProvider, ShellProvider } from "alepha/system";
 
-import { AlephaBay } from "../index.ts";
+import { AlephaBayCli } from "../index.ts";
 
 /**
  * The `bay` command.
  *
  * `AlephaCommand`, never `AlephaCli`: the latter is the whole Alepha build
  * toolchain, which has no business on a machine.
+ *
+ * Loads only `AlephaBayCli`: CLI commands never instantiate daemon services.
+ * `bay start --foreground` boots a nested container with `AlephaBayDaemon`.
  */
 const alepha = Alepha.create({
   env: {
@@ -20,10 +23,12 @@ const alepha = Alepha.create({
   },
 });
 
+// Register BunShellProvider before AlephaCommand / AlephaBayCli so the real
+// CLI binary always executes host commands even when spawned from a test
+// harness that sets NODE_ENV=test (where AlephaSystem's optional substitution
+// would otherwise pick MemoryShellProvider).
+alepha.with({ provide: ShellProvider, use: BunShellProvider });
 alepha.with(AlephaCommand);
-// The client half of the links module: `$client<MachineApi>` and nothing
-// that serves.
-alepha.with(AlephaServerLinksClient);
-alepha.with(AlephaBay);
+alepha.with(AlephaBayCli);
 
 run(alepha);

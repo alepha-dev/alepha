@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { S3mini, type UploadPart } from "s3mini";
 
@@ -41,14 +42,18 @@ export class StorageMigrator {
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly control = $inject(ControlServer);
   protected readonly hostChanges = $inject(HostChangeNotifier);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
-  constructor() {
-    this.control.route("POST", "/v1/apps/storage/migrate", ({ body }) => {
-      const b = body as { key?: string; dryRun?: boolean };
-      if (!b?.key) throw new ControlRefusal("name the app: name/env", 400);
-      return this.migrate(b.key, { dryRun: b.dryRun });
-    });
-  }
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.control.route("POST", "/v1/apps/storage/migrate", ({ body }) => {
+        const b = body as { key?: string; dryRun?: boolean };
+        if (!b?.key) throw new ControlRefusal("name the app: name/env", 400);
+        return this.migrate(b.key, { dryRun: b.dryRun });
+      });
+    },
+  });
 
   protected blobs(storageDir: string): Blob[] {
     const out: Blob[] = [];
@@ -161,7 +166,7 @@ export class StorageMigrator {
         region: s.region,
         endpoint: `${s.endpoint.replace(/\/+$/, "")}/${s.bucket}`,
       });
-      const passStart = Date.now();
+      const passStart = this.dateTime.nowMillis();
       for (const blob of first) await this.upload(client, prefix, blob);
       const wasRunning = !app.stopped && (await this.supervisor.running(app));
       const hold = this.supervisor.hold(key);

@@ -1,6 +1,10 @@
 import { readFile, statfs } from "node:fs/promises";
 import { cpus, hostname, release, totalmem } from "node:os";
 
+import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
+import { ShellProvider } from "alepha/system";
+
 import {
   cpuPercent,
   parseBoottime,
@@ -32,6 +36,8 @@ import {
 export type Gauges = Record<string, number>;
 
 export class HostGauges {
+  protected readonly shell = $inject(ShellProvider);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected lastCpu?: { busy: number; total: number };
 
   /** Where `disk.*` is measured: the apps' data folder when set, else `/`. */
@@ -69,27 +75,30 @@ export class HostGauges {
       set("net.tx.bytes", net?.tx);
     } else if (process.platform === "darwin") {
       const load = parseSysctlLoadavg(
-        await command(["sysctl", "-n", "vm.loadavg"]),
+        await this.command(["sysctl", "-n", "vm.loadavg"]),
       );
       set("load.1", load.one);
       set("load.5", load.five);
       set("load.15", load.fifteen);
       const total = totalmem();
-      const used = parseVmStat(await command(["vm_stat"]))?.used;
+      const used = parseVmStat(await this.command(["vm_stat"]))?.used;
       set("memory.total", total);
       set("memory.used", used);
       if (used !== undefined) set("memory.percent", percent(used, total));
       const swap = parseSwapUsage(
-        await command(["sysctl", "-n", "vm.swapusage"]),
+        await this.command(["sysctl", "-n", "vm.swapusage"]),
       );
       set("swap.total", swap.total);
       set("swap.used", swap.used);
       const boot = parseBoottime(
-        await command(["sysctl", "-n", "kern.boottime"]),
+        await this.command(["sysctl", "-n", "kern.boottime"]),
       );
       if (boot !== undefined)
-        set("uptime.seconds", Math.round(Date.now() / 1000 - boot));
-      const net = parseNetstatIb(await command(["netstat", "-ibn"]));
+        set(
+          "uptime.seconds",
+          Math.round(this.dateTime.nowMillis() / 1000 - boot),
+        );
+      const net = parseNetstatIb(await this.command(["netstat", "-ibn"]));
       set("net.rx.bytes", net?.rx);
       set("net.tx.bytes", net?.tx);
     }
@@ -129,26 +138,27 @@ export class HostGauges {
       return /^PRETTY_NAME="?([^"\n]+)"?/m.exec(os)?.[1];
     }
     if (process.platform === "darwin") {
-      const version = (await command(["sw_vers", "-productVersion"])).trim();
+      const version = (
+        await this.command(["sw_vers", "-productVersion"])
+      ).trim();
       return version ? `macOS ${version}` : undefined;
     }
     return undefined;
+  }
+
+  protected async command(cmd: string[]): Promise<string> {
+    try {
+      const result = await this.shell.capture(cmd);
+      return result.exitCode === 0 ? result.stdout : "";
+    } catch {
+      return "";
+    }
   }
 }
 
 const text = async (path: string): Promise<string> => {
   try {
     return await readFile(path, "utf8");
-  } catch {
-    return "";
-  }
-};
-
-const command = async (cmd: string[]): Promise<string> => {
-  try {
-    const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "ignore" });
-    const out = await new Response(proc.stdout).text();
-    return (await proc.exited) === 0 ? out : "";
   } catch {
     return "";
   }

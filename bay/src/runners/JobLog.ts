@@ -68,11 +68,19 @@ export class JobLog {
   public readonly id: string;
 
   public readonly dir: string;
+  protected readonly nowISOString: () => string;
 
-  constructor(id: string, dir: string) {
+  constructor(
+    id: string,
+    dir: string,
+    nowISOString: () => string = () =>
+      new Date(
+        Math.round(performance.timeOrigin + performance.now()),
+      ).toISOString(),
+  ) {
     this.id = id;
-
     this.dir = dir;
+    this.nowISOString = nowISOString;
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (const stream of JOB_STREAMS) {
       if (existsSync(this.path(stream))) {
@@ -122,7 +130,7 @@ export class JobLog {
   }
 
   public step(what: string): void {
-    this.note(`${new Date().toISOString().slice(11, 23)} ${what}`);
+    this.note(`${this.nowISOString().slice(11, 23)} ${what}`);
   }
 
   /** The last `n` characters of stderr's spool, for a failure's reason. */

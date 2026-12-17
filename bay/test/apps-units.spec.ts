@@ -1019,6 +1019,7 @@ describe("apps doctor", () => {
     const alepha = Alepha.create();
     alepha.inject(ConfigStore).platform = "darwin";
     alepha.inject(AppsDoctorChecks);
+    await alepha.start();
     const report = await alepha.inject(BayDoctor).run();
     expect(report.checks.find((c) => c.name === "apps.platform")).toMatchObject(
       { status: "skip", detail: expect.stringContaining("Linux only") },

@@ -3,7 +3,8 @@ import { existsSync, readdirSync, readFileSync, type Stats } from "node:fs";
 import { stat } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 
-import { $inject } from "alepha";
+import { $hook, $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { type HeadersRule, HeadersFileReader } from "alepha/server/static";
 import type { Server, ServerWebSocket } from "bun";
@@ -172,6 +173,7 @@ export class AppProxy {
   protected readonly daemon = $inject(BayDaemon);
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly reader = new HeadersFileReader();
   protected readonly rulesCache = new Map<string, HeadersRule[] | null>();
   protected readonly lastSeen = new Map<string, string>();
@@ -190,25 +192,28 @@ export class AppProxy {
    */
   public trustedPeers = new Set<string>();
 
-  constructor() {
-    this.supervisor.drainer = (ports, graceMillis) =>
-      this.drain(ports, graceMillis);
-    this.daemon.register({
-      name: "proxy",
-      restartOn: appsRestartOn,
-      overlap: true,
-      start: ({ paths }) => {
-        const apps = this.config.current.apps;
-        if (!apps.enabled) return;
-        this.start(
-          apps.dataDir ?? paths.dataDir,
-          apps.proxy.bind,
-          apps.proxy.port,
-        );
-      },
-      stop: () => this.stop(),
-    });
-  }
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.supervisor.drainer = (ports, graceMillis) =>
+        this.drain(ports, graceMillis);
+      this.daemon.register({
+        name: "proxy",
+        restartOn: appsRestartOn,
+        overlap: true,
+        start: ({ paths }) => {
+          const apps = this.config.current.apps;
+          if (!apps.enabled) return;
+          this.start(
+            apps.dataDir ?? paths.dataDir,
+            apps.proxy.bind,
+            apps.proxy.port,
+          );
+        },
+        stop: () => this.stop(),
+      });
+    },
+  });
 
   public get port(): number | undefined {
     return this.server?.port;
@@ -298,11 +303,11 @@ export class AppProxy {
     for (const probe of this.probes.values()) probe.abort();
     this.probes.clear();
     const stopping = server.stop(false);
-    const deadline = Date.now() + 30_000;
+    const deadline = this.dateTime.nowMillis() + 30_000;
     while (
       (server.pendingRequests > 0 ||
         extras.some((extra) => extra.pendingRequests > 0)) &&
-      Date.now() < deadline
+      this.dateTime.nowMillis() < deadline
     )
       await Bun.sleep(50);
     for (const ws of this.sockets) ws.close(1001, "Bay is restarting");
@@ -332,7 +337,7 @@ export class AppProxy {
 
   protected touch(key: string, status: number): void {
     if (countsAsTraffic(status))
-      this.lastSeen.set(key, new Date().toISOString());
+      this.lastSeen.set(key, this.dateTime.nowISOString());
   }
 
   protected byHost(host: string): AppRecord | undefined {
@@ -537,8 +542,11 @@ export class AppProxy {
    */
   public async drain(ports: number[], graceMillis: number): Promise<void> {
     const set = new Set(ports);
-    const deadline = Date.now() + graceMillis;
-    while (ports.some((p) => this.pool.busy(p) > 0) && Date.now() < deadline)
+    const deadline = this.dateTime.nowMillis() + graceMillis;
+    while (
+      ports.some((p) => this.pool.busy(p) > 0) &&
+      this.dateTime.nowMillis() < deadline
+    )
       await Bun.sleep(50);
     for (const ws of this.sockets)
       if (set.has(ws.data.port)) ws.close(1001, "the app moved");
@@ -566,7 +574,7 @@ export class AppProxy {
     const replayable = IDEMPOTENT_METHODS.has(request.method) && !hasBody;
     const canRetryBody = () =>
       !hasBody || (!request.bodyUsed && !request.body?.locked);
-    const deadline = Date.now() + HOLD_MILLIS;
+    const deadline = this.dateTime.nowMillis() + HOLD_MILLIS;
     const tried = new Set<number>();
     let retried = false;
     for (;;) {
@@ -583,7 +591,7 @@ export class AppProxy {
       if (!replica) {
         if (
           this.supervisor.held(key) &&
-          Date.now() < deadline &&
+          this.dateTime.nowMillis() < deadline &&
           !request.signal.aborted
         ) {
           tried.clear();
@@ -619,7 +627,7 @@ export class AppProxy {
           dial &&
           canRetryBody() &&
           this.supervisor.held(key) &&
-          Date.now() < deadline
+          this.dateTime.nowMillis() < deadline
         ) {
           await Bun.sleep(200);
           continue;

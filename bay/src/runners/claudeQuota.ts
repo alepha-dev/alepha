@@ -129,7 +129,7 @@ export const parseRateLimitEvent = (line: string): ToolQuota[] | undefined => {
  */
 export const claudeAccessToken = (
   stored: string,
-  now = Date.now(),
+  now = Math.round(performance.timeOrigin + performance.now()),
 ): string | undefined => {
   let parsed: Record<string, any>;
   try {

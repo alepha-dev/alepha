@@ -15,7 +15,8 @@ import {
   machineJobMessagePayloadSchema,
   machineJobWorkspaceRemovePayloadSchema,
 } from "@lore/core/machine";
-import { $inject } from "alepha";
+import { $env, $hook, $inject, z } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -120,6 +121,12 @@ export class Runners {
   protected readonly agents = $inject(AgentRunner);
   protected readonly probes = $inject(ToolProbes);
   protected readonly cgroups = $inject(JobCgroups);
+  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly env = $env(
+    z.object({
+      BAY_ALLOW_LOCAL_REPOSITORIES: z.text().optional(),
+    }),
+  );
 
   protected readonly running = new Map<string, Running>();
   /** The jobs pulling their spec: not running yet, already taken (#Q5290). */
@@ -138,84 +145,90 @@ export class Runners {
   /** How often Bay reaps stale job workspaces and read trees (#Q5425). */
   public gcIntervalMs = 60 * 60_000;
 
-  constructor() {
-    this.dispatchers.push({
-      kinds: ["agent", "check"],
-      run: (job) => this.agents.run(job),
-    });
-    this.daemon.register({
-      name: "runners",
-      start: ({ paths }) => {
-        this.dataDir = paths.dataDir;
-        this.lost = this.recordLostJobs();
-        this.cgroups.setup(this.config.current.runners.enabled);
-        this.gcTimer = setInterval(() => void this.runGc(), this.gcIntervalMs);
-      },
-      stop: () => this.stopAll(),
-    });
-    this.link.onWelcome(() => this.reportLostJobs());
-    this.inventory.register("runners", () => this.inventoryPart());
-    this.link.handle("job-run", (command, context) =>
-      this.jobRun(command.id, context),
-    );
-    this.link.handle("job-cancel", async (command, { ack }) => {
-      const { jobCommandId } = machineJobCancelPayloadSchema.parse(
-        command.payload,
-      );
-      ack("done", { reason: this.cancel(jobCommandId) });
-    });
-    this.link.handle("job-message", async (command, { ack }) => {
-      const { jobCommandId, message } = machineJobMessagePayloadSchema.parse(
-        command.payload,
-      );
-      const job = this.running.get(jobCommandId);
-      if (!job) {
-        ack("failed", { reason: "no such job runs on this bay" });
-        return;
-      }
-      job.input.send(message);
-      ack("done", { reason: "the message was written to the job's input" });
-    });
-    this.link.handle("job-workspace-remove", async (command, { ack }) => {
-      const { project, workspace } =
-        machineJobWorkspaceRemovePayloadSchema.parse(command.payload);
-      const removed = await this.workspaces.remove(
-        await this.runner.jobsUser(),
-        project,
-        workspace,
-      );
-      ack("done", { reason: `removed ${removed} workspace(s)` });
-    });
-    this.control.route("GET", "/v1/runners/workspaces", async () => ({
-      workspaces: this.workspaces.list(await this.runner.jobsUser()),
-    }));
-    this.control.route(
-      "POST",
-      "/v1/runners/workspaces/remove",
-      async ({ body }) => {
-        const { project, workspace } = (body ?? {}) as {
-          project?: string;
-          workspace?: string;
-        };
-        if (typeof project !== "string")
-          throw new ControlRefusal("project is required");
-        try {
-          return {
-            removed: await this.workspaces.remove(
-              await this.runner.jobsUser(),
-              project,
-              workspace || undefined,
-            ),
-          };
-        } catch (error) {
-          throw new ControlRefusal(
-            (error as Error).message,
-            error instanceof BusyError ? 409 : 400,
+  protected readonly onConfigure = $hook({
+    on: "configure",
+    handler: () => {
+      this.dispatchers.push({
+        kinds: ["agent", "check"],
+        run: (job) => this.agents.run(job),
+      });
+      this.daemon.register({
+        name: "runners",
+        start: ({ paths }) => {
+          this.dataDir = paths.dataDir;
+          this.lost = this.recordLostJobs();
+          this.cgroups.setup(this.config.current.runners.enabled);
+          this.gcTimer = setInterval(
+            () => void this.runGc(),
+            this.gcIntervalMs,
           );
+        },
+        stop: () => this.stopAll(),
+      });
+      this.link.onWelcome(() => this.reportLostJobs());
+      this.inventory.register("runners", () => this.inventoryPart());
+      this.link.handle("job-run", (command, context) =>
+        this.jobRun(command.id, context),
+      );
+      this.link.handle("job-cancel", async (command, { ack }) => {
+        const { jobCommandId } = machineJobCancelPayloadSchema.parse(
+          command.payload,
+        );
+        ack("done", { reason: this.cancel(jobCommandId) });
+      });
+      this.link.handle("job-message", async (command, { ack }) => {
+        const { jobCommandId, message } = machineJobMessagePayloadSchema.parse(
+          command.payload,
+        );
+        const job = this.running.get(jobCommandId);
+        if (!job) {
+          ack("failed", { reason: "no such job runs on this bay" });
+          return;
         }
-      },
-    );
-  }
+        job.input.send(message);
+        ack("done", { reason: "the message was written to the job's input" });
+      });
+      this.link.handle("job-workspace-remove", async (command, { ack }) => {
+        const { project, workspace } =
+          machineJobWorkspaceRemovePayloadSchema.parse(command.payload);
+        const removed = await this.workspaces.remove(
+          await this.runner.jobsUser(),
+          project,
+          workspace,
+        );
+        ack("done", { reason: `removed ${removed} workspace(s)` });
+      });
+      this.control.route("GET", "/v1/runners/workspaces", async () => ({
+        workspaces: this.workspaces.list(await this.runner.jobsUser()),
+      }));
+      this.control.route(
+        "POST",
+        "/v1/runners/workspaces/remove",
+        async ({ body }) => {
+          const { project, workspace } = (body ?? {}) as {
+            project?: string;
+            workspace?: string;
+          };
+          if (typeof project !== "string")
+            throw new ControlRefusal("project is required");
+          try {
+            return {
+              removed: await this.workspaces.remove(
+                await this.runner.jobsUser(),
+                project,
+                workspace || undefined,
+              ),
+            };
+          } catch (error) {
+            throw new ControlRefusal(
+              (error as Error).message,
+              error instanceof BusyError ? 409 : 400,
+            );
+          }
+        },
+      );
+    },
+  });
 
   /** Run another kind of job beside the agent runner's. */
   public dispatcher(dispatcher: JobDispatcher): void {
@@ -297,7 +310,9 @@ export class Runners {
     try {
       ack("running", { step: "pulling" });
       const raw = await api.machineJob({ params: { id } });
-      spec = parseJobSpec(raw, config.lore.url ?? "");
+      spec = parseJobSpec(raw, config.lore.url ?? "", {
+        allowLocalRepositories: this.env.BAY_ALLOW_LOCAL_REPOSITORIES === "1",
+      });
     } catch (error) {
       this.starting.delete(id);
       if (!(error instanceof JobSpecError)) {
@@ -598,14 +613,14 @@ export class Runners {
       }
       log = new JobLog(id, dir);
     }
-    const until = Date.now() + wait;
+    const until = this.dateTime.nowMillis() + wait;
     for (;;) {
       if (!this.flush(log, true)) {
         log.remove();
         return;
       }
-      if (Date.now() > until) return;
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (this.dateTime.nowMillis() > until) return;
+      await this.dateTime.wait(100);
     }
   }
 
@@ -749,11 +764,11 @@ export class Runners {
     }
     if (
       !this.tools ||
-      Date.now() - this.tools.at > TOOLS_TTL_MILLIS ||
+      this.dateTime.nowMillis() - this.tools.at > TOOLS_TTL_MILLIS ||
       this.tools.path !== config.path
     ) {
       this.tools = {
-        at: Date.now(),
+        at: this.dateTime.nowMillis(),
         path: config.path,
         list: await this.probes.readTools(user),
       };

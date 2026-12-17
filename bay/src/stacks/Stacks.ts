@@ -10,6 +10,7 @@ import {
 import { dirname, join } from "node:path";
 
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { allocatePort, NAME_PATTERN } from "../apps/AppDeployer.ts";
@@ -33,13 +34,13 @@ import { InFlight } from "../daemon/InFlight.ts";
 import { Ledger } from "../daemon/Ledger.ts";
 import { caddyCertFor, caddyDirs } from "../ingress/caddy.ts";
 import {
-  compose,
   ComposeRefusal,
   composeFile,
   LoadedStack,
   type PublishedPort,
   type StackPlan,
 } from "./compose.ts";
+import { ComposeRunner } from "./ComposeRunner.ts";
 import { type TcpForward, TcpForwarder } from "./TcpForwarder.ts";
 import { resolveRoute, type XLore } from "./xlore.ts";
 
@@ -156,6 +157,8 @@ export class Stacks {
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly ledger = $inject(Ledger);
   protected readonly hostChanges = $inject(HostChangeNotifier);
+  protected readonly composeRunner = $inject(ComposeRunner);
+  protected readonly dateTime = $inject(DateTimeProvider);
   public readonly tcp = new TcpForwarder();
   protected readonly locks = new Map<string, Promise<unknown>>();
   public readonly inFlight = new InFlight();
@@ -558,6 +561,7 @@ export class Stacks {
         dir,
         project,
         this.vars(stack, env),
+        this.composeRunner,
       );
       loaded.validate();
       const lore = loaded.lore();
@@ -678,7 +682,7 @@ export class Stacks {
         }
       }
       outcome.digests = pinned;
-      const appliedAt = new Date().toISOString();
+      const appliedAt = this.dateTime.nowISOString();
       await this.mutate(stack, env, (record) => {
         record.revision = n;
         record.hostPorts = hostPorts;
@@ -926,6 +930,7 @@ export class Stacks {
         this.revisionDir(before.stack, before.env, before.revision),
         applied.project,
         applied.vars,
+        this.composeRunner,
       );
       const lore = loaded.lore();
       // What Bay published for routes and TCP, not only the file's own ports.
@@ -1153,7 +1158,11 @@ export class Stacks {
       this.require(stack, env);
       for (const m of this.members(stack, env))
         if (m.serviceKind === "app" && m.release) await this.supervisor.stop(m);
-      await compose(this.dir(stack, env), stackProject(stack, env), ["stop"]);
+      await this.composeRunner.run(
+        this.dir(stack, env),
+        stackProject(stack, env),
+        ["stop"],
+      );
       await this.mutate(stack, env, (r) => {
         r.stopped = true;
       });
@@ -1164,7 +1173,11 @@ export class Stacks {
   public start(stack: string, env: string): Promise<void> {
     return this.serial(stack, env, async () => {
       this.require(stack, env);
-      await compose(this.dir(stack, env), stackProject(stack, env), ["start"]);
+      await this.composeRunner.run(
+        this.dir(stack, env),
+        stackProject(stack, env),
+        ["start"],
+      );
       for (const m of this.members(stack, env))
         if (m.serviceKind === "app" && m.release)
           await this.supervisor.start(m);
@@ -1193,10 +1206,11 @@ export class Stacks {
       else await this.supervisor[verb](member);
       return;
     }
-    await compose(this.dir(stack, env), stackProject(stack, env), [
-      verb,
-      service,
-    ]);
+    await this.composeRunner.run(
+      this.dir(stack, env),
+      stackProject(stack, env),
+      [verb, service],
+    );
   }
 
   /**
@@ -1214,11 +1228,13 @@ export class Stacks {
         await this.store.remove(appKey(m.name, m.env));
         removed.push(m.service!);
       }
-      await compose(this.dir(stack, env), stackProject(stack, env), [
-        "down",
-        "--remove-orphans",
-        ...(purge ? ["--volumes"] : []),
-      ]).catch((error) => this.log.warn("compose down failed", { error }));
+      await this.composeRunner
+        .run(this.dir(stack, env), stackProject(stack, env), [
+          "down",
+          "--remove-orphans",
+          ...(purge ? ["--volumes"] : []),
+        ])
+        .catch((error) => this.log.warn("compose down failed", { error }));
       if (purge) rmSync(this.dir(stack, env), { recursive: true, force: true });
       else
         rmSync(join(this.dir(stack, env), "revisions"), {
@@ -1242,13 +1258,17 @@ export class Stacks {
     lines: number,
   ): Promise<string> {
     this.require(stack, env);
-    return compose(this.dir(stack, env), stackProject(stack, env), [
-      "logs",
-      "--no-color",
-      "--tail",
-      String(Math.min(Math.max(lines, 1), 2000)),
-      ...(service ? [service] : []),
-    ]);
+    return this.composeRunner.run(
+      this.dir(stack, env),
+      stackProject(stack, env),
+      [
+        "logs",
+        "--no-color",
+        "--tail",
+        String(Math.min(Math.max(lines, 1), 2000)),
+        ...(service ? [service] : []),
+      ],
+    );
   }
 
   /** What `bay stacks list` and Lore's inventory show. */

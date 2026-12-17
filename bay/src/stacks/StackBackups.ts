@@ -20,6 +20,7 @@ import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import {
@@ -53,7 +54,7 @@ import {
 } from "../backups/sqlite.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
 import { Ledger } from "../daemon/Ledger.ts";
-import { compose, composeCommand } from "./compose.ts";
+import { ComposeRunner } from "./ComposeRunner.ts";
 import { Stacks, stackKey } from "./Stacks.ts";
 import type { StackBackup } from "./xlore.ts";
 
@@ -170,6 +171,8 @@ export class StackBackups {
   protected readonly ledger = $inject(Ledger);
   protected readonly running = new Set<string>();
   protected readonly verifying = new Set<string>();
+  protected readonly composeRunner = $inject(ComposeRunner);
+  protected readonly dateTime = $inject(DateTimeProvider);
 
   protected target(): BackupTarget {
     const store = this.backups.target();
@@ -276,7 +279,7 @@ export class StackBackups {
         createWriteStream(gz),
       );
       const target = this.target();
-      const at = new Date().toISOString();
+      const at = this.dateTime.nowISOString();
       const key = `${this.prefix(stack, env, service)}${at.replaceAll(":", "-")}${tag ? `-${tag}` : ""}${DUMP_SUFFIX}`;
       const storedBytes = await target.putFile(key, gz);
       const manifest = {
@@ -1147,47 +1150,30 @@ export class StackBackups {
     const file = await this.hostPath(container, path);
     const owner = statSync(file);
     const project = stackProject(stack, env);
-    await compose(this.stacks.dir(stack, env), project, ["stop", service]);
+    await this.composeRunner.run(this.stacks.dir(stack, env), project, [
+      "stop",
+      service,
+    ]);
     try {
       for (const side of ["-wal", "-shm", "-journal"])
         rmSync(`${file}${side}`, { force: true });
       copyFileSync(dump, file);
       if (process.getuid?.() === 0) chownSync(file, owner.uid, owner.gid);
     } finally {
-      await compose(this.stacks.dir(stack, env), project, ["start", service]);
+      await this.composeRunner.run(this.stacks.dir(stack, env), project, [
+        "start",
+        service,
+      ]);
     }
   }
 
   /** `docker exec` in a service's container, its stdin, stdout files, and env. */
-  protected async exec(
+  protected exec(
     container: string,
     argv: string[],
     io: { stdin?: string; stdout?: string; env?: Record<string, string> } = {},
   ): Promise<void> {
-    const envFlags = Object.entries(io.env ?? {}).flatMap(([k, v]) => [
-      "-e",
-      `${k}=${v}`,
-    ]);
-    const proc = Bun.spawn(
-      [
-        composeCommand.bin,
-        "exec",
-        ...(io.stdin ? ["-i"] : []),
-        ...envFlags,
-        container,
-        ...argv,
-      ],
-      {
-        stdin: io.stdin ? Bun.file(io.stdin) : "ignore",
-        stdout: io.stdout ? Bun.file(io.stdout) : "ignore",
-        stderr: "pipe",
-      },
-    );
-    const err = await new Response(proc.stderr).text();
-    if ((await proc.exited) !== 0)
-      throw new Error(
-        `${argv.join(" ")} in ${container} failed: ${err.trim().split("\n").slice(-5).join("\n")}`,
-      );
+    return this.composeRunner.exec(container, argv, io);
   }
 
   /** `docker exec` capturing stdout as text. */

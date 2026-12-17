@@ -604,6 +604,8 @@ const setup = async (machineId = "11111111-1111-4111-8111-111111111111") => {
   supervisor.use(root);
   const store = alepha.inject(AppStore);
   const backups = alepha.inject(Backups);
+  alepha.inject(StorageMigrator);
+  await alepha.start();
   const app: AppRecord = {
     name: "crm",
     env: "production",

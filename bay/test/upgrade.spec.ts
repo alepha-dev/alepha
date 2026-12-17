@@ -194,10 +194,7 @@ describe("installing and upgrading from a registry", () => {
     await rm(home, { recursive: true, force: true });
   });
 
-  const serve = async (bays: FakeBay[], options = {}) => {
-    release = await fakeRelease(bays, options);
-    process.env.BAY_REGISTRY = release.registry;
-    process.env.BAY_BUN_RELEASES = release.buns;
+  const createContainer = async () => {
     const alepha = Alepha.create()
       .with({ provide: Provenance, use: UnsignedProvenance })
       .with({ provide: BayOutput, use: RecordedOutput })
@@ -221,6 +218,13 @@ describe("installing and upgrading from a registry", () => {
         ) => Promise<void>;
       },
     };
+  };
+
+  const serve = async (bays: FakeBay[], options = {}) => {
+    release = await fakeRelease(bays, options);
+    process.env.BAY_REGISTRY = release.registry;
+    process.env.BAY_BUN_RELEASES = release.buns;
+    return createContainer();
   };
 
   it("installs a version with its pinned Bun, links and shim", async () => {
@@ -260,10 +264,10 @@ describe("installing and upgrading from a registry", () => {
   });
 
   it("installs an unsigned version from a loopback registry with BAY_INSECURE_REGISTRY", async () => {
+    process.env.BAY_INSECURE_REGISTRY = "1";
     const ctx = await serve([
       { version: "1.0.0", bun: "9.9.1", unattested: true },
     ]);
-    process.env.BAY_INSECURE_REGISTRY = "1";
     await ctx.installer.install(ctx.install, "1.0.0");
     expect(existsSync(ctx.layout.versionDir(ctx.install, "1.0.0"))).toBe(true);
   });
@@ -309,6 +313,8 @@ describe("installing and upgrading from a registry", () => {
   });
 
   it("keeps config.json on a re-run, and only sets the Lore keys it is given", async () => {
+    process.env.LORE_URL = "https://lore.example.com";
+    process.env.LORE_TOKEN = "mch_enr_once";
     const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
     await mkdir(join(home, "config"), { recursive: true });
     await writeFile(
@@ -318,11 +324,10 @@ describe("installing and upgrading from a registry", () => {
         metrics: { interval: "5m" },
       }),
     );
-    process.env.LORE_URL = "https://lore.example.com";
-    process.env.LORE_TOKEN = "mch_enr_once";
     await ctx.command.run(ctx.paths, "1.0.0", true);
     delete process.env.LORE_TOKEN;
-    await ctx.command.run(ctx.paths, "1.0.0", true);
+    const rerun = await createContainer();
+    await rerun.command.run(rerun.paths, "1.0.0", true);
 
     const written = JSON.parse(await readFile(ctx.paths.config, "utf8"));
     expect(written.runners.path).toBe("/opt/tools/bin");
@@ -346,21 +351,23 @@ describe("installing and upgrading from a registry", () => {
   });
 
   it("sets a Caddy ingress for a Bay with no Lore link, and refuses one it cannot run", async () => {
-    const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
     process.env.BAY_INGRESS = "caddy";
+    const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
     expect(await failure(ctx.command.run(ctx.paths, "1.0.0", true))).toContain(
       "BAY_ACME_EMAIL",
     );
     process.env.BAY_INGRESS = "cloudflare";
-    expect(await failure(ctx.command.run(ctx.paths, "1.0.0", true))).toContain(
+    const cf = await createContainer();
+    expect(await failure(cf.command.run(cf.paths, "1.0.0", true))).toContain(
       "Cloudflare Account",
     );
     process.env.BAY_INGRESS = "caddy";
     process.env.BAY_ACME_EMAIL = "ops@example.app";
     process.env.BAY_ACME_CA =
       "https://acme-staging-v02.api.letsencrypt.org/directory";
-    await ctx.command.run(ctx.paths, "1.0.0", true);
-    const written = JSON.parse(await readFile(ctx.paths.config, "utf8"));
+    const ok = await createContainer();
+    await ok.command.run(ok.paths, "1.0.0", true);
+    const written = JSON.parse(await readFile(ok.paths.config, "utf8"));
     expect(written.apps.ingress).toEqual({
       mode: "caddy",
       caddy: {
@@ -410,17 +417,17 @@ describe("installing and upgrading from a registry", () => {
     });
 
     it("never prints it for a Bay given a Lore link", async () => {
+      process.env.LORE_URL = "https://lore.example.app";
       const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
       ctx.config.platform = "linux";
-      process.env.LORE_URL = "https://lore.example.app";
       await ctx.command.run(ctx.paths, "1.0.0", true);
       expect(hint(ctx.output.lines)).toEqual([]);
     });
   });
 
   it("refuses the Go Bay's enrolment secret", async () => {
-    const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
     process.env.LORE_ESTATE_SECRET = "est_old";
+    const ctx = await serve([{ version: "1.0.0", bun: "9.9.1" }]);
     expect(await failure(ctx.command.run(ctx.paths, "1.0.0", true))).toContain(
       "LORE_TOKEN",
     );

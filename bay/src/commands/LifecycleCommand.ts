@@ -1,10 +1,13 @@
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, Alepha, AlephaError, z } from "alepha";
 import { $command } from "alepha/command";
+import { AlephaServerLinksClient } from "alepha/server/links";
+import { BunShellProvider, ShellProvider } from "alepha/system";
 
 import { StateStore } from "../config/StateStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
+import { AlephaBayDaemon } from "../daemon/AlephaBayDaemon.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { Handoff } from "../upgrade/Handoff.ts";
 
@@ -16,17 +19,18 @@ const userFlag = z
 /**
  * `bay start`, `stop` and `restart`.
  *
- * `--foreground` runs the daemon in this process, which is what the service
- * unit runs and how Bay is tried (`bunx @alepha/bay start --user
- * --foreground`). Without it, these drive the service the installer wrote.
+ * `--foreground` boots a dedicated daemon container (`AlephaBayDaemon`) in
+ * this process, which is what the service unit runs and how Bay is tried
+ * (`bunx @alepha/bay start --user --foreground`). Without it, these drive the
+ * service the installer wrote.
  */
 export class LifecycleCommand {
   protected readonly paths = $inject(BayPaths);
   protected readonly services = $inject(ServiceManager);
-  protected readonly daemon = $inject(BayDaemon);
   protected readonly control = $inject(ControlClient);
-  protected readonly handoff = $inject(Handoff);
-  protected readonly state = $inject(StateStore);
+
+  /** Optional hook for test fixtures to register extra parts on the daemon container. */
+  public onDaemon?: (alepha: Alepha) => void;
 
   public readonly start = $command({
     name: "start",
@@ -41,16 +45,37 @@ export class LifecycleCommand {
     }),
     handler: async ({ flags }) => {
       if (flags.foreground) {
-        const from = this.handoff.predecessor();
-        if (from === undefined) {
-          await this.daemon.run(this.paths.resolve(flags.user));
-          return;
+        const daemonContainer = Alepha.create({
+          env: {
+            APP_NAME: "BAY",
+            CLI_NAME: "bay",
+            LOG_FORMAT: (process.env.LOG_FORMAT ?? "cli") as any,
+            LOG_LEVEL: process.env.LOG_LEVEL ?? "alepha.core:warn,info",
+          },
+        })
+          .with({ provide: ShellProvider, use: BunShellProvider })
+          .with(AlephaServerLinksClient)
+          .with(AlephaBayDaemon);
+        this.onDaemon?.(daemonContainer);
+        await daemonContainer.start();
+        const daemon = daemonContainer.inject(BayDaemon);
+        const handoff = daemonContainer.inject(Handoff);
+        const state = daemonContainer.inject(StateStore);
+        const paths = daemonContainer.inject(BayPaths).resolve(flags.user);
+        const from = handoff.predecessor();
+        try {
+          if (from === undefined) {
+            await daemon.run(paths);
+            return;
+          }
+          // Started by a handoff: no state write until the predecessor left.
+          state.freeze();
+          await daemon.run(paths, {
+            takeOver: (p) => handoff.takeOver(p, from),
+          });
+        } finally {
+          await daemonContainer.stop();
         }
-        // Started by a handoff: no state write until the predecessor left.
-        this.state.freeze();
-        await this.daemon.run(this.paths.resolve(flags.user), {
-          takeOver: (paths) => this.handoff.takeOver(paths, from),
-        });
         return;
       }
       await this.service("start", flags.user);

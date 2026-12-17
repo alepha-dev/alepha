@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Alepha } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { BayDoctor, doctorLine } from "../src/core/BayDoctor.ts";
@@ -37,6 +38,7 @@ const setup = async (runners: Record<string, unknown>) => {
     JSON.stringify({ metrics: { enabled: false }, runners }),
   );
   const alepha = Alepha.create().with(AlephaBay);
+  await alepha.start();
   await alepha.inject(ConfigStore).load(paths.config);
   // The daemon's own paths, as `run` sets them before any part starts.
   (alepha.inject(BayDaemon) as unknown as { paths: BayPathSet }).paths = paths;
@@ -119,8 +121,8 @@ describe("DoctorInventory", () => {
           return { status: "fail", detail: `remote ${remote}` };
         },
       });
-      let now = 1_000_000;
-      (ctx.part as unknown as { now: () => number }).now = () => now;
+      const dt = ctx.alepha.inject(DateTimeProvider);
+      dt.pause();
 
       const first = await ctx.part.part();
       expect(first.checks).toEqual(
@@ -145,12 +147,12 @@ describe("DoctorInventory", () => {
       expect([local, remote]).toEqual([1, 1]);
 
       // Past the local TTL, only the local check runs again.
-      now += DOCTOR_TTL_MILLIS + 1;
+      await dt.travel(DOCTOR_TTL_MILLIS + 1, "milliseconds");
       await ctx.part.part();
       expect([local, remote]).toEqual([2, 1]);
 
       // Past the network TTL, the network check too.
-      now += DOCTOR_NETWORK_TTL_MILLIS;
+      await dt.travel(DOCTOR_NETWORK_TTL_MILLIS, "milliseconds");
       await ctx.part.part();
       expect([local, remote]).toEqual([3, 2]);
     } finally {

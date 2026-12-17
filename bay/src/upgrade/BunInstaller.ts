@@ -1,8 +1,9 @@
 import { chmod, mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { $inject } from "alepha";
+import { $env, $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
+import { ShellProvider } from "alepha/system";
 
 import { InstallLayout, type InstallPaths } from "./InstallLayout.ts";
 
@@ -23,6 +24,12 @@ export class BunInstaller {
 
   protected readonly log = $logger();
   protected readonly layout = $inject(InstallLayout);
+  protected readonly shell = $inject(ShellProvider);
+  protected readonly env = $env(
+    z.object({
+      BAY_BUN_RELEASES: z.text().optional(),
+    }),
+  );
 
   /**
    * The release asset for this platform, without `.zip`.
@@ -35,7 +42,7 @@ export class BunInstaller {
   }
 
   public releases(): string {
-    return (process.env.BAY_BUN_RELEASES ?? BunInstaller.RELEASES).replace(
+    return (this.env.BAY_BUN_RELEASES ?? BunInstaller.RELEASES).replace(
       /\/$/,
       "",
     );
@@ -79,18 +86,22 @@ export class BunInstaller {
     try {
       const file = join(work, `${asset}.zip`);
       await Bun.write(file, zip);
-      const unzip = Bun.spawn(["unzip", "-q", "-o", file, "-d", work], {
-        stdout: "ignore",
-        stderr: "pipe",
-      });
-      if ((await unzip.exited) !== 0) {
-        throw new Error(
-          `unzip failed on ${asset}.zip: ${await new Response(unzip.stderr).text()}`,
-        );
+      const unzip = await this.shell.capture([
+        "unzip",
+        "-q",
+        "-o",
+        file,
+        "-d",
+        work,
+      ]);
+      if (unzip.exitCode !== 0) {
+        throw new Error(`unzip failed on ${asset}.zip: ${unzip.stderr}`);
       }
       const unpacked = join(work, asset, "bun");
       await chmod(unpacked, 0o755);
-      const reported = await bunVersionOf(unpacked);
+      const reported = (
+        await this.shell.capture([unpacked, "--version"])
+      ).stdout.trim();
       if (reported !== version) {
         throw new Error(
           `the Bun in ${asset}.zip says ${reported}, not ${version}: refusing it`,
