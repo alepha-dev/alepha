@@ -314,6 +314,7 @@ const ChatPage = () => {
       authorId: me,
       body,
       files,
+      idempotencyKey: key,
     });
     const result = await sendMessage.run(
       room.id,

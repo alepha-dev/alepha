@@ -107,10 +107,12 @@ test.describe("Chat", () => {
       });
 
       // The member can see the message before the owner's send has
-      // answered: until it does, the owner's tab also draws its pending copy,
-      // beside the confirmed one once the live frame is in. The pending copy
-      // may not be drawn yet when this runs, so the guard is on the confirmed
-      // copy being alone, not on the pending one being gone (#Q5085).
+      // answered. The owner's tab draws its pending copy until the stored
+      // message is in, by the live frame or the reply, and never both: the
+      // copy goes in the render the stored one appears (#Q5085, #Q5320).
+      await expect(
+        page.getByTestId("chat-message").filter({ hasText: "please look" }),
+      ).toHaveCount(1);
       const mine = page
         .locator('[data-testid="chat-message"]:not([data-pending])')
         .filter({ hasText: "please look" });
