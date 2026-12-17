@@ -13,10 +13,9 @@ import {
 } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useStore } from "alepha/react";
-import { useForm } from "alepha/react/form";
+import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { useState } from "react";
 
 import type { AppController } from "../../../../../api/controllers/AppController.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
@@ -83,19 +82,44 @@ const AppSettingsHost = () => {
   const [project] = useStore(currentProjectAtom);
   const [instance, setInstance] = useStore(currentInstanceAtom);
   const [instances, setInstances] = useStore(currentInstancesAtom);
-  const [busy, setBusy] = useState(false);
 
   const form = useForm({
     schema: hostFieldSchema,
-    // ⚠️ Re-seeded from the ATOM, which `select` writes on a successful save:
-    // the field follows the server, and a refusal leaves it showing the host
-    // this instance actually points at.
+    // ⚠️ Re-seeded from the ATOM, which `handler` writes on a successful save:
+    // the field follows the server, and a refusal rolls back to what this
+    // instance actually points at.
     initialValues: { hostId: valueOf(instance) },
-    // Saves on change - "which host" is one choice with nothing else to
-    // submit beside it - so the form's own submit is never reached.
-    handler: () => {},
-    onChange: (_key, value) => void select(String(value)),
+    keepDirty: false,
+    submitOnChange: true,
+    handler: async (values) => {
+      if (!project || !instance) return;
+      const value = values.hostId;
+      if (value === valueOf(instance)) return;
+      const updated = await appApi.updateApp({
+        params: {
+          projectId: project.id,
+          app: instance.app,
+          env: instance.env,
+        },
+        // `null` clears it, which is a real operation: an instance that was
+        // pointed at the wrong host has to be able to stop pointing anywhere.
+        // Choosing an account clears the machine on the server, and a machine
+        // the account (#Q4959).
+        body:
+          value === CLEARED
+            ? { accountId: null, machineId: null }
+            : value.startsWith(MACHINE)
+              ? { machineId: value.slice(MACHINE.length) }
+              : { accountId: value.slice(ACCOUNT.length) },
+      });
+      setInstance(updated);
+      setInstances(
+        (instances ?? []).map((it) => (it.id === updated.id ? updated : it)),
+      );
+      toaster.success(tr("app.settings.host.saved"));
+    },
   });
+  const { loading: busy } = useFormState(form, ["loading"]);
 
   // The accounts that can take a deploy here (#Q4959): a copy may deploy
   // through one instead of a host. A key without `account:read` reads none.
@@ -167,45 +191,6 @@ const AppSettingsHost = () => {
   );
   const machines = machineData?.items ?? [];
   const none = accounts.length === 0 && !machines.length;
-
-  const select = async (value: string) => {
-    // ⚠️ Also the re-entrancy guard for the restore below: putting the field
-    // back calls this again, and this line ends it.
-    if (value === valueOf(instance)) return;
-    setBusy(true);
-    try {
-      const updated = await appApi.updateApp({
-        params: {
-          projectId: project.id,
-          app: instance.app,
-          env: instance.env,
-        },
-        // `null` clears it, which is a real operation: an instance that was
-        // pointed at the wrong host has to be able to stop pointing anywhere.
-        // Choosing an account clears the machine on the server, and a machine
-        // the account (#Q4959).
-        body:
-          value === CLEARED
-            ? { accountId: null, machineId: null }
-            : value.startsWith(MACHINE)
-              ? { machineId: value.slice(MACHINE.length) }
-              : { accountId: value.slice(ACCOUNT.length) },
-      });
-      setInstance(updated);
-      setInstances(
-        (instances ?? []).map((it) => (it.id === updated.id ? updated : it)),
-      );
-      toaster.success(tr("app.settings.host.saved"));
-    } catch (error) {
-      // Back to what the instance still points at: nothing re-seeds the field
-      // on a refusal, so it would otherwise keep showing a host this copy
-      // does not deploy to.
-      form.input.hostId.set(valueOf(instance));
-      toaster.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <SettingsSection

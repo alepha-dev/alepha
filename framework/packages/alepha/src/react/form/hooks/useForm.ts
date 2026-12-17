@@ -60,6 +60,7 @@ export const useForm = <T extends ZObject>(
       handler: options.handler,
       beforeSubmit: options.beforeSubmit,
       validate: options.validate,
+      submitOnChange: options.submitOnChange,
       onError: options.onError,
       onChange: options.onChange,
       onReset: options.onReset,
@@ -87,7 +88,7 @@ export const useForm = <T extends ZObject>(
         // The reason `initialValues` changes at all is usually a refetch
         // after a save, and re-seeding wholesale overwrote whatever the user
         // typed between submit and response with data that predates it.
-        keepDirty: options.keepDirty ?? true,
+        keepDirty: options.keepDirty ?? !options.submitOnChange,
       });
     }
   }, [options.initialValues]);

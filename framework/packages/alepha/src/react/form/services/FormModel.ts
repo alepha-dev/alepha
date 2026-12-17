@@ -41,6 +41,7 @@ export class FormModel<T extends ZObject> {
    * by every re-seed and reset, which is what installs a new baseline.
    */
   protected readonly touched = new Set<string>();
+  protected baselineVersion = 0;
   protected submitInProgress = false;
   /**
    * What the last successful submit sent: the store as it was read, and the
@@ -620,6 +621,7 @@ export class FormModel<T extends ZObject> {
     Object.assign(this.values, { ...this.initialValues, ...dirty });
 
     this.saved = undefined;
+    this.baselineVersion++;
 
     // This call IS the new baseline, so nothing is outstanding any more -
     // except a kept value that the server did not echo back, which is still
@@ -740,6 +742,7 @@ export class FormModel<T extends ZObject> {
     Object.assign(this.values, { ...this.initialValues });
     // Back to the baseline, so nothing is outstanding.
     this.touched.clear();
+    this.baselineVersion++;
     this.saved = undefined;
     this.submitRefused = false;
     this.clearErrors();
@@ -760,6 +763,14 @@ export class FormModel<T extends ZObject> {
   };
 
   public readonly submit = async () => {
+    await this.executeSubmit();
+  };
+
+  protected async executeSubmit(rollback?: {
+    values: Record<string, any>;
+    touched: Set<string>;
+    baselineVersion: number;
+  }) {
     if (this.submitInProgress) {
       this.log.warn(
         "Form submission already in progress, ignoring duplicate submit.",
@@ -804,11 +815,15 @@ export class FormModel<T extends ZObject> {
       }
 
       // A `false` from `beforeSubmit` cancels before anything is sent: no
-      // handler, no success, so the form stays dirty with what was typed.
+      // handler, no success, so the form stays dirty with what was typed (or
+      // rolls back when `submitOnChange` triggered the submit).
       if (
         options.beforeSubmit &&
         !(await options.beforeSubmit(values as any))
       ) {
+        if (rollback) {
+          this.restoreSnapshot(rollback);
+        }
         return;
       }
 
@@ -828,6 +843,10 @@ export class FormModel<T extends ZObject> {
       );
     } catch (error) {
       this.log.error("Form submission error:", error);
+
+      if (rollback) {
+        this.restoreSnapshot(rollback);
+      }
 
       // Whether every issue landed under a field. A refusal the form
       // cannot show (a path into a record's value, a union variant, a key
@@ -900,7 +919,56 @@ export class FormModel<T extends ZObject> {
         { catch: true },
       );
     }
-  };
+  }
+
+  /**
+   * Restore `this.values` and `this.touched` to a snapshot captured right
+   * before a `submitOnChange` edit, emitting `form:changed` without calling
+   * `onChange` or re-triggering `submitOnChange`.
+   *
+   * If a newer baseline was installed mid-flight (`setInitialValues` or
+   * `reset`), restore from `this.initialValues` so a failed save never reverts
+   * past fresher server state.
+   */
+  protected restoreSnapshot(snapshot: {
+    values: Record<string, any>;
+    touched: Set<string>;
+    baselineVersion: number;
+  }) {
+    const targetValues =
+      this.baselineVersion === snapshot.baselineVersion
+        ? snapshot.values
+        : this.initialValues;
+    const targetTouched =
+      this.baselineVersion === snapshot.baselineVersion
+        ? snapshot.touched
+        : new Set<string>();
+    const keys = new Set<string>([
+      ...Object.keys(this.values),
+      ...Object.keys(targetValues),
+    ]);
+    for (const key in this.values) {
+      delete this.values[key];
+    }
+    Object.assign(this.values, targetValues);
+    this.touched.clear();
+    for (const key of targetTouched) {
+      this.touched.add(key);
+    }
+    for (const key of keys) {
+      const path = `/${key.replaceAll(".", "/")}`;
+      void this.alepha.events.emit(
+        "form:changed",
+        {
+          id: this.id,
+          path,
+          value: this.values[key],
+          initial: !this.touched.has(key),
+        },
+        { catch: true },
+      );
+    }
+  }
 
   /**
    * The submitted values, decoded against the form's own schema.
@@ -1086,6 +1154,18 @@ export class FormModel<T extends ZObject> {
     const set = (value: any) => {
       const typedValue = this.getValueFromInput(value, field);
       const previous = context.store[key];
+      if (this.options.submitOnChange && this.submitInProgress) {
+        return;
+      }
+      const changed = !this.sameValue(previous, typedValue);
+      const rollback =
+        this.options.submitOnChange && changed
+          ? {
+              values: { ...this.values },
+              touched: new Set(this.touched),
+              baselineVersion: this.baselineVersion,
+            }
+          : undefined;
       context.store[key] = typedValue;
       this.touched.add(key);
       const objectField = z.schema.unwrap(field);
@@ -1130,6 +1210,9 @@ export class FormModel<T extends ZObject> {
         { id: this.id, path: path, value: typedValue },
         { catch: true },
       );
+      if (rollback) {
+        void this.executeSubmit(rollback);
+      }
     };
 
     const attr: InputHTMLAttributesLike = {
@@ -1537,6 +1620,21 @@ export type FormCtrlOptions<T extends ZObject> = {
    * record, a union variant), which the form has nowhere to show.
    */
   onError?: (error: Error) => void;
+
+  /**
+   * Submit the form automatically whenever a field's value changes.
+   *
+   * Built for standalone auto-saving pickers (a one-field `useForm` driving a
+   * `<Control select>`): picking a value submits through `handler`, emits
+   * `react:action:*` so `ActionErrorToaster` reports failures, and drives
+   * `useFormState(form, ["loading"]).loading` while in flight.
+   *
+   * If `handler` throws or `beforeSubmit` returns `false`, the form rolls back
+   * to the values captured right before the change without re-triggering
+   * `submitOnChange` or `onChange`. Edits made while a submit is already in
+   * flight, or writes of the value the field already holds, are ignored.
+   */
+  submitOnChange?: boolean;
 
   onChange?: (key: string, value: any, store: Record<string, any>) => void;
 
