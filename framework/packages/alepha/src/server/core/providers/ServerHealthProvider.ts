@@ -1,7 +1,7 @@
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
-import { HttpError } from "../errors/HttpError.ts";
+import { ServerNotReadyError } from "../errors/ServerNotReadyError.ts";
 import { $route } from "../primitives/$route.ts";
 import { healthSchema } from "../schemas/healthSchema.ts";
 
@@ -71,14 +71,10 @@ export class ServerHealthProvider {
     handler: ({ reply }) => {
       if (!this.alepha.isReady() || this.alepha.isStopping()) {
         reply.headers["retry-after"] = "5";
-        throw new HttpError(
-          { status: 503 },
-          {
-            message: this.alepha.isStopping()
-              ? "Server is stopping."
-              : "Server is not ready yet. Please try again later.",
-          },
-        );
+        // Expected, like the not-ready gate's 503: logged below `error`.
+        throw this.alepha.isStopping()
+          ? new ServerNotReadyError("Server is stopping.")
+          : new ServerNotReadyError();
       }
       return this.healthCheck();
     },
