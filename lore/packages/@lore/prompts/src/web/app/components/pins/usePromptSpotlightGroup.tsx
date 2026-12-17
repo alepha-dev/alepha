@@ -27,7 +27,9 @@ export const usePromptSpotlightGroup = (
   const rows = q
     ? pins.prompts.flatMap((prompt) =>
         (["copy", "run"] as const)
-          .filter((mode) => mode === "copy" || pins.canRun(prompt))
+          .filter(
+            (mode) => mode === "copy" || pins.canRun(prompt, promptPage.item),
+          )
           .map((mode) => ({
             key: `prompt:${mode}:${prompt.name}`,
             label: tr(`prompts.spotlight.${mode}`, { args: [prompt.title] }),

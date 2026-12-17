@@ -1,7 +1,12 @@
 import { DialogProvider, Toaster } from "@alepha/ui";
 import { ActionErrorToaster } from "@alepha/ui/shell";
 import { projectFixture } from "@lore/core/testing";
-import { currentProjectAtom, I18n, PinnedPromptsSlot } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  I18n,
+  type PinnedPromptItem,
+  PinnedPromptsSlot,
+} from "@lore/core/web";
 import {
   fireEvent,
   render,
@@ -1406,6 +1411,64 @@ describe("ProjectEpics - the status filter", () => {
 
       await waitFor(() => expect(bulkRelease()).toBeTruthy());
       expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    });
+
+    it("passes blockedPrompts for work-epic in rowActions only for dependency-blocked epics (#Q5411)", async ({
+      expect,
+    }) => {
+      const captured = new Map<string, PinnedPromptItem>();
+      await mount(
+        [],
+        [
+          {
+            ...epicOf(218, "Blocked ready epic", "ready"),
+            dependsOn: 217,
+            dependsOnNumber: 217,
+            dependsOnStatus: "in_progress",
+          },
+          {
+            ...epicOf(219, "Unblocked ready epic", "ready"),
+            dependsOn: 217,
+            dependsOnNumber: 217,
+            dependsOnStatus: "completed",
+          },
+        ],
+      );
+      alepha!.inject(PinnedPromptsSlot).fill({
+        Button: () => null,
+        usePins: () => ({
+          rowGroup: (_page, item) => {
+            captured.set(item.value, item);
+            return [];
+          },
+          dialog: null,
+        }),
+      });
+      alepha!.store.set(currentProjectAtom, {
+        ...projectFixture(),
+        capabilities: [
+          { key: "plan", options: {}, enabledAt: "2026-09-01T10:00:00.000Z" },
+          {
+            key: "prompts",
+            options: {},
+            enabledAt: "2026-09-01T10:00:00.000Z",
+          },
+        ],
+      } as never);
+
+      await waitFor(() => {
+        expect(captured.get("218")).toEqual({
+          type: "epic",
+          value: "218",
+          status: "ready",
+          blockedPrompts: { "work-epic": "Blocked by Epic 217" },
+        });
+        expect(captured.get("219")).toEqual({
+          type: "epic",
+          value: "219",
+          status: "ready",
+        });
+      });
     });
   });
 });

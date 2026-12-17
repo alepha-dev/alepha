@@ -785,7 +785,7 @@ export class PromptTriggers {
       if (!value) continue;
       const refusal = await this.registry
         .arg(arg.type)
-        ?.triggerRefusal?.(row.projectId, value);
+        ?.triggerRefusal?.(row.projectId, value, row.name);
       if (refusal) return { skipped: refusal };
     }
     const owner = await this.ownerToken(row.createdBy);

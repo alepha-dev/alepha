@@ -59,6 +59,7 @@ import type { ReleaseResource } from "../../../../../api/schemas/releaseResource
 import { currentEpicCountAtom } from "../../../atoms/currentEpicCountAtom.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
 import { useQuestMutations } from "../../shared/useQuestMutations.ts";
+import { epicPromptItem } from "../prompts/epicPromptItem.ts";
 import { releaseRowMenu } from "../releaseRowMenu.ts";
 import { useReleaseCascadeToast } from "../releases/useReleaseCascadeToast.ts";
 import EpicCreateSheet from "./EpicCreateSheet.tsx";
@@ -1141,12 +1142,9 @@ const ProjectEpics = () => {
               ]
             : []),
           // What is pinned on the Epic view (#Q4284), this row's epic
-          // filled in, offered when its arg accepts the epic's status.
-          ...pins.rowGroup<EpicResource>("epic", {
-            type: "epic",
-            value: String(epic.number),
-            status: epic.status,
-          }),
+          // filled in, offered when its arg accepts the epic's status, with
+          // work-epic blocked while a predecessor is incomplete (#Q5411).
+          ...pins.rowGroup<EpicResource>("epic", epicPromptItem(epic, tr)),
           // Where this epic ships, set from the list. The Release column
           // beside it could be read and not changed, which cost a page load
           // and a trip back for a field that is one click of an already-open
