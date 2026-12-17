@@ -224,8 +224,9 @@ export class OrmRuntimeRules {
 
   /**
    * A repository read returned `rows` rows (`db.unbounded-read`): report it
-   * when they are more than the limit, or, with `fullTable`, when its where
-   * names no column and it has no limit, whatever it returned: the shape
+   * when they are more than the limit, or, with `fullTable` and during a
+   * request, when its where names no column and it has no limit, whatever it
+   * returned: the shape
    * that reads ten rows in development and the whole table in production. A
    * child list (`where: { projectId }`) is the normal shape and is not
    * reported. A cache hit is not judged: it read nothing.
@@ -233,7 +234,12 @@ export class OrmRuntimeRules {
   public read(
     statement: StatementSite,
     rows: number,
-    query: { where?: unknown; limit?: number },
+    query: {
+      where?: unknown;
+      limit?: number;
+      distinct?: unknown;
+      groupBy?: unknown;
+    },
   ): void {
     if (statement.cached || !statement.site) {
       return;
@@ -247,9 +253,14 @@ export class OrmRuntimeRules {
     if (limit === undefined) {
       return;
     }
+    // During a request only: a job that sweeps every project reads them all
+    // on purpose. A `distinct` or `groupBy` read returns values, not rows.
     const fullTable =
       options.fullTable &&
+      statement.unit?.kind === "request" &&
       query.limit == null &&
+      !query.distinct &&
+      !query.groupBy &&
       !this.namesColumn(query.where);
     if (rows <= limit && !fullTable) {
       return;
@@ -280,7 +291,9 @@ export class OrmRuntimeRules {
       measured: rows,
       limit: 0,
       unit: "rows",
-      coldStart: statement.unit?.coldStart ?? false,
+      coldStart: statement.unit
+        ? statement.unit.coldStart
+        : this.runtimeRules.isWarmingUp(),
       stack,
       context,
     });
