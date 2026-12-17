@@ -17,7 +17,13 @@ import { RankService } from "alepha/api/organizations";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, db, pageQuerySchema, sql } from "alepha/orm";
+import {
+  $repository,
+  DatabaseProvider,
+  db,
+  pageQuerySchema,
+  sql,
+} from "alepha/orm";
 import {
   OwnedResourceProvider,
   $secure,
@@ -251,6 +257,7 @@ export class QuestController {
    * assign, complete and shelve handlers trigger after their own write.
    */
   epicWorkflow = $inject(EpicWorkflowService);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly questEvents = $inject(QuestEventSources);
   openQuests = $inject(OpenQuestScope);
   fileService = $inject(FileService);
@@ -288,11 +295,10 @@ export class QuestController {
    * ## ⚠️ The gate is the READ HALF of every check-then-write here
    *
    * Every status change reads the quest through the gate, decides in JS, and
-   * `save()`s that same row. No transaction protects the window between (D1
-   * has none, #E69): `quests` carries `db.version()`, so a write landing in
-   * between makes the `save()` answer 409 instead of reverting it. Keep the
-   * write on the gate's row: a fresh read in the handler would compare
-   * against the wrong version.
+   * `save()`s that same row. `quests` carries `db.version()`, so a write
+   * landing in between makes the `save()` answer 409 instead of reverting it.
+   * Keep the write on the gate's row: a fresh read in the handler would
+   * compare against the wrong version.
    */
   protected ownsProject = (requires: string | string[]) =>
     $ownsProject({ requires, param: "projectId" });
@@ -977,10 +983,14 @@ export class QuestController {
       });
 
       // A brand-new id has no links to clear, so the delete is skipped.
-      // Best effort (#Q2555): the quest exists now, and a 500 here used to
-      // invite a retry that created a second one.
-      await this.bestEffort.run("createQuest: link sync failed", () =>
-        this.syncQuestLinks(quest, { created: true }),
+      // Best effort (#Q2555) and deferred after commit (#Q5327) so a caller
+      // wrapping `createQuest` in a transaction (e.g. `QuestTools.createQuest`)
+      // neither runs `BestEffort` inside an open transaction nor leaves links
+      // behind on rollback.
+      await this.database.afterCommit(() =>
+        this.bestEffort.run("createQuest: link sync failed", () =>
+          this.syncQuestLinks(quest, { created: true }),
+        ),
       );
       await this.logQuest("create", quest, user);
 
@@ -2557,18 +2567,15 @@ export class QuestController {
         action: "held",
       });
 
-      await this.questEvents.held(quest, project, user.id);
-
       // No `source`: that column's semantic is "a machine wrote this", and
       // whoever clicked Hold did not. Over MCP the same is true — the
       // session user IS the account holding the key, and `quest_hold` is a
       // hold, not a comment posted by an agent in its own voice.
       //
-      // The reason IS the hold's content, so a hold whose comment could not
-      // be written is undone rather than left standing with no explanation.
-      // No transaction to roll it back (D1): the undo is a second `save()`,
-      // guarded by the version the first one returned.
-      try {
+      // The reason IS the hold's content, so the hold and its comment commit
+      // in one transaction (#Q5327): if the comment fails, the hold rolls back.
+      await this.database.transactional(async () => {
+        await this.questEvents.held(quest, project, user.id);
         await this.comments.add({
           type: PlanCommentSubjects.QUEST,
           projectId: quest.projectId,
@@ -2576,14 +2583,7 @@ export class QuestController {
           authorId: user.id,
           body: body.reason,
         });
-      } catch (error) {
-        quest.heldAt = undefined;
-        quest.heldBy = undefined;
-        quest.heldUntil = undefined;
-        quest.history.pop();
-        await this.quests.save(quest);
-        throw error;
-      }
+      });
 
       // The comment keeps no `source`, but the mention pass still needs to
       // know an agent wrote the reason: "waiting on @owner to pick X" is the

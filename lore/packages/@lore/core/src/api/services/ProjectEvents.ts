@@ -3,6 +3,7 @@ import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   $repository,
+  DatabaseProvider,
   SqlExpressionProvider,
   sql,
   type SQLLike,
@@ -54,6 +55,7 @@ export class ProjectEvents {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly database = $inject(LoreDatabase);
+  protected readonly databaseProvider = $inject(DatabaseProvider);
   protected readonly sqlx = $inject(SqlExpressionProvider);
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly events = $repository(projectEvents);
@@ -105,7 +107,11 @@ export class ProjectEvents {
         ...(job?.statements ?? []),
       ],
       committed: async () => {
-        if (job) await this.delivery.dispatch(job.id);
+        if (job) {
+          await this.databaseProvider.afterCommit(() =>
+            this.delivery.dispatch(job.id),
+          );
+        }
       },
     };
   }

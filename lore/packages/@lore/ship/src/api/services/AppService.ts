@@ -4,7 +4,7 @@ import {
   SIGIL_NAME_PAIR_MAX_LENGTH,
 } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
-import { $repository, DbConflictError } from "alepha/orm";
+import { $repository, DatabaseProvider, DbConflictError } from "alepha/orm";
 import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
 
 import { type AppInstance, appInstances } from "../entities/appInstances.ts";
@@ -31,6 +31,7 @@ import { StackMachines } from "./StackMachines.ts";
  * authorization of the caller but validation of the reference itself.
  */
 export class AppService {
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly instances = $repository(appInstances);
   protected readonly sigils = $repository(sigils);
   protected readonly accounts = $inject(AccountService);
@@ -224,12 +225,9 @@ export class AppService {
    * split its history in two and make every aggregate wrong, which is what
    * `rotateSigil` exists to avoid. The 409 is the caller's answer.
    *
-   * ⚠️ **The orphan cleanup is load-bearing.** D1 gives no transaction across
-   * the insert and the link, and a sigil whose `app_instances.sigilId` never
-   * landed is not inert: it is a live credential that `POST /sigils/ingest`
-   * accepts, writing rows attributed to a project through a token no page can
-   * show, rotate or delete. Deleting it before rethrowing is the only way back,
-   * because nothing else in the app can ever reach it.
+   * The sigil insert and the `app_instances.sigilId` link commit in one
+   * transaction (#Q5327), so a failed link rolls the sigil back instead of
+   * leaving an unlinked live credential behind.
    */
   async createSigil(
     instance: AppInstance,
@@ -243,21 +241,18 @@ export class AppService {
     this.assertPairFits(instance.app, instance.env);
 
     const minted = await this.tokens.mint(instance.projectId);
-    const created = await this.sigils.create({
-      projectId: instance.projectId,
-      name: this.mirrorName(instance.app, instance.env),
-      tokenHash: minted.hash,
-      tokenPrefix: minted.prefix,
-      kinds: input.kinds,
-      ...(input.createdBy ? { createdBy: input.createdBy } : {}),
+    const created = await this.database.transactional(async () => {
+      const sigil = await this.sigils.create({
+        projectId: instance.projectId,
+        name: this.mirrorName(instance.app, instance.env),
+        tokenHash: minted.hash,
+        tokenPrefix: minted.prefix,
+        kinds: input.kinds,
+        ...(input.createdBy ? { createdBy: input.createdBy } : {}),
+      });
+      await this.instances.updateById(instance.id, { sigilId: sigil.id });
+      return sigil;
     });
-
-    try {
-      await this.instances.updateById(instance.id, { sigilId: created.id });
-    } catch (error) {
-      await this.sigils.deleteById(created.id);
-      throw error;
-    }
 
     return { sigil: created, token: minted.token };
   }

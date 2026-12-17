@@ -1,36 +1,44 @@
-import { AlephaError } from "alepha";
+import { $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
 /**
  * Runs a step that follows an action's main write, and never lets it fail
  * the action (#Q2555).
  *
- * Lore runs on D1, where nothing rolls a committed write back. A link sync or
- * a mention that throws after the row it belongs to has been written used to
- * answer 500 for a change that happened, and invite a retry that repeated
- * it. Through here the failure is logged at error level, with the `Error`
- * itself as data, so the sigil reports it as an error with its stack, and
- * the action carries on.
+ * A link sync or a mention that throws after the row it belongs to has been
+ * committed must not answer 500 for a change that happened and invite a retry
+ * that repeats it. Through here the failure is logged at error level, with
+ * the `Error` itself as data, so the sigil reports it as an error with its
+ * stack, and the action carries on.
  *
  * Audits do not come through here: `LoreAuditService.record` is best effort
- * on its own.
+ * on its own (and defers to `DatabaseProvider.afterCommit()` inside a
+ * transaction).
  *
- * ⚠️ Only correct with no transaction open. On Postgres a failed statement
- * aborts the surrounding transaction, so "catch and continue" inside one
- * leaves every later statement failing. Lore never runs on Postgres and holds
- * no `$transactional`.
+ * ⚠️ **Refused inside an open transaction (#Q5327).** On Postgres a failed
+ * statement aborts the surrounding transaction (`25P02`), so "catch and
+ * continue" inside one leaves every later statement failing. Run best-effort
+ * steps outside `database.transactional(...)` or defer them through
+ * `DatabaseProvider.afterCommit()`.
  */
 export class BestEffort {
+  protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
 
   /**
    * Run `step` and answer its value; on a throw, log it at error level
-   * under `label` and answer `undefined`.
+   * under `label` and answer `undefined`. Throws immediately if a database
+   * transaction is currently open.
    */
   public async run<T>(
     label: string,
     step: () => Promise<T>,
   ): Promise<T | undefined> {
+    if (this.alepha.get("alepha.orm.tx")) {
+      throw new AlephaError(
+        `BestEffort.run("${label}") cannot run inside an open transaction: on Postgres, catching a failed statement aborts the transaction (25P02). Move the step outside the transaction or defer it with database.afterCommit().`,
+      );
+    }
     try {
       return await step();
     } catch (error) {

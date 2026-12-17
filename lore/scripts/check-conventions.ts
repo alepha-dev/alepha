@@ -5,8 +5,8 @@
  * A trimmed copy of the Alepha monorepo's `scripts/check-conventions.ts`,
  * keeping the rules that read this repository: subpath exports, no module-level
  * code in the Lore API, CI concurrency and setup, no `toThrowError`, one
- * Vitest project per workspace, the project-atom writer, no `$transactional`
- * in Lore, and job names. The rules about the framework,
+ * Vitest project per workspace, the project-atom writer, and job names. The
+ * rules about the framework,
  * the docs site and `@alepha/ui` stay where those live; the vendored copies
  * under `.vendor/` are never read here.
  *
@@ -669,63 +669,6 @@ if (projectAtomViolations.length > 0) {
       "A direct write therefore hides every rank-gated control on the page -\n" +
       "the whole sidebar - until the next navigation. `setCurrentProject`\n" +
       "carries the two loader-only fields forward.\n",
-  );
-  process.exit(1);
-}
-
-/**
- * Lore holds no `$transactional` (#E69).
- *
- * ## Why a mechanical rule rather than a comment
- *
- * Lore runs on Cloudflare D1, which has no transactions: `$transactional()`
- * ran its handler in place there, and a throw rolled nothing back (since
- * #Q3183 the framework refuses the block on D1 instead). Twenty-nine
- * actions carried one anyway, each promising an atomicity production never
- * had, and the specs could not tell, because the SQLite driver they ran on
- * does roll back (#F1348). Every one was replaced by a pattern that holds on
- * D1: `db.version()` with `save()`, a precondition in the write's WHERE, a
- * safe write order, a name claimed first, or a best-effort step after the
- * main write. A new `$transactional` would read as protection and give none.
- *
- * Code only: the text is stripped of comments and strings first, so the
- * notes that explain why the primitive is gone do not trip it. Specs are
- * skipped. There is no exemption list: the one legitimate transaction, an
- * ownership transfer, lives in the framework's `MemberService`.
- */
-const transactionalViolations: string[] = [];
-
-// The app and every `@lore` package: Lore's code, wherever it now lives (#E75).
-const loreSources = execFileSync(
-  "git",
-  ["ls-files", "-co", "--exclude-standard", "apps/lore/src", "packages/@lore"],
-  { encoding: "utf8" },
-)
-  .trim()
-  .split("\n")
-  .filter(
-    (file) =>
-      existsSync(file) && /\.tsx?$/.test(file) && !file.includes(".spec."),
-  );
-
-for (const file of loreSources) {
-  const code = stripLiterals(readFileSync(file, "utf8"));
-  if (/\$transactional\b/.test(code)) {
-    transactionalViolations.push(
-      `  ${file}\n    → uses \`$transactional\`, which is a no-op on D1`,
-    );
-  }
-}
-
-if (transactionalViolations.length > 0) {
-  console.error(
-    `\n${transactionalViolations.length} Lore file(s) using $transactional:\n\n` +
-      `${transactionalViolations.join("\n")}\n\n` +
-      "Lore runs on D1, which has no transactions: the handler runs in place\n" +
-      "and a throw rolls nothing back. Use one of the five patterns instead\n" +
-      "(folio #F1348): db.version() with save(), the precondition in the\n" +
-      "write's WHERE, a safe write order, the name claimed first, or\n" +
-      "BestEffort.run for what follows the main write.\n",
   );
   process.exit(1);
 }

@@ -467,14 +467,13 @@ the 30s cache window are constants of this application, not of these
 endpoints. `ProjectSecurityService` supplies the repositories.
 
 **The gate is the READ HALF of the handler's check-then-write.** The row it
-loads is the row the handler then inspects and writes, and no transaction
-closes the window between the two: Lore runs on D1 and holds no
-`$transactional` (see "No transactions in Lore" below). So a handler that
-writes the gate's row back does it with `save()`, and `db.version()` on
-`quests` and `folios` turns a write that landed in between into a 409; one
-that guards a state change puts the precondition in the write's WHERE. Never
-re-read the row in the handler and write that: the version it carries is not
-the one the decision was made on.
+loads is the row the handler then inspects and writes, outside any transaction
+(see "Transactions in Lore" below). So a handler that writes the gate's row
+back does it with `save()`, and `db.version()` on `quests` and `folios` turns
+a write that landed in between into a 409; one that guards a state change puts
+the precondition in the write's WHERE. Never re-read the row in the handler
+and write that: the version it carries is not the one the decision was made
+on.
 
 `hops` reaches a project through a parent row, for a child that carries no `projectId` of its own (a quest comment did, until the comments moved to core's `comments`, #E185, whose rows carry their project).
 
@@ -552,53 +551,21 @@ Do not reintroduce progression mechanics without an explicit decision — the go
   - ⚠️ **`@mdxeditor/editor` and the whole Lexical tree were removed.** Anything you read describing a formatting toolbar, `renderToolbar`, an editor "realm", `useEditorRealmCommands`, `normalizeEditorMarkdown` or the `.lore-mdx` CSS predates this and is wrong. The reader-side `rehypeSafeImg` in `@alepha/ui` went with it, so **no raw HTML is rendered as markup anywhere** now.
   - ⚠️ **`yarn dedupe '@codemirror/*'` after touching these deps** — `yarn add` will happily resolve a second `@codemirror/view` alongside the nested copy other packages pin, and two copies means incompatible `KeyBinding` types and a typecheck failure in `keymap.of([...])`.
 
-## No transactions in Lore (#E69)
+## Transactions in Lore (#E217)
 
-**Lore holds no `$transactional`, and `check:conventions` refuses one under
-`apps/lore/src`.** Lore runs on Cloudflare D1, which has no transactions:
-`$transactional()` runs the handler in place there, and a throw rolls nothing
-back. Twenty-nine actions carried one until epic #E69, each promising an
-atomicity production never had, and the suite could not tell, because the
-SQLite driver the specs run on does roll back. The audit is folio #F1348.
+Lore runs on **SQLite and Postgres**, both of which have real transactions (`database.transactional(...)` / `$transactional()`). Keep transactions narrow and respect Postgres' `25P02` rule:
 
-Every write that needs protecting uses one of five patterns instead:
-
-1. **A lost update: `db.version()` and `save()`.** `quests` and `folios` carry
-   a version. Every Repository update bumps it, and `save()` of the row the
-   gate read answers 409 when another write landed in between.
-2. **A check-then-act: the precondition in the write's WHERE.**
-   `updateOne({ id, status: "ready" }, …)`, a `notLike`, an `EXISTS` or a
-   recursive CTE. A miss throws `DbEntityNotFoundError`: catch it and answer
-   what it means (another request won, or 409).
-3. **Several writes: validate first, then a safe order.** Everything a caller
-   can trigger is refused before the first write; what must not be lost is
-   written before the row; storage deletes go last. Compensate by hand where
-   no order is safe (`createProject`).
-4. **A unique name: claim it first.** `FolioNameService.claim` reserves the
-   name under a pre-generated id before the row exists, and retries the next
-   suffix on a `DbConflictError`. A rename is one UPDATE of the reservation
-   row (`FolioNameService.rename`).
-5. **What follows the main write: best effort.** See below.
-
-Specs see D1's behaviour with `DATABASE_TRANSACTIONS: false` in the
-container's env: `$transactional` would run bare, and interleavings and
-partial writes become visible. A race is made deterministic by a
-`repository:read:after` hook that lands the second request after the first
-one's gate read (`test/quest-version-races.spec.ts`).
-
-⚠️ **A read-write request reads from the D1 primary.** Read replication is on
-for lore-production, and the generated worker opens every request that is
-not GET, HEAD or OPTIONS on `first-primary`, except `POST /api/_batch`. So a
-cookie-less agent never saves a stale replica row back over its own write.
+1. **Keep transactions narrow around the atomic DB core.** Never wrap external calls (HTTP, email, storage, webhooks) or long workflows inside a transaction.
+2. **Never catch a failed SQL statement and continue inside a transaction (Postgres `25P02`).** On Postgres, any failed statement aborts the surrounding transaction so every later statement fails with `25P02` (`current transaction is aborted`). Do not wrap `FolioNameService.claim` in a transaction while `FolioNameService.reserve` catches `DbConflictError` in a retry loop (unless it is first moved to `ON CONFLICT DO NOTHING`).
+3. **Defer post-commit side effects with `DatabaseProvider.afterCommit()`.** Callbacks registered via `afterCommit` run in order after the outermost transaction commits (and are discarded on rollback). Outside a transaction they run in place.
+4. **Optimistic concurrency and preconditions still apply.** `db.version()` + `save()` on `quests`/`folios`, guarded `WHERE` clauses, and safe write orders on multi-step workflows remain the right tool where a handler reads through `$ownsProject` before writing.
 
 ### Writes after the main write are best effort (#Q2555)
 
-Once an action's main write has landed, what follows it (the audit row, a
-link sync, a mention, a revision) must never fail the action: a 500 for a
-change that happened invites a retry that repeats it.
+Once an action's main write has committed, what follows it (the audit row, a link sync, a mention, a revision) must never fail the action: a 500 for a change that happened invites a retry that repeats it.
 
-- **Audits are best effort in one place**: `LoreAuditService.record` catches a failed insert, logs it at error level and answers success. Never wrap a `logSuccess` in your own try/catch. `AuditService.create` (the admin API) still throws.
-- **Everything else after the main write goes through `BestEffort.run(label, step)`** (`api/services/BestEffort.ts`): it logs a throw at error level with the `Error` itself, and returns `undefined`.
+- **Audits are best effort and transaction-safe**: `LoreAuditService.record` catches a failed insert, logs it at error level and answers success. When called inside an open transaction (`alepha.orm.tx`), it defers to `DatabaseProvider.afterCommit()` so an audit failure never aborts a Postgres transaction and a rolled-back transaction records no audit. Never wrap a `logSuccess` in your own try/catch. `AuditService.create` (the admin API) still throws.
+- **`BestEffort.run(label, step)` refuses to run inside an open transaction** (`api/services/BestEffort.ts`): calling it while `alepha.orm.tx` is set throws an `AlephaError` so a Postgres `25P02` trap fails loudly in tests too. Place best-effort steps outside `database.transactional(...)` or defer them through `DatabaseProvider.afterCommit()`.
 - **An error-level log is an error**: the sigil reports every `log.error` (#Q2557). So a swallowed failure still reaches the errors inbox, and an expected condition logs at `warn`.
 
 ## Inventory
