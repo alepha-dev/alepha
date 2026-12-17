@@ -6,25 +6,10 @@ import type {
 } from "alepha/api/keys";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import {
-  Check,
-  CircleDot,
-  Clipboard,
-  KeyRound,
-  Plus,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { CircleDot, KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "../core/Button.tsx";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "../core/Dialog.tsx";
+import { SecretRevealDialog } from "../core/SecretRevealDialog.tsx";
 import TimeAgo from "../core/TimeAgo.tsx";
 import { useDialog } from "../core/useDialog.tsx";
 import { DataTable } from "../table/DataTable.tsx";
@@ -82,7 +67,6 @@ export const AccountKeysView = (props: AccountKeysViewProps) => {
   const [keys, setKeys] = useState<ListApiKeyItem[]>(props.apiKeys);
   const [createOpen, setCreateOpen] = useState(false);
   const [freshToken, setFreshToken] = useState<string | undefined>();
-  const [copied, setCopied] = useState(false);
 
   const statusLabel = (status: ApiKeyStatus): string => {
     switch (status) {
@@ -179,14 +163,6 @@ export const AccountKeysView = (props: AccountKeysViewProps) => {
     description: tr("account.keys.description", {
       default: "Keys act as you. Revoke any you no longer recognise.",
     }),
-  };
-
-  const copy = async () => {
-    if (!freshToken) {
-      return;
-    }
-    await navigator.clipboard.writeText(freshToken);
-    setCopied(true);
   };
 
   return (
@@ -359,54 +335,18 @@ export const AccountKeysView = (props: AccountKeysViewProps) => {
 
       {/* Deliberately not auto-dismissed: this is the only time the token
           exists in a readable form. */}
-      <Dialog
-        open={Boolean(freshToken)}
-        onOpenChange={(next) => {
-          if (!next) {
-            setFreshToken(undefined);
-            setCopied(false);
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {tr("account.keys.revealTitle", { default: "Copy your key now" })}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col gap-4">
-            <span className="text-muted-foreground text-sm">
-              {tr("account.keys.revealDescription", {
-                default:
-                  "This is the only time it is shown. Store it somewhere safe before closing this dialog.",
-              })}
-            </span>
-            <code className="bg-muted rounded-md border p-3 font-mono text-xs break-all">
-              {freshToken}
-            </code>
-            <DialogFooter>
-              <Button variant="solid" intent="none" onClick={copy}>
-                {copied ? (
-                  <Check className="size-4" />
-                ) : (
-                  <Clipboard className="size-4" />
-                )}
-                {copied
-                  ? tr("account.keys.copied", { default: "Copied" })
-                  : tr("account.keys.copy", { default: "Copy" })}
-              </Button>
-              <Button
-                onClick={() => {
-                  setFreshToken(undefined);
-                  setCopied(false);
-                }}
-              >
-                {tr("account.keys.done", { default: "Done" })}
-              </Button>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <SecretRevealDialog
+        secret={freshToken ?? null}
+        title={tr("account.keys.revealTitle", { default: "Copy your key now" })}
+        description={tr("account.keys.revealDescription", {
+          default:
+            "This is the only time it is shown. Store it somewhere safe before closing this dialog.",
+        })}
+        copyLabel={tr("account.keys.copy", { default: "Copy" })}
+        copiedLabel={tr("account.keys.copied", { default: "Copied" })}
+        doneLabel={tr("account.keys.done", { default: "Done" })}
+        onClose={() => setFreshToken(undefined)}
+      />
     </AccountPage>
   );
 };

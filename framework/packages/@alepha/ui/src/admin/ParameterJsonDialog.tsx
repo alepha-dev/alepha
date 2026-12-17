@@ -3,10 +3,8 @@ import * as React from "react";
 void React;
 
 import { useI18n } from "alepha/react/i18n";
-import { Check, Copy } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
-import { Button } from "../core/Button.tsx";
+import { CopyButton } from "../core/CopyButton.tsx";
 import {
   Dialog,
   DialogContent,
@@ -14,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../core/Dialog.tsx";
-import { useToast } from "../core/useToast.tsx";
 
 export interface ParameterJsonDialogProps {
   open: boolean;
@@ -29,34 +26,7 @@ export interface ParameterJsonDialogProps {
  */
 export const ParameterJsonDialog = (props: ParameterJsonDialogProps) => {
   const { tr } = useI18n();
-  const toast = useToast();
-  const [copied, setCopied] = useState(false);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
   const json = JSON.stringify(props.content ?? {}, null, 2);
-
-  // Clear the "copied" reset timer on unmount so it can't fire setState on an
-  // unmounted component.
-  useEffect(
-    () => () => {
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-    },
-    [],
-  );
-
-  const onCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(json);
-      setCopied(true);
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopied(false), 1_500);
-    } catch {
-      toast.error(
-        tr("admin.parameters.copyFailed", { default: "Could not copy" }),
-      );
-    }
-  };
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -64,20 +34,17 @@ export const ParameterJsonDialog = (props: ParameterJsonDialogProps) => {
         <DialogHeader>
           <DialogTitle className="flex items-center justify-between gap-2 pe-6">
             <span className="truncate">{props.title}</span>
-            <Button
-              type="button"
+            <CopyButton
+              value={json}
               variant="minimal"
               size="sm"
               className="h-7 px-2"
-              onClick={onCopy}
+              errorMessage={tr("admin.parameters.copyFailed", {
+                default: "Could not copy",
+              })}
             >
-              {copied ? (
-                <Check className="size-3.5" />
-              ) : (
-                <Copy className="size-3.5" />
-              )}
               {tr("admin.parameters.copy", { default: "Copy" })}
-            </Button>
+            </CopyButton>
           </DialogTitle>
           <DialogDescription className="sr-only">
             {tr("admin.parameters.jsonDialogDescription", {

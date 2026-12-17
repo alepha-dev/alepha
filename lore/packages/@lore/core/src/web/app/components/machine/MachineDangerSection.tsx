@@ -1,4 +1,4 @@
-import { Button, useDialog, useToast } from "@alepha/ui";
+import { Button, SecretReveal, useDialog, useToast } from "@alepha/ui";
 import { SettingsDangerSection, SettingsRow } from "@alepha/ui/settings";
 import { useAction } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -7,7 +7,6 @@ import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
 import type { I18n } from "../../services/I18n.ts";
-import TokenReveal from "../shared/TokenReveal.tsx";
 import { useMachine } from "./useMachine.ts";
 
 export interface MachineDangerSectionProps {
@@ -99,8 +98,8 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
   return (
     <div className="flex flex-col gap-4">
       {install && (
-        <TokenReveal
-          token={install}
+        <SecretReveal
+          secret={install}
           title={tr("machines.install.title")}
           copyLabel={tr("machines.install.copy")}
           doneLabel={tr("machines.install.done")}

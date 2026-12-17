@@ -211,11 +211,13 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
         agents={hosts.data?.agents}
         busy={copy.loading || run.loading}
         onSubmit={async (body) => {
-          const done =
-            open.mode === "copy"
-              ? await copy.run(open.prompt.name, body.args)
-              : await run.run(open.prompt.name, body);
-          if (done.ok) setOpen(undefined);
+          if (open.mode === "copy") {
+            const done = await copy.run(open.prompt.name, body.args);
+            if (done.ok && done.value) setOpen(undefined);
+          } else {
+            const done = await run.run(open.prompt.name, body);
+            if (done.ok) setOpen(undefined);
+          }
         }}
       />
     ) : null;

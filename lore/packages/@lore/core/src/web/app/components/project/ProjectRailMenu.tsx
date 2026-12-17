@@ -2,7 +2,7 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
-  useToast,
+  useClipboard,
 } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -59,7 +59,7 @@ export interface ProjectRailMenuProps {
 export const ProjectRailMenu = (props: ProjectRailMenuProps) => {
   const { tr } = useI18n<I18n, "en">();
   const router = useRouter();
-  const toaster = useToast();
+  const { copy } = useClipboard({ copiedMessage: tr("dock.menu.copied") });
   const path = router.path("project", {
     params: { projectSlug: props.project.slug },
   });
@@ -117,9 +117,7 @@ export const ProjectRailMenu = (props: ProjectRailMenuProps) => {
         data-testid="project-rail-menu-copy"
         onClick={() => {
           const url = new URL(path, window.location.origin).href;
-          void navigator.clipboard
-            .writeText(url)
-            .then(() => toaster.success(tr("dock.menu.copied")));
+          void copy(url);
         }}
       >
         <Link2 className="size-4" />

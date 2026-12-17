@@ -1,16 +1,18 @@
-import { type ToastIntent, type UndoableApplied, useToast } from "@alepha/ui";
 import { ActionErrorPolicy, useAlepha } from "alepha/react";
 import { useMemo } from "react";
+
+import { type ToastIntent, useToast } from "./useToast.tsx";
+import type { UndoableApplied } from "./useUndoable.tsx";
 
 export interface OptimisticWriteOptions {
   /**
    * The toast shown once the server accepted the write, in the past tense
-   * ("#Q12 shelved"). No toast without one.
+   * ("Item archived"). No toast without one.
    */
   message?: string;
   description?: string;
   /**
-   * Defaults to "success".
+   * Defaults to `"success"`.
    */
   intent?: ToastIntent;
   /**
@@ -38,13 +40,13 @@ export interface OptimisticWrite {
 }
 
 /**
- * An optimistic write with no Undo: the screen changes in the click's own
- * frame, the request leaves at once, and a failure puts the screen back.
+ * An optimistic write with no Undo window: the screen changes in the click's
+ * own frame, the request leaves at once, and a failure puts the screen back.
  *
- * Lore dropped `useUndoable`'s Undo toast: nobody clicked Undo, and its
- * deferred mode held every delete for the toast's six seconds. A delete is
- * guarded by its confirm, a shelve or a status change by its inverse in the
- * row menu.
+ * Use when a write does not benefit from an Undo toast (for example, a delete
+ * already guarded by a confirm dialog, or a status toggle whose inverse is in
+ * the same menu) and should commit immediately rather than waiting for a toast
+ * to close.
  *
  * Call it straight from the click, not from inside a `useAction`: the change
  * must reach the screen in the click's own frame, and `useAction` awaits its

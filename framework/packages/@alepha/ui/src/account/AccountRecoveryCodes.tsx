@@ -3,7 +3,7 @@ import { AlertTriangle } from "lucide-react";
 
 import { Alert, AlertDescription } from "../core/Alert.tsx";
 import { Button } from "../core/Button.tsx";
-import { useToast } from "../core/useToast.tsx";
+import { useClipboard } from "../core/useClipboard.ts";
 
 export interface AccountRecoveryCodesProps {
   codes: string[];
@@ -22,7 +22,11 @@ export interface AccountRecoveryCodesProps {
  */
 export const AccountRecoveryCodes = (props: AccountRecoveryCodesProps) => {
   const { tr } = useI18n();
-  const toaster = useToast();
+  const { copy } = useClipboard({
+    copiedMessage: tr("account.mfa.recoveryCopied", {
+      default: "Recovery codes copied",
+    }),
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -48,15 +52,7 @@ export const AccountRecoveryCodes = (props: AccountRecoveryCodesProps) => {
       <Button
         variant="solid"
         intent="none"
-        onClick={() => {
-          void navigator.clipboard?.writeText(props.codes.join("\n"));
-          toaster.show(
-            tr("account.mfa.recoveryCopied", {
-              default: "Recovery codes copied",
-            }),
-            "success",
-          );
-        }}
+        onClick={() => void copy(props.codes.join("\n"))}
       >
         {tr("account.mfa.copyCodes", { default: "Copy codes" })}
       </Button>

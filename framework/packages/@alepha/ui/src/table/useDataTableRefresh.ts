@@ -9,6 +9,7 @@ import {
   useRef,
 } from "react";
 
+import { useClipboard } from "../core/useClipboard.ts";
 import type { Toast } from "../core/useToast.tsx";
 import type { DataTableBaseProps } from "./dataTableBaseProps.ts";
 import { writePersisted } from "./dataTablePersistence.ts";
@@ -64,7 +65,6 @@ export const useDataTableRefresh = <T>(
     resetShownFilters,
     filtersKey,
     alepha,
-    toast,
     tr,
     setPage,
     setRefreshKey,
@@ -142,6 +142,7 @@ export const useDataTableRefresh = <T>(
    * are inert, which is worse than no Share at all: it looks like it worked.
    */
   const canShare = Boolean(props.filters?.fromQuery);
+  const { copy: writeClipboard } = useClipboard();
 
   const shareFilters = useCallback(async () => {
     if (!props.filters || !form) return;
@@ -150,16 +151,12 @@ export const useDataTableRefresh = <T>(
       filterKeys,
       cleanFilterValues(form.currentValues ?? {}),
     );
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success(
-        tr("dataTable.shareFiltersCopied", { default: "Link copied" }),
-      );
-    } catch {
-      // A denied clipboard permission, or an insecure origin. Nothing here
-      // is worth an error toast the reader cannot act on.
-    }
-  }, [form, props.filters, filterKeys, toast, tr]);
+    await writeClipboard(url, {
+      copiedMessage: tr("dataTable.shareFiltersCopied", {
+        default: "Link copied",
+      }),
+    });
+  }, [form, props.filters, filterKeys, tr, writeClipboard]);
 
   // -- Form event subscriptions ---------------------------------------------
 

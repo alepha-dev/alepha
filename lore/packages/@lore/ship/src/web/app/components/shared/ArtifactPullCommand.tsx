@@ -1,4 +1,4 @@
-import { useToast } from "@alepha/ui";
+import { useClipboard } from "@alepha/ui";
 import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Container } from "lucide-react";
@@ -35,7 +35,10 @@ export interface ArtifactPullCommandProps {
  */
 const ArtifactPullCommand = (props: ArtifactPullCommandProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const toaster = useToast();
+  const { copy } = useClipboard({
+    copiedMessage: tr("artifacts.pull.copied"),
+    errorMessage: true,
+  });
   const command = `docker pull ${props.reference}`;
 
   return (
@@ -45,17 +48,7 @@ const ArtifactPullCommand = (props: ArtifactPullCommandProps) => {
       title={command}
       aria-label={tr("artifacts.pull.copy", { args: [props.reference] })}
       className="text-muted-foreground hover:text-foreground flex min-w-0 shrink items-center gap-1.5 font-mono text-[11.5px]"
-      onClick={async () => {
-        // ⚠️ The toast only after the write RESOLVED. `writeText` rejects on
-        // an insecure context, and "copied" would then be a lie about the
-        // reader's clipboard.
-        try {
-          await navigator.clipboard.writeText(command);
-          toaster.success(tr("artifacts.pull.copied"));
-        } catch (error) {
-          toaster.error(error instanceof Error ? error.message : String(error));
-        }
-      }}
+      onClick={() => void copy(command)}
     >
       <Container className="size-3.5 shrink-0" aria-hidden />
       <span className="truncate">{props.reference}</span>

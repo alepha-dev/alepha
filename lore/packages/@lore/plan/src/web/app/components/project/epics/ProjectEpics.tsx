@@ -1,4 +1,4 @@
-import { TimeAgo, Badge, cn, useDialog } from "@alepha/ui";
+import { TimeAgo, Badge, cn, useDialog, useOptimisticWrite } from "@alepha/ui";
 import {
   DataTable,
   type DataTableFilterFields,
@@ -14,7 +14,6 @@ import {
   settleBulk,
   formatReference,
   useBulkReport,
-  useOptimisticWrite,
   PinnedPromptsButton,
   usePinnedPrompts,
 } from "@lore/core/web";

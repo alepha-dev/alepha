@@ -313,7 +313,6 @@ export {
   projectMonogramColor,
 } from "./app/components/shared/projectMonogram.ts";
 export { default as RedirectPage } from "./app/components/shared/RedirectPage.tsx";
-export { default as TokenReveal } from "./app/components/shared/TokenReveal.tsx";
 export { default as ToolbarSpinner } from "./app/components/shared/ToolbarSpinner.tsx";
 export { attachmentPreview } from "./app/components/shared/attachmentPreview.ts";
 export {
@@ -362,11 +361,6 @@ export {
 } from "./app/components/shared/markdown-editor/markdownCommands.ts";
 export { matchProjectNav } from "./app/components/shared/spotlight/matchProjectNav.ts";
 export { useBulkReport } from "./app/components/shared/useBulkReport.ts";
-export {
-  type OptimisticWrite,
-  type OptimisticWriteOptions,
-  useOptimisticWrite,
-} from "./app/components/shared/useOptimisticWrite.ts";
 export {
   AgentAvatar,
   type AgentAvatarProps,

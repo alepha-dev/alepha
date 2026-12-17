@@ -1,4 +1,4 @@
-import { Button } from "@alepha/ui";
+import { Button, CopyButton } from "@alepha/ui";
 import { ButtonDark, ButtonVision } from "@alepha/ui/shell";
 import { z } from "alepha";
 import { Download, Plus, Trash2 } from "lucide-react";
@@ -227,6 +227,27 @@ const Buttons = () => (
             <Button variant="outlined" size="icon" aria-label="Add">
               <Plus />
             </Button>
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <p className="text-muted-foreground text-xs">
+            Clipboard actions: `CopyButton` toggles between Copy and Check icons
+            after the clipboard write resolves
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <CopyButton value="yarn add @alepha/ui" tooltip />
+            <CopyButton value="yarn add @alepha/ui" size={v.size}>
+              Copy install command
+            </CopyButton>
+            <CopyButton
+              value="yarn add @alepha/ui"
+              variant="minimal"
+              size={v.size}
+              copiedChildren="Copied"
+            >
+              Copy
+            </CopyButton>
           </div>
         </section>
 

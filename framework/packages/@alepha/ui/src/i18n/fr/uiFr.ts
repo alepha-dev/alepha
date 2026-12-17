@@ -1779,4 +1779,10 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "passkey.alreadyRegistered":
     "Cet appareil détient déjà une clé d'accès pour ce compte.",
   "passkey.unsupported": "Ce navigateur ne peut pas utiliser les clés d'accès.",
+
+  // Clipboard & secret reveal.
+  "clipboard.copy": "Copier",
+  "clipboard.copied": "Copié",
+  "clipboard.copyFailed": "Impossible de copier",
+  "secretReveal.done": "Terminé",
 };

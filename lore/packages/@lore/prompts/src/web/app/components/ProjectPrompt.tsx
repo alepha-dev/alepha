@@ -284,11 +284,13 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
             agents={hosts.data?.agents}
             busy={busy}
             onSubmit={async (body) => {
-              const done =
-                open.kind === "copy"
-                  ? await copy.run(prompt.name, body.args)
-                  : await run.run(prompt.name, body);
-              if (done.ok) setOpen(undefined);
+              if (open.kind === "copy") {
+                const done = await copy.run(prompt.name, body.args);
+                if (done.ok && done.value) setOpen(undefined);
+              } else {
+                const done = await run.run(prompt.name, body);
+                if (done.ok) setOpen(undefined);
+              }
             }}
           />
         )}
