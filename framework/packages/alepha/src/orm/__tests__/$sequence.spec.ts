@@ -92,6 +92,42 @@ describe("SequenceProvider.raise", () => {
   });
 });
 
+describe("SequenceProvider.advanceMany", () => {
+  it("reserves a block in one statement on SQLite (#Q5372)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({
+      env: { DATABASE_URL: "sqlite://:memory:" },
+    });
+    const sequences = alepha.inject(SequenceProvider);
+    await alepha.start();
+    try {
+      expect(
+        await sequences.advanceMany("batch", 4, "s1", {
+          startWith: 10,
+          incrementBy: 5,
+        }),
+      ).toEqual([10, 15, 20, 25]);
+      expect(
+        await sequences.advance("batch", "s1", {
+          startWith: 10,
+          incrementBy: 5,
+        }),
+      ).toBe(30);
+      expect(
+        await sequences.advanceMany("batch", 3, "s1", {
+          startWith: 10,
+          incrementBy: 5,
+        }),
+      ).toEqual([35, 40, 45]);
+      expect(await sequences.advanceMany("batch", 0, "s1")).toEqual([]);
+      expect(await sequences.peek("batch", "s1")).toBe(45);
+    } finally {
+      await alepha.stop();
+    }
+  });
+});
+
 describe("$sequence inside $transactional", () => {
   /**
    * Sequence calls participate in the surrounding transaction (because they

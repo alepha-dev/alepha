@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { sql } from "drizzle-orm";
 
@@ -66,6 +66,42 @@ export class SequenceProvider {
     );
 
     return Number(updated.value ?? start);
+  }
+
+  /**
+   * Atomically advance the counter for `(name, scope)` by `count` values in
+   * one `INSERT ... ON CONFLICT DO UPDATE` statement and return the reserved
+   * values in order.
+   *
+   * Returns `[]` when `count === 0`. Throws {@link AlephaError} when `count`
+   * is negative or not an integer.
+   */
+  public async advanceMany(
+    name: string,
+    count: number,
+    scope: string = "default",
+    opts: { startWith?: number; incrementBy?: number } = {},
+  ): Promise<number[]> {
+    if (!Number.isInteger(count) || count < 0) {
+      throw new AlephaError(
+        `Sequence '${name}' cannot reserve ${count} values: pass a whole number`,
+      );
+    }
+    if (count === 0) {
+      return [];
+    }
+    const start = opts.startWith ?? 1;
+    const step = opts.incrementBy ?? 1;
+    // A new counter is inserted at the block's last value; an existing one
+    // moves by the whole block. Either way the block ends at `last`.
+    const last = await this.advance(name, scope, {
+      startWith: start + (count - 1) * step,
+      incrementBy: count * step,
+    });
+    return Array.from(
+      { length: count },
+      (_, i) => last - (count - 1 - i) * step,
+    );
   }
 
   /**
