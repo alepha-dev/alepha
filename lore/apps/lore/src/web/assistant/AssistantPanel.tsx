@@ -38,10 +38,15 @@ import { useEffect, useRef, useState } from "react";
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import AssistantComposer from "./AssistantComposer.tsx";
 import { assistantConfirmCard } from "./assistantConfirmCard.ts";
+import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
 import AssistantHarnessRail from "./AssistantHarnessRail.tsx";
 import AssistantHarnessShell from "./AssistantHarnessShell.tsx";
 import AssistantHeaderButton from "./AssistantHeaderButton.tsx";
 import AssistantHistory from "./AssistantHistory.tsx";
+import {
+  readInspectorOpen,
+  writeInspectorOpen,
+} from "./assistantInspectorChoice.ts";
 import AssistantMessageActions from "./AssistantMessageActions.tsx";
 import {
   assistantActivityAtom,
@@ -123,11 +128,35 @@ const AssistantPanel = () => {
   const drag = useAiChatFloatDrag();
   const [maximized, setMaximized] = useState(false);
   const [railOpen, setRailOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(() => readInspectorOpen());
+  const [focusedStepId, setFocusedStepId] = useState<string | undefined>();
   const [closing, setClosing] = useState(false);
   const [panelKey, setPanelKey] = useState(0);
 
+  const toggleInspector = () => {
+    setInspectorOpen((current) => {
+      const next = !current;
+      writeInspectorOpen(next);
+      return next;
+    });
+  };
+
   const assistantApi = useClient<ChatAssistantController>();
+  const restartAction = useAction(
+    {
+      handler: async () => {
+        if (!projectId || !chat.conversationId) return;
+        await assistantApi.restartAssistantSession({
+          params: { projectId, roomId: chat.conversationId },
+        });
+      },
+      invalidates: [
+        ["assistant-session", projectId, chat.conversationId, agent?.id],
+        ["assistant-conversations", projectId, agent?.id],
+      ],
+    },
+    [assistantApi, projectId, chat.conversationId, agent?.id],
+  );
   const sessionQuery = useQuery(
     {
       key: ["assistant-session", projectId, chat.conversationId, agent?.id],
@@ -423,7 +452,7 @@ const AssistantPanel = () => {
         railOpen={railOpen}
         inspectorOpen={inspectorOpen}
         onToggleRail={() => setRailOpen((v) => !v)}
-        onToggleInspector={() => setInspectorOpen((v) => !v)}
+        onToggleInspector={toggleInspector}
         onCollapse={() => setMaximized(false)}
         onClose={() => setOpen(false)}
         rail={
@@ -435,8 +464,14 @@ const AssistantPanel = () => {
             currentConversationId={chat.conversationId}
             disabled={chat.loading}
             onSelectAgent={select}
-            onNewSession={() => void chat.open()}
-            onOpenConversation={(id) => void chat.open(id)}
+            onNewSession={() => {
+              setFocusedStepId(undefined);
+              void chat.open();
+            }}
+            onOpenConversation={(id) => {
+              setFocusedStepId(undefined);
+              void chat.open(id);
+            }}
             onNavigateChatRooms={() => setOpen(false)}
           />
         }
@@ -446,7 +481,21 @@ const AssistantPanel = () => {
             {...panelProps}
             maximized
             hideHeader
+            focusedStepId={focusedStepId}
             renderMessageActions={renderMessageActions}
+          />
+        }
+        inspector={
+          <AssistantHarnessInspector
+            projectSlug={project.slug}
+            messages={chat.messages}
+            session={sessionQuery.data}
+            restarting={restartAction.loading}
+            onFocusStep={(stepId) => {
+              setFocusedStepId(undefined);
+              window.requestAnimationFrame(() => setFocusedStepId(stepId));
+            }}
+            onRestartWarmSession={() => void restartAction.run()}
           />
         }
       />
