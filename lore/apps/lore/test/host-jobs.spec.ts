@@ -3,7 +3,10 @@ import {
   CoreBuckets,
   HostJobController,
   HostJobs,
+  HostJobLogService,
   HostJobService,
+  HostJobSpecService,
+  HostJobStateService,
   type HostLogJob,
   MachineCommandService,
   MachineCommandTransport,
@@ -58,23 +61,17 @@ class RecordingTransport extends MachineCommandTransport {
 }
 
 /**
- * Counts the frames kept, each one raw statement the ORM's events do not
- * announce (#Q4757).
+ * Substitutes `HostJobStateService` so a spec can let a move race a dispatch's
+ * claim write (#Q5293, #Q5470).
  */
-class CountingHostJobService extends HostJobService {
-  public frames = 0;
-  /**
-   * Run as a move checks its target, before its write: where a spec lets a
-   * dispatch race the move (#Q5293).
-   */
-  public beforeMoveWrite?: () => Promise<void>;
+class CountingHostJobStateService extends HostJobStateService {
   /**
    * Run as a pump claims a job, before its write: where a spec lets a move
    * race the dispatch (#Q5293).
    */
   public beforeClaim?: (jobId: string) => Promise<void>;
-  protected override async transition(
-    ...args: Parameters<HostJobService["transition"]>
+  public override async transition(
+    ...args: Parameters<HostJobStateService["transition"]>
   ): Promise<boolean> {
     const [job, values] = args;
     const hook = this.beforeClaim;
@@ -84,8 +81,20 @@ class CountingHostJobService extends HostJobService {
     }
     return super.transition(...args);
   }
-  protected override async refusalOf(
-    ...args: Parameters<HostJobService["refusalOf"]>
+}
+
+/**
+ * Substitutes `HostJobSpecService` so a spec can let a dispatch race a move's
+ * write (#Q5293, #Q5470).
+ */
+class CountingHostJobSpecService extends HostJobSpecService {
+  /**
+   * Run as a move checks its target, before its write: where a spec lets a
+   * dispatch race the move (#Q5293).
+   */
+  public beforeMoveWrite?: () => Promise<void>;
+  public override async refusalOf(
+    ...args: Parameters<HostJobSpecService["refusalOf"]>
   ): Promise<string | undefined> {
     const refusal = await super.refusalOf(...args);
     const hook = this.beforeMoveWrite;
@@ -93,8 +102,16 @@ class CountingHostJobService extends HostJobService {
     await hook?.();
     return refusal;
   }
-  protected override async keepFrame(
-    ...args: Parameters<HostJobService["keepFrame"]>
+}
+
+/**
+ * Counts the frames kept, each one raw statement the ORM's events do not
+ * announce (#Q4757, #Q5470).
+ */
+class CountingHostJobLogService extends HostJobLogService {
+  public frames = 0;
+  public override async keepFrame(
+    ...args: Parameters<HostJobLogService["keepFrame"]>
   ): Promise<boolean> {
     this.frames += 1;
     return super.keepFrame(...args);
@@ -141,7 +158,12 @@ const setup = async (env: Record<string, string> = {}) => {
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:", ...env },
   });
   alepha.with({ provide: MachineCommandTransport, use: RecordingTransport });
-  alepha.with({ provide: HostJobService, use: CountingHostJobService });
+  alepha.with({
+    provide: HostJobStateService,
+    use: CountingHostJobStateService,
+  });
+  alepha.with({ provide: HostJobSpecService, use: CountingHostJobSpecService });
+  alepha.with({ provide: HostJobLogService, use: CountingHostJobLogService });
   alepha.with({ provide: MemberFeed, use: RecordingMemberFeed });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
@@ -1595,10 +1617,10 @@ describe("HostJobService", () => {
       const target = await other();
       const first = await start(w);
       const waiting = await start(w);
-      const service = w.service as CountingHostJobService;
+      const specService = w.alepha.inject(CountingHostJobSpecService);
       // The old machine frees its slot and its pump claims the job, between
       // the move's checks and its write.
-      service.beforeMoveWrite = async () => {
+      specService.beforeMoveWrite = async () => {
         await finish(w, (await commandOf(w, first.id)).id, {
           status: "done",
           exitCode: 0,
@@ -1632,10 +1654,10 @@ describe("HostJobService", () => {
       });
       const first = await start(w);
       const waiting = await start(w);
-      const service = w.service as CountingHostJobService;
+      const stateService = w.alepha.inject(CountingHostJobStateService);
       // The old machine's pump has read the job as queued, and the move
       // lands before its claim.
-      service.beforeClaim = async (jobId) => {
+      stateService.beforeClaim = async (jobId) => {
         if (jobId === waiting.id) await w.service.move(waiting.id, target.id);
       };
 
@@ -1984,7 +2006,7 @@ describe("HostJobService", () => {
         statements.push(`update ${tableName}`);
       }),
     ];
-    const kept = w.alepha.inject(CountingHostJobService);
+    const kept = w.alepha.inject(CountingHostJobLogService);
     kept.frames = 0;
     await w.service.appendLog(w.machine, frame(4, "two\n"), known);
     for (const it of off) it();
