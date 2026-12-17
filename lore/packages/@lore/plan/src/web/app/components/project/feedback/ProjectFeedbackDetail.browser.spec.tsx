@@ -18,6 +18,7 @@ import { LinkProvider } from "alepha/server/links";
 import { beforeAll, describe, it } from "vitest";
 
 import type { FeedbackResource } from "../../../../../api/schemas/feedbackResourceSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import { WorkShell } from "../../../shell/WorkShell.ts";
 import ProjectFeedbackDetail from "./ProjectFeedbackDetail.tsx";
 
@@ -157,6 +158,7 @@ describe("ProjectFeedbackDetail - accept then dismiss", () => {
     // Core's pins slot (#E175), read by the page's robot button.
     alepha.inject(PinnedPromptsSlot);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     // The atom validates against `projectResourceSchema`, so this is the
@@ -238,6 +240,7 @@ describe("ProjectFeedbackDetail - confirmed triage", () => {
     alepha.inject(WorkShell);
     alepha.inject(PinnedPromptsSlot);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, projectFixture() as never);
@@ -472,6 +475,7 @@ describe("ProjectFeedbackDetail - Trust", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(WorkShell);
     // Core's pins slot (#E175), read by the page's robot button.
     alepha.inject(PinnedPromptsSlot);

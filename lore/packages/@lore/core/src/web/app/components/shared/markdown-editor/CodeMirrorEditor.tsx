@@ -10,7 +10,6 @@ import {
   useRef,
 } from "react";
 
-import type { I18n } from "../../../services/I18n.ts";
 import { createMarkdownExtensions } from "./codeMirrorSetup.ts";
 import { imageMarkdown, insertAtCursor } from "./insertAtCursor.ts";
 
@@ -70,7 +69,7 @@ export interface CodeMirrorEditorProps {
  * something upstream is rewriting the markdown and that is the bug.
  */
 const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const hintId = useId();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);

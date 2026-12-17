@@ -2,7 +2,6 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import type { EditorView } from "@codemirror/view";
 import { useI18n } from "alepha/react/i18n";
 
-import type { I18n } from "../../../services/I18n.ts";
 import { markdownCommands } from "./markdownCommands.ts";
 import { MARKDOWN_TOOLBAR_GROUPS } from "./markdownToolbarActions.ts";
 import MarkdownToolbarBand from "./MarkdownToolbarBand.tsx";
@@ -39,7 +38,7 @@ export interface MarkdownFormatToolbarProps {
  * `codeMirrorSetup.ts`, the label is where to say so.
  */
 const MarkdownFormatToolbar = (props: MarkdownFormatToolbarProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     // ⚠️ The band's geometry lives in `MarkdownToolbarBand`, not here, and

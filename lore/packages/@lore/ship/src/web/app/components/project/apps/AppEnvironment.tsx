@@ -1,6 +1,6 @@
 import { Badge, Button, TimeAgo } from "@alepha/ui";
 import { DataTable } from "@alepha/ui/table";
-import { currentProjectAtom, type I18n, useRank } from "@lore/core/web";
+import { currentProjectAtom, useRank } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { FileUp, KeyRound, Lock, Pencil, Plus, Trash2 } from "lucide-react";
@@ -52,7 +52,7 @@ import {
  * refuses nothing.
  */
 const AppEnvironment = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const secretApi = useClient<AppSecretController>();
   const [project] = useStore(currentProjectAtom);

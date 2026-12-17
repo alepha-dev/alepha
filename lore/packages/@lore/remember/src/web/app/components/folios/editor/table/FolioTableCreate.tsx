@@ -1,6 +1,6 @@
 import { Button } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useStore } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -26,7 +26,7 @@ export interface FolioTableCreateProps {
  * has a draft to type into first, so it is created on submit.
  */
 const FolioTableCreate = (props: FolioTableCreateProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const [folios, setFolios] = useStore(userFoliosAtom);
   const folioApi = useClient<FolioController>();

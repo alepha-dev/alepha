@@ -1,5 +1,4 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
@@ -26,7 +25,7 @@ export interface EpicCreateSheetProps {
  * `EpicCreate`; this is only the container.
  */
 const EpicCreateSheet = (props: EpicCreateSheetProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>

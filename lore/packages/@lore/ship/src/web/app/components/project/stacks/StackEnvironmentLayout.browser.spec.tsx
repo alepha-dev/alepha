@@ -14,6 +14,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { StackResource } from "../../../../../api/schemas/stackResourceSchema.ts";
 import type { StackServicesResource } from "../../../../../api/schemas/stackServicesResourceSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import StackEnvironmentLayout from "./StackEnvironmentLayout.tsx";
 
 const MACHINE = "00000000-0000-4000-8000-0000000000aa";
@@ -153,6 +154,7 @@ describe("StackEnvironmentLayout", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

@@ -13,7 +13,6 @@ import {
 import type { RowActionContext, RowActionEntry } from "@alepha/ui/table";
 import {
   formatReference,
-  type I18n,
   type PinnedPromptItem,
   usePinnedPrompts,
 } from "@lore/core/web";
@@ -45,7 +44,7 @@ export interface CoverageGapsProps {
  * the drill-down, and 80 chips pushed every section below off the pane.
  */
 const CoverageGaps = (props: CoverageGapsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<RequirementCoverageController>();
   // What is pinned on a gap's view, its item filled in (#Q4752).
   const pins = usePinnedPrompts();

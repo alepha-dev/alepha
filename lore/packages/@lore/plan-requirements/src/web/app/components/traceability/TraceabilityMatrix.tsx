@@ -1,5 +1,5 @@
 import { Segmented } from "@alepha/ui";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
@@ -36,7 +36,7 @@ const VIEW_LABEL_KEYS = {
  * lists the page already reads; a row opens its impact chain.
  */
 const TraceabilityMatrix = (props: TraceabilityMatrixProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [view, setView] = useState<"usecase" | "epic" | "persona">("usecase");
   const epics = [
     ...new Map(

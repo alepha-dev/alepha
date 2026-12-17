@@ -8,6 +8,7 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { describe, it } from "vitest";
 
 import type { MonitorListItem } from "../../../../../api/schemas/monitorListItemSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppUptimeCard from "./AppUptimeCard.tsx";
 
 /**
@@ -22,6 +23,7 @@ describe("AppUptimeCard", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     const monitor = {
       id: "m1",

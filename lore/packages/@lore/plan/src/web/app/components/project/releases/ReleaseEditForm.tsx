@@ -1,7 +1,7 @@
 import { Button, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { RELEASE_TAG_MAX_LENGTH } from "@lore/core/schemas";
-import type { I18n, LinkedCollection } from "@lore/core/web";
+import type { LinkedCollection } from "@lore/core/web";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { useClient, useInject } from "alepha/react";
@@ -52,7 +52,7 @@ export interface ReleaseEditFormProps {
  * rather than reopening on an abandoned draft.
  */
 const ReleaseEditForm = (props: ReleaseEditFormProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const api = useClient<ReleaseController>();
   const router = useRouter();

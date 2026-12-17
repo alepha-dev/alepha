@@ -3,7 +3,6 @@ import type { EditorView } from "@codemirror/view";
 import { useI18n } from "alepha/react/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { I18n } from "../../../services/I18n.ts";
 import { markdownCommands } from "./markdownCommands.ts";
 import { MARKDOWN_TOOLBAR_GROUPS } from "./markdownToolbarActions.ts";
 
@@ -56,7 +55,7 @@ const SHOW_AFTER_POINTER_UP_MS = 150;
  * shift+arrows and cmd+A show the bar on the `selectionchange` itself.
  */
 const MarkdownSelectionToolbar = (props: MarkdownSelectionToolbarProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [position, setPosition] = useState<ToolbarPosition | null>(null);
   /**
    * Whether a pointer is currently down on the editor.

@@ -8,7 +8,6 @@ import {
   Input,
   useToast,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Plus, Trash2 } from "lucide-react";
@@ -37,7 +36,7 @@ export interface ProjectErrorRulesDialogProps {
  * mass-delete selection).
  */
 const ProjectErrorRulesDialog = (props: ProjectErrorRulesDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const projectErrorApi = useClient<ProjectErrorController>();
   // The rule list stays readable - it is what the inbox is filtering on - and
   // only the two writes close.

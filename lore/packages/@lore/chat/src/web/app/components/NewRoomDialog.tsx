@@ -8,7 +8,6 @@ import {
   DialogTitle,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -30,7 +29,7 @@ export interface NewRoomDialogProps {
  * The creator is the room's first member.
  */
 const NewRoomDialog = (props: NewRoomDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<ChatRoomController>();
 
   const create = useAction<

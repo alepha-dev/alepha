@@ -5,7 +5,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 export interface AppDeployLogDialogProps {
@@ -25,7 +24,7 @@ export interface AppDeployLogDialogProps {
  * survives a Worker restart and reads the same after the run as during it.
  */
 const AppDeployLogDialog = (props: AppDeployLogDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const log = (props.run?.log ?? []) as Array<{ at: string; text: string }>;
 
   return (

@@ -53,7 +53,6 @@ import type { ProjectMachineController } from "../../../../../api/controllers/Pr
 import type { MachineResource } from "../../../../../api/schemas/machineResourceSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { userProjectsAtom } from "../../../atoms/userProjectsAtom.ts";
-import { type I18n } from "../../../services/I18n.ts";
 import { useUserProjects } from "../../account/useUserProjects.ts";
 import {
   MachineBulk,
@@ -93,7 +92,7 @@ const INSTALL_URL = "https://alepha.dev/bay/install.sh";
  * held or borrowed.
  */
 const ProjectSettingsMachinesPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const toaster = useToast();
   const dialog = useDialog();

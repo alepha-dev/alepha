@@ -19,6 +19,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { ReleaseResource } from "../../../../../api/schemas/releaseResourceSchema.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import ProjectReleases from "./ProjectReleases.tsx";
 
 const RELEASED = "2026-09-03T10:00:00.000Z";
@@ -144,6 +145,7 @@ describe("ProjectReleases - the row menu and the deletes", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

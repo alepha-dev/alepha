@@ -1,5 +1,4 @@
 import type { AiChatToolSummary } from "@alepha/ui/ai";
-import type { I18n } from "@lore/core/web";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -55,7 +54,7 @@ const KIND_LABELS = {
  * assistant panel say the same thing in the same words.
  */
 export const useChatToolSummary = (): AiChatToolSummary => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const trace = useInject(ToolTrace);
   return (tools) => {
     const counted = (items: Array<{ kind: ToolKind; count: number }>) =>

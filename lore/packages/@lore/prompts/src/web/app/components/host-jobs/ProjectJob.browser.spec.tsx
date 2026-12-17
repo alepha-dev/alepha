@@ -20,6 +20,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { StrictMode } from "react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { PromptsI18n } from "../../services/PromptsI18n.ts";
 import ProjectJob from "./ProjectJob.tsx";
 
 const RUNNING = "00000000-0000-4000-8000-000000000001";
@@ -141,6 +142,7 @@ describe("ProjectJob", () => {
       // The job lists listen to the member feed (#Q4760).
       .with(MemberFeedHub);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

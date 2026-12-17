@@ -11,7 +11,6 @@ import type { InvitationController } from "../../../../api/controllers/Invitatio
 import type { ProjectController } from "../../../../api/controllers/ProjectController.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { storeHomeOverview } from "../../services/homeOverviewWrite.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { useUserProjects } from "./useUserProjects.ts";
 
 const AccountInvitations = () => {
@@ -20,7 +19,7 @@ const AccountInvitations = () => {
   const router = useRouter();
   const alepha = useAlepha();
   const toaster = useToast();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const account = useSettingsDialog("account");
   // `onAccepted` reads the list to find the project it just joined.
   useUserProjects();

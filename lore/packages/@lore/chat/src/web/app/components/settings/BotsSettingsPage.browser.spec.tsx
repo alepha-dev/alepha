@@ -17,6 +17,7 @@ import { LinkProvider } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
 
 import type { ChatAgentResource } from "../../../../api/schemas/chatAgentResourceSchema.ts";
+import { ChatI18n } from "../../services/ChatI18n.ts";
 import BotsSettingsPage from "./BotsSettingsPage.tsx";
 
 // The lazy editor chunk, loaded before any spec waits on the dialog.
@@ -124,7 +125,8 @@ describe("Settings > Hosts > Bots", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(ChatI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(

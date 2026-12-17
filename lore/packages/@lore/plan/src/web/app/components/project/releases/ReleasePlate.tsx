@@ -1,9 +1,5 @@
 import { Badge, Button, useDialog } from "@alepha/ui";
-import {
-  type I18n,
-  type LinkedCollection,
-  formatReference,
-} from "@lore/core/web";
+import { type LinkedCollection, formatReference } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
@@ -67,7 +63,7 @@ export interface ReleasePlateProps {
  */
 const ReleasePlate = (props: ReleasePlateProps) => {
   const { release } = props;
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const dialog = useDialog();
   const releaseApi = useClient<ReleaseController>();
   // Three counts on one line: "(s)" would be the loudest thing on it.

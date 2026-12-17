@@ -6,7 +6,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { StackTarget } from "./stackTarget.ts";
@@ -22,7 +21,7 @@ export interface StackVolumesTabProps {
  * anywhere, and the page says so by name.
  */
 const StackVolumesTab = (props: StackVolumesTabProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { data } = useStackServices(props.target);
   const volumes = data?.volumes ?? [];
 

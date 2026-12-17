@@ -1,6 +1,5 @@
 import {
   type WikiLinkPreviewProps,
-  type I18n,
   formatReference,
   WikiLinkPreviewState,
 } from "@lore/core/web";
@@ -19,7 +18,7 @@ import { type EpicStatus, STATUS_LABEL_KEYS } from "./epicStatus.ts";
  */
 const EpicReferencePreview = (props: WikiLinkPreviewProps) => {
   const epicApi = useClient<EpicController>();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { projectId, id } = props;
 
   const query = useQuery<EpicPreviewData>(

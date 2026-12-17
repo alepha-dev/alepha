@@ -5,7 +5,6 @@ import {
   capabilityOption,
   useRank,
   currentProjectAtom,
-  type I18n,
 } from "@lore/core/web";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -91,7 +90,7 @@ const ProjectApps = () => {
   // `l` for the two date columns. ⚠️ `I18nLocalizeOptions` has `date` only,
   // so a date-and-time cell passes a dayjs format string rather than a
   // `time` option that does not exist.
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const { can } = useRank();
   const router = useRouter();
   const dateTime = useInject(DateTimeProvider);

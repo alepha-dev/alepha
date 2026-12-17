@@ -4,7 +4,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 
 import type { DashboardCardLink } from "../../../../../api/schemas/DashboardMetricCatalog.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface DashboardTileNoteProps {
   /**
@@ -20,7 +19,7 @@ export interface DashboardTileNoteProps {
 }
 
 const DashboardTileNote = (props: DashboardTileNoteProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // The link's route comes from a resolver, which may be any module's.
   const router = useRouter<any>();
   const more = props.more;

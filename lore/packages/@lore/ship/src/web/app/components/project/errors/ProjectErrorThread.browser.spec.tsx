@@ -27,6 +27,7 @@ import { afterEach, beforeAll, describe, expect as check, it } from "vitest";
 import type { ProjectErrorDetail } from "../../../../../api/schemas/projectErrorDetailSchema.ts";
 import type { ProjectErrorThreadEntry } from "../../../../../api/schemas/projectErrorThreadEntrySchema.ts";
 import type { ProjectErrorThreadJob } from "../../../../../api/schemas/projectErrorThreadJobSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ProjectErrorThread from "./ProjectErrorThread.tsx";
 
 class RecordingLinkProvider extends LinkProvider {
@@ -178,6 +179,7 @@ describe("ProjectErrorThread", () => {
       .with(AlephaReactI18n)
       .with(Routes);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     alepha.inject(ElementReferenceRegistry);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");

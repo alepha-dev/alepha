@@ -7,6 +7,7 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { describe, expect, it } from "vitest";
 
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import FeedbackThreadBody from "./FeedbackThreadBody.tsx";
 
 /**
@@ -41,6 +42,7 @@ const mount = async (
   // What `LoreViewer` reads, injected before the container locks.
   alepha.inject(ElementReferenceRegistry);
   alepha.inject(I18n);
+  alepha.inject(PlanI18n);
   await alepha.start();
 
   return render(

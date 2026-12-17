@@ -2,7 +2,6 @@ import { cn } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import type { DashboardCardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { markerPosition, scaleSeries } from "./dashboardSeriesScale.ts";
 import DashboardSparkline from "./DashboardSparkline.tsx";
 
@@ -32,7 +31,7 @@ export interface DashboardTileChartProps {
  * an error chart) is a dashed rule at its instant, named by its title.
  */
 const DashboardTileChart = (props: DashboardTileChartProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const series = props.value.series ?? [];
   if (series.length === 0) return null;
 

@@ -4,7 +4,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronDown } from "lucide-react";
 
@@ -47,7 +46,7 @@ export interface QuestStatusPickerProps {
  */
 const QuestStatusPicker = (props: QuestStatusPickerProps) => {
   const { quest } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const status = quest.metadata.status;
   const label = tr(QUEST_STATUS_LABEL_KEYS[status]);
   const Icon = QUEST_STATUS_ICON[status];

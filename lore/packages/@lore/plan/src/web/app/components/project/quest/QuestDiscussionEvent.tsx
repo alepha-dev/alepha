@@ -2,12 +2,11 @@ import { TimeAgo } from "@alepha/ui";
 import {
   currentProjectAtom,
   displayName,
-  type I18n,
   LoreViewer,
   type ProjectUser,
 } from "@lore/core/web";
 import { useStore } from "alepha/react";
-import { useI18n } from "alepha/react/i18n";
+import { type I18nProvider, useI18n } from "alepha/react/i18n";
 import {
   Archive,
   ArchiveRestore,
@@ -52,7 +51,7 @@ export interface QuestDiscussionEventProps {
  */
 const QuestDiscussionEvent = (props: QuestDiscussionEventProps) => {
   const { entry } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   // Keyed on the feedback id, so this and the badge on the quest above it
   // pay for one read between them. Disabled for the events that carry no
@@ -171,7 +170,7 @@ const QuestDiscussionEvent = (props: QuestDiscussionEventProps) => {
   );
 };
 
-type Tr = ReturnType<typeof useI18n<I18n, "en">>["tr"];
+type Tr = I18nProvider["tr"];
 
 /**
  * The plain-text half of the row. Two events say more than their action

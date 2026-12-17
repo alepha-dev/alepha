@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { FolioColumnResource } from "../../../../../../api/schemas/folioColumnResourceSchema.ts";
 import type { FolioRowResource } from "../../../../../../api/schemas/folioRowResourceSchema.ts";
+import { RememberI18n } from "../../../../services/RememberI18n.ts";
 // Imported at the top of the spec, not lazily: the document loads the grid
 // as a lazy chunk, and a jsdom waitFor races a chunk still loading.
 import FolioTableGrid, { type FolioTableGridProps } from "./FolioTableGrid.tsx";
@@ -49,6 +50,7 @@ describe("FolioTableGrid", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

@@ -10,7 +10,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { type I18n, useRank } from "@lore/core/web";
+import { useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useQuery, useQueryClient } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -33,7 +33,7 @@ export interface StackVariablesTabProps {
  * since a deploy is refused until they are set.
  */
 const StackVariablesTab = (props: StackVariablesTabProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const dialog = useDialog();
   const toaster = useToast();

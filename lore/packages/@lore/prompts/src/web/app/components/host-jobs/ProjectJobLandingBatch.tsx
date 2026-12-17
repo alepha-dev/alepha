@@ -1,6 +1,5 @@
 import { Badge, textLinkClassName } from "@alepha/ui";
 import type { LandingBatchView } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ExternalLink } from "lucide-react";
 
@@ -14,7 +13,7 @@ export interface ProjectJobLandingBatchProps {
  * came of it, a skip with the landing job's reason and a member's note.
  */
 const ProjectJobLandingBatch = (props: ProjectJobLandingBatchProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { batch } = props;
   return (
     <span

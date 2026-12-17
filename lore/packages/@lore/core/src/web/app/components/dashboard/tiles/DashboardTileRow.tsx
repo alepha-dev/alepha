@@ -5,7 +5,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 
 import type { DashboardCardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import {
   DASHBOARD_FILL_CLASS,
   DASHBOARD_PILL_CLASS,
@@ -32,7 +31,7 @@ export interface DashboardTileRowProps {
  * gives: `fromNow()` differs between the server render and hydration.
  */
 const DashboardTileRow = (props: DashboardTileRowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.

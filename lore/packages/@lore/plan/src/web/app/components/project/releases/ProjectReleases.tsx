@@ -10,7 +10,6 @@ import {
   SubscriptionBell,
   currentProjectAtom,
   loreDocsUrl,
-  type I18n,
   formatReference,
   OutboundLink,
 } from "@lore/core/web";
@@ -85,7 +84,7 @@ import { useSetDefaultRelease } from "./useSetDefaultRelease.ts";
  * arrive at the top without the table having to know what "open" means.
  */
 const ProjectReleases = () => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
   // Write-only. The table fetches its own rows, but the atom is what the

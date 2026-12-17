@@ -9,7 +9,6 @@ import {
   Input,
   Label,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
@@ -104,7 +103,7 @@ export interface ReleaseCreateDialogProps {
  * reader is typing.
  */
 const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const releaseApi = useClient<ReleaseController>();
 
   const [tag, setTag] = useState(props.open ? (props.initialTag ?? "") : "");

@@ -47,6 +47,27 @@ export interface I18nCheckResult {
    * string in another, a warning for a category the language never selects.
    */
   pluralIssues: I18nPluralIssue[];
+  /**
+   * Keys declared more than once for the same language across dictionary
+   * files (or within one catalog). `I18nProvider` resolves the first
+   * registered catalog silently, so duplicates cause shadowing bugs.
+   */
+  duplicates: I18nDuplicateKey[];
+}
+
+export interface I18nDuplicateKey {
+  /**
+   * The dotted key declared more than once for the same language.
+   */
+  key: string;
+  /**
+   * The language in which the key is duplicated.
+   */
+  lang: string;
+  /**
+   * Absolute paths of the dictionary files declaring the key.
+   */
+  files: string[];
 }
 
 export interface I18nPluralIssue {
@@ -336,6 +357,10 @@ export class I18nCheckService {
       Array<{ lang: string | undefined; file: string; names: string[] | null }>
     >();
 
+    // lang → key → files declaring it (to detect duplicates across split
+    // dictionaries or within a single catalog for the same language).
+    const langKeyFiles = new Map<string, Map<string, string[]>>();
+
     const dictionaryFiles: string[] = [];
     const allKeys = new Set<string>();
     const badPlaceholders: I18nBadPlaceholder[] = [];
@@ -382,6 +407,16 @@ export class I18nCheckService {
         const lang =
           fileLang.get(file) ??
           inlineLangs.get(file)?.find((r) => at > r.start && at < r.end)?.lang;
+        if (lang) {
+          let byKey = langKeyFiles.get(lang);
+          if (!byKey) {
+            byKey = new Map<string, string[]>();
+            langKeyFiles.set(lang, byKey);
+          }
+          const files = byKey.get(m[1]) ?? [];
+          files.push(file);
+          byKey.set(m[1], files);
+        }
         const list = entries.get(m[1]) ?? [];
         list.push({ lang, file, names: value });
         entries.set(m[1], list);
@@ -414,6 +449,18 @@ export class I18nCheckService {
 
     const pluralIssues = this.checkPlurals(entries, sourceFiles);
 
+    const duplicates: I18nDuplicateKey[] = [];
+    for (const [lang, byKey] of langKeyFiles) {
+      for (const [key, files] of byKey) {
+        if (files.length > 1) {
+          duplicates.push({ key, lang, files: [...files].sort() });
+        }
+      }
+    }
+    duplicates.sort(
+      (a, b) => a.lang.localeCompare(b.lang) || a.key.localeCompare(b.key),
+    );
+
     let exemptKeys = 0;
     const unused: string[] = [];
     for (const key of allKeys) {
@@ -439,6 +486,7 @@ export class I18nCheckService {
       missingArgs,
       missingNames,
       pluralIssues,
+      duplicates,
     };
   }
 

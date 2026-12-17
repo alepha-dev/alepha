@@ -10,7 +10,6 @@ import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { pageCrumbAtom } from "../../atoms/pageCrumbAtom.ts";
 import { projectCreateOpenAtom } from "../../atoms/projectCreateOpenAtom.ts";
 import { ProjectShellRegistry } from "../../registries/ProjectShellRegistry.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import HeaderRepositoryButton from "../shared/header/HeaderRepositoryButton.tsx";
@@ -43,7 +42,7 @@ const ProjectView = () => {
   const alepha = useAlepha();
   const shell = useInject(ProjectShellRegistry);
   const trail = useInject(ProjectTrail);
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // On the way to another project, the shell describes no page: the one still
   // mounted belongs to the project being left, and the atoms already name the
   // next one, so its sidebar entry, quest log and crumbs would all be wrong.

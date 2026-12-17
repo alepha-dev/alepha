@@ -1,5 +1,5 @@
 import { Button, Card, CardContent, Segmented } from "@alepha/ui";
-import { currentProjectAtom, type I18n, LoreViewer } from "@lore/core/web";
+import { currentProjectAtom, LoreViewer } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Download } from "lucide-react";
@@ -18,7 +18,7 @@ export interface UseCaseScenarioProps {
  * Gherkin.
  */
 const UseCaseScenario = (props: UseCaseScenarioProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const useCase = props.useCase;
   const [project] = useStore(currentProjectAtom);
   const [view, setView] = useState<"steps" | "lanes">("steps");

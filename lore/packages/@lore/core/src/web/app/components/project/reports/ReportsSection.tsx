@@ -4,7 +4,6 @@ import { useI18n } from "alepha/react/i18n";
 import { Download } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { I18n } from "../../../services/I18n.ts";
 import {
   ReportsCsv,
   type ReportsCsvRow,
@@ -36,7 +35,7 @@ export interface ReportsSectionProps {
  * these.
  */
 const ReportsSection = (props: ReportsSectionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const csv = useInject(ReportsCsv);
 
   return (

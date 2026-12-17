@@ -12,7 +12,6 @@ import {
 import { DataTable } from "@alepha/ui/table";
 import {
   currentProjectAtom,
-  type I18n,
   formatReference,
   usePinnedPrompts,
 } from "@lore/core/web";
@@ -87,7 +86,7 @@ export interface ProjectEpicQuestsProps {
  * `Page<T>` can express.
  */
 const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
   const pins = usePinnedPrompts();

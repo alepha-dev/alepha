@@ -11,7 +11,6 @@ import {
   useRank,
   capabilityOption,
   currentProjectAtom,
-  type I18n,
   TokenReveal,
 } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
@@ -59,7 +58,7 @@ import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
  * boundary.
  */
 const AppSettingsSigil = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const toaster = useToast();
   const dialog = useDialog();

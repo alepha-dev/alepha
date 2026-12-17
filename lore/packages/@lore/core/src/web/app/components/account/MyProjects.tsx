@@ -17,7 +17,6 @@ import type { ProjectOverviewResource } from "../../../../api/schemas/projectRes
 import { USER_DOCK_CAP } from "../../../../api/schemas/userDockCap.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { ProjectRailCard } from "../project/ProjectRailCard.tsx";
 import { useDock } from "../project/useDock.ts";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
@@ -57,7 +56,7 @@ import { useUserProjects } from "./useUserProjects.ts";
  * why (`MyProjectsPinSwitch`), so the refusal is explained where it happens.
  */
 const MyProjects = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [overview] = useStore(userProjectsAtom);
   const create = useProjectCreateEntry();
   const [dock] = useStore(userDockAtom);

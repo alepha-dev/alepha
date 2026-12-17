@@ -1,6 +1,6 @@
 import { useDialog, useToast } from "@alepha/ui";
 import type { DragEndEvent } from "@dnd-kit/core";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useAction, useAlepha, useClient, useQueryClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import type { Dispatch, SetStateAction } from "react";
@@ -87,7 +87,7 @@ export const useKanbanMove = (input: KanbanMoveInput) => {
   const toaster = useToast();
   const dialog = useDialog();
   const confirmLanded = useConfirmMarkLanded();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return useAction<[event: DragEndEvent], void>(
     {

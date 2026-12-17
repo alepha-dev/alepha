@@ -1,7 +1,6 @@
 import type {
   DashboardPickerContext,
   DashboardScopeOption,
-  I18n,
 } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -23,7 +22,7 @@ export const useDashboardEpicOptions = (
   // picker is reached from.
   _context: DashboardPickerContext,
 ): DashboardScopeOption[] => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [epics] = useStore(currentEpicsAtom);
 
   return useMemo(

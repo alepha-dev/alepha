@@ -5,7 +5,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Ellipsis, ShieldCheck, UserCheck } from "lucide-react";
 
@@ -48,7 +47,7 @@ export interface FeedbackTrustButtonProps {
  * already trusted or no longer pending whose reporter is not.
  */
 const FeedbackTrustButton = (props: FeedbackTrustButtonProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const reporterName = feedbackReporterName(
     props.feedback,
     tr("feedback.trust.reporter.someone"),

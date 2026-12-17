@@ -1,5 +1,4 @@
 import { Segmented } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useAlepha, useClient, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -39,7 +38,7 @@ const REMINDER_PRESETS: ReminderPreset[] = [
 ];
 
 const QuestViewSettings = (props: QuestViewSettingsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const client = useClient<QuestController>();
   const alepha = useAlepha();
   const dateTime = useInject(DateTimeProvider);

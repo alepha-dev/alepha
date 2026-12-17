@@ -8,7 +8,6 @@ import { useRouter, useRouterState } from "alepha/react/router";
 import type { ReportsUrl } from "../../../../../api/schemas/reportsUrlSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { ReportsTabRegistry } from "../../../registries/ReportsTabRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { hasCapability } from "../../../services/projectCapabilities.ts";
 import { ReportsUrlQuery } from "../../../services/ReportsUrlQuery.ts";
 import ReportsFilterSelect from "./ReportsFilterSelect.tsx";
@@ -35,7 +34,7 @@ export interface ReportsFilterBarProps {
  * bar holds still between tabs and says what does not apply here.
  */
 const ReportsFilterBar = (props: ReportsFilterBarProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.

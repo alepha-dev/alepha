@@ -5,7 +5,7 @@ import {
   type DataTableFilterFields,
   type RowActionContext,
 } from "@alepha/ui/table";
-import { currentProjectAtom, type I18n, CommitLink } from "@lore/core/web";
+import { currentProjectAtom, CommitLink } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useStore } from "alepha/react";
 import { useQuery } from "alepha/react";
@@ -110,7 +110,7 @@ interface ArtifactRow {
  * the most expensive: it would owe a settings page in the same commit.
  */
 const ProjectArtifacts = () => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const artifactApi = useClient<ArtifactController>();
   const [project] = useStore(currentProjectAtom);
   const deleteArtifact = useDeleteArtifact();

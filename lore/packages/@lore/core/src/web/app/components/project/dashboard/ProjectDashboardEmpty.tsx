@@ -3,7 +3,6 @@ import { useI18n } from "alepha/react/i18n";
 import { Gauge, Plus } from "lucide-react";
 
 import { loreDocsUrl } from "../../../services/docsUrl.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { OutboundLink } from "../../shared/OutboundLink.tsx";
 
 export interface ProjectDashboardEmptyProps {
@@ -54,7 +53,7 @@ export interface ProjectDashboardEmptyProps {
  * `loreDocsUrl`, as a secondary link under the action.
  */
 const ProjectDashboardEmpty = (props: ProjectDashboardEmptyProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const canAdd = props.canEdit && props.hasOfferableMetric;
 
   return (

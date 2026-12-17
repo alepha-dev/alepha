@@ -1,5 +1,5 @@
 import { DataTable } from "@alepha/ui/table";
-import { currentProjectAtom, formatReference, type I18n } from "@lore/core/web";
+import { currentProjectAtom, formatReference } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
@@ -29,7 +29,7 @@ export interface PersonaUseCasesProps {
  * result, each row opening the use case.
  */
 const PersonaUseCases = (props: PersonaUseCasesProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   // A page of this package, named by string.
   const router = useRouter<any>();

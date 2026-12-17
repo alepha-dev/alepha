@@ -1,5 +1,4 @@
 import { useDialog } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -28,7 +27,7 @@ export interface ProjectSettingsAreaPageProps {
  */
 const ProjectSettingsAreaPage = (props: ProjectSettingsAreaPageProps) => {
   const dialog = useDialog();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const areaApi = useClient<AreaController>();
   const [siblings] = useStore(currentAreasAtom);

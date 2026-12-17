@@ -31,7 +31,6 @@ import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { userProjectsAtom } from "../../../atoms/userProjectsAtom.ts";
 import { ProjectBlockerRegistry } from "../../../registries/ProjectBlockerRegistry.ts";
 import { setCurrentProject } from "../../../services/currentProjectWrite.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { mergeIntoProjectOverview } from "../../../services/projectOverviewWrite.ts";
 import { useRank } from "../../shared/useRank.ts";
 import ProjectSettingsConfirmationModal from "./ProjectSettingsConfirmationModal.tsx";
@@ -39,7 +38,7 @@ import ProjectSettingsConfirmationModal from "./ProjectSettingsConfirmationModal
 const ProjectSettingsDangerZoneSection = () => {
   const { can } = useRank();
   const alepha = useAlepha();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const projectApi = useClient<ProjectController>();
   const memberApi = useClient<MemberController>();
   const router = useRouter();

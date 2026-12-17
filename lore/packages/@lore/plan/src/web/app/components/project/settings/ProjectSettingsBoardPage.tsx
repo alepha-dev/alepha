@@ -8,11 +8,7 @@ import {
 } from "@alepha/ui/sortable";
 import type { ProjectController } from "@lore/core/api";
 import type { KanbanColumnSettings } from "@lore/core/schemas";
-import {
-  currentProjectAtom,
-  setCurrentProject,
-  type I18n,
-} from "@lore/core/web";
+import { currentProjectAtom, setCurrentProject } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useAlepha, useClient, useStore } from "alepha/react";
 import { useForm } from "alepha/react/form";
@@ -47,7 +43,7 @@ const columnStatusSchema = z.object({
  * on one scroll. Always listed: the board is always on with Work.
  */
 const ProjectSettingsBoardPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const projectApi = useClient<ProjectController>();
   const kanbanApi = useClient<KanbanController>();
@@ -260,7 +256,7 @@ interface ColumnRowProps {
 }
 
 const ColumnRow = (props: ColumnRowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [value, setValue] = useState(props.name);
 
   // `keepDirty: false` so the row follows the saved column: a refused or

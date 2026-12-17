@@ -1,5 +1,5 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@alepha/ui";
-import type { I18n, LinkedCollection } from "@lore/core/web";
+import type { LinkedCollection } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { Release } from "../../../../../api/entities/releases.ts";
@@ -26,7 +26,7 @@ export interface ReleaseEditSheetProps {
  * its description stopped being a bare textarea, so it moved.
  */
 const ReleaseEditSheet = (props: ReleaseEditSheetProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>

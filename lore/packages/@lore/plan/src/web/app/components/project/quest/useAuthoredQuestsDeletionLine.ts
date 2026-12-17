@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -12,7 +11,7 @@ import type { QuestAuthorshipController } from "../../../../../api/controllers/Q
  */
 export const useAuthoredQuestsDeletionLine = (): string | undefined => {
   const api = useClient<QuestAuthorshipController>();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   const count = useQuery(
     {

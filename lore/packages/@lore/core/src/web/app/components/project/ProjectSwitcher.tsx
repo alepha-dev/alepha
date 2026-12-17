@@ -19,7 +19,6 @@ import { useState } from "react";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import { ProjectCardDialog } from "./ProjectCardDialog.tsx";
@@ -41,7 +40,7 @@ import { RECENT_PROJECTS_CAP } from "./recentProjectsCap.ts";
  * its sidebar is still the closed off-canvas sheet, so nothing flashes.
  */
 const ProjectSwitcher = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const account = useSettingsDialog("account");
   const [project] = useStore(currentProjectAtom);

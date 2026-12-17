@@ -6,7 +6,7 @@ import {
   DropdownMenuTrigger,
   useDialog,
 } from "@alepha/ui";
-import { type I18n, useProjectExport } from "@lore/core/web";
+import { useProjectExport } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
@@ -58,7 +58,7 @@ export interface EpicMoreMenuProps {
  * `ActionErrorToaster`.
  */
 const EpicMoreMenu = (props: EpicMoreMenuProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const confirmDelete = useConfirmEpicDelete();
   const epicApi = useClient<EpicController>();

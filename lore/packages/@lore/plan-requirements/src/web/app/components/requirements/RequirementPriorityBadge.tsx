@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { RequirementPriority } from "../../../../api/schemas/requirementPrioritySchema.ts";
@@ -18,7 +17,7 @@ export interface RequirementPriorityBadgeProps {
  * and marked like a quest's priority.
  */
 const RequirementPriorityBadge = (props: RequirementPriorityBadgeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const Icon = REQUIREMENT_PRIORITY_ICONS[props.priority];
   return (
     <Badge variant="tint" tone={REQUIREMENT_PRIORITY_TONE[props.priority]}>

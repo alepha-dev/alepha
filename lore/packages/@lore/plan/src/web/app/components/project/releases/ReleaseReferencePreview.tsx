@@ -1,6 +1,5 @@
 import {
   type WikiLinkPreviewProps,
-  type I18n,
   formatReference,
   WikiLinkPreviewState,
 } from "@lore/core/web";
@@ -15,7 +14,7 @@ import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
  * the preview is a lookup by tag in the project layout's atom, never a fetch.
  */
 const ReleaseReferencePreview = (props: WikiLinkPreviewProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [releases] = useStore(currentReleasesAtom);
   const release = (releases ?? []).find((r) => r.tag === props.id);
 

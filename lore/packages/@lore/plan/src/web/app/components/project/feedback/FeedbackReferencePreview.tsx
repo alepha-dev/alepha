@@ -1,5 +1,4 @@
 import {
-  type I18n,
   type WikiLinkPreviewProps,
   formatReference,
   WikiLinkPreviewState,
@@ -13,7 +12,7 @@ import type { FeedbackController } from "../../../../../api/controllers/Feedback
  * A feedback item's hover card: its reference, title and status.
  */
 const FeedbackReferencePreview = (props: WikiLinkPreviewProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const feedbackApi = useClient<FeedbackController>();
   const { projectId, id } = props;
 

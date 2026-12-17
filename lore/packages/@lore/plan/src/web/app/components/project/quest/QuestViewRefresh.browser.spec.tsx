@@ -29,6 +29,7 @@ import {
   type QuestResource,
   questResourceSchema,
 } from "../../../../../api/schemas/questResourceSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import { WorkShell } from "../../../shell/WorkShell.ts";
 import QuestView from "./QuestView.tsx";
 
@@ -150,6 +151,7 @@ describe("QuestView refresh", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(WorkShell);
     alepha.inject(ResourceRailRegistry);
     // Core's pins slot (#E175), read by the page's robot button.

@@ -12,12 +12,7 @@ import {
   HOST_JOB_SAFETY_POLL_MS,
   type HostJobResource,
 } from "@lore/core/schemas";
-import {
-  AgentJobStepper,
-  type I18n,
-  currentProjectAtom,
-  useRank,
-} from "@lore/core/web";
+import { AgentJobStepper, currentProjectAtom, useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -72,7 +67,7 @@ export interface PromptJobsTableProps {
  * asks beside the read the list already did for each row.
  */
 const PromptJobsTable = (props: PromptJobsTableProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const api = useClient<HostJobController>();
   const prompts = useClient<PromptController>();
   const [project] = useStore(currentProjectAtom);

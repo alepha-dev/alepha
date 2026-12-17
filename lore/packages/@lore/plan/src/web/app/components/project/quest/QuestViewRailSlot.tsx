@@ -1,8 +1,4 @@
-import type {
-  I18n,
-  ResourceRailEntry,
-  ResourceRailSubject,
-} from "@lore/core/web";
+import type { ResourceRailEntry, ResourceRailSubject } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import type { LucideIcon } from "lucide-react";
 
@@ -19,7 +15,7 @@ export interface QuestViewRailSlotProps {
  * the entry's `useValue` hook is called the same way on every render.
  */
 const QuestViewRailSlot = (props: QuestViewRailSlotProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const value = props.entry.useValue(props.subject);
   return (
     <QuestViewRailRow

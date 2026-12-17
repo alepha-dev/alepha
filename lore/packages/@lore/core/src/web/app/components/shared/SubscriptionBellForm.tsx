@@ -5,8 +5,6 @@ import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
-import type { I18n } from "../../services/I18n.ts";
-
 /**
  * Whose events a bell with authors tells of (#Q4290): every one, all but the
  * viewer's own, or all but the project members'.
@@ -63,7 +61,7 @@ export interface SubscriptionBellAuthors {
  * button then reads Turn off.
  */
 const SubscriptionBellForm = (props: SubscriptionBellFormProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [events, setEvents] = useState(props.initial.events);
   const form = useForm({
     schema: z.object({

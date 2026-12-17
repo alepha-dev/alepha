@@ -8,7 +8,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import type { ReactNode } from "react";
 
-import type { I18n } from "../../services/I18n.ts";
 import MachineMetricsChart from "./MachineMetricsChart.client.tsx";
 import {
   DEFAULT_MACHINE_STATS_RANGE,
@@ -25,7 +24,7 @@ import { useMachine } from "./useMachine.ts";
  * (`getMachineMetrics`), so a month is a few hundred points.
  */
 const MachineMetrics = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const state = useRouterState();
   const { api, project, slug, machine } = useMachine();
   // Untyped on purpose: the tab's route belongs to whichever router
@@ -130,7 +129,7 @@ const MachineMetricsRange = (props: {
   range: z.Infer<typeof machineStatsRangeSchema>;
   onChange: (range: string) => void;
 }) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const form = useForm(
     {
       schema: z.object({ range: machineStatsRangeSchema }),

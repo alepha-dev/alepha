@@ -1,11 +1,17 @@
+import { ChatI18n } from "@lore/chat/web";
 import { virtualClientFake } from "@lore/core/testing";
 import {
   I18n,
   WikiLinkHoverProvider,
   BROKEN_HREF_PREFIX,
 } from "@lore/core/web";
+import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
+import { PlanI18n } from "@lore/plan/web";
 import { WorkShell } from "@lore/plan/web";
+import { PromptsI18n } from "@lore/prompts/web";
+import { RememberI18n } from "@lore/remember/web";
 import { KnowledgeShell } from "@lore/remember/web";
+import { ShipI18n } from "@lore/ship/web";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaLogger } from "alepha/logger";
@@ -14,6 +20,8 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
+
+import { AppI18n } from "@/web/AppI18n.ts";
 
 /**
  * Serves nothing: the link below is a broken reference, the one kind of card
@@ -69,6 +77,13 @@ describe("the wiki-link hover card", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(RememberI18n);
+    alepha.inject(ShipI18n);
+    alepha.inject(PlanRequirementsI18n);
+    alepha.inject(ChatI18n);
+    alepha.inject(PromptsI18n);
     // The kinds the app registers (#E75, #Q2624).
     alepha.inject(KnowledgeShell);
     alepha.inject(WorkShell);

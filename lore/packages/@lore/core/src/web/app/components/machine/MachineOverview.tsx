@@ -4,7 +4,6 @@ import { useI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
 
 import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import MachineModuleBadge from "./MachineModuleBadge.tsx";
 import { useMachine } from "./useMachine.ts";
 
@@ -14,7 +13,7 @@ import { useMachine } from "./useMachine.ts";
  * whether it runs the configuration Lore holds for it.
  */
 const MachineOverview = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { machine } = useMachine();
   if (!machine) {
     return null;

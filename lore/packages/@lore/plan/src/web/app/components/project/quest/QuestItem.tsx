@@ -1,7 +1,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import {
   currentProjectAtom,
-  type I18n,
   capabilityOption,
   formatReference,
 } from "@lore/core/web";
@@ -22,7 +21,7 @@ export interface QuestItemProps {
 const QuestItem = (props: QuestItemProps) => {
   const { quest } = props;
 
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
   const questEstimateEnabled = capabilityOption(project, "plan", "estimate");

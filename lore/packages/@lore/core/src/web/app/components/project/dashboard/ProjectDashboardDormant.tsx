@@ -1,8 +1,6 @@
 import { useI18n } from "alepha/react/i18n";
 import { Moon } from "lucide-react";
 
-import type { I18n } from "../../../services/I18n.ts";
-
 export interface ProjectDashboardDormantProps {
   /**
    * When the project last moved, ISO.
@@ -17,7 +15,7 @@ export interface ProjectDashboardDormantProps {
  * change October 2025.
  */
 const ProjectDashboardDormant = (props: ProjectDashboardDormantProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
 
   return (
     <p

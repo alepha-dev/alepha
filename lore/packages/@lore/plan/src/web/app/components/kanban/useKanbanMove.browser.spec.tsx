@@ -21,6 +21,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { QuestResource } from "../../../../api/schemas/questResourceSchema.ts";
 import { currentEpicsAtom } from "../../atoms/currentEpicsAtom.ts";
+import { PlanI18n } from "../../services/PlanI18n.ts";
 import type { ColumnDescriptor } from "./KanbanColumn.tsx";
 import { KanbanGrouping } from "./kanbanGrouping.ts";
 import { useKanbanMove } from "./useKanbanMove.ts";
@@ -149,6 +150,7 @@ describe("useKanbanMove", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, projectFixture());

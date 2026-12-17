@@ -18,7 +18,6 @@ import { useState } from "react";
 import type { AccountController } from "../../../../../api/controllers/AccountController.ts";
 import type { CodeRepositoryController } from "../../../../../api/controllers/CodeRepositoryController.ts";
 import type { CodeConnectResult } from "../../../../../api/schemas/codeConnectResultSchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import ProjectSettingsAccountAddDialog from "./ProjectSettingsAccountAddDialog.tsx";
 
 export interface ProjectSettingsRepositoryConnectDialogProps {
@@ -44,7 +43,7 @@ export interface ProjectSettingsRepositoryConnectDialogProps {
 const ProjectSettingsRepositoryConnectDialog = (
   props: ProjectSettingsRepositoryConnectDialogProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const accountsApi = useClient<AccountController>();
   const code = useClient<CodeRepositoryController>();

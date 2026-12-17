@@ -3,7 +3,6 @@ import { useAction, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRef, useState } from "react";
 
-import type { I18n } from "../../services/I18n.ts";
 import { useMachine } from "./useMachine.ts";
 
 /**
@@ -28,7 +27,7 @@ export interface MachineAppScaleTarget {
 const MAX_POLLS = 160;
 
 export const useMachineAppScale = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const toast = useToast();
   const { api, project, slug, refetch } = useMachine();

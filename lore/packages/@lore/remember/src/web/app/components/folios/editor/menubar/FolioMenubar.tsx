@@ -11,7 +11,7 @@ import {
   MenubarShortcut,
   MenubarTrigger,
 } from "@alepha/ui";
-import type { I18n, MarkdownEditorMode } from "@lore/core/web";
+import type { MarkdownEditorMode } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactElement } from "react";
@@ -68,7 +68,7 @@ export interface FolioMenubarProps {
  * realm — every remaining action is plain app state.
  */
 const FolioMenubar = (props: FolioMenubarProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // The document reads the same atom to put the level on its own root, so
   // the two are not wired to each other at all - which is what lets this
   // row keep rendering on the empty `/folios` state, where there is no

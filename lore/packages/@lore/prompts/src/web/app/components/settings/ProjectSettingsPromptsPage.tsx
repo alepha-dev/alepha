@@ -18,7 +18,6 @@ import {
 import type { HostJobController } from "@lore/core/api";
 import type { PromptResource } from "@lore/core/schemas";
 import {
-  type I18n,
   currentProjectAtom,
   useOptimisticWrite,
   useRank,
@@ -86,7 +85,7 @@ type Open =
  * drawn in its place; its dialog stays open on a refusal, on the field.
  */
 const ProjectSettingsPromptsPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const api = useClient<PromptController>();
   const jobsApi = useClient<HostJobController>();

@@ -20,7 +20,6 @@ import type { ProjectEventController } from "../../../../api/controllers/Project
 import type { SubscriptionController } from "../../../../api/controllers/SubscriptionController.ts";
 import type { SubscriptionChannel } from "../../../../api/schemas/subscriptionChannelSchema.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { NotificationLabels } from "../project/settings/notifications/NotificationLabels.ts";
 import SubscriptionBellForm, {
   type SubscriptionBellAuthors,
@@ -72,7 +71,7 @@ const CHANNEL_PREFIX = "channel:";
  * row per event: the server's key is unique.
  */
 export const SubscriptionBell = (props: SubscriptionBellProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<SubscriptionController>();
   const catalogApi = useClient<ProjectEventController>();
   const auth = useAuth();

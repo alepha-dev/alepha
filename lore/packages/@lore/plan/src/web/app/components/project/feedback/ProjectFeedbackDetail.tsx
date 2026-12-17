@@ -10,7 +10,6 @@ import {
 } from "@alepha/ui";
 import {
   currentProjectAtom,
-  type I18n,
   formatReference,
   useRank,
   PinnedPromptsButton,
@@ -76,7 +75,7 @@ const STATUS_ICON = {
 
 const ProjectFeedbackDetail = (props: ProjectFeedbackDetailProps) => {
   const { feedback } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const [currentUser] = useStore(currentUserAtom);
   const { can } = useRank();

@@ -7,7 +7,6 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { AccountController } from "../../../../api/controllers/AccountController.ts";
 import type { MachineIngress } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { machineIngressFormSchema } from "./machineIngressFormSchema.ts";
 import { useMachine } from "./useMachine.ts";
 
@@ -30,7 +29,7 @@ export interface MachineIngressFormProps {
  * shown back; its row says when one is held.
  */
 const MachineIngressForm = (props: MachineIngressFormProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const { api, project, slug } = useMachine();
   const accountApi = useClient<AccountController>();

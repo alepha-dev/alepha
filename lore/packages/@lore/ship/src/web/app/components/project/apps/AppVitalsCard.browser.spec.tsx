@@ -8,6 +8,7 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { describe, it } from "vitest";
 
 import { summariseVitalMetric } from "../../../../../api/vitalsPercentile.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppVitalsCard from "./AppVitalsCard.tsx";
 
 /**
@@ -32,6 +33,7 @@ describe("AppVitalsCard", () => {
     // until something injects it. Asserting on English strings rather than on
     // raw keys is the point: this spec is about what the card SAYS.
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     return alepha;
   };

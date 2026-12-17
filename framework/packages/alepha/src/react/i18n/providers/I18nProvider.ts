@@ -10,14 +10,17 @@ import { $head, BrowserHeadProvider } from "alepha/react/head";
 import { RouterLocaleProvider } from "alepha/react/router";
 import { $cookie } from "alepha/server/cookies";
 
-import type { ServiceDictionary } from "../hooks/useI18n.ts";
+import type {
+  RegisteredI18nService,
+  ServiceDictionary,
+} from "../hooks/useI18n.ts";
 import type { DictionaryEntry } from "../primitives/$dictionary.ts";
 import { LangDirection } from "../services/LangDirection.ts";
 import { RequestLangResolver } from "../services/RequestLangResolver.ts";
 
 export class I18nProvider<
-  S extends object,
-  K extends keyof ServiceDictionary<S>,
+  S extends object = RegisteredI18nService,
+  K extends keyof ServiceDictionary<S> = keyof ServiceDictionary<S>,
 > {
   protected log = $logger();
   protected alepha = $inject(Alepha);

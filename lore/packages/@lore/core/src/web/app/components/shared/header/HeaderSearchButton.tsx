@@ -12,7 +12,6 @@ import type { ReactElement } from "react";
 
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { spotlightOpenAtom } from "../../../atoms/spotlightOpenAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 /**
  * The search entry point — a magnifier in the header's icon cluster.
@@ -57,7 +56,7 @@ import type { I18n } from "../../../services/I18n.ts";
  * renders off-project: there, this returns `null` and the cluster is unchanged.
  */
 const HeaderSearchButton = (): ReactElement | null => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [, setSpotlight] = useStore(spotlightOpenAtom);
   const [project] = useStore(currentProjectAtom);
   const label = tr("header.actions.search");

@@ -8,7 +8,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { SettingsRow } from "@alepha/ui/settings";
-import { useRank, currentProjectAtom, type I18n } from "@lore/core/web";
+import { useRank, currentProjectAtom } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -50,7 +50,7 @@ export interface AppSettingsRenameProps {
  * moment any other row on this page PATCHes and writes a fresh instance back.
  */
 const AppSettingsRename = (props: AppSettingsRenameProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const router = useRouter();
   const toaster = useToast();

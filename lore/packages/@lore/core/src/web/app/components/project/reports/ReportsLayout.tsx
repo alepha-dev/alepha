@@ -6,7 +6,6 @@ import { NestedView, useRouter, useRouterState } from "alepha/react/router";
 import type { ReportsUrl } from "../../../../../api/schemas/reportsUrlSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { ReportsTabRegistry } from "../../../registries/ReportsTabRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import ReportsFilterBar from "./ReportsFilterBar.tsx";
 
 /**
@@ -32,7 +31,7 @@ export interface ReportsLayoutProps {
 }
 
 const ReportsLayout = (props: ReportsLayoutProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const routerState = useRouterState();
   const [project] = useStore(currentProjectAtom);

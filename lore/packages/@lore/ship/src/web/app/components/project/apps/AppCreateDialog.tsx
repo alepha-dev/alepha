@@ -11,7 +11,7 @@ import {
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { APP_NAME_MAX_LENGTH } from "@lore/core/schemas";
-import { currentProjectAtom, type I18n, TokenReveal } from "@lore/core/web";
+import { currentProjectAtom, TokenReveal } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useStore } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -71,7 +71,7 @@ export interface AppCreateDialogProps {
  * broken create.
  */
 const AppCreateDialog = (props: AppCreateDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const appApi = useClient<AppController>();
   const sigilApi = useClient<SigilController>();
 

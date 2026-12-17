@@ -1,5 +1,4 @@
 import { useToast } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Container } from "lucide-react";
 
@@ -34,7 +33,7 @@ export interface ArtifactPullCommandProps {
  * of them. The full command is on the title attribute.
  */
 const ArtifactPullCommand = (props: ArtifactPullCommandProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const command = `docker pull ${props.reference}`;
 

@@ -1,5 +1,4 @@
 import {
-  type I18n,
   CollapsibleBlock,
   useProjectUsers,
   mentionHandle,
@@ -50,7 +49,7 @@ export interface QuestDiscussionProps {
  * that someone is told, and that is a separate feature.
  */
 const QuestDiscussion = (props: QuestDiscussionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const commentApi = useClient<QuestCommentController>();
   const users = useProjectUsers();
   const queries = useQueryClient();

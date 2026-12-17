@@ -19,6 +19,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { PromptsI18n } from "../../services/PromptsI18n.ts";
 import PromptPinsMenu from "./PromptPinsMenu.tsx";
 
 const INVESTIGATE = {
@@ -98,6 +99,7 @@ describe("PromptPinsMenu on a blocked item", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {
@@ -219,6 +221,7 @@ describe("PromptPinsMenu on a blocked item", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {
@@ -295,6 +298,7 @@ describe("PromptPinsMenu on a blocked item", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

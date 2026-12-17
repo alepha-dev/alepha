@@ -14,7 +14,7 @@ import type {
   HostJobResource,
   PromptJobArg,
 } from "@lore/core/schemas";
-import { AgentJobStepper, type I18n } from "@lore/core/web";
+import { AgentJobStepper } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 
@@ -59,7 +59,7 @@ export interface ProjectJobAsideProps {
  * job is done its key facts too (#Q4731).
  */
 const ProjectJobAside = (props: ProjectJobAsideProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const { job } = props;
   const base = `/${props.projectSlug}` as const;
   const hrefOf = (arg: PromptJobArg): `/${string}` | undefined => {

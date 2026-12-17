@@ -9,7 +9,6 @@ import {
   canInProject,
   currentProjectAtom,
   formatReference,
-  type I18n,
   PinnedPromptsButton,
 } from "@lore/core/web";
 import { z } from "alepha";
@@ -59,7 +58,7 @@ import UseCaseStatusBadge from "../usecases/UseCaseStatusBadge.tsx";
  * the counters count use cases, once each.
  */
 const UseCasesPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const useCaseApi = useClient<UseCaseController>();
   const queries = useQueryClient();

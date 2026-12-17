@@ -1,5 +1,5 @@
 import { useToast } from "@alepha/ui";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { ReleaseCascade } from "../../../../../api/schemas/releaseCascadeSchema.ts";
@@ -27,7 +27,7 @@ import { useCountLabel } from "./useCountLabel.ts";
  * its quests is as quiet as a rename.
  */
 export const useReleaseCascadeToast = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const count = useCountLabel();
 

@@ -19,6 +19,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { PromptsI18n } from "../../services/PromptsI18n.ts";
 import PromptRunDialog from "./PromptRunDialog.tsx";
 
 const ME = "00000000-0000-4000-8000-00000000000a";
@@ -133,6 +134,7 @@ describe("PromptRunDialog", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentUserAtom, { id: ME, roles: ["user"] } as never);

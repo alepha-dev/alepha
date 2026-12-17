@@ -3,7 +3,6 @@ import type { BaseInputField } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
 import type { ReportsFilter } from "../../../registries/ReportsTabRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface ReportsFilterSelectProps {
   filter: ReportsFilter;
@@ -16,7 +15,7 @@ export interface ReportsFilterSelectProps {
  * hook, runs once per mounted filter and never in a loop.
  */
 const ReportsFilterSelect = (props: ReportsFilterSelectProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const items = props.filter.useOptions();
 
   return (

@@ -2,7 +2,6 @@ import { Button, cn } from "@alepha/ui";
 import {
   AgentJobStepper,
   currentProjectAtom,
-  type I18n,
   sidePanelAtom,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
@@ -46,7 +45,7 @@ import { JOB_HEADER_STATUS, jobArgsText, jobClock } from "./jobsHeaderText.ts";
  * its button, Escape, and on leaving the project; full width on a phone.
  */
 const JobSidePanel = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const prompts = useClient<PromptController>();
   const dateTime = useInject(DateTimeProvider);
   // The job page is core's own: another router declares it.

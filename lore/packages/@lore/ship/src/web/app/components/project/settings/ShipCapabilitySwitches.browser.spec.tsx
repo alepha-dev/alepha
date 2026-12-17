@@ -15,6 +15,7 @@ import { LinkProvider } from "alepha/server/links";
 import type { ReactNode } from "react";
 import { describe, it } from "vitest";
 
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import { DeployShell } from "../../../shell/DeployShell.ts";
 
 interface SetCapabilityCall {
@@ -85,6 +86,7 @@ describe("the Ship capability switches", () => {
       // The catalogue itself. Without it `tr()` echoes the key, so the copy
       // assertion below would pass against the key name and prove nothing.
       .with(I18n)
+      .with(ShipI18n)
       .with(CapabilityRowRegistry)
       .with(DeployShell);
     await alepha.start();

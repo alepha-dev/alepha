@@ -1,5 +1,4 @@
 import { Button } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -18,7 +17,7 @@ export interface ProjectSettingsAreaHeaderProps {
  * (see `AreaController.deleteArea`).
  */
 const ProjectSettingsAreaHeader = (props: ProjectSettingsAreaHeaderProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const canManage = useClient<AreaController>().renameArea.can();
 
   return (

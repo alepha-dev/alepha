@@ -1,6 +1,5 @@
 import type { ReportsKnowledge as ReportsKnowledgeData } from "@lore/core/schemas";
 import {
-  type I18n,
   ReportsHistogram,
   ReportsKpiRow,
   ReportsSection,
@@ -18,7 +17,7 @@ export interface ReportsKnowledgeProps {
  * Reports "Knowledge" tab (#Q3007): how the project's memory is kept.
  */
 const ReportsKnowledge = (props: ReportsKnowledgeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { knowledge } = props;
   const empty = tr("reports.knowledge.empty");
   const days = (value: number) =>

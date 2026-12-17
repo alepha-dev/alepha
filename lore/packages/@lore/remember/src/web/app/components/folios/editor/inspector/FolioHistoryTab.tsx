@@ -40,7 +40,6 @@ import type { FolioRevision } from "../../../../../../api/entities/folioRevision
 type HistoryRevision = Awaited<
   ReturnType<FolioController["listHistory"]>
 >[number];
-import type { I18n } from "@lore/core/web";
 
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
 
@@ -102,7 +101,7 @@ export interface FolioHistoryTabProps {
 }
 
 const ActionLabel = (props: { action: FolioRevision["action"] }) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   switch (props.action) {
     case "create":
       return <>{tr("folios.history.action.create")}</>;
@@ -144,7 +143,7 @@ const actionIcon = (action: FolioRevision["action"]) => {
  * is worse than not showing one — see the task report.
  */
 const FolioHistoryTab = (props: FolioHistoryTabProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const folioApi = useClient<FolioController>();
   const canWrite = folioApi.update.can();
@@ -425,7 +424,7 @@ const FolioHistoryTab = (props: FolioHistoryTabProps): ReactElement => {
  * both catalogues to say things the values already say.
  */
 const RevisionSummary = (props: { revision: HistoryRevision }) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const r = props.revision;
   const changed = r.linesAdded > 0 || r.linesRemoved > 0;
 

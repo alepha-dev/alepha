@@ -21,7 +21,6 @@ import {
 } from "../../../../../api/schemas/jobMergePolicy.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { setCurrentProject } from "../../../services/currentProjectWrite.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { canInProject } from "../../../services/projectRank.ts";
 
 /**
@@ -37,7 +36,7 @@ import { canInProject } from "../../../services/projectRank.ts";
  * absent under review.
  */
 const ProjectSettingsJobMergePolicy = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const projectApi = useClient<ProjectController>();
   const [project] = useStore(currentProjectAtom);

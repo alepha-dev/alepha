@@ -9,7 +9,6 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { useClient, useQueryClient } from "alepha/react";
 import { useActionForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -31,7 +30,7 @@ export interface StackRevisionUploadDialogProps {
  * hosts; the toaster at the root says why, and the dialog stays open.
  */
 const StackRevisionUploadDialog = (props: StackRevisionUploadDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const stackApi = useClient<StackController>();
   const queries = useQueryClient();

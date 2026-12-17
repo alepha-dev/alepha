@@ -1,5 +1,4 @@
 import { Button, Input } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import {
@@ -24,7 +23,7 @@ export interface FolioFindBarProps {
  * and Escape gives the editor its focus back.
  */
 const FolioFindBar = (props: FolioFindBarProps): ReactElement | null => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const open = props.find.open;

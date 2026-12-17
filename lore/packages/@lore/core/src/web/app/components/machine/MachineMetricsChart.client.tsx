@@ -13,7 +13,6 @@ import { useI18n } from "alepha/react/i18n";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
 import type { MachineMetricsResource } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface MachineMetricsChartProps {
   metrics?: MachineMetricsResource;
@@ -52,7 +51,7 @@ const GROUPS: Array<{
  * load). Points come bucketed from the server.
  */
 const MachineMetricsChart = (props: MachineMetricsChartProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const metrics = props.metrics;
   if (!metrics) {

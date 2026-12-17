@@ -1,7 +1,6 @@
 import {
   currentProjectAtom,
   displayName,
-  type I18n,
   LoreViewer,
   type ProjectUser,
   mentionHandle,
@@ -25,7 +24,7 @@ export interface QuestDiscussionCommentProps {
  */
 const QuestDiscussionComment = (props: QuestDiscussionCommentProps) => {
   const { entry } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
 
   const user = entry.by

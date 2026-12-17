@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { type I18n, TokenReveal } from "@lore/core/web";
+import { TokenReveal } from "@lore/core/web";
 import { useClient, useQueryClient } from "alepha/react";
 import {
   FormValidationError,
@@ -45,7 +45,7 @@ export interface MonitorFormDialogProps {
   onClose: () => void;
 }
 const MonitorFormDialog = (props: MonitorFormDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<MonitorController>();
   const queries = useQueryClient();
   const [token, setToken] = useState<string>();

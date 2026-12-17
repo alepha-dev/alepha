@@ -3,7 +3,9 @@ import { $module } from "alepha";
 
 import { PromptsDashboardMetrics } from "../api/services/PromptsDashboardMetrics.ts";
 import { PromptsRouter } from "./app/PromptsRouter.ts";
+import { PromptsI18n } from "./app/services/PromptsI18n.ts";
 import { PromptsShell } from "./app/shell/PromptsShell.ts";
+import type promptsEn from "./locales/en.ts";
 
 /**
  * The browser-safe half of `@lore/prompts` (#E175): Settings > Prompts, the
@@ -24,6 +26,7 @@ export const LorePromptsWeb = $module({
   register(alepha) {
     // Injected rather than listed in `services`, as every package does: a
     // listed service is tagged with this module.
+    alepha.inject(PromptsI18n);
     alepha.with(PromptsRouter);
     alepha.inject(PromptsShell);
     // The Running jobs card in the Add card panel (#Q4342).
@@ -31,6 +34,7 @@ export const LorePromptsWeb = $module({
   },
 });
 
+export { PromptsI18n } from "./app/services/PromptsI18n.ts";
 export { PromptsRouter } from "./app/PromptsRouter.ts";
 export { PromptsShell } from "./app/shell/PromptsShell.ts";
 export { promptPageAtom } from "./app/atoms/promptPageAtom.ts";
@@ -41,5 +45,11 @@ export { promptPageAtom } from "./app/atoms/promptPageAtom.ts";
 declare module "alepha/react/router" {
   interface Routers {
     lorePrompts: PromptsRouter;
+  }
+}
+
+declare module "alepha/react/i18n" {
+  interface Dictionaries {
+    lorePrompts: typeof promptsEn;
   }
 }

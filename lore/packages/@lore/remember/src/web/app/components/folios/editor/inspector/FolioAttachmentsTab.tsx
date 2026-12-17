@@ -1,10 +1,6 @@
 import { Button, useDialog, useToast, cn } from "@alepha/ui";
 import { resizeImage } from "@alepha/ui/form";
-import {
-  type I18n,
-  attachmentPreview,
-  formatAttachmentBytes,
-} from "@lore/core/web";
+import { attachmentPreview, formatAttachmentBytes } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
@@ -60,7 +56,7 @@ export interface FolioAttachmentsTabProps {
  * A drag anywhere over the tab outlines it as the target.
  */
 const FolioAttachmentsTab = (props: FolioAttachmentsTabProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const attachmentApi = useClient<FolioAttachmentController>();
   const [attachments, setAttachments] = useStore(currentFolioAttachmentsAtom);

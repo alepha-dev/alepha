@@ -1,9 +1,5 @@
 import { outlineEntry } from "@alepha/ui";
-import {
-  capabilityOption,
-  currentProjectAtom,
-  type I18n,
-} from "@lore/core/web";
+import { capabilityOption, currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -26,7 +22,7 @@ import { sigilConfigurable } from "./appTabs.ts";
  * `SIGIL_CONFIG` row is used; the rest of the set stays on Environment.
  */
 const AppSettingsSigilFeatures = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const secretApi = useClient<AppSecretController>();
   const [project] = useStore(currentProjectAtom);
   const [instance] = useStore(currentInstanceAtom);

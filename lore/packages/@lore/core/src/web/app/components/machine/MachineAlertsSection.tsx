@@ -7,7 +7,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { machineAlertsFormSchema } from "./machineAlertsFormSchema.ts";
 import { useMachine } from "./useMachine.ts";
 
@@ -22,7 +21,7 @@ export interface MachineAlertsSectionProps {
  * section of the Settings tab since #Q5299.
  */
 const MachineAlertsSection = (props: MachineAlertsSectionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const { api, project, refetch } = useMachine();
   const [initialValues] = useState(() => ({

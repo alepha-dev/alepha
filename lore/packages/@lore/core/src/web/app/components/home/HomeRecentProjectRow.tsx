@@ -3,7 +3,6 @@ import { Link, useRouter } from "alepha/react/router";
 import { Crown } from "lucide-react";
 
 import type { ProjectOverviewResource } from "../../../../api/schemas/projectResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { HomeMomentum } from "./HomeMomentum.tsx";
 import { type HomeOpenLink, HomeOpenLinks } from "./HomeOpenLinks.tsx";
@@ -51,7 +50,7 @@ export interface HomeRecentProjectRowProps {
  * content grew by twenty pixels under the reader when it did.
  */
 export const HomeRecentProjectRow = (props: HomeRecentProjectRowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const total = props.counts.reduce((sum, count) => sum + count, 0);
 

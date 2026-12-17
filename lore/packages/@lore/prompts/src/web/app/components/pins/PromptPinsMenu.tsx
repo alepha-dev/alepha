@@ -12,7 +12,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
-import type { I18n, PinnedPromptsButtonProps } from "@lore/core/web";
+import type { PinnedPromptsButtonProps } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -37,7 +37,7 @@ import { usePromptPins } from "./usePromptPins.tsx";
  * core's `PinnedPromptsButton`, which draws this.
  */
 const PromptPinsMenu = (props: PinnedPromptsButtonProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // The settings page is core's; the router is not typed for it here.
   const router = useRouter<any>();
   const [, setPage] = useStore(promptPageAtom);

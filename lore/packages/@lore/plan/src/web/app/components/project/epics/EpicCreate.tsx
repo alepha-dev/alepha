@@ -1,10 +1,6 @@
 import { Button, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import {
-  currentProjectAtom,
-  type I18n,
-  useLoreEditorControl,
-} from "@lore/core/web";
+import { currentProjectAtom, useLoreEditorControl } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -36,7 +32,7 @@ export interface EpicCreateProps {
  * lifecycle verbs' job on the detail page, never a dropdown on a form.
  */
 const EpicCreate = (props: EpicCreateProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const epicApi = useClient<EpicController>();
   const [project] = useStore(currentProjectAtom);

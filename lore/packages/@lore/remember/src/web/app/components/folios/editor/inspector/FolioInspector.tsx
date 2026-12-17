@@ -1,5 +1,4 @@
 import { Button, cn } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { PanelRightClose } from "lucide-react";
 import type { ReactElement } from "react";
@@ -93,7 +92,7 @@ const TABS: { id: FolioInspectorTab; labelKey: string }[] = [
  * to its default on every folio-to-folio navigation.
  */
 const FolioInspector = (props: FolioInspectorProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // A table has no headings, so no Outline (#E144): it opens on History.
   const isTable = !!props.folio && props.folio.type !== "text";
   const tabs = isTable ? TABS.filter((t) => t.id !== "outline") : TABS;

@@ -1,5 +1,4 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { VitalsMetricResource } from "../../../../../api/schemas/vitalsMetricSchema.ts";
@@ -79,7 +78,7 @@ const RATING_TEXT: Record<VitalRating, string> = {
  * since the ceiling is the worst value in the bucket.
  */
 const AppVitalsCard = (props: AppVitalsCardProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { metricKey, good, poor, unit, data } = props;
 
   /**

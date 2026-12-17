@@ -9,7 +9,6 @@ import type {
   AgentJobPaceValue,
 } from "../../../../api/schemas/agentJobPaceSchema.ts";
 import type { AgentJobStepsValue } from "../../../../api/schemas/agentJobStepsSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface AgentJobStepperProps {
   steps: AgentJobStepsValue;
@@ -64,7 +63,7 @@ export interface AgentJobStepperProps {
  * which Lore does not see yet.
  */
 const AgentJobStepper = (props: AgentJobStepperProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const { steps } = props;
   // Nothing to count: a quest with no objectives, or all of them waived.

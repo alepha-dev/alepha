@@ -6,6 +6,9 @@ import {
   I18n,
   PinnedPromptsSlot,
 } from "@lore/core/web";
+import { PlanI18n } from "@lore/plan/web";
+import { RememberI18n } from "@lore/remember/web";
+import { ShipI18n } from "@lore/ship/web";
 import {
   act,
   fireEvent,
@@ -25,6 +28,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { UseCaseResource } from "../../../../api/schemas/useCaseResourceSchema.ts";
 import { useCaseGroupingAtom } from "../../atoms/useCaseGroupingAtom.ts";
+import { PlanRequirementsI18n } from "../../services/PlanRequirementsI18n.ts";
 import UseCasesPage from "../pages/UseCasesPage.tsx";
 import UseCasePage from "./UseCasePage.tsx";
 
@@ -131,6 +135,10 @@ describe("Use cases screens", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n)
+      .with(PlanRequirementsI18n)
+      .with(PlanI18n)
+      .with(RememberI18n)
+      .with(ShipI18n)
       .with(ElementReferenceRegistry)
       // Core's pins slot (#E175), read by the pages' robot button (#Q4412).
       .with(PinnedPromptsSlot)

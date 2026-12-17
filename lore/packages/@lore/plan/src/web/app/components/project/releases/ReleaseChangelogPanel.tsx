@@ -1,5 +1,5 @@
 import { Badge, Button } from "@alepha/ui";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { BookMarked, Copy, Download, ScrollText } from "lucide-react";
 
@@ -41,7 +41,7 @@ export interface ReleaseChangelogPanelProps {
  * 820px is where a line stops being scannable.
  */
 const ReleaseChangelogPanel = (props: ReleaseChangelogPanelProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

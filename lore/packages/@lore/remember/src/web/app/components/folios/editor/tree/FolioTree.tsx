@@ -7,7 +7,6 @@ import {
   cn,
 } from "@alepha/ui";
 import { TREE_ROOT_ID, TreeView } from "@alepha/ui/tree";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
   FilePlus,
@@ -109,7 +108,7 @@ export interface FolioTreeActions {
  * placement is load-bearing, not a style choice.
  */
 const FolioTree = (props: FolioTreeProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const tree = useFolioTreeModel({
     projectId: props.projectId,
     projectSlug: props.projectSlug,

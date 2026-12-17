@@ -1,11 +1,6 @@
 import { Button, useDialog, useToast } from "@alepha/ui";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
-import {
-  capabilityOption,
-  currentProjectAtom,
-  type I18n,
-  useRank,
-} from "@lore/core/web";
+import { capabilityOption, currentProjectAtom, useRank } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Eye, Lock, LockOpen, RotateCw } from "lucide-react";
@@ -40,7 +35,7 @@ import AppProtectFormDialog from "./AppProtectFormDialog.tsx";
  * and the persona page was the only other place that told it was blocked.
  */
 const AppSettingsProtect = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const toaster = useToast();
   const dialog = useDialog();

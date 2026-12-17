@@ -15,8 +15,10 @@ import { questLogCollapsedAtom } from "./app/atoms/questLogCollapsedAtom.ts";
 import { questsViewAtom } from "./app/atoms/questsViewAtom.ts";
 import { WorkAccountSections } from "./app/components/account/feedback/WorkAccountSections.ts";
 import { WorkProjectLoader } from "./app/loaders/WorkProjectLoader.ts";
+import { PlanI18n } from "./app/services/PlanI18n.ts";
 import { WorkShell } from "./app/shell/WorkShell.ts";
 import { WorkRouter } from "./app/WorkRouter.ts";
+import type planEn from "./locales/en.ts";
 
 /**
  * The browser-safe half of `@lore/plan`, Lore as Jira: quests, epics, releases, areas, the kanban and feedback: its pages, atoms and
@@ -57,6 +59,7 @@ export const LorePlanWeb = $module({
     // references, tabs, prompts, pickers), on core's registries, which
     // nothing else would construct; and its dashboard metrics' declarative
     // half, which the browser needs to draw the tiles.
+    alepha.inject(PlanI18n);
     alepha.with(WorkRouter);
     alepha.with(WorkAccountSections);
     alepha.inject(WorkProjectLoader);
@@ -72,6 +75,7 @@ export const LorePlanWeb = $module({
 // packages and the specs (`apps/lore/test`, `apps/e2e`, Work's own `test/`).
 // Everything else stays internal, reached by relative import.
 
+export { PlanI18n } from "./app/services/PlanI18n.ts";
 export { WorkRouter } from "./app/WorkRouter.ts";
 export { currentReleasesAtom } from "./app/atoms/currentReleasesAtom.ts";
 export { WorkAccountSections } from "./app/components/account/feedback/WorkAccountSections.ts";
@@ -89,5 +93,11 @@ export { WorkShell } from "./app/shell/WorkShell.ts";
 declare module "alepha/react/router" {
   interface Routers {
     loreWork: WorkRouter;
+  }
+}
+
+declare module "alepha/react/i18n" {
+  interface Dictionaries {
+    lorePlan: typeof planEn;
   }
 }

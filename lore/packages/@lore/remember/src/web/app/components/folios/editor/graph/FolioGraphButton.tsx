@@ -8,7 +8,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Waypoints } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
@@ -27,7 +26,7 @@ export interface FolioGraphButtonProps {
  * project's folio graph in a dialog.
  */
 const FolioGraphButton = (props: FolioGraphButtonProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [open, setOpen] = useState(false);
   const label = tr("folios.graph.open");
 

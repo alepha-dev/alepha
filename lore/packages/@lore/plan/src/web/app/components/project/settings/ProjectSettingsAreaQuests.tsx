@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
 import { settingsCardEdge } from "@alepha/ui/settings";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 
@@ -15,7 +15,7 @@ export interface ProjectSettingsAreaQuestsProps {
  * this area into another can see it without leaving the page.
  */
 const ProjectSettingsAreaQuests = (props: ProjectSettingsAreaQuestsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
 
   if (props.area.recentQuests.length === 0) {

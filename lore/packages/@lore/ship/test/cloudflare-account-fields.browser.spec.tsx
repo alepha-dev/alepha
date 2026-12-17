@@ -1,4 +1,5 @@
 import { AccountProviderUiRegistry, I18n } from "@lore/core/web";
+import { ShipI18n } from "@lore/ship/web";
 import { cleanup, render } from "@testing-library/react";
 import { Alepha, z } from "alepha";
 import { AlephaContext, AlephaReact } from "alepha/react";
@@ -19,7 +20,8 @@ const boot = async () => {
   const alepha = Alepha.create()
     .with(AlephaReact)
     .with(AlephaReactI18n)
-    .with(I18n);
+    .with(I18n)
+    .with(ShipI18n);
   alepha.inject(DeployAccountProviders);
   await alepha.start();
   await alepha.inject(I18nProvider).setLang("en");

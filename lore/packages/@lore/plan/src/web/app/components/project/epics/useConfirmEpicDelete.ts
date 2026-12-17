@@ -1,5 +1,4 @@
 import { useDialog } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
@@ -13,7 +12,7 @@ import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema
  * the folios stay. Resolves `true` when the reader confirmed.
  */
 export const useConfirmEpicDelete = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   return (epic: Pick<EpicResource, "title" | "progress">): Promise<boolean> =>
     dialog.confirm({

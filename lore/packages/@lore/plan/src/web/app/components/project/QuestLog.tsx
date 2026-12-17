@@ -5,7 +5,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
@@ -35,7 +34,7 @@ export interface QuestLogProps {
 
 const QuestLog = (props: QuestLogProps) => {
   const [quests = []] = useStore(currentAssignedQuestsAtom);
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [searchValue, setSearchValue] = useState<string>("");
   // Global collapse directive — bumped on click. QuestGroup listens to
   // `collapseSignal.version` and snaps its local state to `collapsed`.

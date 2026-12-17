@@ -1,5 +1,4 @@
 import { Card, CardContent } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
@@ -31,7 +30,7 @@ export interface UseCaseCoverageQuest {
  * reads at a glance.
  */
 const UseCaseCoverage = (props: UseCaseCoverageProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const useCaseApi = useClient<UseCaseController>();
   const coverage = useQuery<UseCaseCoverageQuest[]>(
     {

@@ -9,7 +9,6 @@ import {
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import type { PromptResource } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -38,7 +37,7 @@ export interface PromptPinsDialogProps {
  * selection unpins it everywhere.
  */
 const PromptPinsDialog = (props: PromptPinsDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const keys = new Set(props.pages.map((page) => page.key));
 
   const form = useForm(

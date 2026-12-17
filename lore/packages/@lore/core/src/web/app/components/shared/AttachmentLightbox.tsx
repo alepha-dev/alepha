@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import type { I18n } from "../../services/I18n.ts";
 import AttachmentHtmlPreview from "./AttachmentHtmlPreview.tsx";
 import { attachmentPreview, PREVIEW_MAX_BYTES } from "./attachmentPreview.ts";
 
@@ -90,7 +89,7 @@ export interface AttachmentLightboxProps {
  * it instead of the 70vh they are capped at otherwise.
  */
 const AttachmentLightbox = (props: AttachmentLightboxProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [index, setIndex] = useState(0);
   const [text, setText] = useState<string | null>(null);
   const [tooLarge, setTooLarge] = useState(false);

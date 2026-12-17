@@ -524,7 +524,7 @@ export const prioritySchema = quests.schema.shape.priority;
 
 ## I18n
 
-Two languages: English (`en`) and French (`fr`). All translations in `src/web/app/services/I18n.ts`. Always use `tr()` from `useI18n<I18n, "en">()` — never hardcode strings.
+Two languages: English (`en`) and French (`fr`). Each package owns its own `src/web/locales/{en,fr}.ts` and `*I18n` class, augmenting `alepha/react/i18n`'s `Dictionaries` via `import type` in its `web/index.ts` (#Q5454). Core holds shared keys and `@alepha/ui` overrides (`...uiFr` at line 1 of `fr.ts`). Always use `tr()` from bare `useI18n()` — never hardcode strings.
 
 ## De-gamification (2026-07)
 

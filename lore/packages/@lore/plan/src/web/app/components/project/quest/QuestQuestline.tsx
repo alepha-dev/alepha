@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
@@ -38,7 +37,7 @@ export interface QuestQuestlineProps {
  * is what the retired page broke.
  */
 const QuestQuestline = (props: QuestQuestlineProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   /**
    * Seeded from the loader and edited in place. `QuestlineDialog` renders a

@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppBackups from "./AppBackups.tsx";
 
 class FakeLinkProvider extends LinkProvider {
@@ -59,6 +60,7 @@ describe("AppBackups", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

@@ -1,5 +1,5 @@
 import { useDialog, useToast } from "@alepha/ui";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useAction, useAlepha, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -33,7 +33,7 @@ export interface ProjectErrorVerbsOptions {
  * and a delete all move it.
  */
 export const useProjectErrorVerbs = (options: ProjectErrorVerbsOptions) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const api = useClient<ProjectErrorController>();
   const toaster = useToast();

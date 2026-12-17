@@ -29,6 +29,7 @@ import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
 
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import { FeedbackSubmitShortcut } from "./FeedbackSubmitShortcut.ts";
 import ProjectFeedbackRequest from "./ProjectFeedbackRequest.tsx";
 import { readDraftFromQuery } from "./readDraftFromQuery.ts";
@@ -323,6 +324,7 @@ describe("ProjectFeedbackRequest - voice dictation", () => {
       .with(RequestTestRouter);
 
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     const speech = alepha.inject(FakeSpeechRecognitionProvider);
     speech.supported = opts?.supported ?? true;
 

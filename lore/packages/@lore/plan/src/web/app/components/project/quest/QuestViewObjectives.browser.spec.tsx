@@ -16,6 +16,7 @@ import {
   type QuestResource,
   questResourceSchema,
 } from "../../../../../api/schemas/questResourceSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import QuestViewObjectives from "./QuestViewObjectives.tsx";
 
 /**
@@ -75,6 +76,7 @@ describe("QuestViewObjectives", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
 
     const links = alepha.inject(FailingLinkProvider);

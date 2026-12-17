@@ -1,5 +1,5 @@
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
@@ -21,7 +21,7 @@ export interface ArtifactCopiesProps {
  */
 const ArtifactCopies = (props: ArtifactCopiesProps) => {
   const { detail, variant } = props;
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
 

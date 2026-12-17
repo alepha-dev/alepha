@@ -1,6 +1,5 @@
 import { cn } from "@alepha/ui";
 import { MarkdownView } from "@alepha/ui/markdown";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import { RunNote } from "../../services/RunNote.ts";
@@ -27,7 +26,7 @@ const LABEL_KEYS = {
  * other note is the Markdown it always was.
  */
 const RunResultNote = (props: RunResultNoteProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const shape = RunNote.parse(props.note);
 
   if (!shape) {

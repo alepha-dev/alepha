@@ -11,7 +11,6 @@ import type {
   HostJobPoke,
   HostJobResource,
 } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -50,7 +49,7 @@ const TRIM = "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0";
  * The agent's last text is that reply: it is not drawn a second time.
  */
 const ProjectJobTranscript = (props: ProjectJobTranscriptProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { job, transcript } = props;
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);

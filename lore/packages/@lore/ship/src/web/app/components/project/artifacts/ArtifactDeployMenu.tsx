@@ -8,11 +8,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { acceptedRuntimes } from "@lore/core/schemas";
-import {
-  capabilityOption,
-  currentProjectAtom,
-  type I18n,
-} from "@lore/core/web";
+import { capabilityOption, currentProjectAtom } from "@lore/core/web";
 import { useAction, useClient, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -41,7 +37,7 @@ export interface ArtifactDeployMenuProps {
  */
 const ArtifactDeployMenu = (props: ArtifactDeployMenuProps) => {
   const { detail, variant } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const router = useRouter();
   const queries = useQueryClient();

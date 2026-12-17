@@ -2,7 +2,6 @@ import { cn } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import type { DashboardCardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { DASHBOARD_PILL_CLASS } from "./dashboardTileState.ts";
 
 export interface DashboardTileStatusProps {
@@ -18,7 +17,7 @@ export interface DashboardTileStatusProps {
  * last deploy) is the hover.
  */
 const DashboardTileStatus = (props: DashboardTileStatusProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   return (
     <ul className="flex flex-wrap gap-1.5" data-testid="tile-status">
       {props.rows.map((row) => (

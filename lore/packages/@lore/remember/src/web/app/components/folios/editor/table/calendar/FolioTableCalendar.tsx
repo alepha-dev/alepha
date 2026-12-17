@@ -6,7 +6,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -72,7 +71,7 @@ export interface FolioTableCalendarProps {
  * grid, so this is built from the kit's primitives.
  */
 const FolioTableCalendar = (props: FolioTableCalendarProps): ReactElement => {
-  const { tr, lang } = useI18n<I18n, "en">();
+  const { tr, lang } = useI18n();
   const locale = String(lang ?? "en");
   const dateTime = useInject(DateTimeProvider);
   const today = props.today ?? folioDayKey(new Date(dateTime.nowMillis()));

@@ -6,6 +6,7 @@ import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { ShipI18n } from "../../services/ShipI18n.ts";
 import BackupPanel, { type BackupSource } from "./BackupPanel.tsx";
 
 /**
@@ -27,6 +28,7 @@ describe("BackupPanel", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

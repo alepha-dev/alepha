@@ -1,4 +1,4 @@
-import { SubscriptionBell, type I18n } from "@lore/core/web";
+import { SubscriptionBell } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
 
@@ -14,7 +14,7 @@ export interface MonitorDetailBodyProps {
   actions?: ReactNode;
 }
 const MonitorDetailBody = (props: MonitorDetailBodyProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const data = props.data;
   const monitor = data.monitor;
   const status =

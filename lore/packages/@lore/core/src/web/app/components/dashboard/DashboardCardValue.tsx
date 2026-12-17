@@ -4,7 +4,6 @@ import { ArrowDownRight, ArrowUpRight, PartyPopper } from "lucide-react";
 
 import type { DashboardCardValue as CardValue } from "../../../../api/schemas/dashboardCardValueSchema.ts";
 import type { DashboardPresentation } from "../../../../api/schemas/DashboardMetricCatalog.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { DASHBOARD_NO_VALUE } from "./dashboardChips.ts";
 
 export interface DashboardCardValueProps {
@@ -34,7 +33,7 @@ export interface DashboardCardValueProps {
  * them is about traffic.
  */
 const DashboardCardValue = (props: DashboardCardValueProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
 
   if (!props.value) {
     return <Skeleton className="mt-0.5 h-8 w-20" />;

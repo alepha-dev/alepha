@@ -1,11 +1,7 @@
 import { Badge } from "@alepha/ui";
 import type { ProjectController } from "@lore/core/api";
 import type { PaletteColor } from "@lore/core/schemas";
-import {
-  currentProjectAtom,
-  setCurrentProject,
-  type I18n,
-} from "@lore/core/web";
+import { currentProjectAtom, setCurrentProject } from "@lore/core/web";
 import {
   useAction,
   useAlepha,
@@ -46,7 +42,7 @@ const CHOICES: Array<PaletteColor | undefined> = [
  * inert rather than wrong, and returns with the tag.
  */
 const ProjectSettingsTagColors = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const projectApi = useClient<ProjectController>();
   const questApi = useClient<QuestController>();

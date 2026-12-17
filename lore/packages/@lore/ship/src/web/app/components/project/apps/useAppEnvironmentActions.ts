@@ -1,5 +1,4 @@
 import { useDialog, useToast } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import type { Infer } from "alepha";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -38,7 +37,7 @@ export const useAppEnvironmentActions = (target: {
   projectId: number;
   instanceId: string;
 }): AppEnvironmentActions => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const dialog = useDialog();
   const secretApi = useClient<AppSecretController>();

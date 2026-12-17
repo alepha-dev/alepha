@@ -2,7 +2,6 @@ import {
   ChatInput,
   type ChatInputCommand,
   DiscussionAttachments,
-  type I18n,
   useChatInputDictation,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
@@ -87,7 +86,7 @@ export interface ChatComposerProps {
  * browser can.
  */
 const ChatComposer = (props: ChatComposerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [value, setValue] = useState("");
   const [pending, setPending] = useState<ChatPendingFile[]>([]);
   const [uploading, setUploading] = useState(0);

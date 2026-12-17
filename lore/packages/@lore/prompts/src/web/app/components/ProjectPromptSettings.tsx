@@ -2,7 +2,7 @@ import { CardContent, Switch } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { agentSpecOf, type PromptResource } from "@lore/core/schemas";
-import { AgentQuotaBar, type I18n, useAgentRunDefaults } from "@lore/core/web";
+import { AgentQuotaBar, useAgentRunDefaults } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery } from "alepha/react";
 import { useForm } from "alepha/react/form";
@@ -74,7 +74,7 @@ export interface ProjectPromptSettingsProps {
  * project's defaults, for a prompt that stores none.
  */
 const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { prompt } = props;
   const api = useClient<PromptController>();
   const hasRoomArg = prompt.args.some((arg) => arg.type === "room");

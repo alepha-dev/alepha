@@ -32,6 +32,7 @@ import {
   questResourceSchema,
 } from "../../../../../api/schemas/questResourceSchema.ts";
 import { currentEpicsAtom } from "../../../atoms/currentEpicsAtom.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import { WorkShell } from "../../../shell/WorkShell.ts";
 import QuestView from "./QuestView.tsx";
 
@@ -206,6 +207,7 @@ describe("QuestView", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     // Work registers the reference and agent prompt kinds (#E75, #Q2624).
     alepha.inject(WorkShell);
     // Read by the quest rail (#E154), so it must exist before the lock.
@@ -252,6 +254,7 @@ describe("QuestView", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(WorkShell);
     // Read by the quest rail (#E154), so it must exist before the lock.
     alepha.inject(ResourceRailRegistry);
@@ -306,6 +309,7 @@ describe("QuestView", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(WorkShell);
     // Read by the quest rail (#E154), so it must exist before the lock.
     alepha.inject(ResourceRailRegistry);
@@ -354,6 +358,7 @@ describe("QuestView", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(WorkShell);
     // Read by the quest rail (#E154), so it must exist before the lock.
     alepha.inject(ResourceRailRegistry);
@@ -400,6 +405,7 @@ describe("QuestView", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(WorkShell);
     alepha.inject(ResourceRailRegistry);
     alepha.inject(PinnedPromptsSlot);
@@ -461,6 +467,7 @@ describe("QuestView", () => {
         .with(AlephaReactI18n);
       alepha.inject(Routes);
       alepha.inject(I18n);
+      alepha.inject(PlanI18n);
       alepha.inject(WorkShell);
       alepha.inject(ResourceRailRegistry);
       alepha.inject(PinnedPromptsSlot);
@@ -506,6 +513,7 @@ describe("QuestView", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(WorkShell);
     alepha.inject(ResourceRailRegistry);
     alepha.inject(PinnedPromptsSlot);
@@ -556,6 +564,7 @@ describe("QuestView", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(WorkShell);
     // Read by the quest rail (#E154), so it must exist before the lock.
     alepha.inject(ResourceRailRegistry);
@@ -614,6 +623,7 @@ describe("QuestView", () => {
         .with(AlephaReactI18n);
       alepha.inject(Routes);
       alepha.inject(I18n);
+      alepha.inject(PlanI18n);
       alepha.inject(WorkShell);
       alepha.inject(ResourceRailRegistry);
       alepha.inject(PinnedPromptsSlot);
@@ -677,6 +687,7 @@ describe("QuestView", () => {
         .with(AlephaReactI18n);
       alepha.inject(Routes);
       alepha.inject(I18n);
+      alepha.inject(PlanI18n);
       alepha.inject(WorkShell);
       alepha.inject(ResourceRailRegistry);
       alepha.inject(PinnedPromptsSlot);
@@ -806,6 +817,7 @@ describe("QuestView", () => {
         .with(AlephaReactI18n);
       alepha.inject(Routes);
       alepha.inject(I18n);
+      alepha.inject(PlanI18n);
       alepha.inject(WorkShell);
       alepha.inject(ResourceRailRegistry);
       alepha.inject(PinnedPromptsSlot);

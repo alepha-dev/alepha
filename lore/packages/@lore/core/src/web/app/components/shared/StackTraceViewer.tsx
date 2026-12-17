@@ -3,7 +3,6 @@ import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Copy } from "lucide-react";
 
-import type { I18n } from "../../services/I18n.ts";
 import { StackTraceParser } from "../../services/StackTraceParser.ts";
 
 export interface StackTraceViewerProps {
@@ -31,7 +30,7 @@ export interface StackTraceViewerProps {
  * plain React text: never Markdown, never HTML.
  */
 const StackTraceViewer = (props: StackTraceViewerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toast = useToast();
   const parser = useInject(StackTraceParser);
   const chain = parser.parse(props.stack, {

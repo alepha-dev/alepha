@@ -5,7 +5,6 @@ import { Suspense } from "react";
 
 import type { DashboardMetricDescriptor } from "../../../../api/schemas/DashboardMetricCatalog.ts";
 import { DashboardPickerRegistry } from "../../registries/DashboardPickerRegistry.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { dashboardFilterFields } from "./dashboardFilterFields.ts";
 import DashboardFilterText from "./DashboardFilterText.tsx";
 
@@ -36,7 +35,7 @@ export interface DashboardFilterStepProps {
  * card filtered to nothing is a card that counts nothing.
  */
 const DashboardFilterStep = (props: DashboardFilterStepProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const Editor = useInject(DashboardPickerRegistry).filterEditor(
     props.metric.key,
   );

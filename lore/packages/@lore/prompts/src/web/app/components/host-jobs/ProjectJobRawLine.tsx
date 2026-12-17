@@ -1,5 +1,4 @@
 import { Button } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
@@ -13,7 +12,7 @@ export interface ProjectJobRawLineProps {
  * (#Q4323): a line of base64 printed whole filled the page.
  */
 const ProjectJobRawLine = (props: ProjectJobRawLineProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [open, setOpen] = useState(false);
   // How much of a raw line shows before the button.
   const limit = 500;

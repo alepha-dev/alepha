@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
 import { repositoryWebUrl } from "../../../../api/schemas/repositoryForge.ts";
 import { capabilityRegistry } from "../../services/capabilityRegistry.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { hasCapability } from "../../services/projectCapabilities.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 
@@ -30,7 +29,7 @@ export interface ProjectCardDialogProps {
  * `project-title` stays the one copy of it on the page otherwise.
  */
 export const ProjectCardDialog = (props: ProjectCardDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dt = useInject(DateTimeProvider);
   const { project } = props;
   // Its web page, as the header's Git button links it: an http(s) URL with

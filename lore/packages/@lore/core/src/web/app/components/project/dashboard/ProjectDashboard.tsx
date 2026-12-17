@@ -19,7 +19,6 @@ import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { dashboardWindowAtom } from "../../../atoms/dashboardWindowAtom.ts";
 import { projectDashboardAtom } from "../../../atoms/projectDashboardAtom.ts";
 import { DashboardPickerRegistry } from "../../../registries/DashboardPickerRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import DashboardCatalogue from "../../dashboard/DashboardCatalogue.tsx";
 import { projectAnswers } from "../../dashboard/dashboardEligibility.ts";
 import DashboardGrid from "../../dashboard/DashboardGrid.tsx";
@@ -85,7 +84,7 @@ export interface ProjectDashboardProps {
  * minutes.
  */
 const ProjectDashboard = (props: ProjectDashboardProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const router = useRouter();
   const dashboardKey = props.dashboardKey ?? "";

@@ -14,7 +14,6 @@ import {
   HOST_COMMAND_STATUSES,
 } from "../../../../api/schemas/hostCommandValues.ts";
 import type { MachineCommandResource } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { useMachine } from "./useMachine.ts";
 
 /**
@@ -25,7 +24,7 @@ import { useMachine } from "./useMachine.ts";
  * `?kind=deploy&status=failed` opens on those rows.
  */
 const MachineCommands = () => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const { api, project, slug } = useMachine();
 
   const filterFields = {

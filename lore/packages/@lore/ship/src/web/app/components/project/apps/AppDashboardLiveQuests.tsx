@@ -1,5 +1,4 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
@@ -20,7 +19,7 @@ export interface AppDashboardLiveQuestsProps {
  * Renders nothing for a copy that never deployed.
  */
 const AppDashboardLiveQuests = (props: AppDashboardLiveQuestsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const live = useInstanceLiveQuests(props.instance.id);
 
   if (!live || live.reason === "never-deployed") {

@@ -6,7 +6,6 @@ import { Download } from "lucide-react";
 import { useState } from "react";
 
 import type { ProjectExportStart } from "../../../../../api/schemas/projectExportStartSchema.ts";
-import type { I18n } from "../../../../index.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { hasCapability } from "../../../services/projectCapabilities.ts";
 import { canInProject } from "../../../services/projectRank.ts";
@@ -26,7 +25,7 @@ import { useProjectExport } from "./useProjectExport.ts";
  * the dialog closes.
  */
 const ProjectExportCard = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const { run, again, last } = useProjectExport();
   const [open, setOpen] = useState(false);

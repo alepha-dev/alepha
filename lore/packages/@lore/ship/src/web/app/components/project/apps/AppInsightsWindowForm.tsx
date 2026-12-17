@@ -1,6 +1,5 @@
 import { Button } from "@alepha/ui";
 import { Control, ControlDateRange } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { type BaseInputField, useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -23,7 +22,7 @@ export interface AppInsightsWindowFormProps {
  * submitted, picking a value IS the write.
  */
 const AppInsightsWindowForm = (props: AppInsightsWindowFormProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const custom = props.range === "custom";
 
   const form = useForm({

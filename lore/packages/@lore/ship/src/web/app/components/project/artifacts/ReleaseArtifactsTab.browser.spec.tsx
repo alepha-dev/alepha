@@ -8,6 +8,7 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { describe, it } from "vitest";
 
 import type { ArtifactGroup } from "../../../../../api/schemas/artifactGroupSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ReleaseArtifactsTab from "./ReleaseArtifactsTab.tsx";
 
 /**
@@ -44,7 +45,8 @@ const show = async (artifacts: ArtifactGroup[]) => {
     // ⚠️ Not optional even with no catalogue of its own: `@alepha/ui` needs
     // the module, SSR renders fine without it and only hydration dies.
     .with(AlephaReactI18n)
-    .with(I18n);
+    .with(I18n)
+    .with(ShipI18n);
 
   await alepha.start();
 

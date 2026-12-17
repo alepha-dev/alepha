@@ -5,7 +5,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@alepha/ui";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Pencil } from "lucide-react";
@@ -26,7 +26,7 @@ const QuestViewEditButton = (props: QuestViewEditButtonProps) => {
   const setShowDialog = props.setShowDialog ?? (() => {});
 
   const client = useClient<QuestController>();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
 
   if (!project) return null;

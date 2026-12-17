@@ -11,6 +11,7 @@ import { describe, it } from "vitest";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import EpicReleaseControl from "./EpicReleaseControl.tsx";
 
 /**
@@ -62,7 +63,8 @@ describe("EpicReleaseControl", () => {
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(PlanI18n);
     await alepha.start();
     alepha.store.set(currentReleasesAtom, [aRelease]);
 

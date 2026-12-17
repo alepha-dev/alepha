@@ -1,5 +1,4 @@
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -66,7 +65,7 @@ export interface FolioTableCellEditorProps {
 const FolioTableCellEditor = (
   props: FolioTableCellEditorProps,
 ): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const latest = useRef(props.initial);
   const done = useRef(false);
   const root = useRef<HTMLDivElement>(null);

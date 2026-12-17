@@ -9,7 +9,6 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { useClient, useQueryClient } from "alepha/react";
 import { useActionForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -54,7 +53,7 @@ export interface AppEnvironmentAddProps {
  * root `ActionErrorToaster` shows them as they are (#E59, #Q2329).
  */
 const AppEnvironmentAdd = (props: AppEnvironmentAddProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const secretApi = useClient<AppSecretController>();
   const queries = useQueryClient();

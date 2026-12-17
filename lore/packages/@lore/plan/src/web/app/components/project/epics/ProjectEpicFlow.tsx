@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
@@ -23,7 +22,7 @@ export interface ProjectEpicFlowProps {
  * per second (folio #1057). The page owns the data; this tab draws it.
  */
 const ProjectEpicFlow = (props: ProjectEpicFlowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   if (props.quests === null) {
     return (

@@ -3,8 +3,6 @@ import { useI18n } from "alepha/react/i18n";
 import { Bot, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { I18n } from "../../../services/I18n.ts";
-
 export interface DiscussionCommentProps {
   /**
    * Who wrote it, already resolved to a name (or the tombstone for a
@@ -48,7 +46,7 @@ export interface DiscussionCommentProps {
  * text (see `FeedbackThreadBody`).
  */
 const DiscussionComment = (props: DiscussionCommentProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <li className="flex gap-3 py-3" data-testid={props.testId}>

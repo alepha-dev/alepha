@@ -3,7 +3,6 @@ import {
   canInProject,
   currentProjectAtom,
   hasCapability,
-  type I18n,
   type ResourceRailSubject,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
@@ -30,7 +29,7 @@ import type { LiveQuestController } from "../../../../../api/controllers/LiveQue
 export const useQuestLiveRow = (
   subject: ResourceRailSubject,
 ): ReactNode | undefined => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const dt = useInject(DateTimeProvider);
   const router = useRouter<any>();

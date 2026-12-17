@@ -12,6 +12,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { FOLIO_ATTACHMENT_MAX_BYTES } from "../../../../../../api/schemas/folioAttachmentLimits.ts";
+import { RememberI18n } from "../../../../services/RememberI18n.ts";
 import { FolioUploadRefusal, uploadFolioFile } from "../../uploadFolioFile.ts";
 import FolioAttachmentsTab from "./FolioAttachmentsTab.tsx";
 
@@ -76,6 +77,7 @@ describe("folio attachment uploads", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const fake = alepha.inject(FakeLinkProvider);

@@ -6,7 +6,6 @@ import {
   AGENT_IDS,
   agentSpecOf,
 } from "../../../../../api/schemas/agentRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { AgentAvatar } from "../../shared/AgentAvatar.tsx";
 
 export interface MachineAgentsCellProps {
@@ -30,7 +29,7 @@ export interface MachineAgentsCellProps {
  * the host: Claude and Copilot are signed in per job by an account.
  */
 const MachineAgentsCell = (props: MachineAgentsCellProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // A report that lists no tool says nothing of what is installed.
   if (!props.tools?.length) return null;
   const tools = props.tools;

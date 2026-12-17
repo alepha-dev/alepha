@@ -1,5 +1,5 @@
 import { cn, textLinkUnderlineClassName } from "@alepha/ui";
-import { currentProjectAtom, type I18n, formatReference } from "@lore/core/web";
+import { currentProjectAtom, formatReference } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
@@ -58,7 +58,7 @@ export interface QuestViewQuestlineProps {
  * actually blocking you.
  */
 const QuestViewQuestline = (props: QuestViewQuestlineProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
   const projectSlug = project?.slug ?? "";

@@ -3,7 +3,6 @@ import { DetailLayout, type DetailTab, useDetailTab } from "@alepha/ui/shell";
 import {
   canInProject,
   currentProjectAtom,
-  type I18n,
   LazyProjectActivityPage,
   PinnedPromptsButton,
 } from "@lore/core/web";
@@ -52,7 +51,7 @@ type TabKey = "scenario" | "coverage" | "runs" | "activity";
  * quests.
  */
 const UseCasePage = (props: UseCasePageProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const dialog = useDialog();
   const [project] = useStore(currentProjectAtom);

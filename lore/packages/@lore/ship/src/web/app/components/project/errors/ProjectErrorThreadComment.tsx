@@ -2,7 +2,6 @@ import { Button } from "@alepha/ui";
 import {
   DiscussionComment,
   expandCommentReferences,
-  type I18n,
   LoreViewer,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
@@ -50,7 +49,7 @@ export interface ProjectErrorThreadCommentProps {
  * may be rendered. The error's own text never reaches this component.
  */
 const ProjectErrorThreadComment = (props: ProjectErrorThreadCommentProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { entry } = props;
   return (
     <DiscussionComment

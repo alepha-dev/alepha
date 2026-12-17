@@ -1,5 +1,4 @@
 import { useToast } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useAlepha, useClient, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -28,7 +27,7 @@ export const usePromptActions = (
   slug: string,
   options: { open?: boolean } = {},
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<PromptController>();
   const toaster = useToast();
   // A page name another router declares: the job page is core's own.

@@ -5,7 +5,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
-import { currentProjectAtom, type I18n, sidePanelAtom } from "@lore/core/web";
+import { currentProjectAtom, sidePanelAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { MessageCircle } from "lucide-react";
@@ -41,7 +41,7 @@ const ACTIVITY_LABEL = {
  * card gives this button the focus when it closes.
  */
 const AssistantHeaderButton = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { enabled, allowed } = useAssistantStatus();
   const [open, setOpen] = useStore(assistantOpenAtom);
   const [activity] = useStore(assistantActivityAtom);

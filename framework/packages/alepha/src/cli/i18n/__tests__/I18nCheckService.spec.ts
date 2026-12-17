@@ -900,5 +900,112 @@ const zero = "{0}";
     });
 
     expect(result.totalKeys).toBe(0);
+    expect(result.duplicates).toEqual([]);
+  });
+
+  it("reports duplicate keys declared in two split dictionaries for the same language", async ({
+    expect,
+  }) => {
+    await env.fs.mkdir(`${ROOT}/src/core/locales`, { recursive: true });
+    await env.fs.mkdir(`${ROOT}/src/feature/locales`, { recursive: true });
+    await env.fs.writeFile(
+      `${ROOT}/src/core/CoreI18n.ts`,
+      `import { $dictionary } from "alepha/react/i18n";
+export class CoreI18n {
+  en = $dictionary({ lazy: () => import("./locales/en.ts") });
+  fr = $dictionary({ lazy: () => import("./locales/fr.ts") });
+}
+`,
+    );
+    await env.fs.writeFile(
+      `${ROOT}/src/core/locales/en.ts`,
+      `export default { "shared.save": "Save", "core.only": "Core" };`,
+    );
+    await env.fs.writeFile(
+      `${ROOT}/src/core/locales/fr.ts`,
+      `export default { "shared.save": "Enregistrer", "core.only": "Coeur" };`,
+    );
+    await env.fs.writeFile(
+      `${ROOT}/src/feature/FeatureI18n.ts`,
+      `import { $dictionary } from "alepha/react/i18n";
+export class FeatureI18n {
+  en = $dictionary({ lazy: () => import("./locales/en.ts") });
+  fr = $dictionary({ lazy: () => import("./locales/fr.ts") });
+}
+`,
+    );
+    await env.fs.writeFile(
+      `${ROOT}/src/feature/locales/en.ts`,
+      `export default { "shared.save": "Save feature", "feature.only": "Feature" };`,
+    );
+    await env.fs.writeFile(
+      `${ROOT}/src/feature/locales/fr.ts`,
+      `export default { "feature.only": "Module" };`,
+    );
+    await env.fs.writeFile(
+      `${ROOT}/src/App.tsx`,
+      `export const App = () => [tr("shared.save"), tr("core.only"), tr("feature.only")];`,
+    );
+
+    const result = await env.service.check({
+      root: ROOT,
+      scan: ["src"],
+      dynamicPrefixes: [],
+      exclude: [],
+    });
+
+    expect(result.unused).toEqual([]);
+    expect(result.duplicates).toEqual([
+      {
+        key: "shared.save",
+        lang: "en",
+        files: [
+          `${ROOT}/src/core/locales/en.ts`,
+          `${ROOT}/src/feature/locales/en.ts`,
+        ],
+      },
+    ]);
+  });
+
+  it("allows the same key across different languages and flags duplicates within one catalog", async ({
+    expect,
+  }) => {
+    await env.fs.mkdir(`${ROOT}/src/locales`, { recursive: true });
+    await env.fs.writeFile(
+      `${ROOT}/src/I18n.ts`,
+      `import { $dictionary } from "alepha/react/i18n";
+export class I18n {
+  en = $dictionary({ lazy: () => import("./locales/en.ts") });
+  fr = $dictionary({ lazy: () => import("./locales/fr.ts") });
+}
+`,
+    );
+    await env.fs.writeFile(
+      `${ROOT}/src/locales/en.ts`,
+      `export default { "home.title": "Home", "dup.key": "First", "dup.key": "Second" };`,
+    );
+    await env.fs.writeFile(
+      `${ROOT}/src/locales/fr.ts`,
+      `export default { "home.title": "Accueil", "dup.key": "Premier" };`,
+    );
+    await env.fs.writeFile(
+      `${ROOT}/src/App.tsx`,
+      `export const App = () => [tr("home.title"), tr("dup.key")];`,
+    );
+
+    const result = await env.service.check({
+      root: ROOT,
+      scan: ["src"],
+      dynamicPrefixes: [],
+      exclude: [],
+    });
+
+    expect(result.duplicates).toEqual([
+      {
+        key: "dup.key",
+        lang: "en",
+        files: [`${ROOT}/src/locales/en.ts`, `${ROOT}/src/locales/en.ts`],
+      },
+    ]);
   });
 });

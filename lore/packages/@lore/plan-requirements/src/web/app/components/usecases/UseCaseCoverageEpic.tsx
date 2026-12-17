@@ -1,5 +1,4 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import ReferenceLink from "../shared/ReferenceLink.tsx";
@@ -19,7 +18,7 @@ export interface UseCaseCoverageEpicProps {
  * link to the epic.
  */
 const UseCaseCoverageEpic = (props: UseCaseCoverageEpicProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const completed = props.quests.filter((it) => it.completedAt).length;
   return (
     <Collapsible

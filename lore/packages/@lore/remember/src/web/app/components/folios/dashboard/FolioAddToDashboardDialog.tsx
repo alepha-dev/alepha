@@ -8,7 +8,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import type { ProjectDashboardController } from "@lore/core/api";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { type ReactElement, useState } from "react";
@@ -28,7 +28,7 @@ export interface FolioAddToDashboardDialogProps {
 const FolioAddToDashboardDialog = (
   props: FolioAddToDashboardDialogProps,
 ): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const [project] = useStore(currentProjectAtom);
   const boardApi = useClient<ProjectDashboardController>();

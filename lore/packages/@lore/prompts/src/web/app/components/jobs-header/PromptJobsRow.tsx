@@ -1,6 +1,6 @@
 import { cn } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
-import { AgentJobStepper, type I18n } from "@lore/core/web";
+import { AgentJobStepper } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import { JOB_STATUS_ICON } from "../host-jobs/jobStatusIcon.ts";
@@ -33,7 +33,7 @@ export interface PromptJobsRowProps {
  * transcript. Labels only, no sentence.
  */
 const PromptJobsRow = (props: PromptJobsRowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { job } = props;
   const status = JOB_STATUS_ICON[job.status];
   const Glyph = status.icon;

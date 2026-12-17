@@ -1,5 +1,4 @@
 import type { HostJobResource } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -20,7 +19,7 @@ export interface JobUsualBarProps {
  * their middle half.
  */
 const JobUsualBar = (props: JobUsualBarProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const elapsed = Math.max(
     0,

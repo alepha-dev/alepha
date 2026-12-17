@@ -1,5 +1,4 @@
 import { Badge, Card, CardContent } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { UseCaseResource } from "../../../../api/schemas/useCaseResourceSchema.ts";
@@ -16,7 +15,7 @@ export interface UseCaseCriteriaProps {
  * The requirement each verifies arrives with requirements.
  */
 const UseCaseCriteria = (props: UseCaseCriteriaProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <Card>
       <CardContent className="flex flex-col gap-3">

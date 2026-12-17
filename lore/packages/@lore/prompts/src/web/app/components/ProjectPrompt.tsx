@@ -2,12 +2,7 @@ import { Button } from "@alepha/ui";
 import { DetailLayout, type DetailTab, useDetailTab } from "@alepha/ui/shell";
 import type { HostJobController } from "@lore/core/api";
 import type { PromptResource } from "@lore/core/schemas";
-import {
-  currentProjectAtom,
-  type I18n,
-  usePageCrumb,
-  useRank,
-} from "@lore/core/web";
+import { currentProjectAtom, usePageCrumb, useRank } from "@lore/core/web";
 import {
   useAction,
   useClient,
@@ -53,7 +48,7 @@ type Open =
  * prompt write refreshes.
  */
 const ProjectPrompt = (props: ProjectPromptProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const api = useClient<PromptController>();
   const jobsApi = useClient<HostJobController>();

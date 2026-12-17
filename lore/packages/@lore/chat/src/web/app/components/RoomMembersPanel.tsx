@@ -1,5 +1,5 @@
 import { Button, UserAvatar } from "@alepha/ui";
-import { displayName, type I18n, type ProjectUser } from "@lore/core/web";
+import { displayName, type ProjectUser } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Plus, X } from "lucide-react";
@@ -44,7 +44,7 @@ export interface RoomMembersPanelProps {
  * bell in the room's header.
  */
 const RoomMembersPanel = (props: RoomMembersPanelProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const rooms = useClient<ChatRoomController>();
   const { room, projectId } = props;
   const params = { projectId, roomId: room.id };

@@ -10,7 +10,7 @@ import {
   Textarea,
   useToast,
 } from "@alepha/ui";
-import { AttachmentLightbox, type I18n } from "@lore/core/web";
+import { AttachmentLightbox } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { currentUserAtom } from "alepha/security";
@@ -51,7 +51,7 @@ export interface MyFeedbackEditSheetProps {
 const MyFeedbackEditSheet = (props: MyFeedbackEditSheetProps) => {
   const feedbackApi = useClient<FeedbackController>();
   const toaster = useToast();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [currentUser] = useStore(currentUserAtom);
 
   const [title, setTitle] = useState("");

@@ -10,7 +10,6 @@ import { DetailLayout, type DetailTab, useDetailTab } from "@alepha/ui/shell";
 import {
   canInProject,
   currentProjectAtom,
-  type I18n,
   LazyProjectActivityPage,
   LoreViewer,
   PinnedPromptsButton,
@@ -72,7 +71,7 @@ type TabKey = "overview" | "usecases" | "changes" | "showcase" | "activity";
  * persona when the copy allows it (#Q4599).
  */
 const PersonaPage = (props: PersonaPageProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const dialog = useDialog();
   const [project] = useStore(currentProjectAtom);

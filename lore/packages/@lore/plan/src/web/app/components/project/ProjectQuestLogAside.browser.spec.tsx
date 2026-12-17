@@ -10,6 +10,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { questLogCollapsedAtom } from "../../atoms/questLogCollapsedAtom.ts";
+import { PlanI18n } from "../../services/PlanI18n.ts";
 import ProjectQuestLogAside from "./ProjectQuestLogAside.tsx";
 
 /**
@@ -43,7 +44,8 @@ describe("ProjectQuestLogAside", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(

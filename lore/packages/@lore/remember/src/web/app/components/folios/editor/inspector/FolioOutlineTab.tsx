@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactElement } from "react";
 
@@ -55,7 +54,7 @@ export interface FolioOutlineTabProps {
  * the DOM query needed to feed it and turn its answer into an `Element`.
  */
 const FolioOutlineTab = (props: FolioOutlineTabProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const outline = markdownOutline(props.content);
 
   /**

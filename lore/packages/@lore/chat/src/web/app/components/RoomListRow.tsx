@@ -11,7 +11,6 @@ import {
   TooltipTrigger,
 } from "@alepha/ui";
 import { useSortableItem } from "@alepha/ui/sortable";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Ellipsis, Hash, Lock } from "lucide-react";
 import type { KeyboardEvent } from "react";
@@ -68,7 +67,7 @@ export interface RoomListRowProps {
  * repeated here: the conversation beside it shows them.
  */
 const RoomListRow = (props: RoomListRowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { room } = props;
   const unread = props.unread?.unread ?? 0;
   const mentions = props.unread?.mentions ?? 0;

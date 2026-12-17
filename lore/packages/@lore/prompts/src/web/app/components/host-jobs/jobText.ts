@@ -1,5 +1,4 @@
 import type { LandingBatchSummary, PromptJobArg } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import type { I18nProvider } from "alepha/react/i18n";
 
 /**
@@ -21,7 +20,7 @@ export const argsText = (job: { args?: PromptJobArg[] }): string =>
  */
 export const landingBatchSummaryText = (
   summary: LandingBatchSummary | undefined,
-  tr: I18nProvider<I18n, "en">["tr"],
+  tr: I18nProvider["tr"],
 ): string => {
   if (!summary || summary.total <= 0) return "";
   const count = tr(

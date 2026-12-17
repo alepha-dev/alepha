@@ -1,5 +1,5 @@
 import { cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import {
@@ -64,7 +64,7 @@ const MEMBER_KINDS: ReadonlySet<string> = new Set([
  * text: an event stores none.
  */
 const ProjectErrorThreadEvent = (props: ProjectErrorThreadEventProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { kind, at, entry } = props.entry;
   const Icon = ICONS[kind];
   // A member's verb with no member or no name left is a deleted account's;

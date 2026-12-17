@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -38,7 +37,7 @@ export interface QuestlineProps {
  * inside the board changed when the scroller became a viewport.
  */
 const Questline = (props: QuestlineProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [areas] = useStore(currentAreasAtom);
   const [open, setOpen] = useState<QuestlineNode<QuestResource> | null>(null);
   const viewport = useQuestlineViewport();

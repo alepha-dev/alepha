@@ -8,12 +8,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import type { ProjectResource } from "@lore/core/schemas";
-import {
-  displayName,
-  type I18n,
-  ToolbarSpinner,
-  useProjectUsers,
-} from "@lore/core/web";
+import { displayName, ToolbarSpinner, useProjectUsers } from "@lore/core/web";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import {
@@ -224,7 +219,7 @@ const KanbanBoard = (props: KanbanBoardProps) => {
   const questMutations = useQuestMutations();
   const kanbanApi = useClient<KanbanController>();
   const epicApi = useClient<EpicController>();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const dt = useInject(DateTimeProvider);
   const dndId = useId();

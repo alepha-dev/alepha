@@ -2,7 +2,6 @@ import { useI18n } from "alepha/react/i18n";
 import { Bug, Inbox, Layers, SquareCheckBig } from "lucide-react";
 
 import type { ProjectOverviewResource } from "../../../../api/schemas/projectResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import {
   capabilityOption,
   hasCapability,
@@ -24,7 +23,7 @@ export const useHomeOpenTags = (
     { epics: number; projectErrors: number; feedback: number }
   >,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (project: ProjectOverviewResource): HomeOpenLink[] => {
     const counts = openCounts.get(project.id);

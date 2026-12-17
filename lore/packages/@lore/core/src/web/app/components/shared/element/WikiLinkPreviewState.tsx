@@ -1,7 +1,5 @@
 import { useI18n } from "alepha/react/i18n";
 
-import type { I18n } from "../../../services/I18n.ts";
-
 export interface WikiLinkPreviewStateProps {
   loading: boolean;
 }
@@ -12,7 +10,7 @@ export interface WikiLinkPreviewStateProps {
  * renders it, so the cards read the same whatever kind they preview.
  */
 const WikiLinkPreviewState = (props: WikiLinkPreviewStateProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return props.loading ? (
     <p className="text-muted-foreground text-xs">

@@ -6,6 +6,7 @@ import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { afterEach, describe, it } from "vitest";
 
+import { RememberI18n } from "../../../../services/RememberI18n.ts";
 import FolioRootPrompt from "./FolioRootPrompt.tsx";
 
 /**
@@ -27,6 +28,7 @@ describe("FolioRootPrompt", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(

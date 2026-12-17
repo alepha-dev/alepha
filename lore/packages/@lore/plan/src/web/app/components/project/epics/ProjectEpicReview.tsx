@@ -9,7 +9,7 @@ import {
   cn,
   textLinkUnderlineClassName,
 } from "@alepha/ui";
-import { currentProjectAtom, formatReference, type I18n } from "@lore/core/web";
+import { currentProjectAtom, formatReference } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
@@ -67,7 +67,7 @@ export interface ProjectEpicReviewProps {
  * the length of the transition (none under reduced motion).
  */
 const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const dialog = useDialog();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);

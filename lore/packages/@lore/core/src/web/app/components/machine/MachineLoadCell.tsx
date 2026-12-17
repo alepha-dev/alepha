@@ -11,7 +11,6 @@ import { useState } from "react";
 
 import type { ProjectMachineController } from "../../../../api/controllers/ProjectMachineController.ts";
 import type { MachineResource } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import DashboardSparkline from "../dashboard/tiles/DashboardSparkline.tsx";
 
 export interface MachineLoadCellProps {
@@ -27,7 +26,7 @@ export interface MachineLoadCellProps {
  * metrics only then. Empty without the metrics module.
  */
 const MachineLoadCell = (props: MachineLoadCellProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<ProjectMachineController>();
   const [open, setOpen] = useState(false);
   const load = props.machine.summary?.load;

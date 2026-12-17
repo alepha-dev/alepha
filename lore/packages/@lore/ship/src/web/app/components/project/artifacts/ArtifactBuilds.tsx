@@ -6,7 +6,7 @@ import {
   CardTitle,
   TimeAgo,
 } from "@alepha/ui";
-import { CommitLink, currentProjectAtom, type I18n } from "@lore/core/web";
+import { CommitLink, currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
@@ -46,7 +46,7 @@ const GRID =
  * image, or a build pushed before manifests were stored), never zero.
  */
 const ArtifactBuilds = (props: ArtifactBuildsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const size = useArtifactSize();
 

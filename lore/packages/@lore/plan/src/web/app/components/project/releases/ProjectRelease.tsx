@@ -12,7 +12,6 @@ import {
   type LinkedCollection,
   ResourceTabRegistry,
   type ResourceTabSubject,
-  type I18n,
   formatReference,
 } from "@lore/core/web";
 import {
@@ -79,7 +78,7 @@ type TabKey = "overview" | "contents" | "flow" | "changelog" | (string & {});
  * `useDetailTab` from that family, and nothing else.
  */
 const ProjectRelease = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   // ⚠️ Read from the router state, NOT from props. A `$page` hands its
   // component whatever its LOADER returned, and this route deliberately has

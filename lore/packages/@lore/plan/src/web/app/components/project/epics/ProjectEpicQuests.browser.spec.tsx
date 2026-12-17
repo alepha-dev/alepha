@@ -19,6 +19,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { currentAreasAtom } from "../../../atoms/currentAreasAtom.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import { WorkShell } from "../../../shell/WorkShell.ts";
 import ProjectEpicQuests from "./ProjectEpicQuests.tsx";
 
@@ -147,6 +148,7 @@ describe("ProjectEpicQuests - columns", () => {
     // The real catalogue: the headers are asserted by the words a reader
     // sees, not by their keys.
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     // Work registers the reference and agent prompt kinds (#E75, #Q2624).
     alepha.inject(WorkShell);
     // Core's pins slot (#E175), read by the page's robot button.

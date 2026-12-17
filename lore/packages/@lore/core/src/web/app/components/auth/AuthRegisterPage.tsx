@@ -48,7 +48,7 @@ export interface AuthRegisterPageProps {
  * leaves the invitation exactly where it was instead of half-applied.
  */
 const AuthRegisterPage = (props: AuthRegisterPageProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const intentKey =
     typeof router.query.intent === "string" ? router.query.intent : undefined;

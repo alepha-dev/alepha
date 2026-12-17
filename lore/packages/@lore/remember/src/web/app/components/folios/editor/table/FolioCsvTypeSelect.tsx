@@ -1,5 +1,4 @@
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -22,7 +21,7 @@ export interface FolioCsvTypeSelectProps {
  * `Control` select, which the person may change before importing.
  */
 const FolioCsvTypeSelect = (props: FolioCsvTypeSelectProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const form = useForm({
     schema: z.object({ type: z.enum(["text", "number", "date", "checkbox"]) }),
     initialValues: { type: props.value },

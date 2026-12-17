@@ -7,7 +7,7 @@ import {
   textLinkUnderlineClassName,
 } from "@alepha/ui";
 import { type BulkAction, DataTable } from "@alepha/ui/table";
-import { descriptionSnippet, type I18n } from "@lore/core/web";
+import { descriptionSnippet } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useClient, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -33,7 +33,7 @@ export interface ProjectSettingsAreasPageProps {
  * navigation, stats, bulk merge, and deleting areas that hold no quests.
  */
 const ProjectSettingsAreasPage = (props: ProjectSettingsAreasPageProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const dialog = useDialog();
   const dt = useInject(DateTimeProvider);

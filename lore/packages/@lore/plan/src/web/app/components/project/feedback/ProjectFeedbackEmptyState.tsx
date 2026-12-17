@@ -1,4 +1,4 @@
-import { type I18n, LoreEmptyState } from "@lore/core/web";
+import { LoreEmptyState } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactElement } from "react";
 
@@ -47,7 +47,7 @@ export interface ProjectFeedbackEmptyStateProps {
 const ProjectFeedbackEmptyState = (
   props: ProjectFeedbackEmptyStateProps,
 ): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   if (props.hasItems) {
     return (

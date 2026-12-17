@@ -2,7 +2,6 @@ import { Skeleton } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import type { DashboardCardValue } from "../../../../api/schemas/dashboardCardValueSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface DashboardCardFooterProps {
   metric: string;
@@ -21,7 +20,7 @@ export interface DashboardCardFooterProps {
  * error count of 4 reading as calm.
  */
 const DashboardCardFooter = (props: DashboardCardFooterProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
 
   if (!props.value) {
     return <Skeleton className="h-3.5 w-32" />;

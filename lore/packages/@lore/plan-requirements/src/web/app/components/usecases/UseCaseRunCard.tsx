@@ -1,6 +1,5 @@
 import { Badge, Card, CardContent } from "@alepha/ui";
 import { MarkdownView } from "@alepha/ui/markdown";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { CircleCheck, CircleMinus, CircleX } from "lucide-react";
 
@@ -40,7 +39,7 @@ const RESULT_KEYS = {
  * neither appears.
  */
 const UseCaseRunCard = (props: UseCaseRunCardProps) => {
-  const i18n = useI18n<I18n, "en">();
+  const i18n = useI18n();
   const { tr } = i18n;
   const run = props.run;
   const titleOf = new Map(

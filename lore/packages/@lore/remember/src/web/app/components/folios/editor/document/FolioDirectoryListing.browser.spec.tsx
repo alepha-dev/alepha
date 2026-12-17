@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
 import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
+import { RememberI18n } from "../../../../services/RememberI18n.ts";
 import FolioDirectoryListing, {
   type FolioDirectoryListingProps,
 } from "./FolioDirectoryListing.tsx";
@@ -71,6 +72,7 @@ describe("FolioDirectoryListing", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

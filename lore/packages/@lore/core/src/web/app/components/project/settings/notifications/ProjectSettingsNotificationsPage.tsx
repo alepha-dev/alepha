@@ -35,7 +35,6 @@ import type { ProjectChannelController } from "../../../../../../api/controllers
 import type { ProjectEventController } from "../../../../../../api/controllers/ProjectEventController.ts";
 import type { SubscriptionController } from "../../../../../../api/controllers/SubscriptionController.ts";
 import { currentProjectAtom } from "../../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../../services/I18n.ts";
 import { canInProject } from "../../../../services/projectRank.ts";
 import { useProjectUsers } from "../../../shared/useProjectUsers.ts";
 import NotificationAddDialog from "./NotificationAddDialog.tsx";
@@ -54,7 +53,7 @@ import type { NotificationTableRow } from "./notificationTableRow.ts";
  * Stop are row actions, and bulk actions over a selection.
  */
 const ProjectSettingsNotificationsPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const auth = useAuth();
   const router = useRouter();
   const dialog = useDialog();

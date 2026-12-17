@@ -11,6 +11,7 @@ import { afterEach, describe, it } from "vitest";
 
 import type { ChatMessageResource } from "../../../schemas/index.ts";
 import { ChatAgentUiRegistry } from "../services/ChatAgentUiRegistry.ts";
+import { ChatI18n } from "../services/ChatI18n.ts";
 import { ToolTrace } from "../services/toolTrace.ts";
 import ChatAgentAnswer from "./ChatAgentAnswer.tsx";
 
@@ -60,6 +61,7 @@ describe("ChatAgentAnswer", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
     alepha.inject(ChatAgentUiRegistry).register({
       useToolLabel: () => (name, state) =>
@@ -113,6 +115,7 @@ describe("ChatAgentAnswer", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
     alepha.inject(ChatAgentUiRegistry);
     await alepha.start();
@@ -208,6 +211,7 @@ describe("ChatAgentAnswer", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
     alepha.inject(ChatAgentUiRegistry);
     await alepha.start();
@@ -266,6 +270,7 @@ describe("ChatAgentAnswer", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
     alepha.inject(ChatAgentUiRegistry);
     await alepha.start();

@@ -5,7 +5,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { type ReactElement, useState } from "react";
 
@@ -29,7 +28,7 @@ export interface FolioTableRevisionViewProps {
 const FolioTableRevisionView = (
   props: FolioTableRevisionViewProps,
 ): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [open, setOpen] = useState(false);
   const decoded = folioDecodeTableSnapshot(props.snapshot);
 

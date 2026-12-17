@@ -1,5 +1,4 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { UseCaseResource } from "../../../../api/schemas/useCaseResourceSchema.ts";
@@ -19,7 +18,7 @@ export interface UseCaseSheetProps {
  * Use cases tab, Edit on the use case's page).
  */
 const UseCaseSheet = (props: UseCaseSheetProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>

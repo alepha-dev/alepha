@@ -1,7 +1,6 @@
 import { useToast } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
-import type { I18n } from "../../services/I18n.ts";
 import type { BulkOutcome } from "./bulkOutcome.ts";
 
 /**
@@ -19,7 +18,7 @@ import type { BulkOutcome } from "./bulkOutcome.ts";
  */
 export const useBulkReport = (): BulkReport => {
   const toaster = useToast();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (outcome, done, skipped, failed) => {
     const parts = [outcome.done.length > 0 ? done : undefined, skipped].filter(

@@ -1,6 +1,6 @@
 import { Badge, TimeAgo } from "@alepha/ui";
 import { DataTable } from "@alepha/ui/table";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
@@ -61,7 +61,7 @@ type Run = Record<string, any>;
  * read when the dialog opens (`AppDeployRollbackDialog`).
  */
 const AppDeployRuns = (props: AppDeployRunsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const deployApi = useClient<DeployController>();
   const [project] = useStore(currentProjectAtom);
   const [logOf, setLogOf] = useState<string>();

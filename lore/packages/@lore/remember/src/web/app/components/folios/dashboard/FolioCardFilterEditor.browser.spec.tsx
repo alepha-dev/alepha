@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { projectDirectoriesAtom } from "../../../atoms/projectDirectoriesAtom.ts";
 import { userFoliosAtom } from "../../../atoms/userFoliosAtom.ts";
+import { RememberI18n } from "../../../services/RememberI18n.ts";
 // Imported at the top: the shell registers it as a lazy chunk.
 import FolioCardFilterEditor from "./FolioCardFilterEditor.tsx";
 
@@ -54,6 +55,7 @@ describe("FolioCardFilterEditor", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(projectDirectoriesAtom, [

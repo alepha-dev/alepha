@@ -19,6 +19,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { PromptsI18n } from "../../services/PromptsI18n.ts";
 import ProjectSettingsPromptJobsPage from "./ProjectSettingsPromptJobsPage.tsx";
 
 const job = (id: number, over: Partial<HostJobResource>): HostJobResource =>
@@ -170,6 +171,7 @@ describe("ProjectSettingsPromptJobsPage", () => {
       .with(MemberFeedHub);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

@@ -6,7 +6,6 @@ import type { CSSProperties, DragEvent } from "react";
 import type { DashboardCardResource } from "../../../../api/schemas/dashboardCardResourceSchema.ts";
 import type { DashboardCardValue as CardValue } from "../../../../api/schemas/dashboardCardValueSchema.ts";
 import type { DashboardPresentation } from "../../../../api/schemas/DashboardMetricCatalog.ts";
-import type { I18n } from "../../services/I18n.ts";
 import DashboardCardMenu from "./DashboardCardMenu.tsx";
 import {
   dashboardFilterChipKeys,
@@ -106,7 +105,7 @@ export interface DashboardCardProps {
  * than clickable-but-dead, because a link to a 404 is worse than no link.
  */
 const DashboardCard = (props: DashboardCardProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.

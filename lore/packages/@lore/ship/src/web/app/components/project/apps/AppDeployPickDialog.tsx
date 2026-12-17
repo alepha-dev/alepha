@@ -10,7 +10,6 @@ import {
   DropdownMenuTrigger,
   useToast,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronDown } from "lucide-react";
@@ -62,7 +61,7 @@ export interface AppDeployPickDialogProps {
  * resolved server-side (#1205). Only a tag goes on the wire.
  */
 const AppDeployPickDialog = (props: AppDeployPickDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const deployApi = useClient<DeployController>();
   // Which tag the label names while the deploy starts. Every deploy button is

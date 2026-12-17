@@ -8,11 +8,7 @@ import {
 } from "@alepha/ui";
 import type { AiChatConfirmCardProps } from "@alepha/ui/ai";
 import { MarkdownView } from "@alepha/ui/markdown";
-import {
-  currentProjectAtom,
-  type I18n,
-  userProjectsAtom,
-} from "@lore/core/web";
+import { currentProjectAtom, userProjectsAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
@@ -37,7 +33,7 @@ export interface AssistantWriteCardProps extends AiChatConfirmCardProps {
  * `assistantConfirmTitle` ("Deletes epic 3").
  */
 const AssistantWriteCard = (props: AssistantWriteCardProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // `loading` is the chat's: the button the member pressed is the one that spins.
   const [choice, setChoice] = useState<"approve" | "deny">();
   const [project] = useStore(currentProjectAtom);

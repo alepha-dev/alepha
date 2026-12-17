@@ -1,6 +1,5 @@
 import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import type { PullRequestState } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 export interface PullRequestStateChipProps {
@@ -16,7 +15,7 @@ export interface PullRequestStateChipProps {
  * GitHub (write, maintain or admin, or the App's own bot), never asked.
  */
 const PullRequestStateChip = (props: PullRequestStateChipProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const state = props.state;
   const label =
     state.state === "merged"

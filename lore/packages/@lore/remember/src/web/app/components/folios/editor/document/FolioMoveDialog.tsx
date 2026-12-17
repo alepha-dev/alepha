@@ -7,7 +7,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Folder } from "lucide-react";
@@ -44,7 +43,7 @@ export interface FolioMoveDialogProps {
  * cycle is possible, so every directory in the project is a valid target.
  */
 const FolioMoveDialog = (props: FolioMoveDialogProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [directories] = useStore(projectDirectoriesAtom);
   const [picked, setPicked] = useState<string | undefined>(undefined);
 

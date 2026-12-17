@@ -2,7 +2,6 @@ import { Button } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { BookOpen, Pencil } from "lucide-react";
 
-import type { I18n } from "../../../services/I18n.ts";
 import type { MarkdownEditorMode } from "./MarkdownEditorInner.client.tsx";
 
 export interface MarkdownModeToggleProps {
@@ -47,7 +46,7 @@ export interface MarkdownModeToggleProps {
  * read which face is currently showing before it clicks.
  */
 const MarkdownModeToggle = (props: MarkdownModeToggleProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const editing = props.mode === "edit";
   // The button always describes what clicking it DOES, not what is showing:
   // in Edit it offers Preview, in View it offers Edit.

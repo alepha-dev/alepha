@@ -25,6 +25,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import { WorkShell } from "../../../shell/WorkShell.ts";
 import ProjectEpic from "./ProjectEpic.tsx";
 
@@ -107,6 +108,7 @@ describe("ProjectEpic refresh", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     alepha.inject(ResourceTabRegistry);
     alepha.inject(WorkShell);
     // Core's pins slot (#E175), read by the page's robot button.

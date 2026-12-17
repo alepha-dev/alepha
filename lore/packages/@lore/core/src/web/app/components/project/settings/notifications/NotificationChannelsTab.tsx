@@ -26,7 +26,6 @@ import { useState } from "react";
 import type { ProjectChannelController } from "../../../../../../api/controllers/ProjectChannelController.ts";
 import type { ProjectChannelResource } from "../../../../../../api/schemas/projectChannelResourceSchema.ts";
 import { currentProjectAtom } from "../../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../../services/I18n.ts";
 import { canInProject } from "../../../../services/projectRank.ts";
 import NotificationChannelDialog from "./NotificationChannelDialog.tsx";
 
@@ -47,7 +46,7 @@ export interface NotificationChannelsTabProps {
  * switched off says so on its row.
  */
 const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<ProjectChannelController>();
   const dialog = useDialog();
   const [project] = useStore(currentProjectAtom);

@@ -1,7 +1,6 @@
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import {
   currentProjectAtom,
-  type I18n,
   capabilityOption,
   CommitLink,
   ResourceRailRegistry,
@@ -104,7 +103,7 @@ export interface QuestViewRailProps {
  */
 const QuestViewRail = (props: QuestViewRailProps) => {
   const { quest } = props;
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const dt = useInject(DateTimeProvider);
   const router = useRouter();
   const epicApi = useClient<EpicController>();

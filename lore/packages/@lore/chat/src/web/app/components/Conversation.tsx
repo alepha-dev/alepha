@@ -11,12 +11,7 @@ import {
   TooltipTrigger,
   UserAvatar,
 } from "@alepha/ui";
-import {
-  displayName,
-  type I18n,
-  mentionHandle,
-  type ProjectUser,
-} from "@lore/core/web";
+import { displayName, mentionHandle, type ProjectUser } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
   ArrowLeft,
@@ -124,7 +119,7 @@ export interface ConversationProps {
  * its messages grouped by author, and the composer.
  */
 const Conversation = (props: ConversationProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { room } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);

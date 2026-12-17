@@ -23,6 +23,7 @@ import { afterEach, beforeAll, describe, type ExpectStatic, it } from "vitest";
 
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ProjectApps from "./ProjectApps.tsx";
 
 class Routes {
@@ -185,7 +186,8 @@ describe("the Apps list", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(ShipI18n);
     alepha.inject(Routes);
     await alepha.start();
 

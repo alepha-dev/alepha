@@ -19,7 +19,6 @@ import { CheckCheck, FolderKanban } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { DOCK_UNREAD_KEY } from "../project/useDockUnread.ts";
 import LoreEmptyState from "../shared/LoreEmptyState.tsx";
 import { useUserProjects } from "./useUserProjects.ts";
@@ -82,7 +81,7 @@ const PAGE_SIZE = 25;
  * the one paging control.
  */
 const AccountInbox = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a message's href, which the
   // server built and core's registered routers cannot name.
   const router = useRouter<any>();

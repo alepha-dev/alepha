@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
@@ -54,7 +54,7 @@ export interface AppArtifactsListProps {
  * one indexed read, and it is paid for by the one tab that shows it.
  */
 const AppArtifactsList = (props: AppArtifactsListProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const artifactApi = useClient<ArtifactController>();
   const [project] = useStore(currentProjectAtom);
 

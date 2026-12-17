@@ -20,7 +20,6 @@ import {
   AttachmentLightbox,
   ChatInput,
   displayName,
-  type I18n,
   PageHeader,
   ProjectIcon,
   userProjectsAtom,
@@ -145,7 +144,7 @@ const useDraftAutofill = (projectId: string) => {
 };
 
 const ProjectFeedbackRequest = () => {
-  const { tr, lang } = useI18n<I18n, "en">();
+  const { tr, lang } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const router = useRouter();
   const meRouter = useRouter();

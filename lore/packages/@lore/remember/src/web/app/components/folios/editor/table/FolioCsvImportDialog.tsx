@@ -11,7 +11,7 @@ import {
   textLinkUnderlineClassName,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { currentProjectAtom, type I18n, loreDocsUrl } from "@lore/core/web";
+import { currentProjectAtom, loreDocsUrl } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
@@ -66,7 +66,7 @@ type GuessedType = FolioCsvGuessedType;
 const FolioCsvImportDialog = (
   props: FolioCsvImportDialogProps,
 ): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const [folios, setFolios] = useStore(userFoliosAtom);
   const folioApi = useClient<FolioController>();

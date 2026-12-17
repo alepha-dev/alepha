@@ -11,7 +11,6 @@ import {
   capabilityOption,
   currentProjectAtom,
   formatReference,
-  type I18n,
   PinnedPromptsButton,
 } from "@lore/core/web";
 import { z } from "alepha";
@@ -78,7 +77,7 @@ import TraceabilityMatrix from "../traceability/TraceabilityMatrix.tsx";
  * (#Q3774).
  */
 const RequirementsPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const api = useClient<RequirementController>();
   const queries = useQueryClient();

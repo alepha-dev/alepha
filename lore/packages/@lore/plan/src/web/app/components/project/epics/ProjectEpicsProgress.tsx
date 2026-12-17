@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
@@ -20,7 +19,7 @@ export interface ProjectEpicsProgressProps {
  * since its quests are released and the buckets are what moves.
  */
 const ProjectEpicsProgress = (props: ProjectEpicsProgressProps) => {
-  const i18n = useI18n<I18n, "en">();
+  const i18n = useI18n();
   const { tr } = i18n;
   const { completed, inProgress, shelved, total } = props.epic.progress;
   // The four server buckets are disjoint (see `EpicProgressService`), so

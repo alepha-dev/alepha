@@ -1,6 +1,6 @@
 import { PageOutline } from "@alepha/ui";
 import { SettingsSection } from "@alepha/ui/settings";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -40,7 +40,7 @@ import AppSettingsUrl from "./AppSettingsUrl.tsx";
  * another's draft. `updateApp` treats an absent key as "leave it alone".
  */
 const AppSettings = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const [instance] = useStore(currentInstanceAtom);
 

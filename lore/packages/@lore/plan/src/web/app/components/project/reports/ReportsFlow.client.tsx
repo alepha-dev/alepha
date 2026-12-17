@@ -12,7 +12,6 @@ import type {
   ReportsUrl,
 } from "@lore/core/schemas";
 import {
-  type I18n,
   ReportsHistogram,
   ReportsKpiRow,
   ReportsScatterChart,
@@ -41,7 +40,7 @@ export interface ReportsFlowProps {
  * Reports "Flow" tab (#Q3000): how work moved through the period.
  */
 const ReportsFlow = (props: ReportsFlowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const drillDown = useReportsDrillDown(props.url);
   const { flow } = props;

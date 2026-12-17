@@ -9,14 +9,13 @@ import { useI18n } from "alepha/react/i18n";
 import type { ProjectController } from "../../../../../api/controllers/ProjectController.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { setCurrentProject } from "../../../services/currentProjectWrite.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 /**
  * The coverage target the Delivery tab draws as a line (#Q3010). Empty means
  * no target, and no line.
  */
 const ProjectSettingsCoverageTarget = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const projectApi = useClient<ProjectController>();
   const [project] = useStore(currentProjectAtom);

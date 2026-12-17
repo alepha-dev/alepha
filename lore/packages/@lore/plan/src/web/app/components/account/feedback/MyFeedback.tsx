@@ -1,7 +1,7 @@
 import { TimeAgo, Badge, useDialog } from "@alepha/ui";
 import { AccountPage } from "@alepha/ui/account";
 import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -27,7 +27,7 @@ const STATUS_VARIANT: Record<string, "secondary" | "default" | "destructive"> =
 const MyFeedback = () => {
   const feedbackApi = useClient<FeedbackController>();
   const dialog = useDialog();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   const [editing, setEditing] = useState<MyFeedbackResource | undefined>(
     undefined,

@@ -30,6 +30,7 @@ import type { QuestResource } from "../../../../api/schemas/questResourceSchema.
 import { currentAreasAtom } from "../../atoms/currentAreasAtom.ts";
 import { currentEpicsAtom } from "../../atoms/currentEpicsAtom.ts";
 import { currentReleasesAtom } from "../../atoms/currentReleasesAtom.ts";
+import { PlanI18n } from "../../services/PlanI18n.ts";
 import { WorkShell } from "../../shell/WorkShell.ts";
 import ProjectQuestsTable from "./ProjectQuestsTable.tsx";
 
@@ -326,6 +327,7 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
     // The real catalogue, so the button is found by the words a reader
     // sees rather than by a key.
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     // Work registers the reference and agent prompt kinds (#E75, #Q2624).
     alepha.inject(WorkShell);
     // Core's pins slot (#E175), read by the page's robot button.

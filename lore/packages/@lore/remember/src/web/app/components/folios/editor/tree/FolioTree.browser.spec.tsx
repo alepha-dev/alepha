@@ -18,6 +18,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
 import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
+import { RememberI18n } from "../../../../services/RememberI18n.ts";
 import FolioTree, { type FolioTreeProps } from "./FolioTree.tsx";
 
 const DIR_A = "11111111-1111-4111-8111-111111111111";
@@ -185,6 +186,7 @@ describe("FolioTree", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
@@ -909,6 +911,7 @@ describe("FolioTree", () => {
         .with(AlephaReactRouter);
       alepha.inject(Routes);
       alepha.inject(I18n);
+      alepha.inject(RememberI18n);
       await alepha.start();
       await alepha.inject(I18nProvider).setLang("en");
       alepha.store.set(projectDirectoriesAtom, []);

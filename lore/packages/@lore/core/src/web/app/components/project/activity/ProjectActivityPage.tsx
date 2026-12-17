@@ -16,7 +16,6 @@ import type { ProjectController } from "../../../../../api/controllers/ProjectCo
 import type { ProjectActivityRow } from "../../../../../api/schemas/projectActivityRowSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { displayName } from "../../../services/displayName.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { ProjectUserChip } from "../../shared/ProjectUserChip.tsx";
 import { useProjectUsers } from "../../shared/useProjectUsers.ts";
 import { ActivityDetails } from "./ActivityDetails.tsx";
@@ -66,7 +65,7 @@ const ProjectActivityPage = ({
   resource,
   persistenceKey,
 }: ProjectActivityPageProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.

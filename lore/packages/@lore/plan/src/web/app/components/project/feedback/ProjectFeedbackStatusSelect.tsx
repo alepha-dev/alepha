@@ -1,5 +1,4 @@
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -30,7 +29,7 @@ export interface ProjectFeedbackStatusSelectProps {
 const ProjectFeedbackStatusSelect = (
   props: ProjectFeedbackStatusSelectProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const form = useForm({
     schema: z.object({ status: z.enum(FILTERS) }),
     initialValues: { status: props.value },

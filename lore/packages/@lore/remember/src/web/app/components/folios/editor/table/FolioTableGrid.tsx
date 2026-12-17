@@ -7,7 +7,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { AlertTriangle, GripVertical } from "lucide-react";
 import {
@@ -120,7 +119,7 @@ interface CellPoint {
  * reads right to left.
  */
 const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const rowHeight = props.rowHeight ?? 36;
   const gridRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);

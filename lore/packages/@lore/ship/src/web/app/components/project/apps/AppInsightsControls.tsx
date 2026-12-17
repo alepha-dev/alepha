@@ -5,7 +5,7 @@ import {
   TooltipTrigger,
   Tooltip as UiTooltip,
 } from "@alepha/ui";
-import { type I18n, ToolbarSpinner } from "@lore/core/web";
+import { ToolbarSpinner } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import AppInsightsWindowForm from "./AppInsightsWindowForm.tsx";
@@ -47,7 +47,7 @@ export interface AppInsightsControlsProps {
  * phone's row.
  */
 const AppInsightsControls = (props: AppInsightsControlsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { range, from, to, compare, traffic, patch } = useAppInsightsFilters();
   const { loading, showTraffic, showCompare } = props;
 

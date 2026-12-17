@@ -4,7 +4,6 @@ import { Bot, Box, ChartLine, Cloud, Lock, Puzzle } from "lucide-react";
 import type { ComponentType } from "react";
 
 import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface MachineModuleBadgeProps {
   /** A Bay module, or `ingress` with {@link mode}. */
@@ -24,7 +23,7 @@ export interface MachineModuleBadgeProps {
  */
 const MachineModuleBadge = (props: MachineModuleBadgeProps) => {
   const { module, mode, checks } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const key = module === "ingress" ? (mode ?? "caddy") : module;
   const look = LOOKS[key] ?? { icon: Puzzle, tone: "neutral" as const };
   const Icon = look.icon;

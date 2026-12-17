@@ -11,7 +11,6 @@ import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import {
   capabilityOption,
   currentProjectAtom,
-  type I18n,
   TokenReveal,
   useRank,
 } from "@lore/core/web";
@@ -37,7 +36,7 @@ import MonitorFormDialog from "../uptime/MonitorFormDialog.tsx";
  * `uptime` option is on.
  */
 const AppSettingsMonitor = () => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const { can } = useRank();
   const api = useClient<MonitorController>();
   const pushApi = useClient<UptimePushController>();

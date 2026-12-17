@@ -1,6 +1,6 @@
 import { Badge, TimeAgo } from "@alepha/ui";
 import { DataTable } from "@alepha/ui/table";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -27,7 +27,7 @@ type ArtifactRun = ArtifactDetail["deployments"][number];
  * built from the value: `check:i18n` reads call sites.
  */
 const ArtifactDeployments = (props: ArtifactDeploymentsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
 

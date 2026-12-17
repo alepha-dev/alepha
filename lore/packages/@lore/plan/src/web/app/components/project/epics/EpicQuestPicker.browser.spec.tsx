@@ -9,6 +9,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { LinkProvider } from "alepha/server/links";
 import { describe, it } from "vitest";
 
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import EpicQuestPicker from "./EpicQuestPicker.tsx";
 
 interface FakeQuest {
@@ -70,7 +71,8 @@ describe("EpicQuestPicker", () => {
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const fake = alepha.inject(FakeLinkProvider);
@@ -131,7 +133,8 @@ describe("EpicQuestPicker", () => {
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const fake = alepha.inject(FakeLinkProvider);

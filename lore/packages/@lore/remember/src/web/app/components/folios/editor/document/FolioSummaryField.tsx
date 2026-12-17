@@ -1,5 +1,4 @@
 import { cn } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Sparkles } from "lucide-react";
 import type { ReactElement } from "react";
@@ -31,7 +30,7 @@ const MAX_LENGTH = 500;
  * until now only an agent could fill it in.
  */
 const FolioSummaryField = (props: FolioSummaryFieldProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <div className="border-border hover:border-border-hover mt-4 flex items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors">
       <Sparkles className="text-muted-foreground mt-0.5 size-3.5 flex-none" />
