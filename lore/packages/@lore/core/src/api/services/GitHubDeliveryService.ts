@@ -14,6 +14,7 @@ import {
   githubDeliveries,
 } from "../entities/githubDeliveries.ts";
 import { githubRedeliveries } from "../entities/githubRedeliveries.ts";
+import type { ProjectRepository } from "../entities/projectRepositories.ts";
 import { BoundParameters } from "./BoundParameters.ts";
 import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubText } from "./GitHubText.ts";
@@ -66,6 +67,11 @@ export class GitHubDeliveryService {
    * guards nothing.
    */
   public static readonly KEEP_MS = 3 * 24 * 3_600_000;
+
+  /**
+   * Maximum queued deliveries retried in one {@link sweep} tick.
+   */
+  public static readonly SWEEP_BATCH_SIZE = 50;
 
   /**
    * Rows one sweep prunes, both tables together: keeps a backlog draining over
@@ -146,8 +152,21 @@ export class GitHubDeliveryService {
       where: { id: { eq: id } },
       limit: 1,
     });
-    if (!row || row.status === "handled" || row.status === "dropped") {
-      return row?.status;
+    if (!row) return undefined;
+    return await this.handleRow(row);
+  }
+
+  /**
+   * Handles an already-loaded delivery row. {@link sweep} passes the rows it
+   * selected and a per-sweep repository memo so it neither re-reads each row
+   * nor re-reads the same repository connection for every delivery (#Q5351).
+   */
+  protected async handleRow(
+    row: GitHubDelivery,
+    connections?: Map<number, ProjectRepository | undefined>,
+  ): Promise<GitHubDelivery["status"]> {
+    if (row.status === "handled" || row.status === "dropped") {
+      return row.status;
     }
     const now = this.dateTime.nowMillis();
     if (
@@ -159,8 +178,8 @@ export class GitHubDeliveryService {
     }
     const attempts = row.attempts + 1;
     // The claim, on the state this run read: the deferred task, the sweep
-    // and a direct call can reach one delivery together, and D1 has no
-    // lock. The loser leaves it to the winner.
+    // and a direct call can reach one delivery together. The loser leaves it
+    // to the winner.
     try {
       await this.rows.updateOne(
         {
@@ -188,14 +207,18 @@ export class GitHubDeliveryService {
       await this.finish(row, "dropped", attempts);
       return "dropped";
     }
-    let connection;
+    let connection: ProjectRepository | undefined;
     if (this.handlers.projectScoped(row.event)) {
-      connection =
-        row.repositoryId === undefined
-          ? undefined
-          : await this.repositories.byRepositoryId(
-              this.repositories.githubKey(row.repositoryId),
-            );
+      if (row.repositoryId !== undefined) {
+        if (connections?.has(row.repositoryId)) {
+          connection = connections.get(row.repositoryId);
+        } else {
+          connection = await this.repositories.byRepositoryId(
+            this.repositories.githubKey(row.repositoryId),
+          );
+          connections?.set(row.repositoryId, connection);
+        }
+      }
       if (!connection) {
         await this.finish(
           row,
@@ -233,6 +256,18 @@ export class GitHubDeliveryService {
         ...(connection ? { projectId: connection.projectId } : {}),
       });
       return "failed";
+    } finally {
+      // An installation, installation_repositories or repository event may
+      // disconnect or rename a cached connection: drop the sweep memo even if
+      // a later handler throws, so later rows in the batch see the update.
+      if (
+        connections &&
+        (row.event === "installation" ||
+          row.event === "installation_repositories" ||
+          row.event === "repository")
+      ) {
+        connections.clear();
+      }
     }
     await this.finish(
       row,
@@ -266,11 +301,12 @@ export class GitHubDeliveryService {
           },
         ],
       },
-      limit: 50,
+      limit: GitHubDeliveryService.SWEEP_BATCH_SIZE,
     });
+    const connections = new Map<number, ProjectRepository | undefined>();
     let handled = 0;
     for (const row of rows) {
-      if ((await this.handle(row.id)) === "handled") handled++;
+      if ((await this.handleRow(row, connections)) === "handled") handled++;
     }
     const cutoff = new Date(now - GitHubDeliveryService.KEEP_MS).toISOString();
     let pruned = await this.prune(

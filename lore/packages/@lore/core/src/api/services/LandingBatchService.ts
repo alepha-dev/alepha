@@ -303,6 +303,35 @@ export class LandingBatchService {
   }
 
   /**
+   * Batch form of {@link skippedAt}: returns the subset of `entries` whose
+   * pull request was skipped at its current `headSha` and not cleared since,
+   * in one query per chunk instead of one per pull request (#Q5351).
+   */
+  async skippedPullRequestIds(
+    entries: Array<{ id: string; headSha: string }>,
+  ): Promise<Set<string>> {
+    const skipped = new Set<string>();
+    if (entries.length === 0) return skipped;
+    const expected = new Map(entries.map((it) => [it.id, it.headSha]));
+    const rows = await this.bound.collect([...expected.keys()], (batch) =>
+      this.sources.findMany({
+        where: {
+          pullRequestId: { inArray: batch },
+          outcome: { eq: "skipped" },
+          skippedAt: { isNotNull: true },
+        },
+        columns: ["pullRequestId", "headSha"],
+      }),
+    );
+    for (const row of rows) {
+      if (expected.get(row.pullRequestId) === row.headSha) {
+        skipped.add(row.pullRequestId);
+      }
+    }
+    return skipped;
+  }
+
+  /**
    * Record a skip on a source of the batch: the landing job's
    * `landing_skip`. Answers the source, or `undefined` when the pull
    * request is not a source of that batch.

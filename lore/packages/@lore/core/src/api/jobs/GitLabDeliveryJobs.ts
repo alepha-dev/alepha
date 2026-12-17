@@ -16,6 +16,13 @@ export class GitLabDeliveryJobs {
       "Handles the GitLab webhook deliveries a deferred run left pending or failed, and prunes those past three days.",
     cron: "*/5 * * * *",
     timeout: [2, "minutes"],
+    rules: {
+      "db.repeated-query": {
+        limit: GitLabDeliveryService.SWEEP_BATCH_SIZE,
+        reason:
+          "Sweeps up to 50 queued deliveries individually: each row has its own guarded claim and finish updates and runs its webhook handlers.",
+      },
+    },
     handler: async () => {
       await this.deliveries.sweep();
     },

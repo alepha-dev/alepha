@@ -1,4 +1,10 @@
-import { Alepha, AlephaError } from "alepha";
+import {
+  Alepha,
+  AlephaError,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+} from "alepha";
+import { AlephaApiJobs } from "alepha/api/jobs";
 import { AlephaApiUsers } from "alepha/api/users";
 import { WebhookAddressResolver } from "alepha/api/webhooks";
 import { DateTimeProvider } from "alepha/datetime";
@@ -14,6 +20,7 @@ import { projectRepositories } from "../src/api/entities/projectRepositories.ts"
 import { projects } from "../src/api/entities/projects.ts";
 import { pullRequests } from "../src/api/entities/pullRequests.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
+import { GitLabDeliveryJobs } from "../src/api/jobs/GitLabDeliveryJobs.ts";
 import { AccountService } from "../src/api/services/AccountService.ts";
 import { CodeForgeRegistry } from "../src/api/services/CodeForgeRegistry.ts";
 import type {
@@ -1036,5 +1043,118 @@ describe("gitlab webhooks", () => {
     const [done] = await ctx.rows.deliveries.findMany({});
     expect(done).toMatchObject({ status: "handled", attempts: 2 });
     expect(done.payload).toBeUndefined();
+  });
+
+  it("sweeps 30 deliveries (merge requests included) with no db.repeated-query (#Q5351)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({
+      env: {
+        LOG_LEVEL: "error",
+        SERVER_PORT: 0,
+        DATABASE_URL: ":memory:",
+        APP_SECRET: "a-strong-unique-secret-for-the-gitlab-sweep-spec",
+      },
+    });
+    let connectionLookups = 0;
+    class CountingGitLabDeliveryService extends GitLabDeliveryService {
+      protected override async connectionByHookId(hookId: string) {
+        connectionLookups++;
+        return super.connectionByHookId(hookId);
+      }
+    }
+    alepha.with({ provide: GitLabTransport, use: MemoryGitLabTransport });
+    alepha.with({ provide: WebhookAddressResolver, use: SpecResolver });
+    alepha.with({
+      provide: GitLabDeliveryService,
+      use: CountingGitLabDeliveryService,
+    });
+    alepha.with(AlephaOrm);
+    alepha.with(AlephaServer);
+    alepha.with(AlephaSecurity);
+    alepha.with(AlephaEmail);
+    alepha.with(AlephaApiUsers);
+    alepha.with(AlephaApiJobs);
+    alepha.with(LoreCoreApi);
+    alepha.inject(CoreTestEntities);
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+    const rows = alepha.inject(Rows);
+    await alepha.start();
+
+    try {
+      const home = await createTestProject(alepha, { title: "GitLab Sweep" });
+      const hookId = crypto.randomUUID();
+      await rows.repositories.create({
+        id: crypto.randomUUID(),
+        projectId: home.id,
+        codeProvider: "gitlab",
+        baseUrl: "https://gitlab.com",
+        repositoryId: 101,
+        owner: "acme",
+        name: "web",
+        fullPath: "acme/web",
+        defaultBranch: "main",
+        hookId,
+        webhookSecretHash: await GitLabCodeForgeProvider.hash("secret"),
+        connectedBy: home.createdBy,
+        connectedAt: "2026-11-28T10:00:00.000Z",
+      });
+
+      const dateTime = alepha.inject(DateTimeProvider);
+      const staleAt = new Date(dateTime.nowMillis() - 5 * 60_000).toISOString();
+      await rows.deliveries.createMany(
+        Array.from({ length: 30 }, (_, i) => {
+          const isMr = i < 15;
+          return {
+            id: crypto.randomUUID(),
+            codeProvider: "gitlab" as const,
+            hookId,
+            deliveryKey: `gl-sweep-${i}`,
+            event: isMr ? "Merge Request Hook" : "Push Hook",
+            action: isMr ? "open" : undefined,
+            projectId: home.id,
+            repositoryId: 101,
+            status: "pending" as const,
+            attempts: 0,
+            payload: isMr
+              ? JSON.stringify({
+                  object_kind: "merge_request",
+                  object_attributes: {
+                    id: 2000 + i,
+                    iid: i + 1,
+                    title: `MR ${i + 1}`,
+                    url: `https://gitlab.com/acme/web/-/merge_requests/${i + 1}`,
+                    state: "opened",
+                    action: "open",
+                    source_branch: `feat-${i + 1}`,
+                    target_branch: "main",
+                    target_project_id: 101,
+                    source_project_id: 101,
+                    last_commit: { id: `${i}`.padStart(40, "b") },
+                  },
+                })
+              : JSON.stringify({
+                  object_kind: "push",
+                  ref: "refs/heads/main",
+                  commits: [],
+                }),
+            receivedAt: staleAt,
+          };
+        }),
+      );
+
+      violations.clear();
+      connectionLookups = 0;
+      await alepha.inject(GitLabDeliveryJobs).sweepGitLabDeliveries.trigger();
+
+      violations.expectNone("db.repeated-query");
+      expect(connectionLookups).toBe(1);
+      const settled = await rows.deliveries.findMany({});
+      expect(settled.every((row) => row.status === "handled")).toBe(true);
+      expect(await rows.pullRequests.findMany({})).toHaveLength(15);
+    } finally {
+      await alepha.stop();
+    }
   });
 });
