@@ -263,6 +263,7 @@ export class ChatAgentService {
       body.source ?? undefined,
       project?.repositoryUrl,
       true,
+      project?.repositoryProvider,
     );
     const agent = await this.agents.create({
       projectId,
@@ -437,7 +438,12 @@ export class ChatAgentService {
       patch.source =
         body.source === null
           ? null
-          : this.assertSource(body.source, project?.repositoryUrl, false);
+          : this.assertSource(
+              body.source,
+              project?.repositoryUrl,
+              false,
+              project?.repositoryProvider,
+            );
     }
 
     if (body.tools !== undefined) {
@@ -678,8 +684,11 @@ export class ChatAgentService {
     raw: ChatAgentSource | undefined,
     repositoryUrl: string | undefined | null,
     applyDefault: boolean,
+    repositoryProvider?: string | null,
   ): ChatAgentSource | undefined {
-    const hasRepo = jobRepositoryOf(repositoryUrl) !== undefined;
+    const hasRepo =
+      jobRepositoryOf(repositoryUrl, { provider: repositoryProvider }) !==
+      undefined;
     if (raw === undefined) {
       return applyDefault ? (hasRepo ? "read" : "none") : undefined;
     }

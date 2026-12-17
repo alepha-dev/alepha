@@ -1,10 +1,13 @@
 import { JobKeyService, ProjectSecurityService } from "@lore/core/api";
+import { hostJobs } from "@lore/core/schemas";
 import { $inject } from "alepha";
+import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 
 import type { GitService } from "../backends/GitBackend.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
+import { LoreGitTokenService } from "./LoreGitTokenService.ts";
 
 /**
  * Authorization for git smart HTTP (`info/refs`, `git-upload-pack`,
@@ -26,6 +29,8 @@ export class GitAccessService {
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly repositories = $inject(GitRepositoryService);
   protected readonly jobKeys = $inject(JobKeyService);
+  protected readonly gitTokens = $inject(LoreGitTokenService);
+  protected readonly hostJobs = $repository(hostJobs);
 
   public async authorize(input: {
     authorization?: string;
@@ -41,6 +46,10 @@ export class GitAccessService {
         status: 401,
         message: "Authentication required",
       };
+    }
+
+    if (secret.startsWith(LoreGitTokenService.PREFIX)) {
+      return this.authorizeJobToken(secret, input);
     }
 
     const user = await this.security
@@ -112,6 +121,91 @@ export class GitAccessService {
     if (!row) return notFound;
 
     return { allowed: true, repository: row, user };
+  }
+
+  /**
+   * Authorize a Bay agent job's HMAC-signed `lgt_` git-only token (#Q5378):
+   * checks HMAC, expiry, repo/project scope, read/write mode, `build`
+   * capability, and that the referenced `HostJob` is still `running`.
+   */
+  protected async authorizeJobToken(
+    secret: string,
+    input: {
+      projectSlug: string;
+      repoSlug: string;
+      service: GitService;
+    },
+  ): Promise<GitAccessDecision> {
+    const payload = this.gitTokens.verify(secret);
+    if (!payload) {
+      return {
+        allowed: false,
+        status: 401,
+        message: "Invalid or expired job git token",
+      };
+    }
+
+    const notFound: GitAccessDecision = {
+      allowed: false,
+      status: 404,
+      message: "Repository not found",
+    };
+
+    const project = await this.projectSecurity.projects.findOne({
+      where: { slug: { eq: input.projectSlug } },
+    });
+    if (!project || project.id !== payload.projectId) {
+      return notFound;
+    }
+
+    const write = input.service === "git-receive-pack";
+    const capabilities = await this.projectSecurity.capabilitiesOf(project.id);
+    if (!("build" in capabilities)) {
+      return write
+        ? {
+            allowed: false,
+            status: 400,
+            message:
+              "Cannot push: this project does not have Build enabled. Turn it on in Settings.",
+          }
+        : notFound;
+    }
+
+    const row = await this.repositories.find(project.id, input.repoSlug);
+    if (!row || row.id !== payload.repoId) {
+      return notFound;
+    }
+
+    if (write && !payload.write) {
+      return {
+        allowed: false,
+        status: 403,
+        message: "Job git token is read-only",
+      };
+    }
+
+    const job = await this.hostJobs.findOne({
+      where: {
+        id: { eq: payload.jobId },
+        projectId: { eq: project.id },
+      },
+    });
+    if (!job || job.status !== "running") {
+      return {
+        allowed: false,
+        status: 401,
+        message: "Job git token is no longer active",
+      };
+    }
+
+    return {
+      allowed: true,
+      repository: row,
+      user: {
+        id: payload.userId ?? `job:${payload.jobId}`,
+        roles: ["user"],
+      },
+    };
   }
 
   /**

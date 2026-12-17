@@ -23,10 +23,18 @@ export class RepoCommand {
   );
 
   protected static readonly ACCOUNT_FLAG = {
-    account: z.text({
-      description:
-        "The GitHub or GitLab code account, by name or id (lore account list shows them)",
-    }),
+    account: z
+      .text({
+        description:
+          "The GitHub or GitLab code account, by name or id (lore account list shows them). Omit with --provider lore.",
+      })
+      .optional(),
+    provider: z
+      .enum(["github", "gitlab", "lore"])
+      .describe(
+        'Code forge provider: pass "lore" to list or connect Lore-hosted repositories without an account',
+      )
+      .optional(),
   };
 
   public readonly status = $command({
@@ -49,8 +57,14 @@ export class RepoCommand {
         print("Not connected.");
         return;
       }
+      const providerLabel =
+        connection.codeProvider === "gitlab"
+          ? "GitLab"
+          : connection.codeProvider === "lore"
+            ? "Lore"
+            : "GitHub";
       print(
-        `Repository: ${connection.fullPath} on ${connection.codeProvider === "gitlab" ? "GitLab" : "GitHub"} (${connection.url})`,
+        `Repository: ${connection.fullPath} on ${providerLabel} (${connection.url})`,
       );
       print(`Default branch: ${connection.defaultBranch}`);
       print(
@@ -78,7 +92,8 @@ export class RepoCommand {
       const repositories = await this.api.listCodeRepositories({
         params: { projectId },
         query: {
-          account: flags.account,
+          ...(flags.account ? { account: flags.account } : {}),
+          ...(flags.provider ? { provider: flags.provider } : {}),
           ...(flags.search ? { search: flags.search } : {}),
         },
       });
@@ -116,7 +131,8 @@ export class RepoCommand {
       const result = await this.api.connectCodeRepository({
         params: { projectId },
         body: {
-          account: flags.account,
+          ...(flags.account ? { account: flags.account } : {}),
+          ...(flags.provider ? { provider: flags.provider } : {}),
           ...(id !== undefined ? { repositoryId: id } : { fullPath: repo }),
         },
       });

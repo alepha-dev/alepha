@@ -9,6 +9,7 @@ import { projectGitHubConnectionSchema } from "./projectGitHubConnectionSchema.t
  */
 export const projectGitHubStatusSchema = z.object({
   available: z.boolean(),
+  loreAvailable: z.boolean().optional(),
   connection: projectGitHubConnectionSchema.optional(),
 });
 

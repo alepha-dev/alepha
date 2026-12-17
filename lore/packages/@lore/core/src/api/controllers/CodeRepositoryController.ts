@@ -8,6 +8,7 @@ import {
 
 import { codeConnectBodySchema } from "../schemas/codeConnectBodySchema.ts";
 import { codeConnectResultSchema } from "../schemas/codeConnectResultSchema.ts";
+import { codeProviderSchema } from "../schemas/codeProviderSchema.ts";
 import { codeRepositorySchema } from "../schemas/codeRepositorySchema.ts";
 import { projectGitHubStatusSchema } from "../schemas/projectGitHubStatusSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
@@ -59,20 +60,25 @@ export class CodeRepositoryController {
     method: "GET",
     path: "/projects/:projectId/code/repositories",
     description:
-      "The repositories a GitHub or GitLab code account the project holds can push to",
+      "The repositories a code account (or an account-less forge such as lore) can push to",
     schema: {
       params: z.object({ projectId: z.integer() }),
       query: z.object({
-        account: z.string().trim().min(1).max(64),
+        account: z.string().trim().min(1).max(64).optional(),
+        provider: codeProviderSchema.optional(),
         search: z.string().trim().max(200).optional(),
       }),
       response: z.array(codeRepositorySchema),
     },
-    handler: async ({ params, query }) =>
+    handler: async ({ params, query, url }) =>
       await this.code.repositoriesOf(
         params.projectId,
         query.account,
         query.search,
+        {
+          ...(query.provider ? { provider: query.provider } : {}),
+          baseUrl: url.origin,
+        },
       ),
   });
 
@@ -81,14 +87,16 @@ export class CodeRepositoryController {
     method: "POST",
     path: "/projects/:projectId/code/connect",
     description:
-      "Connect the project to a repository through a GitHub or GitLab code account it holds (its own or lent); on GitLab, write Lore's webhook there",
+      "Connect the project to a repository through a code account or an account-less forge (provider: lore); on GitLab, write Lore's webhook there",
     schema: {
       params: z.object({ projectId: z.integer() }),
       body: codeConnectBodySchema,
       response: codeConnectResultSchema,
     },
-    handler: async ({ params, body, user }) =>
-      await this.code.connect(params.projectId, user!, body),
+    handler: async ({ params, body, user, url }) =>
+      await this.code.connect(params.projectId, user!, body, {
+        baseUrl: url.origin,
+      }),
   });
 
   /**

@@ -42,6 +42,10 @@ class GitHubLinks extends LinkProvider {
    */
   connection: object | undefined = CONNECTION;
   /**
+   * Whether Lore Git is available for the project.
+   */
+  loreAvailable = false;
+  /**
    * The bodies `updateProjectById` received.
    */
   updates: Array<Record<string, unknown>> = [];
@@ -56,8 +60,24 @@ class GitHubLinks extends LinkProvider {
               if (action === "getProjectGitHub") {
                 return {
                   available: true,
+                  ...(this.loreAvailable ? { loreAvailable: true } : {}),
                   ...(this.connection ? { connection: this.connection } : {}),
                 };
+              }
+              if (action === "listAccounts") {
+                return { items: [] };
+              }
+              if (action === "listCodeRepositories") {
+                return [
+                  {
+                    id: 9,
+                    owner: "acme",
+                    name: "app",
+                    fullPath: "acme/app",
+                    defaultBranch: "main",
+                    private: true,
+                  },
+                ];
               }
               if (action === "disconnectProjectGitHub") {
                 this.connection = {
@@ -122,7 +142,10 @@ describe("ProjectUpdate", () => {
     alepha = undefined;
   });
 
-  const boot = async (connection: object | undefined) => {
+  const boot = async (
+    connection: object | undefined,
+    options?: { loreAvailable?: boolean },
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -135,6 +158,7 @@ describe("ProjectUpdate", () => {
     alepha.inject(AccountProviderUiRegistry);
     const links = alepha.inject(LinkProvider) as GitHubLinks;
     links.connection = connection;
+    links.loreAvailable = options?.loreAvailable ?? false;
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     // The atom's URL predates the connection, as after the redirect from
@@ -237,5 +261,51 @@ describe("ProjectUpdate", () => {
       await screen.findByTestId("repository-connect-add-account"),
     );
     expect(await screen.findByTestId("account-add-dialog")).toBeTruthy();
+  });
+
+  it("offers Lore Git without an external account and links same-tab when connected (#Q5378)", async ({
+    expect,
+  }) => {
+    await boot(undefined, { loreAvailable: true });
+    fireEvent.click(
+      await screen.findByTestId("project-settings-repository-account"),
+    );
+    const dialog = await screen.findByTestId("repository-connect-dialog");
+    await waitFor(() =>
+      expect(within(dialog).getByText("Code account")).toBeTruthy(),
+    );
+    expect(
+      within(dialog).queryByTestId("repository-connect-no-account"),
+    ).toBeNull();
+
+    cleanup();
+    await alepha?.stop();
+    alepha = undefined;
+
+    await boot({
+      repositoryId: 9,
+      codeProvider: "lore",
+      owner: "acme",
+      name: "app",
+      fullName: "acme/app",
+      fullPath: "acme/app",
+      defaultBranch: "main",
+      connectedAt: "2026-12-17T10:00:00.000Z",
+      url: "https://lore.example/acme/code/app",
+      connected: true,
+    });
+    const repoLink = await screen.findByTestId(
+      "project-settings-github-repository",
+    );
+    expect(repoLink.getAttribute("href")).toBe(
+      "https://lore.example/acme/code/app",
+    );
+    expect(repoLink.getAttribute("target")).toBeNull();
+    expect(
+      screen.getByTestId("project-settings-repository-forge").textContent,
+    ).toContain("Lore Git");
+    expect(
+      screen.queryByTestId("project-settings-job-merge-policy"),
+    ).toBeNull();
   });
 });

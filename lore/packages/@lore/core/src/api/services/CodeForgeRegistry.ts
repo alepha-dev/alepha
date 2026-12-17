@@ -55,9 +55,14 @@ export interface CodeForgeProvider {
    */
   id: CodeProvider;
   /**
-   * How a sentence names it ("GitHub", "GitLab").
+   * How a sentence names it ("GitHub", "GitLab", "Lore").
    */
   label: string;
+  /**
+   * Whether connecting a repository on this forge requires an external code
+   * account (`true` by default; `false` for Lore-hosted repositories, #Q5378).
+   */
+  requiresAccount?: boolean;
   /**
    * The repositories the account reaches, that a project may connect: at
    * most `limit`, those it can push to first.
@@ -75,12 +80,30 @@ export interface CodeForgeProvider {
     ref: { id?: number; fullPath?: string },
   ) => Promise<CodeForgeRepository>;
   /**
+   * Account-less repository listing for a forge with `requiresAccount: false`
+   * (such as Lore Git, #Q5378).
+   */
+  listProjectRepositories?: (
+    projectId: number,
+    options?: { search?: string; limit?: number; baseUrl?: string },
+  ) => Promise<CodeForgeRepository[]>;
+  /**
+   * Account-less single-repository lookup for a forge with
+   * `requiresAccount: false` (#Q5378).
+   */
+  getProjectRepository?: (
+    projectId: number,
+    ref: { id?: number; fullPath?: string },
+    options?: { baseUrl?: string },
+  ) => Promise<CodeForgeRepository>;
+  /**
    * A short-lived credential for a job working on the connected repository,
    * forge neutral (#E205's `/git-token`): read only or read-write.
    */
   mintGitToken: (input: {
     row: ProjectRepository;
     write: boolean;
+    job?: { id: string; userId?: string };
   }) => Promise<CodeForgeGitToken>;
   /**
    * A pull request (a merge request) as the forge answers it now, or

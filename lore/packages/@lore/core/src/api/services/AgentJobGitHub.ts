@@ -87,7 +87,7 @@ export class AgentJobGitHub {
    * back to the host's own login and says so on its page.
    */
   async credentialFor(
-    job: Pick<HostJob, "id" | "projectId" | "input">,
+    job: Pick<HostJob, "id" | "projectId" | "input" | "startedBy">,
   ): Promise<AgentJobGitHubCredential | undefined> {
     const token = await this.gitTokenFor(job, "github");
     if (!token) return undefined;
@@ -105,7 +105,7 @@ export class AgentJobGitHub {
    * with the host and username its git credential helper needs.
    */
   async forgeCredentialFor(
-    job: Pick<HostJob, "id" | "projectId" | "input">,
+    job: Pick<HostJob, "id" | "projectId" | "input" | "startedBy">,
   ): Promise<AgentJobGitHubCredential | undefined> {
     const token = await this.gitTokenFor(job);
     if (!token) return undefined;
@@ -140,7 +140,7 @@ export class AgentJobGitHub {
    * which case the job runs on the host's own login and says so.
    */
   async gitTokenFor(
-    job: Pick<HostJob, "id" | "projectId" | "input">,
+    job: Pick<HostJob, "id" | "projectId" | "input" | "startedBy">,
     only?: string,
   ): Promise<CodeForgeGitToken | undefined> {
     const permissions = this.permissionsOf(job);
@@ -152,6 +152,10 @@ export class AgentJobGitHub {
       return await this.forges.require(connection.codeProvider).mintGitToken({
         row: connection,
         write: permissions === AgentJobGitHub.JOB_WRITE,
+        job: {
+          id: job.id,
+          ...(job.startedBy ? { userId: job.startedBy } : {}),
+        },
       });
     } catch (error) {
       this.log.warn(

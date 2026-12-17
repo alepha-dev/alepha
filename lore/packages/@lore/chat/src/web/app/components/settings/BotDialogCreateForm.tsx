@@ -13,7 +13,10 @@ export type BotDialogCreateFormProps = BotDialogProps;
 const BotDialogCreateForm = (props: BotDialogCreateFormProps) => {
   const api = useClient<ChatAgentController>();
   const [project] = useStore(currentProjectAtom);
-  const hasRepo = jobRepositoryOf(project?.repositoryUrl) !== undefined;
+  const hasRepo =
+    jobRepositoryOf(project?.repositoryUrl, {
+      provider: project?.repositoryProvider,
+    }) !== undefined;
   const form = useActionForm(api.createChatAgent, {
     id: "chat-agent-create",
     schema: chatAgentBodySchema,

@@ -1,13 +1,17 @@
-import { $inject } from "alepha";
+import { $inject, Alepha } from "alepha";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
 import type { Account } from "../entities/accounts.ts";
 import type { CodeConnectBody } from "../schemas/codeConnectBodySchema.ts";
 import type { CodeConnectResult } from "../schemas/codeConnectResultSchema.ts";
-import { CODE_CAPABILITY } from "../schemas/codeProviderSchema.ts";
+import {
+  CODE_CAPABILITY,
+  type CodeProvider,
+} from "../schemas/codeProviderSchema.ts";
 import type { CodeRepository } from "../schemas/codeRepositorySchema.ts";
 import { AccountService } from "./AccountService.ts";
+import { CodeForgeRegistry } from "./CodeForgeRegistry.ts";
 import { GitHubCodeAccounts } from "./GitHubCodeAccounts.ts";
 import { GitHubCodeForgeProvider } from "./GitHubCodeForgeProvider.ts";
 import { GitLabCodeAccounts } from "./GitLabCodeAccounts.ts";
@@ -22,21 +26,46 @@ import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
  * writes its own webhook.
  */
 export class CodeRepositoryService {
+  protected readonly alepha = $inject(Alepha);
   protected readonly accounts = $inject(AccountService);
+  protected readonly forges = $inject(CodeForgeRegistry);
   protected readonly github = $inject(GitHubCodeForgeProvider);
   protected readonly githubAccounts = $inject(GitHubCodeAccounts);
   protected readonly gitlab = $inject(GitLabRepositoryService);
   protected readonly repositories = $inject(ProjectRepositoryService);
 
   /**
-   * The repositories a code account the project holds reaches, those it
-   * may push to only.
+   * The repositories a code account (or an account-less forge such as Lore
+   * Git) reaches for this project, those it may push to only.
    */
   async repositoriesOf(
     projectId: number,
-    ref: string,
+    ref: string | undefined,
     search?: string,
+    options: { provider?: CodeProvider; baseUrl?: string } = {},
   ): Promise<CodeRepository[]> {
+    if (options.provider) {
+      const forge = this.forges.require(options.provider);
+      if (forge.requiresAccount === false) {
+        if (!forge.listProjectRepositories) {
+          throw new BadRequestError(
+            `${forge.label} does not support listing project repositories`,
+          );
+        }
+        return (
+          await forge.listProjectRepositories(projectId, {
+            ...(search ? { search } : {}),
+            limit: 200,
+            baseUrl: options.baseUrl,
+          })
+        ).filter((repo) => repo.push);
+      }
+    }
+    if (!ref) {
+      throw new BadRequestError(
+        'Name a code account, or pass provider "lore" for Lore-hosted repositories',
+      );
+    }
     const account = await this.usable(projectId, ref);
     if (account.provider === GitLabCodeAccounts.PROVIDER) {
       return await this.gitlab.repositoriesOf(projectId, ref, search);
@@ -53,10 +82,54 @@ export class CodeRepositoryService {
     projectId: number,
     user: UserAccountToken,
     body: CodeConnectBody,
+    options: { baseUrl?: string } = {},
   ): Promise<CodeConnectResult> {
     if (body.repositoryId === undefined && !body.fullPath) {
       throw new BadRequestError(
         "Name the repository: repositoryId or fullPath",
+      );
+    }
+    if (body.provider) {
+      const forge = this.forges.require(body.provider);
+      if (forge.requiresAccount === false) {
+        if (!forge.getProjectRepository) {
+          throw new BadRequestError(
+            `${forge.label} does not support account-less repository connections`,
+          );
+        }
+        const origin = (
+          String(this.alepha.env.PUBLIC_URL ?? "") ||
+          options.baseUrl ||
+          ""
+        ).replace(/\/+$/, "");
+        const repository = await forge.getProjectRepository(
+          projectId,
+          {
+            ...(body.repositoryId !== undefined
+              ? { id: body.repositoryId }
+              : {}),
+            ...(body.fullPath ? { fullPath: body.fullPath } : {}),
+          },
+          { baseUrl: origin },
+        );
+        const resolvedOrigin = (
+          origin || new URL(repository.webUrl).origin
+        ).replace(/\/+$/, "");
+        const cloneUrl = `${resolvedOrigin}/${repository.owner}/${repository.name}.git`;
+        const connection = await this.repositories.connectAccountless({
+          projectId,
+          user,
+          provider: forge.id,
+          baseUrl: resolvedOrigin,
+          repository,
+          cloneUrl,
+        });
+        return { connection };
+      }
+    }
+    if (!body.account) {
+      throw new BadRequestError(
+        'Name a code account, or pass provider "lore" for Lore-hosted repositories',
       );
     }
     const account = await this.usable(projectId, body.account);

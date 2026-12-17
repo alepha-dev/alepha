@@ -19,12 +19,19 @@ import {
   projectRepositories,
 } from "../entities/projectRepositories.ts";
 import { projects } from "../entities/projects.ts";
-import { GITHUB_BASE_URL } from "../schemas/codeProviderSchema.ts";
+import {
+  type CodeProvider,
+  GITHUB_BASE_URL,
+} from "../schemas/codeProviderSchema.ts";
 import type { GitHubConnectCallbackBody } from "../schemas/githubConnectCallbackBodySchema.ts";
 import type { GitHubConnectCallbackResult } from "../schemas/githubConnectCallbackResultSchema.ts";
 import type { ProjectGitHubConnection } from "../schemas/projectGitHubConnectionSchema.ts";
 import type { ProjectGitHubStatus } from "../schemas/projectGitHubStatusSchema.ts";
 import { BestEffort } from "./BestEffort.ts";
+import {
+  type CodeForgeRepository,
+  CodeForgeRegistry,
+} from "./CodeForgeRegistry.ts";
 import { GitHubAppService } from "./GitHubAppService.ts";
 import { GitHubClient, type GitHubRepository } from "./GitHubClient.ts";
 import { GitHubCodeAccounts } from "./GitHubCodeAccounts.ts";
@@ -90,6 +97,7 @@ export class ProjectRepositoryService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly bestEffort = $inject(BestEffort);
+  protected readonly forges = $inject(CodeForgeRegistry);
 
   protected readonly connectedListeners: Array<
     (row: ProjectRepository) => Promise<unknown>
@@ -147,9 +155,13 @@ export class ProjectRepositoryService {
 
   async status(projectId: number): Promise<ProjectGitHubStatus> {
     const available = (await this.apps.credentials()) !== undefined;
+    const loreAvailable =
+      this.forges.get("lore") !== undefined &&
+      "build" in (await this.security.capabilitiesOf(projectId));
     const row = await this.rowOf(projectId);
     return {
       available,
+      ...(loreAvailable ? { loreAvailable: true } : {}),
       ...(row ? { connection: await this.resource(row) } : {}),
     };
   }
@@ -307,6 +319,76 @@ export class ProjectRepositoryService {
       repositoryId: body.repositoryId,
       user,
     });
+  }
+
+  /**
+   * Connects a project to a repository on an account-less forge (such as
+   * Lore Git, #Q5378): writes `project_repositories` with no `codeAccountId`
+   * and updates `projects.repositoryUrl` and `projects.repositoryProvider`.
+   */
+  async connectAccountless(input: {
+    projectId: number;
+    user: UserAccountToken;
+    provider: CodeProvider;
+    baseUrl: string;
+    repository: CodeForgeRepository;
+    cloneUrl: string;
+  }): Promise<ProjectGitHubConnection> {
+    await this.requireEditor(input.projectId, input.user.id);
+    const key: RepositoryKey = {
+      codeProvider: input.provider,
+      baseUrl: input.baseUrl,
+      repositoryId: input.repository.id,
+    };
+    const holders = await this.rows.findMany({ where: this.keyWhere(key) });
+    const elsewhere = holders.find(
+      (row) => row.projectId !== input.projectId && !row.disconnectedAt,
+    );
+    if (elsewhere) {
+      throw new ConflictError(
+        `${input.repository.fullPath} is already connected to another Lore project. Disconnect it there first.`,
+      );
+    }
+    await this.makeWay(input.projectId, key);
+    let row: ProjectRepository;
+    try {
+      row = await this.rows.create({
+        id: crypto.randomUUID(),
+        projectId: input.projectId,
+        codeProvider: input.provider,
+        baseUrl: input.baseUrl,
+        repositoryId: input.repository.id,
+        owner: input.repository.owner,
+        name: input.repository.name,
+        fullPath: input.repository.fullPath,
+        defaultBranch: input.repository.defaultBranch,
+        connectedBy: input.user.id,
+        connectedAt: this.dateTime.nowISOString(),
+      });
+    } catch {
+      throw new ConflictError(
+        `${input.repository.fullPath} was just connected to another Lore project`,
+      );
+    }
+    await this.projects.updateById(input.projectId, {
+      repositoryUrl: input.cloneUrl,
+      repositoryProvider: input.provider,
+    });
+    for (const listener of this.connectedListeners) {
+      this.background.defer(async () => {
+        await this.bestEffort.run(`${input.provider} connected`, () =>
+          listener(row),
+        );
+      });
+    }
+    await this.audits.github.logSuccess("connect", {
+      ...this.audits.actor(input.user),
+      ...this.audits.scope(input.projectId),
+      resourceType: `${input.provider}-repository`,
+      resourceId: String(input.repository.id),
+      description: input.repository.fullPath,
+    });
+    return await this.resource(row);
   }
 
   async disconnect(
@@ -642,7 +724,10 @@ export class ProjectRepositoryService {
       owner: row.owner,
       name: row.name,
       fullName,
-      url: `${row.baseUrl}/${fullName}`,
+      url:
+        row.codeProvider === "lore"
+          ? `${row.baseUrl}/${row.owner}/code/${row.name}`
+          : `${row.baseUrl}/${fullName}`,
       defaultBranch: row.defaultBranch,
       connected: !row.disconnectedAt,
       connectedAt: row.connectedAt,

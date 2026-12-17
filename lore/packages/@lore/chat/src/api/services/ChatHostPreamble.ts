@@ -127,7 +127,9 @@ export class ChatHostPreamble {
     const project = await this.projects.findOne({
       where: { id: { eq: input.projectId } },
     });
-    const repository = jobRepositoryOf(project?.repositoryUrl);
+    const repository = jobRepositoryOf(project?.repositoryUrl, {
+      provider: project?.repositoryProvider,
+    });
     const projectLabel = project
       ? `${project.title} (id ${project.id}, slug ${project.slug})`
       : `project ${input.projectId}`;
