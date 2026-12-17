@@ -45,6 +45,7 @@ Convention-driven HTTP server with automatic validation and type inference.
 - [`ServerProvider`](/docs/reference-providers-serverprovider) - Base server provider to handle incoming requests and route them.
 - [`ServerRequestMetricsProvider`](/docs/reference-providers-serverrequestmetricsprovider) - Reports how many database queries each request ran, and how long they took.
 - [`ServerRouterProvider`](/docs/reference-providers-serverrouterprovider) - Main router for all routes server side.
+- [`ServerRuntimeRules`](/docs/reference-providers-serverruntimerules) - The server's runtime rules (`alepha.server.rules.options`), judged once a
 - [`ServerSiteGateProvider`](/docs/reference-providers-serversitegateprovider) - The site gate: the whole site behind HTTP basic auth, turned on by the
 - [`ServerSurfaceProvider`](/docs/reference-providers-serversurfaceprovider) - The HTTP surface of the classes a module declared and has not created
 - [`ServerVersionProvider`](/docs/reference-providers-serverversionprovider) - Registers `GET /version`, answering "what is running here?".

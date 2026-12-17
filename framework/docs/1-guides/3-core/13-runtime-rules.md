@@ -13,11 +13,14 @@ Every rule is on by default, in development, in production and under test.
 
 ## The rules
 
-| Rule                  | Judges                                                                                                              | Unit    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------- | ------- |
-| `db.slow-query`       | One statement's duration, reported as `<op> <table>` with its call site, never its SQL. In a request or out of one. | ms      |
-| `db.too-many-queries` | Statements one request runs, a streamed page's loaders included. Cache hits do not count.                           | queries |
-| `db.repeated-query`   | Statements of one shape from one call site in one request, job run or websocket message: a query in a loop.         | queries |
+| Rule                  | Judges                                                                                                                      | Unit    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `request.slow-action` | An `$action`'s (or a route's) duration, from its handler: after the body is parsed, so a slow upload is not a slow handler. | ms      |
+| `request.slow-page`   | A `$page`'s time until its loaders resolved and the React shell is ready. The rest of a streamed page is not timed.         | ms      |
+| `response.too-large`  | A response body's size before compression, a stream counted as it is read. File replies and static files are skipped.       | bytes   |
+| `db.slow-query`       | One statement's duration, reported as `<op> <table>` with its call site, never its SQL. In a request or out of one.         | ms      |
+| `db.too-many-queries` | Statements one request runs, a streamed page's loaders included. Cache hits do not count.                                   | queries |
+| `db.repeated-query`   | Statements of one shape from one call site in one request, job run or websocket message: a query in a loop.                 | queries |
 
 ## What a violation looks like
 

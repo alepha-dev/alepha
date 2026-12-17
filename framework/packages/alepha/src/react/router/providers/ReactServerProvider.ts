@@ -10,6 +10,7 @@ import {
   type Infer,
   type Middleware,
   PipelineHandler,
+  RuntimeRulesProvider,
   ReadRecorder,
   TimeoutError,
   z,
@@ -94,6 +95,7 @@ export class ReactServerProvider {
   protected readonly ssrManifestProvider = $inject(SSRManifestProvider);
   protected readonly localeProvider = $inject(RouterLocaleProvider);
   protected readonly tracer = $inject(Tracer);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly reactDomServer = $inject(ReactDomServerProvider);
   protected readonly pageCache = $inject(ReactPageCacheProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -868,6 +870,13 @@ export class ReactServerProvider {
   protected createHandler(route: PageRoute): ServerHandler {
     return async (serverRequest) => {
       const { url, reply, query, params } = serverRequest;
+      // A page is judged by `request.slow-page`, not `request.slow-action`
+      // (`ServerRuntimeRules`): its handler returns before the rest of the
+      // stream renders.
+      const unit = this.runtimeRules.currentUnit();
+      if (unit) {
+        unit.state.page = true;
+      }
 
       // The file-like URL skip that used to live here is now
       // `withStaticFileSkip`, wrapped around the whole handler: here it sat
@@ -1537,6 +1546,25 @@ export class ReactServerProvider {
     route: PageRoute,
     state: ReactRouterState,
     options: { preloadLinks?: boolean; streamed?: boolean } = {},
+  ): Promise<{ redirect?: string; reactStream?: ReadableStream<Uint8Array> }> {
+    // What `request.slow-page` times: until the loaders resolved and the
+    // shell is ready, not the first byte (the early head leaves first).
+    const unit = this.runtimeRules.currentUnit();
+    const result = await this.renderLayersAndShell(route, state, options);
+    if (unit) {
+      unit.state.pageReadyMs = this.runtimeRules.now() - unit.startedAt;
+    }
+    return result;
+  }
+
+  /**
+   * {@link renderPage}'s body: the loaders, then the render until its stream
+   * opens.
+   */
+  protected async renderLayersAndShell(
+    route: PageRoute,
+    state: ReactRouterState,
+    options: { preloadLinks?: boolean; streamed?: boolean },
   ): Promise<{ redirect?: string; reactStream?: ReadableStream<Uint8Array> }> {
     // Resolve page layers (loaders)
     const { redirect } = await this.pageApi.createLayers(route, state);

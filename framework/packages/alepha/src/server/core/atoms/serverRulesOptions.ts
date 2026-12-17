@@ -1,0 +1,41 @@
+import { $atom, type Infer, runtimeRuleSchema, z } from "alepha";
+
+/**
+ * The server's runtime rules (see `RuntimeRulesProvider`): how long a
+ * request's handler or a page's render may take, and how large a response
+ * may be, before it is reported as a violation. Every rule is on by default.
+ */
+export const serverRulesOptions = $atom({
+  name: "alepha.server.rules.options",
+  schema: z.object({
+    "request.slow-action": runtimeRuleSchema.describe(
+      "An `$action`'s (or a plain route's) duration in ms, timed from its handler: after the body is parsed, so a slow upload is not a slow handler.",
+    ),
+    "request.slow-page": runtimeRuleSchema.describe(
+      "A `$page`'s time in ms until its loaders resolved and the React shell is ready. The rest of a streamed page is not timed.",
+    ),
+    "response.too-large": runtimeRuleSchema.describe(
+      "A response body's size in bytes, before compression. File replies (`z.file()`) and static files are not judged.",
+    ),
+  }),
+  default: {
+    "request.slow-action": { enabled: true, limit: 1000, coldStartLimit: 5000 },
+    "request.slow-page": { enabled: true, limit: 2000, coldStartLimit: 8000 },
+    "response.too-large": { enabled: true, limit: 5_000_000 },
+  },
+  serverOnly: true,
+});
+
+export type ServerRulesOptions = Infer<typeof serverRulesOptions.schema>;
+
+declare module "alepha" {
+  interface State {
+    [serverRulesOptions.key]: ServerRulesOptions;
+  }
+
+  interface RuntimeRules {
+    "request.slow-action": true;
+    "request.slow-page": true;
+    "response.too-large": true;
+  }
+}
