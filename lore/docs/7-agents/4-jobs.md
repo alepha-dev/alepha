@@ -666,7 +666,8 @@ and with no message sends Wake up. `lore job land <number>` lands a pull
 request a job left open, or a member's own, and `lore job land-now` lands every ready one
 without the five-minute wait. `lore job stalled` lists the pull requests
 nothing will move on its own: a job's draft its job left unfinished, a pull
-request whose job failed, a ready one no landing took. Needs you shows the
+request whose job failed, a ready one no landing took, or one modifying
+`.github/workflows/`. Needs you shows the
 same rows. A job succeeds or fails by the agent's exit code: what
 it did is what it wrote to Lore.
 

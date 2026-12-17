@@ -60,13 +60,16 @@ export interface LandablePullRequest {
 }
 
 /**
- * Why the lander will not take a pull request on its own (#Q5203, #Q5205).
+ * Why the lander will not take a pull request on its own (#Q5203, #Q5205,
+ * #Q5413).
  *
  * - `unfinished`: a job's draft whose job ended, none after it.
  * - `failed`: a job's pull request whose job did not succeed.
  * - `idle`: ready, yet no wait armed and no batch open: its edge was lost.
+ * - `workflows`: modifies `.github/workflows/`, which the GitHub App has no
+ *   permission to push or merge.
  */
-export type StalledReason = "unfinished" | "failed" | "idle";
+export type StalledReason = "unfinished" | "failed" | "idle" | "workflows";
 
 /**
  * A pull request into the default branch nothing moves, past
@@ -205,6 +208,22 @@ export class JobPullRequestLander {
    * The subject of a landing job, as its `prepare` plans it.
    */
   public static readonly LANDING_SUBJECT = "landing_batch";
+
+  /**
+   * The reason shown when a pull request modifies `.github/workflows/`
+   * (#Q5413): the GitHub App has no `workflows` permission.
+   */
+  public static readonly WORKFLOWS_REASON =
+    "Modifies .github/workflows/: Lore's GitHub App has no workflows permission, so merge it on GitHub";
+
+  /**
+   * Whether a changed path touches GitHub's workflow directory (#Q5413): the
+   * App never asks for `workflows`, so GitHub refuses both pushing it to
+   * `lore/land` and merging a pull request that modifies it.
+   */
+  public static isWorkflowPath(path: unknown): boolean {
+    return typeof path === "string" && path.startsWith(".github/workflows/");
+  }
 
   /**
    * How long an open batch may wait for its run to start or to open its
@@ -1182,6 +1201,14 @@ export class JobPullRequestLander {
     }
     const out: LandablePullRequest[] = [];
     for (const it of ready) {
+      if (await this.modifiesWorkflows(connection, it.row)) {
+        this.log.info("Left for a person: modifies .github/workflows/", {
+          projectId: connection.projectId,
+          codeProvider: connection.codeProvider,
+          number: it.row.number,
+        });
+        continue;
+      }
       if (it.row.id === include) {
         out.push(it);
         continue;
@@ -1201,6 +1228,42 @@ export class JobPullRequestLander {
       out.push(it);
     }
     return out;
+  }
+
+  /**
+   * Whether a pull request modifies any file under `.github/workflows/`
+   * (#Q5413), cached on the row for its current head sha. A forge without
+   * `listPullRequestFiles` or a read failure answers `false` without
+   * persisting so a transient error never freezes landing.
+   */
+  protected async modifiesWorkflows(
+    connection: ProjectRepository,
+    row: PullRequestRow,
+  ): Promise<boolean> {
+    if (typeof row.workflows === "boolean") return row.workflows;
+    const forge = this.landingForgeOf(connection);
+    if (!forge?.listPullRequestFiles) return false;
+    try {
+      const files = await forge.listPullRequestFiles(connection, row.number);
+      const touches = files.some((file) =>
+        JobPullRequestLander.isWorkflowPath(file),
+      );
+      await this.rows
+        .updateMany(
+          { id: { eq: row.id }, headSha: { eq: row.headSha } },
+          { workflows: touches },
+        )
+        .catch(() => {});
+      row.workflows = touches;
+      return touches;
+    } catch (error) {
+      this.log.warn("Pull request files not read from forge", {
+        projectId: connection.projectId,
+        number: row.number,
+        error,
+      });
+      return false;
+    }
   }
 
   // ---- stalled ----------------------------------------------------------
@@ -1245,6 +1308,20 @@ export class JobPullRequestLander {
       // GitHub's last word, not the row's: Lore's own reads touch the row.
       const moved = row.githubUpdatedAt ?? row.updatedAt ?? "";
       const since = [moved, job?.endedAt ?? ""].sort().at(-1)!;
+      if (
+        row.state === "open" &&
+        row.workflows &&
+        this.eligible(connection, row)
+      ) {
+        out.push({
+          row,
+          ...(job ? { job } : {}),
+          why: "workflows",
+          reason: JobPullRequestLander.WORKFLOWS_REASON,
+          since: since || row.createdAt || "",
+        });
+        continue;
+      }
       if (!since || since > cutoff) continue;
       if (await this.batches.skippedAt(row.id, row.headSha)) continue;
       const reason = job?.reason ? job.reason.slice(0, 300) : undefined;
@@ -1304,6 +1381,7 @@ export class JobPullRequestLander {
     const candidates: LandablePullRequest[] = [];
     for (const it of await this.landable(projectId, connection)) {
       if (!this.eligible(connection, it.row)) continue;
+      if (it.row.workflows) continue;
       if (
         it.job &&
         it.row.id !== include &&
@@ -1589,6 +1667,7 @@ export class JobPullRequestLander {
     let outcome: JobPullRequestLanding = "nothing";
     for (const it of await this.ready(batch.projectId, include)) {
       if (held.has(it.row.id)) continue;
+      if (await this.modifiesWorkflows(connection, it.row)) continue;
       const lone = await this.lone(connection, policy, it.row);
       if (lone === "merged" || lone === "auto-merge") {
         outcome = outcome === "merged" ? outcome : lone;
@@ -2131,6 +2210,11 @@ export class JobPullRequestLander {
         `Pull request #${row.number} is not one Lore lands`,
       );
     }
+    if (await this.modifiesWorkflows(connection, row)) {
+      throw new BadRequestError(
+        `Pull request #${row.number} modifies .github/workflows/: Lore's GitHub App has no workflows permission, so merge it on GitHub`,
+      );
+    }
     await this.refuseOpenBatch(request.projectId);
     if ((await this.policyOf(request.projectId)) === "review") {
       throw new BadRequestError(
@@ -2205,6 +2289,11 @@ export class JobPullRequestLander {
         `A job is still working on ${branch}: Lore lands it once that job ends`,
       );
     }
+    if (await this.modifiesWorkflows(connection, row)) {
+      throw new BadRequestError(
+        `Pull request #${row.number} modifies .github/workflows/: Lore's GitHub App has no workflows permission, so merge it on GitHub`,
+      );
+    }
     await this.refuseOpenBatch(job.projectId);
     if ((await this.policyOf(job.projectId)) === "review") {
       throw new BadRequestError(
@@ -2236,7 +2325,7 @@ export class JobPullRequestLander {
     if (done.outcome === "nothing") {
       await this.refuseOpenBatch(projectId);
       throw new BadRequestError(
-        "No job pull request is ready to land: each is a draft, still has a job at work on its branch, ended with its job failed, or was skipped by a landing run at its current head",
+        "No job pull request is ready to land: each is a draft, still has a job at work on its branch, ended with its job failed, was skipped by a landing run at its current head, or modifies .github/workflows/",
       );
     }
     return {
