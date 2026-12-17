@@ -977,9 +977,17 @@ export abstract class DatabaseProvider {
    * driver: on SQLite the connection is shared anyway, and on Postgres the
    * statement goes to the transaction's connection, not the pool.
    */
-  public execute(statement: SQLLike): Promise<Record<string, unknown>[]> {
-    // A raw statement's shape is `raw`: its SQL is never recorded (#E86).
-    return this.executeAt(statement, this.runtimeRules.begin("raw", ""));
+  public execute(
+    statement: SQLLike,
+    shape?: { op: string; table: string },
+  ): Promise<Record<string, unknown>[]> {
+    // A raw statement's shape is `raw` unless an internal caller (such as
+    // `$analytics` / `$eventLog`, #Q5396) reports its real op and table; its
+    // SQL is never recorded (#E86).
+    return this.executeAt(
+      statement,
+      this.runtimeRules.begin(shape?.op ?? "raw", shape?.table ?? ""),
+    );
   }
 
   /**
@@ -1157,8 +1165,9 @@ export abstract class DatabaseProvider {
   public async run<T extends ZObject>(
     statement: SQLLike,
     schema: T,
+    shape?: { op: string; table: string },
   ): Promise<Array<Infer<T>>> {
-    const result = await this.execute(statement);
+    const result = await this.execute(statement, shape);
 
     if (result == null) {
       return [];
