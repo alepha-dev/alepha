@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import {
   createHash,
   createHmac,
@@ -47,7 +46,11 @@ import {
   planRetention,
   type RetentionRules,
 } from "../backups/retention.ts";
-import { inspectionOk, verify as verifySqlite } from "../backups/sqlite.ts";
+import {
+  inspectionOk,
+  snapshot,
+  verify as verifySqlite,
+} from "../backups/sqlite.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
 import { Ledger } from "../daemon/Ledger.ts";
 import { compose, composeCommand } from "./compose.ts";
@@ -173,7 +176,7 @@ export class StackBackups {
     if (!store)
       throw new ControlRefusal(
         "backups have nowhere to go: set apps:backup:endpoint, :bucket, :accessKeyId and :secretAccessKey (bay set)",
-        409,
+        412,
       );
     return store.target;
   }
@@ -291,13 +294,18 @@ export class StackBackups {
                 `files in the volumes of ${service} (the hook dumps its database, not its disk)`,
               ],
       };
-      await target.put(
-        `${key}.json`,
-        JSON.stringify({
-          ...manifest,
-          signature: signed(manifest, target.signingKey),
-        }),
-      );
+      try {
+        await target.put(
+          `${key}.json`,
+          JSON.stringify({
+            ...manifest,
+            signature: signed(manifest, target.signingKey),
+          }),
+        );
+      } catch (error) {
+        await target.delete(key).catch(() => {});
+        throw error;
+      }
       const durationMs = Date.now() - started;
       const policy = this.backups.effective(member);
       let pruned = 0;
@@ -1101,25 +1109,7 @@ export class StackBackups {
     }
     if ("sqlite" in hook) {
       const file = await this.hostPath(container, hook.sqlite);
-      const db = new Database(file, { readonly: true });
-      try {
-        db.run(`VACUUM INTO '${out.replaceAll("'", "''")}'`);
-      } finally {
-        db.close();
-      }
-      const copy = new Database(out, { readonly: true });
-      try {
-        const row = copy.query("PRAGMA integrity_check").get() as Record<
-          string,
-          string
-        >;
-        if (Object.values(row)[0] !== "ok")
-          throw new Error(
-            `the copy of ${hook.sqlite} fails its integrity check`,
-          );
-      } finally {
-        copy.close();
-      }
+      snapshot(file, out);
       return;
     }
     await this.exec(container, ["sh", "-c", hook.command], { stdout: out });

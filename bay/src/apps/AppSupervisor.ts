@@ -877,6 +877,27 @@ export class AppSupervisor {
     this.watches.delete(key);
   }
 
+  /** Abort every active rollback watch so daemon stop returns immediately. */
+  public cancelAllWatches(): void {
+    for (const controller of this.watches.values()) controller.abort();
+    this.watches.clear();
+  }
+
+  protected sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const onAbort = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
   /**
    * Undo a release that fails in its first two minutes: probe it every ten
    * seconds, and after three failures in a row put it back on the release
@@ -898,7 +919,7 @@ export class AppSupervisor {
       let failures = 0;
       let reason = "";
       while (Date.now() < until && !signal.aborted) {
-        await Bun.sleep(this.rollbackIntervalMillis);
+        await this.sleepAbortable(this.rollbackIntervalMillis, signal);
         if (signal.aborted) break;
         const current = this.store.get(key);
         try {

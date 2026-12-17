@@ -997,7 +997,8 @@ describe("Backups", () => {
       environment: "production",
       restore: { key: first.key },
     });
-    expect(chosen.acks).toEqual(["running", "done"]);
+    // MachineLink.run() already sends ack("running"); the handler itself only sends "done" (#Q5447).
+    expect(chosen.acks).toEqual(["done"]);
     expect(chosen.outcome).toMatchObject({
       status: "done",
       backup: { key: first.key, ok: true },
