@@ -6,7 +6,7 @@ import {
   reportsQuestsSchema,
 } from "@lore/core/schemas";
 import { displayName } from "@lore/core/web";
-import { $inject, type Infer } from "alepha";
+import { $inject, type Infer, z } from "alepha";
 import { organizationMembers } from "alepha/api/organizations";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -14,6 +14,7 @@ import {
   $repository,
   type PgQueryWhere,
   SqlExpressionProvider,
+  sql,
 } from "alepha/orm";
 
 import { type Quest, quests } from "../entities/quests.ts";
@@ -21,7 +22,6 @@ import { byPriorityDesc } from "../schemas/questPriority.ts";
 import { DashboardFlowSeries } from "./DashboardFlowSeries.ts";
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
 import { QuestHoldTime } from "./QuestHoldTime.ts";
-import { QuestTagTallyService } from "./QuestTagTallyService.ts";
 
 /**
  * The Reports queries, for every reader of them: the Reports tabs, and the
@@ -32,21 +32,19 @@ import { QuestTagTallyService } from "./QuestTagTallyService.ts";
  * delegates. Callers have already proved `stats:read` on the project.
  */
 export class ProjectReportsService {
+  /**
+   * Maximum completed quests sampled for cycle-time percentiles (#Q5395).
+   * Keeps unbounded "all time" queries under `db.unbounded-read` (1,000 rows)
+   * while reading every completed quest on projects up to 1,000 completions.
+   */
+  protected static readonly MAX_CYCLE_SAMPLES = 1000;
+
   protected readonly quests = $repository(quests);
   protected readonly comments = $repository(comments);
   protected readonly members = $repository(organizationMembers);
   protected readonly projects = $repository(projects);
   protected readonly users = $repository(users);
   protected readonly sqlx = $inject(SqlExpressionProvider);
-  /**
-   * The fold that turns `quests.tags` into a per-tag tally.
-   *
-   * ⚠️ On a service since #Q2108, because the dashboard's tag card is the
-   * second reader of it and two copies of a tally is the silent disagreement
-   * a shared service exists to prevent. The raw-SQL row read stays here: it
-   * rides an aggregate query this handler already runs.
-   */
-  protected readonly tagTally = $inject(QuestTagTallyService);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly series = $inject(DashboardFlowSeries);
   protected readonly stats = $inject(ReportStatistics);
@@ -233,6 +231,50 @@ export class ProjectReportsService {
     return reads ? reads.once(`completedByDay:${projectId}`, read) : read();
   }
 
+  /**
+   * Per-dimension quest breakdowns for dashboard `questBreakdown` tiles
+   * (#Q5395): each reads only its own dimension at {@link fixedQuery} and
+   * shares per `(projectId, dimension)` through `DashboardReadShare`, never
+   * running the full `questsReport`.
+   */
+  tileBreakdownByArea(
+    projectId: number,
+    reads?: DashboardReadShare,
+  ): Promise<Array<{ area: string; completed: number; remaining: number }>> {
+    const read = () =>
+      this.questsByArea(this.questScope(projectId, this.fixedQuery), {}, 8);
+    return reads
+      ? reads.once(`questBreakdown:area:${projectId}`, read)
+      : read();
+  }
+
+  /**
+   * See {@link tileBreakdownByArea}.
+   */
+  tileBreakdownByPriority(
+    projectId: number,
+    reads?: DashboardReadShare,
+  ): Promise<
+    Array<{ priority: Quest["priority"]; completed: number; remaining: number }>
+  > {
+    const read = () =>
+      this.questsByPriority(this.questScope(projectId, this.fixedQuery), {});
+    return reads
+      ? reads.once(`questBreakdown:priority:${projectId}`, read)
+      : read();
+  }
+
+  /**
+   * See {@link tileBreakdownByArea}.
+   */
+  tileBreakdownByTag(
+    projectId: number,
+    reads?: DashboardReadShare,
+  ): Promise<Array<{ tag: string; completed: number; remaining: number }>> {
+    const read = () => this.questsByTag(projectId, this.fixedQuery, {}, 8);
+    return reads ? reads.once(`questBreakdown:tag:${projectId}`, read) : read();
+  }
+
   protected async completedDaily(
     where: PgQueryWhere<typeof quests.schema>,
   ): Promise<Array<{ date: string; count: number }>> {
@@ -254,8 +296,11 @@ export class ProjectReportsService {
    * Hours from accepted to completed per completed quest in scope, hold time
    * taken out: a quest waiting on somebody else is not being worked on.
    *
-   * `history` is the heavy column of `quests`, so it is read only for the few
-   * quests whose serialized history holds a `held` event.
+   * Bounded to the most recent {@link MAX_CYCLE_SAMPLES} completed quests
+   * (#Q5395) so unbounded "all time" reports on large projects stay under
+   * `db.unbounded-read`. `history` is the heavy column of `quests`, so it is
+   * read only for the sampled quests whose serialized history holds a `held`
+   * event.
    */
   protected async cycleSamples(
     scope: PgQueryWhere<typeof quests.schema>,
@@ -266,16 +311,35 @@ export class ProjectReportsService {
       acceptedAt: { isNotNull: true },
       completedAt: this.completedWithin(window),
     };
-    const [rows, heldRows] = await Promise.all([
-      this.quests.findMany({
-        where,
-        columns: ["id", "priority", "acceptedAt", "completedAt"],
-      }),
-      this.quests.findMany({
-        where: { ...where, history: { like: '%"held"%' } } as typeof where,
-        columns: ["id", "history"],
-      }),
-    ]);
+    const rows = await this.quests.findMany({
+      where,
+      columns: ["id", "priority", "acceptedAt", "completedAt"],
+      orderBy: [
+        { column: "completedAt", direction: "desc" },
+        { column: "id", direction: "desc" },
+      ],
+      limit: ProjectReportsService.MAX_CYCLE_SAMPLES,
+    });
+    if (rows.length === 0) {
+      return [];
+    }
+    const oldestCompletedAt = rows[rows.length - 1]!.completedAt!;
+    const heldRows = await this.quests.findMany({
+      where: {
+        ...where,
+        completedAt: {
+          ...where.completedAt,
+          gte: oldestCompletedAt,
+        },
+        history: { like: '%"held"%' },
+      } as typeof where,
+      columns: ["id", "history"],
+      orderBy: [
+        { column: "completedAt", direction: "desc" },
+        { column: "id", direction: "desc" },
+      ],
+      limit: ProjectReportsService.MAX_CYCLE_SAMPLES,
+    });
     const historyOf = new Map(heldRows.map((row) => [row.id, row.history]));
 
     return rows.map((row) => {
@@ -761,6 +825,198 @@ export class ProjectReportsService {
   }
 
   /**
+   * Completed vs remaining per area — top `top` busiest areas.
+   */
+  protected async questsByArea(
+    scope: PgQueryWhere<typeof quests.schema>,
+    window: ReportWindow,
+    top: number,
+  ): Promise<Array<{ area: string; completed: number; remaining: number }>> {
+    const completedCount = {
+      count: {
+        column: "id",
+        where: { completedAt: this.completedWithin(window) },
+      },
+    } as const;
+    const remainingCount = {
+      count: { column: "id", where: { completedAt: { isNull: true } } },
+    } as const;
+
+    const byAreaQuery = await this.quests.aggregate({
+      select: {
+        area: true,
+        id: { count: true },
+        completed: completedCount,
+        remaining: remainingCount,
+      },
+      where: scope,
+      groupBy: ["area"],
+      orderBy: { column: "id.count", direction: "desc" },
+      limit: top,
+    });
+
+    // A value whose work all finished outside the period adds nothing.
+    return byAreaQuery
+      .map((row) => ({
+        area: row.area ?? "Unassigned",
+        completed: row.completed.count,
+        remaining: row.remaining.count,
+      }))
+      .filter((row) => row.completed + row.remaining > 0);
+  }
+
+  /**
+   * Completed vs remaining per priority, most urgent first.
+   */
+  protected async questsByPriority(
+    scope: PgQueryWhere<typeof quests.schema>,
+    window: ReportWindow,
+  ): Promise<
+    Array<{ priority: Quest["priority"]; completed: number; remaining: number }>
+  > {
+    const completedCount = {
+      count: {
+        column: "id",
+        where: { completedAt: this.completedWithin(window) },
+      },
+    } as const;
+    const remainingCount = {
+      count: { column: "id", where: { completedAt: { isNull: true } } },
+    } as const;
+
+    const byPriorityQuery = await this.quests.aggregate({
+      select: {
+        priority: true,
+        completed: completedCount,
+        remaining: remainingCount,
+      },
+      where: scope,
+      groupBy: ["priority"],
+    });
+
+    return byPriorityQuery
+      .sort(byPriorityDesc)
+      .map((row) => ({
+        priority: row.priority,
+        completed: row.completed.count,
+        remaining: row.remaining.count,
+      }))
+      .filter((row) => row.completed + row.remaining > 0);
+  }
+
+  /**
+   * Completed vs remaining per tag, computed in SQL across both dialects
+   * (#Q5395): `unnest(tags)` on Postgres (`text[]`), `json_each(tags)` on
+   * SQLite (JSON text). Returns at most `top` rows ordered by volume desc,
+   * tag asc, without reading every quest row into JS.
+   *
+   * ⚠️ A quest is counted once per tag it holds, so these rows do not sum to
+   * the project's quest count. See `reportsQuestsSchema`.
+   */
+  protected async questsByTag(
+    projectId: number,
+    query: ReportsQuery,
+    window: ReportWindow,
+    top: number,
+  ): Promise<Array<{ tag: string; completed: number; remaining: number }>> {
+    const q = this.quests.table;
+    const pg = this.quests.provider.dialect === "postgresql";
+    const ts = (iso: string) =>
+      pg ? sql`CAST(${iso} AS timestamptz)` : sql`${this.dt.of(iso).valueOf()}`;
+    const uuid = (id: string) => (pg ? sql`CAST(${id} AS uuid)` : sql`${id}`);
+
+    const conditions = [
+      sql`${q.deletedAt} IS NULL`,
+      sql`${q.projectId} = ${projectId}`,
+      sql`${q.shelvedAt} IS NULL`,
+      sql`${q.draftAt} IS NULL`,
+    ];
+    if (query.area !== undefined) {
+      conditions.push(sql`${q.area} = ${query.area}`);
+    }
+    if (query.priority !== undefined) {
+      conditions.push(sql`${q.priority} = ${query.priority}`);
+    }
+    if (query.epicId !== undefined) {
+      conditions.push(sql`${q.epicId} = ${query.epicId}`);
+    }
+    if (query.releaseId !== undefined) {
+      conditions.push(sql`${q.releaseId} = ${query.releaseId}`);
+    }
+    if (query.tag !== undefined) {
+      const normalized = query.tag.toLowerCase();
+      conditions.push(
+        pg
+          ? sql`${normalized} = ANY(${q.tags})`
+          : sql`${q.tags} LIKE ${`%"${normalized}"%`}`,
+      );
+    }
+    if (query.memberId !== undefined) {
+      conditions.push(
+        sql`(${q.acceptedBy} = ${uuid(query.memberId)} OR ${q.completedBy} = ${uuid(query.memberId)})`,
+      );
+    }
+
+    const completedParts = [sql`${q.completedAt} IS NOT NULL`];
+    if (window.from) {
+      completedParts.push(sql`${q.completedAt} >= ${ts(window.from)}`);
+    }
+    if (window.to) {
+      completedParts.push(sql`${q.completedAt} <= ${ts(window.to)}`);
+    }
+    const completedCond = sql.join(completedParts, sql` AND `);
+
+    // Only quests that are still open or completed within the window contribute,
+    // so `COUNT(*)` equals `completed + remaining` for every tag group.
+    if (window.from || window.to) {
+      conditions.push(sql`(${q.completedAt} IS NULL OR (${completedCond}))`);
+    }
+
+    const whereClause = sql.join(conditions, sql` AND `);
+    const rowSchema = z.object({
+      tag: z.string(),
+      completed: z.integer(),
+      remaining: z.integer(),
+    });
+
+    if (pg) {
+      return this.quests.query(
+        sql`SELECT
+              t.tag AS "tag",
+              CAST(COUNT(*) FILTER (WHERE ${completedCond}) AS INTEGER) AS "completed",
+              CAST(COUNT(*) FILTER (WHERE ${q.completedAt} IS NULL) AS INTEGER) AS "remaining"
+            FROM ${q}
+            CROSS JOIN LATERAL unnest(${q.tags}) AS t(tag)
+            WHERE ${whereClause}
+              AND t.tag IS NOT NULL
+            GROUP BY t.tag
+            ORDER BY COUNT(*) DESC, t.tag ASC
+            LIMIT ${top}`,
+        rowSchema,
+      );
+    }
+
+    return this.quests.query(
+      sql`SELECT
+            je.value AS "tag",
+            CAST(SUM(CASE WHEN ${completedCond} THEN 1 ELSE 0 END) AS INTEGER) AS "completed",
+            CAST(SUM(CASE WHEN ${q.completedAt} IS NULL THEN 1 ELSE 0 END) AS INTEGER) AS "remaining"
+          FROM ${q}, json_each(
+            CASE
+              WHEN json_valid(${q.tags}) AND json_type(${q.tags}) = 'array' THEN ${q.tags}
+              ELSE '[]'
+            END
+          ) AS je
+          WHERE ${whereClause}
+            AND je.type = 'text'
+          GROUP BY je.value
+          ORDER BY COUNT(*) DESC, je.value ASC
+          LIMIT ${top}`,
+      rowSchema,
+    );
+  }
+
+  /**
    * The quest breakdowns the dashboard tiles read: a lifecycle funnel (to do → in progress → completed),
    * completed-vs-remaining breakdowns by area and by priority, median cycle
    * time per priority, and an actionable list of the oldest still-open quests.
@@ -778,17 +1034,11 @@ export class ProjectReportsService {
     const window: ReportWindow = { from: query.from, to: query.to };
     const top = query.top ?? 8;
 
-    // The two halves every breakdown splits on. `column: "id"` because a
-    // conditioned COUNT skips NULLs of the column it counts, and the key is
-    // never null.
     const completedCount = {
       count: {
         column: "id",
         where: { completedAt: this.completedWithin(window) },
       },
-    } as const;
-    const remainingCount = {
-      count: { column: "id", where: { completedAt: { isNull: true } } },
     } as const;
 
     // Lifecycle funnel — single pass over the project's live quests.
@@ -835,92 +1085,11 @@ export class ProjectReportsService {
       completed: funnelAgg?.completed.count ?? 0,
     };
 
-    // Completed vs remaining per area — top 8 busiest areas. Busiest is the
-    // row count, which is completed + remaining by construction.
-    const byAreaQuery = await this.quests.aggregate({
-      select: {
-        area: true,
-        id: { count: true },
-        completed: completedCount,
-        remaining: remainingCount,
-      },
-      where: scope,
-      groupBy: ["area"],
-      orderBy: { column: "id.count", direction: "desc" },
-      limit: top,
-    });
-
-    // A value whose work all finished outside the period adds nothing.
-    const byArea = byAreaQuery
-      .map((row) => ({
-        area: row.area ?? "Unassigned",
-        completed: row.completed.count,
-        remaining: row.remaining.count,
-      }))
-      .filter((row) => row.completed + row.remaining > 0);
-
-    // Completed vs remaining per priority, most urgent first.
-    const byPriorityQuery = await this.quests.aggregate({
-      select: {
-        priority: true,
-        completed: completedCount,
-        remaining: remainingCount,
-      },
-      where: scope,
-      groupBy: ["priority"],
-    });
-
-    const byPriority = byPriorityQuery
-      .sort(byPriorityDesc)
-      .map((row) => ({
-        priority: row.priority,
-        completed: row.completed.count,
-        remaining: row.remaining.count,
-      }))
-      .filter((row) => row.completed + row.remaining > 0);
-
-    /*
-     * Completed vs remaining per tag.
-     *
-     * ⚠️ Folded in memory, and there is no SQL alternative to reach for.
-     * `quests.tags` is a JSON array in a text column - the entity says so,
-     * and every filter over it is a `like '%"value"%'` on the serialized
-     * blob - so no `GROUP BY` reaches inside it on D1 or anywhere else.
-     * `listQuestTags` reads the same two-column shape for the same reason.
-     *
-     * Two narrow columns over the project's in-scope quests, which is a
-     * few hundred rows on the largest project this runs against, and it
-     * rides the same loader rather than adding a round trip.
-     *
-     * ⚠️ A quest is counted once per tag it holds, so these rows do not sum
-     * to the project's quest count. See `reportsQuestsSchema`.
-     */
-    const tagRows = await this.quests.findMany({
-      where: scope,
-      columns: ["tags", "completedAt"],
-    });
-
-    const tally = this.tagTally.tally(
-      tagRows
-        .filter(
-          (row) => !row.completedAt || this.inWindow(row.completedAt, window),
-        )
-        .map((row) => ({
-          tags: row.tags,
-          completed: row.completedAt != null,
-        })),
-    );
-
-    // Top N by volume, like `byArea`: a project with forty tags would
-    // otherwise draw a chart nobody can read.
-    const byTag = [...tally.entries()]
-      .map(([tag, counts]) => ({ tag, ...counts }))
-      .sort(
-        (a, b) =>
-          b.completed + b.remaining - (a.completed + a.remaining) ||
-          a.tag.localeCompare(b.tag),
-      )
-      .slice(0, top);
+    const [byArea, byPriority, byTag] = await Promise.all([
+      this.questsByArea(scope, window, top),
+      this.questsByPriority(scope, window),
+      this.questsByTag(params.id, query, window, top),
+    ]);
 
     // Median and p85 cycle time per priority, most urgent first.
     const hoursByPriority = new Map<Quest["priority"], number[]>();
