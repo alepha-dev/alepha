@@ -7,12 +7,13 @@ writing `@lore run the feedback triage, then look at the open errors, then...`
 every morning, you write `@jarvis time to check`: Jarvis's playbook says what
 checking means.
 
-Every bot runs on one of the project's **Agent hosts** as a persistent
-**Claude Code** or **GitHub Copilot CLI** session, with the rights of the
-member who mentions it. Every write runs at once, except a destructive call (a
-delete, changing a table's columns, disconnecting the repository...), which
-waits on a server-held confirmation card that only the member who asked can
-approve.
+Every bot runs on one of the project's **Agent hosts** as a persistent session
+— using a **Claude Code** or **GitHub Copilot CLI** account, or a
+host-signed-in runner such as **Antigravity** (`agy acp`) with no agent account
+configured in Lore — with the rights of the member who mentions it. Every write
+runs at once, except a destructive call (a delete, changing a table's columns,
+disconnecting the repository...), which waits on a server-held confirmation card
+that only the member who asked can approve.
 
 ## Creating a bot
 
@@ -21,23 +22,24 @@ bot, then the project's own. Everyone who reads chat sees the list; creating,
 editing and deleting bots needs the `chat:agent` permission (**Create, edit and delete the project's bots** in the ranks table).
 
 The tab is there once the project can run a bot: it holds or borrows a
-[machine](/lore/docs/project-hosts) and has an
-[account](/lore/docs/project-accounts) with the `agent` capability. The old
-address under **Settings ▸ Machines ▸ Bots** leads here.
+[machine](/lore/docs/project-hosts) that either has a session-capable
+[account](/lore/docs/project-accounts) with the `agent` capability or runs a
+host-signed-in runner such as Antigravity. The old address under
+**Settings ▸ Machines ▸ Bots** leads here.
 
 **New bot** asks for:
 
-| Field                    | What it is                                                                                                                                                  |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be `lore`, another bot's, or a member's handle.    |
-| **Name**                 | How the room shows it: Jarvis.                                                                                                                              |
-| **Avatar**               | An image of up to 2 MB. Without one, the bot's initials are drawn on a colour.                                                                              |
-| **Agent host**           | Which Agent host runs this agent's sessions. Empty uses the project's default Agent host.                                                                   |
-| **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses. Empty uses the project's default chat-capable account.                           |
-| **Model**                | The model it runs on. Empty uses the CLI's default model.                                                                                                   |
-| **Source**               | **Read-only** (default when the project has a repository) checks out the repository read-only at `./src`; **No repository** works from Lore MCP tools only. |
-| **Tools**                | The MCP tools its playbook uses. Empty offers every allowed chat tool. See [Choosing its tools](#choosing-its-tools).                                       |
-| **Persona and playbook** | Markdown: who it is, what it does, how it answers.                                                                                                          |
+| Field                    | What it is                                                                                                                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Handle**               | What a message mentions, `jarvis` for `@jarvis`: 2 to 32 lowercase letters, digits and dashes. It cannot be `lore`, another bot's, or a member's handle.                                                                       |
+| **Name**                 | How the room shows it: Jarvis.                                                                                                                                                                                                 |
+| **Avatar**               | An image of up to 2 MB. Without one, the bot's initials are drawn on a colour.                                                                                                                                                 |
+| **Agent host**           | Which Agent host runs this agent's sessions. Empty uses the project's default Agent host.                                                                                                                                      |
+| **Agent account**        | Which session-capable account (Claude Code or GitHub Copilot CLI) it uses, or a host-signed-in runner (such as Antigravity, signed in on the host with no Lore account). Empty uses the project's default chat-capable runner. |
+| **Model**                | The model it runs on. Empty uses the CLI's default model.                                                                                                                                                                      |
+| **Source**               | **Read-only** (default when the project has a repository) checks out the repository read-only at `./src`; **No repository** works from Lore MCP tools only.                                                                    |
+| **Tools**                | The MCP tools its playbook uses. Empty offers every allowed chat tool. See [Choosing its tools](#choosing-its-tools).                                                                                                          |
+| **Persona and playbook** | Markdown: who it is, what it does, how it answers.                                                                                                                                                                             |
 
 A member who later picks a bot's handle as their own loses to the bot,
 as with `@lore`.
@@ -115,9 +117,14 @@ Each member has a persistent session of their own with each bot in each room
 (`(room, member, bot)`), so `@jarvis` does not continue what you asked
 `@lore`, and concurrent members never share a workspace.
 
-The assistant panel talks to a bot too: the picker beside its title lists
-`@lore` and the project's bots. Pick one to start or reopen a private
-personal conversation with it.
+The assistant panel talks to a bot too: the picker beside its title (and the
+left rail when expanded) lists `@lore` and the project's bots. Pick one to
+start or reopen a private personal conversation with it. In the expanded
+harness, the session strip and right inspector show the bot's active runner,
+host, account (or _signed in on the host_), model, `./src` source mode,
+checked-out branch and commit, turn count, and context usage, and let you
+narrow the model or `./src` source for that conversation or restart its warm
+session without losing history.
 
 When no chat-ready Agent host resolves for the project, the settings page still
 lists and edits bots and shows why they cannot answer yet.
