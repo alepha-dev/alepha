@@ -37,14 +37,41 @@ export const PROJECT_MONOGRAM_COLORS = [
 ] as const;
 
 /**
- * The colour of a project's monogram, picked from a hash of its slug, so two
- * projects with the same initials still look different and a project keeps
- * its colour when its title changes.
+ * Matching OKLCH accent hues for each monogram slot, used by the project
+ * sidebar's soft top ambient glow (#Q5477).
  */
-export const projectMonogramColor = (seed: string): string => {
+export const PROJECT_MONOGRAM_ACCENTS = [
+  "oklch(0.64 0.21 25)",
+  "oklch(0.7 0.19 48)",
+  "oklch(0.75 0.17 75)",
+  "oklch(0.74 0.19 130)",
+  "oklch(0.7 0.17 160)",
+  "oklch(0.72 0.15 200)",
+  "oklch(0.64 0.19 255)",
+  "oklch(0.65 0.21 290)",
+  "oklch(0.66 0.22 328)",
+  "oklch(0.65 0.21 10)",
+] as const;
+
+const seedHash = (seed: string): number => {
   let hash = 0;
   for (const char of seed) {
     hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
   }
-  return PROJECT_MONOGRAM_COLORS[hash % PROJECT_MONOGRAM_COLORS.length];
+  return hash;
 };
+
+/**
+ * The colour of a project's monogram, picked from a hash of its slug, so two
+ * projects with the same initials still look different and a project keeps
+ * its colour when its title changes.
+ */
+export const projectMonogramColor = (seed: string): string =>
+  PROJECT_MONOGRAM_COLORS[seedHash(seed) % PROJECT_MONOGRAM_COLORS.length];
+
+/**
+ * The matching OKLCH accent colour for a project's slug, paired with
+ * {@link projectMonogramColor}.
+ */
+export const projectAccentColor = (seed: string): string =>
+  PROJECT_MONOGRAM_ACCENTS[seedHash(seed) % PROJECT_MONOGRAM_ACCENTS.length];

@@ -126,6 +126,7 @@ export class WorkShell {
           name === "projectQuestGraph",
         reads: [currentQuestCountAtom],
         badge: (ctx) => ctx.get(currentQuestCountAtom)?.count || undefined,
+        badgeTone: "neutral",
       },
       {
         // A lens on quests, so it sits right after them: scope, then the
@@ -143,6 +144,7 @@ export class WorkShell {
         // that work.
         reads: [currentEpicCountAtom],
         badge: (ctx) => ctx.get(currentEpicCountAtom)?.count || undefined,
+        badgeTone: "warning",
       },
       {
         // Between Folios and Reports.
@@ -168,6 +170,7 @@ export class WorkShell {
         option: "feedback",
         reads: [currentFeedbackCountAtom],
         badge: (ctx) => ctx.get(currentFeedbackCountAtom)?.count || undefined,
+        badgeTone: "warning",
       },
     ]);
 

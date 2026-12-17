@@ -29,6 +29,7 @@ import {
   useSidebar,
 } from "../core/Sidebar.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
+import { cn } from "../core/utils.ts";
 import {
   hasActiveDescendant,
   isOpenPathPrefix,
@@ -60,15 +61,43 @@ export interface AppShellSidebarNavItemProps {
    * `navToggleIcon`, threaded down for the same reason.
    */
   toggleIcon: "caret" | "plusMinus";
+  /**
+   * Visual treatment of top-level nav icons and rows. `"tiles"` wraps each
+   * icon in a tinted squircle badge that fills solid when active.
+   */
+  navStyle?: "default" | "tiles";
 }
 
 export const AppShellSidebarNavItem = (props: AppShellSidebarNavItemProps) => {
-  const { item, path, accordion, animate, toggleIcon } = props;
+  const {
+    item,
+    path,
+    accordion,
+    animate,
+    toggleIcon,
+    navStyle = "default",
+  } = props;
   const { state, isMobile } = useSidebar();
   const collapseId = useId();
   const children = item.children;
   const isGroup = !!children && children.length > 0;
   const hasActive = isGroup && hasActiveDescendant(item);
+  const tiled = navStyle === "tiles";
+  const renderIcon = (active: boolean) => {
+    if (!tiled || item.icon == null || item.icon === false) {
+      return renderNavIcon(item.icon, "size-4");
+    }
+    return (
+      <span
+        data-slot="sidebar-nav-tile"
+        data-tone={item.tone ?? "primary"}
+        data-active={active ? "" : undefined}
+        className="flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
+      >
+        {renderNavIcon(item.icon, "size-3.5")}
+      </span>
+    );
+  };
   const [localOpen, setLocalOpen] = useState(item.defaultOpen ?? hasActive);
   // Reveal a collapsed group when navigation makes one of its descendants
   // active (SPA nav, the ⌘K spotlight, breadcrumb, or a deep-link that doesn't
@@ -148,7 +177,11 @@ export const AppShellSidebarNavItem = (props: AppShellSidebarNavItemProps) => {
         // The action is the button's SIBLING, so the pointer on the "+" has
         // left the button: lit from the item instead, the row keeps its fill
         // under the action's own, which composites a step darker on top.
-        className={item.action ? "group-hover/menu-item:bg-hover" : undefined}
+        className={cn(
+          tiled &&
+            "text-sidebar-foreground/80 hover:text-sidebar-foreground h-9 gap-2.5 rounded-lg px-1.5",
+          item.action && "group-hover/menu-item:bg-hover",
+        )}
         /*
           `aria-current` beside the styling's `data-active`, so a screen
           reader announces the page the reader is on, and a test can find the
@@ -164,7 +197,7 @@ export const AppShellSidebarNavItem = (props: AppShellSidebarNavItemProps) => {
           />
         }
       >
-        {renderNavIcon(item.icon, "size-4")}
+        {renderIcon(!!item.active)}
         <span>{item.label}</span>
       </SidebarMenuButton>
     );
@@ -179,24 +212,35 @@ export const AppShellSidebarNavItem = (props: AppShellSidebarNavItemProps) => {
     );
 
     const action = item.action;
+    const hasBadge = item.badge != null && item.badge !== false;
+    const badgeTone = item.badgeTone ?? (tiled ? "neutral" : undefined);
 
     return (
       <SidebarMenuItem>
         {row}
-        {item.badge != null && item.badge !== false && (
+        {hasBadge && (
           <SidebarMenuBadge
-            className={
+            data-badge-tone={badgeTone}
+            className={cn(
+              tiled && "top-1/2! -translate-y-1/2",
               // The action takes the badge's slot while it shows, so the two
               // never paint over each other: the count at rest, the "+" under
               // the pointer. The same breakpoint as `showOnHover`, which keeps
               // the action always visible below `md`, where there is no hover.
-              action
-                ? "max-md:hidden md:group-hover/menu-item:opacity-0 md:group-has-[:focus-visible]/menu-item:opacity-0"
-                : undefined
-            }
+              action &&
+                "max-md:hidden md:group-hover/menu-item:opacity-0 md:group-has-[:focus-visible]/menu-item:opacity-0",
+            )}
           >
             {item.badge}
           </SidebarMenuBadge>
+        )}
+        {tiled && hasBadge && state === "collapsed" && !isMobile && (
+          <span
+            aria-hidden
+            data-slot="sidebar-nav-dot"
+            data-badge-tone={badgeTone}
+            className="ring-sidebar pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full ring-2"
+          />
         )}
         {action && (
           <Tooltip>
@@ -204,6 +248,7 @@ export const AppShellSidebarNavItem = (props: AppShellSidebarNavItemProps) => {
               render={
                 <SidebarMenuAction
                   showOnHover
+                  className={tiled ? "top-1/2! -translate-y-1/2" : undefined}
                   aria-label={action.label}
                   onClick={(event) => {
                     // A POINTER click lets go of focus before the action
@@ -256,10 +301,17 @@ export const AppShellSidebarNavItem = (props: AppShellSidebarNavItemProps) => {
               // `hasActive` joins `item.active` so the trigger still reads as
               // current when a descendant is. Collapsed, it is the only clue
               // which group holds the open page.
-              <SidebarMenuButton isActive={item.active || hasActive} />
+              <SidebarMenuButton
+                isActive={item.active || hasActive}
+                className={
+                  tiled
+                    ? "text-sidebar-foreground/80 hover:text-sidebar-foreground h-9 gap-2.5 rounded-lg px-1.5"
+                    : undefined
+                }
+              />
             }
           >
-            {renderNavIcon(item.icon, "size-4")}
+            {renderIcon(!!(item.active || hasActive))}
             <span className="flex-1 text-start">{item.label}</span>
             <ChevronRight className="size-4 rtl:-scale-x-100" />
           </DropdownMenuTrigger>
@@ -296,8 +348,13 @@ export const AppShellSidebarNavItem = (props: AppShellSidebarNavItemProps) => {
         aria-controls={collapseId}
         isActive={item.active}
         tooltip={typeof item.label === "string" ? item.label : undefined}
+        className={
+          tiled
+            ? "text-sidebar-foreground/80 hover:text-sidebar-foreground h-9 gap-2.5 rounded-lg px-1.5"
+            : undefined
+        }
       >
-        {renderNavIcon(item.icon, "size-4")}
+        {renderIcon(!!(item.active || hasActive))}
         <span className="flex-1 text-start">{item.label}</span>
         {/*
           Plus and minus are SWAPPED, never rotated: a plus turned 45° is a

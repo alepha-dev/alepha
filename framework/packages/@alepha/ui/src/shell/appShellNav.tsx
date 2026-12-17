@@ -6,6 +6,24 @@ import type { ComponentType, ReactNode, SVGProps } from "react";
 
 type IconType = ComponentType<SVGProps<SVGSVGElement>>;
 
+/**
+ * Semantic accent hue for a sidebar nav item's icon tile (when `AppShell` uses
+ * `navStyle="tiles"`).
+ */
+export type NavTone =
+  | "primary"
+  | "indigo"
+  | "success"
+  | "warning"
+  | "info"
+  | "danger"
+  | "neutral";
+
+/**
+ * Semantic pill style for a sidebar nav item's trailing badge.
+ */
+export type NavBadgeTone = "neutral" | "primary" | "warning" | "danger";
+
 export interface NavItem {
   label: ReactNode;
   /**
@@ -26,6 +44,11 @@ export interface NavItem {
    */
   icon?: IconType | ReactNode;
   /**
+   * Semantic accent hue for this item's icon tile under `navStyle="tiles"`.
+   * Defaults to `"primary"` when omitted.
+   */
+  tone?: NavTone;
+  /**
    * When provided, renders as the active marker. Compare against current path.
    */
   active?: boolean;
@@ -41,6 +64,12 @@ export interface NavItem {
    * Optional trailing badge (e.g. unread count). Hidden when the sidebar is collapsed to icons.
    */
   badge?: ReactNode;
+  /**
+   * Optional semantic pill treatment for {@link badge}. Under
+   * `navStyle="tiles"` this also colours the compact dot shown when the
+   * sidebar is collapsed to icons.
+   */
+  badgeTone?: NavBadgeTone;
   /**
    * A trailing button revealed while the row is hovered or focused, a "+"
    * by default: the place to create one more of what the entry lists. It
