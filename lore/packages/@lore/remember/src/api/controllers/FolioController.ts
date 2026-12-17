@@ -1600,21 +1600,34 @@ export class FolioController {
             },
           })
         : [];
-      for (const existing of folios) {
-        if (existing.directoryId === parentId) continue;
-        const title = await this.reserveTitle(
-          existing.id,
-          existing,
-          existing.title,
-          parentId ?? null,
+      // One read of the target's names and a statement per batch, never a
+      // read and two writes per folio (#Q5337): only a title suffixed
+      // because the target holds it is written on its own.
+      const moving = folios.filter((it) => it.directoryId !== parentId);
+      const titles = await this.nameService.moveMany(
+        moving.map((it) => ({
+          entityId: it.id,
+          kind: "folio" as const,
+          current: it.title,
+        })),
+        this.nameService.scopeOf(body.projectId, parentId ?? undefined),
+      );
+      const kept = moving.filter((it) => titles.get(it.id) === it.title);
+      for (const batch of this.bound.chunk(kept.map((it) => it.id))) {
+        await this.folios.updateMany(
+          { id: { inArray: batch }, projectId: { eq: body.projectId } },
+          { directoryId: (parentId ?? null) as string | undefined },
         );
-        const updated: Folio = {
-          ...existing,
-          title,
-          directoryId: (parentId ?? null) as string | undefined,
-        };
-        await this.folios.save(updated);
-        moved.folios.push({ id: updated.id, title, directoryId: parentId });
+      }
+      for (const existing of moving) {
+        const title = titles.get(existing.id) ?? existing.title;
+        if (title !== existing.title) {
+          await this.folios.updateById(existing.id, {
+            title,
+            directoryId: (parentId ?? null) as string | undefined,
+          });
+        }
+        moved.folios.push({ id: existing.id, title, directoryId: parentId });
       }
       return moved;
     },

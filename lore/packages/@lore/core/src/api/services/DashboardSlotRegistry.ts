@@ -193,7 +193,12 @@ export class DashboardSlotRegistry {
       signal?: AbortSignal;
     } = {},
   ): Promise<ComputedDashboard> {
-    const capabilities = await this.metrics.capabilitiesOf([project.id]);
+    // Read once for the board, never once per wave (#Q5337): each wave is a
+    // resolve of its own, and each read the reader's membership again.
+    const [capabilities, held] = await Promise.all([
+      this.metrics.capabilitiesOf([project.id]),
+      this.metrics.permissionsOf(user, [project]),
+    ]);
     const slots: DashboardSlot[] = options.dormant ? ["dormant"] : this.slots;
 
     // The capability gate, per candidate. Synthetic ids are negative so they
@@ -274,6 +279,7 @@ export class DashboardSlotRegistry {
             onResolved(resolved);
             announce();
           },
+          held,
         ),
     );
     announce();

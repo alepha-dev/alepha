@@ -140,10 +140,17 @@ export class AgentHostService {
     const loans = await this.loans.findMany({
       where: { projectId: { eq: projectId } },
     });
-    const ids = new Set(loans.map((loan) => loan.machineId));
-    const candidates = (await this.machines.findMany({})).filter(
-      (machine) => machine.projectId === projectId || ids.has(machine.id),
-    );
+    // Only the project's own machines and the ones lent to it, never the
+    // whole table (#Q5337): this runs on every chat agents request and MCP
+    // call.
+    const lent = [...new Set(loans.map((loan) => loan.machineId))];
+    const candidates = await this.machines.findMany({
+      where: lent.length
+        ? {
+            or: [{ projectId: { eq: projectId } }, { id: { inArray: lent } }],
+          }
+        : { projectId: { eq: projectId } },
+    });
     if (candidates.length === 0) return [];
     const inventories = await this.inventories.findMany({
       where: { machineId: { inArray: candidates.map((m) => m.id) } },

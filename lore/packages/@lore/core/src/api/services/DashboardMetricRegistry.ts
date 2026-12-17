@@ -162,6 +162,7 @@ export class DashboardMetricRegistry {
     windowDays: number = DashboardMetricRegistry.DEFAULT_WINDOW_DAYS,
     evaluatedAt?: string,
     onResolved?: DashboardValuesListener,
+    held?: Map<number, string[]>,
   ): Promise<DashboardCardValue[]> {
     return this.resolveOn(
       cards,
@@ -172,7 +173,20 @@ export class DashboardMetricRegistry {
       windowDays,
       evaluatedAt,
       onResolved,
+      held,
     );
+  }
+
+  /**
+   * What the reader's rank holds in each project, in two reads. Exposed so a
+   * caller that resolves one board in several waves (the computed board)
+   * reads it once and hands it to each {@link resolveForProject} (#Q5337).
+   */
+  async permissionsOf(
+    user: UserAccountToken,
+    projects: Project[],
+  ): Promise<Map<number, string[]>> {
+    return this.readers.of(user, projects);
   }
 
   /**
@@ -221,6 +235,7 @@ export class DashboardMetricRegistry {
     windowDays: number = DashboardMetricRegistry.DEFAULT_WINDOW_DAYS,
     evaluatedAt?: string,
     onResolved?: DashboardValuesListener,
+    preloadedHeld?: Map<number, string[]>,
   ): Promise<DashboardCardValue[]> {
     const resolvers = this.resolvers();
     const values = new Map<number, DashboardCardValue>();
@@ -240,7 +255,7 @@ export class DashboardMetricRegistry {
     // that `requires` a permission counts only the projects where the reader
     // holds it, and answers `noAccess`, unresolved, when that is none of
     // them. Membership alone is not enough: a rank grants what it grants.
-    const held = await this.readers.of(user, visible);
+    const held = preloadedHeld ?? (await this.readers.of(user, visible));
     const permits = (
       descriptor: DashboardMetricDescriptor,
       projectId: number,
