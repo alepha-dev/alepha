@@ -27,6 +27,7 @@ import { AccountProviderUiRegistry } from "./app/registries/AccountProviderUiReg
 import { AssistantSuggestionRegistry } from "./app/registries/AssistantSuggestionRegistry.ts";
 import { CapabilityRowRegistry } from "./app/registries/CapabilityRowRegistry.ts";
 import { PinnedPromptsSlot } from "./app/registries/PinnedPromptsSlot.ts";
+import { ProjectStatusBarRegistry } from "./app/registries/ProjectStatusBarRegistry.ts";
 import { ResourceRailRegistry } from "./app/registries/ResourceRailRegistry.ts";
 import { ShellExtensionRegistry } from "./app/registries/ShellExtensionRegistry.ts";
 import { SpotlightSourceRegistry } from "./app/registries/SpotlightSourceRegistry.ts";
@@ -98,6 +99,9 @@ export const LoreCoreWeb = $module({
     // and the spotlight whether or not `@lore/prompts` fills them.
     alepha.inject(PinnedPromptsSlot);
     alepha.inject(SpotlightSourceRegistry);
+    // Desktop project status bar segments contributed by feature modules
+    // (`@lore/plan` active release, `@lore/ship` app health, #Q5518).
+    alepha.inject(ProjectStatusBarRegistry);
     // Core's boot work (the 401 redirect, the global head, the reports tab
     // and services), apart from its pages so the router holds pages only
     // (#Q3400).
@@ -468,6 +472,15 @@ export {
   ResourceRailRegistry,
   type ResourceRailSubject,
 } from "./app/registries/ResourceRailRegistry.ts";
+export {
+  type ProjectStatusBarContribution,
+  ProjectStatusBarRegistry,
+  type ProjectStatusBarSide,
+} from "./app/registries/ProjectStatusBarRegistry.ts";
+export {
+  default as ProjectStatusBarButton,
+  type ProjectStatusBarButtonProps,
+} from "./app/components/project/status-bar/ProjectStatusBarButton.tsx";
 export {
   type LinkedCollection,
   ResourceTabRegistry,

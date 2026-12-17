@@ -5,6 +5,7 @@ import {
   DashboardPickerRegistry,
   ElementReferenceRegistry,
   ProjectShellRegistry,
+  ProjectStatusBarRegistry,
   type ReportsFilter,
   ReportsTabRegistry,
   capabilityOption,
@@ -38,6 +39,7 @@ import { useAuthoredQuestsDeletionLine } from "../components/project/quest/useAu
 import { useDashboardQuestTags } from "../components/project/quest/useDashboardQuestTags.ts";
 import { useQuestElementImageUpload } from "../components/project/quest/useQuestElementImageUpload.ts";
 import { useQuestReferences } from "../components/project/quest/useQuestReferences.ts";
+import StatusBarRelease from "../components/project/releases/StatusBarRelease.tsx";
 import { useDashboardReleaseOptions } from "../components/project/releases/useDashboardReleaseOptions.ts";
 import { useReleaseReferences } from "../components/project/releases/useReleaseReferences.ts";
 import {
@@ -61,6 +63,7 @@ import {
  */
 export class WorkShell {
   protected readonly shell = $inject(ProjectShellRegistry);
+  protected readonly statusBar = $inject(ProjectStatusBarRegistry);
   protected readonly references = $inject(ElementReferenceRegistry);
   protected readonly pickers = $inject(DashboardPickerRegistry);
   protected readonly deletion = $inject(AccountDeletionRegistry);
@@ -505,6 +508,14 @@ export class WorkShell {
       filters: ["period"],
     });
     this.registerReportFilters();
+
+    // Active release segment in the desktop project status bar (#Q5518).
+    this.statusBar.register({
+      key: "release",
+      side: "right",
+      order: 10,
+      component: StatusBarRelease,
+    });
   }
 
   /**

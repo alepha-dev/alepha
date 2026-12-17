@@ -32,6 +32,7 @@ import ProjectSwitcher from "./ProjectSwitcher.tsx";
 import ProjectViewNavPublisher from "./ProjectViewNavPublisher.tsx";
 import { ROUTES_FULL_WIDTH } from "./projectViewRoutes.ts";
 import { visibleSettingsTabs } from "./settings/projectSettingsSections.ts";
+import ProjectStatusBar from "./status-bar/ProjectStatusBar.tsx";
 import { useLeavingProject } from "./useLeavingProject.ts";
 
 const ProjectView = () => {
@@ -241,32 +242,33 @@ const ProjectView = () => {
             the theme's border colour plus `shadow-sm`, so the two
             separations read as one system (#Q3841). */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:mt-2 md:rounded-tl-2xl md:border-t md:border-l md:shadow-sm">
-          <AppShell
-            embedded
-            fill
-            // `Layout` mounts the bar at the root, which is the only place it can
-            // see the transitions that enter and leave this shell. Leaving the
-            // default on would draw a second, identical one on top of it.
-            //
-            // No `actionErrorToaster={false}` beside it, although `Layout` mounts
-            // that listener at the root too: `embedded` already skips the shell's
-            // own `Toaster` and `ActionErrorToaster`, and the prop is ignored.
-            progress={false}
-            variant="inset"
-            // The page surface. Defined in `main.css` rather than inline because
-            // it needs a `.dark` variant: the mockup's dot is near-white, which is
-            // invisible over a light page.
-            mainClassName="lore-page-dots"
-            navStyle="tiles"
-            sidebarClassName="lore-project-sidebar"
-            sidebarStyle={sidebarStyle}
-            brand={<ProjectSwitcher />}
-            nav={nav}
-            footerNav={footerNav}
-            breadcrumbs={breadcrumbs}
-            topbarActions={
-              <>
-                {/* Through `before`, not as a sibling: that puts the create
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <AppShell
+              embedded
+              fill
+              // `Layout` mounts the bar at the root, which is the only place it can
+              // see the transitions that enter and leave this shell. Leaving the
+              // default on would draw a second, identical one on top of it.
+              //
+              // No `actionErrorToaster={false}` beside it, although `Layout` mounts
+              // that listener at the root too: `embedded` already skips the shell's
+              // own `Toaster` and `ActionErrorToaster`, and the prop is ignored.
+              progress={false}
+              variant="inset"
+              // The page surface. Defined in `main.css` rather than inline because
+              // it needs a `.dark` variant: the mockup's dot is near-white, which is
+              // invisible over a light page.
+              mainClassName="lore-page-dots"
+              navStyle="tiles"
+              sidebarClassName="lore-project-sidebar"
+              sidebarStyle={sidebarStyle}
+              brand={<ProjectSwitcher />}
+              nav={nav}
+              footerNav={footerNav}
+              breadcrumbs={breadcrumbs}
+              topbarActions={
+                <>
+                  {/* Through `before`, not as a sibling: that puts the create
               button and the magnifier in the cluster's own flex row, so they
               take its `gap-1` rather than the `gap-2` `AppShell` puts between
               topbar actions, which left a wider gap after the "+" than
@@ -284,20 +286,20 @@ const ProjectView = () => {
 
               Last node, so the order reads create, search, repository,
               bell, account. */}
-                <HeaderActions
-                  before={
-                    <>
-                      <ProjectActionsCreateButton />
-                      <HeaderSearchButton />
-                      <HeaderRepositoryButton />
-                      <ProjectInboxButton />
-                    </>
-                  }
-                />
-              </>
-            }
-          >
-            {/* The "Quest list | Kanban board" rail used to sit here, as the
+                  <HeaderActions
+                    before={
+                      <>
+                        <ProjectActionsCreateButton />
+                        <HeaderSearchButton />
+                        <HeaderRepositoryButton />
+                        <ProjectInboxButton />
+                      </>
+                    }
+                  />
+                </>
+              }
+            >
+              {/* The "Quest list | Kanban board" rail used to sit here, as the
           first child of the content area. It is gone: the sidebar carries
           Quests and Kanban as two entries and each page has its own route
           and breadcrumb, so the rail was a second way to do the same
@@ -311,17 +313,17 @@ const ProjectView = () => {
           is now the only way in, and Quests must keep landing on the list.
           Nothing may send a bare `/:projectSlug` to the board: the
           `defaultSurface` setting that once could is gone (feedback #2066). */}
-            <div className="flex h-full flex-col">
-              <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
-                <div
-                  className={`flex min-h-0 flex-1 flex-col ${aside || fullWidth ? "overflow-hidden" : "overflow-auto"}`}
-                >
-                  {aside ? (
-                    <div className="flex min-h-0 flex-1">
-                      {/* A module's pane, which owns its width, collapse
+              <div className="flex h-full flex-col">
+                <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
+                  <div
+                    className={`flex min-h-0 flex-1 flex-col ${aside || fullWidth ? "overflow-hidden" : "overflow-auto"}`}
+                  >
+                    {aside ? (
+                      <div className="flex min-h-0 flex-1">
+                        {/* A module's pane, which owns its width, collapse
                     state and breakpoint. */}
-                      <aside.component />
-                      {/* The list owns its own scroll, so this wrapper must NOT
+                        <aside.component />
+                        {/* The list owns its own scroll, so this wrapper must NOT
                   also scroll — a nested `overflow-auto` here showed a spurious
                   scrollbar.
 
@@ -331,17 +333,17 @@ const ProjectView = () => {
                   cancelling it with a negative margin. Padding here would
                   inset that header and leave a gutter down both sides of a
                   page designed to be flush. */}
-                      <div
-                        className={`flex min-h-0 flex-1 flex-col overflow-hidden ${
-                          fullWidth ? "" : "p-2"
-                        }`}
-                      >
-                        <NestedView />
+                        <div
+                          className={`flex min-h-0 flex-1 flex-col overflow-hidden ${
+                            fullWidth ? "" : "p-2"
+                          }`}
+                        >
+                          <NestedView />
+                        </div>
                       </div>
-                    </div>
-                  ) : fullWidth ? (
-                    <div className="flex min-h-0 w-full flex-1 flex-col">
-                      {/* The page of the project being left unmounts at the
+                    ) : fullWidth ? (
+                      <div className="flex min-h-0 w-full flex-1 flex-col">
+                        {/* The page of the project being left unmounts at the
                     click (#Q3823). Hidden instead, it re-rendered when the
                     loader wrote the next project's atoms and fetched its own
                     data for that project, in the batch the next page's read
@@ -350,17 +352,19 @@ const ProjectView = () => {
                     the next project mounts a view of its own, and a
                     navigation that stays here after all mounts this one
                     again from the committed state. */}
-                      {leaving ? <ProjectPageSkeleton /> : <NestedView />}
-                    </div>
-                  ) : (
-                    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col p-2">
-                      <NestedView />
-                    </div>
-                  )}
+                        {leaving ? <ProjectPageSkeleton /> : <NestedView />}
+                      </div>
+                    ) : (
+                      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col p-2">
+                        <NestedView />
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          </AppShell>
+            </AppShell>
+          </div>
+          <ProjectStatusBar />
         </div>
       </div>
     </>
