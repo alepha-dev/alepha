@@ -1,11 +1,6 @@
-import { useDialog } from "@alepha/ui";
+import { useDialog, useOptimisticWrite } from "@alepha/ui";
 import type { BulkActionContext } from "@alepha/ui/table";
-import {
-  type I18n,
-  settleBulk,
-  useBulkReport,
-  useOptimisticWrite,
-} from "@lore/core/web";
+import { type I18n, settleBulk, useBulkReport } from "@lore/core/web";
 import { useClient, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 

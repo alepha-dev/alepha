@@ -5,9 +5,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  SecretReveal,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { type I18n, TokenReveal } from "@lore/core/web";
+import type { I18n } from "@lore/core/web";
 import { useClient, useQueryClient } from "alepha/react";
 import {
   FormValidationError,
@@ -142,8 +143,8 @@ const MonitorFormDialog = (props: MonitorFormDialogProps) => {
           </DialogTitle>
         </DialogHeader>
         {token ? (
-          <TokenReveal
-            token={token}
+          <SecretReveal
+            secret={token}
             title={tr("uptime.tokenTitle")}
             copyLabel={tr("uptime.copyUrl")}
             copiedMessage={tr("uptime.copied")}

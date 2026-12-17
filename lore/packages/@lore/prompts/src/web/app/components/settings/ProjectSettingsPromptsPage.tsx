@@ -7,6 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   useDialog,
+  useOptimisticWrite,
 } from "@alepha/ui";
 import {
   type BulkAction,
@@ -17,12 +18,7 @@ import {
 } from "@alepha/ui/table";
 import type { HostJobController } from "@lore/core/api";
 import type { PromptResource } from "@lore/core/schemas";
-import {
-  type I18n,
-  currentProjectAtom,
-  useOptimisticWrite,
-  useRank,
-} from "@lore/core/web";
+import { type I18n, currentProjectAtom, useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -752,11 +748,13 @@ const ProjectSettingsPromptsPage = () => {
             agents={hosts.data?.agents}
             busy={copy.loading || run.loading}
             onSubmit={async (body) => {
-              const done =
-                open.kind === "copy"
-                  ? await copy.run(open.prompt.name, body.args)
-                  : await run.run(open.prompt.name, body);
-              if (done.ok) setOpen(undefined);
+              if (open.kind === "copy") {
+                const done = await copy.run(open.prompt.name, body.args);
+                if (done.ok && done.value) setOpen(undefined);
+              } else {
+                const done = await run.run(open.prompt.name, body);
+                if (done.ok) setOpen(undefined);
+              }
             }}
           />
         )}

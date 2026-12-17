@@ -1,5 +1,6 @@
 import {
   Button,
+  SecretReveal,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -12,7 +13,6 @@ import {
   capabilityOption,
   currentProjectAtom,
   type I18n,
-  TokenReveal,
 } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -216,8 +216,8 @@ const AppSettingsSigil = () => {
   return (
     <>
       {freshToken && (
-        <TokenReveal
-          token={freshToken}
+        <SecretReveal
+          secret={freshToken}
           title={tr("sigils.token.title")}
           copyLabel={tr("sigils.token.copy")}
           doneLabel={tr("sigils.token.done")}

@@ -1,4 +1,4 @@
-import { Button, useDialog, useToast, cn } from "@alepha/ui";
+import { Button, useClipboard, useDialog, useToast, cn } from "@alepha/ui";
 import { resizeImage } from "@alepha/ui/form";
 import {
   type I18n,
@@ -214,8 +214,10 @@ const FolioAttachmentsTab = (props: FolioAttachmentsTabProps): ReactElement => {
     void uploadAction.run(files);
   };
 
+  const { copy: writeClipboard } = useClipboard();
+
   const copyReference = (name: string): void => {
-    void navigator.clipboard.writeText(folioAssetEmbed(name));
+    void writeClipboard(folioAssetEmbed(name));
   };
 
   const onDrop = (event: DragEvent<HTMLDivElement>): void => {

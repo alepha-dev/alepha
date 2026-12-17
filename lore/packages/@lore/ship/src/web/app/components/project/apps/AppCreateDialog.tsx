@@ -8,10 +8,11 @@ import {
   DialogHeader,
   DialogTitle,
   Label,
+  SecretReveal,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { APP_NAME_MAX_LENGTH } from "@lore/core/schemas";
-import { currentProjectAtom, type I18n, TokenReveal } from "@lore/core/web";
+import { currentProjectAtom, type I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useStore } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -196,8 +197,8 @@ const AppCreateDialog = (props: AppCreateDialogProps) => {
         </DialogHeader>
 
         {freshToken ? (
-          <TokenReveal
-            token={freshToken}
+          <SecretReveal
+            secret={freshToken}
             title={tr("sigils.token.title")}
             copyLabel={tr("sigils.token.copy")}
             doneLabel={tr("sigils.token.done")}

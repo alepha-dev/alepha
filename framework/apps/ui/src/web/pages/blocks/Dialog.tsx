@@ -1,4 +1,9 @@
-import { Button, useDialog } from "@alepha/ui";
+import {
+  Button,
+  SecretReveal,
+  SecretRevealDialog,
+  useDialog,
+} from "@alepha/ui";
 import { z } from "alepha";
 import { useState } from "react";
 
@@ -38,6 +43,8 @@ const KNOBS = z.object({
 const Dialog = () => {
   const dialog = useDialog();
   const [answer, setAnswer] = useState("nothing yet");
+  const [inlineSecret, setInlineSecret] = useState<string | null>(null);
+  const [dialogSecret, setDialogSecret] = useState<string | null>(null);
 
   return (
     <Showcase
@@ -104,6 +111,41 @@ const Dialog = () => {
           <p className="text-muted-foreground text-sm">
             Resolved with: <code className="font-mono">{answer}</code>
           </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
+            <Button
+              variant="outlined"
+              onClick={() => setInlineSecret("sk_example_inline_1234567890")}
+            >
+              SecretReveal (inline)
+            </Button>
+            <Button
+              variant="outlined"
+              onClick={() => setDialogSecret("whsec_example_modal_1234567890")}
+            >
+              SecretRevealDialog (modal)
+            </Button>
+          </div>
+
+          {inlineSecret ? (
+            <div className="w-full max-w-md">
+              <SecretReveal
+                secret={inlineSecret}
+                title="Copy this token now: it will not be shown again."
+                copiedMessage="Copied to clipboard"
+                onDismiss={() => setInlineSecret(null)}
+              />
+            </div>
+          ) : null}
+
+          <SecretRevealDialog
+            secret={dialogSecret}
+            dismissible={false}
+            title="Signing secret"
+            description="Copy this secret now: it will not be shown again."
+            doneLabel="I have copied it"
+            onClose={() => setDialogSecret(null)}
+          />
         </div>
       )}
     </Showcase>

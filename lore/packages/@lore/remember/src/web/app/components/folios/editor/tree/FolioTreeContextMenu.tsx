@@ -2,6 +2,7 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  useClipboard,
 } from "@alepha/ui";
 import { type I18n, formatReference } from "@lore/core/web";
 import { useClient } from "alepha/react";
@@ -126,13 +127,13 @@ const FolioTreeContextMenu = (
     window.open(hrefFor(), "_blank", "noopener,noreferrer");
   };
 
+  const { copy: writeClipboard } = useClipboard();
+
   // The typed token, `[[#F12]]`, never the title: a title reference is
   // what the purge of epic #32 stops reading, and only a folio row offers
   // this item, so the node's shortId is a folio's.
   const handleCopyWikiLink = (): void => {
-    void navigator.clipboard.writeText(
-      `[[${formatReference("folio", node.data.shortId)}]]`,
-    );
+    void writeClipboard(`[[${formatReference("folio", node.data.shortId)}]]`);
   };
 
   const canWrite = useClient<FolioController>().create.can();

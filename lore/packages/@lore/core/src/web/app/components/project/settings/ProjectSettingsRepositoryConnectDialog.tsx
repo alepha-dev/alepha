@@ -5,6 +5,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  useClipboard,
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
@@ -115,16 +116,10 @@ const ProjectSettingsRepositoryConnectDialog = (
     [code, props.projectId, values.account],
   );
 
-  const copy = async (text: string) => {
-    // Toasted once the write resolved: `writeText` rejects on an insecure
-    // context.
-    try {
-      await navigator.clipboard.writeText(text);
-      toaster.success(tr("accounts.addDialog.copied"));
-    } catch (error) {
-      toaster.error(error instanceof Error ? error.message : String(error));
-    }
-  };
+  const { copy } = useClipboard({
+    copiedMessage: tr("accounts.addDialog.copied"),
+    errorMessage: true,
+  });
 
   return (
     <Dialog

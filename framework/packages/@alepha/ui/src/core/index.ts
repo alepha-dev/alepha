@@ -5,10 +5,12 @@
  * rest of the Base UI + Tailwind primitives, each file exporting its whole
  * family. Beside them, the small pieces every surface reaches for: `cn` for
  * class merging, `useToast` with its `Toaster`, `useDialog` with its
- * `DialogProvider`, `DirectionProvider` for Base UI's reading direction,
- * `useIsMobile`, `TimeAgo`, `UserAvatar`, `BrandIcon`, `FileImage`,
- * `PaneRail`, `PageOutline` for an "on this page" rail, `FilterSlot`, and
- * `Highlight` to mark what a search matched in a text.
+ * `DialogProvider`, `useClipboard` with `CopyButton`, `useOptimisticWrite`
+ * alongside `useUndoable`, `SecretReveal` and `SecretRevealDialog`,
+ * `DirectionProvider` for Base UI's reading direction, `useIsMobile`,
+ * `TimeAgo`, `UserAvatar`, `BrandIcon`, `FileImage`, `PaneRail`,
+ * `PageOutline` for an "on this page" rail, `FilterSlot`, and `Highlight` to
+ * mark what a search matched in a text.
  *
  * Imports nothing from another `@alepha/ui` module, so
  * `import { Button } from "@alepha/ui"` never pulls in a form, a table or a
@@ -195,6 +197,7 @@ export {
   ContextMenuTrigger,
   type ContextMenuTriggerProps,
 } from "./ContextMenu.tsx";
+export { CopyButton, type CopyButtonProps } from "./CopyButton.tsx";
 export {
   Dialog,
   type DialogProps,
@@ -416,6 +419,12 @@ export {
   PaneResizer,
   type PaneResizerProps,
 } from "./PaneResizer.tsx";
+export { SecretReveal, type SecretRevealProps } from "./SecretReveal.tsx";
+export {
+  SecretRevealDialog,
+  type SecretRevealDialogProps,
+  type SecretRevealItem,
+} from "./SecretRevealDialog.tsx";
 export {
   Segmented,
   type SegmentedOption,
@@ -530,6 +539,12 @@ export {
   TooltipTrigger,
   type TooltipTriggerProps,
 } from "./Tooltip.tsx";
+export {
+  type CopyOptions,
+  type UseClipboardOptions,
+  type UseClipboardReturn,
+  useClipboard,
+} from "./useClipboard.ts";
 export { DialogHosts } from "./DialogHosts.ts";
 export {
   type AlertOptions,
@@ -553,6 +568,11 @@ export {
   type ToastOptions,
   useToast,
 } from "./useToast.tsx";
+export {
+  type OptimisticWrite,
+  type OptimisticWriteOptions,
+  useOptimisticWrite,
+} from "./useOptimisticWrite.ts";
 export {
   type Undoable,
   type UndoableApplied,

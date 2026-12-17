@@ -4,10 +4,10 @@ void React;
 
 import { useI18n } from "alepha/react/i18n";
 import { Check, Copy } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "../core/Avatar.tsx";
 import { Button } from "../core/Button.tsx";
+import { useClipboard } from "../core/useClipboard.ts";
 import { UserAvatar } from "../core/UserAvatar.tsx";
 
 export interface DetailAsideRow {
@@ -92,27 +92,12 @@ export interface DetailAsideProps {
  */
 export const DetailAside = (props: DetailAsideProps) => {
   const { tr } = useI18n();
-
   // Which row last had its value copied, so only that row shows the tick.
-  const [copiedLabel, setCopiedLabel] = useState<string>();
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const { copy: writeClipboard, copiedKey } = useClipboard();
 
-  const copy = async (row: DetailAsideRow) => {
+  const copy = (row: DetailAsideRow) => {
     if (!row.copy) return;
-    try {
-      await navigator.clipboard.writeText(row.copy);
-      setCopiedLabel(row.label);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopiedLabel(undefined), 1_500);
-    } catch {
-      // clipboard may be unavailable (insecure context); ignore
-    }
+    void writeClipboard(row.copy, { key: row.label });
   };
 
   const initial = (props.fallback ?? props.title ?? "?")
@@ -232,7 +217,7 @@ export const DetailAside = (props: DetailAsideProps) => {
                     // went white-on-grey in light.
                     className="text-muted-foreground hover:text-foreground absolute inset-y-0 end-2 my-auto shrink-0"
                   >
-                    {copiedLabel === row.label ? (
+                    {copiedKey === row.label ? (
                       <Check className="size-3.5" />
                     ) : (
                       <Copy className="size-3.5" />
