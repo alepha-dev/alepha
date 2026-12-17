@@ -136,16 +136,22 @@ export class WorkEventSources {
     pullRequests: NonNullable<Quest["pullRequests"]>,
     url: string,
     actorId?: string,
-    options: { silent?: boolean; outside?: boolean } = {},
+    options: { silent?: boolean; outside?: boolean; seen?: boolean } = {},
   ): Promise<Quest | Epic> {
     const { row } = target;
-    const already = (row.pullRequests ?? []).some((it) => it.url === url);
-    const seen = already || (await this.recorded(row.projectId, url));
     const number = pullRequestNumberInUrl(url) ?? 0;
+    const already = (row.pullRequests ?? []).some((it) => it.url === url);
     // A backfill at connect attaches with no event (the epic review's answer
     // to item 26 of #E177): history must not start review-pr on every pull
-    // request a project ever had.
-    if (seen || !number || options.silent) {
+    // request a project ever had. Skip `recorded()` whenever no event can be
+    // emitted, or when the caller already checked/emitted for this URL (#Q5392).
+    const seen =
+      !number ||
+      options.silent ||
+      options.seen ||
+      already ||
+      (await this.recorded(row.projectId, url, number));
+    if (seen) {
       return target.kind === "quest"
         ? this.quests.updateById(row.id, { pullRequests })
         : this.epics.updateById(row.id, { pullRequests });
@@ -183,16 +189,22 @@ export class WorkEventSources {
 
   /**
    * Whether the project raised `pull_request.added` for this URL already,
-   * in the events it keeps.
+   * in the events it keeps. Filtered by `subjectId` (the PR number) so it
+   * never scans unrelated `pull_request.added` rows (#Q5392).
    */
-  protected async recorded(projectId: number, url: string): Promise<boolean> {
+  protected async recorded(
+    projectId: number,
+    url: string,
+    number: number,
+  ): Promise<boolean> {
     const rows = await this.events.findMany({
       where: {
         projectId: { eq: projectId },
         name: { eq: "pull_request.added" },
+        subjectId: { eq: String(number) },
       },
       orderBy: [{ column: "occurredAt", direction: "desc" }],
-      limit: 500,
+      limit: 20,
     });
     return rows.some((it) => it.fields.pull_request_url === url);
   }
