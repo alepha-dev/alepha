@@ -18,6 +18,7 @@ import { Alepha } from "alepha";
 
 import { AppDeployer } from "../src/apps/AppDeployer.ts";
 import { AppLogReader } from "../src/apps/AppLogReader.ts";
+import { Apps } from "../src/apps/Apps.ts";
 import { AppsDoctorChecks } from "../src/apps/AppsDoctorChecks.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
@@ -1030,5 +1031,442 @@ describe("apps doctor", () => {
     expect(report.checks.find((c) => c.name === "apps.docker")?.status).toBe(
       "skip",
     );
+  });
+});
+
+describe("image app named volumes, stack transitions, and rollback (#Q5375)", () => {
+  const DIGEST_V1 =
+    "ghcr.io/alepha-dev/lore@sha256:1111111111111111111111111111111111111111111111111111111111111111";
+  const DIGEST_V2 =
+    "ghcr.io/alepha-dev/lore@sha256:2222222222222222222222222222222222222222222222222222222222222222";
+
+  const setup = async () => {
+    const alepha = Alepha.create();
+    const root = join(dir, "data");
+    mkdirSync(root, { recursive: true });
+    const configPath = join(dir, "config.json");
+    const config = alepha.inject(ConfigStore);
+    config.platform = "linux";
+    await config.set(configPath, "apps:enabled", true);
+    await config.set(configPath, "apps:dataDir", root);
+    await config.load(configPath);
+    await alepha.inject(StateStore).load(join(dir, "state.json"));
+    const store = alepha.inject(AppStore);
+    const deployer = alepha.inject(AppDeployer);
+    const supervisor = alepha.inject(AppSupervisor);
+    supervisor.use(root);
+    const apps = alepha.inject(Apps);
+    (apps as unknown as { root?: string }).root = root;
+    return { alepha, root, store, deployer, supervisor, apps };
+  };
+
+  it("emits Type: volume mounts in DockerClient.createBody while preserving bind specHash stability", () => {
+    const baseSpec = {
+      key: "acme/production",
+      image: "node:22-slim@sha256:abc",
+      env: { A: "1" },
+      mounts: [{ source: "/srv/rel", target: "/app", readOnly: true }],
+      port: 3000,
+      hostPort: 4000,
+    };
+    const explicitBindSpec = {
+      ...baseSpec,
+      mounts: [
+        {
+          type: "bind" as const,
+          source: "/srv/rel",
+          target: "/app",
+          readOnly: true,
+        },
+      ],
+    };
+    expect(DockerClient.createBody(baseSpec).HostConfig.Mounts).toEqual([
+      { Type: "bind", Source: "/srv/rel", Target: "/app", ReadOnly: true },
+    ]);
+    // Exact specHash parity: adding Mount.type must not restart existing bind-mounted apps.
+    expect(DockerClient.specHash(baseSpec)).toBe(
+      DockerClient.specHash(explicitBindSpec),
+    );
+
+    const volSpec = {
+      ...baseSpec,
+      mounts: [
+        {
+          type: "volume" as const,
+          source: "bay-lore.web-next-data",
+          target: "/data",
+        },
+      ],
+    };
+    expect(DockerClient.createBody(volSpec).HostConfig.Mounts).toEqual([
+      {
+        Type: "volume",
+        Source: "bay-lore.web-next-data",
+        Target: "/data",
+        ReadOnly: false,
+      },
+    ]);
+    expect(DockerClient.specHash(volSpec)).not.toBe(
+      DockerClient.specHash(baseSpec),
+    );
+  });
+
+  it("parses and validates --volume specs, auto-naming bare targets and rejecting bind paths", () => {
+    expect(AppDeployer.parseVolumeSpec("/data", "lore.web", "next")).toEqual({
+      name: "bay-lore.web-next-data",
+      target: "/data",
+    });
+    expect(
+      AppDeployer.parseVolumeSpec("/var/lib/git/", "lore.web", "next"),
+    ).toEqual({
+      name: "bay-lore.web-next-var-lib-git",
+      target: "/var/lib/git",
+    });
+    expect(
+      AppDeployer.parseVolumeSpec("custom-vol:/data", "lore.web", "next"),
+    ).toEqual({
+      name: "custom-vol",
+      target: "/data",
+    });
+    expect(
+      AppDeployer.parseVolumeSpec("custom-vol:/data:ro", "lore.web", "next"),
+    ).toEqual({
+      name: "custom-vol",
+      target: "/data",
+      readOnly: true,
+    });
+
+    expect(() =>
+      AppDeployer.parseVolumeSpec("/host/path:/data", "app", "prod"),
+    ).toThrow("host bind paths are not allowed");
+    expect(() =>
+      AppDeployer.parseVolumeSpec("./rel:/data", "app", "prod"),
+    ).toThrow("host bind paths are not allowed");
+    expect(() =>
+      AppDeployer.parseVolumeSpec("/data/../etc", "app", "prod"),
+    ).toThrow('must not contain ".", ".."');
+    expect(() => AppDeployer.parseVolumeSpec("/.", "app", "prod")).toThrow(
+      'must not contain ".", ".."',
+    );
+    expect(() => AppDeployer.parseVolumeSpec("/data/.", "app", "prod")).toThrow(
+      'must not contain ".", ".."',
+    );
+    expect(() => AppDeployer.parseVolumeSpec("/", "app", "prod")).toThrow(
+      'cannot mount over "/"',
+    );
+    expect(() =>
+      AppDeployer.parseVolumeSpec("relative/path", "app", "prod"),
+    ).toThrow("must be an absolute path");
+    expect(() =>
+      AppDeployer.parseVolumes(["/data", "other:/data"], "app", "prod"),
+    ).toThrow('volume target "/data" was specified more than once');
+  });
+
+  it("preserves existing.volumes when omitted and mounts the shared named volume across scale > 1 replicas", async () => {
+    const { root, deployer, supervisor } = await setup();
+    const first = await deployer.runImage({
+      root,
+      name: "tool",
+      env: "production",
+      baseDomain: "example.app",
+      image: DIGEST_V1,
+      containerPort: 3000,
+      healthPath: "/health",
+      volumes: ["/data"],
+      replicas: 3,
+    });
+    expect(first.app.volumes).toEqual([
+      { name: "bay-tool-production-data", target: "/data" },
+    ]);
+
+    // Redeploy omitting volumes preserves existing.volumes.
+    const second = await deployer.runImage({
+      root,
+      name: "tool",
+      env: "production",
+      baseDomain: "example.app",
+      image: DIGEST_V2,
+      containerPort: 3000,
+      healthPath: "/health",
+    });
+    expect(second.app.volumes).toEqual([
+      { name: "bay-tool-production-data", target: "/data" },
+    ]);
+
+    // Every replica mounts the exact same Docker named volume read-write.
+    for (const index of [1, 2, 3]) {
+      const spec = await supervisor.containerSpec(second.app, 41000 + index, {
+        index,
+        count: 3,
+      });
+      expect(spec.mounts).toEqual([
+        {
+          type: "volume",
+          source: "bay-tool-production-data",
+          target: "/data",
+          readOnly: undefined,
+        },
+      ]);
+      expect(DockerClient.createBody(spec).HostConfig.Mounts).toEqual([
+        {
+          Type: "volume",
+          Source: "bay-tool-production-data",
+          Target: "/data",
+          ReadOnly: false,
+        },
+      ]);
+    }
+  });
+
+  it("allows archive-to-image transition on x-lore.app stack members, strips archive .env keys, preserves stackReplicas, and still refuses standalone archive apps", async () => {
+    const { root, store, deployer } = await setup();
+
+    // Standalone archive app is still refused.
+    await deployer.run({
+      root,
+      artifact: archive(serverArtifact({ project: "standalone" })),
+      env: "production",
+      baseDomain: "example.app",
+    });
+    expect(
+      await failure(() =>
+        deployer.runImage({
+          root,
+          name: "standalone",
+          env: "production",
+          baseDomain: "example.app",
+          image: DIGEST_V1,
+          containerPort: 3000,
+        }),
+      ),
+    ).toContain("runs an archive; remove it before deploying an image");
+
+    // Stack x-lore.app member (fresh stub and live archive member).
+    const instance = join(root, "apps", "lore.web-next");
+    mkdirSync(instance, { recursive: true });
+    writeEnvFile(join(instance, ".env"), {
+      APP_SECRET: "s".repeat(64),
+      SIGIL_CONFIG: "sigil-value",
+      SERVER_HOST: "127.0.0.1",
+      SERVER_PORT: "41000",
+      DATA_DIR: join(instance, "scratch"),
+      STORAGE_PATH: join(instance, "storage"),
+      DATABASE_URL: `sqlite://${join(instance, "data", "app.db")}`,
+    });
+    await store.upsert({
+      name: "lore.web",
+      env: "next",
+      domains: ["lore.alepha.app"],
+      release: "2026-12-17-100000.000",
+      port: 41000,
+      hostPort: 41000,
+      runtime: "bun",
+      runtimeVersion: "1",
+      entry: "index.bun.js",
+      static: false,
+      databasePath: join(instance, "data", "app.db"),
+      crons: 2,
+      uid: 61001,
+      relaxed: ["writable-rootfs"],
+      runtimeImage: "oven/bun:1-slim@sha256:aaa",
+      memoryBytes: 1024 ** 3,
+      pidsLimit: 512,
+      slot: "blue",
+      replicas: [
+        { index: 1, port: 41001, container: "bay-lore.web-next-blue-1" },
+      ],
+      replicaCount: 3,
+      stack: "lore",
+      service: "web",
+      serviceKind: "app",
+      stackApp: "lore",
+      stackReplicas: 3,
+    });
+
+    const result = await deployer.runImage({
+      root,
+      name: "lore.web",
+      env: "next",
+      image: DIGEST_V1,
+      containerPort: 3000,
+      healthPath: "/health",
+      volumes: ["/data"],
+      secrets: { EXTRA_FLAG: "1" },
+      replicas: 1, // ignored because stackReplicas is 3
+    });
+
+    expect(result.app).toMatchObject({
+      name: "lore.web",
+      env: "next",
+      runtime: "image",
+      image: DIGEST_V1,
+      containerPort: 3000,
+      healthPath: "/health",
+      domains: ["lore.alepha.app"],
+      stack: "lore",
+      service: "web",
+      serviceKind: "app",
+      stackApp: "lore",
+      stackReplicas: 3,
+      replicaCount: 3,
+      memoryBytes: 1024 ** 3,
+      pidsLimit: 512,
+      slot: "blue",
+      volumes: [{ name: "bay-lore.web-next-data", target: "/data" }],
+    });
+    expect(result.app.entry).toBeUndefined();
+    expect(result.app.runtimeVersion).toBeUndefined();
+    expect(result.app.databasePath).toBeUndefined();
+    expect(result.app.crons).toBeUndefined();
+    expect(result.app.uid).toBeUndefined();
+    expect(result.app.relaxed).toBeUndefined();
+    expect(result.app.runtimeImage).toBeUndefined();
+
+    const env = loadEnvFile(join(instance, ".env"));
+    expect(env.APP_SECRET).toBe("s".repeat(64));
+    expect(env.SIGIL_CONFIG).toBe("sigil-value");
+    expect(env.EXTRA_FLAG).toBe("1");
+    expect(env.SERVER_HOST).toBeUndefined();
+    expect(env.SERVER_PORT).toBeUndefined();
+    expect(env.DATA_DIR).toBeUndefined();
+    expect(env.STORAGE_PATH).toBeUndefined();
+    expect(env.DATABASE_URL).toBeUndefined();
+  });
+
+  it("restores both AppRecord and original .env if an archive-to-image transition fails to start", async () => {
+    const { root, store, supervisor, apps } = await setup();
+    const instance = join(root, "apps", "lore.web-next");
+    mkdirSync(instance, { recursive: true });
+    writeEnvFile(join(instance, ".env"), {
+      APP_SECRET: "k".repeat(64),
+      SERVER_HOST: "127.0.0.1",
+      SERVER_PORT: "41000",
+      DATA_DIR: join(instance, "scratch"),
+      SIGIL_CONFIG: "before",
+    });
+    const originalEnv = readFileSync(join(instance, ".env"), "utf8");
+    const previousRecord = {
+      name: "lore.web",
+      env: "next",
+      domains: ["lore.alepha.app"],
+      release: "2026-12-17-100000.000",
+      port: 41000,
+      hostPort: 41000,
+      runtime: "bun" as const,
+      entry: "index.bun.js",
+      static: false,
+      stack: "lore",
+      service: "web",
+      serviceKind: "app" as const,
+      stackApp: "lore",
+      stackReplicas: 3,
+      replicaCount: 3,
+    };
+    await store.upsert(previousRecord);
+
+    // Simulate a live archive app whose new image fails to start.
+    supervisor.running = async () => true;
+    supervisor.prepareRuntime = async () => {};
+    supervisor.replace = async () => {
+      throw new Error("container exited 1");
+    };
+
+    expect(
+      await failure(() =>
+        apps.deployImage({
+          name: "lore.web",
+          env: "next",
+          image: DIGEST_V1,
+          containerPort: 3000,
+          healthPath: "/health",
+          volumes: ["/data"],
+          secrets: { SIGIL_CONFIG: "after" },
+        }),
+      ),
+    ).toContain("did not become ready");
+
+    // Both AppStore record and .env are restored identically.
+    expect(store.get("lore.web/next")).toMatchObject({
+      runtime: "bun",
+      entry: "index.bun.js",
+      release: "2026-12-17-100000.000",
+    });
+    expect(store.get("lore.web/next")?.volumes).toBeUndefined();
+    expect(readFileSync(join(instance, ".env"), "utf8")).toBe(originalEnv);
+  });
+
+  it("rolls back a runtime: image app on failed watchAndRollback without calling swapRelease", async () => {
+    const { root, store, deployer, supervisor } = await setup();
+    const v1 = await deployer.runImage({
+      root,
+      name: "svc",
+      env: "production",
+      baseDomain: "example.app",
+      image: DIGEST_V1,
+      containerPort: 3000,
+      healthPath: "/health",
+      volumes: ["/data"],
+    });
+    const v2 = await deployer.runImage({
+      root,
+      name: "svc",
+      env: "production",
+      baseDomain: "example.app",
+      image: DIGEST_V2,
+      containerPort: 4000,
+      healthPath: "/ready",
+      volumes: ["/data", "extra:/cache"],
+    });
+    // Point replica at an unbound port so health checks fail immediately.
+    await store.patch("svc/production", (a) => {
+      a.replicas = [
+        { index: 1, port: 1, container: "bay-svc-production-blue-1" },
+      ];
+    });
+
+    const replacedWith: Array<{
+      image?: string;
+      port?: number;
+      volumes?: unknown;
+    }> = [];
+    supervisor.rollbackIntervalMillis = 10;
+    supervisor.rollbackWindowMillis = 5000;
+    supervisor.prepareRuntime = async () => {};
+    supervisor.running = async () => true;
+    supervisor.replace = async (app) => {
+      replacedWith.push({
+        image: app.image,
+        port: app.containerPort,
+        volumes: app.volumes,
+      });
+    };
+
+    const verdict = await supervisor.watchAndRollback(
+      store.get("svc/production")!,
+      {
+        image: v1.app.image!,
+        release: v1.app.release,
+        containerPort: v1.app.containerPort,
+        healthPath: v1.app.healthPath,
+        volumes: v1.app.volumes,
+      },
+    );
+    expect(verdict).toBe("rolled-back");
+    expect(replacedWith).toEqual([
+      {
+        image: DIGEST_V1,
+        port: 3000,
+        volumes: [{ name: "bay-svc-production-data", target: "/data" }],
+      },
+    ]);
+    const rolledBack = store.get("svc/production")!;
+    expect(rolledBack.image).toBe(DIGEST_V1);
+    expect(rolledBack.release).toBe(v1.app.release);
+    expect(rolledBack.release).not.toBe(v2.app.release);
+    expect(rolledBack.containerPort).toBe(3000);
+    expect(rolledBack.healthPath).toBe("/health");
+    expect(rolledBack.volumes).toEqual([
+      { name: "bay-svc-production-data", target: "/data" },
+    ]);
   });
 });

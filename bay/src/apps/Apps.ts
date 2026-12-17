@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { MachineAppOutcome } from "@lore/core/machine";
@@ -374,8 +375,37 @@ export class Apps {
         if (wasRunning) await this.supervisor.replace(result.app);
         else await this.supervisor.start(result.app);
       } catch (error) {
-        if (result.previous) await this.store.upsert(result.previous);
-        else await this.supervisor.remove(result.app).catch(() => {});
+        // Put the .env back as it was: an archive app that failed to become
+        // an image app needs its archive keys again.
+        if (result.previousEnv.exists) {
+          writeFileSync(
+            result.previousEnv.path,
+            result.previousEnv.content ?? "",
+            { mode: 0o600 },
+          );
+        } else {
+          rmSync(result.previousEnv.path, { force: true });
+        }
+        if (result.previous) {
+          if (!wasRunning) {
+            const kept = new Set(
+              (result.previous.replicas ?? []).map((r) => r.container),
+            );
+            const started = this.store.get(key)?.replicas ?? [];
+            await Promise.all(
+              started
+                .filter((r) => !kept.has(r.container))
+                .map((r) =>
+                  this.supervisor.docker
+                    .removeContainer(r.container)
+                    .catch(() => {}),
+                ),
+            );
+          }
+          await this.store.upsert(result.previous);
+        } else {
+          await this.supervisor.remove(result.app).catch(() => {});
+        }
         throw new DeployFailure(
           { running: wasRunning },
           {
@@ -385,6 +415,20 @@ export class Apps {
       }
       const deployed = this.app(key);
       this.hostChanges.notify(`app-deploy-image:${key}`);
+      if (
+        result.previous &&
+        result.previous.runtime === "image" &&
+        result.previous.image &&
+        result.previous.image !== deployed.image
+      ) {
+        void this.supervisor.watchAndRollback(deployed, {
+          image: result.previous.image,
+          release: result.previous.release,
+          containerPort: result.previous.containerPort,
+          healthPath: result.previous.healthPath,
+          volumes: result.previous.volumes,
+        });
+      }
       return deployed;
     } finally {
       release();
@@ -739,6 +783,7 @@ export class Apps {
           release: app.release,
           runtime: app.runtime,
           image: app.image,
+          ...(app.volumes?.length ? { volumes: app.volumes } : {}),
           state,
           port: app.hostPort ?? app.port,
           replicaCount:

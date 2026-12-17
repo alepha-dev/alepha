@@ -15,6 +15,13 @@ export type ReplicaRecord = StateReplicaRecord;
 /** The two slots a blue/green deploy alternates between. */
 export type ReplicaSlot = "blue" | "green";
 
+/** A Docker named volume mounted into an image app container. */
+export interface AppVolume {
+  name: string;
+  target: string;
+  readOnly?: boolean;
+}
+
 /**
  * One app instance as Bay records it, under `apps` in state.json, keyed
  * `name/env`: the key every command, route and log line speaks. On disk the

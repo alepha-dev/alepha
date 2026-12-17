@@ -90,6 +90,15 @@ export const appStatusRowSchema = z.object({
   release: z.string(),
   runtime: z.enum(["node", "bun", "static", "image"]),
   image: z.string().optional(),
+  volumes: z
+    .array(
+      z.object({
+        name: z.string(),
+        target: z.string(),
+        readOnly: z.boolean().optional(),
+      }),
+    )
+    .optional(),
   state: z.string(),
   port: z.number(),
   replicaCount: z.number().optional(),
@@ -111,6 +120,18 @@ export const imageDeployRequestSchema = z.object({
   env: z.string().min(1),
   port: z.number().int().optional(),
   healthPath: z.string().optional(),
+  volumes: z
+    .array(
+      z.union([
+        z.string(),
+        z.object({
+          name: z.string(),
+          target: z.string(),
+          readOnly: z.boolean().optional(),
+        }),
+      ]),
+    )
+    .optional(),
   domains: z.array(z.string()).optional(),
   secretsText: z.string().optional(),
   replicas: z.number().int().min(1).max(32).optional(),
