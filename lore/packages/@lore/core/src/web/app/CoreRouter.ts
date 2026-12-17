@@ -770,11 +770,17 @@ export class CoreRouter {
   /**
    * Settings > Notifications (#Q3892): who is told about what, by event and
    * resource. Every member opens it: a member without
-   * `subscription:manage` sees and edits their own rows only.
+   * `subscription:manage` sees and edits their own rows only. `?mine=1` seeds
+   * the recipient filter to the signed-in member (#Q5404).
    */
   projectSettingsNotifications = $pageProjectSettings({
     name: "projectSettingsNotifications",
     path: "/notifications",
+    schema: {
+      query: z.object({
+        mine: z.text({ maxLength: 16 }).optional(),
+      }),
+    },
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Notifications`,
     }),
