@@ -229,6 +229,18 @@ export class JobPullRequestLander {
   public static readonly RECONCILE_READS = 10;
 
   /**
+   * How far back the reconcile looks for a merged batch whose landed
+   * sources GitHub still lists open (#Q5338).
+   */
+  public static readonly LANDED_REPAIR_DAYS = 3;
+
+  /**
+   * How long after its end a merged batch is left to close its own sources
+   * before the reconcile looks at them (#Q5338).
+   */
+  public static readonly LANDED_SETTLE_MINUTES = 15;
+
+  /**
    * What the App asks for a merge: no more.
    */
   public static readonly MERGE_PERMISSIONS = {
@@ -607,6 +619,12 @@ export class JobPullRequestLander {
    * read again by its number (merged or closed). Answers the rows fixed.
    */
   async reconcile(): Promise<number> {
+    let fixed = 0;
+    try {
+      fixed += await this.reconcileOpenBatches();
+    } catch (error) {
+      this.log.warn("Open landing batches not reconciled", { error });
+    }
     const rows = await this.rows.findMany({
       where: { state: { inArray: ["open", "draft"] } },
       limit: 1000,
@@ -617,7 +635,6 @@ export class JobPullRequestLander {
       list.push(row);
       byProject.set(row.projectId, list);
     }
-    let fixed = 0;
     for (const [projectId, held] of byProject) {
       try {
         fixed += await this.reconcileProject(projectId, held);
@@ -629,6 +646,154 @@ export class JobPullRequestLander {
       }
     }
     return fixed;
+  }
+
+  /**
+   * An open batch whose landing pull request's row already reads merged or
+   * closed (#Q5338): the transition was written, but whatever acts on it
+   * (Plan's landing: clear the quests, end the batch, close the sources)
+   * never ran, or failed. The batch would hold the project's landing for
+   * good, since only that transition ends it. The listeners are told again.
+   */
+  protected async reconcileOpenBatches(): Promise<number> {
+    let fixed = 0;
+    for (const batch of await this.batches.openAll()) {
+      if (!batch.landingPullRequestId) continue;
+      const row = await this.rows.findOne({
+        where: { id: { eq: batch.landingPullRequestId } },
+      });
+      if (!row || (row.state !== "merged" && row.state !== "closed")) {
+        continue;
+      }
+      const connection = await this.repositories.connectionOf(batch.projectId);
+      if (!connection) continue;
+      this.log.warn(
+        "Landing batch still open after its landing pull request ended: told again",
+        {
+          projectId: batch.projectId,
+          batchId: batch.id,
+          number: row.number,
+          state: row.state,
+        },
+      );
+      try {
+        await this.states.retell(connection, row, { ...row, state: "open" });
+      } catch (error) {
+        this.log.warn("Landing batch not ended from its landing pull request", {
+          projectId: batch.projectId,
+          batchId: batch.id,
+          error,
+        });
+        continue;
+      }
+      if (!(await this.batches.openOf(batch.projectId))) fixed++;
+    }
+    return fixed;
+  }
+
+  /**
+   * The sources a merged batch landed that GitHub still lists open
+   * (#Q5338): the close after the merge failed, or never ran. Each is
+   * commented on and closed as {@link closeLandedSource} does, unless its
+   * head moved since the batch took it (new work), or an open batch holds
+   * it again. Only the batches ended in the last {@link LANDED_REPAIR_DAYS}.
+   */
+  protected async closeLeftOpenSources(
+    projectId: number,
+    listed: Map<number, Record<string, unknown>>,
+  ): Promise<number> {
+    const now = this.dateTime.now();
+    const since = now.subtract(JobPullRequestLander.LANDED_REPAIR_DAYS, "day");
+    // A batch that just ended is still closing its sources itself.
+    const settled = now.subtract(
+      JobPullRequestLander.LANDED_SETTLE_MINUTES,
+      "minute",
+    );
+    const merged = (await this.batches.recent(projectId, 20)).filter(
+      (it) =>
+        it.status === "merged" &&
+        it.landingPullRequestId &&
+        it.endedAt &&
+        this.dateTime.of(it.endedAt).isAfter(since) &&
+        this.dateTime.of(it.endedAt).isBefore(settled),
+    );
+    let closed = 0;
+    for (const batch of merged) {
+      const landed = (await this.batches.sourcesOf(batch.id)).filter(
+        (it) => it.outcome === "landed",
+      );
+      if (landed.length === 0) continue;
+      const rows = await this.rows.findMany({
+        where: { id: { inArray: landed.map((it) => it.pullRequestId) } },
+      });
+      const landingRow = await this.rows.findOne({
+        where: { id: { eq: batch.landingPullRequestId! } },
+      });
+      if (!landingRow) continue;
+      for (const row of rows) {
+        const fresh = listed.get(row.number);
+        if (!fresh) continue;
+        const head = (fresh.head as { sha?: string } | undefined)?.sha;
+        const source = landed.find((it) => it.pullRequestId === row.id);
+        if (!source || !head || head !== source.headSha) continue;
+        if (await this.batches.holding(row.id)) continue;
+        this.log.warn("Landed source left open: closed by the reconcile", {
+          projectId,
+          batchId: batch.id,
+          number: row.number,
+        });
+        if (await this.closeLandedSource(projectId, row, landingRow)) closed++;
+      }
+    }
+    return closed;
+  }
+
+  /**
+   * A source its batch landed: commented on, closed, and its `lore/` branch
+   * deleted. Answers whether GitHub closed it.
+   */
+  async closeLandedSource(
+    projectId: number,
+    row: PullRequestRow,
+    landingRow: PullRequestRow,
+  ): Promise<boolean> {
+    // Closed first, commented once closed: a close GitHub refuses is tried
+    // again by the reconcile, and must not leave a comment each time.
+    try {
+      await this.app.close(projectId, row.number);
+    } catch (error) {
+      this.log.warn("Landed source not closed", {
+        projectId,
+        number: row.number,
+        error,
+      });
+      return false;
+    }
+    try {
+      await this.app.comment(
+        projectId,
+        row.number,
+        `Landed in #${landingRow.number} (${landingRow.url}), which Lore merged with the rest of its batch. Closed.`,
+      );
+    } catch (error) {
+      this.log.warn("Landed source not commented on", {
+        projectId,
+        number: row.number,
+        error,
+      });
+    }
+    // GitHub's "delete head branches" never deletes a closed pull request's
+    // branch, and a later write job on `lore/q<n>` would find the old shas.
+    if (row.headRef.startsWith("lore/") && !row.headRef.includes(":")) {
+      await this.app.deleteBranch(projectId, row.headRef).catch((error) =>
+        this.log.warn("Landed source's branch not deleted", {
+          projectId,
+          branch: row.headRef,
+          error,
+        }),
+      );
+    }
+    return true;
   }
 
   protected async reconcileProject(
@@ -672,6 +837,7 @@ export class JobPullRequestLander {
       });
       fixed++;
     }
+    fixed += await this.closeLeftOpenSources(projectId, byNumber);
     if (fixed > 0) {
       this.log.info("Pull requests reconciled with GitHub", {
         projectId,
