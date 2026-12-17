@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DeployAnalytics,
+  InsightsController,
   LoreShipApi,
   type SigilInsightsQuery,
   SigilInsightsService,
@@ -69,6 +70,7 @@ const setup = async (options: { counting?: boolean } = {}) => {
   alepha.inject(DeployTestEntities);
   const repos = alepha.inject(Repositories);
   const insights = alepha.inject(SigilInsightsService);
+  const controller = alepha.inject(InsightsController);
   const analytics = alepha.inject(DeployAnalytics);
   const dateTime = alepha.inject(DateTimeProvider);
   alepha.inject(RuntimeViolationRecorder);
@@ -79,6 +81,7 @@ const setup = async (options: { counting?: boolean } = {}) => {
   const project = await createTestProject(alepha, {
     capabilities: [{ key: "ship", options: { track: true } }],
   });
+  const member = { id: project.createdBy, roles: ["user"] };
   let apps = 0;
   const app = async () =>
     (
@@ -243,7 +246,19 @@ const setup = async (options: { counting?: boolean } = {}) => {
     ...over,
   });
 
-  return { alepha, repos, insights, app, visit, viewRows, query, logStart };
+  return {
+    alepha,
+    project,
+    member,
+    repos,
+    insights,
+    controller,
+    app,
+    visit,
+    viewRows,
+    query,
+    logStart,
+  };
 };
 
 describe("SigilInsightsService.read", () => {
@@ -777,5 +792,290 @@ describe("SigilInsightsService's first session", () => {
     await page([b]);
     expect(counting.firstSessionReads).toBe(1);
     violations.expectNone();
+  });
+});
+
+describe("InsightsController.getInsights traffic='all' query budget (#Q5490)", () => {
+  it("stays under db.repeated-query on full preV2 (no v2 sessions) with matching totals", async () => {
+    const { alepha, project, member, controller, app, viewRows } =
+      await setup();
+    const a = await app();
+    await viewRows(a, [
+      {
+        at: Date.parse("2026-11-02T10:00:00.000Z"),
+        path: "/",
+        country: "FR",
+        traffic: "human",
+        entry: true,
+      },
+      {
+        at: Date.parse("2026-11-02T11:00:00.000Z"),
+        path: "/docs",
+        country: "FR",
+        traffic: "",
+        entry: true,
+      },
+      {
+        at: Date.parse("2026-11-03T09:00:00.000Z"),
+        path: "/",
+        country: "DE",
+        traffic: "bot",
+        entry: true,
+      },
+      {
+        at: Date.parse("2026-11-03T10:00:00.000Z"),
+        path: "/pricing",
+        country: "DE",
+        traffic: "bot",
+        entry: false,
+      },
+    ]);
+
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    violations.clear();
+
+    const all = await controller.getInsights.fetch(
+      {
+        params: { projectId: project.id },
+        query: {
+          from: "2026-11-01",
+          to: "2026-11-09",
+          traffic: "all",
+        },
+      },
+      { user: member },
+    );
+
+    violations.expectNone("db.repeated-query");
+    expect(all.data.totals.views).toBe(4);
+    expect(all.data.leaderboards.path).toEqual([
+      { value: "/", visitors: null, views: 2 },
+      { value: "/docs", visitors: null, views: 1 },
+      { value: "/pricing", visitors: null, views: 1 },
+    ]);
+    expect(all.data.leaderboards.country).toEqual([
+      { value: "DE", visitors: null, views: 2 },
+      { value: "FR", visitors: null, views: 2 },
+    ]);
+    expect(all.data.leaderboards.entry).toEqual([
+      { value: "/", visitors: null, views: 2 },
+      { value: "/docs", visitors: null, views: 1 },
+    ]);
+  });
+
+  it("stays under db.repeated-query on partial preV2 without double-counting post-v2 humans", async () => {
+    const { alepha, project, member, controller, app, visit, viewRows } =
+      await setup();
+    const a = await app();
+    // Pre-v2 views (human + legacy empty traffic + bot) before v2Start (2026-11-05).
+    await viewRows(a, [
+      {
+        at: Date.parse("2026-11-02T10:00:00.000Z"),
+        path: "/",
+        country: "FR",
+        traffic: "human",
+        entry: true,
+      },
+      {
+        at: Date.parse("2026-11-03T10:00:00.000Z"),
+        path: "/old",
+        country: "FR",
+        traffic: "",
+        entry: true,
+      },
+      {
+        at: Date.parse("2026-11-02T12:00:00.000Z"),
+        path: "/",
+        country: "US",
+        traffic: "bot",
+        entry: true,
+      },
+    ]);
+    // Post-v2 human visit (also writes human rows to `sigil_views` on 2026-11-05).
+    await visit({
+      sigilId: a,
+      visitor: "v1",
+      start: "2026-11-05T10:00:00.000Z",
+      views: [
+        { path: "/", minute: 0 },
+        { path: "/docs", minute: 2 },
+      ],
+      country: "DE",
+    });
+    // Post-v2 bot view on 2026-11-06.
+    await viewRows(a, [
+      {
+        at: Date.parse("2026-11-06T08:00:00.000Z"),
+        path: "/docs",
+        country: "US",
+        traffic: "bot",
+        entry: true,
+      },
+    ]);
+
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    const range = { from: "2026-11-01", to: "2026-11-09" };
+
+    const humans = await controller.getInsights.fetch(
+      {
+        params: { projectId: project.id },
+        query: { ...range, traffic: "humans" },
+      },
+      { user: member },
+    );
+    const bots = await controller.getInsights.fetch(
+      {
+        params: { projectId: project.id },
+        query: { ...range, traffic: "bots" },
+      },
+      { user: member },
+    );
+
+    violations.clear();
+    const all = await controller.getInsights.fetch(
+      {
+        params: { projectId: project.id },
+        query: { ...range, traffic: "all" },
+      },
+      { user: member },
+    );
+
+    violations.expectNone("db.repeated-query");
+    expect(all.data.totals.views).toBe(
+      (humans.data.totals.views ?? 0) + (bots.data.totals.views ?? 0),
+    );
+    expect(all.data.totals.views).toBe(6);
+    expect(all.data.totals.visitors).toBe(1);
+    expect(all.data.leaderboards.path).toEqual([
+      { value: "/", visitors: 1, views: 3 },
+      { value: "/docs", visitors: 1, views: 2 },
+      { value: "/old", visitors: null, views: 1 },
+    ]);
+    expect(all.data.leaderboards.country).toEqual([
+      { value: "DE", visitors: 1, views: 2 },
+      { value: "FR", visitors: null, views: 2 },
+      { value: "US", visitors: null, views: 2 },
+    ]);
+  });
+
+  it("stays under db.repeated-query on pathPastLog windows (with and without path filter)", async () => {
+    const {
+      alepha,
+      project,
+      member,
+      controller,
+      app,
+      visit,
+      viewRows,
+      logStart,
+    } = await setup();
+    const a = await app();
+    const oldAt = logStart - 20 * DAY;
+    const recentAt = logStart + 5 * DAY;
+
+    await visit({
+      sigilId: a,
+      visitor: "v-old",
+      start: new Date(oldAt).toISOString(),
+      views: [
+        { path: "/x", minute: 0 },
+        { path: "/y", minute: 2 },
+      ],
+      country: "FR",
+    });
+    await visit({
+      sigilId: a,
+      visitor: "v-new",
+      start: new Date(recentAt).toISOString(),
+      views: [
+        { path: "/x", minute: 0 },
+        { path: "/z", minute: 1 },
+      ],
+      country: "DE",
+    });
+    await viewRows(a, [
+      {
+        at: oldAt + 60 * MIN,
+        path: "/x",
+        country: "US",
+        traffic: "bot",
+        entry: true,
+      },
+      {
+        at: recentAt + 60 * MIN,
+        path: "/x",
+        country: "GB",
+        traffic: "bot",
+        entry: true,
+      },
+    ]);
+
+    const from = new Date(logStart - 30 * DAY).toISOString().slice(0, 10);
+    const to = new Date(logStart + 10 * DAY).toISOString().slice(0, 10);
+    const violations = alepha.inject(RuntimeViolationRecorder);
+
+    // Filtered by path: `pathPastLog` is active on all 9 `sigil_views` dimensions.
+    const humansFiltered = await controller.getInsights.fetch(
+      {
+        params: { projectId: project.id },
+        query: { from, to, path: "/x", traffic: "humans" },
+      },
+      { user: member },
+    );
+    const botsFiltered = await controller.getInsights.fetch(
+      {
+        params: { projectId: project.id },
+        query: { from, to, path: "/x", traffic: "bots" },
+      },
+      { user: member },
+    );
+
+    violations.clear();
+    const allFiltered = await controller.getInsights.fetch(
+      {
+        params: { projectId: project.id },
+        query: { from, to, path: "/x", traffic: "all" },
+      },
+      { user: member },
+    );
+
+    violations.expectNone("db.repeated-query");
+    expect(allFiltered.data.totals.views).toBe(
+      (humansFiltered.data.totals.views ?? 0) +
+        (botsFiltered.data.totals.views ?? 0),
+    );
+    expect(allFiltered.data.totals.views).toBe(4);
+    expect(allFiltered.data.leaderboards.country).toEqual([
+      { value: "DE", visitors: 1, views: 1 },
+      { value: "FR", visitors: null, views: 1 },
+      { value: "GB", visitors: null, views: 1 },
+      { value: "US", visitors: null, views: 1 },
+    ]);
+
+    // Unfiltered: `pathPastLog` is active on the `path` leaderboard; `sigil_views`
+    // stays within the repeated-query budget (the remaining 13-query site on
+    // unfiltered past-log windows is `visitRows` on `sigil_visits`, #Q5498).
+    violations.clear();
+    const allUnfiltered = await controller.getInsights.fetch(
+      {
+        params: { projectId: project.id },
+        query: { from, to, traffic: "all" },
+      },
+      { user: member },
+    );
+
+    expect(
+      violations
+        .of("db.repeated-query")
+        .filter((v) =>
+          String(v.context.table ?? "").startsWith("analytics_sigil_views"),
+        ),
+    ).toEqual([]);
+    expect(allUnfiltered.data.totals.views).toBe(6);
+    expect(allUnfiltered.data.leaderboards.path).toEqual([
+      { value: "/x", visitors: 1, views: 4 },
+      { value: "/z", visitors: 1, views: 1 },
+      { value: "/y", visitors: null, views: 1 },
+    ]);
   });
 });

@@ -231,7 +231,22 @@ export class SigilInsightsService {
       return reading;
     }
 
-    if (query.traffic !== "bots") {
+    if (query.traffic === "all") {
+      const plan = await this.plan(query);
+      if (!plan.people) {
+        reading.visitorsFrom = plan.visitorsFrom;
+        const all = await this.readSigilViews(query, query, "all");
+        reading.totals.views += all.total;
+        reading.estimated ||= all.estimated;
+        for (const [key, views] of all.byBucket) {
+          const bucket = buckets.get(key);
+          if (bucket) bucket.views += views;
+        }
+        reading.timeline = [...buckets.values()];
+        return reading;
+      }
+      await this.readPeople(query, buckets, reading, plan);
+    } else if (query.traffic !== "bots") {
       await this.readPeople(query, buckets, reading);
     }
     if (query.traffic !== "humans") {
@@ -275,18 +290,12 @@ export class SigilInsightsService {
       values.set(value, row);
     };
 
+    let humanViewsEnd = query.from;
     if (query.traffic !== "bots") {
       const plan = await this.plan(query);
       out.visitorsFrom = plan.visitorsFrom;
       if (plan.preV2) {
-        const pre = await this.groupSigilViews(
-          query,
-          plan.preV2,
-          "human",
-          dimension,
-        );
-        out.estimated ||= pre.estimated;
-        for (const row of pre.rows) add(row.value, null, row.views);
+        humanViewsEnd = plan.preV2.to;
       }
       if (plan.people) {
         const people = plan.people;
@@ -312,18 +321,10 @@ export class SigilInsightsService {
               add(row.value, row.visitors, row.views);
             }
           }
-          const older = {
-            from: people.from,
-            to: Math.min(people.to, plan.logStart),
-          };
-          const views = await this.groupSigilViews(
-            query,
-            older,
-            "human",
-            dimension,
-          );
-          out.estimated ||= views.estimated;
-          for (const row of views.rows) add(row.value, null, row.views);
+          const olderEnd = Math.min(people.to, plan.logStart);
+          if (olderEnd > people.from) {
+            humanViewsEnd = olderEnd;
+          }
         } else {
           for (const row of await this.groupLog(query, people, dimension)) {
             add(row.value, row.visitors, row.views);
@@ -331,10 +332,41 @@ export class SigilInsightsService {
         }
       }
     }
-    if (query.traffic !== "humans") {
+
+    // Read `sigil_views` at most once per dimension (<= 9 queries per tier
+    // across all 11 leaderboards, #Q5490): collapse human + bot into one pass
+    // for full preV2, and use a single day+traffic grouped pass when humans
+    // only come from `sigil_views` before a day-aligned split (`preV2` or
+    // `pathPastLog`) while bots span the full window.
+    if (query.traffic === "humans") {
+      if (humanViewsEnd > query.from) {
+        const views = await this.groupSigilViews(
+          query,
+          { from: query.from, to: humanViewsEnd },
+          "human",
+          dimension,
+        );
+        out.estimated ||= views.estimated;
+        for (const row of views.rows) add(row.value, null, row.views);
+      }
+    } else if (query.traffic === "bots") {
       const bots = await this.groupSigilViews(query, query, "bot", dimension);
       out.estimated ||= bots.estimated;
       for (const row of bots.rows) add(row.value, null, row.views);
+    } else if (humanViewsEnd <= query.from) {
+      const bots = await this.groupSigilViews(query, query, "bot", dimension);
+      out.estimated ||= bots.estimated;
+      for (const row of bots.rows) add(row.value, null, row.views);
+    } else if (humanViewsEnd >= query.to) {
+      const all = await this.groupSigilViews(query, query, "all", dimension);
+      out.estimated ||= all.estimated;
+      for (const row of all.rows) add(row.value, null, row.views);
+    } else {
+      const mixed = await this.groupSigilViews(query, query, "all", dimension, {
+        humanBefore: humanViewsEnd,
+      });
+      out.estimated ||= mixed.estimated;
+      for (const row of mixed.rows) add(row.value, null, row.views);
     }
 
     out.rows = [...values.entries()]
@@ -402,8 +434,9 @@ export class SigilInsightsService {
     query: SigilInsightsQuery,
     buckets: Map<string, SigilInsightsBucket>,
     reading: SigilInsightsReading,
+    planned?: Awaited<ReturnType<SigilInsightsService["plan"]>>,
   ): Promise<void> {
-    const plan = await this.plan(query);
+    const plan = planned ?? (await this.plan(query));
     reading.visitorsFrom = plan.visitorsFrom;
 
     if (plan.preV2) {
@@ -958,14 +991,18 @@ export class SigilInsightsService {
   protected sigilViewsWhere(
     query: SigilInsightsQuery,
     sigilIds: string[],
-    traffic: "human" | "bot",
+    traffic: "human" | "bot" | "all",
   ): AnalyticsFilter | undefined {
     const { entry, exit, network, ...rest } = query.filters;
     if (entry || exit || network) return undefined;
     const where: AnalyticsFilter = {
       sigilId: { inArray: sigilIds },
-      traffic: traffic === "bot" ? "bot" : { inArray: ["human", ""] },
     };
+    if (traffic === "bot") {
+      where.traffic = "bot";
+    } else if (traffic === "human") {
+      where.traffic = { inArray: ["human", ""] };
+    }
     for (const [name, value] of Object.entries(rest)) {
       if (value) where[name] = value;
     }
@@ -979,7 +1016,7 @@ export class SigilInsightsService {
   protected async readSigilViews(
     query: SigilInsightsQuery,
     window: Window,
-    traffic: "human" | "bot",
+    traffic: "human" | "bot" | "all",
   ): Promise<{
     total: number;
     byBucket: Map<string, number>;
@@ -1019,8 +1056,16 @@ export class SigilInsightsService {
   protected async groupSigilViews(
     query: SigilInsightsQuery,
     window: Window,
-    traffic: "human" | "bot",
+    traffic: "human" | "bot" | "all",
     dimension: SigilInsightsDimension,
+    options?: {
+      /**
+       * Day-aligned UTC boundary (`preV2.to` or `logStart`): when set with
+       * `traffic === "all"`, bot views are kept across the whole `window` and
+       * human views only strictly before this day, in one query (#Q5490).
+       */
+      humanBefore?: number;
+    },
   ): Promise<{
     rows: Array<{ value: string; views: number }>;
     estimated: boolean;
@@ -1036,6 +1081,11 @@ export class SigilInsightsService {
     ) {
       return { rows: [], estimated };
     }
+    const splitDay =
+      traffic === "all" && options?.humanBefore !== undefined
+        ? new Date(options.humanBefore).toISOString().slice(0, 10)
+        : undefined;
+    const groupBy = splitDay ? [column, "traffic", "day"] : [column];
     for (const chunk of this.bound.chunk(query.sigilIds)) {
       const where = this.sigilViewsWhere(query, chunk, traffic);
       if (!where) break;
@@ -1043,11 +1093,16 @@ export class SigilInsightsService {
         from: this.instant(window.from),
         to: this.instant(window.to),
         where,
-        groupBy: [column],
+        groupBy,
         select: { count: "sum", entries: "sum" },
       });
       estimated ||= result.estimated;
       for (const row of result.rows) {
+        if (splitDay) {
+          const kind = String(row.traffic ?? "");
+          const day = String(row.day ?? "");
+          if (kind !== "bot" && day >= splitDay) continue;
+        }
         const value = String(row[column] ?? "");
         if (!value) continue;
         const views =
