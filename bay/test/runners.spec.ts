@@ -24,19 +24,15 @@ import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { Ledger, LedgerBusy } from "../src/daemon/Ledger.ts";
+import { BusyError } from "../src/errors/BayErrors.ts";
+import type { JobSpec } from "../src/helpers/jobSpec.ts";
 import { AlephaBay } from "../src/index.ts";
 import { JobCgroups } from "../src/runners/JobCgroups.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
-import type { JobSpec } from "../src/runners/jobSpec.ts";
 import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
-import {
-  LOST_JOB_REASON,
-  Runners,
-  STOPPED_JOB_NOTE,
-  UNKNOWN_JOB_REASON,
-} from "../src/runners/Runners.ts";
+import { Runners } from "../src/runners/Runners.ts";
 import { ToolProbes } from "../src/runners/ToolProbes.ts";
-import { BusyError, Workspaces } from "../src/runners/Workspaces.ts";
+import { Workspaces } from "../src/runners/Workspaces.ts";
 
 /**
  * The runner against a socket and an API that speak Lore's side, with a
@@ -501,10 +497,10 @@ describe.skipIf(asRoot)("runners", () => {
         expect.objectContaining({
           status: "failed",
           step: "lost",
-          reason: LOST_JOB_REASON,
+          reason: Runners.LOST_JOB_REASON,
         }),
       );
-      expect(LOST_JOB_REASON).toStartWith("lost: ");
+      expect(Runners.LOST_JOB_REASON).toStartWith("lost: ");
       expect(ctx.logOf(JOB, "stdout")).toBe("half a run\n");
       const ackAt = ctx.received.findIndex(
         (f) => f.type === "ack" && f.id === JOB,
@@ -600,9 +596,12 @@ describe.skipIf(asRoot)("runners", () => {
       second = bay();
       await ctx.until(() => ctx.ack(JOB));
       expect(ctx.ack(JOB)).toEqual(
-        expect.objectContaining({ status: "failed", reason: LOST_JOB_REASON }),
+        expect.objectContaining({
+          status: "failed",
+          reason: Runners.LOST_JOB_REASON,
+        }),
       );
-      expect(ctx.logOf(JOB, "stderr")).toContain(LOST_JOB_REASON);
+      expect(ctx.logOf(JOB, "stderr")).toContain(Runners.LOST_JOB_REASON);
     } finally {
       first.kill("SIGKILL");
       second?.kill("SIGTERM");
@@ -622,7 +621,7 @@ describe.skipIf(asRoot)("runners", () => {
       expect(ctx.ack(JOB)).toBeUndefined();
       // The spool is kept, with no outcome: what the next start reports.
       const spool = new JobLog(JOB, JobLog.dir(ctx.paths.dataDir, JOB));
-      expect(spool.stderrTail(400)).toContain(STOPPED_JOB_NOTE);
+      expect(spool.stderrTail(400)).toContain(Runners.STOPPED_JOB_NOTE);
       expect(ctx.runners.recordLostJobs()).toEqual([JOB]);
     } finally {
       await ctx.cleanup();
@@ -641,7 +640,7 @@ describe.skipIf(asRoot)("runners", () => {
         id: JOB,
         status: "failed",
         step: "lost",
-        reason: UNKNOWN_JOB_REASON,
+        reason: Runners.UNKNOWN_JOB_REASON,
       });
     } finally {
       await ctx.cleanup();

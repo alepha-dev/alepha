@@ -8,13 +8,9 @@ import { Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
-import { BayDoctor, doctorLine } from "../src/core/BayDoctor.ts";
+import { BayDoctor } from "../src/core/BayDoctor.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
-import {
-  DOCTOR_NETWORK_TTL_MILLIS,
-  DOCTOR_TTL_MILLIS,
-  DoctorInventory,
-} from "../src/core/DoctorInventory.ts";
+import { DoctorInventory } from "../src/core/DoctorInventory.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { AlephaBay } from "../src/index.ts";
 import { ToolProbes } from "../src/runners/ToolProbes.ts";
@@ -86,7 +82,7 @@ describe("DoctorInventory", () => {
       // Exactly what `bay doctor` prints for the same check.
       const report = await ctx.doctor.run({ paths: ctx.paths });
       const printed = report.checks.find((it) => it.name === "runners.tools");
-      expect(tools!.line).toBe(doctorLine(printed!));
+      expect(tools!.line).toBe(BayDoctor.line(printed!));
       // Only warnings and failures travel; ok and skip stay home.
       expect(checks.every((it) => it.level !== ("ok" as never))).toBe(true);
       // The daemon's config is the one it runs on, never reloaded away.
@@ -147,12 +143,12 @@ describe("DoctorInventory", () => {
       expect([local, remote]).toEqual([1, 1]);
 
       // Past the local TTL, only the local check runs again.
-      await dt.travel(DOCTOR_TTL_MILLIS + 1, "milliseconds");
+      await dt.travel(DoctorInventory.TTL_MILLIS + 1, "milliseconds");
       await ctx.part.part();
       expect([local, remote]).toEqual([2, 1]);
 
       // Past the network TTL, the network check too.
-      await dt.travel(DOCTOR_NETWORK_TTL_MILLIS, "milliseconds");
+      await dt.travel(DoctorInventory.NETWORK_TTL_MILLIS, "milliseconds");
       await ctx.part.part();
       expect([local, remote]).toEqual([3, 2]);
     } finally {

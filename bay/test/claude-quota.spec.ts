@@ -12,7 +12,7 @@ import {
   fetchClaudeUsage,
   parseClaudeUsage,
   parseRateLimitEvent,
-} from "../src/runners/claudeQuota.ts";
+} from "../src/helpers/claudeQuota.ts";
 import type { JobsUser } from "../src/runners/ProcessRunner.ts";
 import { ToolProbes } from "../src/runners/ToolProbes.ts";
 

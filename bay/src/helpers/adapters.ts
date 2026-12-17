@@ -1,7 +1,7 @@
 import { AlephaError } from "alepha";
 
-import type { ResultReader } from "./results.ts";
-import { AcpResult, ClaudeResult } from "./results.ts";
+import type { ResultReader } from "../runners/results.ts";
+import { AcpResult, ClaudeResult } from "../runners/results.ts";
 
 /**
  * What one run of an agent CLI is asked for. The command line is built

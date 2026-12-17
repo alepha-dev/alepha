@@ -38,7 +38,7 @@ export class BunInstaller {
     platform: string = process.platform,
     arch: string = process.arch,
   ): string {
-    return bunAsset(platform, arch);
+    return BunInstaller.bunAsset(platform, arch);
   }
 
   public releases(): string {
@@ -54,14 +54,14 @@ export class BunInstaller {
    */
   public async ensure(paths: InstallPaths, version: string): Promise<string> {
     const binary = this.layout.bunBinary(paths, version);
-    if (await exists(binary)) {
+    if (await BunInstaller.exists(binary)) {
       return binary;
     }
     const asset = this.asset();
     const base = `${this.releases()}/bun-v${version}`;
     this.log.info(`Installing Bun ${version} (${asset})`);
 
-    const sums = await download(`${base}/SHASUMS256.txt`);
+    const sums = await this.download(`${base}/SHASUMS256.txt`);
     const expected = new TextDecoder()
       .decode(sums)
       .split("\n")
@@ -72,7 +72,7 @@ export class BunInstaller {
         `Bun ${version}'s SHASUMS256.txt has no line for ${asset}.zip`,
       );
     }
-    const zip = await download(`${base}/${asset}.zip`);
+    const zip = await this.download(`${base}/${asset}.zip`);
     const actual = new Bun.CryptoHasher("sha256").update(zip).digest("hex");
     if (actual !== expected.toLowerCase()) {
       throw new AlephaError(
@@ -114,45 +114,45 @@ export class BunInstaller {
     }
     return binary;
   }
+
+  /**
+   * Bun's release asset for a platform, without `.zip`. Refuses what Bun does
+   * not build for, a 32-bit ARM board first.
+   */
+  public static bunAsset(platform: string, arch: string): string {
+    if (platform === "linux" && arch === "x64") return "bun-linux-x64-baseline";
+    if (platform === "linux" && arch === "arm64") return "bun-linux-aarch64";
+    if (platform === "darwin" && arch === "arm64") return "bun-darwin-aarch64";
+    if (platform === "darwin" && arch === "x64") return "bun-darwin-x64";
+    throw new AlephaError(
+      `Bun has no build for ${platform}-${arch}${arch === "arm" ? " (32-bit ARM)" : ""}: Bay runs on linux x64, linux arm64 and macOS only`,
+    );
+  }
+
+  public static async bunVersionOf(binary: string): Promise<string> {
+    const proc = Bun.spawn([binary, "--version"], {
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    const out = await new Response(proc.stdout).text();
+    await proc.exited;
+    return out.trim();
+  }
+
+  protected async download(url: string): Promise<Uint8Array> {
+    const response = await fetch(url, { redirect: "follow" });
+    if (!response.ok) {
+      throw new AlephaError(`GET ${url} answered ${response.status}`);
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  public static async exists(path: string): Promise<boolean> {
+    try {
+      await stat(path);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
-
-/**
- * Bun's release asset for a platform, without `.zip`. Refuses what Bun does
- * not build for, a 32-bit ARM board first.
- */
-export const bunAsset = (platform: string, arch: string): string => {
-  if (platform === "linux" && arch === "x64") return "bun-linux-x64-baseline";
-  if (platform === "linux" && arch === "arm64") return "bun-linux-aarch64";
-  if (platform === "darwin" && arch === "arm64") return "bun-darwin-aarch64";
-  if (platform === "darwin" && arch === "x64") return "bun-darwin-x64";
-  throw new AlephaError(
-    `Bun has no build for ${platform}-${arch}${arch === "arm" ? " (32-bit ARM)" : ""}: Bay runs on linux x64, linux arm64 and macOS only`,
-  );
-};
-
-export const bunVersionOf = async (binary: string): Promise<string> => {
-  const proc = Bun.spawn([binary, "--version"], {
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  const out = await new Response(proc.stdout).text();
-  await proc.exited;
-  return out.trim();
-};
-
-const download = async (url: string): Promise<Uint8Array> => {
-  const response = await fetch(url, { redirect: "follow" });
-  if (!response.ok) {
-    throw new AlephaError(`GET ${url} answered ${response.status}`);
-  }
-  return new Uint8Array(await response.arrayBuffer());
-};
-
-export const exists = async (path: string): Promise<boolean> => {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-};

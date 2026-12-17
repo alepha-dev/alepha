@@ -7,12 +7,12 @@ import { join } from "node:path";
 import { Alepha } from "alepha";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
+import type { JobSpec } from "../src/helpers/jobSpec.ts";
 import { AlephaBay } from "../src/index.ts";
 import { AgentRunner } from "../src/runners/AgentRunner.ts";
 import { JobInput } from "../src/runners/JobInput.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
-import type { JobSpec } from "../src/runners/jobSpec.ts";
-import { checkJobsUser, ProcessRunner } from "../src/runners/ProcessRunner.ts";
+import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
 
 /**
  * Bay as root on Linux: jobs run as a dedicated user, never as root, and a
@@ -91,7 +91,7 @@ describe.skipIf(!asRoot)("runners as root", () => {
         ).message,
       ).toMatch(/never runs as root/);
       expect(() =>
-        checkJobsUser(
+        ProcessRunner.checkJobsUser(
           { name: "toor", uid: 0, gid: 0, home: "/root", asSelf: false },
           0,
         ),

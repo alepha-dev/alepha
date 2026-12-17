@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import { AlephaError } from "alepha";
 
+import { ProcessRunner } from "../runners/ProcessRunner.ts";
 import { MODEL_PATTERN } from "./jobSpec.ts";
-import { cut } from "./ProcessRunner.ts";
 
 /**
  * The host's Claude settings must not win over a job's agent account. Claude
@@ -214,10 +214,13 @@ export const parseAgyUsage = (
           .find(Boolean);
         if (!label) continue;
         quota.push({
-          label: cut(label, 40),
-          group: cut(String(group.name ?? "").trim(), 40),
+          label: ProcessRunner.cut(label, 40),
+          group: ProcessRunner.cut(String(group.name ?? "").trim(), 40),
           usedPercent: Math.round((1 - remaining) * 100),
-          resetsAt: cut(String(bucket.reset_time ?? "").trim(), 40),
+          resetsAt: ProcessRunner.cut(
+            String(bucket.reset_time ?? "").trim(),
+            40,
+          ),
         });
       }
       if (quota.length >= 8) break;
@@ -241,7 +244,7 @@ export const parseAgyModels = (stdout: string) => {
     if (!MODEL_PATTERN.test(id) || seen.has(id)) continue;
     seen.add(id);
     const label = rest.join("\t").trim();
-    models.push(label ? { id, label: cut(label, 120) } : { id });
+    models.push(label ? { id, label: ProcessRunner.cut(label, 120) } : { id });
     if (models.length >= 64) break;
   }
   return models;

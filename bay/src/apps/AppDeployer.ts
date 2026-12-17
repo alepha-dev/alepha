@@ -23,28 +23,16 @@ import {
   refuseBayOwned,
   stackBringsDatabase,
   writeEnvFile,
-} from "./appEnv.ts";
-import {
-  type AppRecord,
-  AppStore,
-  appKey,
-  checkReplicaCount,
-  instanceSegment,
-  sqliteRefusal,
-  stackProject,
-} from "./AppStore.ts";
-import { candidateName, containerName } from "./DockerClient.ts";
+} from "../helpers/appEnv.ts";
 import {
   type AppManifest,
   isStatic,
   loadManifest,
   PUBLIC_DIR,
-} from "./manifest.ts";
-import { untar } from "./untar.ts";
-
-/** A name or an env Bay puts in a path, a container name and a domain. */
-export const NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-export const KEEP_RELEASES = 3;
+} from "../helpers/manifest.ts";
+import { untar } from "../helpers/untar.ts";
+import { type AppRecord, AppStore } from "./AppStore.ts";
+import { DockerClient } from "./DockerClient.ts";
 
 export interface DeployOptions {
   /** Bay's apps root: instances live under `<root>/apps`. */
@@ -76,10 +64,6 @@ export interface DeployResult {
   secretSource?: string;
 }
 
-export const SECRET_KEPT = "kept";
-export const SECRET_MINTED = "minted";
-export const SECRET_FROM_LORE = "lore";
-
 export interface ImageDeployOptions {
   root: string;
   name: string;
@@ -99,79 +83,6 @@ export interface ImageDeployResult {
   previous?: AppRecord;
 }
 
-export const instanceDir = (root: string, name: string, env: string): string =>
-  join(root, "apps", instanceSegment(name, env));
-
-/**
- * Whether two apps' containers would share a name: their own, or one's
- * blue/green candidate (`<name>-next`) and the other's own. `shop/prod`'s
- * candidate is `shop/prod-next`'s container, and creating a candidate
- * force-removes whatever holds its name.
- */
-export const namesCollide = (a: string, b: string): boolean =>
-  containerName(a) === containerName(b) ||
-  candidateName(a) === containerName(b) ||
-  containerName(a) === candidateName(b);
-
-/** `acme` for production, `acme-staging` otherwise. */
-export const subdomain = (name: string, env: string): string =>
-  !env || env === "production" ? name : `${name}-${env}`;
-
-/** A free loopback port, never one an app already holds. */
-export const allocatePort = async (used: Set<number>): Promise<number> => {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const port = await new Promise<number>((resolve, reject) => {
-      const server = createServer();
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        server.close(() =>
-          resolve(typeof address === "object" && address ? address.port : 0),
-        );
-      });
-    });
-    if (port && !used.has(port)) return port;
-  }
-  throw new AlephaError("no free port found");
-};
-
-const releaseName = (instance: string, iso: string): string => {
-  // 2026-12-13-104512.123, UTC: sorts in deploy order.
-  const base = `${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 23)}`;
-  const dir = join(instance, "releases");
-  if (!existsSync(join(dir, base))) return base;
-  for (let i = 2; i < 100; i++) {
-    if (!existsSync(join(dir, `${base}-${i}`))) return `${base}-${i}`;
-  }
-  return base;
-};
-
-/** Point `current` at a release, atomically. */
-export const swapRelease = (instance: string, release: string): void => {
-  const current = join(instance, "current");
-  const tmp = `${current}.tmp`;
-  rmSync(tmp, { force: true });
-  symlinkSync(join("releases", release), tmp);
-  renameSync(tmp, current);
-};
-
-/**
- * `_headers` in the public folder must parse: a release whose headers Bay's
- * proxy cannot read is refused here, not at the first request.
- */
-const checkHeaders = (release: string): void => {
-  const path = join(release, PUBLIC_DIR, "_headers");
-  if (!existsSync(path)) return;
-  try {
-    new HeadersFileReader().read(
-      readFileSync(path, "utf8"),
-      `${PUBLIC_DIR}/_headers`,
-    );
-  } catch (error) {
-    throw new AlephaError(`refusing the release: ${(error as Error).message}`);
-  }
-};
-
 /**
  * Turns an artifact into a registered instance: unpacked into a fresh
  * release, its manifest validated, its `.env` provisioned, `current`
@@ -179,6 +90,94 @@ const checkHeaders = (release: string): void => {
  * around it.
  */
 export class AppDeployer {
+  /** A name or an env Bay puts in a path, a container name and a domain. */
+  public static readonly NAME_PATTERN =
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  public static readonly KEEP_RELEASES = 3;
+  public static readonly SECRET_KEPT = "kept";
+  public static readonly SECRET_MINTED = "minted";
+  public static readonly SECRET_FROM_LORE = "lore";
+
+  public static instanceDir(root: string, name: string, env: string): string {
+    return join(root, "apps", AppStore.instanceSegment(name, env));
+  }
+
+  /**
+   * Whether two apps' containers would share a name: their own, or one's
+   * blue/green candidate (`<name>-next`) and the other's own. `shop/prod`'s
+   * candidate is `shop/prod-next`'s container, and creating a candidate
+   * force-removes whatever holds its name.
+   */
+  public static namesCollide(a: string, b: string): boolean {
+    return (
+      DockerClient.containerName(a) === DockerClient.containerName(b) ||
+      DockerClient.candidateName(a) === DockerClient.containerName(b) ||
+      DockerClient.containerName(a) === DockerClient.candidateName(b)
+    );
+  }
+
+  /** `acme` for production, `acme-staging` otherwise. */
+  public static subdomain(name: string, env: string): string {
+    return !env || env === "production" ? name : `${name}-${env}`;
+  }
+
+  /** A free loopback port, never one an app already holds. */
+  public static async allocatePort(used: Set<number>): Promise<number> {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const port = await new Promise<number>((resolve, reject) => {
+        const server = createServer();
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", () => {
+          const address = server.address();
+          server.close(() =>
+            resolve(typeof address === "object" && address ? address.port : 0),
+          );
+        });
+      });
+      if (port && !used.has(port)) return port;
+    }
+    throw new AlephaError("no free port found");
+  }
+
+  protected static releaseName(instance: string, iso: string): string {
+    // 2026-12-13-104512.123, UTC: sorts in deploy order.
+    const base = `${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 23)}`;
+    const dir = join(instance, "releases");
+    if (!existsSync(join(dir, base))) return base;
+    for (let i = 2; i < 100; i++) {
+      if (!existsSync(join(dir, `${base}-${i}`))) return `${base}-${i}`;
+    }
+    return base;
+  }
+
+  /** Point `current` at a release, atomically. */
+  public static swapRelease(instance: string, release: string): void {
+    const current = join(instance, "current");
+    const tmp = `${current}.tmp`;
+    rmSync(tmp, { force: true });
+    symlinkSync(join("releases", release), tmp);
+    renameSync(tmp, current);
+  }
+
+  /**
+   * `_headers` in the public folder must parse: a release whose headers Bay's
+   * proxy cannot read is refused here, not at the first request.
+   */
+  protected static checkHeaders(release: string): void {
+    const path = join(release, PUBLIC_DIR, "_headers");
+    if (!existsSync(path)) return;
+    try {
+      new HeadersFileReader().read(
+        readFileSync(path, "utf8"),
+        `${PUBLIC_DIR}/_headers`,
+      );
+    } catch (error) {
+      throw new AlephaError(
+        `refusing the release: ${(error as Error).message}`,
+      );
+    }
+  }
+
   protected readonly store = $inject(AppStore);
   protected readonly dateTime = $inject(DateTimeProvider);
 
@@ -191,10 +190,10 @@ export class AppDeployer {
     value: string,
     env: string,
   ): boolean {
-    if (NAME_PATTERN.test(value)) return true;
+    if (AppDeployer.NAME_PATTERN.test(value)) return true;
     return (
       what === "name" &&
-      this.store.get(appKey(value, env))?.serviceKind === "app"
+      this.store.get(AppStore.appKey(value, env))?.serviceKind === "app"
     );
   }
 
@@ -213,7 +212,7 @@ export class AppDeployer {
         throw new AlephaError(`unpack: ${(error as Error).message}`);
       }
       const manifest = loadManifest(staging, opts.slice);
-      checkHeaders(staging);
+      AppDeployer.checkHeaders(staging);
 
       const name = opts.name || manifest.name;
       if (!name)
@@ -230,7 +229,7 @@ export class AppDeployer {
           );
         }
       }
-      const key = appKey(name, opts.env);
+      const key = AppStore.appKey(name, opts.env);
       const existing = this.store.get(key);
       if (existing?.runtime === "image") {
         throw new AlephaError(
@@ -247,7 +246,9 @@ export class AppDeployer {
           throw new AlephaError(
             "no domain given and no apps:baseDomain configured",
           );
-        domains = [`${subdomain(name, opts.env)}.${opts.baseDomain}`];
+        domains = [
+          `${AppDeployer.subdomain(name, opts.env)}.${opts.baseDomain}`,
+        ];
       }
       domains = domains.map((d) => d.toLowerCase());
       if (new Set(domains).size !== domains.length)
@@ -264,12 +265,12 @@ export class AppDeployer {
         .list()
         .find(
           (a) =>
-            appKey(a.name, a.env) !== key &&
-            namesCollide(appKey(a.name, a.env), key),
+            AppStore.appKey(a.name, a.env) !== key &&
+            AppDeployer.namesCollide(AppStore.appKey(a.name, a.env), key),
         );
       if (clash) {
         throw new AlephaError(
-          `${key} would share its container name with ${appKey(clash.name, clash.env)}; rename one of them`,
+          `${key} would share its container name with ${AppStore.appKey(clash.name, clash.env)}; rename one of them`,
         );
       }
       if (
@@ -283,8 +284,11 @@ export class AppDeployer {
       }
       if (opts.secrets) refuseBayOwned(opts.secrets);
 
-      const instance = instanceDir(opts.root, name, opts.env);
-      const release = releaseName(instance, this.dateTime.nowISOString());
+      const instance = AppDeployer.instanceDir(opts.root, name, opts.env);
+      const release = AppDeployer.releaseName(
+        instance,
+        this.dateTime.nowISOString(),
+      );
       const releaseDir = join(instance, "releases", release);
       mkdirSync(dirname(releaseDir), { recursive: true, mode: 0o755 });
       renameSync(staging, releaseDir);
@@ -295,13 +299,15 @@ export class AppDeployer {
       const replicas =
         opts.replicas === undefined || existing?.stackReplicas
           ? existing?.replicaCount
-          : checkReplicaCount(opts.replicas);
+          : AppStore.checkReplicaCount(opts.replicas);
       let port = 0;
       let provisioned:
         | Awaited<ReturnType<AppDeployer["provision"]>>
         | undefined;
       if (!isStatic(manifest)) {
-        port = existing?.port || (await allocatePort(this.store.usedPorts()));
+        port =
+          existing?.port ||
+          (await AppDeployer.allocatePort(this.store.usedPorts()));
         provisioned = this.provision(opts, name, instance, manifest, port);
         // One process at a time writes the SQLite Bay manages: a stack's
         // own database (its DATABASE_URL) is what lets an app scale.
@@ -312,17 +318,17 @@ export class AppDeployer {
             existing?.stack &&
             stackBringsDatabase(
               opts.root,
-              stackProject(existing.stack, opts.env),
+              AppStore.stackProject(existing.stack, opts.env),
             )
           )
         )
-          throw new AlephaError(sqliteRefusal(key, replicas!));
+          throw new AlephaError(AppStore.sqliteRefusal(key, replicas!));
       } else if ((replicas ?? 1) > 1) {
         throw new AlephaError(
           `${key} is a static site: there is no process to replicate`,
         );
       }
-      swapRelease(instance, release);
+      AppDeployer.swapRelease(instance, release);
       placed = undefined;
 
       const app: AppRecord = {
@@ -393,7 +399,7 @@ export class AppDeployer {
         );
       }
     }
-    const key = appKey(opts.name, opts.env);
+    const key = AppStore.appKey(opts.name, opts.env);
     const existing = this.store.get(key);
     if (existing && existing.runtime !== "image") {
       throw new AlephaError(
@@ -409,7 +415,9 @@ export class AppDeployer {
         throw new AlephaError(
           "no domain given and no apps:baseDomain configured",
         );
-      domains = [`${subdomain(opts.name, opts.env)}.${opts.baseDomain}`];
+      domains = [
+        `${AppDeployer.subdomain(opts.name, opts.env)}.${opts.baseDomain}`,
+      ];
     }
     domains = domains.map((d) => d.toLowerCase());
     for (const host of domains) {
@@ -421,16 +429,16 @@ export class AppDeployer {
       .list()
       .find(
         (a) =>
-          appKey(a.name, a.env) !== key &&
-          namesCollide(appKey(a.name, a.env), key),
+          AppStore.appKey(a.name, a.env) !== key &&
+          AppDeployer.namesCollide(AppStore.appKey(a.name, a.env), key),
       );
     if (clash)
       throw new AlephaError(
-        `${key} would share its container name with ${appKey(clash.name, clash.env)}; rename one of them`,
+        `${key} would share its container name with ${AppStore.appKey(clash.name, clash.env)}; rename one of them`,
       );
     if (opts.secrets) refuseBayOwned(opts.secrets);
 
-    const instance = instanceDir(opts.root, opts.name, opts.env);
+    const instance = AppDeployer.instanceDir(opts.root, opts.name, opts.env);
     mkdirSync(instance, { recursive: true, mode: 0o700 });
     const envPath = join(instance, ".env");
     const env = loadEnvFile(envPath);
@@ -446,7 +454,9 @@ export class AppDeployer {
         opts.image.indexOf("@sha256:") + 8,
         opts.image.indexOf("@sha256:") + 20,
       ),
-      port: existing?.port || (await allocatePort(this.store.usedPorts())),
+      port:
+        existing?.port ||
+        (await AppDeployer.allocatePort(this.store.usedPorts())),
       runtime: "image",
       static: false,
       image: opts.image,
@@ -455,7 +465,7 @@ export class AppDeployer {
       deployedAt: this.dateTime.nowISOString(),
       ...(opts.replicas === undefined
         ? {}
-        : { replicaCount: checkReplicaCount(opts.replicas) }),
+        : { replicaCount: AppStore.checkReplicaCount(opts.replicas) }),
     };
     await this.store.upsert(app);
     return { app, previous: existing };
@@ -484,15 +494,15 @@ export class AppDeployer {
     const env = loadEnvFile(envPath);
     Object.assign(env, opts.secrets ?? {});
 
-    let secretSource = SECRET_KEPT;
+    let secretSource = AppDeployer.SECRET_KEPT;
     if (!env.APP_SECRET) {
       if (opts.appSecretCandidate) {
         checkAppSecret(opts.appSecretCandidate);
         env.APP_SECRET = opts.appSecretCandidate;
-        secretSource = SECRET_FROM_LORE;
+        secretSource = AppDeployer.SECRET_FROM_LORE;
       } else {
         env.APP_SECRET = randomBytes(32).toString("hex");
-        secretSource = SECRET_MINTED;
+        secretSource = AppDeployer.SECRET_MINTED;
       }
     }
 
@@ -532,7 +542,10 @@ export class AppDeployer {
     app: AppRecord,
     previous?: string,
   ): string[] {
-    const dir = join(instanceDir(root, app.name, app.env), "releases");
+    const dir = join(
+      AppDeployer.instanceDir(root, app.name, app.env),
+      "releases",
+    );
     if (!existsSync(dir)) return [];
     const all = readdirSync(dir)
       .filter((r) => statSync(join(dir, r)).isDirectory())
@@ -540,7 +553,7 @@ export class AppDeployer {
       .toReversed();
     const keep = new Set([app.release, previous].filter(Boolean) as string[]);
     for (const r of all) {
-      if (keep.size >= KEEP_RELEASES) break;
+      if (keep.size >= AppDeployer.KEEP_RELEASES) break;
       keep.add(r);
     }
     const pruned = all.filter((r) => !keep.has(r));

@@ -13,12 +13,14 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
+import { AppCommands } from "../src/apps/AppCommands.ts";
 import { AppDeployer } from "../src/apps/AppDeployer.ts";
 import { AppProxy } from "../src/apps/AppProxy.ts";
 import { Apps } from "../src/apps/Apps.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
 import { DockerClient } from "../src/apps/DockerClient.ts";
+import { ReplicaHealth } from "../src/apps/ReplicaHealth.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
@@ -75,6 +77,7 @@ describe.skipIf(!(socket && hasCompose))(
     let stacks: Stacks;
     let deployer: AppDeployer;
     let supervisor: AppSupervisor;
+    let replicaHealth: ReplicaHealth;
     let store: AppStore;
     let link: TestLink;
     let apps: Apps;
@@ -207,11 +210,13 @@ describe.skipIf(!(socket && hasCompose))(
       );
       await config.load(join(dir, "config.json"));
       supervisor = alepha.inject(AppSupervisor);
+      replicaHealth = alepha.inject(ReplicaHealth);
       supervisor.use(root, new DockerClient(socket));
       supervisor.readyTimeoutMillis = 60_000;
       deployer = alepha.inject(AppDeployer);
       store = alepha.inject(AppStore);
       apps = alepha.inject(Apps);
+      alepha.inject(AppCommands);
       stacks = alepha.inject(Stacks);
       stacks.use(root);
       proxy = alepha.inject(AppProxy);
@@ -287,7 +292,7 @@ describe.skipIf(!(socket && hasCompose))(
         if (!back) await Bun.sleep(500);
       }
       expect(back).toBe(true);
-      expect(supervisor.ejected.has(two.port)).toBe(false);
+      expect(replicaHealth.isEjected(two.port)).toBe(false);
     });
 
     it("redeploys every replica under load, dropping no request", async () => {

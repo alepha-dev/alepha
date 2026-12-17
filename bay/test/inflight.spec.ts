@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
+import { AppCommands } from "../src/apps/AppCommands.ts";
 import { Apps } from "../src/apps/Apps.ts";
 import { AppStore } from "../src/apps/AppStore.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
@@ -94,6 +95,7 @@ describe("apps' stop", () => {
     const alepha = Alepha.create();
     alepha.inject(CoreParts);
     const apps = alepha.inject(Apps);
+    alepha.inject(AppCommands);
     const store = alepha.inject(AppStore);
     const daemon = alepha.inject(BayDaemon);
     const config = alepha.inject(ConfigStore);

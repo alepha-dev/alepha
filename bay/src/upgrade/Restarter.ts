@@ -9,25 +9,13 @@ import { Ledger } from "../daemon/Ledger.ts";
 import { MachineLink } from "../link/MachineLink.ts";
 import { Runners } from "../runners/Runners.ts";
 
-/** The step a restart's `running` ack names. */
-export const STEP_RESTARTING = "restarting";
-
-/** Why a `job-run` sent while this Bay restarts is refused (#Q5290). */
-export const RESTARTING_REASON =
-  "this bay is restarting: it takes no new job until it is back";
-
-/**
- * `bay-restart` (#Q5284): Bay restarts itself through its supervisor, so a
- * tool installed since, or a config edited by hand, is read again.
- *
- * Refused while a job, a deploy or a backup runs: a stop kills every job
- * (`Runners.stop`), and from the ack on no new job is taken (#Q5290).
- * Refused too where no supervisor runs this process, since nothing would
- * start it again. Otherwise it acknowledges `running`,
- * writes the restart down and asks the supervisor; the Bay that comes up in
- * the new process acknowledges `done` (`MachineLink.settleRestart`).
- */
 export class Restarter {
+  /** The step a restart's `running` ack names. */
+  public static readonly STEP_RESTARTING = "restarting";
+
+  /** Why a `job-run` sent while this Bay restarts is refused (#Q5290). */
+  public static readonly RESTARTING_REASON =
+    "this bay is restarting: it takes no new job until it is back";
   protected readonly log = $logger();
   protected readonly link = $inject(MachineLink);
   protected readonly daemon = $inject(BayDaemon);
@@ -65,8 +53,8 @@ export class Restarter {
         this.ledger.freeze("restart");
         // From the check above to the stop, no job is taken (#Q5290): one
         // sent meanwhile is refused busy, and Lore queues it again.
-        this.runners.close(RESTARTING_REASON);
-        ack("running", { step: STEP_RESTARTING });
+        this.runners.close(Restarter.RESTARTING_REASON);
+        ack("running", { step: Restarter.STEP_RESTARTING });
         try {
           await this.state.update((state) => {
             state.restart = {
@@ -76,14 +64,14 @@ export class Restarter {
             };
           });
         } catch (error) {
-          this.runners.reopen(RESTARTING_REASON);
+          this.runners.reopen(Restarter.RESTARTING_REASON);
           this.ledger.unfreeze();
           throw error;
         }
         setTimeout(() => {
           void this.services.run(restart).catch(async (error) => {
             this.log.warn("The supervisor did not restart Bay", { error });
-            this.runners.reopen(RESTARTING_REASON);
+            this.runners.reopen(Restarter.RESTARTING_REASON);
             this.ledger.unfreeze();
             await this.state.update((state) => {
               state.restart = undefined;

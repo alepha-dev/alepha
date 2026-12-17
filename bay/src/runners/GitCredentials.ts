@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { AlephaError } from "alepha";
 
 import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
+import type { JobGitHub } from "../helpers/jobSpec.ts";
+import { validateGitHub } from "../helpers/jobSpec.ts";
 import type { JobLog } from "./JobLog.ts";
-import type { JobGitHub } from "./jobSpec.ts";
-import { validateGitHub } from "./jobSpec.ts";
 import type { JobsUser, ProcessRunner } from "./ProcessRunner.ts";
 
 /**
@@ -81,7 +81,7 @@ export class GitCredentials {
     creds.write(creds.token, github.token, 0o600);
     creds.write(
       creds.helper,
-      `#!/bin/sh\n# A job's git credential helper (Bay): prints the job's token.\n[ "$1" = get ] || exit 0\nprintf 'username=%s\\npassword=%s\\n' ${shellQuote(github.username ?? "x-access-token")} "$(cat ${shellQuote(creds.token)})"\n`,
+      `#!/bin/sh\n# A job's git credential helper (Bay): prints the job's token.\n[ "$1" = get ] || exit 0\nprintf 'username=%s\\npassword=%s\\n' ${GitCredentials.shellQuote(github.username ?? "x-access-token")} "$(cat ${GitCredentials.shellQuote(creds.token)})"\n`,
       0o700,
     );
     // gh is GitHub's CLI: another forge's token never reaches it.
@@ -91,7 +91,7 @@ export class GitCredentials {
       creds.gh = join(creds.bin, "gh");
       creds.write(
         creds.gh,
-        `#!/bin/sh\n# A job's gh (Bay): the job's token, never the host's login.\nGH_TOKEN="$(cat ${shellQuote(creds.token)})" GH_PROMPT_DISABLED=1 exec ${shellQuote(real)} "$@"\n`,
+        `#!/bin/sh\n# A job's gh (Bay): the job's token, never the host's login.\nGH_TOKEN="$(cat ${GitCredentials.shellQuote(creds.token)})" GH_PROMPT_DISABLED=1 exec ${GitCredentials.shellQuote(real)} "$@"\n`,
         0o700,
       );
     } catch {
@@ -197,7 +197,8 @@ export class GitCredentials {
       );
     }
   }
-}
 
-export const shellQuote = (text: string): string =>
-  `'${text.replaceAll("'", `'\\''`)}'`;
+  public static shellQuote(text: string): string {
+    return `'${text.replaceAll("'", `'\\''`)}'`;
+  }
+}

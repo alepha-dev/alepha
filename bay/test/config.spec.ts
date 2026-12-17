@@ -5,16 +5,16 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
+import { ConfigStore } from "../src/config/ConfigStore.ts";
+import { JsonFile } from "../src/config/JsonFile.ts";
+import { StateStore } from "../src/config/StateStore.ts";
 import {
   deletePath,
   getPath,
   parseValue,
   setPath,
-} from "../src/config/colonPath.ts";
-import { ConfigStore } from "../src/config/ConfigStore.ts";
-import { parseDuration } from "../src/config/duration.ts";
-import { JsonFile } from "../src/config/JsonFile.ts";
-import { StateStore } from "../src/config/StateStore.ts";
+} from "../src/helpers/colonPath.ts";
+import { parseDuration } from "../src/helpers/duration.ts";
 
 async function folder() {
   return mkdtemp(join(tmpdir(), "bay-config-"));

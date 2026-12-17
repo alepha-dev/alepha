@@ -11,103 +11,14 @@ import type { Server, ServerWebSocket } from "bun";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
-import { appsRestartOn } from "./appsRestartOn.ts";
-import { type AppRecord, AppStore, appKey, upstreamPort } from "./AppStore.ts";
-import { AppSupervisor, checkHealth } from "./AppSupervisor.ts";
-import { PUBLIC_DIR } from "./manifest.ts";
-import {
-  IDEMPOTENT_METHODS,
-  isDialFailure,
-  type PoolMember,
-  ReplicaPool,
-} from "./ReplicaPool.ts";
-
-/** Every answer of Bay's proxy carries it: how an ingress probe knows it reached this Bay. */
-export const INGRESS_HEADER = "bay-ingress";
-export const DEFAULT_CACHE_CONTROL = "public, max-age=0, must-revalidate";
-export const HASHED_ASSET = /\.[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+(\.(br|gz))?$/;
-/** Paths Bay consumes, never a visitor: exact matches only, so `/healthcare` stays the app's. */
-export const OPERATIONAL_PATHS = new Set([
-  "/health",
-  "/healthz",
-  "/livez",
-  "/readyz",
-  "/metrics",
-]);
-/** Files of a release that configure the host, never served. */
-export const CONFIG_FILES = new Set([
-  "/_headers",
-  "/_redirects",
-  "/.assetsignore",
-]);
-/** How long a request waits for an app Bay is restarting on purpose. */
-export const HOLD_MILLIS = 60_000;
-/** How often an ejected replica is probed for re-admission. */
-export const PROBE_INTERVAL_MILLIS = 1000;
-/** How often the per-app last-request times are written to state.json. */
-export const LAST_SEEN_FLUSH_MILLIS = 60_000;
-
-const HOP_BY_HOP = [
-  "connection",
-  "keep-alive",
-  "proxy-connection",
-  "transfer-encoding",
-  "te",
-  "trailer",
-  "upgrade",
-  "proxy-authorization",
-  "proxy-authenticate",
-];
-
-/**
- * The client and geo headers an edge network sets. On a listener the world
- * reaches they are whatever the client sent: a forged `cf-connecting-ip`
- * defeats rate limits and audits, a forged `cf-ipcountry` fakes a location.
- * Alepha trusts them, so Bay, the only proxy in front, drops them.
- */
-export const isEdgeHeader = (name: string): boolean => {
-  const lower = name.toLowerCase();
-  if (
-    lower === "cf-connecting-ip" ||
-    lower === "cf-connecting-ipv6" ||
-    lower === "true-client-ip"
-  )
-    return true;
-  return ["cf-ip", "cf-region", "x-vercel-ip-", "cloudfront-viewer-"].some(
-    (p) => lower.startsWith(p),
-  );
-};
-
-/** What Cloudflare overwrites on every request it forwards: kept from a trusted tunnel peer. */
-export const isCloudflareHeader = (name: string): boolean => {
-  const lower = name.toLowerCase();
-  return (
-    lower === "cf-connecting-ip" ||
-    lower.startsWith("cf-ip") ||
-    lower.startsWith("cf-region")
-  );
-};
-
-/** `/a/../b` to `/b`; always absolute, never above the root. */
-export const cleanPath = (urlPath: string): string => {
-  let decoded = urlPath;
-  try {
-    decoded = decodeURIComponent(urlPath);
-  } catch {}
-  const clean = normalize(`/${decoded.replace(/^\/+/, "")}`).replaceAll(
-    "\\",
-    "/",
-  );
-  return clean.length > 1 && clean.endsWith("/") ? clean.slice(0, -1) : clean;
-};
-
-/** A 5xx is a crash loop answering, a 4xx a scanner walking a wordlist: neither is use. */
-export const countsAsTraffic = (status: number): boolean => status < 400;
-
-export const hashedCacheControl = (path: string): string =>
-  HASHED_ASSET.test(path.split("/").pop() ?? "")
-    ? "public, max-age=31536000, immutable"
-    : "no-cache";
+import { appsRestartOn } from "../helpers/appsRestartOn.ts";
+import { PUBLIC_DIR } from "../helpers/manifest.ts";
+import { TrustedPeers } from "../ingress/TrustedPeers.ts";
+import { type AppRecord, AppStore } from "./AppStore.ts";
+import { AppSupervisor } from "./AppSupervisor.ts";
+import { ContainerSpecBuilder } from "./ContainerSpecBuilder.ts";
+import { ReplicaHealth } from "./ReplicaHealth.ts";
+import { type PoolMember, ReplicaPool } from "./ReplicaPool.ts";
 
 interface SocketData {
   upstream: string;
@@ -120,44 +31,6 @@ interface SocketData {
   queue: Array<string | Uint8Array<ArrayBuffer>>;
 }
 
-const requestId = (): string => randomBytes(16).toString("hex");
-
-/**
- * The upstream body, passed through as it comes, with `release` called
- * once it ends, fails, or the client goes: what keeps a replica's
- * in-flight count true while a response streams.
- */
-const counted = (
-  body: ReadableStream<Uint8Array> | null,
-  release: () => void,
-  signal: AbortSignal,
-): ReadableStream<Uint8Array> | null => {
-  if (!body) {
-    release();
-    return null;
-  }
-  signal.addEventListener("abort", release, { once: true });
-  const reader = body.getReader();
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const { done, value } = await reader.read();
-        if (done) {
-          release();
-          controller.close();
-        } else controller.enqueue(value);
-      } catch (error) {
-        release();
-        controller.error(error);
-      }
-    },
-    cancel(reason) {
-      release();
-      return reader.cancel(reason);
-    },
-  });
-};
-
 /**
  * Bay's HTTP and WebSocket proxy, on `apps.proxy` (127.0.0.1:8080): routes
  * by Host to the instance's upstream port, serves a release's public files
@@ -168,11 +41,144 @@ const counted = (
  * reaches; this listener is loopback by default.
  */
 export class AppProxy {
+  /** Every answer of Bay's proxy carries it: how an ingress probe knows it reached this Bay. */
+  public static readonly INGRESS_HEADER = "bay-ingress";
+  public static readonly DEFAULT_CACHE_CONTROL =
+    "public, max-age=0, must-revalidate";
+  public static readonly HASHED_ASSET =
+    /\.[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+(\.(br|gz))?$/;
+  /** Paths Bay consumes, never a visitor: exact matches only, so `/healthcare` stays the app's. */
+  public static readonly OPERATIONAL_PATHS = new Set([
+    "/health",
+    "/healthz",
+    "/livez",
+    "/readyz",
+    "/metrics",
+  ]);
+  /** Files of a release that configure the host, never served. */
+  public static readonly CONFIG_FILES = new Set([
+    "/_headers",
+    "/_redirects",
+    "/.assetsignore",
+  ]);
+  /** How long a request waits for an app Bay is restarting on purpose. */
+  public static readonly HOLD_MILLIS = 60_000;
+  /** How often an ejected replica is probed for re-admission. */
+  public static readonly PROBE_INTERVAL_MILLIS = 1000;
+  /** How often the per-app last-request times are written to state.json. */
+  public static readonly LAST_SEEN_FLUSH_MILLIS = 60_000;
+
+  protected static readonly HOP_BY_HOP = [
+    "connection",
+    "keep-alive",
+    "proxy-connection",
+    "transfer-encoding",
+    "te",
+    "trailer",
+    "upgrade",
+    "proxy-authorization",
+    "proxy-authenticate",
+  ];
+
+  /**
+   * The client and geo headers an edge network sets. On a listener the world
+   * reaches they are whatever the client sent: a forged `cf-connecting-ip`
+   * defeats rate limits and audits, a forged `cf-ipcountry` fakes a location.
+   * Alepha trusts them, so Bay, the only proxy in front, drops them.
+   */
+  public static isEdgeHeader(name: string): boolean {
+    const lower = name.toLowerCase();
+    if (
+      lower === "cf-connecting-ip" ||
+      lower === "cf-connecting-ipv6" ||
+      lower === "true-client-ip"
+    )
+      return true;
+    return ["cf-ip", "cf-region", "x-vercel-ip-", "cloudfront-viewer-"].some(
+      (p) => lower.startsWith(p),
+    );
+  }
+
+  /** What Cloudflare overwrites on every request it forwards: kept from a trusted tunnel peer. */
+  public static isCloudflareHeader(name: string): boolean {
+    const lower = name.toLowerCase();
+    return (
+      lower === "cf-connecting-ip" ||
+      lower.startsWith("cf-ip") ||
+      lower.startsWith("cf-region")
+    );
+  }
+
+  /** `/a/../b` to `/b`; always absolute, never above the root. */
+  public static cleanPath(urlPath: string): string {
+    let decoded = urlPath;
+    try {
+      decoded = decodeURIComponent(urlPath);
+    } catch {}
+    const clean = normalize(`/${decoded.replace(/^\/+/, "")}`).replaceAll(
+      "\\",
+      "/",
+    );
+    return clean.length > 1 && clean.endsWith("/") ? clean.slice(0, -1) : clean;
+  }
+
+  /** A 5xx is a crash loop answering, a 4xx a scanner walking a wordlist: neither is use. */
+  public static countsAsTraffic(status: number): boolean {
+    return status < 400;
+  }
+
+  public static hashedCacheControl(path: string): string {
+    return AppProxy.HASHED_ASSET.test(path.split("/").pop() ?? "")
+      ? "public, max-age=31536000, immutable"
+      : "no-cache";
+  }
+
+  protected static requestId(): string {
+    return randomBytes(16).toString("hex");
+  }
+
+  /**
+   * The upstream body, passed through as it comes, with `release` called
+   * once it ends, fails, or the client goes: what keeps a replica's
+   * in-flight count true while a response streams.
+   */
+  protected static counted(
+    body: ReadableStream<Uint8Array> | null,
+    release: () => void,
+    signal: AbortSignal,
+  ): ReadableStream<Uint8Array> | null {
+    if (!body) {
+      release();
+      return null;
+    }
+    signal.addEventListener("abort", release, { once: true });
+    const reader = body.getReader();
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const { done, value } = await reader.read();
+          if (done) {
+            release();
+            controller.close();
+          } else controller.enqueue(value);
+        } catch (error) {
+          release();
+          controller.error(error);
+        }
+      },
+      cancel(reason) {
+        release();
+        return reader.cancel(reason);
+      },
+    });
+  }
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
   protected readonly daemon = $inject(BayDaemon);
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
+  protected readonly replicaHealth = $inject(ReplicaHealth);
+  protected readonly trustedPeers = $inject(TrustedPeers);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly reader = new HeadersFileReader();
   protected readonly rulesCache = new Map<string, HeadersRule[] | null>();
@@ -185,18 +191,13 @@ export class AppProxy {
   protected flusher?: ReturnType<typeof setInterval>;
   protected unwatchStore?: () => void;
   protected root = "";
-  /**
-   * Peers whose edge headers are kept and who are told the request came
-   * over HTTPS: the ingress's `cloudflared` replicas or its Caddy. Set by
-   * the ingress module; empty, every peer is the world.
-   */
-  public trustedPeers = new Set<string>();
 
   protected readonly onConfigure = $hook({
     on: "configure",
     handler: () => {
-      this.supervisor.drainer = (ports, graceMillis) =>
-        this.drain(ports, graceMillis);
+      this.replicaHealth.registerDrainer((ports, graceMillis) =>
+        this.drain(ports, graceMillis),
+      );
       this.daemon.register({
         name: "proxy",
         restartOn: appsRestartOn,
@@ -226,7 +227,7 @@ export class AppProxy {
     this.server = this.serve(hostname, port);
     this.flusher = setInterval(
       () => void this.flushLastSeen(),
-      LAST_SEEN_FLUSH_MILLIS,
+      AppProxy.LAST_SEEN_FLUSH_MILLIS,
     );
     this.log.info("Proxy listening", {
       address: `${hostname}:${this.server.port}`,
@@ -336,7 +337,7 @@ export class AppProxy {
   }
 
   protected touch(key: string, status: number): void {
-    if (countsAsTraffic(status))
+    if (AppProxy.countsAsTraffic(status))
       this.lastSeen.set(key, this.dateTime.nowISOString());
   }
 
@@ -356,7 +357,7 @@ export class AppProxy {
       status,
       headers: {
         "content-type": "text/plain; charset=utf-8",
-        [INGRESS_HEADER]: "1",
+        [AppProxy.INGRESS_HEADER]: "1",
         ...extra,
       },
     });
@@ -374,9 +375,9 @@ export class AppProxy {
         404,
         `no app registered for host ${host.replace(/:\d+$/, "")}`,
       );
-    if (OPERATIONAL_PATHS.has(url.pathname))
+    if (AppProxy.OPERATIONAL_PATHS.has(url.pathname))
       return this.answer(404, "404 page not found");
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     const peer = server.requestIP(request)?.address;
     const trusted = Boolean(peer && this.trustedPeers.has(peer));
 
@@ -409,7 +410,7 @@ export class AppProxy {
       const current = this.store.get(key) ?? app;
       const members = this.members(current);
       const healthy = members.filter(
-        (m) => !this.supervisor.ejected.has(m.port),
+        (m) => !this.replicaHealth.isEjected(m.port),
       );
       const replica = this.pool.next(key, healthy.length ? healthy : members);
       if (!replica) return this.answer(502, "app unavailable");
@@ -439,7 +440,7 @@ export class AppProxy {
           queue: [],
         },
         headers: {
-          [INGRESS_HEADER]: "1",
+          [AppProxy.INGRESS_HEADER]: "1",
           ...(protocols[0] ? { "sec-websocket-protocol": protocols[0] } : {}),
         },
       });
@@ -467,14 +468,17 @@ export class AppProxy {
     const headers: Record<string, string> = {};
     request.headers.forEach((value, name) => {
       const lower = name.toLowerCase();
-      if (HOP_BY_HOP.includes(lower)) return;
+      if (AppProxy.HOP_BY_HOP.includes(lower)) return;
       if (
         lower.startsWith("x-forwarded-") ||
         lower === "forwarded" ||
         lower === "x-request-id"
       )
         return;
-      if (isEdgeHeader(lower) && !(trusted && isCloudflareHeader(lower)))
+      if (
+        AppProxy.isEdgeHeader(lower) &&
+        !(trusted && AppProxy.isCloudflareHeader(lower))
+      )
         return;
       headers[lower] = value;
     });
@@ -483,7 +487,7 @@ export class AppProxy {
     headers["x-forwarded-proto"] = trusted
       ? "https"
       : new URL(request.url).protocol.replace(":", "");
-    headers["x-request-id"] = requestId();
+    headers["x-request-id"] = AppProxy.requestId();
     const client = trusted ? (headers["cf-connecting-ip"] ?? peer) : peer;
     if (client) headers["x-forwarded-for"] = client;
     return headers;
@@ -493,7 +497,7 @@ export class AppProxy {
   protected members(app: AppRecord): PoolMember[] {
     return app.replicas?.length
       ? app.replicas.map((r) => ({ index: r.index, port: r.port }))
-      : [{ index: 1, port: upstreamPort(app) }];
+      : [{ index: 1, port: AppStore.upstreamPort(app) }];
   }
 
   /**
@@ -501,20 +505,21 @@ export class AppProxy {
    * second, for as long as the replica is still in the app's pool.
    */
   public eject(key: string, port: number): void {
-    if (this.supervisor.ejected.has(port)) return;
-    this.supervisor.ejected.add(port);
+    if (!this.replicaHealth.eject(port)) return;
     this.log.warn("Replica out of the pool", { app: key, port });
     const controller = new AbortController();
     this.probes.get(port)?.abort();
     this.probes.set(port, controller);
     void (async () => {
       while (!controller.signal.aborted) {
-        await Bun.sleep(PROBE_INTERVAL_MILLIS);
+        await Bun.sleep(AppProxy.PROBE_INTERVAL_MILLIS);
         if (controller.signal.aborted) break;
         const app = this.store.get(key);
         if (!app || !this.members(app).some((m) => m.port === port)) break;
-        if (!this.supervisor.ejected.has(port)) break;
-        if (!(await checkHealth(port, app.healthPath, 1000))) {
+        if (!this.replicaHealth.isEjected(port)) break;
+        if (
+          !(await ContainerSpecBuilder.checkHealth(port, app.healthPath, 1000))
+        ) {
           this.log.info("Replica back in the pool", { app: key, port });
           break;
         }
@@ -523,14 +528,14 @@ export class AppProxy {
       // late, after a new failure ejected the port again, and must leave it
       // out for the probe that ejection started.
       if (this.probes.get(port) !== controller) return;
-      this.supervisor.ejected.delete(port);
+      this.replicaHealth.rejoin(port);
       this.probes.delete(port);
     })();
   }
 
   /** Back in the pool at once: it just answered. */
   protected readmit(port: number): void {
-    if (!this.supervisor.ejected.delete(port)) return;
+    if (!this.replicaHealth.rejoin(port)) return;
     this.probes.get(port)?.abort();
     this.probes.delete(port);
   }
@@ -571,10 +576,11 @@ export class AppProxy {
       request.body !== null &&
       request.method !== "GET" &&
       request.method !== "HEAD";
-    const replayable = IDEMPOTENT_METHODS.has(request.method) && !hasBody;
+    const replayable =
+      ReplicaPool.IDEMPOTENT_METHODS.has(request.method) && !hasBody;
     const canRetryBody = () =>
       !hasBody || (!request.bodyUsed && !request.body?.locked);
-    const deadline = this.dateTime.nowMillis() + HOLD_MILLIS;
+    const deadline = this.dateTime.nowMillis() + AppProxy.HOLD_MILLIS;
     const tried = new Set<number>();
     let retried = false;
     for (;;) {
@@ -583,7 +589,7 @@ export class AppProxy {
       if (!app) return this.answer(404, "app removed");
       const members = this.members(app).filter((m) => !tried.has(m.port));
       const healthy = members.filter(
-        (m) => !this.supervisor.ejected.has(m.port),
+        (m) => !this.replicaHealth.isEjected(m.port),
       );
       // Every replica out of the pool: the next one is tried anyway, so an
       // app that came back before its probe is served, not refused.
@@ -622,7 +628,7 @@ export class AppProxy {
         if (request.signal.aborted)
           return this.answer(499, "client closed the request");
         const code = (error as { code?: string }).code ?? "";
-        const dial = isDialFailure(code);
+        const dial = ReplicaPool.isDialFailure(code);
         if (
           dial &&
           canRetryBody() &&
@@ -649,13 +655,16 @@ export class AppProxy {
       this.readmit(replica.port);
       this.touch(key, upstream.status);
       const out = new Headers(upstream.headers);
-      for (const name of HOP_BY_HOP) out.delete(name);
-      out.set(INGRESS_HEADER, "1");
-      return new Response(counted(upstream.body, release, request.signal), {
-        status: upstream.status,
-        statusText: upstream.statusText,
-        headers: out,
-      });
+      for (const name of AppProxy.HOP_BY_HOP) out.delete(name);
+      out.set(AppProxy.INGRESS_HEADER, "1");
+      return new Response(
+        AppProxy.counted(upstream.body, release, request.signal),
+        {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers: out,
+        },
+      );
     }
   }
 
@@ -719,8 +728,8 @@ export class AppProxy {
     app: AppRecord,
     urlPath: string,
   ): Promise<{ path: string; stat: Stats } | undefined> {
-    let clean = cleanPath(urlPath);
-    if (CONFIG_FILES.has(clean)) return undefined;
+    let clean = AppProxy.cleanPath(urlPath);
+    if (AppProxy.CONFIG_FILES.has(clean)) return undefined;
     if (clean === "/") clean = "/index.html";
     const names = [clean];
     if (app.static && !extname(clean))
@@ -752,8 +761,8 @@ export class AppProxy {
     app: AppRecord,
     urlPath: string,
   ): Promise<Response> {
-    const clean = cleanPath(urlPath);
-    if (!extname(clean) && !CONFIG_FILES.has(clean)) {
+    const clean = AppProxy.cleanPath(urlPath);
+    if (!extname(clean) && !AppProxy.CONFIG_FILES.has(clean)) {
       const shell = await this.findStaticEntry(app, "/200.html");
       if (shell)
         return this.serveFile(
@@ -797,7 +806,7 @@ export class AppProxy {
       } catch (error) {
         this.log.warn(
           "_headers does not parse; serving the release as if it had none",
-          { app: appKey(app.name, app.env), error },
+          { app: AppStore.appKey(app.name, app.env), error },
         );
       }
     }
@@ -826,14 +835,14 @@ export class AppProxy {
       }
     }
     const headers: Record<string, string | string[] | undefined> = {
-      [INGRESS_HEADER]: "1",
+      [AppProxy.INGRESS_HEADER]: "1",
       vary: "Accept-Encoding",
     };
     const rules = this.rulesFor(app);
     headers["cache-control"] = rules
-      ? DEFAULT_CACHE_CONTROL
+      ? AppProxy.DEFAULT_CACHE_CONTROL
       : status === 200
-        ? hashedCacheControl(file)
+        ? AppProxy.hashedCacheControl(file)
         : "no-cache";
     const type = Bun.file(file).type;
     headers["content-type"] = type;

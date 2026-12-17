@@ -1,6 +1,6 @@
 import { AlephaError } from "alepha";
 
-import { seeDocs } from "./BayDocs.ts";
+import { BayDocs } from "./BayDocs.ts";
 import type { BayPathSet } from "./BayPaths.ts";
 
 /**
@@ -51,29 +51,33 @@ export interface DoctorContext {
   paths?: BayPathSet;
 }
 
-/** The marks `bay doctor` prints its lines with. */
-export const DOCTOR_MARK = {
-  ok: "ok  ",
-  warn: "warn",
-  fail: "FAIL",
-  skip: "skip",
-} as const;
-
-/** One check's line, word for word as `bay doctor` prints it. */
-export const doctorLine = (check: { name: string } & DoctorResult): string =>
-  `${DOCTOR_MARK[check.status]}  ${check.name}: ${check.detail}`;
-
-/** The module a check is about: its own, else its name's prefix, else core. */
-export const doctorModule = (check: DoctorCheck): string =>
-  check.module ??
-  (check.name.includes(".") ? check.name.split(".")[0] : "core");
-
 export interface DoctorReport {
   ok: boolean;
   checks: Array<{ name: string } & DoctorResult>;
 }
 
 export class BayDoctor {
+  /** The marks `bay doctor` prints its lines with. */
+  public static readonly MARK = {
+    ok: "ok  ",
+    warn: "warn",
+    fail: "FAIL",
+    skip: "skip",
+  } as const;
+
+  /** One check's line, word for word as `bay doctor` prints it. */
+  public static line(check: { name: string } & DoctorResult): string {
+    return `${BayDoctor.MARK[check.status]}  ${check.name}: ${check.detail}`;
+  }
+
+  /** The module a check is about: its own, else its name's prefix, else core. */
+  public static module(check: DoctorCheck): string {
+    return (
+      check.module ??
+      (check.name.includes(".") ? check.name.split(".")[0]! : "core")
+    );
+  }
+
   protected readonly checks: DoctorCheck[] = [];
 
   public register(check: DoctorCheck): void {
@@ -107,7 +111,11 @@ export class BayDoctor {
     }
     if (result.status !== "warn" && result.status !== "fail") return result;
     const docs = result.docs ?? check.docs;
-    return { ...result, detail: `${result.detail}; ${seeDocs(docs)}`, docs };
+    return {
+      ...result,
+      detail: `${result.detail}; ${BayDocs.seeDocs(docs)}`,
+      docs,
+    };
   }
 
   public async run(context: DoctorContext = {}): Promise<DoctorReport> {

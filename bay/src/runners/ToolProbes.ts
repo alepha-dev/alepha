@@ -3,29 +3,29 @@ import { join } from "node:path";
 
 import { AlephaError, $inject } from "alepha";
 
-import { seeDocs } from "../core/BayDocs.ts";
+import { BayDocs } from "../core/BayDocs.ts";
 import {
   AGENT_ADAPTERS,
   adapterFor,
   adapterNames,
   cfIsCloudflares,
   JOB_TOOLS,
-} from "./adapters.ts";
+} from "../helpers/adapters.ts";
 import {
   CLAUDE_KEYCHAIN_SERVICE,
   claudeAccessToken,
   fetchClaudeUsage,
   parseRateLimitEvent,
-} from "./claudeQuota.ts";
+} from "../helpers/claudeQuota.ts";
 import {
   parseAgyModels,
   parseAgyUsage,
   signInCommand,
   type ToolProbe,
   type ToolQuota,
-} from "./hostChecks.ts";
-import { type JobSpec, PULL_REF } from "./jobSpec.ts";
-import { cut, type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+} from "../helpers/hostChecks.ts";
+import { type JobSpec, PULL_REF } from "../helpers/jobSpec.ts";
+import { type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
 
 /**
  * What the jobs user has: each tool found or not on its PATH, its version,
@@ -120,14 +120,17 @@ export class ToolProbes {
         const text = (version.stdout || version.stderr).trim();
         if (version.code !== 0)
           throw new AlephaError(
-            cut(text || `exited with status ${version.code}`, 500),
+            ProcessRunner.cut(
+              text || `exited with status ${version.code}`,
+              500,
+            ),
           );
         if (name === "cf" && !cfIsCloudflares(text))
           throw new AlephaError("this cf is not Cloudflare's");
-        tool.version = cut(text.split("\n")[0] ?? "", 200);
+        tool.version = ProcessRunner.cut(text.split("\n")[0] ?? "", 200);
         Object.assign(tool, await this.probe(user, name));
       } catch (error) {
-        tool.error = cut((error as Error).message, 500);
+        tool.error = ProcessRunner.cut((error as Error).message, 500);
       }
       out.push(tool);
     };
@@ -247,7 +250,7 @@ export class ToolProbes {
       }
       if ((await this.probe(user, name)).signedIn === false) {
         throw new AlephaError(
-          `the jobs user's ${name} CLI is signed out: ${signInCommand(name, user.name, !user.asSelf)}; ${seeDocs(name === "gh" ? "lore-connector#repositories-and-git-credentials" : "lore-connector#agents")}`,
+          `the jobs user's ${name} CLI is signed out: ${signInCommand(name, user.name, !user.asSelf)}; ${BayDocs.seeDocs(name === "gh" ? "lore-connector#repositories-and-git-credentials" : "lore-connector#agents")}`,
         );
       }
     }

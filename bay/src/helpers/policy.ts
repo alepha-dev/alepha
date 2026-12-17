@@ -3,7 +3,7 @@ import { AlephaError } from "alepha";
 import type { Infer } from "alepha";
 import { parseCronExpression } from "cron-schedule";
 
-import { parseDuration } from "../config/duration.ts";
+import { parseDuration } from "./duration.ts";
 import type { RetentionRules } from "./retention.ts";
 
 /**

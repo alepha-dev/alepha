@@ -7,6 +7,14 @@ import { BackupTargetProvider } from "../backups/BackupTargetProvider.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
+import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
+import { BayDocs } from "../core/BayDocs.ts";
+import { BayDoctor } from "../core/BayDoctor.ts";
+import { BayInfo } from "../core/BayInfo.ts";
+import { BayOutput } from "../core/BayOutput.ts";
+import { BayPaths } from "../core/BayPaths.ts";
+import { CoreDoctorChecks } from "../core/CoreDoctorChecks.ts";
+import { ServiceManager } from "../core/ServiceManager.ts";
 import { HostCommands } from "../ingress/HostCommands.ts";
 import { IngressDoctorChecks } from "../ingress/IngressDoctorChecks.ts";
 import { MetricsDoctorChecks } from "../metrics/MetricsDoctorChecks.ts";
@@ -20,14 +28,6 @@ import { Provenance } from "../upgrade/Provenance.ts";
 import { ServiceFiles } from "../upgrade/ServiceFiles.ts";
 import { UpgradeDoctorChecks } from "../upgrade/UpgradeDoctorChecks.ts";
 import { VersionInstaller } from "../upgrade/VersionInstaller.ts";
-import { AtomicFileWriter } from "./AtomicFileWriter.ts";
-import { BayDocs } from "./BayDocs.ts";
-import { BayDoctor } from "./BayDoctor.ts";
-import { BayInfo } from "./BayInfo.ts";
-import { BayOutput } from "./BayOutput.ts";
-import { BayPaths } from "./BayPaths.ts";
-import { CoreDoctorChecks } from "./CoreDoctorChecks.ts";
-import { ServiceManager } from "./ServiceManager.ts";
 
 /**
  * Shared Bay services used by both the CLI (`AlephaBayCli`) and the daemon

@@ -157,7 +157,7 @@ export class Handoff {
       pid: process.pid,
     });
     const deadline = this.dateTime.nowMillis() + Handoff.EXIT_TIMEOUT_MILLIS;
-    while (alive(from)) {
+    while (this.alive(from)) {
       if (this.dateTime.nowMillis() > deadline) {
         this.log.warn(
           `The previous Bay (pid ${from}) did not exit after draining: stopping it`,
@@ -173,14 +173,14 @@ export class Handoff {
     }
     await this.state.thaw();
   }
-}
 
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // EPERM: it exists, under another user.
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+  protected alive(pid: number): boolean {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      // EPERM: it exists, under another user.
+      return (error as NodeJS.ErrnoException).code === "EPERM";
+    }
   }
-};
+}

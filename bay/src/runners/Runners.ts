@@ -16,16 +16,10 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
-import { seeDocs } from "../core/BayDocs.ts";
+import { BayDocs } from "../core/BayDocs.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { Ledger, LedgerBusy } from "../daemon/Ledger.ts";
-import { LoreCommands } from "../link/LoreCommands.ts";
-import { MachineInventory } from "../link/MachineInventory.ts";
-import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
-import { AgentRunner, type RunJob, type RunOutcome } from "./AgentRunner.ts";
-import { JobCgroups } from "./JobCgroups.ts";
-import { IdleError, JobInput } from "./JobInput.ts";
-import { JobLog } from "./JobLog.ts";
+import { BusyError } from "../errors/BayErrors.ts";
 import {
   type JobGitHub,
   type JobLane,
@@ -33,11 +27,19 @@ import {
   JobSpecError,
   laneOf,
   parseJobSpec,
-} from "./jobSpec.ts";
-import { cut, type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
-import { redactString } from "./redact.ts";
+} from "../helpers/jobSpec.ts";
+import { LoreCommands } from "../link/LoreCommands.ts";
+import { MachineInventory } from "../link/MachineInventory.ts";
+import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
+import { AgentRunner, type RunJob, type RunOutcome } from "./AgentRunner.ts";
+import { GitCli } from "./GitCli.ts";
+import { JobCgroups } from "./JobCgroups.ts";
+import { IdleError, JobInput } from "./JobInput.ts";
+import { JobLog } from "./JobLog.ts";
+import { type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+import { StreamRedactor } from "./redact.ts";
 import { ToolProbes } from "./ToolProbes.ts";
-import { BusyError, STEP_BUSY, Workspaces } from "./Workspaces.ts";
+import { Workspaces } from "./Workspaces.ts";
 
 /**
  * What runs one kind of job. The agent runner runs `agent` and `check`; a
@@ -48,28 +50,6 @@ export interface JobDispatcher {
   kinds: string[];
   run(job: RunJob): Promise<RunOutcome>;
 }
-
-/**
- * The step a job its machine lost ends on (#Q5216): failed, never
- * cancelled, which reads as a person's decision. Its reason starts with
- * `lost:`, which Lore continues once.
- */
-export const STEP_LOST = "lost";
-
-export const LOST_JOB_REASON =
-  "lost: bay restarted while this job ran, and its agent did not survive it; the job's branch and workspace are kept as the agent left them";
-
-export const UNKNOWN_JOB_REASON =
-  "lost: this bay runs no such job: it restarted since the job started, or never started it";
-
-/** The abort reason of a job whose Bay is stopping. */
-const STOPPING = "stopping";
-
-export const STOPPED_JOB_NOTE =
-  "bay is stopping: the job's process group was killed, and the next bay reports it";
-
-const OUTCOMES_KEPT = 500;
-const TOOLS_TTL_MILLIS = 10 * 60_000;
 
 interface Running {
   lane: JobLane;
@@ -102,6 +82,27 @@ interface Running {
 export class Runners {
   /** How long a stop waits on the jobs' notes, at most (#Q5220). */
   public static readonly STOP_MILLIS = 10_000;
+
+  /**
+   * The step a job its machine lost ends on (#Q5216): failed, never
+   * cancelled, which reads as a person's decision. Its reason starts with
+   * `lost:`, which Lore continues once.
+   */
+  public static readonly STEP_LOST = "lost";
+
+  public static readonly LOST_JOB_REASON =
+    "lost: bay restarted while this job ran, and its agent did not survive it; the job's branch and workspace are kept as the agent left them";
+
+  public static readonly UNKNOWN_JOB_REASON =
+    "lost: this bay runs no such job: it restarted since the job started, or never started it";
+
+  public static readonly STOPPED_JOB_NOTE =
+    "bay is stopping: the job's process group was killed, and the next bay reports it";
+
+  /** The abort reason of a job whose Bay is stopping. */
+  protected static readonly STOPPING = "stopping";
+  protected static readonly OUTCOMES_KEPT = 500;
+  protected static readonly TOOLS_TTL_MILLIS = 10 * 60_000;
 
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
@@ -300,7 +301,7 @@ export class Runners {
     }
     const closed = this.closedFor;
     if (closed) {
-      ack("failed", { step: STEP_BUSY, reason: closed });
+      ack("failed", { step: GitCli.STEP_BUSY, reason: closed });
       return;
     }
     let spec: JobSpec;
@@ -321,19 +322,19 @@ export class Runners {
           id,
           route: "machineJob",
           status: (error as { status?: number }).status,
-          message: cut((error as Error).message, 400),
+          message: ProcessRunner.cut((error as Error).message, 400),
         });
       }
       ack("failed", {
         step: error instanceof JobSpecError ? "validating" : "pulling",
-        reason: cut((error as Error).message, 2000),
+        reason: ProcessRunner.cut((error as Error).message, 2000),
       });
       return;
     }
     this.starting.delete(id);
     const closedSince = this.closedFor;
     if (closedSince) {
-      ack("failed", { step: STEP_BUSY, reason: closedSince });
+      ack("failed", { step: GitCli.STEP_BUSY, reason: closedSince });
       return;
     }
     const lane = laneOf(spec);
@@ -346,7 +347,7 @@ export class Runners {
             ? "for chat"
             : "that change no code";
       ack("failed", {
-        step: STEP_BUSY,
+        step: GitCli.STEP_BUSY,
         reason: `this bay already runs ${limit} job(s) ${what} (${this.runningIds(lane).join(",")}), its limit: bay set runners:concurrency:${lane} raises it`,
       });
       return;
@@ -360,7 +361,7 @@ export class Runners {
         ended = this.ledger.begin(`job ${id}`);
       } catch (error) {
         if (!(error instanceof LedgerBusy)) throw error;
-        ack("failed", { step: STEP_BUSY, reason: error.message });
+        ack("failed", { step: GitCli.STEP_BUSY, reason: error.message });
         return;
       }
     }
@@ -398,7 +399,7 @@ export class Runners {
       );
       if (!dispatcher)
         throw new AlephaError(
-          `this bay runs no ${spec.kind} job; ${seeDocs("lore-connector#turning-jobs-on")}`,
+          `this bay runs no ${spec.kind} job; ${BayDocs.seeDocs("lore-connector#turning-jobs-on")}`,
         );
       outcome = await dispatcher.run({
         id,
@@ -427,13 +428,13 @@ export class Runners {
       ended();
     }
 
-    if (controller.signal.reason === STOPPING) {
+    if (controller.signal.reason === Runners.STOPPING) {
       // Bay is going away (#Q5211): an outcome recorded now would never
       // reach Lore, since the link closes with it, and a recorded one hides
       // the job from the next start's lost jobs. The spool is left as it
       // is, and the next Bay reports the job failed, its log first.
       try {
-        log.note(STOPPED_JOB_NOTE);
+        log.note(Runners.STOPPED_JOB_NOTE);
       } finally {
         written();
       }
@@ -478,10 +479,13 @@ export class Runners {
     if (outcome.killedBy) result.killedBy = outcome.killedBy;
     if (outcome.commit) result.commit = outcome.commit;
     if (outcome.warning)
-      result.warning = cut(redactString(outcome.warning, secret), 2000);
+      result.warning = ProcessRunner.cut(
+        StreamRedactor.redactString(outcome.warning, secret),
+        2000,
+      );
     if (outcome.totals) result.totals = outcome.totals;
     if (outcome.result !== undefined) {
-      const reply = redactString(outcome.result, secret);
+      const reply = StreamRedactor.redactString(outcome.result, secret);
       const max = 512 * 1024;
       result.result = reply.length > max ? reply.slice(0, max) : reply;
       if (reply.length > max) result.resultTruncated = true;
@@ -498,16 +502,19 @@ export class Runners {
       result.reason = error.message;
     } else if (error) {
       result.reason = error.message;
-      if (error instanceof BusyError) result.step = STEP_BUSY;
+      if (error instanceof BusyError) result.step = GitCli.STEP_BUSY;
     } else if (outcome.exitCode === 0) {
       result.status = "done";
     } else {
       result.reason = `the agent exited with status ${outcome.exitCode ?? "unknown"}`;
       const detail = outcome.errorResult?.trim() || log.stderrTail(400).trim();
-      if (detail) result.reason += `: ${cut(detail, 400)}`;
+      if (detail) result.reason += `: ${ProcessRunner.cut(detail, 400)}`;
     }
     if (result.reason)
-      result.reason = cut(redactString(result.reason, secret), 2000);
+      result.reason = ProcessRunner.cut(
+        StreamRedactor.redactString(result.reason, secret),
+        2000,
+      );
     return result;
   }
 
@@ -548,8 +555,8 @@ export class Runners {
     }
     const lost: MachineJobOutcome = {
       status: "failed",
-      step: STEP_LOST,
-      reason: UNKNOWN_JOB_REASON,
+      step: Runners.STEP_LOST,
+      reason: Runners.UNKNOWN_JOB_REASON,
     };
     this.record(jobId, lost);
     this.settle(jobId, lost);
@@ -635,7 +642,7 @@ export class Runners {
       .sort((a, b) => a.at - b.at);
     for (const old of files.slice(
       0,
-      Math.max(0, files.length - OUTCOMES_KEPT),
+      Math.max(0, files.length - Runners.OUTCOMES_KEPT),
     )) {
       rmSync(join(dir, old.name), { force: true });
     }
@@ -655,11 +662,11 @@ export class Runners {
       .sort((a, b) => a.at - b.at)
       .map(({ id }) => id);
     for (const id of lost) {
-      new JobLog(id, JobLog.dir(this.root, id)).note(LOST_JOB_REASON);
+      new JobLog(id, JobLog.dir(this.root, id)).note(Runners.LOST_JOB_REASON);
       this.record(id, {
         status: "failed",
-        step: STEP_LOST,
-        reason: LOST_JOB_REASON,
+        step: Runners.STEP_LOST,
+        reason: Runners.LOST_JOB_REASON,
       });
       this.log.warn(
         "A job ran when Bay last stopped; reported to Lore as failed",
@@ -692,7 +699,7 @@ export class Runners {
       this.gcTimer = undefined;
     }
     const jobs = [...this.running.values()];
-    for (const job of jobs) job.controller.abort(STOPPING);
+    for (const job of jobs) job.controller.abort(Runners.STOPPING);
     // The stop resolves once each job's note is in its spool (#Q5220), so
     // the next start reads it: a process group slow to die is not waited
     // for past STOP_MILLIS.
@@ -750,7 +757,7 @@ export class Runners {
     }
     if (
       !this.tools ||
-      this.dateTime.nowMillis() - this.tools.at > TOOLS_TTL_MILLIS ||
+      this.dateTime.nowMillis() - this.tools.at > Runners.TOOLS_TTL_MILLIS ||
       this.tools.path !== config.path
     ) {
       this.tools = {

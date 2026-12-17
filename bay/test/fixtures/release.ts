@@ -2,11 +2,10 @@ import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { bunAsset } from "../../src/upgrade/BunInstaller.ts";
+import { BunInstaller } from "../../src/upgrade/BunInstaller.ts";
 import {
   type InTotoStatement,
   Provenance,
-  SLSA_PROVENANCE_V1,
 } from "../../src/upgrade/Provenance.ts";
 
 /**
@@ -79,7 +78,7 @@ const bayTarball = async (bay: FakeBay) => {
  * real Bun otherwise.
  */
 const bunZip = async (version: string) => {
-  const asset = bunAsset(process.platform, process.arch);
+  const asset = BunInstaller.bunAsset(process.platform, process.arch);
   const dir = await mkdtemp(join(tmpdir(), "bun-rel-"));
   await mkdir(join(dir, asset));
   const bun = join(dir, asset, "bun");
@@ -233,7 +232,7 @@ export const fakeRelease = async (
           return new Response("{}", { status: 404 });
         }
         const statement: InTotoStatement = {
-          predicateType: SLSA_PROVENANCE_V1,
+          predicateType: Provenance.SLSA_PROVENANCE_V1,
           subject: [
             {
               // As npm writes it: the scope's `@` percent-encoded.
@@ -254,7 +253,10 @@ export const fakeRelease = async (
         };
         return Response.json({
           attestations: [
-            { predicateType: SLSA_PROVENANCE_V1, bundle: { statement } },
+            {
+              predicateType: Provenance.SLSA_PROVENANCE_V1,
+              bundle: { statement },
+            },
           ],
         });
       }

@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import { S3mini } from "s3mini";
 
-import { BackupStore, installBundle } from "../src/backups/BackupStore.ts";
+import { BackupStore } from "../src/backups/BackupStore.ts";
 import { S3Target } from "../src/backups/BackupTarget.ts";
 import { reachableDocker } from "./fixtures/docker.ts";
 
@@ -152,7 +152,7 @@ describe.skipIf(!hasDocker)("backups on a real S3 server", () => {
     const { fetched, cleanup } = await store.fetch(r.key);
     expect(fetched.appSecret).toBe("garage-key");
     rmSync(join(data, "app.db"));
-    installBundle(fetched, data);
+    BackupStore.installBundle(fetched, data);
     cleanup();
     const back = new Database(join(data, "app.db"), { readonly: true });
     expect((back.query("SELECT count(*) c FROM blobs").get() as any).c).toBe(

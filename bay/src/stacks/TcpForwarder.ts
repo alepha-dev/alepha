@@ -55,7 +55,7 @@ export class TcpForwarder {
     const failed = new Map<number, Error>();
     for (const [port, entry] of this.open) {
       const want = forwards.get(port);
-      if (!want || signature(want) !== entry.signature) {
+      if (!want || TcpForwarder.signature(want) !== entry.signature) {
         entry.server.close();
         this.open.delete(port);
       } else entry.forward.tls = want.tls;
@@ -65,7 +65,7 @@ export class TcpForwarder {
       try {
         this.open.set(port, {
           server: await this.listen(port, forward),
-          signature: signature(forward),
+          signature: TcpForwarder.signature(forward),
           forward,
         });
       } catch (error) {
@@ -125,7 +125,11 @@ export class TcpForwarder {
     });
     return server;
   }
-}
 
-const signature = (forward: TcpForward): string =>
-  JSON.stringify({ target: forward.target, names: forward.tls?.names });
+  protected static signature(forward: TcpForward): string {
+    return JSON.stringify({
+      target: forward.target,
+      names: forward.tls?.names,
+    });
+  }
+}

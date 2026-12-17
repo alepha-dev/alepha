@@ -4,10 +4,10 @@ import { dirname } from "node:path";
 import { $hook, $inject, Alepha } from "alepha";
 import { $logger } from "alepha/logger";
 
-import type { BayConfig } from "../config/configSchema.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import type { BayPathSet } from "../core/BayPaths.ts";
+import type { BayConfig } from "../schemas/configSchema.ts";
 
 /**
  * One part of the running daemon: the control socket, the Lore link, a

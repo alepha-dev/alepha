@@ -15,12 +15,7 @@ import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
-import {
-  keepLocalSecrets,
-  MachineLink,
-  overriddenKeys,
-  reportedConfig,
-} from "../src/link/MachineLink.ts";
+import { MachineLink } from "../src/link/MachineLink.ts";
 
 /**
  * The Bay half of the link, against a socket that speaks Lore's frames: the
@@ -289,7 +284,7 @@ describe("the Lore link", () => {
       apps: { enabled: true },
       runners: { user: "bay-runner" },
     };
-    expect(overriddenKeys(here, pushed, base)).toEqual({
+    expect(MachineLink.overriddenKeys(here, pushed, base)).toEqual({
       dropped: ["apps:port"],
       replaced: ["apps:enabled"],
     });

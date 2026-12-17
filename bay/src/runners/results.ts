@@ -61,76 +61,17 @@ export interface ResultReader {
   totals(): JobTotals | undefined;
 }
 
-/** The longest line read for a result. */
-export const MAX_RESULT_LINE = 4 * 1024 * 1024;
-
-const CONTEXT_LIMIT =
-  /prompt is too long|context[_ ]length[_ ]exceeded|maximum context length|context window|exceeds? (?:the )?(?:maximum |model(?:'s)? )?(?:context|token)|too many tokens|token limit|max_prompt_tokens|input length and max_tokens exceed/i;
-const RATE_LIMIT = /rate[_ ]limit|\b429\b|too many requests/i;
-const QUOTA = /quota|\b402\b|resource_exhausted/i;
-export const ACP_CANCELLED = "Info: Operation cancelled by user";
-
-/**
- * Notices an ACP agent's CLI prints as a message chunk of its own, with no
- * `messageId`, though the model never said them. Copilot loads the account's
- * GitHub-hosted Connectors at start and, when the token reaches none, says
- * so this way; the local MCP servers, Lore's included, still work. They stay
- * in the job's log and never become the reply.
- *
- * Lore keeps the same list for its chat and transcript
- * (`AgentTranscript.ACP_NOTICES` in `@lore/core`): a notice added here is
- * added there.
- */
-export const ACP_NOTICES: RegExp[] = [
-  /^Warning: Connected Connectors could not be loaded\b/,
-];
-
-/** Whether an `agent_message_chunk` update is a CLI notice, not the reply. */
-export const acpNotice = (update: Record<string, any>): boolean => {
-  if (update?.messageId) return false;
-  const text = update?.content?.text;
-  if (typeof text !== "string") return false;
-  const trimmed = text.trimStart();
-  return ACP_NOTICES.some((notice) => notice.test(trimmed));
-};
-
-/**
- * An error that is the context window gets the `context_limit:` prefix
- * Lore shows as such; a quota or rate limit is left as it is.
- */
-export const normalizeContextLimit = (message: string): string => {
-  const text = message.trim();
-  if (!text) return "";
-  if (text.startsWith("context_limit:") || text.startsWith("quota_exceeded:")) {
-    return text;
-  }
-  if (QUOTA.test(text) || RATE_LIMIT.test(text)) return text;
-  if (CONTEXT_LIMIT.test(text)) return `context_limit: ${text}`;
-  return text;
-};
-
-export const acpError = (message: string): string => {
-  const text = message.trim();
-  if (QUOTA.test(text) && !text.startsWith("quota_exceeded:")) {
-    return `quota_exceeded: ${text}`;
-  }
-  return normalizeContextLimit(text);
-};
-
-const parse = (line: string): Record<string, any> | undefined => {
-  try {
-    const value = JSON.parse(line);
-    return value && typeof value === "object" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 /**
  * Claude Code's stream-json ends on one `result` event, which is also the
  * one object `--output-format json` prints, and says what the run cost.
  */
 export class ClaudeResult implements ResultReader {
+  public static readonly CONTEXT_LIMIT =
+    /prompt is too long|context[_ ]length[_ ]exceeded|maximum context length|context window|exceeds? (?:the )?(?:maximum |model(?:'s)? )?(?:context|token)|too many tokens|token limit|max_prompt_tokens|input length and max_tokens exceed/i;
+  public static readonly RATE_LIMIT =
+    /rate[_ ]limit|\b429\b|too many requests/i;
+  public static readonly QUOTA = /quota|\b402\b|resource_exhausted/i;
+
   protected reply?: { reply: string; isError: boolean };
   protected counted?: JobTotals;
   /**
@@ -139,20 +80,49 @@ export class ClaudeResult implements ResultReader {
    */
   public session?: string;
 
+  /**
+   * An error that is the context window gets the `context_limit:` prefix
+   * Lore shows as such; a quota or rate limit is left as it is.
+   */
+  public static normalizeContextLimit(message: string): string {
+    const text = message.trim();
+    if (!text) return "";
+    if (
+      text.startsWith("context_limit:") ||
+      text.startsWith("quota_exceeded:")
+    ) {
+      return text;
+    }
+    if (ClaudeResult.QUOTA.test(text) || ClaudeResult.RATE_LIMIT.test(text)) {
+      return text;
+    }
+    if (ClaudeResult.CONTEXT_LIMIT.test(text)) return `context_limit: ${text}`;
+    return text;
+  }
+
+  public static parse(line: string): Record<string, any> | undefined {
+    try {
+      const value = JSON.parse(line);
+      return value && typeof value === "object" ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   public line(line: string): void {
     if (!this.session && line.includes('"session_id"')) {
-      const event = parse(line);
+      const event = ClaudeResult.parse(line);
       if (typeof event?.session_id === "string") {
         this.session = event.session_id;
       }
     }
     if (!line.includes('"result"')) return;
-    const event = parse(line);
+    const event = ClaudeResult.parse(line);
     if (!event || event.type !== "result") return;
     const isError = event.is_error === true;
     const text = typeof event.result === "string" ? event.result : "";
     this.reply = {
-      reply: isError ? normalizeContextLimit(text) : text,
+      reply: isError ? ClaudeResult.normalizeContextLimit(text) : text,
       isError,
     };
     const totals: JobTotals = {};
@@ -229,113 +199,151 @@ interface AcpUsage {
 }
 
 /**
- * Tokens in and out of an ACP turn. When `totalTokens` shows the cached or
- * thought tokens are not already counted, they are added to their side.
- */
-export const acpUsageTotals = (usage?: AcpUsage): JobTotals | undefined => {
-  if (!usage || typeof usage !== "object") return undefined;
-  const has = (v: unknown) => typeof v === "number";
-  if (
-    !has(usage.inputTokens) &&
-    !has(usage.outputTokens) &&
-    !has(usage.cachedReadTokens) &&
-    !has(usage.cachedWriteTokens) &&
-    !has(usage.thoughtTokens)
-  ) {
-    return undefined;
-  }
-  let input = usage.inputTokens ?? 0;
-  let output = usage.outputTokens ?? 0;
-  const cached = (usage.cachedReadTokens ?? 0) + (usage.cachedWriteTokens ?? 0);
-  const thought = usage.thoughtTokens ?? 0;
-  const total = usage.totalTokens ?? 0;
-  if (total > 0 && input + output !== total) {
-    if (cached > 0 && input + cached + output === total) input += cached;
-    else if (thought > 0 && input + output + thought === total)
-      output += thought;
-    else if (
-      cached > 0 &&
-      thought > 0 &&
-      input + cached + output + thought === total
-    ) {
-      input += cached;
-      output += thought;
-    }
-  }
-  const totals: JobTotals = {};
-  if (
-    has(usage.inputTokens) ||
-    (input > 0 && (has(usage.cachedReadTokens) || has(usage.cachedWriteTokens)))
-  ) {
-    totals.inputTokens = input;
-  }
-  if (has(usage.outputTokens) || (output > 0 && has(usage.thoughtTokens))) {
-    totals.outputTokens = output;
-  }
-  // The cache apart (#Q5135), as the agent reported it: `inputTokens` above
-  // already counts it.
-  if (has(usage.cachedReadTokens)) {
-    totals.cacheReadTokens = usage.cachedReadTokens;
-  }
-  if (has(usage.cachedWriteTokens)) {
-    totals.cacheWriteTokens = usage.cachedWriteTokens;
-  }
-  return Object.keys(totals).length > 0 ? totals : undefined;
-};
-
-/**
- * Error banner an ACP agent CLI prints when a model call fails
- * (`⚠ NOT_FOUND (code 404): Requested entity was not found.`,
- * `⚠ RESOURCE_EXHAUSTED (code 429): ...`; #Q5439). Matches either the whole
- * final message or its final standalone line, whether or not earlier steps
- * in the same turn reported token usage.
- */
-export const ACP_ERROR_BANNER =
-  /^⚠\uFE0F?\s+[A-Z][A-Z0-9_]*\s+\(code\s+\d+\)(?::\s*.*)?$/;
-
-/**
- * Extract an ACP CLI error banner from a turn's text, or undefined when the
- * text is a normal reply (#Q5439).
- */
-export const acpErrorBanner = (text: string): string | undefined => {
-  const trimmed = text.trim();
-  if (!trimmed) return undefined;
-  if (ACP_ERROR_BANNER.test(trimmed)) return trimmed;
-  const lines = trimmed
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const last = lines.at(-1);
-  if (last && ACP_ERROR_BANNER.test(last)) return last;
-  return undefined;
-};
-
-/**
- * Whether a turn's text is an ACP CLI's own error rather than a reply.
- */
-export const acpFailed = (text: string, usage: boolean): boolean => {
-  if (acpErrorBanner(text) !== undefined) return true;
-  if (!text.startsWith("Error: ")) return false;
-  const rest = text.slice("Error: ".length);
-  return (
-    !usage ||
-    rest.startsWith("Execution failed:") ||
-    ((QUOTA.test(rest) || CONTEXT_LIMIT.test(rest)) && !rest.includes("\n"))
-  );
-};
-
-/**
  * An ACP agent's reply is its last message: the `agent_message_chunk` text
  * since its last tool call. A turn ends on a `session/prompt` response with
  * its `stopReason` and, when the model ran, its `usage`.
  */
 export class AcpResult implements ResultReader {
+  public static readonly CANCELLED = "Info: Operation cancelled by user";
+
+  /**
+   * Notices an ACP agent's CLI prints as a message chunk of its own, with no
+   * `messageId`, though the model never said them. Copilot loads the account's
+   * GitHub-hosted Connectors at start and, when the token reaches none, says
+   * so this way; the local MCP servers, Lore's included, still work. They stay
+   * in the job's log and never become the reply.
+   *
+   * Lore keeps the same list for its chat and transcript
+   * (`AgentTranscript.ACP_NOTICES` in `@lore/core`): a notice added here is
+   * added there.
+   */
+  public static readonly NOTICES: RegExp[] = [
+    /^Warning: Connected Connectors could not be loaded\b/,
+  ];
+
+  /**
+   * Error banner an ACP agent CLI prints when a model call fails
+   * (`⚠ NOT_FOUND (code 404): Requested entity was not found.`,
+   * `⚠ RESOURCE_EXHAUSTED (code 429): ...`; #Q5439). Matches either the whole
+   * final message or its final standalone line, whether or not earlier steps
+   * in the same turn reported token usage.
+   */
+  public static readonly ERROR_BANNER =
+    /^⚠\uFE0F?\s+[A-Z][A-Z0-9_]*\s+\(code\s+\d+\)(?::\s*.*)?$/;
+
   protected text = "";
   protected reply?: { reply: string; isError: boolean };
   protected counted?: JobTotals;
 
+  /** Whether an `agent_message_chunk` update is a CLI notice, not the reply. */
+  public static notice(update: Record<string, any>): boolean {
+    if (update?.messageId) return false;
+    const text = update?.content?.text;
+    if (typeof text !== "string") return false;
+    const trimmed = text.trimStart();
+    return AcpResult.NOTICES.some((notice) => notice.test(trimmed));
+  }
+
+  public static formatError(message: string): string {
+    const text = message.trim();
+    if (ClaudeResult.QUOTA.test(text) && !text.startsWith("quota_exceeded:")) {
+      return `quota_exceeded: ${text}`;
+    }
+    return ClaudeResult.normalizeContextLimit(text);
+  }
+
+  /**
+   * Tokens in and out of an ACP turn. When `totalTokens` shows the cached or
+   * thought tokens are not already counted, they are added to their side.
+   */
+  public static usageTotals(usage?: AcpUsage): JobTotals | undefined {
+    if (!usage || typeof usage !== "object") return undefined;
+    const has = (v: unknown) => typeof v === "number";
+    if (
+      !has(usage.inputTokens) &&
+      !has(usage.outputTokens) &&
+      !has(usage.cachedReadTokens) &&
+      !has(usage.cachedWriteTokens) &&
+      !has(usage.thoughtTokens)
+    ) {
+      return undefined;
+    }
+    let input = usage.inputTokens ?? 0;
+    let output = usage.outputTokens ?? 0;
+    const cached =
+      (usage.cachedReadTokens ?? 0) + (usage.cachedWriteTokens ?? 0);
+    const thought = usage.thoughtTokens ?? 0;
+    const total = usage.totalTokens ?? 0;
+    if (total > 0 && input + output !== total) {
+      if (cached > 0 && input + cached + output === total) input += cached;
+      else if (thought > 0 && input + output + thought === total)
+        output += thought;
+      else if (
+        cached > 0 &&
+        thought > 0 &&
+        input + cached + output + thought === total
+      ) {
+        input += cached;
+        output += thought;
+      }
+    }
+    const totals: JobTotals = {};
+    if (
+      has(usage.inputTokens) ||
+      (input > 0 &&
+        (has(usage.cachedReadTokens) || has(usage.cachedWriteTokens)))
+    ) {
+      totals.inputTokens = input;
+    }
+    if (has(usage.outputTokens) || (output > 0 && has(usage.thoughtTokens))) {
+      totals.outputTokens = output;
+    }
+    // The cache apart (#Q5135), as the agent reported it: `inputTokens` above
+    // already counts it.
+    if (has(usage.cachedReadTokens)) {
+      totals.cacheReadTokens = usage.cachedReadTokens;
+    }
+    if (has(usage.cachedWriteTokens)) {
+      totals.cacheWriteTokens = usage.cachedWriteTokens;
+    }
+    return Object.keys(totals).length > 0 ? totals : undefined;
+  }
+
+  /**
+   * Extract an ACP CLI error banner from a turn's text, or undefined when the
+   * text is a normal reply (#Q5439).
+   */
+  public static errorBanner(text: string): string | undefined {
+    const trimmed = text.trim();
+    if (!trimmed) return undefined;
+    if (AcpResult.ERROR_BANNER.test(trimmed)) return trimmed;
+    const lines = trimmed
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const last = lines.at(-1);
+    if (last && AcpResult.ERROR_BANNER.test(last)) return last;
+    return undefined;
+  }
+
+  /**
+   * Whether a turn's text is an ACP CLI's own error rather than a reply.
+   */
+  public static failed(text: string, usage: boolean): boolean {
+    if (AcpResult.errorBanner(text) !== undefined) return true;
+    if (!text.startsWith("Error: ")) return false;
+    const rest = text.slice("Error: ".length);
+    return (
+      !usage ||
+      rest.startsWith("Execution failed:") ||
+      ((ClaudeResult.QUOTA.test(rest) ||
+        ClaudeResult.CONTEXT_LIMIT.test(rest)) &&
+        !rest.includes("\n"))
+    );
+  }
+
   public line(line: string): void {
-    const message = parse(line);
+    const message = ClaudeResult.parse(line);
     if (!message) return;
     if (message.method === "session/update") {
       const update = message.params?.update;
@@ -343,9 +351,9 @@ export class AcpResult implements ResultReader {
       switch (update.sessionUpdate) {
         case "agent_message_chunk": {
           if (update.content?.type !== "text") return;
-          if (acpNotice(update)) return;
+          if (AcpResult.notice(update)) return;
           const text = String(update.content.text ?? "");
-          if (text.startsWith(ACP_CANCELLED)) {
+          if (text.startsWith(AcpResult.CANCELLED)) {
             this.text = "";
             return;
           }
@@ -363,7 +371,7 @@ export class AcpResult implements ResultReader {
     if (message.method || message.id === undefined) return;
     if (message.error) {
       this.reply = {
-        reply: acpError(String(message.error.message ?? "")),
+        reply: AcpResult.formatError(String(message.error.message ?? "")),
         isError: true,
       };
       return;
@@ -380,7 +388,9 @@ export class AcpResult implements ResultReader {
       if (result?.isError === true || resultError) {
         const text = this.text.trim();
         this.reply = {
-          reply: acpError(resultError || text || "the agent turn failed"),
+          reply: AcpResult.formatError(
+            resultError || text || "the agent turn failed",
+          ),
           isError: true,
         };
       }
@@ -389,15 +399,15 @@ export class AcpResult implements ResultReader {
     }
     const text = this.text.trim();
     const usage = result.usage;
-    const banner = acpErrorBanner(text);
+    const banner = AcpResult.errorBanner(text);
     if (banner) {
       this.reply = {
-        reply: acpError(banner),
+        reply: AcpResult.formatError(banner),
         isError: true,
       };
-    } else if (acpFailed(text, usage !== undefined)) {
+    } else if (AcpResult.failed(text, usage !== undefined)) {
       this.reply = {
-        reply: acpError(text.replace(/^Error: /, "")),
+        reply: AcpResult.formatError(text.replace(/^Error: /, "")),
         isError: true,
       };
     } else if (
@@ -406,7 +416,9 @@ export class AcpResult implements ResultReader {
       stopReason === "error"
     ) {
       this.reply = {
-        reply: acpError(resultError || text || "the agent turn failed"),
+        reply: AcpResult.formatError(
+          resultError || text || "the agent turn failed",
+        ),
         isError: true,
       };
     } else if (stopReason === "refusal") {
@@ -423,7 +435,7 @@ export class AcpResult implements ResultReader {
       this.reply = { reply: text, isError: false };
     }
     if (stopReason !== "cancelled") this.text = "";
-    const totals = acpUsageTotals(usage);
+    const totals = AcpResult.usageTotals(usage);
     if (totals) this.counted = totals;
   }
 
@@ -440,13 +452,19 @@ export class AcpResult implements ResultReader {
  * Splits text into lines for a reader, a line past `max` skipped whole.
  */
 export class LineSplitter {
+  /** The longest line read for a result. */
+  public static readonly MAX_RESULT_LINE = 4 * 1024 * 1024;
+
   protected partial = "";
   protected skipping = false;
 
   protected readonly onLine: (line: string) => void;
   protected readonly max: number;
 
-  constructor(onLine: (line: string) => void, max = MAX_RESULT_LINE) {
+  constructor(
+    onLine: (line: string) => void,
+    max = LineSplitter.MAX_RESULT_LINE,
+  ) {
     this.onLine = onLine;
     this.max = max;
   }

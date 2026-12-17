@@ -1,12 +1,12 @@
 import { $inject, z } from "alepha";
 import { $command, CommandError } from "alepha/command";
 
-import { deriveS3SigningKey } from "../backups/BackupTarget.ts";
-import { parseValue } from "../config/colonPath.ts";
+import { S3Target } from "../backups/BackupTarget.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
+import { parseValue } from "../helpers/colonPath.ts";
 import { userFlag } from "../helpers/flags.ts";
 
 /**
@@ -118,7 +118,7 @@ export class ConfigCommand {
             "apps:backup:secretAccessKey is not set: nothing to pin",
           );
         }
-        const pinned = deriveS3SigningKey(secret).toString("hex");
+        const pinned = S3Target.deriveS3SigningKey(secret).toString("hex");
         await this.store.set(paths.config, resolved, pinned);
         this.out.line(`${resolved} pinned${await this.reload(paths.socket)}`);
         return;

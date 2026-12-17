@@ -4,20 +4,16 @@ import { HttpClient } from "alepha/server";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDoctor } from "../core/BayDoctor.ts";
 import { BayPaths } from "../core/BayPaths.ts";
-import {
-  DOCKER_API_VERSION,
-  DockerClient,
-  dockerSocket,
-} from "./DockerClient.ts";
-
-const apiAtLeast = (have: string, want: string): boolean => {
-  const [a = 0, b = 0] = have.split(".").map(Number);
-  const [c = 0, d = 0] = want.split(".").map(Number);
-  return a > c || (a === c && b >= d);
-};
+import { DockerClient } from "./DockerClient.ts";
 
 /** `bay doctor`'s apps checks: the platform, and Docker over its unix socket. */
 export class AppsDoctorChecks {
+  protected static apiAtLeast(have: string, want: string): boolean {
+    const [a = 0, b = 0] = have.split(".").map(Number);
+    const [c = 0, d = 0] = want.split(".").map(Number);
+    return a > c || (a === c && b >= d);
+  }
+
   protected readonly doctor = $inject(BayDoctor);
   protected readonly config = $inject(ConfigStore);
   protected readonly paths = $inject(BayPaths);
@@ -56,16 +52,21 @@ export class AppsDoctorChecks {
             return { status: "skip", detail: "apps is off" };
           let socket: string;
           try {
-            socket = dockerSocket(this.env.DOCKER_HOST);
+            socket = DockerClient.dockerSocket(this.env.DOCKER_HOST);
           } catch (error) {
             return { status: "fail", detail: (error as Error).message };
           }
           try {
             const info = await new DockerClient(socket, this.http).info();
-            if (!apiAtLeast(info.apiVersion, DOCKER_API_VERSION)) {
+            if (
+              !AppsDoctorChecks.apiAtLeast(
+                info.apiVersion,
+                DockerClient.DOCKER_API_VERSION,
+              )
+            ) {
               return {
                 status: "fail",
-                detail: `Docker ${info.serverVersion} speaks API ${info.apiVersion}; Bay needs ${DOCKER_API_VERSION} or later`,
+                detail: `Docker ${info.serverVersion} speaks API ${info.apiVersion}; Bay needs ${DockerClient.DOCKER_API_VERSION} or later`,
               };
             }
             return {

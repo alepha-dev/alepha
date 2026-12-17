@@ -17,8 +17,6 @@ import { $env, z } from "alepha";
  */
 export type BayMode = "system" | "user";
 
-const SYSTEM_SOCKET = "/run/bay/control.sock";
-
 export interface BayPathSet {
   mode: BayMode;
   config: string;
@@ -30,6 +28,7 @@ export interface BayPathSet {
 }
 
 export class BayPaths {
+  public static readonly SYSTEM_SOCKET = "/run/bay/control.sock";
   protected readonly env = $env(
     z.object({
       BAY_SOCKET: z.text().optional(),
@@ -63,7 +62,9 @@ export class BayPaths {
     if (user || own.mode === "system" || existsSync(own.socket)) {
       return own.socket;
     }
-    return existsSync(SYSTEM_SOCKET) ? SYSTEM_SOCKET : own.socket;
+    return existsSync(BayPaths.SYSTEM_SOCKET)
+      ? BayPaths.SYSTEM_SOCKET
+      : own.socket;
   }
 
   /**
@@ -84,7 +85,7 @@ export class BayPaths {
         mode,
         config: "/etc/bay/config.json",
         state: "/var/lib/bay/state.json",
-        socket: SYSTEM_SOCKET,
+        socket: BayPaths.SYSTEM_SOCKET,
         pidFile: "/run/bay/bay.pid",
         dataDir: "/var/lib/bay",
       };

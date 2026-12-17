@@ -17,7 +17,6 @@ import type { MachineLogFrame } from "@lore/core/machine";
 import { StreamRedactor } from "./redact.ts";
 
 export type JobStream = "stdout" | "stderr";
-export const JOB_STREAMS: JobStream[] = ["stdout", "stderr"];
 
 /**
  * A job's output on its way to Lore: spooled to disk first, then sent as
@@ -39,6 +38,7 @@ export const JOB_STREAMS: JobStream[] = ["stdout", "stderr"];
  * skipped. The tail is memory only.
  */
 export class JobLog {
+  public static readonly STREAMS: JobStream[] = ["stdout", "stderr"];
   public static readonly CAP = 8 * 1024 * 1024;
   public static readonly TAIL = 1024 * 1024;
   public static readonly FRAME_BYTES = 16 * 1024;
@@ -82,7 +82,7 @@ export class JobLog {
     this.dir = dir;
     this.nowISOString = nowISOString;
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    for (const stream of JOB_STREAMS) {
+    for (const stream of JobLog.STREAMS) {
       if (existsSync(this.path(stream))) {
         const size = statSync(this.path(stream)).size;
         this.written[stream] = size;
@@ -91,7 +91,7 @@ export class JobLog {
     }
     try {
       const sent = JSON.parse(readFileSync(join(dir, "sent.json"), "utf8"));
-      for (const stream of JOB_STREAMS) {
+      for (const stream of JobLog.STREAMS) {
         if (typeof sent[stream] === "number") this.sent[stream] = sent[stream];
       }
     } catch {
@@ -114,7 +114,7 @@ export class JobLog {
 
   public endRedaction(): void {
     if (!this.redactors) return;
-    for (const stream of JOB_STREAMS) {
+    for (const stream of JobLog.STREAMS) {
       this.spool(stream, Buffer.from(this.redactors[stream].flush()));
     }
   }
@@ -150,7 +150,9 @@ export class JobLog {
     let past: Buffer = Buffer.alloc(0);
     const room = JobLog.CAP - total;
     if (bytes.length > room) {
-      const cut = completeRunes(bytes.subarray(0, Math.max(room, 0))).length;
+      const cut = JobLog.completeRunes(
+        bytes.subarray(0, Math.max(room, 0)),
+      ).length;
       head = bytes.subarray(0, cut);
       past = bytes.subarray(cut);
       this.truncated = true;
@@ -193,7 +195,7 @@ export class JobLog {
     final = false,
   ): boolean {
     if (generation !== this.sentGeneration) {
-      for (const stream of JOB_STREAMS) {
+      for (const stream of JobLog.STREAMS) {
         const recent = this.recent[stream];
         if (recent && recent.length > 0) this.sent[stream] = recent[0]!;
       }
@@ -201,7 +203,7 @@ export class JobLog {
       this.sentGeneration = generation;
     }
     let frames = 0;
-    for (const stream of JOB_STREAMS) {
+    for (const stream of JobLog.STREAMS) {
       while (
         this.sent[stream] < this.written[stream] &&
         frames < JobLog.FRAMES_PER_FLUSH
@@ -223,7 +225,7 @@ export class JobLog {
           !headEnd &&
           (!final || chunk.length < this.written[stream] - this.sent[stream])
         ) {
-          chunk = completeRunes(chunk);
+          chunk = JobLog.completeRunes(chunk);
           if (chunk.length === 0) break;
         }
         const frame: MachineLogFrame = {
@@ -250,7 +252,7 @@ export class JobLog {
       }
     }
     this.persist();
-    return JOB_STREAMS.some((s) => this.sent[s] < this.written[s]);
+    return JobLog.STREAMS.some((s) => this.sent[s] < this.written[s]);
   }
 
   public remove(): void {
@@ -289,18 +291,18 @@ export class JobLog {
       // the spool was removed under it
     }
   }
-}
 
-/** `bytes` without a trailing partial UTF-8 character. */
-export const completeRunes = (bytes: Buffer): Buffer => {
-  let i = bytes.length - 1;
-  let continuation = 0;
-  while (i >= 0 && (bytes[i]! & 0xc0) === 0x80 && continuation < 3) {
-    i--;
-    continuation++;
+  /** `bytes` without a trailing partial UTF-8 character. */
+  public static completeRunes(bytes: Buffer): Buffer {
+    let i = bytes.length - 1;
+    let continuation = 0;
+    while (i >= 0 && (bytes[i]! & 0xc0) === 0x80 && continuation < 3) {
+      i--;
+      continuation++;
+    }
+    if (i < 0) return bytes.subarray(0, 0);
+    const lead = bytes[i]!;
+    const need = lead >= 0xf0 ? 3 : lead >= 0xe0 ? 2 : lead >= 0xc0 ? 1 : 0;
+    return need > continuation ? bytes.subarray(0, i) : bytes;
   }
-  if (i < 0) return bytes.subarray(0, 0);
-  const lead = bytes[i]!;
-  const need = lead >= 0xf0 ? 3 : lead >= 0xe0 ? 2 : lead >= 0xc0 ? 1 : 0;
-  return need > continuation ? bytes.subarray(0, i) : bytes;
-};
+}

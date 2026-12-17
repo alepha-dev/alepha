@@ -6,3 +6,11 @@ import { z } from "alepha";
  */
 export const userFlag = (description = "Use the user-mode Bay") =>
   z.boolean().describe(description).optional();
+
+/** Shared positional `<name>/<env>` app identifier argument. */
+export const appKeyArg = () =>
+  z.text({ title: "app", description: "<name>/<env>" });
+
+/** Formats an optional byte limit in MiB (or `"default"`). */
+export const formatMib = (bytes?: number) =>
+  bytes ? `${Math.round(bytes / 1024 / 1024)}m` : "default";

@@ -4,41 +4,35 @@ import { join } from "node:path";
 import { AlephaError, $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
-import { seeDocs } from "../core/BayDocs.ts";
+import { BayDocs } from "../core/BayDocs.ts";
 import { BayInfo } from "../core/BayInfo.ts";
-import {
-  AcpClient,
-  AcpSession,
-  CHAT_IDLE_MILLIS,
-  ChunkMerger,
-} from "./AcpClient.ts";
-import { adapterFor, type AgentRun, JOB_KEY_ENV } from "./adapters.ts";
-import { claudeUsageTimeline } from "./claudeTimeline.ts";
-import { GitCredentials } from "./GitCredentials.ts";
+import { adapterFor, type AgentRun, JOB_KEY_ENV } from "../helpers/adapters.ts";
+import { claudeUsageTimeline } from "../helpers/claudeTimeline.ts";
 import {
   claudeSettingsFiles,
   claudeSettingsOverride,
   copilotHostMcpServers,
   copilotProviderOverride,
-} from "./hostChecks.ts";
-import { formatBytes, type JobCgroup, JobCgroups } from "./JobCgroups.ts";
+} from "../helpers/hostChecks.ts";
 import {
-  DEFAULT_JOB_IDLE_SECONDS,
+  CHECK_PROMPT,
+  type JobGitHub,
+  type JobSpec,
+  laneOf,
+} from "../helpers/jobSpec.ts";
+import { stripImages } from "../helpers/stripImages.ts";
+import { AcpClient, AcpSession, ChunkMerger } from "./AcpClient.ts";
+import { GitCredentials } from "./GitCredentials.ts";
+import { type JobCgroup, JobCgroups } from "./JobCgroups.ts";
+import {
   IdleError,
   IdleGuard,
   InputCloser,
   type JobInput,
 } from "./JobInput.ts";
 import type { JobLog } from "./JobLog.ts";
-import {
-  CHECK_PROMPT,
-  type JobGitHub,
-  type JobSpec,
-  laneOf,
-} from "./jobSpec.ts";
 import { ProcessRunner } from "./ProcessRunner.ts";
 import { ClaudeResult, type JobTotals, LineSplitter } from "./results.ts";
-import { stripImages } from "./stripImages.ts";
 import { ToolProbes } from "./ToolProbes.ts";
 import { Workspaces } from "./Workspaces.ts";
 
@@ -68,56 +62,57 @@ export interface RunOutcome {
   killedBy?: "memory";
 }
 
-/** Once its input closed on its last turn, a CLI has this long to exit. */
-export const FINISH_GRACE_MILLIS = 60_000;
-
-/** The guide section a refused agent job points at (#Q5268). */
-export const AGENTS_DOCS = "lore-connector#agents";
-
-/** How often a capped job's memory is looked at (#Q5271). */
-export const JOB_MEMORY_SAMPLE_MILLIS = 2_000;
-
-/**
- * What an OOM-killed job's reason adds (#Q5271): the most it used, and its
- * largest process at its most-memory sample, so the step that went over
- * can be told without a reproduction.
- */
-export const oomDetail = (cgroup: JobCgroup): string => {
-  const parts: string[] = [];
-  const peak = cgroup.peak();
-  if (peak) parts.push(`peak ${formatBytes(peak)}`);
-  const top = cgroup.largest();
-  if (top) {
-    parts.push(
-      `largest process ${top.command} (pid ${top.pid}, ${formatBytes(top.rss)} of the job's ${formatBytes(top.total)})`,
-    );
-  }
-  return parts.length ? ` (${parts.join("; ")})` : "";
-};
-
-export const agentRunOf = (spec: JobSpec): AgentRun => {
-  if (spec.kind === "check") return { prompt: CHECK_PROMPT, model: spec.model };
-  const adapter = adapterFor(spec.agent);
-  const json = spec.output === "json";
-  return {
-    prompt: spec.prompt ?? "",
-    model: spec.model,
-    mcpUrl: spec.mcpUrl,
-    json,
-    ...(adapter.sessions && spec.session
-      ? { sessionId: spec.session.id, resume: spec.session.resume }
-      : {}),
-    input: adapter.messages && !adapter.acp && !json,
-    partialMessages: laneOf(spec) === "chat",
-  };
-};
-
 /**
  * Runs one job to its end: the agent CLI the spec names, as the jobs user,
  * in the workspace prepared for it, its output spooled to the job's log and
  * its final reply read from the same stream.
  */
 export class AgentRunner {
+  /** Once its input closed on its last turn, a CLI has this long to exit. */
+  public static readonly FINISH_GRACE_MILLIS = 60_000;
+
+  /** The guide section a refused agent job points at (#Q5268). */
+  public static readonly AGENTS_DOCS = "lore-connector#agents";
+
+  /** How often a capped job's memory is looked at (#Q5271). */
+  public static readonly JOB_MEMORY_SAMPLE_MILLIS = 2_000;
+
+  /**
+   * What an OOM-killed job's reason adds (#Q5271): the most it used, and its
+   * largest process at its most-memory sample, so the step that went over
+   * can be told without a reproduction.
+   */
+  public static oomDetail(cgroup: JobCgroup): string {
+    const parts: string[] = [];
+    const peak = cgroup.peak();
+    if (peak) parts.push(`peak ${JobCgroups.formatBytes(peak)}`);
+    const top = cgroup.largest();
+    if (top) {
+      parts.push(
+        `largest process ${top.command} (pid ${top.pid}, ${JobCgroups.formatBytes(top.rss)} of the job's ${JobCgroups.formatBytes(top.total)})`,
+      );
+    }
+    return parts.length ? ` (${parts.join("; ")})` : "";
+  }
+
+  public static agentRunOf(spec: JobSpec): AgentRun {
+    if (spec.kind === "check")
+      return { prompt: CHECK_PROMPT, model: spec.model };
+    const adapter = adapterFor(spec.agent);
+    const json = spec.output === "json";
+    return {
+      prompt: spec.prompt ?? "",
+      model: spec.model,
+      mcpUrl: spec.mcpUrl,
+      json,
+      ...(adapter.sessions && spec.session
+        ? { sessionId: spec.session.id, resume: spec.session.resume }
+        : {}),
+      input: adapter.messages && !adapter.acp && !json,
+      partialMessages: laneOf(spec) === "chat",
+    };
+  }
+
   protected readonly runner = $inject(ProcessRunner);
   protected readonly workspaces = $inject(Workspaces);
   protected readonly config = $inject(ConfigStore);
@@ -129,8 +124,8 @@ export class AgentRunner {
   public settingsFiles = claudeSettingsFiles;
   public copilotHome = (home: string) => join(home, ".copilot");
   public killGraceMillis = ProcessRunner.KILL_GRACE_MILLIS;
-  public finishGraceMillis = FINISH_GRACE_MILLIS;
-  public chatIdleMillis = CHAT_IDLE_MILLIS;
+  public finishGraceMillis = AgentRunner.FINISH_GRACE_MILLIS;
+  public chatIdleMillis = AcpClient.CHAT_IDLE_MILLIS;
 
   public async run(job: RunJob): Promise<RunOutcome> {
     const { spec, log } = job;
@@ -142,7 +137,7 @@ export class AgentRunner {
       bin = this.runner.lookPath(user.home, adapter.binary);
     } catch (error) {
       throw new AlephaError(
-        `the agent CLI ${adapter.binary} is not installed for ${user.name}: ${(error as Error).message}; ${seeDocs(AGENTS_DOCS)}`,
+        `the agent CLI ${adapter.binary} is not installed for ${user.name}: ${(error as Error).message}; ${BayDocs.seeDocs(AgentRunner.AGENTS_DOCS)}`,
       );
     }
     if (spec.agentAccount && adapter.name === "claude") {
@@ -150,11 +145,17 @@ export class AgentRunner {
         this.settingsFiles(user.home),
         spec.agentAccount.env,
       );
-      if (why) throw new AlephaError(`${why}; ${seeDocs(AGENTS_DOCS)}`);
+      if (why)
+        throw new AlephaError(
+          `${why}; ${BayDocs.seeDocs(AgentRunner.AGENTS_DOCS)}`,
+        );
     }
     if (adapter.name === "copilot" && spec.kind === "agent") {
       const why = copilotProviderOverride(this.copilotHome(user.home));
-      if (why) throw new AlephaError(`${why}; ${seeDocs(AGENTS_DOCS)}`);
+      if (why)
+        throw new AlephaError(
+          `${why}; ${BayDocs.seeDocs(AgentRunner.AGENTS_DOCS)}`,
+        );
     }
 
     await this.probes.requireSignedIn(user, spec);
@@ -212,7 +213,7 @@ export class AgentRunner {
   ): Promise<void> {
     const { spec, log, input } = job;
     const adapter = adapterFor(spec.agent);
-    const run = agentRunOf(spec);
+    const run = AgentRunner.agentRunOf(spec);
     const isAgent = spec.kind === "agent";
     const isChat = isAgent && laneOf(spec) === "chat";
     const env: Record<string, string> = {
@@ -254,7 +255,7 @@ export class AgentRunner {
     };
 
     let guard: IdleGuard | undefined;
-    const idleSeconds = spec.idleSeconds || DEFAULT_JOB_IDLE_SECONDS;
+    const idleSeconds = spec.idleSeconds || IdleGuard.DEFAULT_IDLE_SECONDS;
     const writeOut = (text: string) => log.write("stdout", text);
     let acp: AcpClient | undefined;
     let merger: ChunkMerger | undefined;
@@ -367,7 +368,9 @@ export class AgentRunner {
     // alone, never Bay and the apps beside it.
     const cgroup: JobCgroup | undefined = this.cgroups.create(job.id);
     if (cgroup) {
-      log.step(`memory cap ${formatBytes(cgroup.limit)} (runners:memoryMax)`);
+      log.step(
+        `memory cap ${JobCgroups.formatBytes(cgroup.limit)} (runners:memoryMax)`,
+      );
     }
     // What the job holds, sampled while it runs (#Q5271): an OOM kill ends
     // every process of it at once, so its reason names the largest one
@@ -380,7 +383,7 @@ export class AgentRunner {
     });
     // Started once the spawn returned: a spawn that throws leaves no timer.
     const sampler = cgroup
-      ? setInterval(() => cgroup.sample(), JOB_MEMORY_SAMPLE_MILLIS)
+      ? setInterval(() => cgroup.sample(), AgentRunner.JOB_MEMORY_SAMPLE_MILLIS)
       : undefined;
     const onAbort = () =>
       stop(new AlephaError(String(job.signal.reason ?? "aborted")));
@@ -427,7 +430,7 @@ export class AgentRunner {
       if (cgroup.oomKilled()) {
         out.killedBy = "memory";
         out.error = new AlephaError(
-          `the job went over its memory cap of ${formatBytes(cgroup.limit)} (runners:memoryMax) and the kernel killed it${oomDetail(cgroup)}; Bay and its other jobs kept running`,
+          `the job went over its memory cap of ${JobCgroups.formatBytes(cgroup.limit)} (runners:memoryMax) and the kernel killed it${AgentRunner.oomDetail(cgroup)}; Bay and its other jobs kept running`,
         );
         log.note(out.error.message);
       }

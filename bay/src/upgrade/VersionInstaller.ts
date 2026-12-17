@@ -13,42 +13,9 @@ import { $logger } from "alepha/logger";
 import { ShellProvider } from "alepha/system";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
-import { BunInstaller, exists } from "./BunInstaller.ts";
-import {
-  BAY_PACKAGE,
-  InstallLayout,
-  type InstallPaths,
-} from "./InstallLayout.ts";
+import { BunInstaller } from "./BunInstaller.ts";
+import { InstallLayout, type InstallPaths } from "./InstallLayout.ts";
 import { type AttestationList, Provenance } from "./Provenance.ts";
-
-export const DEFAULT_REGISTRY = "https://registry.npmjs.org";
-
-/**
- * Whether `BAY_INSECURE_REGISTRY=1` may skip the provenance check: only for a
- * registry on this machine's loopback, the local verdaccio an end-to-end
- * test publishes an unsigned build to. Set beside any other registry, it is
- * refused rather than ignored, so a typo never installs an unsigned Bay.
- */
-export const insecureRegistry = (
-  registry: string,
-  env: Record<string, string | undefined> = process.env,
-): boolean => {
-  if (!env.BAY_INSECURE_REGISTRY || env.BAY_INSECURE_REGISTRY === "0")
-    return false;
-  let host = "";
-  try {
-    host = new URL(registry).hostname;
-  } catch {
-    // Not a URL: not loopback.
-  }
-  if (["127.0.0.1", "localhost", "[::1]", "::1"].includes(host)) return true;
-  throw new AlephaError(
-    `BAY_INSECURE_REGISTRY skips the provenance check for a registry on this machine's loopback only, and ${registry} is not one: unset it`,
-  );
-};
-
-/** A strict `x.y.z`: no range, no tag, no prerelease. */
-export const EXACT_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 export interface InstalledVersion {
   version: string;
@@ -57,24 +24,42 @@ export interface InstalledVersion {
   dir: string;
 }
 
-/**
- * Installs one Bay version into `<root>/versions/<x.y.z>/`, the way both the
- * self-upgrade and `install.sh` do it:
- *
- * 1. the registry's metadata for that exact version (its `dist.integrity`);
- * 2. its npm provenance, verified ({@link Provenance}): signed by Alepha's
- *    release workflow, for this very tarball, or refused;
- * 3. `bun add @alepha/bay@x.y.z --exact` into a fresh folder, with the
- *    registry from `lore:registry` (npmjs by default; `HTTPS_PROXY` is
- *    honoured by Bun). Bun checks the tarball against the integrity, and the
- *    lockfile must record the integrity the provenance covers;
- * 4. the Bun it pins (`bay.bun`), installed if missing ({@link BunInstaller});
- * 5. `<its bun> <its bay.js> version --json` must answer the exact version.
- *
- * Only then is the folder renamed into place: a version folder that exists
- * is a version that passed every check.
- */
 export class VersionInstaller {
+  public static readonly DEFAULT_REGISTRY = "https://registry.npmjs.org";
+  /** A strict `x.y.z`: no range, no tag, no prerelease. */
+  public static readonly EXACT_VERSION =
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+  public static insecureRegistry(
+    registry: string,
+    env: Record<string, string | undefined> = process.env,
+  ): boolean {
+    if (!env.BAY_INSECURE_REGISTRY || env.BAY_INSECURE_REGISTRY === "0")
+      return false;
+    let host = "";
+    try {
+      host = new URL(registry).hostname;
+    } catch {
+      // Not a URL: not loopback.
+    }
+    if (["127.0.0.1", "localhost", "[::1]", "::1"].includes(host)) return true;
+    throw new AlephaError(
+      `BAY_INSECURE_REGISTRY skips the provenance check for a registry on this machine's loopback only, and ${registry} is not one: unset it`,
+    );
+  }
+
+  /** The integrity `bun.lock` recorded for `@alepha/bay@<version>`. */
+  public static lockedIntegrity(
+    lock: string,
+    version: string,
+  ): string | undefined {
+    const key = `"${InstallLayout.BAY_PACKAGE}@${version}"`;
+    const at = lock.indexOf(key);
+    if (at < 0) return undefined;
+    const end = lock.indexOf("]", at);
+    return /"(sha512-[A-Za-z0-9+/=]+)"/.exec(lock.slice(at, end))?.[1];
+  }
+
   protected readonly log = $logger();
   protected readonly layout = $inject(InstallLayout);
   protected readonly bun = $inject(BunInstaller);
@@ -92,7 +77,7 @@ export class VersionInstaller {
     return (
       this.config.current.lore.registry ??
       this.env.BAY_REGISTRY ??
-      DEFAULT_REGISTRY
+      VersionInstaller.DEFAULT_REGISTRY
     ).replace(/\/$/, "");
   }
 
@@ -100,7 +85,7 @@ export class VersionInstaller {
     paths: InstallPaths,
     version: string,
   ): Promise<InstalledVersion> {
-    if (!EXACT_VERSION.test(version)) {
+    if (!VersionInstaller.EXACT_VERSION.test(version)) {
       throw new AlephaError(`"${version}" is not an exact x.y.z version`);
     }
     const dir = this.layout.versionDir(paths, version);
@@ -112,13 +97,17 @@ export class VersionInstaller {
 
     const registry = this.registry();
     const meta = await this.metadata(registry, version);
-    if (insecureRegistry(registry, this.env)) {
+    if (VersionInstaller.insecureRegistry(registry, this.env)) {
       this.log.warn(
-        `BAY_INSECURE_REGISTRY: installing ${BAY_PACKAGE}@${version} from ${registry} WITHOUT checking its provenance`,
+        `BAY_INSECURE_REGISTRY: installing ${InstallLayout.BAY_PACKAGE}@${version} from ${registry} WITHOUT checking its provenance`,
       );
     } else {
       this.provenance.verify(
-        { name: BAY_PACKAGE, version, integrity: meta.integrity },
+        {
+          name: InstallLayout.BAY_PACKAGE,
+          version,
+          integrity: meta.integrity,
+        },
         await this.attestations(registry, version, meta.attestationsUrl),
       );
     }
@@ -137,17 +126,22 @@ export class VersionInstaller {
         `[install]\nregistry = "${registry}/"\n`,
       );
       await this.runCmd(
-        [process.execPath, "add", `${BAY_PACKAGE}@${version}`, "--exact"],
+        [
+          process.execPath,
+          "add",
+          `${InstallLayout.BAY_PACKAGE}@${version}`,
+          "--exact",
+        ],
         work,
       );
 
-      const locked = lockedIntegrity(
+      const locked = VersionInstaller.lockedIntegrity(
         await readFile(join(work, "bun.lock"), "utf8"),
         version,
       );
       if (locked !== meta.integrity) {
         throw new AlephaError(
-          `bun installed ${BAY_PACKAGE}@${version} with integrity ${locked ?? "(none)"}, not the ${meta.integrity} its provenance covers`,
+          `bun installed ${InstallLayout.BAY_PACKAGE}@${version} with integrity ${locked ?? "(none)"}, not the ${meta.integrity} its provenance covers`,
         );
       }
 
@@ -156,20 +150,20 @@ export class VersionInstaller {
       ) as { version?: string; bay?: { bun?: string } };
       if (manifest.version !== version) {
         throw new AlephaError(
-          `the registry served ${BAY_PACKAGE}@${manifest.version}, not ${version}`,
+          `the registry served ${InstallLayout.BAY_PACKAGE}@${manifest.version}, not ${version}`,
         );
       }
       const bunVersion = manifest.bay?.bun;
-      if (!bunVersion || !EXACT_VERSION.test(bunVersion)) {
+      if (!bunVersion || !VersionInstaller.EXACT_VERSION.test(bunVersion)) {
         throw new AlephaError(
-          `${BAY_PACKAGE}@${version} names no exact Bun in bay.bun`,
+          `${InstallLayout.BAY_PACKAGE}@${version} names no exact Bun in bay.bun`,
         );
       }
       const bun = await this.bun.ensure(paths, bunVersion);
       const answered = await this.reportedVersion(bun, this.layout.entry(work));
       if (answered !== version) {
         throw new AlephaError(
-          `${BAY_PACKAGE}@${version} answers "bay version" with ${answered ?? "nothing"}`,
+          `${InstallLayout.BAY_PACKAGE}@${version} answers "bay version" with ${answered ?? "nothing"}`,
         );
       }
 
@@ -182,15 +176,11 @@ export class VersionInstaller {
     }
   }
 
-  /**
-   * The Bun of a version already in place, or undefined when the folder is
-   * missing or not that version.
-   */
   public async installed(
     dir: string,
     version: string,
   ): Promise<string | undefined> {
-    if (!(await exists(this.layout.entry(dir)))) return undefined;
+    if (!(await BunInstaller.exists(this.layout.entry(dir)))) return undefined;
     try {
       const manifest = JSON.parse(
         await readFile(this.layout.manifest(dir), "utf8"),
@@ -205,12 +195,14 @@ export class VersionInstaller {
     registry: string,
     version: string,
   ): Promise<{ integrity: string; attestationsUrl?: string }> {
-    const url = `${registry}/${BAY_PACKAGE.replace("/", "%2f")}/${version}`;
+    const url = `${registry}/${InstallLayout.BAY_PACKAGE.replace("/", "%2f")}/${version}`;
     const response = await fetch(url, {
       headers: { accept: "application/json" },
     });
     if (response.status === 404) {
-      throw new AlephaError(`${BAY_PACKAGE}@${version} is not on ${registry}`);
+      throw new AlephaError(
+        `${InstallLayout.BAY_PACKAGE}@${version} is not on ${registry}`,
+      );
     }
     if (!response.ok) {
       throw new AlephaError(`GET ${url} answered ${response.status}`);
@@ -221,7 +213,7 @@ export class VersionInstaller {
     };
     if (body.version !== version || !body.dist?.integrity) {
       throw new AlephaError(
-        `${registry} has no integrity for ${BAY_PACKAGE}@${version}`,
+        `${registry} has no integrity for ${InstallLayout.BAY_PACKAGE}@${version}`,
       );
     }
     return {
@@ -233,7 +225,7 @@ export class VersionInstaller {
   protected async attestations(
     registry: string,
     version: string,
-    url = `${registry}/-/npm/v1/attestations/${BAY_PACKAGE}@${version}`,
+    url = `${registry}/-/npm/v1/attestations/${InstallLayout.BAY_PACKAGE}@${version}`,
   ): Promise<AttestationList> {
     const response = await fetch(url, {
       headers: { accept: "application/json" },
@@ -247,16 +239,13 @@ export class VersionInstaller {
     return (await response.json()) as AttestationList;
   }
 
-  /**
-   * Remove every version but `keep`, and every Bun none of them pins.
-   */
   public async prune(
     install: InstallPaths,
     keep: Array<string | undefined>,
   ): Promise<void> {
     const kept = new Set(keep.filter((it): it is string => !!it));
     const buns = new Set<string>();
-    for (const version of await listDir(install.versions)) {
+    for (const version of await this.listDir(install.versions)) {
       if (version.startsWith(".")) continue;
       const dir = this.layout.versionDir(install, version);
       if (kept.has(version)) {
@@ -268,7 +257,7 @@ export class VersionInstaller {
     }
     const active = await this.layout.activeBun(install);
     if (active) buns.add(active);
-    for (const bun of await listDir(install.bunRoot)) {
+    for (const bun of await this.listDir(install.bunRoot)) {
       if (bun === "current" || bun.startsWith(".") || buns.has(bun)) continue;
       await rm(join(install.bunRoot, bun), { recursive: true, force: true });
     }
@@ -298,24 +287,12 @@ export class VersionInstaller {
       return undefined;
     }
   }
-}
 
-const listDir = async (dir: string): Promise<string[]> => {
-  try {
-    return await readdir(dir);
-  } catch {
-    return [];
+  protected async listDir(dir: string): Promise<string[]> {
+    try {
+      return await readdir(dir);
+    } catch {
+      return [];
+    }
   }
-};
-
-/** The integrity `bun.lock` recorded for `@alepha/bay@<version>`. */
-export const lockedIntegrity = (
-  lock: string,
-  version: string,
-): string | undefined => {
-  const key = `"${BAY_PACKAGE}@${version}"`;
-  const at = lock.indexOf(key);
-  if (at < 0) return undefined;
-  const end = lock.indexOf("]", at);
-  return /"(sha512-[A-Za-z0-9+/=]+)"/.exec(lock.slice(at, end))?.[1];
-};
+}

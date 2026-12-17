@@ -23,7 +23,7 @@ import { AlephaServerLinksClient } from "alepha/server/links";
 import { AppDeployer } from "../src/apps/AppDeployer.ts";
 import { AppProxy } from "../src/apps/AppProxy.ts";
 import { Apps } from "../src/apps/Apps.ts";
-import { AppStore, upstreamPort } from "../src/apps/AppStore.ts";
+import { AppStore } from "../src/apps/AppStore.ts";
 import { AppSupervisor } from "../src/apps/AppSupervisor.ts";
 import { DockerClient } from "../src/apps/DockerClient.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
@@ -226,7 +226,9 @@ describe.skipIf(!hasDocker)("apps on Docker", () => {
       await supervisor.prepareRuntime(app);
       await supervisor.start(app);
       const page = await (
-        await fetch(`http://127.0.0.1:${upstreamPort(store.get(key2)!)}/`)
+        await fetch(
+          `http://127.0.0.1:${AppStore.upstreamPort(store.get(key2)!)}/`,
+        )
       ).text();
       expect(page).toContain("nginx");
       expect(store.get(key2)?.healthCheck).toBe("http");
@@ -648,7 +650,9 @@ describe.skipIf(!hasDocker)("app commands over the machine link", () => {
       const store = alepha.inject(AppStore);
       const record = store.get(`acme-web/${env}`)!;
       expect(
-        await (await fetch(`http://127.0.0.1:${upstreamPort(record)}/`)).text(),
+        await (
+          await fetch(`http://127.0.0.1:${AppStore.upstreamPort(record)}/`)
+        ).text(),
       ).toBe(`ok acme-web-${env}`);
       // The key the app runs on went to Lore; Lore's set never supplied one.
       expect(escrowed).toHaveLength(1);

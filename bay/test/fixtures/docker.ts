@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { DockerClient, dockerSocket } from "../../src/apps/DockerClient.ts";
+import { DockerClient } from "../../src/apps/DockerClient.ts";
 
 /**
  * The Docker socket this machine's specs may use, or `undefined` when there
@@ -11,7 +11,7 @@ import { DockerClient, dockerSocket } from "../../src/apps/DockerClient.ts";
 export const reachableDocker = async (): Promise<string | undefined> => {
   let socket: string;
   try {
-    socket = dockerSocket();
+    socket = DockerClient.dockerSocket();
   } catch {
     return undefined;
   }

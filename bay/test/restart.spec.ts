@@ -15,11 +15,7 @@ import { ServiceManager } from "../src/core/ServiceManager.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
 import { Ledger, LedgerBusy } from "../src/daemon/Ledger.ts";
 import { Runners } from "../src/runners/Runners.ts";
-import {
-  RESTARTING_REASON,
-  Restarter,
-  STEP_RESTARTING,
-} from "../src/upgrade/Restarter.ts";
+import { Restarter } from "../src/upgrade/Restarter.ts";
 
 /**
  * `bay-restart` (#Q5284): refused while a job runs or with no supervisor,
@@ -177,7 +173,10 @@ describe("bay-restart", () => {
     try {
       await ctx.until(() => ctx.restarts() === 1);
       expect(ctx.acks()).toContainEqual(
-        expect.objectContaining({ status: "running", step: STEP_RESTARTING }),
+        expect.objectContaining({
+          status: "running",
+          step: Restarter.STEP_RESTARTING,
+        }),
       );
       expect(ctx.state.current.restart).toEqual({
         commandId: COMMAND_ID,
@@ -185,7 +184,7 @@ describe("bay-restart", () => {
         pid: process.pid,
       });
       // No job is taken until the stop (#Q5290), and the ledger is frozen (#Q5447).
-      expect(ctx.runners.closedFor).toBe(RESTARTING_REASON);
+      expect(ctx.runners.closedFor).toBe(Restarter.RESTARTING_REASON);
       expect(ctx.ledger.isFrozen).toBe(true);
       expect(() => ctx.ledger.begin("deploy web/prod")).toThrow(LedgerBusy);
       await Bun.sleep(100);

@@ -3,109 +3,13 @@ import { isAbsolute, join, relative } from "node:path";
 
 import { AlephaError } from "alepha";
 
-import { ComposeRunner } from "./ComposeRunner.ts";
-import { parseXLore, type XLore } from "./xlore.ts";
-
-/** The compose file names Compose itself looks for, in its order. */
-export const COMPOSE_NAMES = [
-  "compose.yaml",
-  "compose.yml",
-  "docker-compose.yaml",
-  "docker-compose.yml",
-];
-
-/** Stands in for an app service's image while Compose reads the file. */
-export const APP_PLACEHOLDER_IMAGE = "bay.invalid/app-service";
-
-/** Parks app services in the override: a profile nobody activates. */
-export const APP_SERVICE_PROFILE = "bay-app-service";
-
-const PREPARED_FILE = ".bay-compose.yml";
-const OVERRIDE_FILE = ".bay-override.yml";
-
 import { ComposeRefusal } from "../errors/BayErrors.ts";
+import { parseXLore, type XLore } from "../helpers/xlore.ts";
+import { ComposeRunner } from "./ComposeRunner.ts";
 
 export { ComposeRefusal };
 
 type Tree = Record<string, any>;
-
-/** The compose file at a bundle's root. */
-export const composeFile = (dir: string): string => {
-  for (const name of COMPOSE_NAMES) {
-    const path = join(dir, name);
-    if (existsSync(path)) return path;
-  }
-  throw new ComposeRefusal(
-    "the bundle has no compose file at its root (compose.yaml, compose.yml, docker-compose.yaml or docker-compose.yml)",
-  );
-};
-
-const VARIABLE_REF = /\$\$|\$\{([^}]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
-
-/**
- * The variables a compose file needs with no value and no default. Compose
- * blanks them with a warning nobody reads, and a service then starts with an
- * empty password.
- */
-export const unsetVariables = (
-  text: string,
-  vars: Record<string, string>,
-): string[] => {
-  const missing = new Set<string>();
-  for (const m of text.matchAll(VARIABLE_REF)) {
-    if (m[0] === "$$") continue;
-    let name = m[2] ?? "";
-    let hasDefault = false;
-    if (m[0].startsWith("${")) {
-      const inner = m[1] ?? "";
-      const i = inner.search(/[:\-?]/);
-      if (i < 0) name = inner;
-      else {
-        name = inner.slice(0, i);
-        const op = inner.slice(i);
-        hasDefault = op.startsWith(":-") || op.startsWith("-");
-      }
-    }
-    if (!name || hasDefault) continue;
-    if (!(name in vars)) missing.add(name);
-  }
-  return [...missing].sort();
-};
-
-const isMap = (v: unknown): v is Tree =>
-  !!v && typeof v === "object" && !Array.isArray(v);
-
-/**
- * Why a path cannot be used, or undefined when it can: inside the bundle
- * and, unless optional, present there.
- */
-const bundleProblem = (
-  dir: string,
-  what: string,
-  src: string,
-  optional = false,
-): string | undefined => {
-  if (src.startsWith("~"))
-    return `${what} ${src} is outside the bundle: only files the bundle carries can be used`;
-  const path = isAbsolute(src) ? src : join(dir, src);
-  const rel = relative(dir, path);
-  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel))
-    return `${what} ${src} is outside the bundle: only files the bundle carries can be used`;
-  if (!optional && !existsSync(path))
-    return `${what} ./${rel} is not in the bundle: add it next to the compose file`;
-  return undefined;
-};
-
-const envFiles = (v: unknown): Array<{ path: string; optional: boolean }> => {
-  const entries = Array.isArray(v) ? v : v === undefined ? [] : [v];
-  return entries.flatMap((e) =>
-    typeof e === "string"
-      ? [{ path: e, optional: false }]
-      : isMap(e) && typeof e.path === "string"
-        ? [{ path: e.path, optional: e.required === false }]
-        : [],
-  );
-};
 
 /** A container port a service published, as Bay rewrote it. */
 export interface PublishedPort {
@@ -113,24 +17,145 @@ export interface PublishedPort {
   hostPort: number;
 }
 
-const toInt = (v: unknown): number =>
-  typeof v === "number"
-    ? Math.trunc(v)
-    : typeof v === "string"
-      ? Number.parseInt(v, 10) || 0
-      : 0;
+/** What Bay applies on top of the user's compose file. */
+export interface StackPlan {
+  /** Every Compose service's container name, after the stack environment. */
+  containerNames: Record<string, string>;
+  images: Record<string, string>;
+  ports: Record<string, PublishedPort[]>;
+  /** The app services Bay runs itself, parked in a profile Compose never starts. */
+  apps: string[];
+}
 
 /**
  * A compose file read, validated and normalised for one stack environment.
- *
- * Compose does the parsing, normalisation and interpolation (`docker compose
- * config`), so Bay never disagrees with how Compose reads the file. What
- * Compose drops (`x-lore`) is read from the raw YAML; what it would blank
- * (an unset `${VAR}`) or act on while reading (`include`, `extends.file`,
- * `env_file` outside the bundle) is refused first. The interpolation sees the
- * stack's variables and nothing of Bay's environment.
  */
 export class LoadedStack {
+  /** The compose file names Compose itself looks for, in its order. */
+  public static readonly COMPOSE_NAMES = [
+    "compose.yaml",
+    "compose.yml",
+    "docker-compose.yaml",
+    "docker-compose.yml",
+  ];
+  /** Stands in for an app service's image while Compose reads the file. */
+  public static readonly APP_PLACEHOLDER_IMAGE = "bay.invalid/app-service";
+  /** Parks app services in the override: a profile nobody activates. */
+  public static readonly APP_SERVICE_PROFILE = "bay-app-service";
+  protected static readonly PREPARED_FILE = ".bay-compose.yml";
+  protected static readonly OVERRIDE_FILE = ".bay-override.yml";
+  protected static readonly VARIABLE_REF =
+    /\$\$|\$\{([^}]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
+
+  /** The compose file at a bundle's root. */
+  public static composeFile(dir: string): string {
+    for (const name of LoadedStack.COMPOSE_NAMES) {
+      const path = join(dir, name);
+      if (existsSync(path)) return path;
+    }
+    throw new ComposeRefusal(
+      "the bundle has no compose file at its root (compose.yaml, compose.yml, docker-compose.yaml or docker-compose.yml)",
+    );
+  }
+
+  /**
+   * The variables a compose file needs with no value and no default. Compose
+   * blanks them with a warning nobody reads, and a service then starts with an
+   * empty password.
+   */
+  public static unsetVariables(
+    text: string,
+    vars: Record<string, string>,
+  ): string[] {
+    const missing = new Set<string>();
+    for (const m of text.matchAll(LoadedStack.VARIABLE_REF)) {
+      if (m[0] === "$$") continue;
+      let name = m[2] ?? "";
+      let hasDefault = false;
+      if (m[0].startsWith("${")) {
+        const inner = m[1] ?? "";
+        const i = inner.search(/[:\-?]/);
+        if (i < 0) name = inner;
+        else {
+          name = inner.slice(0, i);
+          const op = inner.slice(i);
+          hasDefault = op.startsWith(":-") || op.startsWith("-");
+        }
+      }
+      if (!name || hasDefault) continue;
+      if (!(name in vars)) missing.add(name);
+    }
+    return [...missing].sort();
+  }
+
+  protected static isMap(v: unknown): v is Tree {
+    return !!v && typeof v === "object" && !Array.isArray(v);
+  }
+
+  protected static bundleProblem(
+    dir: string,
+    what: string,
+    src: string,
+    optional = false,
+  ): string | undefined {
+    if (src.startsWith("~"))
+      return `${what} ${src} is outside the bundle: only files the bundle carries can be used`;
+    const path = isAbsolute(src) ? src : join(dir, src);
+    const rel = relative(dir, path);
+    if (rel === ".." || rel.startsWith("../") || isAbsolute(rel))
+      return `${what} ${src} is outside the bundle: only files the bundle carries can be used`;
+    if (!optional && !existsSync(path))
+      return `${what} ./${rel} is not in the bundle: add it next to the compose file`;
+    return undefined;
+  }
+
+  protected static envFiles(
+    v: unknown,
+  ): Array<{ path: string; optional: boolean }> {
+    const entries = Array.isArray(v) ? v : v === undefined ? [] : [v];
+    return entries.flatMap((e) =>
+      typeof e === "string"
+        ? [{ path: e, optional: false }]
+        : LoadedStack.isMap(e) && typeof e.path === "string"
+          ? [{ path: e.path, optional: e.required === false }]
+          : [],
+    );
+  }
+
+  protected static toInt(v: unknown): number {
+    return typeof v === "number"
+      ? Math.trunc(v)
+      : typeof v === "string"
+        ? Number.parseInt(v, 10) || 0
+        : 0;
+  }
+
+  public static renderOverride(plan: StackPlan): string {
+    const q = (s: string) => JSON.stringify(s);
+    const names = [
+      ...new Set([...Object.keys(plan.containerNames), ...plan.apps]),
+    ].sort();
+    const lines = [
+      "# Written by Bay: its changes on top of the stack's own compose file.",
+      "services:",
+    ];
+    for (const name of names) {
+      lines.push(`  ${q(name)}:`);
+      if (plan.apps.includes(name)) {
+        lines.push(`    profiles: [${q(LoadedStack.APP_SERVICE_PROFILE)}]`);
+        continue;
+      }
+      lines.push(`    container_name: ${q(plan.containerNames[name]!)}`);
+      if (plan.images[name]) lines.push(`    image: ${q(plan.images[name]!)}`);
+      lines.push("    ports: !override");
+      const ports = plan.ports[name] ?? [];
+      if (!ports.length) lines.push("      []");
+      for (const p of ports)
+        lines.push(`      - ${q(`127.0.0.1:${p.hostPort}:${p.target}`)}`);
+    }
+    return `${lines.join("\n")}\n`;
+  }
+
   public model: Tree = {};
   public services: string[] = [];
   public raw: Record<string, Tree> = {};
@@ -159,8 +184,8 @@ export class LoadedStack {
     runner = new ComposeRunner(),
   ): Promise<LoadedStack> {
     const loaded = new LoadedStack(dir, project, vars, runner);
-    const text = await Bun.file(composeFile(dir)).text();
-    const missing = unsetVariables(text, vars);
+    const text = await Bun.file(LoadedStack.composeFile(dir)).text();
+    const missing = LoadedStack.unsetVariables(text, vars);
     if (missing.length)
       throw new ComposeRefusal(
         `the compose file uses ${missing.map((n) => `\${${n}}`).join(", ")} with no value and no default: set ${missing.length === 1 ? "it" : "them"} with \`bay stacks env <stack/env> --set NAME=value\`, or give a default (\${NAME:-value})`,
@@ -173,12 +198,12 @@ export class LoadedStack {
         `the compose file is not valid YAML: ${(error as Error).message}`,
       );
     }
-    if (!isMap(doc))
+    if (!LoadedStack.isMap(doc))
       throw new ComposeRefusal("the compose file is not a mapping");
-    const services = isMap(doc.services) ? doc.services : {};
+    const services = LoadedStack.isMap(doc.services) ? doc.services : {};
     for (const [name, svc] of Object.entries(services)) {
-      if (isMap(svc) && svc["x-lore"] !== undefined) {
-        if (!isMap(svc["x-lore"]))
+      if (LoadedStack.isMap(svc) && svc["x-lore"] !== undefined) {
+        if (!LoadedStack.isMap(svc["x-lore"]))
           throw new ComposeRefusal(`service ${name}: x-lore must be a mapping`);
         loaded.raw[name] = svc["x-lore"];
       }
@@ -190,19 +215,24 @@ export class LoadedStack {
         "include is not allowed: Bay reads one compose file, and an include can read another environment's variables",
       );
     for (const name of Object.keys(services).sort()) {
-      const svc = isMap(services[name]) ? services[name] : {};
+      const svc = LoadedStack.isMap(services[name]) ? services[name] : {};
       const say = (m: string) => problems.push(`service ${name}: ${m}`);
-      if (isMap(svc.extends) && svc.extends.file !== undefined)
+      if (LoadedStack.isMap(svc.extends) && svc.extends.file !== undefined)
         say(
           "extends.file is not allowed: Bay reads one compose file; extend a service of this one",
         );
-      for (const f of envFiles(svc.env_file)) {
+      for (const f of LoadedStack.envFiles(svc.env_file)) {
         if (f.path.includes("$"))
           say(
             `env_file ${f.path} cannot use a variable: Bay has to see where it points`,
           );
         else {
-          const p = bundleProblem(dir, "env_file", f.path, f.optional);
+          const p = LoadedStack.bundleProblem(
+            dir,
+            "env_file",
+            f.path,
+            f.optional,
+          );
           if (p) say(p);
         }
       }
@@ -221,8 +251,12 @@ export class LoadedStack {
     let changed = false;
     for (const [name, x] of Object.entries(loaded.raw)) {
       const svc = services[name];
-      if (x.app !== undefined && isMap(svc) && svc.image === undefined) {
-        svc.image = APP_PLACEHOLDER_IMAGE;
+      if (
+        x.app !== undefined &&
+        LoadedStack.isMap(svc) &&
+        svc.image === undefined
+      ) {
+        svc.image = LoadedStack.APP_PLACEHOLDER_IMAGE;
         changed = true;
       }
     }
@@ -260,7 +294,7 @@ export class LoadedStack {
     for (const name of this.services) {
       if (out[name]!.app) continue;
       const deps = this.serviceDefs[name]?.depends_on;
-      for (const dep of Object.keys(isMap(deps) ? deps : {}))
+      for (const dep of Object.keys(LoadedStack.isMap(deps) ? deps : {}))
         if (out[dep]?.app)
           throw new ComposeRefusal(
             `service ${name} depends on ${dep}, an app service: on Bay services start first and apps after them, so drop that depends_on`,
@@ -323,7 +357,7 @@ export class LoadedStack {
       if (svc.image === undefined && this.raw[name]?.app === undefined)
         say("has no image (and is not an x-lore app)");
       for (const v of Array.isArray(svc.volumes) ? svc.volumes : []) {
-        if (!isMap(v) || v.type !== "bind") continue;
+        if (!LoadedStack.isMap(v) || v.type !== "bind") continue;
         const src = String(v.source ?? "");
         if (src === "/var/run/docker.sock" || src.endsWith("/docker.sock")) {
           say(
@@ -331,29 +365,38 @@ export class LoadedStack {
           );
           continue;
         }
-        const p = bundleProblem(this.dir, "bind mount", src);
+        const p = LoadedStack.bundleProblem(this.dir, "bind mount", src);
         if (p) say(p);
       }
     }
-    const volumes = isMap(this.model.volumes) ? this.model.volumes : {};
+    const volumes = LoadedStack.isMap(this.model.volumes)
+      ? this.model.volumes
+      : {};
     for (const name of Object.keys(volumes).sort())
-      if (isMap(volumes[name]) && volumes[name].driver_opts !== undefined)
+      if (
+        LoadedStack.isMap(volumes[name]) &&
+        volumes[name].driver_opts !== undefined
+      )
         problems.push(
           `volume ${name}: driver_opts is not allowed: they are mount options, and a bind through them reaches any host path`,
         );
-    const networks = isMap(this.model.networks) ? this.model.networks : {};
+    const networks = LoadedStack.isMap(this.model.networks)
+      ? this.model.networks
+      : {};
     problems.push(
       ...this.foreignNames("volume", volumes, "data"),
       ...this.foreignNames("network", networks, "services"),
     );
     for (const kind of ["secret", "config"]) {
-      const section = isMap(this.model[`${kind}s`])
+      const section = LoadedStack.isMap(this.model[`${kind}s`])
         ? this.model[`${kind}s`]
         : {};
       for (const name of Object.keys(section).sort()) {
-        const file = isMap(section[name]) ? section[name].file : undefined;
+        const file = LoadedStack.isMap(section[name])
+          ? section[name].file
+          : undefined;
         if (typeof file !== "string" || !file) continue;
-        const p = bundleProblem(this.dir, "file", file);
+        const p = LoadedStack.bundleProblem(this.dir, "file", file);
         if (p) problems.push(`${kind} ${name}: ${p}`);
       }
     }
@@ -366,7 +409,7 @@ export class LoadedStack {
   protected foreignNames(kind: string, section: Tree, reach: string): string[] {
     const out: string[] = [];
     for (const name of Object.keys(section).sort()) {
-      const entry = isMap(section[name]) ? section[name] : {};
+      const entry = LoadedStack.isMap(section[name]) ? section[name] : {};
       let key = "";
       if (entry.external === true) key = "external";
       else if (
@@ -395,8 +438,8 @@ export class LoadedStack {
     for (const name of this.services) {
       const svc = this.serviceDefs[name] ?? {};
       for (const port of Array.isArray(svc.ports) ? svc.ports : []) {
-        if (!isMap(port)) continue;
-        const target = toInt(port.target);
+        if (!LoadedStack.isMap(port)) continue;
+        const target = LoadedStack.toInt(port.target);
         if (!target) continue;
         const hostPort = await allocate(name, target);
         port.host_ip = "127.0.0.1";
@@ -412,14 +455,16 @@ export class LoadedStack {
     const svc = this.serviceDefs[service];
     if (!svc) return;
     const ports = Array.isArray(svc.ports) ? svc.ports : [];
-    if (!ports.some((p: Tree) => toInt(p?.target) === target))
+    if (!ports.some((p: Tree) => LoadedStack.toInt(p?.target) === target))
       svc.ports = [...ports, { target, protocol: "tcp" }];
   }
 
   /** The first published container port of a service. */
   public firstPort(service: string): number {
     const ports = this.serviceDefs[service]?.ports;
-    return Array.isArray(ports) && ports.length ? toInt(ports[0]?.target) : 0;
+    return Array.isArray(ports) && ports.length
+      ? LoadedStack.toInt(ports[0]?.target)
+      : 0;
   }
 
   /**
@@ -467,7 +512,11 @@ export class LoadedStack {
     const out: Record<string, string[]> = {};
     for (const name of this.services)
       for (const v of this.serviceDefs[name]?.volumes ?? [])
-        if (isMap(v) && v.type === "volume" && typeof v.source === "string")
+        if (
+          LoadedStack.isMap(v) &&
+          v.type === "volume" &&
+          typeof v.source === "string"
+        )
           (out[v.source] ??= []).push(name);
     return out;
   }
@@ -502,20 +551,24 @@ export class LoadedStack {
    */
   public async up(plan: StackPlan, timeoutSeconds = 300): Promise<void> {
     if (!Object.keys(plan.containerNames).length) return;
-    writeFileSync(join(this.dir, PREPARED_FILE), this.prepared, {
+    writeFileSync(join(this.dir, LoadedStack.PREPARED_FILE), this.prepared, {
       mode: 0o600,
     });
-    writeFileSync(join(this.dir, OVERRIDE_FILE), renderOverride(plan), {
-      mode: 0o600,
-    });
+    writeFileSync(
+      join(this.dir, LoadedStack.OVERRIDE_FILE),
+      LoadedStack.renderOverride(plan),
+      {
+        mode: 0o600,
+      },
+    );
     await this.runner.run(
       this.dir,
       this.project,
       [
         "--file",
-        PREPARED_FILE,
+        LoadedStack.PREPARED_FILE,
         "--file",
-        OVERRIDE_FILE,
+        LoadedStack.OVERRIDE_FILE,
         "up",
         "--detach",
         "--remove-orphans",
@@ -534,50 +587,14 @@ export class LoadedStack {
     await this.runner.run(
       this.dir,
       this.project,
-      ["--file", PREPARED_FILE, "--file", OVERRIDE_FILE, "start"],
+      [
+        "--file",
+        LoadedStack.PREPARED_FILE,
+        "--file",
+        LoadedStack.OVERRIDE_FILE,
+        "start",
+      ],
       { vars: this.vars },
     );
   }
 }
-
-/** What Bay applies on top of the user's compose file. */
-export interface StackPlan {
-  /** Every Compose service's container name, after the stack environment. */
-  containerNames: Record<string, string>;
-  images: Record<string, string>;
-  ports: Record<string, PublishedPort[]>;
-  /** The app services Bay runs itself, parked in a profile Compose never starts. */
-  apps: string[];
-}
-
-/**
- * The override file. `ports: !override` replaces the file's publications
- * rather than merging with them, which keeps `"3000:3000"` from also binding
- * every interface. Values are JSON strings, which YAML reads as the same
- * scalars, so no value can break the file.
- */
-export const renderOverride = (plan: StackPlan): string => {
-  const q = (s: string) => JSON.stringify(s);
-  const names = [
-    ...new Set([...Object.keys(plan.containerNames), ...plan.apps]),
-  ].sort();
-  const lines = [
-    "# Written by Bay: its changes on top of the stack's own compose file.",
-    "services:",
-  ];
-  for (const name of names) {
-    lines.push(`  ${q(name)}:`);
-    if (plan.apps.includes(name)) {
-      lines.push(`    profiles: [${q(APP_SERVICE_PROFILE)}]`);
-      continue;
-    }
-    lines.push(`    container_name: ${q(plan.containerNames[name]!)}`);
-    if (plan.images[name]) lines.push(`    image: ${q(plan.images[name]!)}`);
-    lines.push("    ports: !override");
-    const ports = plan.ports[name] ?? [];
-    if (!ports.length) lines.push("      []");
-    for (const p of ports)
-      lines.push(`      - ${q(`127.0.0.1:${p.hostPort}:${p.target}`)}`);
-  }
-  return `${lines.join("\n")}\n`;
-};

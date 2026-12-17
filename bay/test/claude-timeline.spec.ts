@@ -7,7 +7,7 @@ import {
   bucketsOf,
   claudeUsageTimeline,
   MAX_USAGE_BUCKETS,
-} from "../src/runners/claudeTimeline.ts";
+} from "../src/helpers/claudeTimeline.ts";
 import { ClaudeResult } from "../src/runners/results.ts";
 
 const assistant = (id: string, at: string, model: string, output: number) =>

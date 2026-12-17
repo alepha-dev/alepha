@@ -7,9 +7,9 @@ import { StateStore } from "../config/StateStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { ServiceManager } from "../core/ServiceManager.ts";
-import { AlephaBayDaemon } from "../daemon/AlephaBayDaemon.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { userFlag } from "../helpers/flags.ts";
+import { AlephaBayDaemon } from "../modules/AlephaBayDaemon.ts";
 import { Handoff } from "../upgrade/Handoff.ts";
 
 /**

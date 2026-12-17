@@ -1,83 +1,55 @@
 import { join } from "node:path";
 
-import {
-  machineAppBackupPayloadSchema,
-  machineAppBackupPolicyPayloadSchema,
-  machineAppPayloadSchema,
-  machineAppRestorePayloadSchema,
-  type MachineAppOutcome,
-} from "@lore/core/machine";
-import { AlephaError, $hook, $inject } from "alepha";
+import { $hook, $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
-import { loadEnvFile, writeEnvFile } from "../apps/appEnv.ts";
 import {
   type AppBackupState,
   type AppRecord,
   AppStore,
-  appKey,
   type BackupRecord,
-  instanceSegment,
-  isComposeMember,
 } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
-import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { Ledger } from "../daemon/Ledger.ts";
-import { LoreCommands } from "../link/LoreCommands.ts";
-import { MachineInventory } from "../link/MachineInventory.ts";
-import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
-import {
-  BackupStore,
-  type BackupResult,
-  type Fetched,
-  installBundle,
-  NotRolledBackError,
-  sha256Hex,
-} from "./BackupStore.ts";
-import { type BackupTarget } from "./BackupTarget.ts";
-import { BackupTargetProvider } from "./BackupTargetProvider.ts";
+import { BackupRefused, ControlRefusal } from "../errors/BayErrors.ts";
+import { loadEnvFile, writeEnvFile } from "../helpers/appEnv.ts";
 import { HostChangeNotifier } from "./HostChangeNotifier.ts";
+import { ServiceDumpRegistry } from "./ServiceDumpRegistry.ts";
 import {
   BUILT_IN_POLICY,
   type BackupPolicy,
   type EffectivePolicy,
   isDue,
-  isStale,
   keepsEverything,
-  nextBackupAt,
   policyLine,
   readPolicy,
   resolvePolicy,
-  retentionWords,
-  scheduleWords,
-} from "./policy.ts";
-import { TAG_PRE_DEPLOY, TAG_PRE_RESTORE } from "./retention.ts";
-import { discoverSqlite } from "./sqlite.ts";
+} from "../helpers/policy.ts";
+import { TAG_PRE_DEPLOY, TAG_PRE_RESTORE } from "../helpers/retention.ts";
+import { discoverSqlite } from "../helpers/sqlite.ts";
+import { MachineInventory } from "../link/MachineInventory.ts";
+import { MachineLink } from "../link/MachineLink.ts";
+import {
+  BackupInventory,
+  type InventoryBackupFields,
+  type TargetHealth,
+} from "./BackupInventory.ts";
+import {
+  BackupStore,
+  type BackupResult,
+  type Fetched,
+  NotRolledBackError,
+} from "./BackupStore.ts";
+import type { BackupTarget } from "./BackupTarget.ts";
+import { BackupTargetProvider } from "./BackupTargetProvider.ts";
 
-const TICK_MILLIS = 60_000;
-const PROBE_EVERY_MILLIS = 5 * 60_000;
-/** Failed probes in a row before the target is down rather than degraded. */
-const DOWN_AFTER = 3;
-/** A table this many rows or more emptied since the last backup is an anomaly. */
-const SHRINK_FLOOR = 64 * 1024;
-const MAX_TEXT = 500;
-
-const clip = (s: string) =>
-  s.length <= MAX_TEXT ? s : `${s.slice(0, MAX_TEXT - 1)}...`;
-
-export interface TargetHealth {
-  status: "unknown" | "unconfigured" | "ok" | "degraded" | "down";
-  label?: string;
-  since?: string;
-  lastProbeAt?: string;
-  lastError?: string;
-  failures: number;
-}
+export { BackupRefused };
+export type { InventoryBackupFields, TargetHealth };
 
 export interface RestoreOptions {
   /** A backup key or stamp; else the newest, at or before `at`. */
@@ -91,121 +63,32 @@ export interface RestoreOptions {
 }
 
 /**
- * An app's backups as the machine inventory reports them (#Q5104): the
- * flat fields and the `backup` block a Go Bay host reports per instance
- * (Lore's `hostInventoryAppSchema` and `hostInventoryBackupSchema`), so
- * Lore reads a machine copy's backups the way it reads a host's.
- */
-export interface InventoryBackupFields {
-  /** Whether Bay owns a database for the app, so backs it up at all. */
-  backups: boolean;
-  lastBackupAt?: string;
-  backupStale?: boolean;
-  lastBackupError?: string;
-  backup?: {
-    /** Worst first: unconfigured, restore-pending, off, failing, never, stale, ok. */
-    state: string;
-    policy: {
-      enabled: boolean;
-      schedule: string;
-      retention: string;
-      everySeconds?: number;
-      timezone?: string;
-      onDeploy: boolean;
-      prune?: string;
-      verifyEverySeconds?: number;
-      sources?: Record<string, string>;
-    };
-    target?: {
-      status: string;
-      since?: string;
-      lastProbeAt?: string;
-      lastError?: string;
-      bucket?: string;
-    };
-    nextAt?: string;
-    last?: {
-      at: string;
-      key: string;
-      kind?: string;
-      trigger?: string;
-      tag?: string;
-      release?: string;
-      rawBytes?: number;
-      storedBytes?: number;
-      durationMs?: number;
-      files?: number;
-      databases?: Array<{
-        path: string;
-        rawBytes: number;
-        integrity?: string;
-        tables: number;
-        topTables?: Array<{ table: string; rows: number }>;
-      }>;
-      anomalies?: string[];
-    };
-    failure?: {
-      at: string;
-      stage?: string;
-      message: string;
-      consecutive: number;
-    };
-    catalog?: AppBackupState["catalog"];
-    verify?: {
-      at: string;
-      key?: string;
-      ok: boolean;
-      error?: string;
-      durationMs?: number;
-      counts?: {
-        tables: number;
-        foreignKeys?: number;
-        indexes?: number;
-        sequences?: number;
-      };
-    };
-    restore?: {
-      at: string;
-      key?: string;
-      reason?: string;
-      trigger?: string;
-      status: string;
-      preRestoreKey?: string;
-    };
-    restorePending?: { since: string; reason?: string };
-    notCovered?: string[];
-  };
-}
-
-/** Refused before anything ran: a client mistake, never a failure to record. */
-import { BackupRefused } from "../errors/BayErrors.ts";
-
-export { BackupRefused };
-
-/**
  * Bay's backups of app databases: every SQLite file of an instance's
  * `data/`, snapshotted hot with `VACUUM INTO`, checked, gzipped and
- * streamed to the backup target (S3), with a signed manifest; on a
- * schedule, before a deploy, and by hand. A first deploy on an empty
- * database restores the newest backup; one that cannot holds the schedule
- * and the pruning until someone restores or dismisses.
+ * streamed to the backup target (S3 or folder), with a signed manifest; on a
+ * schedule, before a deploy, and by hand.
  */
 export class Backups {
+  protected static readonly TICK_MILLIS = 60_000;
+  protected static readonly PROBE_EVERY_MILLIS = 5 * 60_000;
+  /** Failed probes in a row before the target is down rather than degraded. */
+  protected static readonly DOWN_AFTER = 3;
+
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
   protected readonly state = $inject(StateStore);
   protected readonly info = $inject(BayInfo);
   protected readonly daemon = $inject(BayDaemon);
-  protected readonly control = $inject(ControlServer);
   protected readonly link = $inject(MachineLink);
-  protected readonly lore = $inject(LoreCommands);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly ledger = $inject(Ledger);
   protected readonly hostChanges = $inject(HostChangeNotifier);
   protected readonly targets = $inject(BackupTargetProvider);
+  protected readonly backupInventory = $inject(BackupInventory);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly serviceDumps = $inject(ServiceDumpRegistry);
   protected readonly retries = new Map<
     string,
     { failures: number; at: number }
@@ -231,16 +114,12 @@ export class Backups {
         name: "backups",
         start: () => {
           if (!this.config.current.apps.enabled) return;
-          // The first tick waits a minute: the apps part has to have
-          // reconciled what runs before a backup looks at it.
-          this.timer = setInterval(() => void this.tick(), TICK_MILLIS);
+          this.timer = setInterval(() => void this.tick(), Backups.TICK_MILLIS);
         },
         stop: () => {
           clearInterval(this.timer);
         },
       });
-      this.registerRoutes();
-      this.registerCommands();
       this.inventory.register("backups", async () =>
         this.config.current.apps.enabled ? this.inventoryPart() : undefined,
       );
@@ -291,8 +170,8 @@ export class Backups {
       this.health = {
         ...this.health,
         failures,
-        lastError: clip((error as Error).message),
-        status: failures >= DOWN_AFTER ? "down" : "degraded",
+        lastError: BackupInventory.clip((error as Error).message),
+        status: failures >= Backups.DOWN_AFTER ? "down" : "degraded",
       };
       if (this.health.status === "down" && prev !== "down")
         this.log.error("The backup target is down", {
@@ -341,7 +220,7 @@ export class Backups {
       policy: policyLine(effective),
     });
     this.emit("backup.policy-changed", app, {
-      policy: clip(policyLine(effective)),
+      policy: BackupInventory.clip(policyLine(effective)),
     });
     return effective;
   }
@@ -381,7 +260,7 @@ export class Backups {
   }
 
   protected instance(app: AppRecord): string {
-    return instanceSegment(app.name, app.env);
+    return AppStore.instanceSegment(app.name, app.env);
   }
 
   protected backsUp(app: AppRecord): string | undefined {
@@ -459,7 +338,7 @@ export class Backups {
         app,
         this.dateTime.nowMillis() - started,
       );
-      record.anomalies = anomalies(app.backup?.last, record);
+      record.anomalies = BackupInventory.anomalies(app.backup?.last, record);
       if (record.anomalies.length)
         this.log.warn("A backup looks unlike the previous one", {
           app: key,
@@ -526,7 +405,7 @@ export class Backups {
     const manifest = await store.manifest(latest.key).catch(() => undefined);
     if (manifest?.machineId && manifest.machineId !== ours)
       throw new BackupRefused(
-        `${store.target.label}/${BackupStore.dbPrefix(this.instance(app))} holds backups another machine (${manifest.machineId}) writes: two machines backing up one instance name would prune each other's. Restore from them here first (bay apps restore ${appKey(app.name, app.env)}), which hands the prefix to this machine, or give one of them another backup prefix`,
+        `${store.target.label}/${BackupStore.dbPrefix(this.instance(app))} holds backups another machine (${manifest.machineId}) writes: two machines backing up one instance name would prune each other's. Restore from them here first (bay apps restore ${AppStore.appKey(app.name, app.env)}), which hands the prefix to this machine, or give one of them another backup prefix`,
       );
   }
 
@@ -546,9 +425,9 @@ export class Backups {
       storedBytes: result.storedBytes,
       durationMs,
       databases: result.manifest.files.slice(0, 20).map((f) => ({
-        path: clip(f.path),
+        path: BackupInventory.clip(f.path),
         rawBytes: f.rawBytes,
-        integrity: clip(f.integrity),
+        integrity: BackupInventory.clip(f.integrity),
         tables: f.tables,
         topTables: f.tableRows?.slice(0, 5),
       })),
@@ -561,14 +440,14 @@ export class Backups {
       b.failure = {
         at: this.dateTime.nowISOString(),
         stage,
-        error: clip(error.message),
+        error: BackupInventory.clip(error.message),
         consecutive: (b.failure?.consecutive ?? 0) + 1,
       };
     }).catch(() => undefined);
     if (!app) return;
     this.emit("backup.failed", app, {
       stage,
-      error: clip(error.message),
+      error: BackupInventory.clip(error.message),
       consecutive: app.backup?.failure?.consecutive ?? 1,
     });
     this.refreshInventory();
@@ -684,8 +563,8 @@ export class Backups {
     if (!latest)
       throw new BackupRefused(
         at
-          ? `no backup of ${appKey(app.name, app.env)} at or before ${at.toISOString()}`
-          : `no backup of ${appKey(app.name, app.env)} in ${store.target.label}`,
+          ? `no backup of ${AppStore.appKey(app.name, app.env)} at or before ${at.toISOString()}`
+          : `no backup of ${AppStore.appKey(app.name, app.env)} in ${store.target.label}`,
       );
     return latest.key;
   }
@@ -749,7 +628,10 @@ export class Backups {
         const hold = this.supervisor.hold(key);
         try {
           if (wasRunning) await this.supervisor.stop(app);
-          const installed = installBundle(fetched, this.dataDir(app));
+          const installed = BackupStore.installBundle(
+            fetched,
+            this.dataDir(app),
+          );
           const secret = await this.settleSecret(app, fetched, {
             withKey: options.withKey,
           });
@@ -759,7 +641,9 @@ export class Backups {
               at: this.dateTime.nowISOString(),
               key: backupKey,
               trigger: options.trigger,
-              reason: options.reason ? clip(options.reason) : undefined,
+              reason: options.reason
+                ? BackupInventory.clip(options.reason)
+                : undefined,
               preRestoreKey,
               appSecret: secret.outcome,
             };
@@ -773,7 +657,9 @@ export class Backups {
           this.emit("restore.completed", app, {
             key: backupKey,
             trigger: options.trigger,
-            reason: options.reason ? clip(options.reason) : undefined,
+            reason: options.reason
+              ? BackupInventory.clip(options.reason)
+              : undefined,
             preRestoreKey,
             appSecret: secret.outcome,
           });
@@ -818,7 +704,7 @@ export class Backups {
     fetched: Fetched,
     options: { withKey?: boolean; fresh?: boolean },
   ): Promise<{ outcome: string; note?: string; warning?: string }> {
-    const key = appKey(app.name, app.env);
+    const key = AppStore.appKey(app.name, app.env);
     if (fetched.appSecretStatus === "absent")
       return {
         outcome: "absent",
@@ -864,7 +750,7 @@ export class Backups {
     return {
       outcome: "kept",
       warning:
-        sha256Hex(current) === sha256Hex(snapshotKey)
+        BackupStore.sha256Hex(current) === BackupStore.sha256Hex(snapshotKey)
           ? undefined
           : `${key} keeps its current APP_SECRET, which is not the one this backup's data was sealed with: MFA enrolled under the backup's key will not open, and links it signed will not verify. \`bay apps restore ${key} --key <this backup> --with-key\` restores the backup's key with its data, and signs every current session out`,
     };
@@ -910,7 +796,7 @@ export class Backups {
       );
     }
     try {
-      installBundle(fetched, this.dataDir(app));
+      BackupStore.installBundle(fetched, this.dataDir(app));
       const secret = await this.settleSecret(app, fetched, {
         fresh: secretFresh,
       });
@@ -960,10 +846,12 @@ export class Backups {
     const app = await this.patchBackup(key, (b) => {
       b.restorePending = {
         since: this.dateTime.nowISOString(),
-        reason: clip(reason),
+        reason: BackupInventory.clip(reason),
       };
     });
-    this.emit("restore.pending", app, { reason: clip(reason) });
+    this.emit("restore.pending", app, {
+      reason: BackupInventory.clip(reason),
+    });
     return {
       database: `empty (${reason})`,
       restorePending: true,
@@ -1007,21 +895,16 @@ export class Backups {
       this.health = { status: "unconfigured", failures: 0 };
       return;
     }
-    if (now.getTime() - this.probedAt >= PROBE_EVERY_MILLIS) {
+    if (now.getTime() - this.probedAt >= Backups.PROBE_EVERY_MILLIS) {
       this.probedAt = now.getTime();
       await this.probe();
     }
     for (const app of this.store.list()) {
-      const key = appKey(app.name, app.env);
-      if (isComposeMember(app)) {
-        if (
-          !app.stackBackup ||
-          !this.serviceDumps ||
-          !app.stack ||
-          !app.service
-        )
-          continue;
-        if (this.serviceDumps.isStopped?.(app.stack, app.env)) continue;
+      const key = AppStore.appKey(app.name, app.env);
+      if (AppStore.isComposeMember(app)) {
+        const dumps = this.serviceDumps.current();
+        if (!app.stackBackup || !dumps || !app.stack || !app.service) continue;
+        if (dumps.isStopped?.(app.stack, app.env)) continue;
         const policy = this.effective(app);
         const retry = this.retries.get(key);
         if (retry && now.getTime() < retry.at) continue;
@@ -1030,7 +913,7 @@ export class Backups {
           : undefined;
         if (isDue(policy, last, now)) {
           try {
-            await this.serviceDumps.backup(app.stack, app.env, app.service, {
+            await dumps.backup(app.stack, app.env, app.service, {
               trigger: "schedule",
             });
             this.retries.delete(key);
@@ -1054,7 +937,7 @@ export class Backups {
           app.backup?.last &&
           now.getTime() - verified >= policy.verifyEvery
         ) {
-          await this.serviceDumps
+          await dumps
             .verify?.(app.stack, app.env, app.service)
             .catch(() => {});
         }
@@ -1115,14 +998,14 @@ export class Backups {
     } catch (error) {
       this.emit("verify.failed", app, {
         key: backupKey,
-        error: clip((error as Error).message),
+        error: BackupInventory.clip((error as Error).message),
       });
       await this.patchBackup(key, (b) => {
         b.lastVerify = {
           at,
           key: backupKey,
           ok: false,
-          error: clip((error as Error).message),
+          error: BackupInventory.clip((error as Error).message),
         };
       });
       this.refreshInventory();
@@ -1144,238 +1027,8 @@ export class Backups {
       policy: policyLine(policy),
       effective: policy,
       ...app.backup,
-      notBackedUp: this.notCovered(app),
+      notBackedUp: this.backupInventory.notCovered(app),
     };
-  }
-
-  // --------------------------------------------------------- the socket
-
-  protected registerRoutes(): void {
-    const keyOf = (body: unknown) => {
-      const key = (body as { key?: unknown })?.key;
-      if (typeof key !== "string" || !key)
-        throw new ControlRefusal("name the app: name/env");
-      return key;
-    };
-    this.control.route("POST", "/v1/apps/backup", ({ body }) => {
-      const b = body as { tag?: string };
-      return this.backup(keyOf(body), { trigger: "manual", tag: b.tag });
-    });
-    this.control.route("POST", "/v1/apps/backup/status", ({ body }) =>
-      this.status(keyOf(body)),
-    );
-    this.control.route("POST", "/v1/apps/backup/list", ({ body }) =>
-      this.list(keyOf(body)),
-    );
-    this.control.route("POST", "/v1/apps/backup/plan", ({ body }) =>
-      this.plan(keyOf(body)),
-    );
-    this.control.route("POST", "/v1/apps/backup/verify", ({ body }) =>
-      this.verify(keyOf(body)),
-    );
-    this.control.route("POST", "/v1/apps/backup/policy", async ({ body }) => {
-      try {
-        return policyLine(
-          await this.setPolicy(
-            keyOf(body),
-            (body as { policy?: unknown }).policy,
-          ),
-        );
-      } catch (error) {
-        if (error instanceof ControlRefusal) throw error;
-        throw new ControlRefusal((error as Error).message);
-      }
-    });
-    this.control.route("POST", "/v1/apps/restore", ({ body }) => {
-      const b = body as Omit<RestoreOptions, "key"> & {
-        backup?: string;
-        dismiss?: boolean;
-      };
-      const key = keyOf(body);
-      if (b.dismiss) return this.dismiss(key);
-      return this.restore(key, {
-        key: b.backup,
-        at: b.at,
-        dryRun: b.dryRun,
-        withKey: b.withKey,
-        reason: b.reason,
-        trigger: "cli",
-      });
-    });
-    this.control.route("GET", "/v1/backups/target", () => this.probe());
-  }
-
-  // ----------------------------------------------------------- the link
-
-  protected finish(
-    id: string,
-    context: CommandContext,
-    outcome: MachineAppOutcome,
-  ) {
-    return this.lore.finish(id, context, outcome, "a backup command's outcome");
-  }
-
-  /** Host-backup daily schedule callback, wired by `HostBackups` (#Q5434). */
-  public hostBackupTick?: (now: Date) => Promise<void>;
-
-  /**
-   * The dumps of the services Compose runs, set by the stacks module: a
-   * `backup`, `backups` or `restore` naming a stack's member
-   * `<stack>.<service>` goes there.
-   */
-  public serviceDumps?: {
-    backup(
-      stack: string,
-      env: string,
-      service: string,
-      options?: { trigger?: string; tag?: string },
-    ): Promise<Record<string, unknown>>;
-    list(stack: string, env: string, service: string): Promise<unknown[]>;
-    restore(
-      stack: string,
-      env: string,
-      service: string,
-      key?: string,
-      options?: { reason?: string; trigger?: "cli" | "console" },
-    ): Promise<Record<string, unknown>>;
-    verify?(
-      stack: string,
-      env: string,
-      service: string,
-      key?: string,
-    ): Promise<Record<string, unknown>>;
-    isStopped?(stack: string, env: string): boolean;
-  };
-
-  /** The compose member a key names, with what the dump verbs need. */
-  protected composeMember(
-    key: string,
-  ): { stack: string; env: string; service: string } | undefined {
-    const app = this.store.get(key);
-    if (!app || !isComposeMember(app)) return undefined;
-    if (!this.serviceDumps)
-      throw new BackupRefused("stacks are not running on this Bay");
-    return { stack: app.stack!, env: app.env, service: app.service! };
-  }
-
-  protected registerCommands(): void {
-    const keyOf = (cmd: {
-      app: string;
-      project?: string;
-      environment: string;
-    }) =>
-      appKey(
-        cmd.project ? `${cmd.project}-${cmd.app}` : cmd.app,
-        cmd.environment,
-      );
-    const handle = (
-      kind: string,
-      run: (
-        payload: unknown,
-        context: CommandContext,
-      ) => Promise<Record<string, unknown>>,
-    ) =>
-      this.link.handle(kind, async (command, context) => {
-        try {
-          if (!this.config.current.apps.enabled)
-            throw new AlephaError(
-              "this machine does not run apps (apps:enabled is off)",
-            );
-          const backup = await run(command.payload, context);
-          await this.finish(command.id, context, { status: "done", backup });
-        } catch (error) {
-          await this.finish(command.id, context, {
-            status: "failed",
-            reason: clip((error as Error).message),
-          });
-        }
-      });
-    handle("backup", async (payload) => {
-      const cmd = machineAppBackupPayloadSchema.parse(payload);
-      const member = this.composeMember(keyOf(cmd));
-      if (member)
-        return this.serviceDumps!.backup(
-          member.stack,
-          member.env,
-          member.service,
-          { trigger: "console", tag: cmd.tag },
-        );
-      const r = await this.backup(keyOf(cmd), {
-        trigger: "console",
-        tag: cmd.tag,
-      });
-      return {
-        key: r.key,
-        files: r.files,
-        rawBytes: r.rawBytes,
-        storedBytes: r.storedBytes,
-        pruned: r.pruned.length,
-        pruneSuspended: r.pruneSuspended,
-      };
-    });
-    const listBackups = async (payload: unknown) => {
-      const cmd = machineAppPayloadSchema.parse(payload);
-      const key = keyOf(cmd);
-      const member = this.composeMember(key);
-      const backups = member
-        ? await this.serviceDumps!.list(
-            member.stack,
-            member.env,
-            member.service,
-          )
-        : await this.list(key);
-      return { count: backups.length, backups: backups.slice(0, 500) };
-    };
-    handle("backups", listBackups);
-    // Lore's names for the same verbs (#Q5091): a copy's Backups tab sends
-    // the host vocabulary, `backups-list` and `target-probe`, to a machine.
-    handle("backups-list", listBackups);
-    handle("restore", async (payload) => {
-      const cmd = machineAppRestorePayloadSchema.parse(flatRestore(payload));
-      if (!cmd.dryRun && !cmd.reason)
-        throw new AlephaError(
-          "a restore overwrites the live database: say why (reason), or ask for a dry run",
-        );
-      const member = this.composeMember(keyOf(cmd));
-      if (member) {
-        if (cmd.dryRun)
-          throw new AlephaError(
-            "a service dump has no dry run: restore it, or take a backup first",
-          );
-        return this.serviceDumps!.restore(
-          member.stack,
-          member.env,
-          member.service,
-          cmd.key,
-          { reason: cmd.reason, trigger: "console" },
-        );
-      }
-      return this.restore(keyOf(cmd), { ...cmd, trigger: "console" });
-    });
-    // A chosen backup comes under `restore`, as Lore's host vocabulary
-    // sends it (#Q5104): the newest when the payload names none.
-    handle("backup-verify", async (payload) => {
-      const cmd = machineAppRestorePayloadSchema.parse(flatRestore(payload));
-      const key = keyOf(cmd);
-      const member = this.composeMember(key);
-      if (member && this.serviceDumps?.verify) {
-        return this.serviceDumps.verify(
-          member.stack,
-          member.env,
-          member.service,
-          cmd.key,
-        );
-      }
-      return this.verify(key, { key: cmd.key, at: cmd.at });
-    });
-    handle("backup-policy", async (payload) => {
-      const cmd = machineAppBackupPolicyPayloadSchema.parse(payload);
-      return {
-        policy: policyLine(await this.setPolicy(keyOf(cmd), cmd.policy)),
-      };
-    });
-    handle("backup-probe", async () => ({ ...(await this.probe()) }));
-    handle("target-probe", async () => ({ ...(await this.probe()) }));
   }
 
   /** For the machine inventory: the target's health. */
@@ -1385,219 +1038,19 @@ export class Backups {
 
   /**
    * One app or stack service's backups for the machine inventory's `apps`
-   * list (#Q5104, #Q5486), in the shape a Go Bay host reports: the state word
-   * is decided here, so Lore never combines fields to pick a colour. Static
-   * sites, image apps, and Compose services without an `x-lore.backup` hook
-   * report `backups: false` and no block.
+   * list (#Q5104, #Q5486).
    */
   public inventoryFields(
     app: AppRecord,
     now = this.dateTime.now().toDate(),
   ): InventoryBackupFields {
-    const compose = isComposeMember(app);
-    if (compose ? !app.stackBackup : this.backsUp(app)) {
-      return { backups: false };
-    }
-    const b = app.backup ?? {};
-    const policy = this.effective(app);
-    const configured = Boolean(this.target());
-    const lastAt = b.last ? new Date(b.last.at) : undefined;
-    const stale = isStale(policy, lastAt, now);
-    const next = configured ? nextBackupAt(policy, lastAt, now) : undefined;
-    const verifyFailed = b.lastVerify !== undefined && !b.lastVerify.ok;
-    const state = !configured
-      ? "unconfigured"
-      : b.restorePending
-        ? "restore-pending"
-        : !policy.enabled
-          ? "off"
-          : b.failure || verifyFailed
-            ? "failing"
-            : !b.last
-              ? "never"
-              : stale
-                ? "stale"
-                : "ok";
-    const sources = Object.fromEntries(
-      Object.entries(policy.sources).map(([field, layer]) => [
-        field,
-        layer === "built-in" ? "builtin" : layer,
-      ]),
-    );
-    const hook = app.stackBackup as
-      | { postgres?: unknown; sqlite?: unknown; command?: unknown }
-      | undefined;
-    const kind =
-      compose && hook
-        ? "postgres" in hook
-          ? "postgres"
-          : "sqlite" in hook
-            ? "sqlite"
-            : "command"
-        : undefined;
-    const errorText =
-      b.failure?.error ??
-      (verifyFailed
-        ? (b.lastVerify?.error ?? "restore test failed")
-        : undefined);
-    return {
-      backups: true,
-      ...(b.last ? { lastBackupAt: b.last.at } : {}),
-      ...(b.last && stale ? { backupStale: true } : {}),
-      ...(errorText ? { lastBackupError: errorText } : {}),
-      backup: {
-        state,
-        policy: {
-          enabled: policy.enabled,
-          schedule: clip(scheduleWords(policy)),
-          retention: clip(retentionWords(policy)),
-          ...(policy.every
-            ? { everySeconds: Math.round(policy.every / 1000) }
-            : {}),
-          timezone: policy.timezone,
-          onDeploy: policy.onDeploy,
-          prune: policy.prune,
-          ...(policy.verifyEvery
-            ? { verifyEverySeconds: Math.round(policy.verifyEvery / 1000) }
-            : {}),
-          sources,
-        },
-        ...(configured
-          ? {
-              target: {
-                status: this.health.status,
-                ...(this.health.since ? { since: this.health.since } : {}),
-                ...(this.health.lastProbeAt
-                  ? { lastProbeAt: this.health.lastProbeAt }
-                  : {}),
-                ...(this.health.lastError
-                  ? { lastError: this.health.lastError }
-                  : {}),
-                ...(this.health.label
-                  ? { bucket: this.health.label.slice(0, 255) }
-                  : {}),
-              },
-            }
-          : {}),
-        ...(next ? { nextAt: next.toISOString() } : {}),
-        ...(b.last
-          ? {
-              last: {
-                at: b.last.at,
-                key: clip(b.last.key),
-                ...(kind ? { kind } : {}),
-                trigger: b.last.trigger,
-                ...(b.last.tag ? { tag: b.last.tag } : {}),
-                ...(b.last.release ? { release: b.last.release } : {}),
-                rawBytes: b.last.rawBytes,
-                storedBytes: b.last.storedBytes,
-                durationMs: b.last.durationMs,
-                ...(b.last.databases.length > 0 || !compose
-                  ? {
-                      files: b.last.databases.length,
-                      databases: b.last.databases.slice(0, 20).map((d) => ({
-                        path: clip(d.path),
-                        rawBytes: d.rawBytes,
-                        integrity: clip(d.integrity),
-                        tables: d.tables,
-                        ...(d.topTables
-                          ? {
-                              topTables: d.topTables.slice(0, 5).map((t) => ({
-                                table: clip(t.table),
-                                rows: t.rows,
-                              })),
-                            }
-                          : {}),
-                      })),
-                    }
-                  : {}),
-                ...(b.last.anomalies?.length
-                  ? { anomalies: b.last.anomalies.slice(0, 10).map(clip) }
-                  : {}),
-              },
-            }
-          : {}),
-        ...(b.failure
-          ? {
-              failure: {
-                at: b.failure.at,
-                stage: b.failure.stage,
-                message: clip(b.failure.error),
-                consecutive: b.failure.consecutive,
-              },
-            }
-          : {}),
-        ...(b.catalog ? { catalog: b.catalog } : {}),
-        ...(b.lastVerify
-          ? {
-              verify: {
-                at: b.lastVerify.at,
-                ...(b.lastVerify.key ? { key: clip(b.lastVerify.key) } : {}),
-                ok: b.lastVerify.ok,
-                ...(b.lastVerify.error
-                  ? { error: clip(b.lastVerify.error) }
-                  : {}),
-                ...(b.lastVerify.durationMs !== undefined
-                  ? { durationMs: b.lastVerify.durationMs }
-                  : {}),
-                ...(b.lastVerify.counts ? { counts: b.lastVerify.counts } : {}),
-              },
-            }
-          : {}),
-        ...(b.lastRestore
-          ? {
-              restore: {
-                at: b.lastRestore.at,
-                key: clip(b.lastRestore.key),
-                ...(b.lastRestore.reason
-                  ? { reason: clip(b.lastRestore.reason) }
-                  : {}),
-                trigger: b.lastRestore.trigger,
-                // Bay records a restore once it is installed: a failed one
-                // leaves the previous record, and its error in the command.
-                status: "done",
-                ...(b.lastRestore.preRestoreKey
-                  ? { preRestoreKey: clip(b.lastRestore.preRestoreKey) }
-                  : {}),
-              },
-            }
-          : {}),
-        ...(b.restorePending
-          ? {
-              restorePending: {
-                since: b.restorePending.since,
-                reason: clip(b.restorePending.reason),
-              },
-            }
-          : {}),
-        notCovered: this.notCovered(app),
-      },
-    };
-  }
-
-  /** What a backup of the app or stack service deliberately leaves out. */
-  protected notCovered(app: AppRecord): string[] {
-    if (isComposeMember(app)) {
-      const hook = app.stackBackup as { sqlite?: string } | undefined;
-      const label = app.service ?? app.name;
-      return [
-        clip(
-          hook?.sqlite
-            ? `files beside ${hook.sqlite} in the volumes of ${label}`
-            : `files in the volumes of ${label} (the hook dumps its database, not its disk)`,
-        ),
-      ];
-    }
-    const out: string[] = [];
-    if (!this.config.current.apps.backup.hostRecipient) {
-      out.push(".env (secrets)");
-    }
-    out.push(
-      app.storageBackend === "s3"
-        ? "storage/ (uploads live in the storage bucket: durable, but not point-in-time; turn on the bucket's versioning)"
-        : "storage/ (uploads live only on this machine's disk: `bay apps storage migrate` puts them in a bucket)",
-    );
-    return out;
+    return this.backupInventory.fields(app, {
+      policy: this.effective(app),
+      configured: Boolean(this.target()),
+      health: this.health,
+      excluded: Boolean(this.backsUp(app)),
+      now,
+    });
   }
 
   /**
@@ -1615,10 +1068,7 @@ export class Backups {
   }
 
   /**
-   * Tell Lore something happened to an app's backups, as the Go Bay's
-   * events do (`backup.completed`, `backup.failed`, `restore.pending`, ...):
-   * the app's instance name and environment ride in `data`, beside what
-   * happened. Spooled while the link is down, like every event.
+   * Tell Lore something happened to an app's backups.
    */
   protected emit(
     kind: string,
@@ -1647,52 +1097,3 @@ export class Backups {
       );
   }
 }
-
-/**
- * A restore as Lore's host vocabulary sends it (#Q5091): its fields under
- * `restore`, beside the copy's `app` and `environment`. Flattened, the
- * fields at the top level winning; anything else passes as it is.
- */
-export const flatRestore = (payload: unknown): unknown => {
-  if (!payload || typeof payload !== "object") return payload;
-  const { restore, ...rest } = payload as Record<string, unknown>;
-  if (!restore || typeof restore !== "object") return payload;
-  return { ...(restore as Record<string, unknown>), ...rest };
-};
-
-/**
- * What changed for the worse since the previous backup: a database gone,
- * one shrunk by half or more, a table emptied, an integrity failure.
- */
-export const anomalies = (
-  prev: BackupRecord | undefined,
-  cur: BackupRecord,
-): string[] => {
-  if (!prev?.databases?.length) return [];
-  const out: string[] = [];
-  const now = new Map(cur.databases.map((d) => [d.path, d]));
-  for (const before of prev.databases) {
-    const after = now.get(before.path);
-    if (!after) {
-      if (cur.databases.length < 20)
-        out.push(`database ${before.path} is gone since the previous backup`);
-      continue;
-    }
-    if (
-      before.rawBytes >= SHRINK_FLOOR &&
-      after.rawBytes * 2 <= before.rawBytes
-    )
-      out.push(
-        `database ${before.path} shrank from ${before.rawBytes} to ${after.rawBytes} bytes`,
-      );
-    const rows = new Map((after.topTables ?? []).map((t) => [t.table, t.rows]));
-    for (const t of before.topTables ?? [])
-      if (t.rows > 0 && rows.get(t.table) === 0)
-        out.push(
-          `table ${t.table} of ${before.path} is now empty (had ${t.rows} rows)`,
-        );
-    if (after.integrity && after.integrity !== "ok")
-      out.push(clip(`database ${after.path} integrity: ${after.integrity}`));
-  }
-  return out.slice(0, 10);
-};

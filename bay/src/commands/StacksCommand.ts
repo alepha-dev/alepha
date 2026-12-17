@@ -6,13 +6,11 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { ShellProvider } from "alepha/system";
 
-import { parseAssignments } from "../apps/appEnv.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
+import { parseAssignments } from "../helpers/appEnv.ts";
 import { userFlag } from "../helpers/flags.ts";
-
-const keyArg = z.text({ title: "stack", description: "<stack>/<env>" });
 
 interface StackStatus {
   key: string;
@@ -43,21 +41,24 @@ interface Outcome {
   warnings: string[];
 }
 
-/** `bay stacks ...`: the Compose stacks this machine runs, through the control socket. */
-/**
- * `KEY=VALUE` lines read on stdin, as a `.env` file writes them: quotes
- * stripped (`A="1"` is `1`), comments and blanks skipped, a key twice
- * refused.
- */
-export const stdinAssignments = (text: string): Record<string, string> => {
-  try {
-    return parseAssignments(text);
-  } catch (error) {
-    throw new UsageError((error as Error).message);
-  }
-};
-
 export class StacksCommand {
+  protected static readonly keyArg = z.text({
+    title: "stack",
+    description: "<stack>/<env>",
+  });
+
+  /**
+   * `KEY=VALUE` lines read on stdin, as a `.env` file writes them: quotes
+   * stripped (`A="1"` is `1`), comments and blanks skipped, a key twice
+   * refused.
+   */
+  public static stdinAssignments(text: string): Record<string, string> {
+    try {
+      return parseAssignments(text);
+    } catch (error) {
+      throw new UsageError((error as Error).message);
+    }
+  }
   protected readonly paths = $inject(BayPaths);
   protected readonly control = $inject(ControlClient);
   protected readonly out = $inject(BayOutput);
@@ -126,7 +127,7 @@ export class StacksCommand {
     description:
       "Deploy a stack revision: a folder holding a compose file, or its .tar.gz/.tar.zst",
     args: z.tuple([
-      keyArg,
+      StacksCommand.keyArg,
       z
         .text({ title: "bundle", description: "the folder or archive" })
         .optional(),
@@ -186,7 +187,7 @@ export class StacksCommand {
     name: "rollback",
     description:
       "Run an earlier revision again, on the image digests it recorded",
-    args: keyArg,
+    args: StacksCommand.keyArg,
     flags: z.object({
       user: userFlag("The user-mode Bay, even as root"),
       revision: z
@@ -215,7 +216,7 @@ export class StacksCommand {
         name === "stop"
           ? "Stop every service, durably"
           : "Start a stopped stack",
-      args: keyArg,
+      args: StacksCommand.keyArg,
       flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
       handler: async ({ args, flags }) => {
         await this.call(flags.user, `/v1/stacks/${name}`, { key: args });
@@ -231,7 +232,7 @@ export class StacksCommand {
     name: "destroy",
     description:
       "Take a stack environment down and forget it; its volumes and variables stay unless --purge",
-    args: keyArg,
+    args: StacksCommand.keyArg,
     flags: z.object({
       user: userFlag("The user-mode Bay, even as root"),
       purge: z
@@ -257,7 +258,10 @@ export class StacksCommand {
   public readonly logs = $command({
     name: "logs",
     description: "The last lines of a stack's services, or of one",
-    args: z.tuple([keyArg, z.text({ title: "service" }).optional()]),
+    args: z.tuple([
+      StacksCommand.keyArg,
+      z.text({ title: "service" }).optional(),
+    ]),
     flags: z.object({
       user: userFlag("The user-mode Bay, even as root"),
       lines: z.number().int().optional(),
@@ -281,7 +285,7 @@ export class StacksCommand {
     description:
       "A stack environment's variables: --set KEY=VALUE, - for KEY=VALUE lines on stdin (out of the process table), --unset KEY, or list their names",
     args: z.tuple([
-      keyArg,
+      StacksCommand.keyArg,
       z
         .text({ title: "-", description: "read KEY=VALUE lines from stdin" })
         .optional(),
@@ -301,7 +305,10 @@ export class StacksCommand {
           `${args[1]}: give variables with --set KEY=VALUE, or - to read them from stdin`,
         );
       if (args[1] === "-")
-        Object.assign(set, stdinAssignments(await Bun.stdin.text()));
+        Object.assign(
+          set,
+          StacksCommand.stdinAssignments(await Bun.stdin.text()),
+        );
       // A --set value is literal: the shell has already taken its quotes.
       for (const pair of flags.set ?? []) {
         const i = pair.indexOf("=");
@@ -327,7 +334,7 @@ export class StacksCommand {
     name: "route",
     description:
       "A stack environment's full-domain routes (--route service=domain, replacing them all) and base domain",
-    args: keyArg,
+    args: StacksCommand.keyArg,
     flags: z.object({
       user: userFlag("The user-mode Bay, even as root"),
       route: z
@@ -369,7 +376,7 @@ export class StacksCommand {
     name: "backup",
     description:
       "Back up one service now by its x-lore.backup, restore-test the newest dump (--verify), or set its operator backup policy",
-    args: z.tuple([keyArg, z.text({ title: "service" })]),
+    args: z.tuple([StacksCommand.keyArg, z.text({ title: "service" })]),
     flags: z.object({
       user: userFlag("The user-mode Bay, even as root"),
       json: z.boolean().optional(),
@@ -463,7 +470,7 @@ export class StacksCommand {
   public readonly backups = $command({
     name: "backups",
     description: "One service's backups and policy, newest first",
-    args: z.tuple([keyArg, z.text({ title: "service" })]),
+    args: z.tuple([StacksCommand.keyArg, z.text({ title: "service" })]),
     flags: z.object({
       user: userFlag("The user-mode Bay, even as root"),
       json: z.boolean().optional(),
@@ -565,7 +572,7 @@ export class StacksCommand {
     name: "restore",
     description:
       "Put one service's backup back in place of its live data (default: the newest)",
-    args: z.tuple([keyArg, z.text({ title: "service" })]),
+    args: z.tuple([StacksCommand.keyArg, z.text({ title: "service" })]),
     flags: z.object({
       user: userFlag("The user-mode Bay, even as root"),
       backup: z
@@ -587,7 +594,7 @@ export class StacksCommand {
     description:
       "Run an app service at N replicas, live; kept until the compose file declares x-lore.replicas",
     args: z.tuple([
-      keyArg,
+      StacksCommand.keyArg,
       z.text({ title: "service" }),
       z.number().int().min(1).max(32).meta({ title: "replicas" }),
     ]),

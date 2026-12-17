@@ -16,17 +16,15 @@ import { $logger } from "alepha/logger";
 import { HttpClient } from "alepha/server";
 
 import { AppProxy } from "../apps/AppProxy.ts";
-import { appsRestartOn } from "../apps/appsRestartOn.ts";
 import { AppStore } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
-import { containerName, type DockerClient } from "../apps/DockerClient.ts";
-import type { BayConfig } from "../config/configSchema.ts";
+import { DockerClient } from "../apps/DockerClient.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { AtomicFileWriter } from "../core/AtomicFileWriter.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { InFlight } from "../daemon/InFlight.ts";
-import { MachineInventory } from "../link/MachineInventory.ts";
+import { appsRestartOn } from "../helpers/appsRestartOn.ts";
 import {
   ADMIN_SOCKET_MOUNT,
   caddyDirs,
@@ -35,7 +33,7 @@ import {
   CADDY_KEY,
   type CertExpiry,
   certExpiries,
-} from "./caddy.ts";
+} from "../helpers/caddy.ts";
 import {
   FRONT_DOOR,
   FRONT_DOOR_PORT,
@@ -53,8 +51,11 @@ import {
   TOKEN_FILE,
   tokenSerial,
   ufwRule,
-} from "./frontDoor.ts";
+} from "../helpers/frontDoor.ts";
+import { MachineInventory } from "../link/MachineInventory.ts";
+import type { BayConfig } from "../schemas/configSchema.ts";
 import { HostCommands } from "./HostCommands.ts";
+import { TrustedPeers } from "./TrustedPeers.ts";
 
 export type IngressMode = "cloudflare" | "caddy" | "none";
 
@@ -69,29 +70,9 @@ export interface IngressReport {
   domains?: number;
 }
 
-/** The most replicas a tunnel runs (the config's own ceiling). */
-const MAX_REPLICAS = 4;
-
-/**
- * Bay's pluggable ingress, `apps.ingress.mode`: how the world reaches the
- * proxy (127.0.0.1:8080 by default).
- *
- * - `cloudflare`: :80 and :443 stay closed. Two hardened `cloudflared`
- *   replicas, confined by the `inet bay_frontdoor` nftables table (and a ufw
- *   rule where ufw is installed), forward a Cloudflare Tunnel to a second
- *   proxy listener on the front-door network's gateway. Lore creates the
- *   tunnel and its DNS through a Cloudflare Account; Bay holds only the
- *   tunnel token.
- * - `caddy`: a managed Caddy on :80 and :443 with ACME and HTTP/3, one site
- *   per app domain, reloaded without downtime through its admin socket;
- *   certificate expiries go to `state.json` and Lore's inventory.
- * - `none`: nothing in front; the proxy answers whoever reaches it.
- *
- * Reconciled on start, on every config change and on every app change (a
- * new domain), one pass at a time. The peers it puts in front become the
- * proxy's trusted peers, the only ones whose edge headers are kept.
- */
 export class IngressSupervisor {
+  /** The most replicas a tunnel runs (the config's own ceiling). */
+  protected static readonly MAX_REPLICAS = 4;
   protected readonly log = $logger();
   protected readonly config = $inject(ConfigStore);
   protected readonly state = $inject(StateStore);
@@ -99,6 +80,7 @@ export class IngressSupervisor {
   protected readonly daemon = $inject(BayDaemon);
   protected readonly store = $inject(AppStore);
   protected readonly proxy = $inject(AppProxy);
+  protected readonly trustedPeers = $inject(TrustedPeers);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly inventory = $inject(MachineInventory);
   protected readonly host = $inject(HostCommands);
@@ -213,7 +195,7 @@ export class IngressSupervisor {
   protected async teardown(keep: IngressMode): Promise<void> {
     if (keep !== "cloudflare") await this.removeCloudflare();
     if (keep !== "caddy") await this.removeCaddy();
-    if (keep === "none") this.proxy.trustedPeers = new Set();
+    if (keep === "none") this.trustedPeers.clear();
   }
 
   // ---------------------------------------------------------------------
@@ -242,10 +224,10 @@ export class IngressSupervisor {
 
     const count = cf.replicas;
     const serial = tokenSerial(token);
-    this.proxy.trustedPeers = new Set(replicaAddresses(count));
+    this.trustedPeers.set(replicaAddresses(count));
     for (let i = 1; i <= count; i++) {
       const spec = replicaSpec(i, this.tokenDir, serial);
-      const name = containerName(spec.key);
+      const name = DockerClient.containerName(spec.key);
       const reason = await this.docker.adoptable(name, spec);
       if (!reason) continue;
       this.log.info("Starting a tunnel replica", { replica: i, reason });
@@ -253,8 +235,10 @@ export class IngressSupervisor {
       // One at a time: the other keeps the tunnel while this one connects.
       await this.waitReady(i, 30_000);
     }
-    for (let i = count + 1; i <= MAX_REPLICAS; i++)
-      await this.docker.removeContainer(containerName(replicaKey(i)));
+    for (let i = count + 1; i <= IngressSupervisor.MAX_REPLICAS; i++)
+      await this.docker.removeContainer(
+        DockerClient.containerName(replicaKey(i)),
+      );
     await this.publish(await this.cloudflareReport(count));
   }
 
@@ -307,9 +291,9 @@ export class IngressSupervisor {
   }
 
   protected async removeCloudflare(): Promise<void> {
-    for (let i = 1; i <= MAX_REPLICAS; i++)
+    for (let i = 1; i <= IngressSupervisor.MAX_REPLICAS; i++)
       await this.docker
-        .removeContainer(containerName(replicaKey(i)))
+        .removeContainer(DockerClient.containerName(replicaKey(i)))
         .catch(() => {});
     await this.proxy.unlisten(FRONT_DOOR.gateway, FRONT_DOOR_PORT);
     if (this.host.installed("nft")) {
@@ -408,7 +392,7 @@ export class IngressSupervisor {
       .digest("hex")
       .slice(0, 12);
     const spec = caddySpec(dirs, serial);
-    const name = containerName(CADDY_KEY);
+    const name = DockerClient.containerName(CADDY_KEY);
     const reason = await this.docker.adoptable(name, spec);
     if (reason) {
       this.log.info("Starting Caddy", { reason });
@@ -417,7 +401,7 @@ export class IngressSupervisor {
       await this.reloadCaddy(text);
     }
     this.lastCaddyfile = text;
-    this.proxy.trustedPeers = new Set(["127.0.0.1", "::1"]);
+    this.trustedPeers.set(["127.0.0.1", "::1"]);
     await this.publish({
       mode: "caddy",
       ok: true,
@@ -444,7 +428,9 @@ export class IngressSupervisor {
   }
 
   protected async removeCaddy(): Promise<void> {
-    await this.docker.removeContainer(containerName(CADDY_KEY)).catch(() => {});
+    await this.docker
+      .removeContainer(DockerClient.containerName(CADDY_KEY))
+      .catch(() => {});
     this.lastCaddyfile = undefined;
   }
 
@@ -471,7 +457,7 @@ export class IngressSupervisor {
             await this.docker
               .request(
                 "POST",
-                `/containers/${containerName(replicaKey(i))}/stop`,
+                `/containers/${DockerClient.containerName(replicaKey(i))}/stop`,
               )
               .catch(() => {});
           await this.publish({
@@ -483,7 +469,7 @@ export class IngressSupervisor {
         }
       }
       for (let i = 1; i <= count; i++) {
-        const name = containerName(replicaKey(i));
+        const name = DockerClient.containerName(replicaKey(i));
         if (!(await this.docker.running(name).catch(() => false))) {
           this.log.warn("A tunnel replica stopped, starting it", {
             replica: i,

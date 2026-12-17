@@ -5,37 +5,27 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
-import { keepMachineLocalKeys } from "../src/link/MachineLink.ts";
-import {
-  AcpClient,
-  acpMcpRefusal,
-  ChunkMerger,
-} from "../src/runners/AcpClient.ts";
-import { claudeMcpConfig } from "../src/runners/adapters.ts";
+import { claudeMcpConfig } from "../src/helpers/adapters.ts";
 import {
   claudeSettingsOverride,
   copilotProviderOverride,
   parseAgyModels,
   parseAgyUsage,
-} from "../src/runners/hostChecks.ts";
+} from "../src/helpers/hostChecks.ts";
+import { laneOf, parseJobSpec } from "../src/helpers/jobSpec.ts";
+import { stripImages } from "../src/helpers/stripImages.ts";
+import { MachineLink } from "../src/link/MachineLink.ts";
+import { AcpClient, ChunkMerger } from "../src/runners/AcpClient.ts";
 import { IdleError, IdleGuard, InputCloser } from "../src/runners/JobInput.ts";
-import { completeRunes, JobLog } from "../src/runners/JobLog.ts";
-import { laneOf, parseJobSpec } from "../src/runners/jobSpec.ts";
+import { JobLog } from "../src/runners/JobLog.ts";
 import {
   type JobsUser,
   ProcessRunner,
   type RunResult,
 } from "../src/runners/ProcessRunner.ts";
 import { StreamRedactor } from "../src/runners/redact.ts";
-import {
-  AcpResult,
-  acpNotice,
-  acpUsageTotals,
-  ClaudeResult,
-  normalizeContextLimit,
-} from "../src/runners/results.ts";
-import { runnersToolsVerdict } from "../src/runners/RunnersDoctorChecks.ts";
-import { stripImages } from "../src/runners/stripImages.ts";
+import { AcpResult, ClaudeResult } from "../src/runners/results.ts";
+import { RunnersDoctorChecks } from "../src/runners/RunnersDoctorChecks.ts";
 import { ToolProbes } from "../src/runners/ToolProbes.ts";
 import { WorkspaceLocks } from "../src/runners/WorkspaceLocks.ts";
 import { Workspaces } from "../src/runners/Workspaces.ts";
@@ -274,10 +264,12 @@ describe("result readers", () => {
   });
 
   it("marks a context overflow and leaves a rate limit as it is", () => {
-    expect(normalizeContextLimit("Prompt is too long")).toBe(
+    expect(ClaudeResult.normalizeContextLimit("Prompt is too long")).toBe(
       "context_limit: Prompt is too long",
     );
-    expect(normalizeContextLimit("429 rate limit")).toBe("429 rate limit");
+    expect(ClaudeResult.normalizeContextLimit("429 rate limit")).toBe(
+      "429 rate limit",
+    );
   });
 
   it("reads an ACP agent's last message, and its quota error", () => {
@@ -325,7 +317,7 @@ describe("result readers", () => {
       isError: true,
     });
     expect(
-      acpUsageTotals({
+      AcpResult.usageTotals({
         inputTokens: 5,
         cachedReadTokens: 5,
         outputTokens: 1,
@@ -450,12 +442,12 @@ describe("ACP notices", () => {
   it("tells a notice from the model's own text", () => {
     const text =
       "Warning: Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available.";
-    expect(acpNotice({ content: { type: "text", text } })).toBe(true);
+    expect(AcpResult.notice({ content: { type: "text", text } })).toBe(true);
     expect(
-      acpNotice({ content: { type: "text", text }, messageId: "m1" }),
+      AcpResult.notice({ content: { type: "text", text }, messageId: "m1" }),
     ).toBe(false);
     expect(
-      acpNotice({
+      AcpResult.notice({
         content: { type: "text", text: "Warning: this deletes it." },
       }),
     ).toBe(false);
@@ -528,8 +520,8 @@ describe("the job log", () => {
 
   it("never cuts a character in two", () => {
     const bytes = Buffer.from("aé");
-    expect(completeRunes(bytes.subarray(0, 2)).toString()).toBe("a");
-    expect(completeRunes(bytes).toString()).toBe("aé");
+    expect(JobLog.completeRunes(bytes.subarray(0, 2)).toString()).toBe("a");
+    expect(JobLog.completeRunes(bytes).toString()).toBe("aé");
   });
 });
 
@@ -737,13 +729,13 @@ describe("the ACP client", () => {
   });
 
   it("asks no MCP capability of a run given no server", () => {
-    expect(acpMcpRefusal(undefined, {})).toBe("");
+    expect(AcpClient.mcpRefusal(undefined, {})).toBe("");
     expect(
-      acpMcpRefusal(`${LORE}/mcp`, {
+      AcpClient.mcpRefusal(`${LORE}/mcp`, {
         agentCapabilities: { mcpCapabilities: { http: true, sse: true } },
       }),
     ).toBe("");
-    expect(acpMcpRefusal(`${LORE}/mcp`, {})).toMatch(
+    expect(AcpClient.mcpRefusal(`${LORE}/mcp`, {})).toMatch(
       /^the agent declares no MCP server/,
     );
   });
@@ -869,7 +861,7 @@ describe("Lore's config push", () => {
       runners: { enabled: true, user: "root" },
       metrics: { enabled: true },
     };
-    keepMachineLocalKeys(from, to);
+    MachineLink.keepMachineLocalKeys(from, to);
     expect(to.runners).toEqual({
       enabled: true,
       user: "bay-runner",
@@ -877,7 +869,7 @@ describe("Lore's config push", () => {
       workDir: "/srv/jobs",
     });
     const bare: Record<string, any> = {};
-    keepMachineLocalKeys({ runners: { user: "bay-runner" } }, bare);
+    MachineLink.keepMachineLocalKeys({ runners: { user: "bay-runner" } }, bare);
     expect(bare).toEqual({ runners: { user: "bay-runner" } });
   });
 });
@@ -898,7 +890,7 @@ describe("bay doctor's runners.tools (#Q5267)", () => {
   });
 
   it("does not warn for a signed-out claude, copilot or gh: jobs get Lore's credentials", () => {
-    const verdict = runnersToolsVerdict(
+    const verdict = RunnersDoctorChecks.toolsVerdict(
       [agent("claude", false), agent("copilot", false), tool("gh", false)],
       jobs,
     );
@@ -917,7 +909,7 @@ describe("bay doctor's runners.tools (#Q5267)", () => {
   });
 
   it("warns for a signed-out antigravity, with its sign-in command", () => {
-    const verdict = runnersToolsVerdict(
+    const verdict = RunnersDoctorChecks.toolsVerdict(
       [agent("claude", false), agent("antigravity", false)],
       jobs,
     );
@@ -929,10 +921,14 @@ describe("bay doctor's runners.tools (#Q5267)", () => {
   });
 
   it("still fails with no agent CLI, and warns on a signed-in lore", () => {
-    expect(runnersToolsVerdict([tool("gh", false)], jobs).status).toBe("fail");
     expect(
-      runnersToolsVerdict([agent("claude", true), tool("lore", true)], jobs)
-        .status,
+      RunnersDoctorChecks.toolsVerdict([tool("gh", false)], jobs).status,
+    ).toBe("fail");
+    expect(
+      RunnersDoctorChecks.toolsVerdict(
+        [agent("claude", true), tool("lore", true)],
+        jobs,
+      ).status,
     ).toBe("warn");
   });
 });
