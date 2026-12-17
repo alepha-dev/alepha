@@ -1221,7 +1221,7 @@ describe("Land now, and Land the PR (#Q5101, #Q4696, #Q5087)", () => {
     expect(await ctx.lander.ready(ctx.project.id)).toEqual([]);
 
     await expect(land.byNumber(119)).rejects.toThrow(
-      "Pull request #119 is not a job's pull request left open",
+      "Pull request #119 is not one Lore knows on acme/web",
     );
     const answer = await land.fromJob(
       job.id,
@@ -1263,6 +1263,139 @@ describe("Land now, and Land the PR (#Q5101, #Q4696, #Q5087)", () => {
     await expect(land.fromJob(other.id, 130)).rejects.toThrow(
       "is a draft: mark it ready for review first",
     );
+  });
+
+  /**
+   * A member's own pull request, a session's, no job behind it.
+   */
+  const session = (over: Record<string, unknown> = {}) => ({
+    id: 9003,
+    number: 120,
+    title: "Docs catch up",
+    html_url: "https://github.com/acme/web/pull/120",
+    user: { login: "adam", id: 556 },
+    head: { ref: "docs/catch-up", sha: "c".repeat(40), repo: { id: 101 } },
+    ...over,
+  });
+
+  it("Land the PR by number lands a pull request no job opened, its skip cleared, and stacks it with a job's (#Q5333)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const land = as(ctx);
+    await ctx.open(session());
+    const [row] = await ctx.rows.pullRequests.findMany({
+      where: { number: { eq: 120 } },
+    });
+    // A landing run skipped it at its head: the lander's cycle leaves it.
+    const opened = await ctx.batches.open(ctx.project.id, [
+      { pullRequestId: row!.id, headSha: row!.headSha },
+    ]);
+    await ctx.batches.skip(opened!.batch.id, row!.id, "a conflict");
+    await ctx.batches.end(
+      opened!.batch.id,
+      "abandoned",
+      "every source skipped",
+    );
+    expect(await ctx.lander.ready(ctx.project.id)).toEqual([]);
+
+    // Alone, green and clean: merged at once, no job, its skip gone.
+    expect(await land.byNumber(120)).toEqual({ outcome: "merged" });
+    expect(await ctx.batches.skippedAt(row!.id, row!.headSha)).toBeFalsy();
+    const sent = ctx.merges();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toContain("/pulls/120/merge");
+    expect(ctx.agentJobs.builtins).toHaveLength(0);
+
+    // Beside a job's ready pull request: one batch, the note under it.
+    const other = await setup();
+    await other.job("succeeded");
+    await other.open();
+    await other.open(session());
+    const answer = await as(other).byNumber(120, "the docs only");
+    expect(answer.outcome).toBe("landing");
+    const batch = (await other.batches.openOf(other.project.id))!;
+    const sources = await other.batches.sourcesOf(batch.id);
+    expect(sources).toHaveLength(2);
+    const [mine] = await other.rows.pullRequests.findMany({
+      where: { number: { eq: 120 } },
+    });
+    expect(sources.find((it) => it.pullRequestId === mine!.id)?.note).toBe(
+      "the docs only",
+    );
+  });
+
+  it("Land the PR by number refuses a pull request no job opened with what it lacks (#Q5333)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const land = as(ctx);
+    await ctx.open(session({ draft: true }));
+    await expect(land.byNumber(120)).rejects.toThrow(
+      "Pull request #120 is a draft: mark it ready for review first",
+    );
+    await ctx.open(
+      session({
+        id: 9004,
+        number: 121,
+        html_url: "https://github.com/acme/web/pull/121",
+        base: { ref: "develop" },
+      }),
+    );
+    await expect(land.byNumber(121)).rejects.toThrow(
+      "Pull request #121 goes into develop: Lore lands only into main",
+    );
+    await ctx.open(
+      session({
+        id: 9005,
+        number: 122,
+        html_url: "https://github.com/acme/web/pull/122",
+        head: { ref: "lore/q9", sha: "d".repeat(40), repo: { id: 101 } },
+      }),
+    );
+    await expect(land.byNumber(122)).rejects.toThrow(
+      "is on a job's branch (lore/q9) no recent job opened",
+    );
+    await ctx.job("running", "lore/q9");
+    await expect(land.byNumber(122)).rejects.toThrow(
+      "A job is still working on lore/q9",
+    );
+    ctx.github.on(
+      "GET",
+      /^\/repos\/acme\/web\/collaborators\/eve\/permission$/,
+      { json: { permission: "read", role_name: "read" } },
+    );
+    await ctx.open(
+      session({
+        id: 9006,
+        number: 123,
+        html_url: "https://github.com/acme/web/pull/123",
+        user: { login: "eve", id: 777 },
+      }),
+    );
+    await expect(land.byNumber(123)).rejects.toThrow(
+      "its author is not on the team, and no member trusted it",
+    );
+    await ctx.open(
+      session({
+        id: 9007,
+        number: 124,
+        html_url: "https://github.com/acme/web/pull/124",
+        head: { ref: "lore/land", sha: "e".repeat(40), repo: { id: 101 } },
+      }),
+    );
+    await ctx.job("running", "lore/land");
+    await expect(land.byNumber(124)).rejects.toThrow(
+      "Pull request #124 is a landing pull request",
+    );
+    await ctx.deliver("pull_request", {
+      action: "closed",
+      pull_request: { ...ctx.pr(session()), state: "closed" },
+    });
+    await expect(land.byNumber(120)).rejects.toThrow(
+      "Pull request #120 is closed",
+    );
+    expect(ctx.merges()).toHaveLength(0);
   });
 });
 

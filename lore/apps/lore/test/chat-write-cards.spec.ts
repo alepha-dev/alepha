@@ -540,13 +540,13 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       project: w.projectId,
       number: 118,
     });
-    // Past the job key's gate, to the lander: this project opened no pull
-    // request through a job.
+    // Past the job key's gate, to the lander: this project has no
+    // repository to land from.
     expect(landed.result?.content?.[0]?.text).not.toContain(
       "cannot land a pull request",
     );
     expect(landed.result?.content?.[0]?.text).toContain(
-      "Pull request #118 is not a job's pull request left open",
+      "This project is not connected to GitHub",
     );
     expect(
       await w.repos.chatPendingCalls.findMany({
