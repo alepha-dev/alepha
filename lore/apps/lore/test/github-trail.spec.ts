@@ -2889,6 +2889,73 @@ describe("the land-pull-requests prompt (#Q5100)", () => {
     expect(held?.heldAt).toBeTruthy();
     expect(held?.reason).toBe("docs-check is red on main too");
   });
+
+  it("returns the no-work prompt when the open batch's landing PR is already merged or closed (#Q5398)", async ({
+    expect,
+  }) => {
+    for (const state of ["merged", "closed"] as const) {
+      const ctx = await setup();
+      const { batch } = await openBatch(ctx);
+      await ctx.deliver("pull_request", {
+        action: "opened",
+        pull_request: ctx.pr({
+          id: 9001,
+          number: 649,
+          title: "Land batch",
+          html_url: "https://github.com/acme/web/pull/649",
+          head: {
+            ref: QuestLandingService.LANDING_BRANCH,
+            sha: "c".repeat(40),
+          },
+        }),
+      });
+      const [landingPr] = await ctx.rows.pullRequests.findMany({
+        where: { number: { eq: 649 } },
+      });
+      await ctx.alepha
+        .inject(LandingBatchService)
+        .setLandingPullRequest(batch.id, landingPr!.id);
+      await ctx.rows.pullRequests.updateById(landingPr!.id, { state });
+
+      const plan = await prepare(ctx);
+      expect(plan.prompt).toContain(
+        `Landing pull request #649 (https://github.com/acme/web/pull/649) is already ${state}: there is nothing to land. Change nothing, push nothing, and end.`,
+      );
+      expect(plan.prompt).not.toContain("open: resume it");
+      expect(plan.workspace).toBe("land");
+      expect(plan.source).toBeUndefined();
+      expect(plan.subjectType).toBeUndefined();
+      expect(plan.subjectId).toBeUndefined();
+    }
+
+    // Sanity check: an open landing PR still resumes on lore/land.
+    const openCtx = await setup();
+    const { batch: openBatchRow } = await openBatch(openCtx);
+    await openCtx.deliver("pull_request", {
+      action: "opened",
+      pull_request: openCtx.pr({
+        id: 9002,
+        number: 650,
+        title: "Land batch",
+        html_url: "https://github.com/acme/web/pull/650",
+        head: { ref: QuestLandingService.LANDING_BRANCH, sha: "d".repeat(40) },
+      }),
+    });
+    const [openLandingPr] = await openCtx.rows.pullRequests.findMany({
+      where: { number: { eq: 650 } },
+    });
+    await openCtx.alepha
+      .inject(LandingBatchService)
+      .setLandingPullRequest(openBatchRow.id, openLandingPr!.id);
+
+    const openPlan = await prepare(openCtx);
+    expect(openPlan.prompt).toContain(
+      "Landing pull request: #650 (https://github.com/acme/web/pull/650), open: resume it on `lore/land`.",
+    );
+    expect(openPlan.source).toEqual({ mode: "write", branch: "lore/land" });
+    expect(openPlan.subjectType).toBe("landing_batch");
+    expect(openPlan.subjectId).toBe(openBatchRow.id);
+  });
 });
 
 describe("a job's pull request waiting on a person (#Q4691, #Q5103)", () => {
