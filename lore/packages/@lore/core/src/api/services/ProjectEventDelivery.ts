@@ -94,6 +94,120 @@ export class ProjectEventDelivery {
   }
 
   /**
+   * Batched counterpart to {@link enqueue} (#Q5476): checks subscriptions and
+   * listeners once per distinct `(projectId, name)` pair (and per distinct
+   * `(projectId, name, memberId)` for personal events), then enqueues all
+   * deliverable jobs in one `pushMany` bulk insert.
+   *
+   * Callers pass freshly-created event UUIDs from the same transaction, so
+   * `key` is omitted on purpose: `JobProvider.pushMany` then takes its single
+   * `executions.createMany` path instead of running per-item keyed lookups.
+   */
+  public async enqueueMany(
+    events: Array<{
+      projectId: number;
+      name: string;
+      eventId: string;
+      fields?: Record<string, unknown>;
+    }>,
+  ): Promise<string[]> {
+    if (events.length === 0) return [];
+
+    const personalByPair = new Map<
+      string,
+      { projectId: number; name: string; memberIds: Set<string> }
+    >();
+    const generalPairs = new Map<string, { projectId: number; name: string }>();
+
+    for (const event of events) {
+      const personal = this.catalog.find(event.name)?.personal;
+      if (personal) {
+        const memberId = event.fields?.[personal];
+        if (typeof memberId !== "string") continue;
+        const pairKey = `${event.projectId}\u0000${event.name}`;
+        let group = personalByPair.get(pairKey);
+        if (!group) {
+          group = {
+            projectId: event.projectId,
+            name: event.name,
+            memberIds: new Set(),
+          };
+          personalByPair.set(pairKey, group);
+        }
+        group.memberIds.add(memberId);
+      } else {
+        const pairKey = `${event.projectId}\u0000${event.name}`;
+        if (!generalPairs.has(pairKey)) {
+          generalPairs.set(pairKey, {
+            projectId: event.projectId,
+            name: event.name,
+          });
+        }
+      }
+    }
+
+    const activeGeneral = new Set<string>();
+    const activePersonal = new Set<string>();
+
+    await Promise.all([
+      ...[...generalPairs.entries()].map(
+        async ([pairKey, { projectId, name }]) => {
+          const [subscribed, listening] = await Promise.all([
+            this.subscriptions.findOne({
+              where: { projectId, event: name, mutedAt: { isNull: true } },
+            }),
+            this.listeners.listening(projectId, name),
+          ]);
+          if (subscribed || listening) {
+            activeGeneral.add(pairKey);
+          }
+        },
+      ),
+      ...[...personalByPair.values()].map(
+        async ({ projectId, name, memberIds }) => {
+          const rows = await this.subscriptions.findMany({
+            where: {
+              projectId,
+              event: name,
+              memberId: { inArray: [...memberIds] },
+              mutedAt: { isNull: true },
+            },
+            columns: ["memberId"],
+          });
+          for (const row of rows) {
+            if (row.memberId) {
+              activePersonal.add(
+                `${projectId}\u0000${name}\u0000${row.memberId}`,
+              );
+            }
+          }
+        },
+      ),
+    ]);
+
+    const items: Array<{ payload: { eventId: string } }> = [];
+    for (const event of events) {
+      const personal = this.catalog.find(event.name)?.personal;
+      if (personal) {
+        const memberId = event.fields?.[personal];
+        if (
+          typeof memberId === "string" &&
+          activePersonal.has(
+            `${event.projectId}\u0000${event.name}\u0000${memberId}`,
+          )
+        ) {
+          items.push({ payload: { eventId: event.eventId } });
+        }
+      } else if (activeGeneral.has(`${event.projectId}\u0000${event.name}`)) {
+        items.push({ payload: { eventId: event.eventId } });
+      }
+    }
+
+    if (items.length === 0) return [];
+    return await this.jobs.pushMany(ProjectEventDelivery.JOB, items);
+  }
+
+  /**
    * The delivery job's body: every unmuted subscription to the event whose
    * filter matches, each channel in its own memoised step, then each
    * listener (#Q4227) in a step of its own.
