@@ -578,33 +578,6 @@ export class SigilBrowserProvider {
    * the origin and path.
    */
   /**
-   * Whether this is a fault rather than a refusal.
-   *
-   * **The same rule the server side applies**, deliberately duplicated rather
-   * than derived: `SigilServerErrors.isCrash` states it at length, and the
-   * short version is that every 4xx is the app working. 400 is bad input, 404
-   * is a path that does not exist, 401 and 403 are a logged-out or
-   * under-privileged visitor. A crash inbox that lists them is an inbox
-   * nobody opens, which costs the 5xx sitting underneath.
-   *
-   * The browser side had no such filter, and it is the side that produces
-   * the most of them: `react:action:error` fires for every failed `$client`
-   * call, so every 4xx an API hands a form was filed as a crash. A public
-   * login form across N tenants meant every mistyped password minted ingest
-   * traffic and an inbox row - and the fingerprint is stack-based, so each
-   * deploy re-fingerprinted them into fresh errors.
-   *
-   * Kept: 5xx, and anything with no status at all. A missing status means the
-   * error never reached the point of becoming a response, which is the
-   * definition of a crash - and it is what makes a plain `TypeError` from a
-   * render still report.
-   *
-   * ⚠️ The status is NOT carried in the envelope. Its only use is this
-   * decision, the browser knows it at the moment it decides, and sending it
-   * so the sink could re-derive the same answer would put the policy in two
-   * places - which is the thing this filter exists to stop.
-   */
-  /**
    * Whether a failed action is a form refusing what a person typed.
    *
    * A form refuses input with a `FormValidationError`: its schema did (a
@@ -715,7 +688,48 @@ export class SigilBrowserProvider {
     );
   }
 
+  /**
+   * Whether this is a fault rather than a refusal.
+   *
+   * **The same rule the server side applies**, deliberately duplicated rather
+   * than derived: `SigilServerErrors.isCrash` states it at length, and the
+   * short version is that every 4xx is the app working. 400 is bad input, 404
+   * is a path that does not exist, 401 and 403 are a logged-out or
+   * under-privileged visitor. A crash inbox that lists them is an inbox
+   * nobody opens, which costs the 5xx sitting underneath.
+   *
+   * The browser side had no such filter, and it is the side that produces
+   * the most of them: `react:action:error` fires for every failed `$client`
+   * call, so every 4xx an API hands a form was filed as a crash. A public
+   * login form across N tenants meant every mistyped password minted ingest
+   * traffic and an inbox row - and the fingerprint is stack-based, so each
+   * deploy re-fingerprinted them into fresh errors.
+   *
+   * Kept: 5xx, and anything with no status at all. A missing status means the
+   * error never reached the point of becoming a response, which is the
+   * definition of a crash - and it is what makes a plain `TypeError` from a
+   * render still report.
+   *
+   * **The lifecycle's own 503 is dropped too** (`SERVER_NOT_READY`, the
+   * server's `ServerNotReadyError`): the answer of a server that is starting
+   * or stopping, which every open tab meets once per deploy, and which tells
+   * the client to retry. Read by name, as the server side reads it. Unlike
+   * the server, which drops it only while it is itself not ready (a ready
+   * server re-throwing an upstream's is at fault), the browser drops it
+   * whenever it arrives: it is the app the page talks to that is restarting,
+   * not the page that failed. Any other 503 is still a crash.
+   *
+   * ⚠️ The status is NOT carried in the envelope. Its only use is this
+   * decision, the browser knows it at the moment it decides, and sending it
+   * so the sink could re-derive the same answer would put the policy in two
+   * places - which is the thing this filter exists to stop.
+   */
   protected isCrash(error: unknown): boolean {
+    if (
+      (error as { name?: unknown } | undefined)?.name === "SERVER_NOT_READY"
+    ) {
+      return false;
+    }
     const status = (error as { status?: number } | undefined)?.status;
     if (typeof status !== "number") return true;
     return status >= 500;
