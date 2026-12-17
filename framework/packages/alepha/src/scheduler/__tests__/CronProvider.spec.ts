@@ -1,4 +1,4 @@
-import { Alepha, AlephaError } from "alepha";
+import { $hook, Alepha, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { describe, it } from "vitest";
 
@@ -322,5 +322,72 @@ describe("alepha.scheduler.CronProvider", () => {
     expect(calls).toBe(1);
 
     await alepha.stop();
+  });
+
+  it("should arm timers after normal async start hooks and disarm before normal stop hooks", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create();
+    const order: string[] = [];
+
+    // Inject CronProvider BEFORE the async service so registration order
+    // alone would have run CronProvider.start first.
+    const cron = alepha.inject(CronProvider);
+    const dt = alepha.inject(DateTimeProvider);
+    await dt.travel([0, "millisecond"]);
+
+    let releaseStart!: () => void;
+    const startGate = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+
+    class SlowService {
+      onStart = $hook({
+        on: "start",
+        handler: async () => {
+          order.push("service:start:begin");
+          await startGate;
+          order.push("service:start:end");
+        },
+      });
+
+      onStop = $hook({
+        on: "stop",
+        handler: () => {
+          order.push(
+            `service:stop:cronRunning=${cron.getCronJobs()[0]?.running}`,
+          );
+        },
+      });
+    }
+
+    alepha.inject(SlowService);
+
+    let ticks = 0;
+    cron.createCronJob("ordered", "* * * * *", async () => {
+      ticks++;
+    });
+
+    const starting = alepha.start();
+    // Yield so SlowService.onStart begins and awaits startGate.
+    await Promise.resolve();
+    expect(cron.getCronJobs()[0]?.running).toBeFalsy();
+
+    // Even if time crosses a minute boundary while normal start hooks are
+    // still running, CronProvider has not armed its timers yet.
+    await dt.travel([2, "minute"]);
+    expect(ticks).toBe(0);
+
+    releaseStart();
+    await starting;
+
+    expect(order).toEqual(["service:start:begin", "service:start:end"]);
+    expect(cron.getCronJobs()[0]?.running).toBe(true);
+
+    await dt.travel([2, "minute"]);
+    expect(ticks).toBeGreaterThanOrEqual(1);
+
+    await alepha.stop();
+    expect(order).toContain("service:stop:cronRunning=false");
   });
 });

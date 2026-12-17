@@ -31,6 +31,7 @@ export class CronProvider {
 
   protected readonly start = $hook({
     on: "start",
+    priority: "last",
     handler: () => {
       if (this.alepha.isServerless()) {
         this.log.info("Ignoring cron jobs in serverless environment");
@@ -51,6 +52,7 @@ export class CronProvider {
 
   protected readonly stop = $hook({
     on: "stop",
+    priority: "first",
     handler: () => {
       for (const cron of this.cronJobs) {
         this.abort(cron);
