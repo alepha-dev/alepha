@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8448fe90-caf4-45ee-903c-6e9a989fda3a",
+  "prevIds": ["9c2ffad8-d009-4b27-a724-d2573cd15f49"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "github_redeliveries",
+        "hook_delivery_id"
+      ],
+      "writes": [
+        "s|colprop|public.github_redeliveries.hook_delivery_id.type",
+        "s|colprop|public.github_redeliveries.hook_delivery_id.default"
+      ],
+      "reads": [
+        "n|tbl|public.github_redeliveries",
+        "n|sch|public",
+        "n|col|public.github_redeliveries.hook_delivery_id"
+      ],
+      "sqlHash": "5cd2577aee90b4ac"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"github_redeliveries\",\"hook_delivery_id\"]",
+      "set": {
+        "type": "text"
+      }
+    }
+  ]
+}

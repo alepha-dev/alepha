@@ -267,7 +267,7 @@ describe("the GitHub webhook endpoint", () => {
     });
     await ctx.rows.redeliveries.create({
       id: "d-asked",
-      hookDeliveryId: 1,
+      hookDeliveryId: "1",
       askedAt: dateTime.nowISOString(),
     });
     await ctx.deliveries.sweep();
@@ -304,7 +304,7 @@ describe("the GitHub webhook endpoint", () => {
     await ctx.rows.redeliveries.createMany(
       Array.from({ length: 120 }, (_, i) => ({
         id: `r-old-${i}`,
-        hookDeliveryId: i,
+        hookDeliveryId: String(i),
         askedAt: old,
       })),
     );
@@ -402,6 +402,61 @@ describe("the GitHub webhook endpoint", () => {
         .sent("POST", /^\/app\/hook\/deliveries\/\d+\/attempts$/)
         .map((request) => new URL(request.url).pathname),
     ).toEqual(["/app/hook/deliveries/1/attempts"]);
+  });
+
+  it("reads a hook delivery id above 2^53 as its exact digits, stores it and asks for it, and and one failed ask never stops the pass (#Q5335)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    // GitHub's body, as sent: integers JSON.parse would round.
+    const big = "12345678901234567890";
+    const refused = "98765432109876543210";
+    const unreachable = "55555555555555555555";
+    const row = (id: string, guid: string) =>
+      `{"id":${id},"guid":"${guid}","status_code":500,"delivered_at":"x","redelivery":false,"installation_id":7}`;
+    ctx.github.on("GET", /^\/app\/hook\/deliveries$/, {
+      body: `[${row(refused, "refused-guid")},${row(unreachable, "down-guid")},{"id": ${big},"guid":"big-guid","status_code":500,"delivered_at":"x","redelivery":false,"installation_id":7}]`,
+    });
+    ctx.github.on(
+      "POST",
+      /^\/app\/hook\/deliveries\/(\d+)\/attempts$/,
+      (_, match) =>
+        match[1] === refused
+          ? { status: 422, json: { message: "Already redelivered" } }
+          : match[1] === unreachable
+            ? { status: 502, json: { message: "Server Error" } }
+            : { status: 202, json: {} },
+    );
+
+    expect(await ctx.deliveries.redeliver()).toBe(1);
+    expect(
+      ctx.github
+        .sent("POST", /^\/app\/hook\/deliveries\/\d+\/attempts$/)
+        .map((request) => new URL(request.url).pathname),
+    ).toEqual([
+      `/app/hook/deliveries/${refused}/attempts`,
+      `/app/hook/deliveries/${unreachable}/attempts`,
+      `/app/hook/deliveries/${big}/attempts`,
+    ]);
+    // Stored with its exact digits: the ask GitHub took, and the one it
+    // refused (asking again would be refused again). The one GitHub could
+    // not take (a 502) is forgotten, so the next pass asks again.
+    const asked = await ctx.rows.redeliveries.findMany({});
+    expect(
+      asked
+        .map((it) => [it.id, it.hookDeliveryId])
+        .sort((a, b) => a[0]!.localeCompare(b[0]!)),
+    ).toEqual([
+      ["big-guid", big],
+      ["refused-guid", refused],
+    ]);
+    expect(await ctx.deliveries.redeliver()).toBe(0);
+    expect(
+      ctx.github
+        .sent("POST", /^\/app\/hook\/deliveries\/\d+\/attempts$/)
+        .slice(3)
+        .map((request) => new URL(request.url).pathname),
+    ).toEqual([`/app/hook/deliveries/${unreachable}/attempts`]);
   });
 
   it("lists recent deliveries for an admin, never their body", async ({

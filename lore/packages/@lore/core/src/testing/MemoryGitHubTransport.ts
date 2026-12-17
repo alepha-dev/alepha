@@ -5,14 +5,25 @@ import type {
 import { GitHubTransport } from "../api/services/GitHubTransport.ts";
 
 /**
- * A scripted answer: a status and a JSON body, or the full response.
+ * One scripted answer: a status, and a JSON body or a raw `body` (for what
+ * `JSON.stringify` cannot write, an integer past 2^53).
+ */
+export interface MemoryGitHubAnswer {
+  status?: number;
+  json?: unknown;
+  body?: string;
+  headers?: Record<string, string>;
+}
+
+/**
+ * A scripted answer, or a function of the request that returns one.
  */
 export type MemoryGitHubReply =
-  | { status?: number; json?: unknown; headers?: Record<string, string> }
+  | MemoryGitHubAnswer
   | ((
       request: GitHubHttpRequest,
       match: RegExpExecArray,
-    ) => { status?: number; json?: unknown; headers?: Record<string, string> });
+    ) => MemoryGitHubAnswer);
 
 /**
  * GitHub for specs (epic #E177): each route answers what a spec scripted,
@@ -68,7 +79,9 @@ export class MemoryGitHubTransport extends GitHubTransport {
       return {
         status: reply.status ?? 200,
         headers: { "content-type": "application/json", ...reply.headers },
-        body: reply.json === undefined ? "" : JSON.stringify(reply.json),
+        body:
+          reply.body ??
+          (reply.json === undefined ? "" : JSON.stringify(reply.json)),
       };
     }
     return {
