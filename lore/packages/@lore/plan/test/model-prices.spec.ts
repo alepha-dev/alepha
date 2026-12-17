@@ -6,6 +6,7 @@ import { AlephaSecurity, type UserAccountToken } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import { AdminModelPriceController } from "../src/api/controllers/AdminModelPriceController.ts";
 import { LorePlanApi } from "../src/api/index.ts";
 import { ModelPriceService } from "../src/api/services/ModelPriceService.ts";
 import { QuestUsageService } from "../src/api/services/QuestUsageService.ts";
@@ -177,5 +178,47 @@ describe("ModelPriceService", () => {
     expect(unknown.costUsd ?? undefined).toBeUndefined();
 
     violations.expectNone();
+  });
+
+  it("lists, creates, and updates model prices over HTTP without tripping db.unbounded-read (#Q5520)", async ({
+    expect,
+  }) => {
+    const controller = alepha.inject(AdminModelPriceController);
+    const admin = { id: crypto.randomUUID(), roles: ["admin"] };
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    violations.clear();
+
+    const created = await controller.createModelPrice.fetch(
+      { body: OPUS },
+      { user: admin },
+    );
+    expect(created.data.model).toBe(OPUS.model);
+
+    const listed = await controller.findModelPrices.fetch({}, { user: admin });
+    expect(listed.data.map((row) => row.model)).toContain(OPUS.model);
+
+    const updated = await controller.updateModelPrice.fetch(
+      {
+        params: { id: created.data.id },
+        body: {
+          ...OPUS,
+          aliases: ["claude-opus-5.5", "opus-5"],
+          outputPerMTok: 25,
+        },
+      },
+      { user: admin },
+    );
+    expect(updated.data.outputPerMTok).toBe(25);
+    expect(updated.data.aliases).toEqual(["claude-opus-5.5", "opus-5"]);
+
+    // Duplicate model or alias is still refused without a full-table scan.
+    await expect(
+      controller.createModelPrice.fetch(
+        { body: { ...OPUS, model: "other", aliases: ["opus-5"] } },
+        { user: admin },
+      ),
+    ).rejects.toThrow(/already priced/);
+
+    violations.expectNone("db.unbounded-read");
   });
 });
