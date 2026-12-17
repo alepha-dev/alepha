@@ -1,5 +1,6 @@
+import { $inject } from "alepha";
 import { organizationMembers } from "alepha/api/organizations";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 
 import { projects } from "../entities/projects.ts";
 
@@ -23,6 +24,7 @@ import { projects } from "../entities/projects.ts";
  * anywhere.
  */
 export class ProjectDeletionService {
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly projects = $repository(projects);
   protected readonly organizationMembers = $repository(organizationMembers);
   protected readonly steps: ProjectDeletionStep[] = [];
@@ -76,27 +78,30 @@ export class ProjectDeletionService {
     // ⚠️ First, before the slug is freed: a refusal after that point would
     // leave a live project with no slug and half its rows deleted.
     await this.assertDeletable(projectId);
-    const project = await this.projects.findById(projectId);
     const steps = [...this.steps].sort((a, b) => a.order - b.order);
     const context = { force: options.force === true };
-    await this.freeSlug(projectId);
-    // Children the cascade cannot remove on its own: a restrictive foreign
-    // key between two of the project's own tables refuses the row delete.
-    for (const step of steps.filter((step) => step.before)) {
-      await step.run(projectId, context);
-    }
-    await this.projects.deleteById(projectId, { force: options.force });
-    if (project?.organizationId) {
-      await this.organizationMembers.deleteMany({
-        organizationId: { eq: project.organizationId },
-      });
-    }
-    // What each module deletes explicitly rather than leaving to a database
-    // cascade (#E75, #Q2623): Work's quests.
-    for (const step of steps.filter((step) => !step.before)) {
-      await step.run(projectId, context);
-    }
-    return project ? { id: project.id, title: project.title } : undefined;
+
+    return await this.database.transactional(async () => {
+      const project = await this.projects.findById(projectId);
+      await this.freeSlug(projectId);
+      // Children the cascade cannot remove on its own: a restrictive foreign
+      // key between two of the project's own tables refuses the row delete.
+      for (const step of steps.filter((step) => step.before)) {
+        await step.run(projectId, context);
+      }
+      await this.projects.deleteById(projectId, { force: options.force });
+      if (project?.organizationId) {
+        await this.organizationMembers.deleteMany({
+          organizationId: { eq: project.organizationId },
+        });
+      }
+      // What each module deletes explicitly rather than leaving to a database
+      // cascade (#E75, #Q2623): Work's quests, chat rooms, etc.
+      for (const step of steps.filter((step) => !step.before)) {
+        await step.run(projectId, context);
+      }
+      return project ? { id: project.id, title: project.title } : undefined;
+    });
   }
 
   /**

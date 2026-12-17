@@ -6,7 +6,7 @@ import {
 } from "@lore/core/api";
 import { EpicProgressService } from "@lore/plan/api";
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
 
 import { personas } from "../entities/personas.ts";
@@ -22,17 +22,18 @@ import { RunService } from "./RunService.ts";
 
 /**
  * The scenario of a use case (#E153): its actors, steps, alternatives and
- * criteria, written in a safe order with no transaction (D1).
+ * criteria, written atomically inside a transaction (#Q5473).
  *
- * - The package's own tables are the truth and are written first; the
- *   `actor` mirror rows follow, through `BestEffort`, rewritten on every
- *   save so a lost one heals.
+ * - The package's own tables are written atomically first; the `actor` mirror
+ *   rows follow after commit through `BestEffort`, rewritten on every save so
+ *   a lost one heals without violating Postgres `25P02`.
  * - A criterion keeps its key; a new one takes `criterionSeq + 1`, so a key
  *   is never reused.
  * - Any change to a step or a criterion bumps `scenarioVersion`, and moves a
  *   validated use case back to ready.
  */
 export class UseCaseService {
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly useCases = $repository(useCases);
   protected readonly steps = $repository(useCaseSteps);
   protected readonly alternatives = $repository(useCaseAlternatives);
@@ -56,120 +57,129 @@ export class UseCaseService {
     input: UseCaseInput,
     options: { created?: boolean } = {},
   ): Promise<UseCase> {
-    let changed = false;
-    let seq = useCase.criterionSeq;
-
     if (input.actors) {
       await this.assertPersonas(
         useCase.projectId,
         input.actors.map((it) => it.personaId),
       );
-      if (!options.created) {
-        await this.actors.deleteMany({ useCaseId: { eq: useCase.id } });
-      }
-      const unique = new Map(input.actors.map((it) => [it.personaId, it]));
-      if (unique.size) {
-        await this.actors.createMany(
-          [...unique.values()].map((it) => ({
-            useCaseId: useCase.id,
-            personaId: it.personaId,
-            role: it.role ?? "primary",
-          })),
-        );
-      }
     }
 
-    if (input.steps) {
-      const before = options.created ? [] : await this.stepsOf(useCase.id);
-      const next = input.steps.map((it, index) => ({
-        position: index + 1,
-        actorPersonaId: it.actorPersonaId,
-        text: it.text,
-      }));
-      if (
-        JSON.stringify(this.comparableSteps(before)) !== JSON.stringify(next)
-      ) {
-        changed = true;
+    const row = await this.database.transactional(async () => {
+      let changed = false;
+      let seq = useCase.criterionSeq;
+
+      if (input.actors) {
         if (!options.created) {
-          await this.steps.deleteMany({ useCaseId: { eq: useCase.id } });
+          await this.actors.deleteMany({ useCaseId: { eq: useCase.id } });
         }
-        if (next.length) {
-          await this.steps.createMany(
-            next.map((it) => ({ ...it, useCaseId: useCase.id })),
+        const unique = new Map(input.actors.map((it) => [it.personaId, it]));
+        if (unique.size) {
+          await this.actors.createMany(
+            [...unique.values()].map((it) => ({
+              useCaseId: useCase.id,
+              personaId: it.personaId,
+              role: it.role ?? "primary",
+            })),
           );
         }
       }
-    }
 
-    if (input.alternatives) {
-      if (!options.created) {
-        await this.alternatives.deleteMany({ useCaseId: { eq: useCase.id } });
-      }
-      if (input.alternatives.length) {
-        await this.alternatives.createMany(
-          input.alternatives.map((it, index) => ({
-            useCaseId: useCase.id,
-            key: it.key,
-            text: it.text,
-            position: index + 1,
-          })),
-        );
-      }
-    }
-
-    if (input.criteria) {
-      const before = options.created ? [] : await this.criteriaOf(useCase.id);
-      const known = new Map(before.map((it) => [it.key, it]));
-      const next = input.criteria.map((it, index) => {
-        // Only a key this use case holds is kept: a freed one (a deleted
-        // criterion) or one never handed out takes the next number.
-        const key = it.key && known.has(it.key) ? it.key : `C${++seq}`;
-        return {
-          key,
+      if (input.steps) {
+        const before = options.created ? [] : await this.stepsOf(useCase.id);
+        const next = input.steps.map((it, index) => ({
           position: index + 1,
-          givenText: it.givenText,
-          whenText: it.whenText,
-          thenText: it.thenText,
+          actorPersonaId: it.actorPersonaId,
           text: it.text,
-          method: it.method ?? "manual",
-          alternativeKey: it.alternativeKey,
-          requirementId: known.get(key)?.requirementId,
-        };
-      });
-      if (
-        JSON.stringify(this.comparableCriteria(before)) !==
-        JSON.stringify(this.comparableCriteria(next))
-      ) {
-        changed = true;
-        if (!options.created) {
-          await this.criteria.deleteMany({ useCaseId: { eq: useCase.id } });
+        }));
+        if (
+          JSON.stringify(this.comparableSteps(before)) !== JSON.stringify(next)
+        ) {
+          changed = true;
+          if (!options.created) {
+            await this.steps.deleteMany({ useCaseId: { eq: useCase.id } });
+          }
+          if (next.length) {
+            await this.steps.createMany(
+              next.map((it) => ({ ...it, useCaseId: useCase.id })),
+            );
+          }
         }
-        if (next.length) {
-          await this.criteria.createMany(
-            next.map((it) => ({ ...it, useCaseId: useCase.id })),
+      }
+
+      if (input.alternatives) {
+        if (!options.created) {
+          await this.alternatives.deleteMany({ useCaseId: { eq: useCase.id } });
+        }
+        if (input.alternatives.length) {
+          await this.alternatives.createMany(
+            input.alternatives.map((it, index) => ({
+              useCaseId: useCase.id,
+              key: it.key,
+              text: it.text,
+              position: index + 1,
+            })),
           );
         }
       }
-    }
 
-    let row = useCase;
-    if (seq !== useCase.criterionSeq || (changed && !options.created)) {
-      row = await this.useCases.updateById(useCase.id, {
-        criterionSeq: seq,
-        ...(changed && !options.created
-          ? {
-              scenarioVersion: useCase.scenarioVersion + 1,
-              ...(useCase.status === "validated"
-                ? { status: "ready" as const }
-                : {}),
-            }
-          : {}),
-      });
-    }
+      if (input.criteria) {
+        const before = options.created ? [] : await this.criteriaOf(useCase.id);
+        const known = new Map(before.map((it) => [it.key, it]));
+        const next = input.criteria.map((it, index) => {
+          // Only a key this use case holds is kept: a freed one (a deleted
+          // criterion) or one never handed out takes the next number.
+          const key = it.key && known.has(it.key) ? it.key : `C${++seq}`;
+          return {
+            key,
+            position: index + 1,
+            givenText: it.givenText,
+            whenText: it.whenText,
+            thenText: it.thenText,
+            text: it.text,
+            method: it.method ?? "manual",
+            alternativeKey: it.alternativeKey,
+            requirementId: known.get(key)?.requirementId,
+          };
+        });
+        if (
+          JSON.stringify(this.comparableCriteria(before)) !==
+          JSON.stringify(this.comparableCriteria(next))
+        ) {
+          changed = true;
+          if (!options.created) {
+            await this.criteria.deleteMany({ useCaseId: { eq: useCase.id } });
+          }
+          if (next.length) {
+            await this.criteria.createMany(
+              next.map((it) => ({ ...it, useCaseId: useCase.id })),
+            );
+          }
+        }
+      }
 
-    await this.bestEffort.run("use case: actor mirror", () =>
-      this.mirrorActors(row.id),
-    );
+      let updated = useCase;
+      if (seq !== useCase.criterionSeq || (changed && !options.created)) {
+        updated = await this.useCases.updateById(useCase.id, {
+          criterionSeq: seq,
+          ...(changed && !options.created
+            ? {
+                scenarioVersion: useCase.scenarioVersion + 1,
+                ...(useCase.status === "validated"
+                  ? { status: "ready" as const }
+                  : {}),
+              }
+            : {}),
+        });
+      }
+
+      await this.database.afterCommit(() =>
+        this.bestEffort.run("use case: actor mirror", () =>
+          this.mirrorActors(updated.id),
+        ),
+      );
+      return updated;
+    });
+
     return row;
   }
 

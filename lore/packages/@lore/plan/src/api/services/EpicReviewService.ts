@@ -1,7 +1,7 @@
 import { formatReference } from "@lore/core/web";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, $sequence } from "alepha/orm";
+import { $repository, $sequence, DatabaseProvider } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
@@ -58,10 +58,8 @@ export interface EpicReviewAnswerResult {
  * Epic reviews (#E121, folio #F1460): every rule on the two tables, once.
  *
  * - **One call files a review with all its items**, so a review is never
- *   half written: the numbers are allocated first, then the review row,
- *   then every item in ONE insert. D1 has no transaction, and a failure
- *   between the two writes leaves a review with no items, which reads as an
- *   empty review and is valid; a retry files the review again.
+ *   half written: the numbers are allocated, the review row is inserted, and
+ *   every item is inserted in one transaction (#Q5473).
  * - **Item numbers are per epic** and never reused: a `$sequence` scoped on
  *   the epic id, so the third item of the second review continues from the
  *   last item of the first.
@@ -77,6 +75,7 @@ export interface EpicReviewAnswerResult {
 export class EpicReviewService {
   protected readonly reviews = $repository(epicReviews);
   protected readonly items = $repository(epicReviewItems);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly epics = $repository(epics);
   protected readonly workflow = $inject(EpicWorkflowService);
   protected readonly dt = $inject(DateTimeProvider);
@@ -100,39 +99,41 @@ export class EpicReviewService {
     this.workflow.assertReviewWritable(epic, "file a review");
     input.items.forEach((item, index) => this.assertItemShape(item, index));
 
-    // One statement for the whole batch (#Q5372), never one per item.
-    const numbers = await this.reviewItemNumber.nextMany(
-      input.items.length,
-      String(epic.id),
-    );
+    return await this.database.transactional(async () => {
+      // One statement for the whole batch (#Q5372), never one per item.
+      const numbers = await this.reviewItemNumber.nextMany(
+        input.items.length,
+        String(epic.id),
+      );
 
-    const review = await this.reviews.create({
-      projectId: epic.projectId,
-      epicId: epic.id,
-      summary: input.summary ?? "",
-      ...(user ? { createdBy: user.id } : {}),
-    });
-
-    const items = await this.items.createMany(
-      input.items.map((item, index) => ({
-        reviewId: review.id,
+      const review = await this.reviews.create({
+        projectId: epic.projectId,
         epicId: epic.id,
-        number: numbers[index]!,
-        kind: item.kind,
-        title: item.title,
-        context: item.context ?? "",
-        suggestions: item.suggestions ?? [],
-        ...(item.recommended !== undefined
-          ? { recommended: item.recommended }
-          : {}),
-        ...(item.kind === "question" || item.kind === "blocker"
-          ? { state: "open" as const }
-          : {}),
-        ...(item.target ? { target: item.target } : {}),
-      })),
-    );
+        summary: input.summary ?? "",
+        ...(user ? { createdBy: user.id } : {}),
+      });
 
-    return { review, items };
+      const items = await this.items.createMany(
+        input.items.map((item, index) => ({
+          reviewId: review.id,
+          epicId: epic.id,
+          number: numbers[index]!,
+          kind: item.kind,
+          title: item.title,
+          context: item.context ?? "",
+          suggestions: item.suggestions ?? [],
+          ...(item.recommended !== undefined
+            ? { recommended: item.recommended }
+            : {}),
+          ...(item.kind === "question" || item.kind === "blocker"
+            ? { state: "open" as const }
+            : {}),
+          ...(item.target ? { target: item.target } : {}),
+        })),
+      );
+
+      return { review, items };
+    });
   }
 
   /**
@@ -197,27 +198,31 @@ export class EpicReviewService {
       );
     }
 
-    const replacementNumber = await this.reviewItemNumber.next(String(epic.id));
-    const replacement = await this.items.create({
-      reviewId: item.reviewId,
-      epicId: epic.id,
-      number: replacementNumber,
-      kind: "decision",
-      title: text!,
-      context: `Overturns decision ${number}: ${item.title}`,
-      suggestions: [],
-      replaces: number,
-      ...(user ? { createdBy: user.id } : {}),
+    return await this.database.transactional(async () => {
+      const replacementNumber = await this.reviewItemNumber.next(
+        String(epic.id),
+      );
+      const replacement = await this.items.create({
+        reviewId: item.reviewId,
+        epicId: epic.id,
+        number: replacementNumber,
+        kind: "decision",
+        title: text!,
+        context: `Overturns decision ${number}: ${item.title}`,
+        suggestions: [],
+        replaces: number,
+        ...(user ? { createdBy: user.id } : {}),
+      });
+      const updated = await this.items.updateById(item.id, {
+        ...stamp,
+        answer: text,
+        ...(input.suggestion !== undefined
+          ? { answerSuggestion: input.suggestion }
+          : {}),
+        replacedBy: replacementNumber,
+      });
+      return { item: updated, replacement, outcome: "overturned" };
     });
-    const updated = await this.items.updateById(item.id, {
-      ...stamp,
-      answer: text,
-      ...(input.suggestion !== undefined
-        ? { answerSuggestion: input.suggestion }
-        : {}),
-      replacedBy: replacementNumber,
-    });
-    return { item: updated, replacement, outcome: "overturned" };
   }
 
   /**
@@ -360,8 +365,10 @@ export class EpicReviewService {
    * calls it before the epic goes, so nothing rests on the cascade.
    */
   async deleteOf(epicId: number): Promise<void> {
-    await this.items.deleteMany({ epicId: { eq: epicId } });
-    await this.reviews.deleteMany({ epicId: { eq: epicId } });
+    await this.database.transactional(async () => {
+      await this.items.deleteMany({ epicId: { eq: epicId } });
+      await this.reviews.deleteMany({ epicId: { eq: epicId } });
+    });
   }
 
   /**
