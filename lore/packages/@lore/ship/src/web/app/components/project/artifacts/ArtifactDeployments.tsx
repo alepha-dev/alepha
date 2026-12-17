@@ -77,6 +77,7 @@ const ArtifactDeployments = (props: ArtifactDeploymentsProps) => {
           env: {
             label: tr("artifact.deployments.column.copy"),
             sortable: true,
+            mobile: "title",
             sortValue: (run) => run.env ?? "",
             cell: (run) => (
               <span className="font-medium">
@@ -89,6 +90,7 @@ const ArtifactDeployments = (props: ArtifactDeploymentsProps) => {
           status: {
             label: tr("artifact.deployments.column.status"),
             sortable: true,
+            mobile: "badge",
             cell: (run) => (
               <span className="flex min-w-0 items-center gap-2">
                 <Badge
@@ -124,6 +126,7 @@ const ArtifactDeployments = (props: ArtifactDeploymentsProps) => {
           createdAt: {
             label: tr("artifact.deployments.column.when"),
             sortable: true,
+            mobile: "meta",
             cell: (run) => (
               <TimeAgo
                 value={run.createdAt}

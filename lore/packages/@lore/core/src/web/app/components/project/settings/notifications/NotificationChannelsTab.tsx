@@ -239,6 +239,7 @@ const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
           name: {
             label: tr("notifications.channels.name"),
             sortable: true,
+            mobile: "title",
             cell: (channel) => (
               <span
                 className="flex min-w-0 items-center gap-2"
@@ -252,6 +253,7 @@ const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
           kind: {
             label: tr("notifications.channels.kind"),
             sortable: true,
+            mobile: "badge",
             sortValue: (channel) => kindLabel(channel.kind),
             cell: (channel) => (
               <Badge variant="outline">{kindLabel(channel.kind)}</Badge>
@@ -259,6 +261,7 @@ const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
           },
           status: {
             label: tr("notifications.table.status"),
+            mobile: "badge",
             cell: (channel) =>
               channel.builtIn ? (
                 <span className="text-muted-foreground text-sm">
@@ -281,6 +284,7 @@ const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
           },
           url: {
             label: tr("notifications.channels.url"),
+            mobile: "body",
             // A chat room channel's room in place of a URL (#Q4052).
             cell: (channel) =>
               channel.url || channel.roomName ? (

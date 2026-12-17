@@ -185,6 +185,7 @@ const MyProjects = () => {
           title: {
             label: tr("account.projects.col.project"),
             sortable: true,
+            mobile: "title",
             cell: (project) => (
               // The rail's hover card, compact (#Q3411): image, title and
               // repository, so the list and the rail show a project alike.
@@ -241,6 +242,7 @@ const MyProjects = () => {
           owner: {
             label: tr("account.projects.col.role"),
             sortable: true,
+            mobile: "badge",
             cell: (project) => (
               <Badge variant={project.owner ? "default" : "secondary"}>
                 {project.owner
@@ -262,6 +264,7 @@ const MyProjects = () => {
           lastActivityAt: {
             label: tr("account.projects.col.lastActivity"),
             sortable: true,
+            mobile: "meta",
             cell: (project) => (
               <TimeAgo
                 value={project.lastActivityAt}

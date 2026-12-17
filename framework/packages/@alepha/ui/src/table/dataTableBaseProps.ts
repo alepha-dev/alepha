@@ -11,6 +11,8 @@ import type {
   DataTablePersistedFacets,
   DataTableGroupBy,
   DataTableKeyboard,
+  DataTableMobileLayout,
+  DataTableMobileRowContext,
   DataTableSortMenu,
   DataTableSummary,
   BulkAction,
@@ -638,6 +640,26 @@ export interface DataTableBaseProps<
    * @default false
    */
   denseHeader?: boolean;
+  /**
+   * How the table renders on phones (below `md`, `useIsMobile()`):
+   *
+   * - `"auto"` (default): renders a Semantic Feed List with full-width wrapping
+   *   titles, inline badges/metadata, labeled details for remaining columns,
+   *   always-reachable row actions, a scrollable preset strip, and a mobile
+   *   sort picker.
+   * - `"list"`: explicit alias for the Semantic Feed List on phones.
+   * - `"table"`: keeps the traditional horizontal-scroll `<table>` on phones,
+   *   for grids and matrices where column alignment is essential.
+   *
+   * @default "auto"
+   */
+  mobileLayout?: DataTableMobileLayout;
+  /**
+   * Optional custom renderer for each item in the mobile Semantic Feed List,
+   * while `DataTable` keeps owning toolbar, presets, selection, bulk actions,
+   * grouping, optimistic motion, empty states, skeletons and pagination.
+   */
+  renderMobileRow?: (item: T, context: DataTableMobileRowContext) => ReactNode;
   /**
    * When true (default when `filters` is set), the table refetches on
    * every `form:changed` event, debounced by 250ms. Set to `false` to

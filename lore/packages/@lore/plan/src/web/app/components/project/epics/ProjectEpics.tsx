@@ -884,6 +884,7 @@ const ProjectEpics = () => {
           status: {
             label: tr("epic.list.column.status"),
             sortable: true,
+            mobile: "badge",
             className: "w-32 pl-4",
             cell: (epic) => {
               // Awaiting merge reads apart from completed (#Q4691).
@@ -904,6 +905,7 @@ const ProjectEpics = () => {
           title: {
             label: tr("epic.list.column.title"),
             sortable: true,
+            mobile: "title",
             // `w-full max-w-0 min-w-48`, copied from the Quests table with
             // its reasoning: auto-layout means `max-width: 0` is what stops
             // this column claiming its content width, `width: 100%` is what
@@ -1004,6 +1006,7 @@ const ProjectEpics = () => {
           },
           progress: {
             label: tr("epic.list.column.progress"),
+            mobile: "body",
             className: "w-56",
             cell: (epic) => <ProjectEpicsProgress epic={epic} />,
           },
@@ -1013,6 +1016,7 @@ const ProjectEpics = () => {
           releaseId: {
             label: tr("epic.list.column.release"),
             sortable: true,
+            mobile: "badge",
             className: "w-32",
             cell: (epic) => {
               const release = releases?.find((r) => r.id === epic.releaseId);
@@ -1033,6 +1037,7 @@ const ProjectEpics = () => {
             label: tr("epic.list.column.dependsOn"),
             sortable: true,
             defaultHidden: true,
+            mobile: "badge",
             className: "w-32",
             cell: (epic) => {
               if (
@@ -1074,6 +1079,7 @@ const ProjectEpics = () => {
           reviewCount: {
             label: tr("epic.list.column.reviews"),
             sortable: true,
+            mobile: "detail",
             className: "w-24",
             cell: (epic) =>
               (epic.reviewCount ?? 0) > 0 ? (
@@ -1096,6 +1102,7 @@ const ProjectEpics = () => {
           updatedAt: {
             label: tr("epic.list.column.updated"),
             sortable: true,
+            mobile: "meta",
             className: "w-32",
             cell: (epic) => (
               <TimeAgo

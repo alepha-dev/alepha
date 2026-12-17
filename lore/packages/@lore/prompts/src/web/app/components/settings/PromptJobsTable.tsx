@@ -299,6 +299,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
         queuedAt: {
           label: tr("jobs.col.when"),
           sortable: true,
+          mobile: "meta",
           cell: (job) => (
             <Link
               href={`/${slug}/jobs/${job.id}`}
@@ -310,6 +311,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
         },
         prompt: {
           label: tr("jobs.col.prompt"),
+          mobile: "title",
           // The column that takes what the others leave (#Q4571): without
           // `max-w-0` the longest args line is the column's natural width,
           // and the table overflows the page to fit it; with it the args
@@ -367,6 +369,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
         },
         status: {
           label: tr("jobs.col.status"),
+          mobile: "body",
           // Its steps under its status, compact (#Q4434): segments and
           // "4/7", riding on the list's own read.
           cell: (job) => (

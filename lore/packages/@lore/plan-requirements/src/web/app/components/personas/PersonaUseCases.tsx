@@ -65,6 +65,7 @@ const PersonaUseCases = (props: PersonaUseCasesProps) => {
           useCase: {
             label: tr("requirements.usecase.col.useCase"),
             sortable: true,
+            mobile: "title",
             sortValue: (row) => row.number,
             cell: (row) => (
               <Link
@@ -82,10 +83,12 @@ const PersonaUseCases = (props: PersonaUseCasesProps) => {
           },
           status: {
             label: tr("requirements.usecase.col.status"),
+            mobile: "badge",
             cell: (row) => <UseCaseStatusBadge status={row.status} />,
           },
           priority: {
             label: tr("requirements.usecase.field.priority"),
+            mobile: "badge",
             cell: (row) => <UseCasePriorityBadge priority={row.priority} />,
           },
           role: {
@@ -101,6 +104,7 @@ const PersonaUseCases = (props: PersonaUseCasesProps) => {
           },
           lastResult: {
             label: tr("requirements.run.lastResult"),
+            mobile: "badge",
             cell: (row) => (
               <RunStateBadge state={row.state} stale={row.stale} />
             ),

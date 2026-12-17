@@ -1,10 +1,13 @@
 import { useI18n } from "alepha/react/i18n";
-import { Inbox, SearchX } from "lucide-react";
 import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 
 import { Checkbox } from "../core/Checkbox.tsx";
 import { TableBody, TableCell, TableRow } from "../core/Table.tsx";
 import { cn } from "../core/utils.ts";
+import {
+  groupDataTableRows,
+  resolveDataTableEmptyState,
+} from "./dataTableEmptyState.ts";
 import { DataTableGroupRow } from "./DataTableGroupRow.tsx";
 import { splitPrimaryRowActions } from "./DataTableRowActionPrimary.tsx";
 import { DataTableRowActionPrimary } from "./DataTableRowActionPrimary.tsx";
@@ -148,48 +151,19 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
     flash: props.flash ?? NO_FLASH,
   });
 
-  // Which empty state applies, resolved here rather than in the JSX because
-  // the answer is one boolean and the branch is four values deep.
-  //
-  // `hasActiveFilters` is already false whenever `props.filters` is unset, so
-  // a table with no filter form can only ever reach the "no items" side.
-  const emptyOverride =
-    (hasActiveFilters ? props.noMatchState : props.emptyState) ?? {};
-  const EmptyIcon = emptyOverride.icon ?? (hasActiveFilters ? SearchX : Inbox);
-  // `emptyMessage` is the no-items title only (#Q3820): "No epics yet." is
-  // false of a list whose filter hid every row, so a filtered empty page
-  // falls through to the no-match defaults.
-  // A default view (`initialValues`) is the list as it is meant to be read,
-  // not a reader's filter, so it keeps the message.
-  const emptyMessage =
-    hasActiveFilters && !props.filtersAtDefault
-      ? undefined
-      : props.emptyMessage;
-  const emptyTitle =
-    emptyOverride.title ??
-    emptyMessage ??
-    String(
-      hasActiveFilters
-        ? tr("dataTable.noMatchTitle", { default: "No match" })
-        : tr("dataTable.emptyTitle", { default: "No items" }),
-    );
-  const emptyAction = emptyOverride.action;
-  // Suppressed by a bare `emptyMessage`: that prop is the whole message, and
-  // pairing someone's "No artifacts yet" with a stock second line reads as a
-  // component talking over its caller.
-  const emptyDescription =
-    emptyOverride.description ??
-    (emptyMessage
-      ? undefined
-      : String(
-          hasActiveFilters
-            ? tr("dataTable.noMatchDescription", {
-                default: "Try adjusting or clearing the filters.",
-              })
-            : tr("dataTable.emptyDescription", {
-                default: "Nothing here yet.",
-              }),
-        ));
+  const {
+    Icon: EmptyIcon,
+    title: emptyTitle,
+    description: emptyDescription,
+    action: emptyAction,
+  } = resolveDataTableEmptyState({
+    hasActiveFilters,
+    filtersAtDefault: props.filtersAtDefault,
+    emptyMessage: props.emptyMessage,
+    emptyState: props.emptyState,
+    noMatchState: props.noMatchState,
+    tr,
+  });
 
   // The three-dots menu, after the `primary` actions drawn as labelled
   // buttons, which leave the menu.
@@ -306,7 +280,9 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
 
   // Groups in row order (or `groupBy.order`), each with its rows' indexes
   // into `data`, so a row keeps its key, selection and motion.
-  const groups = props.groupBy ? groupRows(data, props.groupBy) : undefined;
+  const groups = props.groupBy
+    ? groupDataTableRows(data, props.groupBy)
+    : undefined;
 
   return (
     <TableBody ref={bodyRef}>
@@ -421,24 +397,4 @@ const resolveRowStyle = (
   }
   const trimmed = resolved.trim();
   return trimmed !== "" ? { height: trimmed } : undefined;
-};
-
-/**
- * Splits the rows into the groups of a `groupBy`: in row order unless
- * `order` sorts the keys, each group holding its rows' indexes.
- */
-const groupRows = <T,>(
-  data: T[],
-  groupBy: DataTableGroupBy<T>,
-): Array<{ key: string; indexes: number[] }> => {
-  const groups = new Map<string, number[]>();
-  data.forEach((item, index) => {
-    const key = groupBy.key(item);
-    const indexes = groups.get(key);
-    if (indexes) indexes.push(index);
-    else groups.set(key, [index]);
-  });
-  const keys = [...groups.keys()];
-  if (groupBy.order) keys.sort(groupBy.order);
-  return keys.map((key) => ({ key, indexes: groups.get(key)! }));
 };

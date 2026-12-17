@@ -204,6 +204,7 @@ const AppEnvironment = () => {
             kind: {
               label: tr("app.environment.kind"),
               sortable: true,
+              mobile: "badge",
               className: "w-28",
               cell: (row) =>
                 tr(
@@ -215,6 +216,7 @@ const AppEnvironment = () => {
             key: {
               label: tr("app.environment.key"),
               sortable: true,
+              mobile: "title",
               cell: (row) => (
                 <span className="inline-flex items-center gap-2">
                   <span className="font-mono text-sm">{row.key}</span>

@@ -105,6 +105,7 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "dataTable.morePages": "Autres pages",
   "dataTable.next": "Suivant",
   "dataTable.nextPage": "Aller à la page suivante",
+  "dataTable.sort": "Trier",
   "dataTable.sortAsc": "Trier par ordre croissant",
   "dataTable.sortClear": "Annuler le tri",
   "dataTable.sortDesc": "Trier par ordre décroissant",
@@ -160,6 +161,8 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "dataTable.shareFilters": "Partager les filtres",
   "dataTable.shareFiltersCopied": "Lien copié",
   "dataTable.selectAll": "Sélectionner toutes les lignes",
+  "dataTable.selectMode": "Sélectionner des lignes",
+  "dataTable.selectModeDone": "Terminé",
   "dataTable.selectRow": "Sélectionner la ligne",
   "dataTable.selected": {
     one: "{count} sélectionné",
