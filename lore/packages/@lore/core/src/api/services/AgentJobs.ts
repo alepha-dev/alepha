@@ -132,6 +132,16 @@ export interface AgentJobRequest {
   byHand?: boolean;
   /** Text from outside the team no member trusted: refused. */
   untrusted?: boolean;
+  /**
+   * Already-resolved host, agent and account when the caller ran `resolve()`
+   * ahead of `start()` (e.g. `PromptRunService.run`, #Q5391).
+   */
+  resolved?: AgentRunResolved;
+  /**
+   * Already-resolved project repository (`null` when resolved to none,
+   * `undefined` when not yet looked up, #Q5391).
+   */
+  repository?: string | null;
 }
 
 /**

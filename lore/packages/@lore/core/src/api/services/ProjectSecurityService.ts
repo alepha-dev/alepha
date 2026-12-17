@@ -170,6 +170,11 @@ export class ProjectSecurityService {
    */
   public static readonly CAPABILITY_MEMO_PREFIX = "lore.projectCapabilities:";
 
+  /**
+   * Request-memo key prefix for {@link permissionsIn} (#Q5391).
+   */
+  public static readonly PERMISSIONS_MEMO_PREFIX = "lore.projectPermissions:";
+
   async organizationIdOf(projectId: number): Promise<string> {
     const project = await this.projects.getOne(
       { where: { id: { eq: projectId } } },
@@ -355,6 +360,14 @@ export class ProjectSecurityService {
     permission: string,
   ): Promise<boolean> {
     const permissions = await this.permissionsIn(projectId, userId);
+    return this.grants(permissions, permission);
+  }
+
+  /**
+   * Whether an already-loaded permission list from {@link permissionsIn}
+   * grants `permission` (#Q5391).
+   */
+  grants(permissions: string[] | undefined, permission: string): boolean {
     return (
       permissions !== undefined &&
       this.alepha.inject(RankService).grants(permissions, permission)
@@ -365,26 +378,36 @@ export class ProjectSecurityService {
    * The permissions `userId`'s rank stores in this project, or `undefined`
    * when they are not a member. Read from the member row, never from the
    * request's resolved rank, for the reason {@link holds} gives.
+   *
+   * Memoized per request via `ResourceGateMemoProvider` so multiple
+   * permission checks in one request share one lookup (#Q5391).
    */
   async permissionsIn(
     projectId: number,
     userId: string,
   ): Promise<string[] | undefined> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
-    if (!project?.organizationId) return undefined;
-    const member = await this.members.findOne({
-      where: {
-        organizationId: { eq: project.organizationId },
-        userId: { eq: userId },
+    return this.memo.resolve(
+      `${ProjectSecurityService.PERMISSIONS_MEMO_PREFIX}${projectId}:${userId}`,
+      async () => {
+        const project = await this.projects.findOne(
+          { where: { id: { eq: projectId } } },
+          { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+        );
+        if (!project?.organizationId) return undefined;
+        const member = await this.members.findOne({
+          where: {
+            organizationId: { eq: project.organizationId },
+            userId: { eq: userId },
+          },
+        });
+        if (!member) return undefined;
+        return (
+          (await this.alepha
+            .inject(RankService)
+            .permissionsOf(project.organizationId, member.rank ?? "member")) ??
+          []
+        );
       },
-    });
-    if (!member) return undefined;
-    return (
-      (await this.alepha
-        .inject(RankService)
-        .permissionsOf(project.organizationId, member.rank ?? "member")) ?? []
     );
   }
 

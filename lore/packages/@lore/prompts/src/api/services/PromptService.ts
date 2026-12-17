@@ -203,6 +203,22 @@ export class PromptService {
     return this.toResource(builtin, row);
   }
 
+  /**
+   * Like {@link get}, also returning the project's explicit timeout override
+   * from the same `prompts` row so `PromptRunService.run` does not issue a
+   * second query via {@link timeoutSet} (#Q5391).
+   */
+  public async getForRun(
+    projectId: number,
+    name: string,
+  ): Promise<{ prompt: PromptResource; timeoutSet?: number }> {
+    const { builtin, row } = await this.find(projectId, name);
+    return {
+      prompt: this.toResource(builtin, row),
+      timeoutSet: row?.timeoutSeconds ?? undefined,
+    };
+  }
+
   public async create(
     projectId: number,
     user: UserAccountToken,
@@ -423,10 +439,23 @@ export class PromptService {
     prompt: Pick<PromptResource, "args"> & { name?: string },
     args: Record<string, string>,
     kept: Record<string, string> = {},
+    knownPermissions?: string[] | null,
   ): Promise<{
     values: Record<string, string | number>;
     items: Array<{ arg: PromptArg; value: string; item: PromptArgItem }>;
   }> {
+    // Load the caller's permissions at most once across fillPermissions and
+    // every arg resolver (or reuse the set PromptRunService already read,
+    // #Q5391). `null` means "checked, not a member"; `undefined` means not
+    // read yet.
+    let cachedPermissions: string[] | null | undefined = knownPermissions;
+    const holds = async (permission: string): Promise<boolean> => {
+      if (cachedPermissions === undefined) {
+        cachedPermissions =
+          (await this.security.permissionsIn(projectId, user.id)) ?? null;
+      }
+      return this.security.grants(cachedPermissions ?? undefined, permission);
+    };
     // Through the project cache (#Q5352): a triggered run reads it beside
     // the gate and the agent's resolution.
     const project = await this.projects.getOne(
@@ -445,7 +474,7 @@ export class PromptService {
     const fill = builtin?.fill;
     if (fill) {
       for (const permission of builtin.fillPermissions ?? []) {
-        if (!(await this.security.holds(projectId, user.id, permission))) {
+        if (!(await holds(permission))) {
           throw new BadRequestError(
             `The prompt '${builtin.name}' needs ${permission} to read what it fills`,
           );
@@ -485,9 +514,7 @@ export class PromptService {
           `The arg '${arg.name}' takes a ${arg.type}, which this project cannot give`,
         );
       }
-      if (
-        !(await this.security.holds(projectId, user.id, resolver.permission))
-      ) {
+      if (!(await holds(resolver.permission))) {
         throw new BadRequestError(
           `The arg '${arg.name}' needs ${resolver.permission} to read a ${arg.type}`,
         );

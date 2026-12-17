@@ -86,9 +86,13 @@ export class PromptRunService {
     cause: PromptJobCause = { kind: "hand" },
     startedByJobId?: string,
   ): Promise<PromptRunOutcome> {
-    const prompt = await this.prompts.get(projectId, name);
+    const { prompt, timeoutSet } = await this.prompts.getForRun(
+      projectId,
+      name,
+    );
+    const permissions = await this.security.permissionsIn(projectId, user.id);
     for (const permission of ["machine:read", prompt.permission]) {
-      if (!(await this.security.holds(projectId, user.id, permission))) {
+      if (!this.security.grants(permissions, permission)) {
         throw new ForbiddenError(
           `A run of ${name} needs the ${permission} permission`,
         );
@@ -119,6 +123,7 @@ export class PromptRunService {
       prompt,
       body.args ?? kept,
       kept,
+      permissions ?? null,
     );
     const args: PromptJobArg[] = items.map(({ arg, value, item }) => ({
       name: arg.name,
@@ -272,7 +277,6 @@ export class PromptRunService {
         prompt.model,
       resolvedHost.hostAgentModels?.[agent],
     );
-    const timeoutSet = await this.prompts.timeoutSet(projectId, name);
     const resumed = previous
       ? await this.resumeOf(previous, changes.source ?? source, {
           freshSession: body.freshSession,
@@ -295,6 +299,8 @@ export class PromptRunService {
       : basePrompt;
     const job = await this.agents.start({
       projectId,
+      resolved,
+      repository: repository ?? null,
       ...(host ? { host } : {}),
       ...(agentAccount ? { agentAccount } : {}),
       ...(runAgent ? { agent: runAgent } : {}),
