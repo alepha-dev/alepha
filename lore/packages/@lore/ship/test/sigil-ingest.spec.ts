@@ -1357,3 +1357,51 @@ describe("sigil ingest", () => {
     expect(gates.feedback).toBe(false);
   });
 });
+
+// #Q5314: a runtime rule violation is stored with its measure, and set apart
+// from a crash.
+describe("sigil ingest: runtime rule violations", () => {
+  const aViolation = (measured: number) =>
+    anError({
+      name: "RuntimeViolation: db.slow-query",
+      message: `${measured} ms over the limit of 100 ms`,
+      stack: "Error\n    at load (projects.ts:12:3)",
+      sourceUrl: "rule:db.slow-query GET /api/projects/:id",
+      origin: "server",
+      action: "db.slow-query GET /api/projects/:id select projects",
+      route: "GET /api/projects/:id",
+      violation: {
+        rule: "db.slow-query",
+        measured,
+        limit: 100,
+        unit: "ms",
+        coldStart: false,
+      },
+    });
+
+  it("stores a server report's violation, and keeps the newest measure", async () => {
+    const { probe, post } = await setup();
+    await post({ errors: [aViolation(420)] });
+    await post({ errors: [aViolation(650)] });
+
+    const rows = await probe.projectErrors.findMany({});
+    expect(rows).toHaveLength(1);
+    expect(rows[0].count).toBe(2);
+    expect(rows[0].violation).toEqual({
+      rule: "db.slow-query",
+      measured: 650,
+      limit: 100,
+      unit: "ms",
+      coldStart: false,
+    });
+  });
+
+  it("drops a violation a browser report claims", async () => {
+    const { probe, post } = await setup();
+    await post({
+      errors: [{ ...aViolation(420), origin: "client" }],
+    });
+    const [row] = await probe.projectErrors.findMany({});
+    expect(row.violation).toBeUndefined();
+  });
+});

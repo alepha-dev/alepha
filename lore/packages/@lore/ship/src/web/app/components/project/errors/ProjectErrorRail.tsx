@@ -130,6 +130,35 @@ const ProjectErrorRail = (props: ProjectErrorRailProps) => {
         </ProjectErrorRailRow>
       </ProjectErrorRailSection>
 
+      {/* A runtime rule violation (#E215): the rule and its newest measure
+          against the limit, the marker that sets it apart from a crash. */}
+      {error.violation && (
+        <ProjectErrorRailSection
+          title={tr("errors.rail.violation")}
+          testId="error-rail-violation"
+        >
+          <ProjectErrorRailRow label={tr("errors.violation.rule")}>
+            <span className="font-mono font-normal break-all">
+              {error.violation.rule}
+            </span>
+          </ProjectErrorRailRow>
+          <ProjectErrorRailRow
+            label={tr("errors.violation.measured")}
+            testId="error-rail-violation-measured"
+          >
+            {`${l(error.violation.measured)} ${error.violation.unit}`}
+          </ProjectErrorRailRow>
+          <ProjectErrorRailRow label={tr("errors.violation.limit")}>
+            {`${l(error.violation.limit)} ${error.violation.unit}`}
+          </ProjectErrorRailRow>
+          <ProjectErrorRailRow label={tr("errors.violation.coldStart")}>
+            {error.violation.coldStart
+              ? tr("errors.violation.coldStartYes")
+              : undefined}
+          </ProjectErrorRailRow>
+        </ProjectErrorRailSection>
+      )}
+
       {kind === "sigil" && apps.length > 0 && (
         <ProjectErrorRailSection
           title={tr("errors.rail.apps")}

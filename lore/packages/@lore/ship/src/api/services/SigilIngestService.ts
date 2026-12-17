@@ -1,4 +1,4 @@
-import type { SigilForwarded } from "@alepha/lore/sigil";
+import type { SigilForwarded, SigilViolation } from "@alepha/lore/sigil";
 import { sigilFingerprintSource } from "@alepha/lore/sigil";
 import { sigilHost, sigilNormalizeReportedConfig } from "@alepha/lore/sigil";
 import { sigilErrorContext, sigilScrubUrl } from "@alepha/lore/sigil";
@@ -414,6 +414,7 @@ export class SigilIngestService {
         route: error.route,
         requestId: error.requestId,
         context: error.context,
+        violation: error.violation,
       })),
       {
         target: ["projectId", "fingerprint"],
@@ -430,6 +431,9 @@ export class SigilIngestService {
           // The newest context likewise (#Q4748): it names the run that
           // failed last, and a report carrying none keeps the stored one.
           context: sql`COALESCE(${this.projectErrors.excluded("context")}, ${this.projectErrors.table.context})`,
+          // The newest measure of a violation likewise: the latest crossing
+          // of its rule, and a report carrying none keeps the stored one.
+          violation: sql`COALESCE(${this.projectErrors.excluded("violation")}, ${this.projectErrors.table.violation})`,
           // A resolved error reported again goes back to open (#Q5198): the
           // fix did not hold, and the inbox's open view is where that must
           // show. Only `resolved` moves: a forwarded error keeps its quest.
@@ -545,6 +549,8 @@ export class SigilIngestService {
         if (error.requestId) already.requestId = error.requestId;
         const context = this.contextOf(error);
         if (context) already.context = context;
+        const violation = this.violationOf(error);
+        if (violation) already.violation = violation;
         continue;
       }
 
@@ -566,6 +572,7 @@ export class SigilIngestService {
         route: error.route,
         requestId: error.requestId,
         context: this.contextOf(error),
+        violation: this.violationOf(error),
       });
     }
 
@@ -583,6 +590,18 @@ export class SigilIngestService {
   ): Record<string, string> | undefined {
     if (error.origin !== "server") return undefined;
     return sigilErrorContext(error.context);
+  }
+
+  /**
+   * A server report's runtime rule violation: the marker that sets the group
+   * apart from a crash. A client report carries none: the app's proxy drops
+   * it, and an older proxy may not, so it is dropped here too.
+   */
+  protected violationOf(
+    error: NonNullable<SigilForwarded["errors"]>[number],
+  ): FoldedError["violation"] {
+    if (error.origin !== "server" || !error.violation) return undefined;
+    return error.violation;
   }
 
   protected async absorbViews(options: {
@@ -1036,4 +1055,5 @@ interface FoldedError {
   route?: string;
   requestId?: string;
   context?: Record<string, string>;
+  violation?: SigilViolation;
 }

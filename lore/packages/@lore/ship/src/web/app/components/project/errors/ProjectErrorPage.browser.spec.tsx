@@ -377,6 +377,39 @@ describe("ProjectErrorPage", () => {
     expect(job.textContent).toContain("It ran past its timeout");
   });
 
+  it("shows a runtime rule violation: its rule, the measure against the limit, a cold start (#Q5314)", async ({
+    expect,
+  }) => {
+    await show(
+      detail({
+        error: {
+          name: "RuntimeViolation: db.slow-query",
+          message: "420 ms over the limit of 100 ms",
+          violation: {
+            rule: "db.slow-query",
+            measured: 420,
+            limit: 100,
+            unit: "ms",
+            coldStart: true,
+          },
+        },
+      }),
+    );
+
+    const block = screen.getByTestId("error-rail-violation");
+    expect(block.textContent).toContain("db.slow-query");
+    expect(
+      screen.getByTestId("error-rail-violation-measured").textContent,
+    ).toContain("420 ms");
+    expect(block.textContent).toContain("100 ms");
+    expect(block.textContent).toContain("cold-start limit");
+  });
+
+  it("draws no violation block for a crash", async ({ expect }) => {
+    await show(detail());
+    expect(screen.queryByTestId("error-rail-violation")).toBeNull();
+  });
+
   it("names no job when the reader may not open it, and draws no context block without one", async ({
     expect,
   }) => {
