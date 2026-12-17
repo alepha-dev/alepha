@@ -1,6 +1,7 @@
 import type { Atom } from "alepha";
 import {
   BellRing,
+  KeyRound,
   type LucideIcon,
   Server,
   Settings2,
@@ -83,18 +84,19 @@ export interface SettingsSectionDef {
   key: string;
   /**
    * Position in the Settings group, ascending: General 10, Members 20,
-   * Hosts 24, Notifications 26, then each capability's section as its module
-   * registers it.
+   * Machines 24, Accounts 25, Notifications 26, then each capability's section
+   * as its module registers it.
    */
   order: number;
   /**
-   * The section's name in the Settings group: General, Members, Hosts,
-   * Notifications, then a verb per capability (Plan, Remember).
+   * The section's name in the Settings group: General, Members, Machines,
+   * Accounts, Notifications, then a verb per capability (Plan, Remember).
    */
   labelKey:
     | "project.settings.nav.general"
     | "project.settings.nav.members"
     | "project.settings.nav.hosts"
+    | "project.settings.nav.accounts"
     | "project.settings.nav.notifications"
     | "project.settings.nav.prompts"
     | "project.settings.nav.plan"
@@ -116,7 +118,7 @@ export interface SettingsSectionDef {
  * sections go in the sidebar, their pages go in tabs, so the group stays
  * short whatever a section grows.
  *
- * These are Core's four; each capability's section is its module's, through
+ * These are Core's five; each capability's section is its module's, through
  * `ProjectShellRegistry.registerSettings` (#E75, #Q2624).
  *
  * Feedback has no section: it is an option of Plan (Support, a capability of
@@ -161,8 +163,7 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
     ],
   },
   {
-    // Core's since #E166, dedicated section since #Q4935: machines, the
-    // accounts jobs sign in with, and (when Chat is on) the project's Bots.
+    // Core's since #E166, dedicated section since #Q4935: machines running Bay.
     key: "hosts",
     order: 24,
     labelKey: "project.settings.nav.hosts",
@@ -175,9 +176,17 @@ export const CORE_SETTINGS_SECTIONS: SettingsSectionDef[] = [
         requires: "machine:read",
         fullWidth: true,
       },
+    ],
+  },
+  {
+    // Every credential the project deploys, routes and runs agents with
+    // (#Q4961, split into its own Settings section in #Q5500).
+    key: "accounts",
+    order: 25,
+    labelKey: "project.settings.nav.accounts",
+    icon: KeyRound,
+    tabs: [
       {
-        // Every credential the project deploys, routes and runs agents
-        // with (#Q4961), beside the machines its jobs run on.
         route: "projectSettingsAccounts",
         labelKey: "project.settings.nav.accounts",
         requires: "account:read",

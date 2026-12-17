@@ -48,8 +48,7 @@ An offline machine keeps its last load, greyed, with its age. Pick the columns
 with the column button; the choice is kept per project in this browser.
 
 A Cloudflare account is not a machine: it is an
-[account](/lore/docs/project-accounts), on the **Accounts** tab of the same
-page.
+[account](/lore/docs/project-accounts), under **Settings ▸ Accounts**.
 
 ## What a machine does
 

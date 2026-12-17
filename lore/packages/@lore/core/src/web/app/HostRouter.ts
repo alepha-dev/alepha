@@ -8,8 +8,8 @@ import ProjectPageSkeleton from "./components/project/ProjectPageSkeleton.tsx";
 import RedirectPage from "./components/shared/RedirectPage.tsx";
 
 /**
- * The machines' pages (#E205): the machine console with its tabs, and
- * Settings > Hosts, its Machines and Accounts tabs. The Go Bay's host
+ * The machines' pages (#E205): the machine console with its tabs,
+ * Settings > Machines, and Settings > Accounts (#Q5500). The Go Bay's host
  * console went with the hosts (#Q4968).
  */
 export class HostRouter {
@@ -110,8 +110,7 @@ export class HostRouter {
   });
 
   /**
-   * Settings > Hosts > Machines (#Q4951, epic #E205): the machines running
-   * Bay.
+   * Settings > Machines (#Q4951, epic #E205): the machines running Bay.
    */
   projectSettingsMachines = $pageProjectSettings({
     name: "projectSettingsMachines",
@@ -124,9 +123,8 @@ export class HostRouter {
   });
 
   /**
-   * Settings > Hosts > Accounts (#Q4961, epic #E206): every credential the
-   * project deploys, routes and runs agents with, beside the machines its
-   * jobs run on.
+   * Settings > Accounts (#Q4961, epic #E206, #Q5500): every credential the
+   * project deploys, routes and runs agents with.
    */
   projectSettingsAccounts = $pageProjectSettings({
     name: "projectSettingsAccounts",
