@@ -1,17 +1,127 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import * as React from "react";
 
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+  type DrawerDescriptionProps,
+  type DrawerTitleProps,
+  type DrawerTriggerProps,
+} from "./Drawer.tsx";
+import { useIsMobile } from "./useIsMobile.ts";
 import { cn } from "./utils.ts";
 
-export type PopoverProps = PopoverPrimitive.Root.Props;
+type PopoverContextValue = {
+  mobile: boolean;
+};
+
+/**
+ * Context exemption: the parts of ONE compound `Popover` share whether they
+ * render as an anchored popover (desktop) or a bottom-sheet `Drawer` (mobile).
+ */
+const PopoverContext = React.createContext<PopoverContextValue>({
+  mobile: false,
+});
+
+export type PopoverMobileMode = "drawer" | "popover";
+
+export type PopoverProps = PopoverPrimitive.Root.Props & {
+  /**
+   * How the popover renders on phones (below `md`, `useIsMobile()`):
+   *
+   * - `"drawer"` (default): renders a swipe-to-dismiss bottom sheet (`Drawer`).
+   * - `"popover"`: keeps the anchored `@base-ui/react/popover` popup on phones.
+   *
+   * @default "drawer"
+   */
+  mobile?: PopoverMobileMode;
+};
 
 const Popover = (props: PopoverProps) => {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+  const {
+    mobile = "drawer",
+    open: controlledOpen,
+    defaultOpen = false,
+    onOpenChange,
+    modal,
+    children,
+    ...rest
+  } = props;
+  const isMobile = useIsMobile();
+  const useDrawer = isMobile && mobile === "drawer";
+
+  const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+
+  const handleOpenChange = React.useCallback(
+    (nextOpen: boolean, eventDetails?: unknown) => {
+      if (!isControlled) {
+        setInternalOpen(nextOpen);
+      }
+      onOpenChange?.(nextOpen, eventDetails as never);
+    },
+    [isControlled, onOpenChange],
+  );
+
+  const contextValue = React.useMemo<PopoverContextValue>(
+    () => ({ mobile: useDrawer }),
+    [useDrawer],
+  );
+
+  if (useDrawer) {
+    return (
+      <PopoverContext.Provider value={contextValue}>
+        <Drawer
+          open={open}
+          onOpenChange={(next, details) => handleOpenChange(next, details)}
+          modal={modal ?? true}
+          showSwipeHandle
+          swipeDirection="down"
+        >
+          {children}
+        </Drawer>
+      </PopoverContext.Provider>
+    );
+  }
+
+  return (
+    <PopoverContext.Provider value={contextValue}>
+      <PopoverPrimitive.Root
+        data-slot="popover"
+        open={controlledOpen}
+        defaultOpen={defaultOpen}
+        onOpenChange={onOpenChange}
+        modal={modal}
+        {...rest}
+      >
+        {children}
+      </PopoverPrimitive.Root>
+    </PopoverContext.Provider>
+  );
 };
 
 export type PopoverTriggerProps = PopoverPrimitive.Trigger.Props;
 
 const PopoverTrigger = (props: PopoverTriggerProps) => {
+  const ctx = React.useContext(PopoverContext);
+  if (ctx.mobile) {
+    const {
+      openOnHover: _openOnHover,
+      delay: _delay,
+      closeDelay: _closeDelay,
+      ...drawerProps
+    } = props;
+    return (
+      <DrawerTrigger
+        data-slot="popover-trigger"
+        {...(drawerProps as DrawerTriggerProps)}
+      />
+    );
+  }
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 };
 
@@ -22,14 +132,40 @@ export type PopoverContentProps = PopoverPrimitive.Popup.Props &
   >;
 
 const PopoverContent = (props: PopoverContentProps) => {
+  const ctx = React.useContext(PopoverContext);
   const {
     className,
     align = "center",
     alignOffset = 0,
     side = "bottom",
     sideOffset = 4,
+    children,
     ...rest
   } = props;
+
+  if (ctx.mobile) {
+    const {
+      initialFocus: _initialFocus,
+      finalFocus: _finalFocus,
+      ...divRest
+    } = rest;
+    return (
+      <DrawerContent className="max-h-[85dvh] w-full!">
+        <div
+          data-slot="popover-content"
+          className={cn(
+            "flex flex-col gap-2.5 overflow-y-auto p-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm",
+            typeof className === "string" ? className : undefined,
+            "w-full! max-w-none!",
+          )}
+          {...(divRest as React.ComponentProps<"div">)}
+        >
+          {children as React.ReactNode}
+        </div>
+      </DrawerContent>
+    );
+  }
+
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
@@ -46,7 +182,9 @@ const PopoverContent = (props: PopoverContentProps) => {
             className,
           )}
           {...rest}
-        />
+        >
+          {children}
+        </PopoverPrimitive.Popup>
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
   );
@@ -68,7 +206,20 @@ const PopoverHeader = (props: PopoverHeaderProps) => {
 export type PopoverTitleProps = PopoverPrimitive.Title.Props;
 
 const PopoverTitle = (props: PopoverTitleProps) => {
+  const ctx = React.useContext(PopoverContext);
   const { className, ...rest } = props;
+  if (ctx.mobile) {
+    return (
+      <DrawerTitle
+        data-slot="popover-title"
+        className={cn(
+          "font-medium",
+          typeof className === "string" ? className : undefined,
+        )}
+        {...(rest as DrawerTitleProps)}
+      />
+    );
+  }
   return (
     <PopoverPrimitive.Title
       data-slot="popover-title"
@@ -81,7 +232,20 @@ const PopoverTitle = (props: PopoverTitleProps) => {
 export type PopoverDescriptionProps = PopoverPrimitive.Description.Props;
 
 const PopoverDescription = (props: PopoverDescriptionProps) => {
+  const ctx = React.useContext(PopoverContext);
   const { className, ...rest } = props;
+  if (ctx.mobile) {
+    return (
+      <DrawerDescription
+        data-slot="popover-description"
+        className={cn(
+          "text-muted-foreground",
+          typeof className === "string" ? className : undefined,
+        )}
+        {...(rest as DrawerDescriptionProps)}
+      />
+    );
+  }
   return (
     <PopoverPrimitive.Description
       data-slot="popover-description"
