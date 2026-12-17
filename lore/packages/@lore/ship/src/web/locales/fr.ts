@@ -975,6 +975,14 @@ export default {
     "Lore a rouvert cette erreur : une nouvelle panne a commencé",
   "errors.thread.event.sigil_reopened":
     "Lore a rouvert cette erreur : son app l'a signalée de nouveau",
+  "errors.thread.event.deploy_resolved":
+    "Lore a résolu automatiquement cette erreur après le déploiement de",
+  "errors.thread.event.deploy_regressed":
+    "Lore a rouvert cette erreur : réapparue après le déploiement de",
+  "errors.autoResolve.title": "Délai de résolution automatique (heures)",
+  "errors.autoResolve.description":
+    "Heures sans récurrence sur toutes les instances après le déploiement d'une quête liée avant que Lore ne résolve automatiquement l'erreur. Laissez vide pour 24 heures, ou indiquez 0 pour désactiver.",
+  "errors.autoResolve.save": "Enregistrer le délai",
   "errors.thread.untrusted": "Aucun agent ne lit encore cette erreur",
   "errors.thread.placeholder": "Écrire un commentaire",
   "errors.thread.submit": "Commenter",

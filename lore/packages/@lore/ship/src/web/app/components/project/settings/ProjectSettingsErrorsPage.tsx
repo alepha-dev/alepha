@@ -11,6 +11,7 @@ import { Ban } from "lucide-react";
 import { useState } from "react";
 
 import ProjectErrorRulesDialog from "../errors/ProjectErrorRulesDialog.tsx";
+import ProjectSettingsErrorAutoResolve from "./ProjectSettingsErrorAutoResolve.tsx";
 import ProjectSettingsTrustServerErrors from "./ProjectSettingsTrustServerErrors.tsx";
 
 /**
@@ -34,6 +35,7 @@ const ProjectSettingsErrorsPage = () => {
   return (
     <div className="flex flex-col gap-6">
       <ProjectSettingsTrustServerErrors />
+      <ProjectSettingsErrorAutoResolve />
       <SettingsSection>
         <SettingsRow
           label={tr("errors.rules.title")}

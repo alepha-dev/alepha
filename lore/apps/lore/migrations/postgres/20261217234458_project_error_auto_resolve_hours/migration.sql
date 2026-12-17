@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "error_auto_resolve_hours" integer;

@@ -41,6 +41,8 @@ const ICONS: Record<
   monitor_resolved: Activity,
   monitor_reopened: Activity,
   sigil_reopened: RotateCcw,
+  deploy_resolved: CheckCircle2,
+  deploy_regressed: RotateCcw,
 };
 
 /**
