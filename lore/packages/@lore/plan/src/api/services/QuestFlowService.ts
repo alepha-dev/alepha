@@ -35,6 +35,12 @@ export interface QuestFlowPoint extends QuestFlowCounts {
  * of the same day cannot disagree on what a state is.
  */
 export class QuestFlowService {
+  /**
+   * Rows per statement on paged reads: matches the `db.unbounded-read` limit
+   * (#Q5489).
+   */
+  protected static readonly PAGE = 1000;
+
   protected readonly quests = $repository(quests);
   protected readonly daily = $repository(questFlowDaily);
   protected readonly capabilities = $repository(projectCapabilities);
@@ -116,13 +122,8 @@ export class QuestFlowService {
       p85Hours: number;
     }>
   > {
-    const rows = await this.quests.findMany({
-      where: {
-        ...(await this.reports.scopeOf(projectId, query)),
-        history: { like: '%"moved"%' },
-      } as PgQueryWhere<typeof quests.schema>,
-      columns: ["history", "completedAt"],
-    });
+    const scope = await this.reports.scopeOf(projectId, query);
+    const rows = await this.readMovedColumns(scope);
     const now = this.dt.nowMillis();
     const hours = new Map<string, number[]>();
     for (const row of rows) {
@@ -268,13 +269,55 @@ export class QuestFlowService {
   }
 
   /**
+   * Pages quests with a `moved` history entry by primary key so `columnTimes`
+   * stays under `db.unbounded-read` (#Q5489).
+   */
+  protected async readMovedColumns(scope: PgQueryWhere<typeof quests.schema>) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          ...scope,
+          history: { like: '%"moved"%' },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        } as PgQueryWhere<typeof quests.schema>,
+        columns: ["id", "history", "completedAt"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: QuestFlowService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < QuestFlowService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
    * The narrow columns of every quest in `where`, with `history` only on the
    * few whose past differs from their timestamps: it is the heavy column.
+   * Paged by primary key so reconstruction and nightly snapshots stay under
+   * `db.unbounded-read` (#Q5489).
    */
   protected async rows(where: PgQueryWhere<typeof quests.schema>) {
     const [rows, moved] = await Promise.all([
-      this.quests.findMany({
-        where,
+      this.readFlowRows(where),
+      this.readFlowHistory(where),
+    ]);
+    const historyOf = new Map(moved.map((row) => [row.id, row.history]));
+    return rows.map((row) => ({ ...row, history: historyOf.get(row.id) }));
+  }
+
+  protected async readFlowRows(where: PgQueryWhere<typeof quests.schema>) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
+        where: {
+          ...where,
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
         columns: [
           "id",
           "createdAt",
@@ -289,11 +332,26 @@ export class QuestFlowService {
           "releaseId",
           "area",
         ],
-      }),
-      this.quests.findMany({
+        orderBy: { column: "id", direction: "asc" },
+        limit: QuestFlowService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < QuestFlowService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  protected async readFlowHistory(where: PgQueryWhere<typeof quests.schema>) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.quests.findMany({
         where: {
           and: [
             where,
+            ...(after !== undefined ? [{ id: { gt: after } }] : []),
             {
               or: [
                 { history: { like: '%"held"%' } },
@@ -305,10 +363,15 @@ export class QuestFlowService {
           ],
         } as PgQueryWhere<typeof quests.schema>,
         columns: ["id", "history"],
-      }),
-    ]);
-    const historyOf = new Map(moved.map((row) => [row.id, row.history]));
-    return rows.map((row) => ({ ...row, history: historyOf.get(row.id) }));
+        orderBy: { column: "id", direction: "asc" },
+        limit: QuestFlowService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < QuestFlowService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
   }
 
   protected count(rows: QuestFlowRow[], day: string): QuestFlowCounts {

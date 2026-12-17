@@ -19,6 +19,12 @@ import { folios } from "../entities/folios.ts";
  * encrypted, and never `contentSnapshot`, the heavy column of revisions.
  */
 export class ProjectKnowledgeReportService {
+  /**
+   * Rows per statement on paged reads: matches the `db.unbounded-read` limit
+   * (#Q5489).
+   */
+  protected static readonly PAGE = 1000;
+
   protected readonly folios = $repository(folios);
   protected readonly revisions = $repository(folioRevisions);
   protected readonly directories = $repository(folioDirectories);
@@ -35,41 +41,23 @@ export class ProjectKnowledgeReportService {
       ...(query.to ? { lte: query.to } : {}),
     };
     const bounded = !!query.from || !!query.to;
-    const [rows, revisions, directories, links] = await Promise.all([
-      this.folios.findMany({
-        where: { projectId: { eq: projectId } },
-        columns: [
-          "id",
-          "shortId",
-          "title",
-          "createdAt",
-          "updatedAt",
-          "pinned",
-          "directoryId",
-        ],
-      }),
-      this.revisions.findMany({
-        where: {
-          ...(bounded ? { at: within } : {}),
-          exists: this.folios.subquery({
-            id: { eq: this.revisions.table.folioId },
-            projectId: { eq: projectId },
-          }),
-        },
-        columns: ["folioId", "at", "action"],
-      }),
-      this.directories.findMany({
-        where: { projectId: { eq: projectId } },
-        columns: ["id", "name", "parentId"],
-      }),
-      this.links.findMany({
+    const [rows, revisions, directories, linkCounts] = await Promise.all([
+      this.readFolios(projectId),
+      this.readRevisions(projectId, bounded ? within : undefined),
+      this.readDirectories(projectId),
+      this.links.aggregate({
         // `toId` is text, holding ids from several tables; `folios.id` is a
         // uuid on Postgres, which has no `uuid = text`. An uncorrelated IN
         // subquery casts each project folio's id once and probes the covering
         // `folio_links_to_id_idx` instead of a quadratic correlated EXISTS
-        // (#Q4974).
+        // (#Q4974), and `GROUP BY to_id` avoids fetching every link row
+        // (#Q5489).
+        select: {
+          toId: true,
+          id: { count: true },
+        },
         where: sql`${this.links.table.toId} IN (SELECT CAST(${this.folios.table.id} AS TEXT) FROM ${this.folios.table} WHERE ${this.folios.table.projectId} = ${projectId} AND ${this.folios.table.deletedAt} IS NULL)`,
-        columns: ["toId"],
+        groupBy: ["toId"],
       }),
     ]);
 
@@ -98,7 +86,9 @@ export class ProjectKnowledgeReportService {
           a.updatedAt.localeCompare(b.updatedAt),
       );
 
-    const inbound = countBy(links.map((link) => link.toId));
+    const inbound = new Map(
+      linkCounts.map((row) => [row.toId, Number(row.id.count)]),
+    );
     const orphans = rows.filter((row) => !row.pinned && !inbound.has(row.id));
     const top = query.top ?? 10;
 
@@ -134,6 +124,95 @@ export class ProjectKnowledgeReportService {
       byDirectory: this.byDirectory(rows, directories),
       reverts: revisions.filter((it) => it.action === "revert").length,
     };
+  }
+
+  /**
+   * Pages project folios by primary key so large knowledge bases stay under
+   * `db.unbounded-read` (#Q5489).
+   */
+  protected async readFolios(projectId: number) {
+    const out = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.folios.findMany({
+        where: {
+          projectId: { eq: projectId },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: [
+          "id",
+          "shortId",
+          "title",
+          "createdAt",
+          "updatedAt",
+          "pinned",
+          "directoryId",
+        ],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectKnowledgeReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectKnowledgeReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages folio revisions in the window by primary key so projects with many
+   * edits stay under `db.unbounded-read` (#Q5489).
+   */
+  protected async readRevisions(
+    projectId: number,
+    within?: { gte?: string; lte?: string },
+  ) {
+    const out = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.revisions.findMany({
+        where: {
+          ...(within ? { at: within } : {}),
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+          exists: this.folios.subquery({
+            id: { eq: this.revisions.table.folioId },
+            projectId: { eq: projectId },
+          }),
+        },
+        columns: ["id", "folioId", "at", "action"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectKnowledgeReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectKnowledgeReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages folio directories by primary key (#Q5489).
+   */
+  protected async readDirectories(projectId: number) {
+    const out = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.directories.findMany({
+        where: {
+          projectId: { eq: projectId },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: ["id", "name", "parentId"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectKnowledgeReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectKnowledgeReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
   }
 
   protected activity(

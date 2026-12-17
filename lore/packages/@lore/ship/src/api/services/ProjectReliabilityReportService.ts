@@ -24,6 +24,12 @@ import { sigils } from "../entities/sigils.ts";
  * renders it as text, never as markup.
  */
 export class ProjectReliabilityReportService {
+  /**
+   * Rows per statement on paged reads: matches the `db.unbounded-read` limit
+   * (#Q5489).
+   */
+  protected static readonly PAGE = 1000;
+
   protected readonly projectErrors = $repository(projectErrors);
   protected readonly sigils = $repository(sigils);
   protected readonly deployments = $repository(deployments);
@@ -39,22 +45,12 @@ export class ProjectReliabilityReportService {
     query: ReportsQuery,
     from: string,
     to: string,
+    succeededDeployDates?: string[],
   ): Promise<ReportsDelivery["reliability"]> {
     const axis = this.stats.between(from, to);
     const grain = query.grain ?? this.stats.grainFor(axis.length);
     const [rows, forwarded, errors, uptime] = await Promise.all([
-      this.projectErrors.findMany({
-        where: { projectId: { eq: projectId } },
-        columns: [
-          "id",
-          "name",
-          "origin",
-          "count",
-          "status",
-          "firstSeenAt",
-          "lastSeenAt",
-        ],
-      }),
+      this.readProjectErrors(projectId),
       this.changes.forwardedProjectErrors(projectId),
       this.errors(projectId, axis, grain),
       this.uptime(projectId, from, to),
@@ -109,7 +105,16 @@ export class ProjectReliabilityReportService {
         p85FixHours: this.stats.percentile(fixHours, 85),
       },
       errors: errors.series,
-      deployMarkers: await this.deployMarkers(projectId, from, to, grain),
+      deployMarkers:
+        succeededDeployDates !== undefined
+          ? [
+              ...new Set(
+                succeededDeployDates.map((at) =>
+                  this.stats.bucket(at.slice(0, 10), grain),
+                ),
+              ),
+            ]
+          : await this.deployMarkers(projectId, from, to, grain),
       monitors: uptime,
     };
   }
@@ -159,19 +164,90 @@ export class ProjectReliabilityReportService {
     to: string,
     grain: NonNullable<ReportsQuery["grain"]>,
   ): Promise<string[]> {
-    const rows = await this.deployments.findMany({
-      where: {
-        projectId: { eq: projectId },
-        status: { eq: "succeeded" },
-        createdAt: { gte: from, lte: to },
-      },
-      columns: ["createdAt"],
-    });
-    return [
-      ...new Set(
-        rows.map((row) => this.stats.bucket(row.createdAt.slice(0, 10), grain)),
-      ),
-    ];
+    const buckets = new Set<string>();
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.deployments.findMany({
+        where: {
+          projectId: { eq: projectId },
+          status: { eq: "succeeded" },
+          createdAt: { gte: from, lte: to },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: ["id", "createdAt"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectReliabilityReportService.PAGE,
+      });
+      for (const row of page) {
+        buckets.add(this.stats.bucket(row.createdAt.slice(0, 10), grain));
+      }
+      if (page.length < ProjectReliabilityReportService.PAGE) {
+        return [...buckets];
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages project error groups by primary key so long error histories stay
+   * under `db.unbounded-read` (#Q5489).
+   */
+  protected async readProjectErrors(projectId: number) {
+    const out = [];
+    let after: number | undefined;
+    for (;;) {
+      const page = await this.projectErrors.findMany({
+        where: {
+          projectId: { eq: projectId },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: [
+          "id",
+          "name",
+          "origin",
+          "count",
+          "status",
+          "firstSeenAt",
+          "lastSeenAt",
+        ],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectReliabilityReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectReliabilityReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
+  }
+
+  /**
+   * Pages monitor incidents in the window by primary key (#Q5489).
+   */
+  protected async readIncidents(
+    monitorIds: string[],
+    from: string,
+    to: string,
+  ) {
+    const out = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.incidents.findMany({
+        where: {
+          monitorId: { inArray: monitorIds },
+          startedAt: { gte: from, lte: to },
+          ...(after !== undefined ? { id: { gt: after } } : {}),
+        },
+        columns: ["id", "monitorId", "startedAt", "endedAt"],
+        orderBy: { column: "id", direction: "asc" },
+        limit: ProjectReliabilityReportService.PAGE,
+      });
+      out.push(...page);
+      if (page.length < ProjectReliabilityReportService.PAGE) {
+        return out;
+      }
+      after = page[page.length - 1]!.id;
+    }
   }
 
   protected async uptime(
@@ -195,13 +271,7 @@ export class ProjectReliabilityReportService {
         groupBy: ["monitorId"],
         select: { count: "sum", up: "sum" },
       }),
-      this.incidents.findMany({
-        where: {
-          monitorId: { inArray: ids },
-          startedAt: { gte: from, lte: to },
-        },
-        columns: ["monitorId", "startedAt", "endedAt"],
-      }),
+      this.readIncidents(ids, from, to),
     ]);
     const probesOf = new Map(
       probes.rows.map((row) => [
