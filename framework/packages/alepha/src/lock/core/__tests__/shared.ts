@@ -91,6 +91,32 @@ export const testDelIfOwner = async (
   expect(await lock.get(key)).toBeUndefined();
 };
 
+export const testRenewIfOwner = async (
+  provider: Service<LockProvider>,
+): Promise<void> => {
+  const alepha = Alepha.create()
+    .with({ provide: LockProvider, use: provider })
+    .with(AlephaLock);
+  const lock = alepha.inject(LockProvider);
+  await alepha.start();
+
+  const key = `renew-if-owner-${randomUUID()}`;
+  // Absent key returns false.
+  expect(await lock.renewIfOwner(key, "owner-1", 5000)).toBe(false);
+
+  await lock.set(key, "owner-1,2026-01-01T00:00:00Z", true, 500);
+
+  // Wrong owner returns false and leaves the lock alone.
+  expect(await lock.renewIfOwner(key, "owner-2", 5000)).toBe(false);
+  expect(await lock.get(key)).toContain("owner-1");
+
+  // Right owner returns true and keeps the value alive past the initial TTL.
+  expect(await lock.renewIfOwner(key, "owner-1", 5000)).toBe(true);
+  expect(await lock.get(key)).toContain("owner-1");
+
+  await lock.delIfOwner(key, "owner-1");
+};
+
 export const testLockWait = async (
   provider: Service<LockProvider>,
 ): Promise<void> => {

@@ -1,0 +1,18 @@
+import { LoreCoreMcp } from "@lore/core/mcp";
+import { $module } from "alepha";
+
+import { LoreBuildApi } from "../api/index.ts";
+import { CodeTools } from "./tools/CodeTools.ts";
+
+/**
+ * The MCP half of `@lore/build` (#E162, #E219).
+ *
+ * @module
+ */
+export const LoreBuildMcp = $module({
+  name: "lore.build.mcp",
+  imports: [LoreCoreMcp, LoreBuildApi],
+  services: [CodeTools],
+});
+
+export { CodeTools } from "./tools/CodeTools.ts";

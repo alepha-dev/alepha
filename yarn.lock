@@ -172,6 +172,7 @@ __metadata:
     vitest: "npm:^5.1.2"
   peerDependencies:
     "@alepha/ui": "*"
+    "@lore/build": "*"
     "@lore/chat": "*"
     "@lore/core": "*"
     "@lore/plan": "*"
@@ -185,6 +186,8 @@ __metadata:
     react-dom: "*"
   peerDependenciesMeta:
     "@alepha/ui":
+      optional: true
+    "@lore/build":
       optional: true
     "@lore/chat":
       optional: true
@@ -2414,6 +2417,18 @@ __metadata:
   checksum: 10c0/3b93d05b00bca843954752487019b3a8a97c46756987e7867612cc52772b220b70c102c3ce59e57b318683383f3734fdd657f9f86bdd4689314e9a194aa63367
   languageName: node
   linkType: hard
+
+"@lore/build@workspace:*, @lore/build@workspace:lore/packages/@lore/build":
+  version: 0.0.0-use.local
+  resolution: "@lore/build@workspace:lore/packages/@lore/build"
+  dependencies:
+    "@lore/core": "workspace:*"
+    "@types/bun": "npm:^1.4.5"
+    alepha: "workspace:*"
+    vite: "npm:^8.4.4"
+    vitest: "npm:^5.1.2"
+  languageName: unknown
+  linkType: soft
 
 "@lore/chat@workspace:*, @lore/chat@workspace:lore/packages/@lore/chat":
   version: 0.0.0-use.local
@@ -7857,6 +7872,7 @@ __metadata:
     "@alepha/discord": "workspace:*"
     "@alepha/lore": "workspace:*"
     "@alepha/ui": "workspace:*"
+    "@lore/build": "workspace:*"
     "@lore/chat": "workspace:*"
     "@lore/core": "workspace:*"
     "@lore/plan": "workspace:*"

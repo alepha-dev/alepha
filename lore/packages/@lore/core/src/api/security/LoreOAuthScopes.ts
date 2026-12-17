@@ -97,7 +97,11 @@ export class LoreOAuthScopes {
    * permissions of it a token may hold. Every other permission of the group
    * is refused to a token.
    */
-  public static readonly PARTIAL_GROUPS: Record<string, string[]> = {};
+  public static readonly PARTIAL_GROUPS: Record<string, string[]> = {
+    // Build (#E162, #E219): an agent or CLI clones and pushes; creating and
+    // deleting repositories (`code:admin`) is CLI-only, never MCP.
+    code: ["code:read", "code:write"],
+  };
 
   /**
    * Groups a connected app never reaches although they are not `admin:`.
@@ -119,7 +123,7 @@ export class LoreOAuthScopes {
    * Permissions `cli` holds on top of the member ones, and `mcp` does not.
    * Each must belong to a group in {@link PARTIAL_GROUPS}.
    */
-  public static readonly CLI_ONLY_PERMISSIONS: string[] = [];
+  public static readonly CLI_ONLY_PERMISSIONS: string[] = ["code:admin"];
 
   /**
    * The member groups as the patterns a scope declaration takes.

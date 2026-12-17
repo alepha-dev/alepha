@@ -159,6 +159,7 @@
   },
   "peerDependencies": {
     "@alepha/ui": "*",
+    "@lore/build": "*",
     "@lore/chat": "*",
     "@lore/core": "*",
     "@lore/plan": "*",
@@ -173,6 +174,9 @@
   },
   "peerDependenciesMeta": {
     "@alepha/ui": {
+      "optional": true
+    },
+    "@lore/build": {
       "optional": true
     },
     "@lore/chat": {

@@ -7,7 +7,7 @@ import { auditActor, auditResource, auditScope } from "../auditHelpers.ts";
  * Core domain events Lore records in the audit log.
  *
  * Feature packages declare their own `$audit` primitives locally (`PlanAudits`,
- * `RememberAudits`, `ShipAudits`, `PlanRequirementsAudits`, `ChatAudits`),
+ * `RememberAudits`, `BuildAudits`, `ShipAudits`, `PlanRequirementsAudits`, `ChatAudits`),
  * each tagging project-layer types with `scope: "project"` so the project
  * Activity page discovers them via
  * `AuditService.getDistinctActions({ scope: "project" })`.

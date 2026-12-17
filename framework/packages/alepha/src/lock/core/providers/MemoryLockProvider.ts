@@ -89,6 +89,30 @@ export class MemoryLockProvider extends LockProvider {
     return true;
   }
 
+  /**
+   * Same compare-and-renew as the base class, minus the `await` between the
+   * read and the TTL reset so a concurrent takeover cannot race it.
+   */
+  public override async renewIfOwner(
+    key: string,
+    ownerId: string,
+    px: number,
+  ): Promise<boolean> {
+    const value = this.store[key];
+    if (value == null) {
+      return false;
+    }
+
+    const sep = value.indexOf(",");
+    const owner = sep === -1 ? value : value.slice(0, sep);
+    if (owner !== ownerId) {
+      return false;
+    }
+
+    this.ttl(key, px);
+    return true;
+  }
+
   protected ttl(key: string, ms: number): void {
     if (this.storeTimeout[key] != null) {
       this.storeTimeout[key].clear();

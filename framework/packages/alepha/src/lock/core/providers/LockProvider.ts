@@ -58,4 +58,34 @@ export abstract class LockProvider {
     await this.del(key);
     return true;
   }
+
+  /**
+   * Extend the key's expiry to `px` milliseconds only if it is currently owned
+   * by `ownerId`.
+   *
+   * Lock values are stored as `ownerId,<metadata...>`; the owner is the
+   * segment before the first comma. This is the safe lease-renewal primitive:
+   * a holder whose lock already expired must not extend the next holder's
+   * lock. Providers with atomic conditional updates (e.g. Redis Lua) may
+   * override this default read-compare-set implementation.
+   */
+  public async renewIfOwner(
+    key: string,
+    ownerId: string,
+    px: number,
+  ): Promise<boolean> {
+    const value = await this.get(key);
+    if (value == null) {
+      return false;
+    }
+
+    const sep = value.indexOf(",");
+    const owner = sep === -1 ? value : value.slice(0, sep);
+    if (owner !== ownerId) {
+      return false;
+    }
+
+    await this.set(key, value, false, px);
+    return true;
+  }
 }

@@ -586,6 +586,9 @@ export default {
   "project.capability.remember.label": "Remember",
   "project.capability.remember.description":
     "Wiki linked folios, files, revisions.",
+  "project.capability.build.label": "Build",
+  "project.capability.build.description":
+    "Git repositories hosted directly in Lore.",
   "project.capability.reports.option.quality.label": "Quality",
   "project.capability.reports.option.quality.description":
     "Coverage and test totals pushed by CI, in Reports.",
@@ -1343,6 +1346,10 @@ export default {
   "permission.group.folio": "Folios",
   "permission.folio.read": "Read folios",
   "permission.folio.write": "Write folios, directories and attachments",
+  "permission.group.code": "Code",
+  "permission.code.read": "Clone and fetch repositories",
+  "permission.code.write": "Push to repositories",
+  "permission.code.admin": "Create and delete repositories",
   "permission.group.app": "Apps",
   "permission.app.read": "See the deployed copies",
   "permission.app.manage": "Create, rename and delete a deployed copy",
