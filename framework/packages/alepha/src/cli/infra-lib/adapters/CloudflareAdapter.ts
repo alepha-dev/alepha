@@ -11,7 +11,6 @@ import {
 } from "alepha/cli";
 import { EnvUtils, Runner, type RunnerMethod } from "alepha/command";
 import { ShellProvider } from "alepha/system";
-import { S3mini } from "s3mini";
 
 import { infraOptions } from "../atoms/infraOptions.ts";
 import {
@@ -28,6 +27,7 @@ import {
 import { CloudflareCredentialSource } from "../services/CloudflareCredentialSource.ts";
 import type { CloudflareProvisionClient } from "../services/CloudflareProvisionClient.ts";
 import type { D1MigrationTransport } from "../services/D1MigrationsService.ts";
+import { R2BucketWiper } from "../services/R2BucketWiper.ts";
 import { StoragePlaceholderService } from "../services/StoragePlaceholderService.ts";
 import { WranglerApi } from "../services/WranglerApi.ts";
 import type {
@@ -71,27 +71,40 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
   protected readonly credentials = $inject(CloudflareCredentialSource);
   protected readonly runner = $inject(Runner);
   protected readonly placeholders = $inject(StoragePlaceholderService);
+  protected readonly r2Wiper = $inject(R2BucketWiper);
   protected readonly options = $store(infraOptions);
   protected readonly dbOptions = $store(dbOptions);
 
-  protected provisionedD1Id?: string;
-  protected provisionedHyperdriveId?: string;
-  protected provisionedKVIds = new Map<string, string>();
-
   /**
-   * Check if the user's DATABASE_URL points to an external Postgres database.
-   * If so, we use Hyperdrive instead of D1.
-   *
-   * Reads from `.env.{env}` first, falls back to `process.env`.
+   * Resolve the Postgres `DATABASE_URL` from `.env.{env}` (or `process.env`)
+   * when pointing at external Postgres; `undefined` otherwise.
    */
-  protected async isPostgres(
-    ctx: InfraContext<CloudflareEnvironmentOptions>,
-  ): Promise<boolean> {
-    const envVars = await this.envUtils.parseEnv(ctx.root, [`.env.${ctx.env}`]);
+  protected override async postgresUrl(
+    ctx?: InfraContext<CloudflareEnvironmentOptions>,
+  ): Promise<string | undefined> {
+    const envVars = ctx
+      ? await this.envUtils.parseEnv(ctx.root, [`.env.${ctx.env}`])
+      : {};
     const dbUrl = envVars.DATABASE_URL ?? process.env.DATABASE_URL;
+    if (!dbUrl) {
+      return undefined;
+    }
     // Loaded here, not at the top: the CLI never evaluates the ORM at boot.
     const { DatabaseUrlParser } = await import("alepha/orm");
-    return new DatabaseUrlParser().isPostgres(dbUrl);
+    return new DatabaseUrlParser().isPostgres(dbUrl) ? dbUrl : undefined;
+  }
+
+  protected override async postgresSchema(
+    ctx?: InfraContext<CloudflareEnvironmentOptions>,
+  ): Promise<string | undefined> {
+    const envVars = ctx
+      ? await this.envUtils.parseEnv(ctx.root, [`.env.${ctx.env}`])
+      : {};
+    return envVars.POSTGRES_SCHEMA ?? process.env.POSTGRES_SCHEMA;
+  }
+
+  protected override adoptHyperdriveByName(): boolean {
+    return true;
   }
 
   /**
@@ -121,7 +134,7 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
   protected async provisionerFor(
     ctx: InfraContext<CloudflareEnvironmentOptions>,
   ): Promise<CloudflareProvisionClient> {
-    this.use(await this.credentialFor(ctx));
+    this.ensureCredential(await this.credentialFor(ctx));
     return this.provisioner();
   }
 
@@ -229,13 +242,19 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
   protected async resolveExistingResourceIds(
     ctx: InfraContext<CloudflareEnvironmentOptions>,
   ): Promise<void> {
+    const d1Name = ctx.naming.d1();
+    const hyperdriveName = ctx.naming.hyperdrive();
+    const kvName = ctx.naming.kv(ctx.options.jurisdiction);
+    const hasMatchingD1 =
+      this.provisionedResources.d1?.name === d1Name &&
+      Boolean(this.provisionedResources.d1.id);
+    const hasMatchingHyperdrive =
+      this.provisionedResources.hyperdrive?.name === hyperdriveName &&
+      Boolean(this.provisionedResources.hyperdrive.id);
     const needsDatabase =
-      ctx.resources.hasDatabase &&
-      !this.provisionedD1Id &&
-      !this.provisionedHyperdriveId;
+      ctx.resources.hasDatabase && !hasMatchingD1 && !hasMatchingHyperdrive;
     const needsKV =
-      ctx.resources.hasKV &&
-      !this.provisionedKVIds.has(ctx.naming.kv(ctx.options.jurisdiction));
+      ctx.resources.hasKV && this.provisionedResources.kv?.name !== kvName;
     if (!needsDatabase && !needsKV) {
       // Nothing to look up, so no credential: `alepha infra build` of an app
       // with no resources stays offline.
@@ -243,43 +262,43 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     }
     const api = await this.provisionerFor(ctx);
 
-    if (ctx.resources.hasDatabase && !this.provisionedD1Id) {
-      if (this.provisionedHyperdriveId) {
-        // Hyperdrive already resolved  -  nothing to look up.
-      } else if (await this.isPostgres(ctx)) {
-        const name = ctx.naming.hyperdrive();
+    if (ctx.resources.hasDatabase && !hasMatchingD1 && !hasMatchingHyperdrive) {
+      if (await this.isPostgres(ctx)) {
         const found = (await api.listHyperdrive()).find(
-          (it) => it.name === name,
+          (it) => it.name === hyperdriveName,
         );
         if (!found) {
           throw new AlephaError(
-            `Hyperdrive config '${name}' does not exist. Run 'alepha deploy' before building.`,
+            `Hyperdrive config '${hyperdriveName}' does not exist. Run 'alepha deploy' before building.`,
           );
         }
-        this.provisionedHyperdriveId = found.id;
+        this.provisionedResources.hyperdrive = {
+          name: hyperdriveName,
+          id: found.id,
+        };
+        this.provisioned.HYPERDRIVE_ID = found.id;
       } else {
-        const name = ctx.naming.d1();
-        const found = (await api.listD1()).find((it) => it.name === name);
+        const found = (await api.listD1()).find((it) => it.name === d1Name);
         if (!found) {
           throw new AlephaError(
-            `D1 database '${name}' does not exist. Run 'alepha deploy' before building.`,
+            `D1 database '${d1Name}' does not exist. Run 'alepha deploy' before building.`,
           );
         }
-        this.provisionedD1Id = found.uuid;
+        this.provisionedResources.d1 = { name: d1Name, id: found.uuid };
+        this.provisioned.DATABASE_URL = `d1://${d1Name}:${found.uuid}`;
       }
     }
 
-    if (ctx.resources.hasKV) {
-      const name = ctx.naming.kv(ctx.options.jurisdiction);
-      if (!this.provisionedKVIds.has(name)) {
-        const found = (await api.listKV()).find((it) => it.title === name);
-        if (!found) {
-          throw new AlephaError(
-            `KV namespace '${name}' does not exist. Run 'alepha deploy' before building.`,
-          );
-        }
-        this.provisionedKVIds.set(name, found.id);
+    if (ctx.resources.hasKV && this.provisionedResources.kv?.name !== kvName) {
+      const found = (await api.listKV()).find((it) => it.title === kvName);
+      if (!found) {
+        throw new AlephaError(
+          `KV namespace '${kvName}' does not exist. Run 'alepha deploy' before building.`,
+        );
       }
+      this.provisionedResources.kv = { name: kvName, id: found.id };
+      this.provisioned.CLOUDFLARE_KV_NAME = kvName;
+      this.provisioned.CLOUDFLARE_KV_ID = found.id;
     }
   }
 
@@ -291,71 +310,49 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     const appDir = ctx.root;
 
     const env: Record<string, string> = {};
+    const envVars = await this.envUtils.parseEnv(ctx.root, [`.env.${ctx.env}`]);
 
-    // An app can declare object storage either with `$storage` or by
-    // setting R2_BUCKET_NAME itself (the "blobs without a database" route,
-    // where nothing observable at build time reveals the need  -  see
-    // BuildManifestTask.writeManifest). Forward an explicit value into
-    // the build so resource detection can see it.
-    const declaredBucket = (
-      await this.envUtils.parseEnv(ctx.root, [`.env.${ctx.env}`])
-    ).R2_BUCKET_NAME;
-    if (declaredBucket) {
-      env.R2_BUCKET_NAME = declaredBucket;
+    if (envVars.R2_BUCKET_NAME) {
+      env.R2_BUCKET_NAME = envVars.R2_BUCKET_NAME;
     }
 
-    // Same forwarding, same reason, for the analytics escape hatch
-    // (`BuildManifestTask`'s `CLOUDFLARE_ANALYTICS_DATASET` check). Without
-    // this, a value set only in `.env.<env>` on disk would never reach the
-    // spawned `alepha build` below, whose own resource detection reads
-    // `process.env`  -  not this file.
-    const declaredDataset = (
-      await this.envUtils.parseEnv(ctx.root, [`.env.${ctx.env}`])
-    ).CLOUDFLARE_ANALYTICS_DATASET;
-    if (declaredDataset) {
-      env.CLOUDFLARE_ANALYTICS_DATASET = declaredDataset;
+    if (envVars.CLOUDFLARE_ANALYTICS_DATASET) {
+      env.CLOUDFLARE_ANALYTICS_DATASET = envVars.CLOUDFLARE_ANALYTICS_DATASET;
     }
 
     if (ctx.resources.hasDatabase) {
-      if (this.provisionedHyperdriveId) {
-        env.HYPERDRIVE_ID = this.provisionedHyperdriveId;
-        const envVars = await this.envUtils.parseEnv(ctx.root, [
-          `.env.${ctx.env}`,
-        ]);
+      const hyperdriveName = ctx.naming.hyperdrive();
+      const dbName = ctx.naming.d1();
+      if (
+        this.provisionedResources.hyperdrive?.name === hyperdriveName &&
+        this.provisionedResources.hyperdrive.id
+      ) {
+        env.HYPERDRIVE_ID = this.provisionedResources.hyperdrive.id;
         const pgSchema = envVars.POSTGRES_SCHEMA ?? process.env.POSTGRES_SCHEMA;
         if (pgSchema) {
           env.POSTGRES_SCHEMA = pgSchema;
         }
-      } else if (this.provisionedD1Id) {
-        const dbName = ctx.naming.d1();
-        env.DATABASE_URL = `d1://${dbName}:${this.provisionedD1Id}`;
+      } else if (
+        this.provisionedResources.d1?.name === dbName &&
+        this.provisionedResources.d1.id
+      ) {
+        env.DATABASE_URL = `d1://${dbName}:${this.provisionedResources.d1.id}`;
       }
     }
 
     if (ctx.resources.hasBucket) {
-      // An explicit name wins: it may point at a pre-existing bucket whose
-      // objects are already keyed under it, and renaming would orphan them.
       env.R2_BUCKET_NAME ??= ctx.naming.r2();
     }
 
     if (ctx.resources.hasAnalytics) {
-      // An explicit name wins, same reasoning as R2 above (and already
-      // forwarded above if it came from `.env.<env>`). Unlike every other
-      // resource here, there is no `ensureAnalytics()` step and never will
-      // be: Cloudflare has no API to create an Analytics Engine dataset
-      // ahead of time. It materializes on the first `writeDataPoint()`,
-      // with no id to pair with a name the way D1 and KV need one  -  so
-      // "provisioning" it is exactly this line, computing the name and
-      // setting the env var, with nothing left to call.
       env.CLOUDFLARE_ANALYTICS_DATASET ??= ctx.naming.analytics();
     }
 
     if (ctx.resources.hasKV) {
       const kvName = ctx.naming.kv(ctx.options.jurisdiction);
       env.CLOUDFLARE_KV_NAME = kvName;
-      const kvId = this.provisionedKVIds.get(kvName);
-      if (kvId) {
-        env.CLOUDFLARE_KV_ID = kvId;
+      if (this.provisionedResources.kv?.name === kvName) {
+        env.CLOUDFLARE_KV_ID = this.provisionedResources.kv.id;
       }
     }
 
@@ -375,21 +372,10 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
       env.CLOUDFLARE_JURISDICTION = ctx.options.jurisdiction;
     }
 
-    // Worker-to-worker service bindings (see cloudflareEnvironmentOptionsSchema.services).
     if (ctx.options.services?.length) {
       env.CLOUDFLARE_SERVICES = JSON.stringify(ctx.options.services);
     }
 
-    // Two paths:
-    //  - `--prebuilt`: in-process call to BuildCloudflareTask. Reads
-    //    `dist/manifest.json` for resources/crons/containers, reads
-    //    per-deploy values from process.env (set below), and writes a
-    //    fresh `dist/wrangler.jsonc` + `dist/main.cloudflare.js`. No
-    //    Vite, no spawn, no `alepha` binary needed at the workspace
-    //    cwd  -  required for Lore Deploy, which deploys a bare prebuilt
-    //    tarball with no `node_modules`.
-    //  - non-prebuilt: spawn the full `alepha build` for the CLI flow,
-    //    which still needs Vite analyze + bundle.
     if (ctx.prebuilt) {
       await run({
         name: "alepha build --runtime=workerd --prebuilt (in-process)",
@@ -513,7 +499,7 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     if (Object.keys(vars).length > 0) {
       await this.writeDeployVars(configPath, vars);
     }
-    this.use(credential);
+    this.ensureCredential(credential);
     await this.reportUndeclaredSecrets(ctx, secrets, configPath);
 
     // The parent's upload, with `dist/` as the artifact root.
@@ -780,89 +766,11 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     ctx: InfraContext<CloudflareEnvironmentOptions>,
     run: RunnerMethod,
   ): Promise<void> {
-    const api = await this.provisionerFor(ctx);
-    const needsDB = ctx.resources.hasDatabase;
-    const needsBucket = ctx.resources.hasBucket;
-    const postgres = needsDB && (await this.isPostgres(ctx));
-    if (needsDB) {
-      await this.assertDialectKept(ctx, postgres ? "postgres" : "sqlite");
-    }
-
-    const tasks: Array<{ name: string; handler: () => Promise<void> }> = [];
-
-    if (needsDB) {
-      if (postgres) {
-        const hdName = ctx.naming.hyperdrive();
-        const envVars = await this.envUtils.parseEnv(ctx.root, [
-          `.env.${ctx.env}`,
-        ]);
-        const dbUrl = envVars.DATABASE_URL ?? process.env.DATABASE_URL!;
-        tasks.push({
-          name: `provision hyperdrive (${hdName})`,
-          handler: async () => {
-            this.provisionedHyperdriveId = (
-              await api.ensureHyperdrive(hdName, dbUrl)
-            ).id;
-          },
-        });
-      } else {
-        const dbName = ctx.naming.d1();
-        tasks.push({
-          name: `provision d1 (${dbName})`,
-          handler: async () => {
-            // `weur`, what the CLI has always created with; making it
-            // configurable is not #E75's (#Q2613).
-            this.provisionedD1Id = (
-              await api.ensureD1(dbName, { locationHint: "weur" })
-            ).uuid;
-          },
-        });
-      }
-    }
-
-    if (needsBucket) {
-      const bucketName = ctx.naming.r2();
-      tasks.push({
-        name: `provision r2 (${bucketName})`,
-        handler: async () => {
-          // `weur`, as D1 (#Q2954).
-          await api.ensureR2(bucketName, { locationHint: "weur" });
-        },
-      });
-    }
-    if (ctx.resources.hasKV) {
-      const kvName = ctx.naming.kv(ctx.options.jurisdiction);
-      tasks.push({
-        name: `provision kv (${kvName})`,
-        handler: async () => {
-          this.provisionedKVIds.set(kvName, (await api.ensureKV(kvName)).id);
-          if (ctx.options.jurisdiction) {
-            await this.warnGlobalLeftBehind(api, "kv", ctx.naming.kv());
-          }
-        },
-      });
-    }
-
-    if (ctx.resources.hasQueue) {
-      const queueName = ctx.naming.queue(ctx.options.jurisdiction);
-      tasks.push({
-        name: `provision queue (${queueName})`,
-        handler: async () => {
-          // The dead-letter queue too: the build names `<queue>-dlq` as the
-          // consumer's, and the API refuses a consumer whose DLQ does not
-          // exist. wrangler used to get away without it (#Q2613).
-          await Promise.all([
-            api.ensureQueue(queueName),
-            api.ensureQueue(this.dlqName(queueName)),
-          ]);
-          if (ctx.options.jurisdiction) {
-            await this.warnGlobalLeftBehind(api, "queue", ctx.naming.queue());
-          }
-        },
-      });
-    }
-
-    await run(tasks);
+    // Always reset provisioned state on a new `provision()` call so reusing
+    // one adapter across environments on the same account never leaks prior
+    // environment resource IDs (#Q5475).
+    this.use(await this.credentialFor(ctx));
+    await super.provision(ctx, run);
   }
 
   // -------------------------------------------------------------------------
@@ -873,16 +781,21 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     ctx: InfraContext<CloudflareEnvironmentOptions>,
     run: RunnerMethod,
   ): Promise<void> {
-    const needsDB = ctx.resources.hasDatabase;
-    if (!needsDB) {
+    if (!ctx.resources.hasDatabase) {
+      this.migrationsApplied = 0;
       return;
     }
 
     if (await this.isPostgres(ctx)) {
+      if (ctx.prebuilt) {
+        await super.migrate(ctx, run);
+        return;
+      }
       await this.migratePostgres(ctx, run);
-    } else {
-      await this.migrateD1(ctx, run);
+      return;
     }
+
+    await this.migrateD1(ctx, run);
   }
 
   /**
@@ -1052,25 +965,20 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     run: RunnerMethod,
   ): Promise<void> {
     const dbName = ctx.naming.d1();
+    this.ensureCredential(await this.credentialFor(ctx));
 
-    await run({
-      name: "migrate d1",
-      handler: async () => {
-        const migrationsDir = this.fs.join(ctx.root, "migrations", "sqlite");
-        const dbUrl = this.provisionedD1Id
-          ? `d1://${dbName}:${this.provisionedD1Id}`
-          : `d1://${dbName}`;
-        const env = { DATABASE_URL: dbUrl };
+    if (!ctx.prebuilt) {
+      await run({
+        name: "check d1 migrations",
+        handler: async () => {
+          const migrationsDir = this.fs.join(ctx.root, "migrations", "sqlite");
+          const d1Id =
+            this.provisionedResources.d1?.name === dbName
+              ? this.provisionedResources.d1.id
+              : undefined;
+          const dbUrl = d1Id ? `d1://${dbName}:${d1Id}` : `d1://${dbName}`;
+          const env = { DATABASE_URL: dbUrl };
 
-        // In prebuilt mode (Lore Deploy) the tarball ships `migrations/`
-        // straight from the build artifact  -  already checked + frozen
-        // at pack time. Skip the live check/create cycle, which would
-        // need to boot the user's app to introspect schema definitions
-        // (impossible without the workspace's node_modules). For
-        // non-prebuilt CLI deploys, still run the check (or create the
-        // SQL when missing) so the deploy fails fast on a drifted
-        // schema.
-        if (!ctx.prebuilt) {
           if (await this.fs.exists(migrationsDir)) {
             await this.runShell(
               `alepha db migrations check --mode ${ctx.env}`,
@@ -1082,48 +990,20 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
               { resolve: true, env },
             );
           }
-        }
+        },
+      });
+    }
 
-        // Copy migrations to dist, apply, then clean up
-        const distMigrations = this.fs.join(ctx.root, "dist", "migrations");
-        await this.fs.cp(migrationsDir, distMigrations);
-
-        await this.migrations.apply(
-          await this.provisionerFor(ctx),
-          dbName,
-          ctx.root,
-          // Where the copy above put them.
-          this.fs.join("dist", "migrations"),
-        );
-
-        await this.fs.rm(distMigrations, { recursive: true });
-      },
-    });
+    // Apply directly from `migrations/sqlite` via the inherited transport,
+    // which reuses `provisionedResources.d1.id` without a redundant `listD1()`
+    // or copying/deleting `dist/migrations` (#Q5475).
+    await super.migrate(ctx, run);
   }
 
   protected async migratePostgres(
     ctx: InfraContext<CloudflareEnvironmentOptions>,
     run: RunnerMethod,
   ): Promise<void> {
-    if (ctx.prebuilt) {
-      // A prebuilt artifact carries no CLI (#Q3508): its
-      // migrations/postgres/ is applied in process, over the journal and
-      // lock every other Postgres migrate uses.
-      await run({
-        name: "migrate postgres",
-        handler: async () => {
-          const envVars = await this.envUtils.parseEnv(ctx.root, [
-            `.env.${ctx.env}`,
-          ]);
-          await this.postgresMigrations.apply({
-            url: envVars.DATABASE_URL ?? process.env.DATABASE_URL!,
-            schema: envVars.POSTGRES_SCHEMA ?? process.env.POSTGRES_SCHEMA,
-            root: ctx.root,
-          });
-        },
-      });
-      return;
-    }
     await run({
       name: "migrate postgres",
       handler: async () => {
@@ -1135,9 +1015,9 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
           DATABASE_URL: envVars.DATABASE_URL ?? process.env.DATABASE_URL!,
         };
 
-        if (envVars.POSTGRES_SCHEMA ?? process.env.POSTGRES_SCHEMA) {
-          env.POSTGRES_SCHEMA = (envVars.POSTGRES_SCHEMA ??
-            process.env.POSTGRES_SCHEMA)!;
+        const pgSchema = envVars.POSTGRES_SCHEMA ?? process.env.POSTGRES_SCHEMA;
+        if (pgSchema) {
+          env.POSTGRES_SCHEMA = pgSchema;
         }
 
         await this.runShell(`alepha db migrations apply --mode ${ctx.env}`, {
@@ -1435,10 +1315,14 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
         name: `delete r2 ${name}`,
         handler: async () => {
           try {
-            await this.deleteR2Bucket(api, name, ctx);
+            await this.r2Wiper.deleteBucket(
+              api,
+              name,
+              ctx.options.jurisdiction,
+            );
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
-            if (this.isMissingBucketError(msg)) {
+            if (this.r2Wiper.isMissingBucketError(msg)) {
               this.log.debug(`Bucket ${name} not found  -  skipping.`);
             } else {
               this.log.warn(`Failed to delete r2 ${name}: ${msg}`);
@@ -1495,226 +1379,6 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     }
   }
 
-  // -------------------------------------------------------------------------
-  // Resource helpers (REST API)
-  // -------------------------------------------------------------------------
-
-  /**
-   * The dead-letter queue `BuildCloudflareTask.enhanceQueue` names for the
-   * job queue by default.
-   *
-   * ⚠️ `CLOUDFLARE_QUEUE_DLQ_NAME` overrides that name in the build only:
-   * this method does not read it, so with it set `provision`, `inspect` and
-   * `teardown` still act on `<queue>-dlq`.
-   */
-  protected dlqName(queueName: string): string {
-    return `${queueName}-dlq`;
-  }
-
-  /**
-   * Whether a Cloudflare error message indicates the bucket is already gone.
-   */
-  protected isMissingBucketError(msg: string): boolean {
-    return (
-      msg.includes("does not exist") ||
-      msg.includes("NoSuchBucket") ||
-      msg.includes("bucket not found")
-    );
-  }
-
-  /**
-   * Resolve S3 credentials for wiping an R2 bucket over the S3 protocol.
-   *
-   * Prefers the account's R2 S3 credentials from the environment
-   * (`S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`)  -  these are already
-   * provisioned for the deploy (artifact registry) and are account-scoped,
-   * so they can empty any bucket without minting anything. Returns `null`
-   * when not configured, letting the caller fall back to token minting.
-   */
-  protected resolveR2Credentials(): {
-    accessKeyId: string;
-    secretAccessKey: string;
-  } | null {
-    const accessKeyId = process.env.S3_ACCESS_KEY_ID;
-    const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
-    if (accessKeyId && secretAccessKey) {
-      return { accessKeyId, secretAccessKey };
-    }
-    return null;
-  }
-
-  /**
-   * Delete an R2 bucket, emptying it first only when necessary.
-   *
-   * Cloudflare's REST `DELETE /r2/buckets/:name` succeeds on an empty bucket
-   * but rejects a non-empty one. So we attempt the delete directly (the
-   * common teardown case  -  no objects, no creds needed), and only on failure
-   * empty the bucket over the S3 protocol and retry. A missing bucket is a
-   * no-op, so teardown is idempotent.
-   */
-  protected async deleteR2Bucket(
-    api: CloudflareProvisionClient,
-    name: string,
-    ctx: InfraContext<CloudflareEnvironmentOptions>,
-  ): Promise<void> {
-    try {
-      await api.deleteR2Bucket(name);
-      return;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      if (this.isMissingBucketError(msg)) {
-        return; // already gone
-      }
-      // Most often the bucket is non-empty  -  empty it then retry once.
-      this.log.debug(
-        `Direct delete of r2 ${name} failed (${msg}); emptying then retrying.`,
-      );
-    }
-
-    await this.wipeR2Bucket(api, name, ctx);
-
-    try {
-      await api.deleteR2Bucket(name);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      if (this.isMissingBucketError(msg)) {
-        return;
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * Empty an R2 bucket via the S3-compatible API.
-   *
-   * Cloudflare's REST API has no object-level endpoints  -  objects must be
-   * listed and deleted over the S3 protocol. We use the account's R2 S3
-   * credentials (`S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`) when present;
-   * otherwise we fall back to minting a short-lived bucket-scoped token via
-   * the CF API (requires a user-scoped `CLOUDFLARE_API_TOKEN`) and revoke it
-   * after. When neither is available the wipe is skipped with a warning  -
-   * the caller still attempts the delete, which succeeds for empty buckets.
-   *
-   * Also aborts any pending multipart uploads  -  those count as bucket
-   * contents from R2's perspective and would otherwise block the delete.
-   */
-  protected async wipeR2Bucket(
-    api: CloudflareProvisionClient,
-    bucketName: string,
-    ctx: InfraContext<CloudflareEnvironmentOptions>,
-  ): Promise<void> {
-    let creds = this.resolveR2Credentials();
-    let mintedTokenId: string | undefined;
-
-    if (!creds) {
-      // No env S3 creds  -  try minting a bucket-scoped token. This needs a
-      // user-scoped `CLOUDFLARE_API_TOKEN`; an account-scoped one (or the
-      // wrangler OAuth bearer) can't mint, so we skip rather than throw and
-      // let the caller's delete attempt proceed (fine for empty buckets).
-      if (!process.env.CLOUDFLARE_API_TOKEN) {
-        this.log.warn(
-          `Skipping R2 wipe for ${bucketName}: no S3 credentials ` +
-            `(S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY) and no ` +
-            `CLOUDFLARE_API_TOKEN to mint a bucket-scoped token. A non-empty ` +
-            `bucket must be emptied manually in the Cloudflare dashboard.`,
-        );
-        return;
-      }
-      try {
-        const tokenName = `alepha-teardown-${bucketName}-${this.dateTime.nowMillis()}`;
-        const token = await api.createR2Token(tokenName, bucketName);
-        mintedTokenId = token.id;
-        creds = {
-          accessKeyId: token.accessKeyId,
-          secretAccessKey: token.secretAccessKey,
-        };
-      } catch (error) {
-        this.log.warn(
-          `Skipping R2 wipe for ${bucketName}: could not mint an R2 token ` +
-            `(${error instanceof Error ? error.message : String(error)}). Set S3_ACCESS_KEY_ID / ` +
-            `S3_SECRET_ACCESS_KEY for reliable teardown.`,
-        );
-        return;
-      }
-    }
-
-    try {
-      const accountId = api.account;
-      const jur = ctx.options.jurisdiction;
-      const host = jur
-        ? `${accountId}.${jur}.r2.cloudflarestorage.com`
-        : `${accountId}.r2.cloudflarestorage.com`;
-
-      const client = new S3mini({
-        accessKeyId: creds.accessKeyId,
-        secretAccessKey: creds.secretAccessKey,
-        region: "auto",
-        endpoint: `https://${host}/${bucketName}`,
-      });
-
-      // Abort pending multipart uploads. R2 surfaces these as bucket contents
-      // and they block deletion even after all completed objects are gone.
-      try {
-        const mp = await client.listMultipartUploads();
-        if ("listMultipartUploadsResult" in mp) {
-          const uploads = mp.listMultipartUploadsResult.uploads ?? [];
-          for (const upload of uploads) {
-            const u = upload as unknown as {
-              Key?: string;
-              key?: string;
-              UploadId?: string;
-              uploadId?: string;
-            };
-            const key = u.Key ?? u.key;
-            const uploadId = u.UploadId ?? u.uploadId;
-            if (key && uploadId) {
-              await client.abortMultipartUpload(key, uploadId);
-            }
-          }
-        }
-      } catch (error) {
-        this.log.debug(
-          `listMultipartUploads on ${bucketName} failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-
-      // Page through objects and delete in batches of up to 1000 (S3 cap).
-      let cursor: string | undefined;
-      let total = 0;
-      while (true) {
-        const page = await client.listObjectsPaged(
-          undefined,
-          undefined,
-          1000,
-          cursor,
-        );
-        const objects = page?.objects ?? [];
-        if (objects.length === 0) {
-          break;
-        }
-        await client.deleteObjects(objects.map((o) => o.Key));
-        total += objects.length;
-        cursor = page?.nextContinuationToken;
-        if (!cursor) {
-          break;
-        }
-      }
-
-      if (total > 0) {
-        this.log.info(`Emptied ${total} object(s) from bucket ${bucketName}.`);
-      }
-    } finally {
-      // Revoke only a token we minted here  -  env S3 creds are long-lived and
-      // must not be deleted. Always revoke, even if the wipe failed mid-way.
-      if (mintedTokenId) {
-        try {
-          await api.deleteR2Token(mintedTokenId);
-        } catch (error) {
-          this.log.warn(
-            `Failed to revoke ephemeral R2 token ${mintedTokenId}: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
-    }
-  }
+  // Resource helpers extracted to `WorkerCloudflareAdapter` (`dlqName`) and
+  // `R2BucketWiper` (#Q5475).
 }

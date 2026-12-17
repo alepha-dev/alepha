@@ -1,6 +1,5 @@
 import { $inject, Alepha, AlephaError } from "alepha";
-import { BuildCloudflareTask } from "alepha/cli";
-import { AssetWalker, BuildManifestReader } from "alepha/cli";
+import { BuildCloudflareTask, BuildManifestReader } from "alepha/cli";
 import type { RunnerMethod } from "alepha/command";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -11,26 +10,21 @@ import {
   environmentOptionsSchema,
 } from "../schemas/environmentOptions.ts";
 import {
-  type CloudflareAssetEntry,
-  CloudflareAssetManifest,
-} from "../services/CloudflareAssetManifest.ts";
-import {
   type CloudflareDeployAssets,
   CloudflareDeployClient,
-  type CloudflareDeployPlan,
-  type CloudflareQueueConsumerSettings,
 } from "../services/CloudflareDeployClient.ts";
 import { CloudflareProvisionClient } from "../services/CloudflareProvisionClient.ts";
 import {
   type D1MigrationTransport,
   D1MigrationsService,
 } from "../services/D1MigrationsService.ts";
-import {
-  DurableObjectLifecycle,
-  type DurableObjectLifecycleConfig,
-} from "../services/DurableObjectLifecycle.ts";
+import { DurableObjectLifecycle } from "../services/DurableObjectLifecycle.ts";
 import { PostgresMigrationsService } from "../services/PostgresMigrationsService.ts";
 import { PostgresUrlReader } from "../services/PostgresUrlReader.ts";
+import {
+  WranglerBundleAssembler,
+  type WranglerConfig,
+} from "../services/WranglerBundleAssembler.ts";
 import {
   InfraAdapter,
   type InfraContext,
@@ -101,6 +95,9 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
   override readonly serverless = true;
   override readonly cloudflareResources = true;
 
+  public static readonly SUPPORTED_CONFIG_KEYS =
+    WranglerBundleAssembler.SUPPORTED_CONFIG_KEYS;
+
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
@@ -108,8 +105,7 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
   protected readonly durableObjectLifecycle = $inject(DurableObjectLifecycle);
   protected readonly migrations = $inject(D1MigrationsService);
   protected readonly postgresMigrations = $inject(PostgresMigrationsService);
-  protected readonly assetManifest = $inject(CloudflareAssetManifest);
-  protected readonly walker = $inject(AssetWalker);
+  protected readonly assembler = $inject(WranglerBundleAssembler);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -132,6 +128,23 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
     this.provisioned = {};
     this.provisionedResources = {};
     return this;
+  }
+
+  /**
+   * Ensure `credential` is active on this adapter, preserving `provisioned`
+   * and `provisionedResources` when the account and jurisdiction match the
+   * current credential (so multi-step CLI `orchestrator.up()` runs keep the
+   * ids `provision()` recorded across `build`, `migrate`, and `deploy`, #Q5475).
+   */
+  protected ensureCredential(credential: WorkerCloudflareCredential): void {
+    const same =
+      this.credential?.accountId === credential.accountId &&
+      this.credential?.jurisdiction === credential.jurisdiction;
+    if (same) {
+      this.credential = credential;
+      return;
+    }
+    this.use(credential);
   }
 
   /**
@@ -213,17 +226,57 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
   }
 
   /**
-   * The instance's Postgres `DATABASE_URL`, when its secrets carry one
-   * (`postgres:` or `postgresql:`): the database is then Postgres through
-   * Hyperdrive instead of D1. Undefined otherwise.
+   * The instance's Postgres `DATABASE_URL`, when configured (`postgres:` or
+   * `postgresql:`): the database is then Postgres through Hyperdrive instead
+   * of D1. Undefined otherwise.
+   *
+   * `CloudflareAdapter` overrides this to read `.env.<env>` / `process.env`.
    */
-  protected async postgresUrl(): Promise<string | undefined> {
+  protected async postgresUrl(
+    _ctx?: InfraContext<EnvironmentOptions>,
+  ): Promise<string | undefined> {
     const url = this.appSecrets.DATABASE_URL;
     if (!url) {
       return undefined;
     }
     const { DatabaseUrlParser } = await import("alepha/orm");
     return new DatabaseUrlParser().isPostgres(url) ? url : undefined;
+  }
+
+  /**
+   * Whether this environment targets external Postgres (via Hyperdrive)
+   * instead of D1.
+   */
+  protected async isPostgres(
+    ctx?: InfraContext<EnvironmentOptions>,
+  ): Promise<boolean> {
+    return Boolean(await this.postgresUrl(ctx));
+  }
+
+  /**
+   * Optional Postgres schema name for Hyperdrive / Postgres migrations.
+   */
+  protected async postgresSchema(
+    _ctx?: InfraContext<EnvironmentOptions>,
+  ): Promise<string | undefined> {
+    return this.appSecrets.POSTGRES_SCHEMA;
+  }
+
+  /**
+   * Whether `ensureHyperdrive` may adopt an existing config by name when no
+   * `knownId` was supplied. Lent credentials (`WorkerCloudflareAdapter`) keep
+   * this `false`; the developer's own CLI account (`CloudflareAdapter`)
+   * overrides it to `true`.
+   */
+  protected adoptHyperdriveByName(): boolean {
+    return false;
+  }
+
+  /**
+   * Conventional dead-letter queue name paired with a job queue.
+   */
+  protected dlqName(queueName: string): string {
+    return `${queueName}-dlq`;
   }
 
   /**
@@ -322,7 +375,7 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
     const tasks: Array<{ name: string; handler: () => Promise<void> }> = [];
 
     const postgres = ctx.resources.hasDatabase
-      ? await this.postgresUrl()
+      ? await this.postgresUrl(ctx)
       : undefined;
     if (ctx.resources.hasDatabase) {
       await this.assertDialectKept(ctx, postgres ? "postgres" : "sqlite");
@@ -331,10 +384,9 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
       await this.assertPostgresMigrations(ctx);
       // A Postgres instance (#Q3510): a Hyperdrive config instead of a D1
       // database, PATCHed with the instance's URL on every deploy (a rotated
-      // password cannot be detected) and caching off. Only the config this
-      // copy recorded is ever taken over: the credential is lent, and the
-      // account may hold a stranger's config of the same name.
+      // password cannot be detected) and caching off.
       const name = ctx.naming.hyperdrive();
+      const pgSchema = await this.postgresSchema(ctx);
       tasks.push({
         name: `provision hyperdrive (${name})`,
         handler: async () => {
@@ -343,14 +395,14 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
               this.knownResources.hyperdrive?.name === name
                 ? this.knownResources.hyperdrive.id
                 : undefined,
-            adoptByName: false,
+            adoptByName: this.adoptHyperdriveByName(),
           });
           // What `BuildCloudflareTask.enhanceHyperdrive` binds; it writes
           // `DATABASE_URL=hyperdrive://HYPERDRIVE` itself. The instance's
           // URL never reaches the Worker: Cloudflare holds it.
           this.provisioned.HYPERDRIVE_ID = config.id;
-          if (this.appSecrets.POSTGRES_SCHEMA) {
-            this.provisioned.POSTGRES_SCHEMA = this.appSecrets.POSTGRES_SCHEMA;
+          if (pgSchema) {
+            this.provisioned.POSTGRES_SCHEMA = pgSchema;
           }
           this.provisionedResources.hyperdrive = { name, id: config.id };
         },
@@ -418,7 +470,7 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
         handler: async () => {
           // The dead-letter queue is a real queue too, and a consumer that
           // names one Cloudflare does not have is refused at bind time.
-          const dlq = `${name}-dlq`;
+          const dlq = this.dlqName(name);
           await Promise.all([api.ensureQueue(name), api.ensureQueue(dlq)]);
           if (this.jurisdictionOf()) {
             await this.warnGlobalLeftBehind(api, "queue", ctx.naming.queue());
@@ -530,18 +582,19 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
       this.migrationsApplied = 0;
       return;
     }
-    const postgres = await this.postgresUrl();
+    const postgres = await this.postgresUrl(ctx);
     if (postgres) {
       // A Postgres instance (#Q3508): the artifact's migrations/postgres/,
       // read from the deploy's own filesystem and applied over a direct
       // connection. The URL is the instance's secret and is never logged.
       const target = new PostgresUrlReader().read(postgres).hostname;
+      const schema = await this.postgresSchema(ctx);
       await run({
         name: `migrate postgres (${target})`,
         handler: async () => {
           this.migrationsApplied = await this.postgresMigrations.apply({
             url: postgres,
-            schema: this.appSecrets.POSTGRES_SCHEMA,
+            schema,
             root: ctx.root,
           });
         },
@@ -666,7 +719,7 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
     this.durableObjectLifecycle.validate(config);
     // Before anything is uploaded, so a config this upload cannot honour
     // changes nothing at Cloudflare.
-    this.refuseUnsupported(config);
+    this.assembler.refuseUnsupported(config);
 
     // Set by the upload step below and read after it, because `run` does not
     // carry a return value across both of its implementations - the CLI's
@@ -695,12 +748,14 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
     await run({
       name: `deploy worker (${worker})`,
       handler: async () => {
-        const modules = await this.modules(distDir, config);
+        const modules = await this.assembler.modules(distDir, config);
         // The fallback is the workerd slice's entry wrapper. In practice
         // `config.main` is always set (to `./main.cloudflare.js`), but a
         // default naming a file no build produces would be a trap: the
         // failure below is about a main_module nobody uploaded.
-        const mainModule = this.moduleName(config.main ?? "index.workerd.js");
+        const mainModule = this.assembler.moduleName(
+          config.main ?? "index.workerd.js",
+        );
 
         // ⚠️ A `main_module` naming no uploaded part is not a validation
         // error at Cloudflare. It answers `Uncaught SyntaxError: Invalid or
@@ -719,11 +774,16 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
         // rides as its own `application/source-map` part, as wrangler sends
         // it, so Workers Logs, Tail Workers and Workers Issues show source
         // frames instead of bundled ones (#Q3061).
-        modules.push(...(await this.sourceMaps(distDir, modules, config)));
+        modules.push(
+          ...(await this.assembler.sourceMaps(distDir, modules, config)),
+        );
 
         // Resolved BEFORE the upload, so a consumer naming a queue the account
         // does not have refuses the deploy while nothing has changed yet.
-        const queueConsumers = await this.queueConsumers(config);
+        const queueConsumers = await this.assembler.queueConsumers(
+          config,
+          this.provisioner(),
+        );
 
         const migrationTag =
           config.migrations !== undefined
@@ -739,7 +799,7 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
           modules,
           compatibilityDate: config.compatibility_date,
           compatibilityFlags: config.compatibility_flags,
-          bindings: this.bindings(config),
+          bindings: this.assembler.bindings(config),
           // ⚠️ Sent in the same upload as the code, which is what removes the
           // window `InfraOrchestrator.up()`'s two-step ordering leaves open.
           // `putScript` turns each entry into a `secret_text` binding beside
@@ -756,8 +816,12 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
           // misses, the request falls through to the Worker, and `/` still
           // answers 200 because the app renders it server-side. Only the
           // hashed assets 404, so the site is up and unstyled.
-          assets: await this.assets(distDir, config),
-          ...this.domainsOf(config),
+          assets: await this.assembler.assets(
+            distDir,
+            config,
+            this.injectedAssets,
+          ),
+          ...this.assembler.domainsOf(config),
           workersDev: config.workers_dev,
           queueConsumers,
         });
@@ -880,144 +944,6 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
   }
 
   /**
-   * The name a module is uploaded under, from a path a config wrote relative.
-   *
-   * ⚠️ A generated `wrangler.jsonc` writes `main: "./main.cloudflare.js"`,
-   * and {@link modules} names every part from a directory listing, so the
-   * parts carry no `./`. The two spellings have to be reconciled somewhere,
-   * and it is here rather than in the build, because the upload set is what
-   * defines the namespace the entry has to live in.
-   */
-  protected moduleName(path: string): string {
-    return path.replace(/^\.?\//, "");
-  }
-
-  /**
-   * `dist/public`, as the manifest a deploy is negotiated with plus a reader.
-   *
-   * ⚠️ **`undefined` here is a site that serves nothing but SSR.** The client
-   * runs its whole asset pipeline behind `plan.assets ? …`, so an adapter that
-   * does not answer this silently opts out of it, and the deploy still reports
-   * success. That is what shipped until 2026-09-08.
-   *
-   * ## ⚠️ The manifest is built one file at a time
-   *
-   * {@link CloudflareAssetManifest.build} takes every file's bytes at once,
-   * which is the convenient call and the wrong one here: this runs inside
-   * Lore's 128 MB Worker, and holding the whole tree a second time is the
-   * memory the batching in `CloudflareDeployClient` exists to avoid. Hashing
-   * per entry and reading again through {@link CloudflareDeployAssets.read}
-   * costs a second read of the files Cloudflare actually asks for, which is
-   * usually none of them.
-   *
-   * ## ⚠️ `directory` and `binding` do not go to the API
-   *
-   * They are how wrangler finds the files on a disk Cloudflare never sees.
-   * What must reach it is behaviour - `not_found_handling` and
-   * `run_worker_first` - because those decide whether a miss is a real 404 or
-   * the app's NotFound component served under a 200, which crawlers index.
-   */
-  protected async assets(
-    distDir: string,
-    config: WranglerConfig,
-  ): Promise<CloudflareDeployAssets | undefined> {
-    if (!config.assets) {
-      return undefined;
-    }
-    // ⚠️ When the runner has them, they never touched a filesystem: it walks
-    // the archive instead, because materialising a 49 MB asset tree inside a
-    // 128 MB isolate is what killed the docs site. See {@link useAssets}.
-    //
-    // ⚠️ The runner's own `config` carries the `_headers` / `_redirects` texts
-    // it caught on its first pass, so it is MERGED into the wrangler config
-    // here and never replaced by it: spreading the injected assets and then
-    // setting `config` is the line that silently dropped them.
-    if (this.injectedAssets) {
-      return {
-        ...this.injectedAssets,
-        config: this.assetConfig(config, this.injectedAssets.config),
-      };
-    }
-    const root = this.fs.join(distDir, "public");
-    if (!(await this.fs.exists(root))) {
-      return undefined;
-    }
-
-    const manifest: Record<string, CloudflareAssetEntry> = {};
-    const paths = new Map<string, string>();
-    const texts: Record<string, string> = {};
-    // ⚠️ Through the shared walker, with pack's excludes (#Q3378): a walk of
-    // its own uploaded `*.map` and `.DS_Store`, which a Lore deploy of the same
-    // build never sees because the archive left them out.
-    for (const entry of await this.walker.walk(root)) {
-      const path = this.fs.join(root, entry);
-      const bytes = new Uint8Array(await this.fs.readFile(path));
-      const key = this.assetManifest.key(entry);
-      // ⚠️ Configuration, not a page: its text goes in the asset config and
-      // the file itself is never uploaded. See `isConfigFile`.
-      if (this.assetManifest.isConfigFile(key)) {
-        const field = this.assetManifest.configField(key);
-        if (field) {
-          texts[field] = new TextDecoder().decode(bytes);
-        }
-        continue;
-      }
-      manifest[key] = {
-        hash: await this.assetManifest.hash(bytes, entry),
-        size: bytes.length,
-      };
-      paths.set(key, path);
-    }
-
-    // An `assets` block over an empty directory would open an upload session
-    // for nothing, which Cloudflare answers by asking for nothing - harmless,
-    // and still a request per deploy that says something untrue.
-    if (paths.size === 0) {
-      return undefined;
-    }
-
-    return {
-      manifest,
-      read: async (key) => {
-        const path = paths.get(key);
-        if (!path) {
-          throw new AlephaError(
-            `Cloudflare asked for the asset \`${key}\`, which is not one this deploy sent. Refusing to guess which file it meant.`,
-          );
-        }
-        return new Uint8Array(await this.fs.readFile(path));
-      },
-      ...(this.assetConfig(config, texts)
-        ? { config: this.assetConfig(config, texts) }
-        : undefined),
-    };
-  }
-
-  /**
-   * The asset behaviour that travels to the API, and nothing wrangler-local.
-   *
-   * `directory` and `binding` say how wrangler finds the files on a disk
-   * Cloudflare never sees. `not_found_handling` and `run_worker_first` decide
-   * whether a miss is a real 404 or the app's NotFound component under a 200,
-   * which crawlers index, so those have to arrive.
-   *
-   * `files` is the text of `dist/public/_headers` and `_redirects`, keyed by
-   * the field the API reads them under, which is how wrangler sends them:
-   * raw, for Cloudflare to parse server-side. It is merged in, never
-   * substituted, since a site has both a `not_found_handling` and a
-   * `_headers`.
-   */
-  protected assetConfig(
-    config: WranglerConfig,
-    files: Record<string, unknown> = {},
-  ): Record<string, unknown> | undefined {
-    const assetConfig: Record<string, unknown> = { ...config.assets, ...files };
-    delete assetConfig.directory;
-    delete assetConfig.binding;
-    return Object.keys(assetConfig).length > 0 ? assetConfig : undefined;
-  }
-
-  /**
    * The assets this deploy ships, supplied by the caller rather than read off
    * a filesystem.
    *
@@ -1034,523 +960,6 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
   }
 
   protected injectedAssets?: CloudflareDeployAssets;
-
-  /**
-   * Whether this entry is the Worker's own entry point.
-   */
-  protected isMainModule(entry: string, config: WranglerConfig): boolean {
-    return this.moduleName(config.main ?? "index.workerd.js") === entry;
-  }
-
-  /**
-   * The `rules` globs the build wrote, or the legacy behaviour when it wrote
-   * none.
-   *
-   * An artifact from a build that predates scoped rules carries no `rules` at
-   * all. Uploading everything is what that build meant, and it was correct for
-   * a single-slice artifact, so an absent list is answered with `undefined`
-   * rather than an empty one that would upload nothing.
-   */
-  protected moduleGlobs(config: WranglerConfig): string[] | undefined {
-    const globs = config.rules?.flatMap((rule) => rule.globs ?? []);
-    return globs?.length ? globs : undefined;
-  }
-
-  /**
-   * Whether one entry path is covered by the config's module globs.
-   *
-   * Only the two shapes `BuildCloudflareTask` emits are understood: an exact
-   * file name, and `<dir>/*.js`. A glob it cannot read is treated as a miss
-   * rather than a match, so an unreadable rule under-uploads and fails loudly
-   * at validation instead of quietly shipping a slice it was meant to exclude.
-   */
-  protected matchesModuleGlobs(
-    entry: string,
-    globs: string[] | undefined,
-  ): boolean {
-    if (!globs) {
-      return true;
-    }
-    return globs.some((glob) => {
-      if (!glob.includes("*")) {
-        return entry === glob;
-      }
-      const parts = glob.split("*");
-      if (parts.length !== 2) {
-        return false;
-      }
-      const [prefix, suffix] = parts;
-      return (
-        entry.startsWith(prefix) &&
-        entry.endsWith(suffix) &&
-        // A `*` names files in ONE directory, never a subtree.
-        !entry.slice(prefix.length).includes("/")
-      );
-    });
-  }
-
-  /**
-   * The module set, from the config's own `rules` globs.
-   *
-   * ⚠️ No import-graph walk. With `no_bundle` wrangler globs files under the
-   * module root against `rules` and excludes the entry, and the generated
-   * config sets
-   * `rules: [{ type: "ESModule", globs: ["index.workerd.js", "server/workerd/*.js"] }]`,
-   * so the upload set is a directory listing.
-   *
-   * ⚠️ Scoped to the workerd slice, which is why the slices are namespaced. A
-   * `--runtime node,workerd` build leaves both in one `dist/`, and a glob one
-   * level wider uploads every Node chunk with them.
-   */
-  protected async modules(
-    distDir: string,
-    config: WranglerConfig,
-  ): Promise<Array<{ name: string; bytes: Uint8Array; type?: string }>> {
-    const modules: Array<{ name: string; bytes: Uint8Array; type?: string }> =
-      [];
-    const entries = await this.fs.ls(distDir, { recursive: true });
-    const globs = this.moduleGlobs(config);
-    for (const entry of entries) {
-      if (!entry.endsWith(".js") && !entry.endsWith(".mjs")) continue;
-      // `public/` is served as assets, not uploaded as modules.
-      if (entry.startsWith("public/")) continue;
-      /*
-        ⚠️ **Scoped to the slice the config names**, not "every .js under the
-        root". A `--runtime node,workerd` artifact carries `server/node/` and
-        `index.node.js` beside the workerd ones, and this walk would upload all
-        of them: a Worker twice the size it needs, or a Node chunk importing a
-        node builtin and a deploy refused at validation.
-
-        `BuildCloudflareTask` already writes globs naming the workerd slice; on
-        the CLI path wrangler applies them itself. Here nothing does, so this
-        is where the same rule has to be enforced, or the two deploy paths
-        disagree about what an artifact contains.
-      */
-      // ⚠️ The entry module is always uploaded, whatever the globs say.
-      // wrangler EXCLUDES `main` from `rules` by design  -  it is the main
-      // module, not a matched one  -  so a glob set that happens not to cover it
-      // is correct config and would still make the upload reject itself with
-      // "the entry must be one of the modules".
-      if (
-        !this.isMainModule(entry, config) &&
-        !this.matchesModuleGlobs(entry, globs)
-      ) {
-        continue;
-      }
-      modules.push({
-        name: entry,
-        bytes: new Uint8Array(await this.fs.readFile(`${distDir}/${entry}`)),
-      });
-    }
-    if (modules.length === 0) {
-      throw new AlephaError(
-        `No modules to upload under ${distDir}. The artifact carries no built server.`,
-      );
-    }
-    return modules;
-  }
-
-  /**
-   * Cloudflare's caps on one source map: 15 MiB gzipped, 60 MiB as sent.
-   */
-  protected static readonly SOURCE_MAP_MAX_GZIPPED_BYTES = 15 * 1024 * 1024;
-  protected static readonly SOURCE_MAP_MAX_BYTES = 60 * 1024 * 1024;
-
-  /**
-   * The source map of each uploaded module, as wrangler (4.150+) uploads them
-   * by default: a part named `<module>.map`, typed `application/source-map`,
-   * its `file` set to the module and its `sources` stripped of leading `./`
-   * and `../`. Cloudflare applies them after the Worker runs, so they cost no
-   * CPU, bundle size or cold start.
-   *
-   * `upload_source_maps: false` opts out. Absent, a module whose
-   * `sourceMappingURL` points at a file that is not there (a Lore artifact
-   * ships none), whose map does not parse,
-   * or whose map is over Cloudflare's caps is uploaded without its map, named
-   * in one log line: never a failed deploy, as wrangler's default is not.
-   * `true` is wrangler's strict mode: the same cases refuse the deploy.
-   */
-  protected async sourceMaps(
-    distDir: string,
-    modules: Array<{ name: string; bytes: Uint8Array }>,
-    config: WranglerConfig,
-  ): Promise<Array<{ name: string; bytes: Uint8Array; type: string }>> {
-    if (config.upload_source_maps === false) {
-      return [];
-    }
-    const maps: Array<{ name: string; bytes: Uint8Array; type: string }> = [];
-    const skipped: string[] = [];
-    const decoder = new TextDecoder();
-    const encoder = new TextEncoder();
-    for (const module of modules) {
-      const url = this.sourceMappingUrl(decoder.decode(module.bytes));
-      if (!url || url.startsWith("data:")) {
-        continue;
-      }
-      const dir = module.name.includes("/")
-        ? module.name.slice(0, module.name.lastIndexOf("/") + 1)
-        : "";
-      const path = this.joinRelative(`${dir}${url}`);
-      if (!path || !(await this.fs.exists(`${distDir}/${path}`))) {
-        skipped.push(`${module.name} (no ${url})`);
-        continue;
-      }
-      let map: { file?: string; sourceRoot?: string; sources?: string[] };
-      try {
-        map = JSON.parse(
-          decoder.decode(await this.fs.readFile(`${distDir}/${path}`)),
-        );
-      } catch {
-        skipped.push(`${module.name} (unreadable map)`);
-        continue;
-      }
-      map.file = module.name;
-      if (map.sourceRoot) {
-        map.sourceRoot = this.stripRelativePrefix(map.sourceRoot);
-      }
-      map.sources = (map.sources ?? []).map((source) =>
-        this.stripRelativePrefix(source),
-      );
-      const bytes = encoder.encode(JSON.stringify(map));
-      if (
-        bytes.byteLength > WorkerCloudflareAdapter.SOURCE_MAP_MAX_BYTES ||
-        (await this.gzippedSize(bytes)) >
-          WorkerCloudflareAdapter.SOURCE_MAP_MAX_GZIPPED_BYTES
-      ) {
-        skipped.push(`${module.name} (map over Cloudflare's size cap)`);
-        continue;
-      }
-      maps.push({
-        name: `${module.name}.map`,
-        bytes,
-        type: "application/source-map",
-      });
-    }
-    if (skipped.length > 0) {
-      if (config.upload_source_maps === true) {
-        throw new AlephaError(
-          `upload_source_maps is true, and ${skipped.length} module(s) have no usable source map: ${skipped.join(", ")}. Remove the key to upload without them.`,
-        );
-      }
-      // A Lore artifact carries no maps at all, so this can be every module:
-      // a count and the first few, not hundreds of names.
-      const shown = skipped.slice(0, 5).join(", ");
-      const more = skipped.length > 5 ? ` and ${skipped.length - 5} more` : "";
-      this.log.info(
-        `Uploading ${skipped.length} module(s) without a source map: ${shown}${more}`,
-      );
-    }
-    return maps;
-  }
-
-  /**
-   * The last `sourceMappingURL` comment of a module, as a bundler writes it.
-   */
-  protected sourceMappingUrl(code: string): string | undefined {
-    const matches = [
-      ...code.matchAll(/\/\/[#@] sourceMappingURL=([^\s'"]+)\s*$/gm),
-    ];
-    return matches.at(-1)?.[1];
-  }
-
-  /**
-   * `a/b/../c.map` as `a/c.map`; `undefined` for a path leaving the root.
-   */
-  protected joinRelative(path: string): string | undefined {
-    const parts: string[] = [];
-    for (const part of path.split("/")) {
-      if (part === "" || part === ".") continue;
-      if (part === "..") {
-        if (parts.length === 0) return undefined;
-        parts.pop();
-        continue;
-      }
-      parts.push(part);
-    }
-    return parts.join("/");
-  }
-
-  /**
-   * wrangler's `cleanPathPrefix`: leading `./`, `../` (and their Windows
-   * spellings) removed, so a source reads as a project path.
-   */
-  protected stripRelativePrefix(path: string): string {
-    let out = path;
-    for (;;) {
-      const next = out.replace(/^(\.\.?[\\/])+/, "");
-      if (next === out) return out;
-      out = next;
-    }
-  }
-
-  /**
-   * Gzipped byte length, through the web `CompressionStream` both Node and
-   * workerd have, since this adapter runs in Lore's deploy Worker too.
-   */
-  protected async gzippedSize(bytes: Uint8Array): Promise<number> {
-    const stream = new Blob([bytes as never])
-      .stream()
-      .pipeThrough(new CompressionStream("gzip"));
-    return (await new Response(stream).arrayBuffer()).byteLength;
-  }
-
-  /**
-   * The generated config's bindings, as the API's own binding objects.
-   */
-  protected bindings(config: WranglerConfig): Array<Record<string, unknown>> {
-    const bindings = this.durableObjectLifecycle.bindings(config);
-    for (const database of config.d1_databases ?? []) {
-      bindings.push({
-        type: "d1",
-        name: database.binding,
-        id: database.database_id,
-      });
-    }
-    for (const bucket of config.r2_buckets ?? []) {
-      bindings.push({
-        type: "r2_bucket",
-        name: bucket.binding,
-        bucket_name: bucket.bucket_name,
-      });
-    }
-    for (const namespace of config.kv_namespaces ?? []) {
-      bindings.push({
-        type: "kv_namespace",
-        name: namespace.binding,
-        namespace_id: namespace.id,
-      });
-    }
-    for (const queue of config.queues?.producers ?? []) {
-      bindings.push({
-        type: "queue",
-        name: queue.binding,
-        queue_name: queue.queue,
-      });
-    }
-    for (const dataset of config.analytics_engine_datasets ?? []) {
-      bindings.push({
-        type: "analytics_engine",
-        name: dataset.binding,
-        dataset: dataset.dataset,
-      });
-    }
-    // Worker-to-worker bindings, from `cloudflare({ services })`. Until #Q2615
-    // they reached Cloudflare only through `wrangler deploy`, so a Lore deploy
-    // of an app with one shipped a Worker whose `env.<BINDING>` was absent.
-    for (const service of config.services ?? []) {
-      bindings.push({
-        type: "service",
-        name: service.binding,
-        service: service.service,
-        ...(service.environment ? { environment: service.environment } : {}),
-        ...(service.entrypoint ? { entrypoint: service.entrypoint } : {}),
-      });
-    }
-    // The Postgres path: `DATABASE_URL=hyperdrive://<binding>` names this.
-    for (const entry of config.hyperdrive ?? []) {
-      bindings.push({
-        type: "hyperdrive",
-        name: entry.binding,
-        id: entry.id,
-      });
-    }
-    // Cloudflare Artifacts, git repositories as a binding (Lore's Build
-    // pillar). wrangler names the key `binding`; the API names it `name`. The
-    // namespace needs no provisioning: binding one is enough for it to exist.
-    for (const entry of config.artifacts ?? []) {
-      bindings.push({
-        type: "artifacts",
-        name: entry.binding,
-        namespace: entry.namespace,
-      });
-    }
-    // ⚠️ wrangler carries `send_email` on its own, and this upload does not:
-    // an app with `AlephaEmailCloudflare` deployed through Lore would lose
-    // `env.SEND_EMAIL` and fail every send behind a green deploy. The address
-    // keys are the API's own names, so they travel as they are.
-    for (const email of config.send_email ?? []) {
-      bindings.push({ type: "send_email", ...email });
-    }
-    // The same for Workers AI: without it `env.AI` is undefined on a Lore
-    // deploy and `WorkersAiProvider` fails at start.
-    if (config.ai?.binding) {
-      bindings.push({ type: "ai", name: config.ai.binding });
-    }
-    for (const [name, text] of Object.entries(config.vars ?? {})) {
-      bindings.push({ type: "plain_text", name, text: String(text) });
-    }
-    // ⚠️ A separate fact from uploading the files. `not_found_handling`
-    // governs `env.ASSETS.fetch()` from inside the Worker, so an app that
-    // calls it against a missing binding fails at runtime rather than here.
-    if (config.assets?.binding) {
-      bindings.push({ type: "assets", name: config.assets.binding });
-    }
-    return bindings;
-  }
-
-  /**
-   * Every top-level key of a generated `wrangler.jsonc` this upload knows
-   * what to do with.
-   *
-   * ⚠️ **The contract with `build.cloudflare.config`.** That object is spread
-   * into the config wholesale, and `wrangler deploy` honoured any key in it.
-   * The API upload maps a fixed list, so a key outside it (`vectorize`,
-   * `browser`, `tail_consumers`, ...) would ship a Worker without it behind a
-   * green deploy. Refused by name instead, by {@link refuseUnsupported}.
-   *
-   * The first five are wrangler's own and need no API counterpart: `name` is
-   * the script name the deploy already passes, the module rules are applied by
-   * {@link modules}.
-   */
-  public static readonly SUPPORTED_CONFIG_KEYS: ReadonlySet<string> = new Set([
-    "$schema",
-    "name",
-    "main",
-    "rules",
-    "no_bundle",
-    "compatibility_date",
-    "compatibility_flags",
-    "workers_dev",
-    "vars",
-    "triggers",
-    "routes",
-    "assets",
-    "observability",
-    "placement",
-    "limits",
-    "d1_databases",
-    "r2_buckets",
-    "kv_namespaces",
-    "queues",
-    "analytics_engine_datasets",
-    "send_email",
-    "ai",
-    "services",
-    "hyperdrive",
-    "artifacts",
-    "durable_objects",
-    "migrations",
-    "exports",
-    // Read by `sourceMaps`: absent or `true` uploads them, `false` opts out.
-    "upload_source_maps",
-    // Only `false`, which is what every deploy sets already: see
-    // `refuseUnsupported` (#Q4338).
-    "preview_urls",
-  ]);
-
-  /**
-   * Refuse a config this upload would silently deploy less of.
-   *
-   * Two shapes: a top-level key outside {@link SUPPORTED_CONFIG_KEYS}, and a
-   * route the API path cannot attach. Only custom domains are attached, and
-   * only one (`workers.domains.update`, account-level); a zone route pattern
-   * needs `workers.routes`, which is zone-scoped and is not this deploy's to
-   * make.
-   */
-  protected refuseUnsupported(config: WranglerConfig): void {
-    const unknown = Object.keys(config).filter(
-      (key) => !WorkerCloudflareAdapter.SUPPORTED_CONFIG_KEYS.has(key),
-    );
-    if (unknown.length > 0) {
-      throw new AlephaError(
-        `The deploy config carries ${unknown.map((key) => `\`${key}\``).join(", ")}, which the Cloudflare API upload does not send. Remove ${unknown.length === 1 ? "it" : "them"} from \`build.cloudflare.config\` rather than deploy a Worker without ${unknown.length === 1 ? "it" : "them"}.`,
-      );
-    }
-    // ⚠️ `CloudflareDeployClient.putSubdomain` turns preview URLs off on every
-    // deploy (`previews_enabled: false`), so `false` asks for what happens
-    // anyway and `true` for what this upload never does.
-    if (config.preview_urls !== undefined && config.preview_urls !== false) {
-      throw new AlephaError(
-        "The deploy config sets `preview_urls`, but the Cloudflare API upload turns preview URLs off on every deploy. Remove the key from `build.cloudflare.config`, or set it to `false`, which is what the deploy does already.",
-      );
-    }
-    const routes = config.routes ?? [];
-    const zoneRoutes = routes.filter((route) => !route.custom_domain);
-    if (zoneRoutes.length > 0) {
-      throw new AlephaError(
-        `The deploy config routes ${zoneRoutes.map((route) => `\`${route.pattern}\``).join(", ")} without \`custom_domain\`. The API upload attaches custom domains only; use the environment's \`domain\` option instead.`,
-      );
-    }
-  }
-
-  /**
-   * The deploy config's Custom Domains as the plan's: the first is the app's
-   * `domain`, any after it an alias attached beside it (#Q3755).
-   */
-  protected domainsOf(
-    config: WranglerConfig,
-  ): Pick<CloudflareDeployPlan, "domain" | "aliases"> {
-    const [first, ...rest] = (config.routes ?? [])
-      .filter((it) => it.custom_domain && it.pattern)
-      .map((it) => ({ hostname: it.pattern as string }));
-    if (!first) {
-      return {};
-    }
-    return rest.length > 0
-      ? { domain: first, aliases: rest }
-      : { domain: first };
-  }
-
-  /**
-   * The generated config's queue consumers, by queue id and in the API's
-   * vocabulary.
-   *
-   * ⚠️ **Without this, nothing consumes the job queue.** `provision` creates
-   * it, `bindings()` gives the Worker a producer, and the consumer
-   * `BuildCloudflareTask.enhanceQueue` writes stayed in the file: an app with
-   * `AlephaApiJobsQueue` would push every `$job` into a queue no Worker reads,
-   * behind a green deploy.
-   *
-   * ⚠️ **Resolved, never created.** A consumer the account has no queue for is
-   * refused by name rather than provisioned here: `provision` makes the queues
-   * Lore records for teardown, and a queue made at deploy time is one no
-   * teardown knows about, on a host that was only lent. This is also
-   * wrangler's rule, which refuses a consumer of a queue that does not exist.
-   *
-   * ⚠️ **wrangler's units are not the API's.** `max_batch_timeout` is seconds
-   * and `max_wait_time_ms` is milliseconds, the same conversion wrangler makes
-   * on its own way to this endpoint.
-   *
-   * `undefined` for an app that consumes nothing, and then Cloudflare is not
-   * asked about queues at all.
-   */
-  protected async queueConsumers(
-    config: WranglerConfig,
-  ): Promise<CloudflareDeployPlan["queueConsumers"]> {
-    const consumers = config.queues?.consumers ?? [];
-    if (consumers.length === 0) {
-      return undefined;
-    }
-
-    const queues = await this.provisioner().listQueues();
-    return consumers.map((consumer) => {
-      const queue = queues.find((it) => it.queue_name === consumer.queue);
-      if (!queue) {
-        throw new AlephaError(
-          `The deploy config consumes the queue \`${consumer.queue}\`, which this account does not have. Provisioning creates the job queue an app with AlephaApiJobsQueue produces to; any other queue a consumer names has to exist before the deploy.`,
-        );
-      }
-      const settings: CloudflareQueueConsumerSettings = {
-        batch_size: consumer.max_batch_size,
-        max_retries: consumer.max_retries,
-        max_wait_time_ms:
-          consumer.max_batch_timeout === undefined
-            ? undefined
-            : consumer.max_batch_timeout * 1000,
-        max_concurrency: consumer.max_concurrency,
-        retry_delay: consumer.retry_delay,
-      };
-      return {
-        queueId: queue.queue_id,
-        deadLetterQueue: consumer.dead_letter_queue,
-        // Absent keys rather than `undefined` ones, so the body the API gets
-        // states only what the config declared.
-        settings: Object.fromEntries(
-          Object.entries(settings).filter(([, value]) => value !== undefined),
-        ),
-      };
-    });
-  }
 
   /**
    * ⚠️ Refused rather than implemented. `inspect` and `teardown` answer `plan`,
@@ -1722,96 +1131,4 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
       "The worker-side Cloudflare adapter tears down only what a deploy recorded, through `teardownRecorded`. `alepha infra down` is the one that derives names, and it runs locally against your own account.",
     );
   }
-}
-
-/**
- * The slice of a generated `wrangler.jsonc` a deploy reads back.
- *
- * Loosely typed on purpose: the file is written by `BuildCloudflareTask`, which
- * owns its shape, and pinning a second definition here is how the two come to
- * disagree about a field one of them emits.
- */
-interface WranglerConfig extends DurableObjectLifecycleConfig {
-  main?: string;
-  /**
-   * Module rules, as `BuildCloudflareTask` writes them.
-   *
-   * ⚠️ Under `no_bundle` these globs ARE the upload set, scoped to the workerd
-   * slice. {@link WorkerCloudflareAdapter.modules} applies them by hand,
-   * because on this path nothing else does: the CLI hands the directory to
-   * wrangler, while here the modules are read and posted directly.
-   */
-  rules?: Array<{ type?: string; globs?: string[] }>;
-  /**
-   * wrangler's key: `false` keeps the modules' source maps out of the upload.
-   */
-  upload_source_maps?: boolean;
-  compatibility_date?: string;
-  compatibility_flags?: string[];
-  workers_dev?: boolean;
-  /**
-   * Accepted as `false` only: the deploy turns preview URLs off itself.
-   */
-  preview_urls?: boolean;
-  vars?: Record<string, unknown>;
-  triggers?: { crons?: string[] };
-  routes?: Array<{ pattern?: string; custom_domain?: boolean }>;
-  /**
-   * `directory` and `binding` are wrangler's own; every other key is asset
-   * behaviour and travels to the API. See {@link WorkerCloudflareAdapter.assets}.
-   */
-  assets?: { directory?: string; binding?: string } & Record<string, unknown>;
-  d1_databases?: Array<{ binding: string; database_id: string }>;
-  r2_buckets?: Array<{ binding: string; bucket_name: string }>;
-  kv_namespaces?: Array<{ binding: string; id: string }>;
-  ai?: { binding: string };
-  send_email?: Array<{
-    name: string;
-    destination_address?: string;
-    allowed_destination_addresses?: string[];
-    allowed_sender_addresses?: string[];
-  }>;
-  queues?: {
-    producers?: Array<{ binding: string; queue: string }>;
-    /**
-     * wrangler's consumer keys, which are not the API's. See
-     * {@link WorkerCloudflareAdapter.queueConsumers}.
-     */
-    consumers?: Array<{
-      queue: string;
-      dead_letter_queue?: string;
-      max_retries?: number;
-      max_batch_size?: number;
-      /**
-       * Seconds.
-       */
-      max_batch_timeout?: number;
-      max_concurrency?: number;
-      retry_delay?: number;
-    }>;
-  };
-  analytics_engine_datasets?: Array<{ binding: string; dataset: string }>;
-  /**
-   * Worker-to-worker bindings, as `BuildCloudflareTask.enhanceServices` writes
-   * them from `cloudflare({ services })`.
-   */
-  services?: Array<{
-    binding: string;
-    service: string;
-    environment?: string;
-    entrypoint?: string;
-  }>;
-  /**
-   * The Postgres path's binding, as `BuildCloudflareTask.enhanceHyperdrive`
-   * writes it.
-   */
-  hyperdrive?: Array<{ binding: string; id: string }>;
-  /**
-   * Cloudflare Artifacts namespaces, in wrangler's shape.
-   */
-  artifacts?: Array<{ binding: string; namespace: string }>;
-  migrations?: Array<Record<string, unknown>>;
-  observability?: Record<string, unknown>;
-  placement?: Record<string, unknown>;
-  limits?: Record<string, unknown>;
 }

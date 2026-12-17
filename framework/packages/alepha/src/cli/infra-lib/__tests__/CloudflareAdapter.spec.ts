@@ -233,10 +233,12 @@ class AdapterProbe extends ArtifactReadyCloudflareAdapter {
     return this.resolveExistingResourceIds(ctx);
   }
   public d1Id() {
-    return this.provisionedD1Id;
+    return this.provisionedResources.d1?.id;
   }
   public kvId(name: string) {
-    return this.provisionedKVIds.get(name);
+    return this.provisionedResources.kv?.name === name
+      ? this.provisionedResources.kv.id
+      : undefined;
   }
 }
 
@@ -1869,6 +1871,144 @@ describe("CloudflareAdapter", () => {
       const ctx = makeCtx(naming); // resources.hasDatabase defaults to false
       const run = createMockRun();
       await expect(adapter.exportDb(ctx, run)).rejects.toThrow(/no database/i);
+    });
+  });
+
+  describe("unified WorkerCloudflareAdapter delegation (#Q5475)", () => {
+    test("enforces assertPostgresMigrations during CloudflareAdapter.provision and populates provisionedResources", async ({
+      expect,
+    }) => {
+      const { adapter, naming, fs, api } = createTestEnv();
+      await fs.writeFile(
+        "/project/.env.production",
+        "DATABASE_URL=postgres://u:p@db.example.app/app\n",
+      );
+      const ctx = makeCtx(naming, {
+        resources: {
+          hasDatabase: true,
+          hasBucket: false,
+          hasAnalytics: false,
+          hasKV: false,
+          hasQueue: false,
+          hasCron: false,
+        },
+      });
+
+      await expect(adapter.provision(ctx, createMockRun())).rejects.toThrow(
+        /migrations\/postgres/,
+      );
+      expect(api.hyperdriveConfigs).toHaveLength(0);
+
+      await fs.writeFile(
+        "/project/migrations/postgres/20260101000000_init/migration.sql",
+        "CREATE TABLE items (id INT);",
+      );
+      await adapter.provision(ctx, createMockRun());
+
+      expect(api.hyperdriveConfigs).toHaveLength(1);
+      expect(adapter.provisionedResources.hyperdrive).toEqual({
+        name: "acme-portal-production",
+        id: api.hyperdriveConfigs[0].id,
+      });
+    });
+
+    test("applies D1 migrations directly from migrations/sqlite without dist/migrations copy or redundant listD1", async ({
+      expect,
+    }) => {
+      const { adapter, naming, fs, api } = createTestEnv();
+      let listD1Calls = 0;
+      const originalListD1 = api.listD1.bind(api);
+      api.listD1 = async () => {
+        listD1Calls += 1;
+        return await originalListD1();
+      };
+      let imported = false;
+      api.d1Query = async () => [
+        {
+          results: imported ? [{ name: "0001_init.sql" }] : [],
+          success: true,
+        },
+      ];
+      api.d1Import = async () => {
+        imported = true;
+      };
+
+      await fs.writeFile(
+        "/project/migrations/sqlite/0001_init.sql",
+        "CREATE TABLE items (id INTEGER PRIMARY KEY);",
+      );
+      const ctx = makeCtx(naming, {
+        prebuilt: true,
+        resources: {
+          hasDatabase: true,
+          hasBucket: false,
+          hasAnalytics: false,
+          hasKV: false,
+          hasQueue: false,
+          hasCron: false,
+        },
+      });
+
+      await adapter.provision(ctx, createMockRun());
+      const callsAfterProvision = listD1Calls;
+      expect(adapter.provisionedResources.d1?.name).toBe(
+        "acme-portal-production",
+      );
+
+      await adapter.migrate(ctx, createMockRun());
+
+      // `migrationTransport()` reuses `provisionedResources.d1.id`, so migrate
+      // makes zero additional `listD1()` calls and never writes `dist/migrations`.
+      expect(listD1Calls).toBe(callsAfterProvision);
+      expect(
+        Array.from(fs.files.keys()).filter((k) =>
+          k.includes("dist/migrations"),
+        ),
+      ).toEqual([]);
+    });
+
+    test("does not leak provisioned D1 IDs across environments on the same account", async ({
+      expect,
+    }) => {
+      const { adapter, naming, api, shell } = createTestEnv();
+      const dbResources = {
+        hasDatabase: true,
+        hasBucket: false,
+        hasAnalytics: false,
+        hasKV: false,
+        hasQueue: false,
+        hasCron: false,
+      };
+      const stagingCtx = makeCtx(naming, {
+        env: "staging",
+        naming: naming.forContext("acme-portal", "staging"),
+        resources: dbResources,
+      });
+      const prodCtx = makeCtx(naming, {
+        env: "production",
+        naming: naming.forContext("acme-portal", "production"),
+        resources: dbResources,
+      });
+
+      await adapter.provision(stagingCtx, createMockRun());
+      const stagingId = adapter.provisionedResources.d1?.id;
+      expect(stagingId).toBeTruthy();
+
+      // Seed production D1 on the account, then build production WITHOUT
+      // calling provision(prodCtx) first: build must resolve production's own
+      // D1 UUID instead of reusing staging's cached ID.
+      await api.ensureD1("acme-portal-production");
+      const prodD1 = (await api.listD1()).find(
+        (d) => d.name === "acme-portal-production",
+      );
+      expect(prodD1?.uuid).toBeTruthy();
+      expect(prodD1?.uuid).not.toBe(stagingId);
+
+      await adapter.build(prodCtx, createMockRun());
+      const buildCall = shell.calls.find((c) => c.command.includes("build"));
+      expect(buildCall?.options?.env?.DATABASE_URL).toBe(
+        `d1://acme-portal-production:${prodD1!.uuid}`,
+      );
     });
   });
 });

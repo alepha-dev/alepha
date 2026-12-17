@@ -15,6 +15,7 @@ import type {
   CloudflareR2Token,
   CloudflareWorker,
 } from "../schemas/cloudflare.ts";
+import { CloudflareApiClient } from "./CloudflareApiClient.ts";
 import { PostgresUrlReader } from "./PostgresUrlReader.ts";
 
 /**
@@ -57,7 +58,7 @@ import { PostgresUrlReader } from "./PostgresUrlReader.ts";
  * see `D1MigrationsService` for what `/query` does to a table rebuild, measured.
  */
 export class CloudflareProvisionClient {
-  protected static readonly BASE = "https://api.cloudflare.com/client/v4";
+  protected static readonly BASE = CloudflareApiClient.BASE_URL;
 
   /**
    * How many variants of a migration {@link d1Import} tries past the SQL
@@ -77,16 +78,12 @@ export class CloudflareProvisionClient {
     jurisdiction?: "eu" | "us" | "fedramp";
     baseURL?: string;
   }) {
-    if (!options.apiToken) {
-      throw new AlephaError(
+    CloudflareApiClient.assertCredentials(options, {
+      token:
         "Provisioning needs an API token from the host. Nothing here falls back to the environment: that would create resources in the operator's own account.",
-      );
-    }
-    if (!options.accountId) {
-      throw new AlephaError(
+      account:
         "Provisioning needs the host's account id. Nothing here falls back to the environment.",
-      );
-    }
+    });
     this.apiToken = options.apiToken;
     this.accountId = options.accountId;
     this.jurisdiction = options.jurisdiction;
@@ -1002,17 +999,19 @@ export class CloudflareProvisionClient {
       ? `${this.baseURL}${path}?${new URLSearchParams(query).toString()}`
       : `${this.baseURL}${path}`;
 
-    const headers: Record<string, string> = {
-      authorization: `Bearer ${this.apiToken}`,
-    };
+    const extraHeaders: Record<string, string> = {};
     // R2 under a jurisdiction lives in a separate namespace, and every R2 call
     // has to say so or it addresses the global one.
     if (this.jurisdiction && path.includes("/r2/")) {
-      headers["cf-r2-jurisdiction"] = this.jurisdiction;
+      extraHeaders["cf-r2-jurisdiction"] = this.jurisdiction;
     }
     if (body !== undefined) {
-      headers["content-type"] = "application/json";
+      extraHeaders["content-type"] = "application/json";
     }
+    const headers = CloudflareApiClient.authHeaders(
+      this.apiToken,
+      extraHeaders,
+    );
 
     const response = await globalThis.fetch(url, {
       method,
@@ -1025,31 +1024,11 @@ export class CloudflareProvisionClient {
       return { result: undefined as T, messages: [] };
     }
 
-    // A 5xx from Cloudflare or a proxy in front of it answers HTML or nothing,
-    // and `response.json()` then throws a bare SyntaxError naming neither the
-    // URL nor the status.
-    const text = await response.text();
-    let json: {
-      success: boolean;
-      result: T;
-      errors: Array<{ message: string }>;
-      messages?: CloudflareD1ImportNote[];
-    };
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new AlephaError(
-        `Cloudflare returned a non-JSON response (${method} ${path}, HTTP ${response.status}): ${text.slice(0, 200).replace(/\s+/g, " ").trim() || "<empty body>"}`,
-      );
-    }
-
-    if (!json.success) {
-      throw new AlephaError(
-        `Cloudflare API error (${method} ${path}): ${(json.errors ?? []).map((it) => it.message).join(", ")}`,
-      );
-    }
-
-    return { result: json.result, messages: json.messages ?? [] };
+    return await CloudflareApiClient.parseEnvelope<T, CloudflareD1ImportNote>(
+      response,
+      method,
+      path,
+    );
   }
 
   protected hex(bytes: Uint8Array): string {
