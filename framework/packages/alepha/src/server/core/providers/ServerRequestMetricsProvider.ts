@@ -40,8 +40,9 @@ declare module "alepha" {
  * where the round trips cost the most. `options.header: false` keeps the log
  * and drops the header.
  *
- * Time spent after the response is handed back (the rest of a streamed page)
- * is not in it.
+ * The header is written when the response is handed back, so the rest of a
+ * streamed page is not in it; the warning waits for `server:response:end`,
+ * and counts it.
  */
 export class ServerRequestMetricsProvider {
   protected readonly alepha = $inject(Alepha);
@@ -74,7 +75,16 @@ export class ServerRequestMetricsProvider {
             : header;
         }
       }
+    },
+  });
 
+  /**
+   * The warning, once the response is over: a streamed page's loaders run
+   * after the headers leave, and their queries count too.
+   */
+  public readonly onResponseEnd = $hook({
+    on: "server:response:end",
+    handler: ({ route, metrics }) => {
       const db = metrics.db;
       const budget = Number(this.env.SERVER_DB_QUERY_WARN ?? 30);
       if (db && budget > 0 && db.count > budget) {

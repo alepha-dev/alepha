@@ -21,6 +21,10 @@ import type { AlephaMeta } from "./interfaces/AlephaMeta.ts";
 import type { AppSurface } from "./interfaces/AppSurface.ts";
 import type { Async } from "./interfaces/Async.ts";
 import type { LoggerInterface } from "./interfaces/LoggerInterface.ts";
+import type {
+  RuntimeUnit,
+  RuntimeViolation,
+} from "./interfaces/RuntimeRules.ts";
 import {
   type InstantiableClass,
   isClass,
@@ -2752,6 +2756,12 @@ export interface State {
    */
   "alepha.request.metrics"?: RequestMetrics;
 
+  /**
+   * The unit of work the runtime rules judge: the request, job run or
+   * websocket message being served (`RuntimeRulesProvider`).
+   */
+  "alepha.runtime.unit"?: RuntimeUnit;
+
   // test hooks
 
   /**
@@ -2838,4 +2848,11 @@ export interface Hooks {
      */
     atom: Atom<any, any>;
   };
+
+  /**
+   * A runtime rule was crossed (`RuntimeRulesProvider`): fired on every
+   * occurrence. The default listener logs a `warn`, deduped per rule and
+   * route.
+   */
+  "runtime:rule:violated": RuntimeViolation;
 }

@@ -40,4 +40,6 @@ and providing a unified interface for the application.
 - [`CodecManager`](/docs/reference-providers-codecmanager) - CodecManager manages multiple codec formats and provides a unified interface
 - [`Json`](/docs/reference-providers-json) - Mimics the JSON global object with stringify and parse methods.
 - [`ReadRecorder`](/docs/reference-providers-readrecorder) - Records, for one request, the reads that make a page personal.
+- [`RuntimeRulesProvider`](/docs/reference-providers-runtimerulesprovider) - The machinery every runtime rule plugs into: a linter for the running app.
+- [`RuntimeViolationRecorder`](/docs/reference-providers-runtimeviolationrecorder) - Records every runtime rule violation, for a spec to assert on.
 - [`SchemaValidator`](/docs/reference-providers-schemavalidator) - Validates + coerces a value against a zod schema.

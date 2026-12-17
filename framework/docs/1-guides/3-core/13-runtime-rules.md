@@ -1,0 +1,146 @@
+# Runtime rules
+
+A linter for the running app. Static analysis cannot see a query run in a
+loop, a statement that takes four seconds or a response of 30 MB, and tests run
+on ten rows. The running app is where these show up, so Alepha watches it and
+reports what breaks a rule.
+
+This is not monitoring: there are no metrics, no baselines and no trends. A
+rule is a fixed limit; crossing it is a **violation**, reported the way an
+error is. Nothing is thrown, and the request goes on unchanged.
+
+Every rule is on by default, in development, in production and under test.
+
+## The rules
+
+| Rule | Judges | Unit |
+| ---- | ------ | ---- |
+
+## What a violation looks like
+
+Each violation fires the `runtime:rule:violated` event, on every occurrence:
+
+```typescript
+interface RuntimeViolation {
+  rule: string; // "db.repeated-query"
+  route?: string; // the route pattern, "/api/projects/:id", or the job's name
+  method?: string; // "GET"
+  measured: number; // what was measured
+  limit: number; // the limit it crossed
+  unit: string; // "ms", "bytes", "queries", "rows"
+  coldStart: boolean; // judged against the cold-start limit
+  stack?: string; // the call site, when one is known
+  context: Record<string, string | number | boolean>; // identifiers only
+}
+```
+
+The default reaction is a `warn` log, at most once per rule and route every
+ten minutes. The event still fires every time, so a reporter can count them.
+
+```typescript
+import { $hook } from "alepha";
+
+class ViolationReporter {
+  onViolation = $hook({
+    on: "runtime:rule:violated",
+    handler: (violation) => {
+      // send it where your errors go
+    },
+  });
+}
+```
+
+## Configuring a rule
+
+Each module keeps its rules in one atom: `alepha.server.rules.options` for the
+server's, `alepha.orm.rules.options` for the database's. Every rule takes the
+same settings:
+
+| Setting          | Meaning                                                      |
+| ---------------- | ------------------------------------------------------------ |
+| `enabled`        | Whether the rule judges anything.                            |
+| `limit`          | The limit, in the rule's unit.                               |
+| `coldStartLimit` | The limit for a cold start (below). Defaults to `limit`.     |
+| `exclude`        | Route patterns never judged: `/api/reports`, `/api/admin/*`. |
+| `excludeMethods` | HTTP methods never judged: `OPTIONS`.                        |
+
+Set an atom like any other, before the app starts:
+
+```typescript
+alepha.store.mut(ormRulesOptions, (rules) => ({
+  ...rules,
+  "db.slow-query": { ...rules["db.slow-query"], limit: 500 },
+}));
+```
+
+Routes declared `silent: true` (health checks, beacons) are judged by no rule.
+
+## Cold start
+
+The first hit of a route on an instance pays for what later hits do not: lazy
+imports, compilation, empty caches. So does every hit just after the app
+became ready. These are judged against the wider `coldStartLimit`, and the
+violation says `coldStart: true`. It works the same on Node, Bun and workerd.
+
+## An exception on one primitive
+
+When a route breaks a rule on purpose, say so where it is declared, with the
+reason. The reason is required, as it is for a lint suppression: it is what
+lets a reader remove the exception once its cause is gone.
+
+```typescript
+import { $action } from "alepha/server";
+
+class ReportController {
+  yearly = $action({
+    method: "GET",
+    path: "/reports/yearly",
+    rules: {
+      "request.slow-action": {
+        limit: 5000,
+        reason: "aggregates a year of orders; cached by the client",
+      },
+      "db.repeated-query": {
+        enabled: false,
+        reason: "one query per month, twelve at most",
+      },
+    },
+    handler: async () => {
+      // ...
+    },
+  });
+}
+```
+
+`$page` takes the same `rules` option.
+
+## Under test
+
+Rules stay on in specs, timed on the real clock (`performance.now()`), so
+`DateTimeProvider.travel()` never fakes a slow request. To assert a violation,
+inject `RuntimeViolationRecorder` before the app starts:
+
+```typescript
+import { Alepha, RuntimeViolationRecorder } from "alepha";
+
+const alepha = Alepha.create().with(App);
+const violations = alepha.inject(RuntimeViolationRecorder);
+await alepha.start();
+
+// ... run the scenario ...
+
+const violation = violations.expectOne("db.repeated-query");
+violations.expectNone("db.slow-query");
+```
+
+Only the first hit of a route counts as a cold start in a spec. A spec that
+judges one hit can turn cold starts off:
+`alepha.inject(RuntimeRulesProvider).options.coldStart = false`.
+
+## The end of a response
+
+Rules that judge a whole request run when its response is over, on the
+`server:response:end` event: once a buffered body is handed back, once a
+stream has been read to its end, or when the client goes away. A streamed page
+is judged on everything its loaders did, not only on what ran before the first
+byte. The event fires for every request, and is yours to listen to as well.

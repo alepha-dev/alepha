@@ -65,6 +65,19 @@ export class ServerProvider {
    * into a discarded buffer. The source is cancelled instead, which is what
    * tells it to stop.
    */
+  /**
+   * Release a body that will never be written: a stream is cancelled, so
+   * its source stops and the router learns that its response is over
+   * (`server:response:end`).
+   */
+  protected discardBody(body: unknown): void {
+    if (body instanceof Readable) {
+      body.destroy();
+    } else if (body instanceof ReadableStream) {
+      body.cancel().catch(() => undefined);
+    }
+  }
+
   protected async stripBody(
     response: ServerResponse,
   ): Promise<{ status: number; headers: Record<string, string> }> {
@@ -271,12 +284,14 @@ export class ServerProvider {
 
     // Skip if response was already sent (e.g., by Vite middleware)
     if (res.headersSent) {
+      this.discardBody(response.body);
       return;
     }
 
     // The client is gone (an aborted request answers 499): nothing to write
     // and nobody to write it to.
     if (res.destroyed) {
+      this.discardBody(response.body);
       return;
     }
 
