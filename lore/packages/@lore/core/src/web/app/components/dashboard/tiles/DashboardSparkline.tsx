@@ -1,6 +1,13 @@
 import { cn } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
-import { type MouseEvent, useState } from "react";
+import {
+  type MouseEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 
 import type { DashboardCardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
 import type { I18n } from "../../../services/I18n.ts";
@@ -31,26 +38,123 @@ export interface DashboardSparklineProps {
  * Hovered, the nearest day is marked with a dot like the last one, and a
  * tooltip gives its date and its count (#Q4239): the shape alone says
  * nothing of the numbers. Every tile that draws a sparkline gets it.
+ *
+ * The tooltip portals to `document.body` with `position: fixed` viewport
+ * coordinates (#Q5522) so `DashboardCard`'s `overflow-hidden` body, sibling
+ * tiles, and transformed hover-card ancestors (`MachineLoadCell`) never clip
+ * or bury it.
  */
 const DashboardSparkline = (props: DashboardSparklineProps) => {
   const { l } = useI18n<I18n, "en">();
-  const [hovered, setHovered] = useState<number | undefined>(undefined);
+  const [hovered, setHovered] = useState<SparklineHover | undefined>(undefined);
+  const tooltipRef = useRef<HTMLSpanElement | null>(null);
+
   const { points } = scaleSeries(props.series.map((point) => point.value));
+  const hover = hovered === undefined ? undefined : points[hovered.index];
+  const hoverPoint =
+    hovered === undefined ? undefined : props.series[hovered.index];
+
+  const anchorX =
+    hovered && hover
+      ? hovered.rect.left + (hover.x / 100) * hovered.rect.width
+      : undefined;
+  const anchorTop = hovered?.rect.top;
+  const anchorBottom = hovered?.rect.bottom;
+
+  const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 0;
+  const initialLeft =
+    anchorX === undefined
+      ? 0
+      : viewportWidth > 0
+        ? Math.max(
+            VIEWPORT_MARGIN,
+            Math.min(viewportWidth - VIEWPORT_MARGIN, anchorX),
+          )
+        : anchorX;
+  const initialTop = (anchorTop ?? 0) - TOOLTIP_GAP;
+
+  useLayoutEffect(() => {
+    const tip = tooltipRef.current;
+    if (
+      !tip ||
+      anchorX === undefined ||
+      anchorTop === undefined ||
+      anchorBottom === undefined
+    ) {
+      return;
+    }
+
+    const width = tip.offsetWidth;
+    const height = tip.offsetHeight;
+    if (width <= 0 && height <= 0) {
+      return;
+    }
+
+    const vw = typeof window !== "undefined" ? window.innerWidth : 0;
+    const left =
+      vw > 0
+        ? Math.max(
+            VIEWPORT_MARGIN,
+            Math.min(
+              Math.max(VIEWPORT_MARGIN, vw - width - VIEWPORT_MARGIN),
+              anchorX - width / 2,
+            ),
+          )
+        : anchorX - width / 2;
+
+    const above = anchorTop - TOOLTIP_GAP - height;
+    const top = above >= VIEWPORT_MARGIN ? above : anchorBottom + TOOLTIP_GAP;
+
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+    tip.style.transform = "none";
+  }, [anchorX, anchorTop, anchorBottom, hoverPoint?.at, hoverPoint?.value]);
+
+  useEffect(() => {
+    if (!hovered) return;
+    const onScroll = () => setHovered(undefined);
+    window.addEventListener("scroll", onScroll, {
+      capture: true,
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+    };
+  }, [hovered !== undefined]);
+
   if (points.length === 0) return null;
 
   const line = points.map((p) => `${p.x},${p.y}`).join(" ");
   const area = `0,100 ${line} 100,100`;
   const last = points[points.length - 1]!;
-  const hover = hovered === undefined ? undefined : points[hovered];
-  const hoverPoint = hovered === undefined ? undefined : props.series[hovered];
 
   // The nearest day to the pointer, by its x: the points are evenly spaced.
   const onMouseMove = (event: MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     if (box.width <= 0) return;
     const ratio = (event.clientX - box.left) / box.width;
-    const index = Math.round(ratio * (points.length - 1));
-    setHovered(Math.min(points.length - 1, Math.max(0, index)));
+    const index = Math.min(
+      points.length - 1,
+      Math.max(0, Math.round(ratio * (points.length - 1))),
+    );
+    setHovered((prev) =>
+      prev &&
+      prev.index === index &&
+      prev.rect.left === box.left &&
+      prev.rect.top === box.top &&
+      prev.rect.width === box.width &&
+      prev.rect.bottom === box.bottom
+        ? prev
+        : {
+            index,
+            rect: {
+              left: box.left,
+              top: box.top,
+              width: box.width,
+              bottom: box.bottom,
+            },
+          },
+    );
   };
 
   return (
@@ -91,23 +195,40 @@ const DashboardSparkline = (props: DashboardSparklineProps) => {
             style={{ left: `${hover.x}%`, top: `${hover.y}%` }}
             aria-hidden
           />
-          <span
-            data-testid="dashboard-sparkline-tooltip"
-            role="tooltip"
-            className={cn(
-              "bg-popover text-popover-foreground ring-foreground/10 pointer-events-none absolute top-0 z-10 -translate-y-full rounded-md px-2 py-1 text-xs whitespace-nowrap tabular-nums shadow-md ring-1",
-              // Above the box, on the side away from the nearer edge, so it
-              // never spills out of the tile sideways.
-              hover.x > 50 ? "-translate-x-full" : "",
+          {typeof document !== "undefined" &&
+            createPortal(
+              <span
+                ref={tooltipRef}
+                data-testid="dashboard-sparkline-tooltip"
+                role="tooltip"
+                className="bg-popover text-popover-foreground ring-foreground/10 pointer-events-none fixed z-[60] rounded-md px-2 py-1 text-xs whitespace-nowrap tabular-nums shadow-md ring-1"
+                style={{
+                  left: initialLeft,
+                  top: initialTop,
+                  transform: "translate(-50%, -100%)",
+                }}
+              >
+                {l(hoverPoint.at, { date: "ll" })}: {l(hoverPoint.value)}
+              </span>,
+              document.body,
             )}
-            style={{ left: `${hover.x}%` }}
-          >
-            {l(hoverPoint.at, { date: "ll" })}: {l(hoverPoint.value)}
-          </span>
         </>
       )}
     </div>
   );
 };
+
+interface SparklineHover {
+  index: number;
+  rect: {
+    left: number;
+    top: number;
+    width: number;
+    bottom: number;
+  };
+}
+
+const VIEWPORT_MARGIN = 8;
+const TOOLTIP_GAP = 6;
 
 export default DashboardSparkline;

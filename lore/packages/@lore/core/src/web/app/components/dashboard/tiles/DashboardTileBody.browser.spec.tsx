@@ -237,12 +237,117 @@ describe("DashboardTileBody", () => {
 
       const tooltip = screen.getByTestId("dashboard-sparkline-tooltip");
       expect(tooltip.textContent).toBe("Oct 13, 2026: 0");
+      expect(tooltip.parentElement).toBe(document.body);
+      expect(graph.contains(tooltip)).toBe(false);
+      expect(tooltip.className).toContain("fixed");
+      expect(tooltip.className).toContain("pointer-events-none");
+      expect(tooltip.getAttribute("role")).toBe("tooltip");
       const dot = screen.getByTestId("dashboard-sparkline-hover");
       expect(dot.style.left).toBe("50%");
       expect(dot.style.top).toBe("100%");
 
+      fireEvent.scroll(window);
+      expect(screen.queryByTestId("dashboard-sparkline-tooltip")).toBeNull();
+
+      fireEvent.mouseMove(graph, { clientX: 90 });
+      expect(screen.getByTestId("dashboard-sparkline-tooltip")).toBeTruthy();
+
       fireEvent.mouseLeave(graph);
       expect(screen.queryByTestId("dashboard-sparkline-tooltip")).toBeNull();
+    });
+
+    it("clamps the portaled tooltip horizontally and flips below near the top edge (#Q5522)", async ({
+      expect,
+    }) => {
+      const origOffsetWidth = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        "offsetWidth",
+      );
+      const origOffsetHeight = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        "offsetHeight",
+      );
+      Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+        configurable: true,
+        get() {
+          return this.dataset?.testid === "dashboard-sparkline-tooltip"
+            ? 120
+            : 0;
+        },
+      });
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+        configurable: true,
+        get() {
+          return this.dataset?.testid === "dashboard-sparkline-tooltip"
+            ? 28
+            : 0;
+        },
+      });
+
+      try {
+        await mount(
+          "chart",
+          value({
+            series: [
+              { at: "2026-10-12", value: 10 },
+              { at: "2026-10-13", value: 50 },
+              { at: "2026-10-14", value: 30 },
+            ],
+          }),
+          { chartStyle: "area" },
+        );
+
+        const graph = screen.getByTestId("dashboard-sparkline");
+        // Left edge + near top edge: clamps left to 8px and flips below anchorBottom + 6.
+        graph.getBoundingClientRect = () =>
+          ({
+            left: 2,
+            top: 10,
+            width: 200,
+            height: 40,
+            bottom: 50,
+          }) as DOMRect;
+
+        fireEvent.mouseMove(graph, { clientX: 2 });
+        const leftTooltip = screen.getByTestId("dashboard-sparkline-tooltip");
+        expect(Number.parseFloat(leftTooltip.style.left)).toBe(8);
+        expect(Number.parseFloat(leftTooltip.style.top)).toBe(56);
+        expect(leftTooltip.style.transform).toBe("none");
+
+        // Right edge with room above: clamps right edge within innerWidth - 120 - 8 and stays above.
+        const vw = window.innerWidth;
+        graph.getBoundingClientRect = () =>
+          ({
+            left: vw - 202,
+            top: 120,
+            width: 200,
+            height: 80,
+            bottom: 200,
+          }) as DOMRect;
+        fireEvent.mouseMove(graph, { clientX: vw - 2 });
+        const rightTooltip = screen.getByTestId("dashboard-sparkline-tooltip");
+        expect(Number.parseFloat(rightTooltip.style.left)).toBe(vw - 128);
+        expect(Number.parseFloat(rightTooltip.style.top)).toBe(86);
+        expect(rightTooltip.style.transform).toBe("none");
+
+        fireEvent.mouseLeave(graph);
+        expect(screen.queryByTestId("dashboard-sparkline-tooltip")).toBeNull();
+      } finally {
+        if (origOffsetWidth) {
+          Object.defineProperty(
+            HTMLElement.prototype,
+            "offsetWidth",
+            origOffsetWidth,
+          );
+        }
+        if (origOffsetHeight) {
+          Object.defineProperty(
+            HTMLElement.prototype,
+            "offsetHeight",
+            origOffsetHeight,
+          );
+        }
+      }
     });
   });
 
