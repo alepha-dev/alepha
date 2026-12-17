@@ -1,0 +1,285 @@
+import { useDialog } from "@alepha/ui";
+import { useAction, useClient } from "alepha/react";
+import { useI18n } from "alepha/react/i18n";
+import { useRouter } from "alepha/react/router";
+
+import type { DirectoryController } from "../../../../../../api/controllers/DirectoryController.ts";
+import type { FolioController } from "../../../../../../api/controllers/FolioController.ts";
+import type { FolioTreeEntry } from "../../../../../../api/schemas/folioTreeEntrySchema.ts";
+import type { FolioTreeNode } from "./folioTree.ts";
+import type { FolioTreeDirectoryItem } from "./useFolioTreeMove.ts";
+
+export interface UseFolioTreeMutationsInput {
+  projectId: number;
+  projectSlug: string;
+  currentFolioId?: string;
+  folios: FolioTreeEntry[];
+  setFolios: (folios: FolioTreeEntry[]) => void;
+  directories: FolioTreeDirectoryItem[];
+  setDirectories: (directories: FolioTreeDirectoryItem[]) => void;
+  expandOne: (id?: string) => void;
+  beginRename: (id: string) => void;
+}
+
+/**
+ * Owns create, delete, duplicate, and pin mutations for `useFolioTreeModel`
+ * (#Q5479).
+ */
+export const useFolioTreeMutations = (input: UseFolioTreeMutationsInput) => {
+  const { tr } = useI18n();
+  const router = useRouter();
+  const dialog = useDialog();
+  const folioApi = useClient<FolioController>();
+  const directoryApi = useClient<DirectoryController>();
+
+  const {
+    projectId,
+    projectSlug,
+    currentFolioId,
+    folios,
+    setFolios,
+    directories,
+    setDirectories,
+    expandOne,
+    beginRename,
+  } = input;
+
+  const createFolioAction = useAction<
+    [string | undefined, ("text" | "table" | "calendar")?],
+    void
+  >(
+    {
+      handler: async (_ctx, parentId?: string, type = "text") => {
+        const created = await folioApi.create({
+          body: {
+            projectId,
+            title:
+              type === "table"
+                ? tr("folios.editor.tree.untitled-table")
+                : type === "calendar"
+                  ? tr("folios.editor.tree.untitled-calendar")
+                  : tr("folios.editor.tree.untitled-folio"),
+            directoryId: parentId,
+            ...(type !== "text" ? { type } : {}),
+          },
+        });
+        setFolios([created, ...folios]);
+        expandOne(parentId);
+        beginRename(created.id);
+        await router.push(
+          router.path("projectFoliosFolio", {
+            params: {
+              projectSlug,
+              shortId: created.shortId,
+            },
+          }),
+        );
+      },
+      invalidates: [["folioTree", projectId]],
+    },
+    [folios, setFolios, folioApi, projectId, projectSlug, router, tr],
+  );
+
+  const createFolio = async (parentId?: string): Promise<void> => {
+    await createFolioAction.run(parentId);
+  };
+
+  const createTable = async (parentId?: string): Promise<void> => {
+    await createFolioAction.run(parentId, "table");
+  };
+
+  const createCalendar = async (parentId?: string): Promise<void> => {
+    await createFolioAction.run(parentId, "calendar");
+  };
+
+  const createDirectoryAction = useAction<[string | undefined], void>(
+    {
+      handler: async (_ctx, parentId?: string) => {
+        const created = await directoryApi.createDirectory({
+          params: { projectId },
+          body: {
+            name: tr("folios.editor.tree.untitled-directory"),
+            parentId,
+          },
+        });
+        setDirectories([...directories, created]);
+        expandOne(parentId);
+        beginRename(created.id);
+      },
+      invalidates: [["folioTree", projectId]],
+    },
+    [directories, setDirectories, directoryApi, projectId, tr],
+  );
+
+  const createDirectory = async (parentId?: string): Promise<void> => {
+    await createDirectoryAction.run(parentId);
+  };
+
+  const deleteFolioAction = useAction<[string], void>(
+    {
+      handler: async (_ctx, id: string) => {
+        await folioApi.delete({ params: { id } });
+        setFolios(folios.filter((f) => f.id !== id));
+        if (currentFolioId === id) {
+          await router.push(
+            router.path("projectFolios", {
+              params: { projectSlug },
+            }),
+          );
+        }
+      },
+      invalidates: [
+        ["folioTree", projectId],
+        ["folio", projectId],
+      ],
+    },
+    [
+      folios,
+      setFolios,
+      folioApi,
+      currentFolioId,
+      projectId,
+      projectSlug,
+      router,
+    ],
+  );
+
+  const deleteDirectoryAction = useAction<
+    [string, Set<string>, Set<string>],
+    void
+  >(
+    {
+      handler: async (
+        _ctx,
+        id: string,
+        removedDirIds: Set<string>,
+        removedFolioIds: Set<string>,
+      ) => {
+        await directoryApi.deleteDirectory({
+          params: { id },
+          query: { cascade: true },
+        });
+        setDirectories(directories.filter((d) => !removedDirIds.has(d.id)));
+        setFolios(folios.filter((f) => !removedFolioIds.has(f.id)));
+        if (currentFolioId && removedFolioIds.has(currentFolioId)) {
+          await router.push(
+            router.path("projectFolios", {
+              params: { projectSlug },
+            }),
+          );
+        }
+      },
+      invalidates: [
+        ["folioTree", projectId],
+        ["folio", projectId],
+      ],
+    },
+    [
+      directories,
+      setDirectories,
+      folios,
+      setFolios,
+      directoryApi,
+      currentFolioId,
+      projectId,
+      projectSlug,
+      router,
+    ],
+  );
+
+  const remove = async (node: FolioTreeNode): Promise<void> => {
+    if (node.data.kind === "directory") {
+      const confirmed = await dialog.confirm({
+        title: tr("folios.editor.tree.confirm-delete-directory-title"),
+        description: tr("folios.editor.tree.confirm-delete-directory-body"),
+        destructive: true,
+      });
+      if (!confirmed) return;
+      const removedDirIds = new Set<string>();
+      const removedFolioIds = new Set<string>();
+      const collect = (n: FolioTreeNode): void => {
+        if (n.data.kind === "directory") removedDirIds.add(n.id);
+        else removedFolioIds.add(n.id);
+        for (const child of n.children ?? []) collect(child);
+      };
+      collect(node);
+      await deleteDirectoryAction.run(node.id, removedDirIds, removedFolioIds);
+    } else {
+      const confirmed = await dialog.confirm({
+        title: tr("folios.confirm-delete-title"),
+        description: tr("folios.confirm-delete-message"),
+        destructive: true,
+      });
+      if (!confirmed) return;
+      await deleteFolioAction.run(node.id);
+    }
+  };
+
+  const duplicateAction = useAction<[FolioTreeNode], void>(
+    {
+      handler: async (_ctx, node: FolioTreeNode) => {
+        if (node.data.kind === "directory") return;
+        const source = await folioApi.get({ params: { id: node.id } });
+        const created = await folioApi.create({
+          body: {
+            projectId,
+            title: `${source.title}${tr("folio.action.duplicate-suffix")}`,
+            content: source.content,
+            summary: source.summary,
+            protected: source.protected,
+            directoryId: source.directoryId,
+          },
+        });
+        setFolios([created, ...folios]);
+        await router.push(
+          router.path("projectFoliosFolio", {
+            params: {
+              projectSlug,
+              shortId: created.shortId,
+            },
+          }),
+        );
+      },
+      invalidates: [["folioTree", projectId]],
+    },
+    [folios, setFolios, folioApi, projectId, projectSlug, router, tr],
+  );
+
+  const duplicate = async (node: FolioTreeNode): Promise<void> => {
+    await duplicateAction.run(node);
+  };
+
+  const pinAction = useAction<[FolioTreeNode], void>(
+    {
+      handler: async (_ctx, node: FolioTreeNode) => {
+        if (node.data.kind === "directory") return;
+        const updated = await folioApi.update({
+          params: { id: node.id },
+          body: { pinned: !node.data.pinned },
+        });
+        setFolios(
+          folios.map((f) => (f.id === node.id ? { ...f, ...updated } : f)),
+        );
+      },
+      invalidates: [
+        ["folioTree", projectId],
+        ["folio", projectId],
+      ],
+    },
+    [folios, setFolios, folioApi, projectId],
+  );
+
+  const togglePin = async (node: FolioTreeNode): Promise<void> => {
+    await pinAction.run(node);
+  };
+
+  return {
+    createFolio,
+    createTable,
+    createCalendar,
+    createDirectory,
+    remove,
+    duplicate,
+    togglePin,
+  };
+};
