@@ -17,18 +17,28 @@ import { JobTools } from "@lore/core/mcp";
 import {
   githubDeliveries,
   hostJobs,
-  machines,
   jobKeys,
+  landingBatches,
+  machines,
   projectRepositories,
   pullRequests,
   type RepositoryKey,
 } from "@lore/core/schemas";
 import { MemoryGitHubTransport } from "@lore/core/testing";
-import { EpicController, QuestController } from "@lore/plan/api";
+import {
+  EpicController,
+  QuestController,
+  QuestLandingService,
+} from "@lore/plan/api";
 import { EpicTools, QuestTools } from "@lore/plan/mcp";
 import { quests } from "@lore/plan/schemas";
 import { JobPullRequestAttention } from "@lore/prompts/api";
-import { Alepha, AlephaError } from "alepha";
+import {
+  Alepha,
+  AlephaError,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+} from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -51,6 +61,7 @@ class Rows {
   keys = $repository(jobKeys);
   repositories = $repository(projectRepositories);
   pullRequests = $repository(pullRequests);
+  batches = $repository(landingBatches);
   quests = $repository(quests);
   events = $repository(projectEvents);
 }
@@ -157,6 +168,7 @@ const setup = async (
   alepha.inject(JobRows);
   alepha.inject(EpicTools);
   alepha.inject(QuestTools);
+  const violations = alepha.inject(RuntimeViolationRecorder);
   await alepha.start();
 
   const project = await createTestProject(alepha, { title: "Acme web" });
@@ -266,6 +278,7 @@ const setup = async (
     added,
     states,
     github,
+    violations,
   };
 };
 
@@ -2346,9 +2359,335 @@ describe("landing (#Q5099)", () => {
     // Once the DB row records the moved headSha, subsequent sweeps do not
     // re-poll GitHub for it.
     await lander.sweep();
+    expect(github.sent("GET", /^\/repos\/acme\/web\/pulls\/118$/)).toHaveLength(
+      readsAfterFirstSweep,
+    );
+  });
+
+  it("reconciles >10 open batches and >10 merged batches without tripping db.repeated-query (#Q5364)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const batches = ctx.alepha.inject(LandingBatchService);
+    const lander = ctx.alepha.inject(JobPullRequestLander);
+
+    // 12 settled merged batches in ctx.project, the last of which has a source
+    // still listed open on GitHub that closeLeftOpenSources must close.
+    const settledEndedAt = ctx.alepha
+      .inject(DateTimeProvider)
+      .now()
+      .subtract(JobPullRequestLander.LANDED_SETTLE_MINUTES + 5, "minute")
+      .toISOString();
+    let targetSourceNumber = 0;
+    let targetSourceSha = "";
+    for (let i = 0; i < 12; i++) {
+      const sourceNum = 300 + i;
+      const landingNum = 400 + i;
+      const sha = `a${i.toString(16).padStart(1, "0")}`.repeat(20);
+      const sourceRow = await ctx.rows.pullRequests.create({
+        id: crypto.randomUUID(),
+        projectId: ctx.project.id,
+        repositoryId: 101,
+        repository: "acme/web",
+        number: sourceNum,
+        title: `Source ${i}`,
+        url: `https://github.com/acme/web/pull/${sourceNum}`,
+        headRef: `lore/q${sourceNum}`,
+        baseRef: "main",
+        headSha: sha,
+        state: i === 11 ? "open" : "closed",
+        checks: "passing",
+        review: "none",
+      });
+      const landingRow = await ctx.rows.pullRequests.create({
+        id: crypto.randomUUID(),
+        projectId: ctx.project.id,
+        repositoryId: 101,
+        repository: "acme/web",
+        number: landingNum,
+        title: `Landing ${i}`,
+        url: `https://github.com/acme/web/pull/${landingNum}`,
+        headRef: "lore/land",
+        baseRef: "main",
+        headSha: `b${i.toString(16).padStart(1, "0")}`.repeat(20),
+        state: "merged",
+        checks: "passing",
+        review: "none",
+      });
+      const opened = (await batches.open(ctx.project.id, [
+        { pullRequestId: sourceRow.id, headSha: sha },
+      ]))!;
+      await batches.setLandingPullRequest(opened.batch.id, landingRow.id);
+      await batches.end(opened.batch.id, "merged");
+      await ctx.rows.batches.updateById(opened.batch.id, {
+        endedAt: settledEndedAt,
+      });
+      if (i === 11) {
+        targetSourceNumber = sourceNum;
+        targetSourceSha = sha;
+      }
+    }
+
+    // 12 connected projects each with both an open batch AND a settled merged
+    // batch, plus 12 disconnected projects still holding open PR rows.
+    for (let i = 0; i < 12; i++) {
+      const otherProject = await createTestProject(ctx.alepha, {
+        title: `Project ${i}`,
+      });
+      await ctx.rows.repositories.create({
+        id: crypto.randomUUID(),
+        projectId: otherProject.id,
+        installationId: 7,
+        repositoryId: 200 + i,
+        owner: "acme",
+        name: `repo-${i}`,
+        fullPath: `acme/repo-${i}`,
+        defaultBranch: "main",
+        connectedBy: otherProject.createdBy,
+        connectedAt: "2026-11-28T10:00:00.000Z",
+      });
+      const prevLanding = await ctx.rows.pullRequests.create({
+        id: crypto.randomUUID(),
+        projectId: otherProject.id,
+        repositoryId: 200 + i,
+        repository: `acme/repo-${i}`,
+        number: 450 + i,
+        title: `Prev land ${i}`,
+        url: `https://github.com/acme/repo-${i}/pull/${450 + i}`,
+        headRef: "lore/land",
+        baseRef: "main",
+        headSha: `c${i.toString(16).padStart(1, "0")}`.repeat(20),
+        state: "merged",
+        checks: "passing",
+        review: "none",
+      });
+      const prevSource = await ctx.rows.pullRequests.create({
+        id: crypto.randomUUID(),
+        projectId: otherProject.id,
+        repositoryId: 200 + i,
+        repository: `acme/repo-${i}`,
+        number: 440 + i,
+        title: `Prev source ${i}`,
+        url: `https://github.com/acme/repo-${i}/pull/${440 + i}`,
+        headRef: `lore/q${440 + i}`,
+        baseRef: "main",
+        headSha: `d${i.toString(16).padStart(1, "0")}`.repeat(20),
+        state: "closed",
+        checks: "passing",
+        review: "none",
+      });
+      const prevBatch = (await batches.open(otherProject.id, [
+        { pullRequestId: prevSource.id, headSha: prevSource.headSha },
+      ]))!;
+      await batches.setLandingPullRequest(prevBatch.batch.id, prevLanding.id);
+      await batches.end(prevBatch.batch.id, "merged");
+      await ctx.rows.batches.updateById(prevBatch.batch.id, {
+        endedAt: settledEndedAt,
+      });
+
+      const landingPr = await ctx.rows.pullRequests.create({
+        id: crypto.randomUUID(),
+        projectId: otherProject.id,
+        repositoryId: 200 + i,
+        repository: `acme/repo-${i}`,
+        number: 500 + i,
+        title: `Land batch ${i}`,
+        url: `https://github.com/acme/repo-${i}/pull/${500 + i}`,
+        headRef: "lore/land",
+        baseRef: "main",
+        headSha: `${i.toString(16).padStart(2, "0")}`.repeat(20),
+        state: "open",
+        checks: "pending",
+        review: "none",
+      });
+      const opened = (await batches.open(otherProject.id, []))!;
+      await batches.setLandingPullRequest(opened.batch.id, landingPr.id);
+      ctx.github.on("GET", new RegExp(`^/repos/acme/repo-${i}/pulls$`), {
+        json: [
+          ctx.pr({
+            id: 5000 + i,
+            number: 500 + i,
+            draft: false,
+            head: {
+              ref: "lore/land",
+              sha: `${i.toString(16).padStart(2, "0")}`.repeat(20),
+            },
+          }),
+        ],
+      });
+
+      const disconnectedProject = await createTestProject(ctx.alepha, {
+        title: `Disconnected ${i}`,
+      });
+      await ctx.rows.repositories.create({
+        id: crypto.randomUUID(),
+        projectId: disconnectedProject.id,
+        installationId: 7,
+        repositoryId: 600 + i,
+        owner: "acme",
+        name: `gone-${i}`,
+        fullPath: `acme/gone-${i}`,
+        defaultBranch: "main",
+        connectedBy: disconnectedProject.createdBy,
+        connectedAt: "2026-11-28T10:00:00.000Z",
+        disconnectedAt: "2026-12-01T10:00:00.000Z",
+      });
+      await ctx.rows.pullRequests.create({
+        id: crypto.randomUUID(),
+        projectId: disconnectedProject.id,
+        repositoryId: 600 + i,
+        repository: `acme/gone-${i}`,
+        number: 600 + i,
+        title: `Disconnected PR ${i}`,
+        url: `https://github.com/acme/gone-${i}/pull/${600 + i}`,
+        headRef: "feature/old",
+        baseRef: "main",
+        headSha: `e${i.toString(16).padStart(1, "0")}`.repeat(20),
+        state: "open",
+        checks: "none",
+        review: "none",
+      });
+    }
+
+    ctx.github.on("GET", /^\/repos\/acme\/web\/pulls$/, {
+      json: [
+        ctx.pr({
+          id: 9999,
+          number: targetSourceNumber,
+          head: { ref: `lore/q${targetSourceNumber}`, sha: targetSourceSha },
+        }),
+      ],
+    });
+    ctx.github.on(
+      "PATCH",
+      new RegExp(`^/repos/acme/web/pulls/${targetSourceNumber}$`),
+      { json: { number: targetSourceNumber, state: "closed" } },
+    );
+    ctx.github.on(
+      "POST",
+      new RegExp(`^/repos/acme/web/issues/${targetSourceNumber}/comments$`),
+      { status: 201, json: { id: 1 } },
+    );
+    ctx.github.on(
+      "DELETE",
+      new RegExp(
+        `^/repos/acme/web/git/refs/heads/lore/q${targetSourceNumber}$`,
+      ),
+      { status: 204 },
+    );
+
+    const rules = ctx.alepha.inject(RuntimeRulesProvider);
+    rules.options.coldStart = false;
+    ctx.violations.clear();
+
+    await rules.runUnit({ kind: "job", route: "pull-requests.reconcile" }, () =>
+      lander.reconcile(),
+    );
+    ctx.violations.expectNone();
     expect(
-      github.sent("GET", /^\/repos\/acme\/web\/pulls\/118$/),
-    ).toHaveLength(readsAfterFirstSweep);
+      ctx.github.sent(
+        "PATCH",
+        new RegExp(`^/repos/acme/web/pulls/${targetSourceNumber}$`),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("clears >10 landing quests in QuestLandingService.clear with batched updates and no runtime violations (#Q5364)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const landing = ctx.alepha.inject(QuestLandingService);
+    const mergedUrl = "https://github.com/acme/web/pull/700";
+    const stillOpenUrl = "https://github.com/acme/web/pull/701";
+    await ctx.rows.pullRequests.create({
+      id: crypto.randomUUID(),
+      projectId: ctx.project.id,
+      repositoryId: 101,
+      repository: "acme/web",
+      number: 701,
+      title: "Still open PR",
+      url: stillOpenUrl,
+      headRef: "lore/q701",
+      baseRef: "main",
+      headSha: "f".repeat(40),
+      state: "open",
+      checks: "pending",
+      review: "none",
+    });
+
+    const now = ctx.alepha.inject(DateTimeProvider).nowISOString();
+    const otherProject = await createTestProject(ctx.alepha, {
+      title: "Second Actor Project",
+    });
+    const secondActor = otherProject.createdBy!;
+    const toClear: Array<Awaited<ReturnType<typeof createTestQuest>>> = [];
+    for (let i = 0; i < 15; i++) {
+      const actor = i < 10 ? ctx.project.createdBy! : secondActor;
+      const q = await createTestQuest(ctx.alepha, ctx.project, {
+        shortId: 100 + i,
+        completedAt: now,
+        completedBy: actor,
+        landingAt: now,
+        pullRequests: [
+          {
+            url: mergedUrl,
+            number: 700,
+            repo: "acme/web",
+            title: "Merged PR",
+            at: now,
+          },
+        ],
+      });
+      toClear.push(q);
+    }
+    const keptLanding = await createTestQuest(ctx.alepha, ctx.project, {
+      shortId: 200,
+      completedAt: now,
+      completedBy: ctx.project.createdBy!,
+      landingAt: now,
+      pullRequests: [
+        {
+          url: mergedUrl,
+          number: 700,
+          repo: "acme/web",
+          title: "Merged PR",
+          at: now,
+        },
+        {
+          url: stillOpenUrl,
+          number: 701,
+          repo: "acme/web",
+          title: "Still open PR",
+          at: now,
+        },
+      ],
+    });
+
+    const rules = ctx.alepha.inject(RuntimeRulesProvider);
+    rules.options.coldStart = false;
+    ctx.violations.clear();
+
+    const cleared = await rules.runUnit(
+      { kind: "job", route: "pull-requests.reconcile" },
+      () => landing.clear([...toClear, keptLanding], new Set([mergedUrl])),
+    );
+    ctx.violations.expectNone();
+
+    expect(cleared).toHaveLength(15);
+    expect(cleared).not.toContain(keptLanding.id);
+    const reloaded = await ctx.rows.quests.findMany({
+      where: {
+        id: { inArray: [...toClear.map((q) => q.id), keptLanding.id] },
+      },
+    });
+    for (const q of toClear) {
+      const row = reloaded.find((it) => it.id === q.id)!;
+      expect(row.landingAt).toBeUndefined();
+      expect(row.history.at(-1)?.action).toBe("landed");
+      expect(row.history.at(-1)?.by).toBe(q.completedBy);
+    }
+    const stillRow = reloaded.find((it) => it.id === keptLanding.id)!;
+    expect(stillRow.landingAt).toBeTruthy();
   });
 
   it("marks landed by hand for a member, never for an agent job's key", async ({
