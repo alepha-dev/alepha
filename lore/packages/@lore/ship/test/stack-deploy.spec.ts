@@ -6,7 +6,7 @@ import {
   machineCommandFrameSchema,
   machineStackDeployPayloadSchema,
 } from "@lore/core/machine";
-import type { Alepha } from "alepha";
+import { type Alepha, RuntimeViolationRecorder } from "alepha";
 import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -57,7 +57,9 @@ describe("stack deploys", () => {
   let alepha: Alepha;
 
   beforeEach(async () => {
-    alepha = await bootStackSpec();
+    alepha = await bootStackSpec((a) => {
+      a.inject(RuntimeViolationRecorder);
+    });
   });
 
   afterEach(async () => {
@@ -524,6 +526,83 @@ describe("stack deploys", () => {
       expect(StackDeployService.variableSuffix("edge-api.v2")).toBe(
         "EDGE_API_V2",
       );
+    });
+
+    it("pulls managed secrets for 3+ paired copies in one query under RuntimeViolationRecorder.expectNone() (#Q5414)", async ({
+      expect,
+    }) => {
+      const { w, secret, stack, params } = await arrange();
+      await upload(
+        w,
+        stack.id,
+        umami.replace(
+          "\nvolumes:",
+          "\n  worker:\n    image: redis:7-alpine\nvolumes:",
+        ),
+      );
+
+      const createPaired = async (app: string) => {
+        const created = (
+          await alepha.inject(AppController).createApp.fetch(
+            {
+              params: { projectId: w.project.id },
+              body: { app, env: "production" },
+            },
+            { user: w.user },
+          )
+        ).data;
+        await alepha.inject(AppController).updateApp.fetch(
+          {
+            params: { projectId: w.project.id, app, env: "production" },
+            body: { personaMode: "agents", confirmProduction: true },
+          },
+          { user: w.user },
+        );
+        return created;
+      };
+
+      const dbCopy = await createPaired("db");
+      const cacheCopy = await createPaired("cache");
+      const workerCopy = await createPaired("worker");
+
+      // A user-typed secret on a paired copy must never leak through
+      // openManagedMany.
+      await alepha.inject(AppSecretService).set({
+        instanceId: cacheCopy.id,
+        key: "CUSTOM_USER_SECRET",
+        value: "never-leaked",
+      });
+
+      const deployed = (await deploy(w, params)).data;
+      await running(w, deployed.commandId);
+
+      const violations = alepha.inject(RuntimeViolationRecorder);
+      violations.clear();
+
+      const res = await pull(secret, deployed.commandId, "secrets");
+      expect(res.status).toBe(200);
+      const variables = await res.json();
+      violations.expectNone();
+
+      const secrets = alepha.inject(AppSecretService);
+      const dbKey = await secrets.openManaged(dbCopy.id, "LORE_PERSONA_KEY");
+      const cacheKey = await secrets.openManaged(
+        cacheCopy.id,
+        "LORE_PERSONA_KEY",
+      );
+      const workerKey = await secrets.openManaged(
+        workerCopy.id,
+        "LORE_PERSONA_KEY",
+      );
+      expect(variables).toEqual({
+        DB_PASSWORD: "production-db-password",
+        LORE_PERSONA_KEY_DB: dbKey,
+        LORE_PERSONA_MODE_DB: "agents",
+        LORE_PERSONA_KEY_CACHE: cacheKey,
+        LORE_PERSONA_MODE_CACHE: "agents",
+        LORE_PERSONA_KEY_WORKER: workerKey,
+        LORE_PERSONA_MODE_WORKER: "agents",
+      });
     });
   });
 });

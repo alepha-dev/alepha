@@ -866,11 +866,21 @@ export class StackDeployService {
     const rows = await this.appDeployments.findMany({
       where: { commandId: { eq: command.id } },
     });
+    if (rows.length === 0) {
+      return {};
+    }
+    const opened = await this.appSecrets.openManagedMany(
+      rows.map((row) => row.instanceId),
+    );
     const out: Record<string, string> = {};
     for (const row of rows) {
+      const secrets = opened.get(row.instanceId);
+      if (!secrets) {
+        continue;
+      }
       const suffix = StackDeployService.variableSuffix(row.app);
       for (const key of LORE_MANAGED_SECRET_KEYS.keys()) {
-        const value = await this.appSecrets.openManaged(row.instanceId, key);
+        const value = secrets[key];
         if (value !== undefined) {
           out[`${key}_${suffix}`] = value;
         }
