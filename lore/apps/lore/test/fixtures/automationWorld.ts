@@ -6,6 +6,7 @@ import {
   chatMentions,
   chatMessages,
   chatPendingCalls,
+  chatRooms,
   chatSessions,
 } from "@lore/chat/api";
 import {
@@ -33,7 +34,7 @@ import { feedback, quests } from "@lore/plan/schemas";
 import { PromptController, PromptTriggers } from "@lore/prompts/api";
 import { promptQueue, prompts } from "@lore/prompts/schemas";
 import { projectErrors, sigils } from "@lore/ship/schemas";
-import { Alepha, AlephaError } from "alepha";
+import { Alepha, AlephaError, RuntimeViolationRecorder } from "alepha";
 import { audits } from "alepha/api/audits";
 import {
   JobProvider,
@@ -94,6 +95,7 @@ export class AutomationRepos {
   subscriptions = $repository(eventSubscriptions);
   audits = $repository(audits);
   chatSessions = $repository(chatSessions);
+  chatRooms = $repository(chatRooms);
   chatPendingCalls = $repository(chatPendingCalls);
   chatMessages = $repository(chatMessages);
   chatMentions = $repository(chatMentions);
@@ -140,6 +142,7 @@ export const automationWorld = async (env: Record<string, unknown> = {}) => {
   bootLore(alepha, ["api", "mcp"]);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(AutomationRepos);
+  alepha.inject(RuntimeViolationRecorder);
   await registerTestMachines(alepha);
   await alepha.start();
   // Stored as a `user`, as the token below says: a prompt run with no

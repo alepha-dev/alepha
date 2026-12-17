@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import {
   AgentJobs,
+  BoundParameters,
   HostJobs,
   type HostJobSummary,
   type HostJobVisibilityRef,
@@ -127,6 +128,7 @@ export class ChatHostSessions {
     "00000000-0000-0000-0000-000000000000";
 
   protected readonly alepha = $inject(Alepha);
+  protected readonly bound = $inject(BoundParameters);
   protected readonly log = $logger();
   protected readonly sessions = $repository(chatSessions);
   protected readonly messages = $repository(chatMessages);
@@ -163,6 +165,9 @@ export class ChatHostSessions {
   constructor() {
     this.hostJobs.registerVisibilityGuard({
       canRead: (job, userId) => this.canReadChatJob(job, userId),
+      canReadMany: (jobs, userId) => this.canReadChatJobs(jobs, userId),
+      canReadForUsers: (job, userIds) =>
+        this.canReadChatJobForUsers(job, userIds),
     });
   }
 
@@ -205,6 +210,131 @@ export class ChatHostSessions {
     userId: string,
   ): Promise<boolean> {
     if (job.kind !== "agent" || job.input.lane !== "chat") return true;
+    const allowed = await this.canReadChatJobs([job], userId);
+    return allowed.has(job.id);
+  }
+
+  /**
+   * Batched privacy guard for `chat`-lane host jobs (#Q5493): passes non-chat
+   * jobs through, batch-loads `chat_sessions` (by `jobId` then fallback
+   * `sessionId`), batch-loads `chat_rooms` (enforcing `room.projectId ===
+   * job.projectId`), and checks room readability once per distinct project.
+   */
+  public async canReadChatJobs(
+    jobs: HostJobVisibilityRef[],
+    userId: string,
+  ): Promise<Set<string>> {
+    const allowed = new Set<string>();
+    const chatJobs: HostJobVisibilityRef[] = [];
+    for (const job of jobs) {
+      if (job.kind !== "agent" || job.input.lane !== "chat") {
+        allowed.add(job.id);
+      } else {
+        chatJobs.push(job);
+      }
+    }
+    if (chatJobs.length === 0) return allowed;
+
+    const jobIds = [...new Set(chatJobs.map((job) => job.id))];
+    const byJobRows = await this.bound.collect(jobIds, (batch) =>
+      this.sessions.findMany({
+        where: { jobId: { inArray: batch } },
+        columns: ["jobId", "sessionId", "roomId"],
+      }),
+    );
+    const sessionByJobId = new Map<string, { roomId: string }>();
+    for (const row of byJobRows) {
+      if (row.jobId) sessionByJobId.set(row.jobId, row);
+    }
+
+    const fallbackSessionIds = [
+      ...new Set(
+        chatJobs.flatMap((job) =>
+          !sessionByJobId.has(job.id) &&
+          job.subjectType === "chat_session" &&
+          job.subjectId
+            ? [job.subjectId]
+            : [],
+        ),
+      ),
+    ];
+    const sessionBySessionId = new Map<string, { roomId: string }>();
+    if (fallbackSessionIds.length > 0) {
+      const bySessionRows = await this.bound.collect(
+        fallbackSessionIds,
+        (batch) =>
+          this.sessions.findMany({
+            where: { sessionId: { inArray: batch } },
+            columns: ["jobId", "sessionId", "roomId"],
+          }),
+      );
+      for (const row of bySessionRows) {
+        sessionBySessionId.set(row.sessionId, row);
+      }
+    }
+
+    const jobRoomId = new Map<string, string>();
+    const roomIds = new Set<string>();
+    for (const job of chatJobs) {
+      const session =
+        sessionByJobId.get(job.id) ??
+        (job.subjectType === "chat_session" && job.subjectId
+          ? sessionBySessionId.get(job.subjectId)
+          : undefined);
+      if (!session) continue;
+      jobRoomId.set(job.id, session.roomId);
+      roomIds.add(session.roomId);
+    }
+    if (roomIds.size === 0) return allowed;
+
+    const rooms = await this.bound.collect([...roomIds], (batch) =>
+      this.rooms.findMany({
+        where: { id: { inArray: batch } },
+      }),
+    );
+    const roomById = new Map(rooms.map((room) => [room.id, room]));
+
+    const matchedRooms = new Map<string, ChatRoom>();
+    for (const job of chatJobs) {
+      const roomId = jobRoomId.get(job.id);
+      if (!roomId) continue;
+      const room = roomById.get(roomId);
+      if (!room || room.projectId !== job.projectId) continue;
+      matchedRooms.set(room.id, room);
+    }
+    if (matchedRooms.size === 0) return allowed;
+
+    const readableRooms = await this.audience.readableRoomIds(
+      [...matchedRooms.values()],
+      userId,
+    );
+    for (const job of chatJobs) {
+      const roomId = jobRoomId.get(job.id);
+      if (!roomId) continue;
+      const room = matchedRooms.get(roomId);
+      if (
+        room &&
+        room.projectId === job.projectId &&
+        readableRooms.has(roomId)
+      ) {
+        allowed.add(job.id);
+      }
+    }
+    return allowed;
+  }
+
+  /**
+   * Batched recipient check for a single `chat`-lane job (#Q5493): resolves
+   * the session, room and audience once across all recipients.
+   */
+  public async canReadChatJobForUsers(
+    job: HostJobVisibilityRef,
+    userIds: string[],
+  ): Promise<Set<string>> {
+    if (job.kind !== "agent" || job.input.lane !== "chat") {
+      return new Set(userIds);
+    }
+    if (userIds.length === 0) return new Set();
     let session = await this.sessions.findOne({
       where: { jobId: { eq: job.id } },
     });
@@ -213,13 +343,13 @@ export class ChatHostSessions {
         where: { sessionId: { eq: job.subjectId } },
       });
     }
-    if (!session) return false;
+    if (!session) return new Set();
     const room = await this.rooms.findOne({
       where: { id: { eq: session.roomId }, projectId: { eq: job.projectId } },
     });
-    if (!room) return false;
-    const allowed = await this.audience.of(room);
-    return allowed.includes(userId);
+    if (!room) return new Set();
+    const audience = new Set(await this.audience.of(room));
+    return new Set(userIds.filter((id) => audience.has(id)));
   }
 
   /**
