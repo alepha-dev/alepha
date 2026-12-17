@@ -545,6 +545,11 @@ export { hostJobLogSchema } from "../api/schemas/hostJobLogSchema.ts";
 export type { HostJobLogResource } from "../api/schemas/hostJobLogSchema.ts";
 export { hostJobResourceSchema } from "../api/schemas/hostJobResourceSchema.ts";
 export {
+  type DockStatusItem,
+  type DockStatusResponse,
+  dockStatusResponseSchema,
+} from "../api/schemas/dockStatusResponseSchema.ts";
+export {
   type LandingBatchSummary,
   landingBatchSummarySchema,
 } from "../api/schemas/landingBatchSummarySchema.ts";

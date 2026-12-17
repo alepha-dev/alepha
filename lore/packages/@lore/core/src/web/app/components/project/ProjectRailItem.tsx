@@ -1,9 +1,9 @@
 import {
   ContextMenu,
   ContextMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
   cn,
 } from "@alepha/ui";
 import { useSortableItem } from "@alepha/ui/sortable";
@@ -16,7 +16,14 @@ import {
   useState,
 } from "react";
 
+import type { DockStatusItem } from "../../../../api/schemas/dockStatusResponseSchema.ts";
+import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
+import {
+  capabilityOption,
+  hasCapability,
+} from "../../services/projectCapabilities.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
+import { ProjectRailHoverCard } from "./ProjectRailHoverCard.tsx";
 
 export interface ProjectRailItemProps {
   project: {
@@ -24,6 +31,9 @@ export interface ProjectRailItemProps {
     title: string;
     slug: string;
     icon?: string | null;
+    lastActivityAt?: string;
+    openQuestCount?: number;
+    capabilities?: ProjectResource["capabilities"];
   };
   /**
    * The project being looked at: full-height marker, ring, and scrolled into
@@ -61,23 +71,61 @@ export interface ProjectRailItemProps {
    * What a screen reader hears for the badge, said after the title.
    */
   unreadLabel?: string;
+  /**
+   * Batched live counts for the project (#Q5394): drives the hover card and
+   * the icon's subtle status dot.
+   */
+  status?: DockStatusItem;
+  /**
+   * Screen reader summary for the live status dot (running/stalled/alert).
+   */
+  statusLabel?: string;
 }
 
 /**
- * One project icon on the dock (#E139): a link to the project, its name in a
- * tooltip on hover, as the dock's other buttons have. A pinned one is also a drag handle and a drop target for
- * reordering the dock (#Q3438).
+ * One project icon on the dock (#E139, #Q5394): a link to the project with an
+ * interactive hover card showing live status and quick-jump links. A pinned
+ * one is also a drag handle and a drop target for reordering the dock (#Q3438).
  */
 export const ProjectRailItem = (props: ProjectRailItemProps) => {
   const router = useRouter();
   const ref = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
-  const { project, active } = props;
+  const { project, active, status } = props;
   const sortable = !props.temporary;
+  const suppressed = Boolean(props.dragging || props.picked);
+  const caps = { capabilities: project.capabilities ?? [] };
+  const canPrompts = hasCapability(caps, "prompts");
+  const downMonitors = capabilityOption(caps, "ship", "uptime")
+    ? (status?.downMonitors ?? 0)
+    : 0;
+  const stalledJobs = canPrompts ? (status?.stalledJobs ?? 0) : 0;
+  const runningJobs = canPrompts ? (status?.runningJobs ?? 0) : 0;
+  const dotState =
+    downMonitors > 0
+      ? "alert"
+      : stalledJobs > 0
+        ? "stalled"
+        : runningJobs > 0
+          ? "running"
+          : undefined;
+  const ariaLabel = [
+    project.title,
+    props.unread && props.unreadLabel ? props.unreadLabel : undefined,
+    props.statusLabel,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   // The shared sortable item (#Q4128).
   const item = useSortableItem(project.id, { disabled: !sortable });
   const { isDragging, isOver } = item;
+
+  // Clear local open state whenever drag or keyboard reorder suppresses the
+  // hover card, so dropping does not pop it back open (#Q5394).
+  if (suppressed && open) {
+    setOpen(false);
+  }
 
   // The middle of the dock scrolls when it overflows: the project being
   // looked at must not sit out of sight below the fold.
@@ -110,23 +158,20 @@ export const ProjectRailItem = (props: ProjectRailItemProps) => {
     >
       <ContextMenu>
         <ContextMenuTrigger render={<div className="flex" />}>
-          <Tooltip
-            // A tooltip left open when a drag starts would ride along with
-            // the pointer: shut while anything is dragged.
-            open={open && !props.dragging}
-            onOpenChange={(next) => setOpen(next && !props.dragging)}
+          <HoverCard
+            // A hover card left open when a drag or keyboard reorder starts
+            // would ride along with the pointer: shut while suppressed.
+            open={open && !suppressed}
+            onOpenChange={(next) => setOpen(next && !suppressed)}
           >
-            <TooltipTrigger
+            <HoverCardTrigger
+              delay={250}
               render={
                 <Link
                   href={router.path("project", {
                     params: { projectSlug: project.slug },
                   })}
-                  aria-label={
-                    props.unread && props.unreadLabel
-                      ? `${project.title}, ${props.unreadLabel}`
-                      : project.title
-                  }
+                  aria-label={ariaLabel}
                   aria-current={active ? "page" : undefined}
                   aria-describedby={sortable ? props.describedBy : undefined}
                   aria-pressed={props.picked ? true : undefined}
@@ -177,11 +222,35 @@ export const ProjectRailItem = (props: ProjectRailItemProps) => {
                   {props.unread > 9 ? "9+" : props.unread}
                 </span>
               ) : null}
-            </TooltipTrigger>
-            <TooltipContent side="right" className="text-sm font-semibold">
-              {project.title}
-            </TooltipContent>
-          </Tooltip>
+              {dotState && (
+                <span
+                  aria-hidden
+                  data-testid="project-rail-status-dot"
+                  data-state={dotState}
+                  className={cn(
+                    "ring-sidebar absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full ring-2",
+                    dotState === "alert" && "bg-danger",
+                    dotState === "stalled" && "bg-warning",
+                    dotState === "running" &&
+                      "bg-success animate-pulse motion-reduce:animate-none",
+                  )}
+                />
+              )}
+            </HoverCardTrigger>
+            <HoverCardContent
+              side="right"
+              sideOffset={10}
+              className="w-64 p-3"
+              data-testid="project-rail-hover-card"
+            >
+              <ProjectRailHoverCard
+                project={project}
+                unread={props.unread}
+                status={status}
+                onNavigate={() => setOpen(false)}
+              />
+            </HoverCardContent>
+          </HoverCard>
         </ContextMenuTrigger>
         {props.menu}
       </ContextMenu>

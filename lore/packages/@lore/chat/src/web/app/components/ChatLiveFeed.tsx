@@ -1,6 +1,7 @@
 import {
   canInProject,
   currentProjectAtom,
+  DOCK_STATUS_KEY,
   DOCK_UNREAD_KEY,
   hasCapability,
   MemberFeedHub,
@@ -96,10 +97,10 @@ const ChatLiveConnection = (props: ChatLiveConnectionProps) => {
       }
       if (frame.type === "message.created") {
         clearTimeout(dockRefresh.current);
-        dockRefresh.current = setTimeout(
-          () => memberFeed.refresh([DOCK_UNREAD_KEY]),
-          1500,
-        );
+        dockRefresh.current = setTimeout(() => {
+          memberFeed.refresh([DOCK_UNREAD_KEY]);
+          memberFeed.refresh([DOCK_STATUS_KEY]);
+        }, 1500);
       }
     },
     onResync: () => {

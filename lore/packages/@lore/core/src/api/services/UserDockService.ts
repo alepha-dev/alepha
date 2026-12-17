@@ -3,19 +3,36 @@ import { organizationMembers } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 import { ServerCookiesProvider } from "alepha/server/cookies";
 
+import { hostJobs } from "../entities/hostJobs.ts";
 import { type UserDock, userDocks } from "../entities/userDocks.ts";
 import { DockFullError } from "../errors/DockFullError.ts";
 import { coreRelations } from "../relations/coreRelations.ts";
+import type { DockStatusItem } from "../schemas/dockStatusResponseSchema.ts";
 import { USER_DOCK_CAP } from "../schemas/userDockCap.ts";
+import { HostJobs } from "./HostJobs.ts";
+import { HostJobService } from "./HostJobService.ts";
+import { ProjectCountRegistry } from "./ProjectCountRegistry.ts";
+import { ProjectReaderPermissions } from "./ProjectReaderPermissions.ts";
+
+/**
+ * Per-project unread chat counts for a member, supplied by `@lore/chat` at
+ * boot so core reads no chat tables (#Q5394).
+ */
+export type DockChatUnreadProvider = (
+  projectIds: readonly number[],
+  userId: string,
+) => Promise<Map<number, number>>;
 
 /**
  * A project as the dock needs it: enough to filter and to seed.
  */
 export interface DockProject {
   id: number;
+  organizationId?: string | null;
   updatedAt: string;
   archivedAt?: string | null;
 }
@@ -48,8 +65,131 @@ export class UserDockService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly cookies = $inject(ServerCookiesProvider);
   protected readonly docks = $repository(userDocks);
+  protected readonly jobs = $repository(hostJobs);
+  protected readonly jobsPort = $inject(HostJobs);
   protected readonly members = $repository(organizationMembers);
   protected readonly usersWith = $repository(coreRelations, "users");
+  protected readonly counts = $inject(ProjectCountRegistry);
+  protected readonly readers = $inject(ProjectReaderPermissions);
+  protected chatUnread?: DockChatUnreadProvider;
+
+  /**
+   * Register the chat unread counter for docked projects (#Q5394).
+   */
+  public registerChatUnread(provider: DockChatUnreadProvider): void {
+    this.chatUnread = provider;
+  }
+
+  /**
+   * Batched live status counts for the caller's docked projects (#Q5394):
+   * narrows requested IDs to the caller's live, unarchived memberships, gates
+   * each signal by the caller's per-project read permissions
+   * (`ProjectReaderPermissions`) and job visibility (`HostJobs.canReadJob`), and queries running/stalled
+   * agent jobs, errors, down monitors, open feedback, and unread chat in
+   * parallel batches.
+   */
+  public async status(
+    user: UserAccountToken,
+    requestedIds: readonly number[],
+  ): Promise<DockStatusItem[]> {
+    const unique = [...new Set(requestedIds)].slice(0, USER_DOCK_CAP + 1);
+    if (unique.length === 0) return [];
+    const memberOf = await this.memberProjects(user.id);
+    const allowedIds = this.visible(unique, memberOf);
+    if (allowedIds.length === 0) return [];
+
+    const byId = new Map(memberOf.map((it) => [it.id, it]));
+    const allowedProjects = allowedIds
+      .map((id) => byId.get(id))
+      .filter((it): it is DockProject => it !== undefined);
+    const held = await this.readers.of(user, allowedProjects);
+    const reads = (projectId: number, permission: string) =>
+      this.readers.grants(held.get(projectId) ?? [], permission);
+
+    const jobProjectIds = allowedIds.filter((id) => reads(id, "machine:read"));
+    const chatProjectIds = allowedIds.filter((id) => reads(id, "chat:read"));
+
+    const [projectCounts, runningRows, unreadChat] = await Promise.all([
+      this.counts.countMany(
+        ["openErrors", "downMonitors", "pendingFeedback"],
+        allowedIds,
+      ),
+      jobProjectIds.length > 0
+        ? this.jobs.findMany({
+            where: {
+              projectId: { inArray: jobProjectIds },
+              kind: { eq: "agent" },
+              status: { eq: "running" },
+              or: [
+                { subjectType: { isNull: true } },
+                { subjectType: { ne: "chat_session" } },
+              ],
+            },
+            columns: [
+              "projectId",
+              "kind",
+              "input",
+              "startedBy",
+              "subjectType",
+              "subjectId",
+              "lastEventAt",
+              "startedAt",
+              "queuedAt",
+            ],
+            limit: 500,
+          })
+        : Promise.resolve([]),
+      this.chatUnread && chatProjectIds.length > 0
+        ? this.chatUnread(chatProjectIds, user.id)
+        : Promise.resolve(new Map<number, number>()),
+    ]);
+
+    const now = this.dateTime.nowMillis();
+    const runningByProject = new Map<number, number>();
+    const stalledByProject = new Map<number, number>();
+    for (const row of runningRows) {
+      if (row.subjectType === "chat_session") continue;
+      if (!(await this.jobsPort.canReadJob(row, user.id))) continue;
+      const last = Date.parse(row.lastEventAt ?? row.startedAt ?? row.queuedAt);
+      if (now - last >= HostJobService.SILENT_MS) {
+        stalledByProject.set(
+          row.projectId,
+          (stalledByProject.get(row.projectId) ?? 0) + 1,
+        );
+      } else {
+        runningByProject.set(
+          row.projectId,
+          (runningByProject.get(row.projectId) ?? 0) + 1,
+        );
+      }
+    }
+
+    const openErrors = projectCounts.get("openErrors");
+    const downMonitors = projectCounts.get("downMonitors");
+    const openFeedback = projectCounts.get("pendingFeedback");
+
+    return allowedIds.map((projectId) => ({
+      projectId,
+      runningJobs: reads(projectId, "machine:read")
+        ? (runningByProject.get(projectId) ?? 0)
+        : 0,
+      stalledJobs: reads(projectId, "machine:read")
+        ? (stalledByProject.get(projectId) ?? 0)
+        : 0,
+      openErrors: reads(projectId, "error:read")
+        ? (openErrors?.get(projectId) ?? 0)
+        : 0,
+      downMonitors: reads(projectId, "app:read")
+        ? (downMonitors?.get(projectId) ?? 0)
+        : 0,
+      openFeedback: reads(projectId, "feedback:read")
+        ? (openFeedback?.get(projectId) ?? 0)
+        : 0,
+      unreadChat: reads(projectId, "chat:read")
+        ? (unreadChat.get(projectId) ?? 0)
+        : 0,
+    }));
+  }
 
   /**
    * The cookie the rail kept its order in before the dock (#Q3366): the ids

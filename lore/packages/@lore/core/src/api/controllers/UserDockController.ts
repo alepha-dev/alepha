@@ -2,6 +2,8 @@ import { $inject, z } from "alepha";
 import { $secure } from "alepha/security";
 import { $action } from "alepha/server";
 
+import { dockStatusResponseSchema } from "../schemas/dockStatusResponseSchema.ts";
+import { USER_DOCK_CAP } from "../schemas/userDockCap.ts";
 import { userDockSchema } from "../schemas/userDockSchema.ts";
 import { UserDockService } from "../services/UserDockService.ts";
 
@@ -80,6 +82,25 @@ export class UserDockController {
     },
     handler: async ({ body, user }) => ({
       projectIds: await this.dock.reorder(user.id, body.projectIds),
+    }),
+  });
+
+  /**
+   * Batched live status counts for the caller's docked projects (#Q5394).
+   */
+  getDockStatus = $action({
+    method: "POST",
+    path: "/users/me/dock/status",
+    use: [$secure()],
+    description: "Read live status counts for the caller's docked projects",
+    schema: {
+      body: z.object({
+        projectIds: z.array(z.integer()).max(USER_DOCK_CAP + 1),
+      }),
+      response: dockStatusResponseSchema,
+    },
+    handler: async ({ body, user }) => ({
+      items: await this.dock.status(user, body.projectIds),
     }),
   });
 }

@@ -176,6 +176,7 @@ export {
 export { default as ProjectPageSkeleton } from "./app/components/project/ProjectPageSkeleton.tsx";
 export { default as ProjectAiContextPublisher } from "./app/components/project/ProjectAiContextPublisher.tsx";
 export { useProjectAiContext } from "./app/components/project/useProjectAiContext.ts";
+export { DOCK_STATUS_KEY } from "./app/components/project/useDockStatus.ts";
 export { DOCK_UNREAD_KEY } from "./app/components/project/useDockUnread.ts";
 export { useMemberFeed } from "./app/components/shared/useMemberFeed.ts";
 export { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
