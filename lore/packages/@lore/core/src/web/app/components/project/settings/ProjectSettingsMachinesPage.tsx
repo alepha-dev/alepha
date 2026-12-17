@@ -1,6 +1,7 @@
 import {
   Badge,
   cn,
+  SecretReveal,
   TimeAgo,
   textLinkUnderlineClassName,
   useDialog,
@@ -70,7 +71,6 @@ import {
   MachineSummaryFormat,
   machineStatusValues,
 } from "../../machine/machineSummaryFormat.ts";
-import TokenReveal from "../../shared/TokenReveal.tsx";
 import { useRank } from "../../shared/useRank.ts";
 import MachineAgentsCell from "./MachineAgentsCell.tsx";
 
@@ -557,8 +557,8 @@ const ProjectSettingsMachinesPage = () => {
   return (
     <div className="-m-4 flex min-h-0 flex-1 flex-col gap-4 md:-m-6">
       {install && (
-        <TokenReveal
-          token={install}
+        <SecretReveal
+          secret={install}
           title={tr("machines.install.title")}
           copyLabel={tr("machines.install.copy")}
           doneLabel={tr("machines.install.done")}

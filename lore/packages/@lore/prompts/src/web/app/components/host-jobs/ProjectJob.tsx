@@ -5,6 +5,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  useClipboard,
   useToast,
 } from "@alepha/ui";
 import { DetailLayout, type DetailTab, useDetailTab } from "@alepha/ui/shell";
@@ -158,14 +159,18 @@ const ProjectJob = (props: ProjectJobProps) => {
     URL.revokeObjectURL(url);
   };
 
+  const { copy: writeClipboard } = useClipboard({
+    copiedMessage: tr("prompts.copied"),
+    errorMessage: true,
+  });
+
   const copyPrompt = useAction<[], void>(
     {
       handler: async () => {
-        await navigator.clipboard.writeText(row?.input.prompt ?? "");
-        toaster.success(tr("prompts.copied"));
+        await writeClipboard(row?.input.prompt ?? "");
       },
     },
-    [row?.input.prompt],
+    [row?.input.prompt, writeClipboard],
   );
 
   // A job that ended unfinished is continued by Run again, in its

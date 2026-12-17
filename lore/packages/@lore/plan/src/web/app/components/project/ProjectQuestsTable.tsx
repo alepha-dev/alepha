@@ -8,7 +8,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  useClipboard,
   useDialog,
+  useOptimisticWrite,
   useToast,
   UserAvatar,
 } from "@alepha/ui";
@@ -33,7 +35,6 @@ import {
   type I18n,
   formatReference,
   useBulkReport,
-  useOptimisticWrite,
   useProjectUsers,
   useUserPreferenceStorage,
   ProjectUserChip,
@@ -139,6 +140,7 @@ const ProjectQuestsTable = () => {
   const { tr } = useI18n<I18n, "en">();
   const toaster = useToast();
   const optimistic = useOptimisticWrite();
+  const { copy: writeClipboard } = useClipboard();
   const dialog = useDialog();
   // Shared with every surface that names a member, under
   // `["project-users", projectId]` (#E59, #Q2331), rather than a second copy
@@ -1487,14 +1489,12 @@ const ProjectQuestsTable = () => {
               // someone types into a commit message. The row id is a
               // database detail nobody pastes anywhere.
               const reference = formatReference("quest", quest.shortId);
-              try {
-                await navigator.clipboard.writeText(reference);
-                toaster.success(
-                  tr("board.action.copiedId", { args: [reference] }),
-                );
-              } catch {
-                toaster.error(tr("board.action.copyIdError"));
-              }
+              await writeClipboard(reference, {
+                copiedMessage: tr("board.action.copiedId", {
+                  args: [reference],
+                }),
+                errorMessage: tr("board.action.copyIdError"),
+              });
             },
           },
           // Between Copy ID and Edit: what is pinned on the Quest view

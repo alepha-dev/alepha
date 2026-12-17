@@ -4,6 +4,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  SecretReveal,
   Switch,
   useDialog,
 } from "@alepha/ui";
@@ -12,7 +13,6 @@ import {
   capabilityOption,
   currentProjectAtom,
   type I18n,
-  TokenReveal,
   useRank,
 } from "@lore/core/web";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
@@ -264,8 +264,8 @@ const AppSettingsMonitor = () => {
             <DialogHeader>
               <DialogTitle>{tr("uptime.pushUrl")}</DialogTitle>
             </DialogHeader>
-            <TokenReveal
-              token={token}
+            <SecretReveal
+              secret={token}
               title={tr("uptime.tokenTitle")}
               copyLabel={tr("uptime.copyUrl")}
               copiedMessage={tr("uptime.copied")}

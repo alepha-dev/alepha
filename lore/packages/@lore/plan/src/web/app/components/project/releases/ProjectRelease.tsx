@@ -3,6 +3,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  useClipboard,
   useToast,
 } from "@alepha/ui";
 import { useDetailTab, PlateLayout, type PlateTab } from "@alepha/ui/shell";
@@ -217,14 +218,14 @@ const ProjectRelease = () => {
     ...tab.useCollection(subject),
   }));
 
-  const handleCopy = async () => {
+  const { copy: writeClipboard } = useClipboard({
+    copiedMessage: tr("release.changelog.copied"),
+    errorMessage: tr("release.changelog.copyError"),
+  });
+
+  const handleCopy = () => {
     if (!changelog) return;
-    try {
-      await navigator.clipboard.writeText(changelog.markdown);
-      toaster.success(tr("release.changelog.copied"));
-    } catch {
-      toaster.error(tr("release.changelog.copyError"));
-    }
+    void writeClipboard(changelog.markdown);
   };
 
   const handleDownload = () => {

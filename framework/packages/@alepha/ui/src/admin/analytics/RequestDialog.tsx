@@ -1,9 +1,8 @@
 import type { AdminAnalyticsQuery } from "alepha/api/analytics";
 import { useI18n } from "alepha/react/i18n";
-import { Copy } from "lucide-react";
-import { useState } from "react";
 
 import { Button } from "../../core/Button.tsx";
+import { CopyButton } from "../../core/CopyButton.tsx";
 import {
   Dialog,
   DialogContent,
@@ -37,17 +36,10 @@ export interface RequestDialogProps {
  */
 export const RequestDialog = (props: RequestDialogProps) => {
   const { tr } = useI18n();
-  const [copied, setCopied] = useState(false);
   const json = JSON.stringify(props.body, null, 2);
 
   return (
-    <Dialog
-      open={props.open}
-      onOpenChange={(open) => {
-        props.onOpenChange(open);
-        if (!open) setCopied(false);
-      }}
-    >
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent className="flex max-h-[78vh] flex-col gap-3 overflow-visible sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle>
@@ -73,22 +65,16 @@ export const RequestDialog = (props: RequestDialogProps) => {
           >
             {tr("admin.analytics.close", { default: "Close" })}
           </Button>
-          <Button
-            type="button"
-            onClick={() => {
-              // "Copied" only once the clipboard took it: there is none on
-              // plain http off localhost, and a write can be refused.
-              void navigator.clipboard?.writeText(json).then(
-                () => setCopied(true),
-                () => {},
-              );
-            }}
+          <CopyButton
+            value={json}
+            variant="solid"
+            size="default"
+            copiedChildren={tr("admin.analytics.copied", {
+              default: "Copied",
+            })}
           >
-            <Copy className="size-3.5" />
-            {copied
-              ? tr("admin.analytics.copied", { default: "Copied" })
-              : tr("admin.analytics.copy", { default: "Copy" })}
-          </Button>
+            {tr("admin.analytics.copy", { default: "Copy" })}
+          </CopyButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

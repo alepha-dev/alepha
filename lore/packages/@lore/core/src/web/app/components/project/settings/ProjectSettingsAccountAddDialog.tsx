@@ -1,5 +1,6 @@
 import {
   Button,
+  CopyButton,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -12,7 +13,6 @@ import { z } from "alepha";
 import { useAction, useClient, useInject } from "alepha/react";
 import { useForm, useFormState, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { Copy } from "lucide-react";
 
 import type { AccountController } from "../../../../../api/controllers/AccountController.ts";
 import type { ProjectGitHubController } from "../../../../../api/controllers/ProjectGitHubController.ts";
@@ -274,30 +274,16 @@ const ProjectSettingsAccountAddDialog = (
                   >
                     {command}
                   </code>
-                  <Button
-                    type="button"
+                  <CopyButton
+                    value={command}
                     variant="minimal"
                     intent="none"
                     size="icon-sm"
-                    aria-label={tr("accounts.addDialog.copy")}
+                    label={tr("accounts.addDialog.copy")}
                     title={tr("accounts.addDialog.copy")}
-                    onClick={async () => {
-                      // Toasted once the write resolved: `writeText` rejects
-                      // on an insecure context.
-                      try {
-                        await navigator.clipboard.writeText(command);
-                        toaster.success(tr("accounts.addDialog.copied"));
-                      } catch (error) {
-                        toaster.error(
-                          error instanceof Error
-                            ? error.message
-                            : String(error),
-                        );
-                      }
-                    }}
-                  >
-                    <Copy className="size-3.5" />
-                  </Button>
+                    copiedMessage={tr("accounts.addDialog.copied")}
+                    errorMessage={true}
+                  />
                 </div>
               </div>
               <DialogFooter>

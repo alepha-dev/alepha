@@ -1,4 +1,4 @@
-import { Button, useToast } from "@alepha/ui";
+import { Button, useClipboard } from "@alepha/ui";
 import type { Infer } from "alepha";
 import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -39,7 +39,6 @@ export interface ReportsSummaryProps {
 const ReportsSummary = (props: ReportsSummaryProps) => {
   const { tr } = useI18n<I18n, "en">();
   const router = useRouter();
-  const toast = useToast();
   const [project] = useStore(currentProjectAtom);
   const markdown = useInject(ReportsSummaryMarkdown);
 
@@ -74,16 +73,18 @@ const ReportsSummary = (props: ReportsSummaryProps) => {
     quality: tr("reports.summary.group.quality.definition"),
   };
 
-  const copy = async () => {
-    await navigator.clipboard.writeText(
+  const { copy: writeClipboard } = useClipboard({
+    copiedMessage: tr("reports.summary.copied"),
+  });
+
+  const copy = () =>
+    writeClipboard(
       markdown.render(project?.title ?? "", props.summary.lines, {
         group: (group) => groupTitles[group],
         line: label,
         format,
       }),
     );
-    toast.success(tr("reports.summary.copied"));
-  };
 
   const groups = REPORTS_SUMMARY_GROUPS.map((group) => ({
     group,

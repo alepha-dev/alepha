@@ -1,4 +1,4 @@
-import { useToast } from "@alepha/ui";
+import { useClipboard, useToast } from "@alepha/ui";
 import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useAlepha, useClient, useInject } from "alepha/react";
@@ -31,6 +31,10 @@ export const usePromptActions = (
   const { tr } = useI18n<I18n, "en">();
   const api = useClient<PromptController>();
   const toaster = useToast();
+  const { copy: writeClipboard } = useClipboard({
+    copiedMessage: tr("prompts.copied"),
+    errorMessage: true,
+  });
   // A page name another router declares: the job page is core's own.
   const router = useRouter<any>();
   const dateTime = useInject(DateTimeProvider);
@@ -45,12 +49,10 @@ export const usePromptActions = (
           params: { projectId, name },
           body: { args },
         });
-        await navigator.clipboard.writeText(text);
-        toaster.success(tr("prompts.copied"));
-        return true;
+        return await writeClipboard(text);
       },
     },
-    [api, projectId],
+    [api, projectId, writeClipboard],
   );
 
   const run = useAction<

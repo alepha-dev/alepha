@@ -1,7 +1,6 @@
-import { Button, cn, useToast } from "@alepha/ui";
+import { CopyButton, cn } from "@alepha/ui";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Copy } from "lucide-react";
 
 import type { I18n } from "../../services/I18n.ts";
 import { StackTraceParser } from "../../services/StackTraceParser.ts";
@@ -32,39 +31,29 @@ export interface StackTraceViewerProps {
  */
 const StackTraceViewer = (props: StackTraceViewerProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const toast = useToast();
   const parser = useInject(StackTraceParser);
   const chain = parser.parse(props.stack, {
     name: props.name,
     message: props.message,
   });
 
-  const copy = async () => {
-    // The toast only after the write resolved: the clipboard call rejects
-    // on an insecure context.
-    try {
-      await navigator.clipboard.writeText(props.stack);
-      toast.success(tr("stackTrace.copied"));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    }
-  };
-
   return (
     <div
       className={cn("relative flex min-w-0 flex-col gap-2", props.className)}
       data-testid="stack-trace"
     >
-      <Button
+      <CopyButton
+        value={props.stack}
         variant="outlined"
         size="sm"
         className="absolute end-2 top-2 z-10"
-        onClick={() => void copy()}
         aria-label={tr("stackTrace.copy")}
+        copiedMessage={tr("stackTrace.copied")}
+        errorMessage={true}
+        iconClassName="size-4"
       >
-        <Copy />
         {tr("stackTrace.copy")}
-      </Button>
+      </CopyButton>
       {chain.map((error, depth) => (
         <section
           // A chain does not reorder: its position is its identity.

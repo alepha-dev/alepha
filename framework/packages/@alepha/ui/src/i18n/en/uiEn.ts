@@ -1710,4 +1710,10 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "passkey.alreadyRegistered":
     "This device already holds a passkey for this account.",
   "passkey.unsupported": "This browser cannot use passkeys.",
+
+  // Clipboard & secret reveal.
+  "clipboard.copy": "Copy",
+  "clipboard.copied": "Copied",
+  "clipboard.copyFailed": "Could not copy",
+  "secretReveal.done": "Done",
 };

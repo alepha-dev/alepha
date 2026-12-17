@@ -1,16 +1,6 @@
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  useToast,
-} from "@alepha/ui";
+import { SecretRevealDialog } from "@alepha/ui";
 import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
-import { Copy } from "lucide-react";
 
 export interface AppProtectCredential {
   username: string;
@@ -33,77 +23,36 @@ export interface AppProtectCredentialDialogProps {
  */
 const AppProtectCredentialDialog = (props: AppProtectCredentialDialogProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const toaster = useToast();
   const credential = props.credential;
 
-  const copy = async (value: string) => {
-    // The toast only after the write resolved: the clipboard call rejects on
-    // an insecure context.
-    try {
-      await navigator.clipboard.writeText(value);
-      toaster.success(tr("app.settings.protect.reveal.copied"));
-    } catch (error) {
-      toaster.error(error instanceof Error ? error.message : String(error));
-    }
-  };
-
-  const line = (label: string, value: string, copyLabel: string) => (
-    <div className="flex flex-col gap-1">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <div className="flex items-center gap-2">
-        <code className="bg-muted grow overflow-x-auto rounded px-2 py-1 font-mono text-xs">
-          {value}
-        </code>
-        <Button
-          size="sm"
-          variant="outlined"
-          aria-label={copyLabel}
-          onClick={() => void copy(value)}
-        >
-          <Copy className="size-4" />
-        </Button>
-      </div>
-    </div>
-  );
-
   return (
-    <Dialog
+    <SecretRevealDialog
       open={!!credential}
-      onOpenChange={(open) => {
-        if (!open) props.onClose();
-      }}
-    >
-      <DialogContent
-        className="sm:max-w-md"
-        data-testid="app-protect-credential-dialog"
-      >
-        <DialogHeader>
-          <DialogTitle>{tr("app.settings.protect.reveal.title")}</DialogTitle>
-          <DialogDescription>
-            {tr("app.settings.protect.reveal.description")}
-          </DialogDescription>
-        </DialogHeader>
-        {credential ? (
-          <div className="flex flex-col gap-3">
-            {line(
-              tr("app.settings.protect.username"),
-              credential.username,
-              tr("app.settings.protect.reveal.copyUsername"),
-            )}
-            {line(
-              tr("app.settings.protect.password"),
-              credential.password,
-              tr("app.settings.protect.reveal.copyPassword"),
-            )}
-          </div>
-        ) : null}
-        <DialogFooter>
-          <Button onClick={props.onClose}>
-            {tr("app.settings.protect.reveal.done")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      items={
+        credential
+          ? [
+              {
+                label: tr("app.settings.protect.username"),
+                value: credential.username,
+                copyLabel: tr("app.settings.protect.reveal.copyUsername"),
+              },
+              {
+                label: tr("app.settings.protect.password"),
+                value: credential.password,
+                copyLabel: tr("app.settings.protect.reveal.copyPassword"),
+              },
+            ]
+          : undefined
+      }
+      title={tr("app.settings.protect.reveal.title")}
+      description={tr("app.settings.protect.reveal.description")}
+      copiedMessage={tr("app.settings.protect.reveal.copied")}
+      copyErrorMessage={true}
+      doneLabel={tr("app.settings.protect.reveal.done")}
+      dialogTestId="app-protect-credential-dialog"
+      contentClassName="sm:max-w-md"
+      onClose={props.onClose}
+    />
   );
 };
 
