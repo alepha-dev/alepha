@@ -567,6 +567,51 @@ export class ChatMessageService {
   }
 
   /**
+   * Unread non-muted chat messages of the caller across several projects in
+   * one grouped query (#Q5394), excluding personal assistant rooms and own
+   * messages, for the project rail hover card.
+   */
+  public async unreadCountsByProjects(
+    projectIds: readonly number[],
+    userId: string,
+  ): Promise<Map<number, number>> {
+    const out = new Map<number, number>();
+    if (projectIds.length === 0) return out;
+    const member = this.roomMembers.table;
+    const message = this.messages.table;
+    const room = this.roomRows.table;
+    const ids = sql.join(
+      projectIds.map((id) => sql`${id}`),
+      sql`, `,
+    );
+    const rows = await this.database.run(
+      sql`
+        SELECT ${room.projectId} AS project_id,
+          COUNT(${message.id}) AS unread
+        FROM ${member}
+        JOIN ${room} ON ${room.id} = ${member.roomId}
+        JOIN ${message} ON ${message.roomId} = ${member.roomId}
+          AND ${message.id} > COALESCE(${member.lastReadMessageId}, ${ChatMessageService.NIL})
+        WHERE ${member.userId} = ${userId}
+          AND ${member.notifyLevel} <> 'muted'
+          AND ${room.projectId} IN (${ids})
+          AND ${room.personalOf} IS NULL
+          AND ${message.deletedAt} IS NULL
+          AND (${message.authorId} IS NULL OR ${message.authorId} <> ${member.userId})
+        GROUP BY ${room.projectId}
+      `,
+      z.object({
+        project_id: z.coerce.number(),
+        unread: z.coerce.number(),
+      }),
+    );
+    for (const row of rows) {
+      out.set(row.project_id, row.unread);
+    }
+    return out;
+  }
+
+  /**
    * Add or take back one emoji of the member under a message (#Q3939),
    * and send the message as it now reads to everyone in the room.
    */

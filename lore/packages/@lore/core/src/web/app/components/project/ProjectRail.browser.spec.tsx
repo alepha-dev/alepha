@@ -18,12 +18,15 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import type { DockStatusItem } from "../../../../api/schemas/dockStatusResponseSchema.ts";
+import { HOST_JOB_CHANGED } from "../../../../api/schemas/hostJobValues.ts";
 import { projectFixture } from "../../../../testing/projectFixture.ts";
 import { virtualClientFake } from "../../../../testing/virtualClientFake.ts";
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { I18n } from "../../services/I18n.ts";
+import { MemberFeedHub } from "../../services/MemberFeedHub.ts";
 import ProjectRail from "./ProjectRail.tsx";
 import { DOCK_UNREAD_KEY } from "./useDockUnread.ts";
 
@@ -46,6 +49,23 @@ const dockApi = {
   unpinProject: async (input: { params: { projectId: number } }) => {
     dockApi.dock = dockApi.dock.filter((it) => it !== input.params.projectId);
     return { projectIds: dockApi.dock };
+  },
+  statusByProject: {} as Record<number, Partial<DockStatusItem>>,
+  statusCalls: [] as number[][],
+  getDockStatus: async (input: { body: { projectIds: number[] } }) => {
+    dockApi.statusCalls.push(input.body.projectIds);
+    return {
+      items: input.body.projectIds.map((projectId) => ({
+        projectId,
+        runningJobs: 0,
+        stalledJobs: 0,
+        openErrors: 0,
+        downMonitors: 0,
+        openFeedback: 0,
+        unreadChat: 0,
+        ...dockApi.statusByProject[projectId],
+      })),
+    };
   },
 };
 
@@ -95,6 +115,7 @@ class FakeLinkProvider extends LinkProvider {
       reorderDock: dockApi.reorderDock,
       pinProject: dockApi.pinProject,
       unpinProject: dockApi.unpinProject,
+      getDockStatus: dockApi.getDockStatus,
     });
   }
 }
@@ -144,6 +165,8 @@ describe("ProjectRail", () => {
     granted.permissions = new Set(["project:create"]);
     dockApi.saved = [];
     dockApi.fail = false;
+    dockApi.statusByProject = {};
+    dockApi.statusCalls = [];
     inboxApi.unread = {};
     inboxApi.calls = [];
     inboxApi.marked = [];
@@ -164,7 +187,8 @@ describe("ProjectRail", () => {
       .with({ provide: LinkProvider, use: FakeLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(AlephaReactRouter);
+      .with(AlephaReactRouter)
+      .with(MemberFeedHub);
     alepha.inject(Routes);
     alepha.inject(I18n);
     await alepha.start();
@@ -576,6 +600,215 @@ describe("ProjectRail", () => {
       const pin = await screen.findByTestId("project-rail-menu-pin");
       expect(pin.getAttribute("aria-disabled")).toBe("true");
       expect(pin.textContent).toContain("The dock is full (20 projects)");
+    });
+  });
+
+  describe("hover card and live status (#Q5394)", () => {
+    it("opens a hover card with title, live attention links, and capability-gated quick-jump links", async ({
+      expect,
+    }) => {
+      inboxApi.unread = { "project:1": 2 };
+      dockApi.statusByProject = {
+        1: {
+          runningJobs: 2,
+          stalledJobs: 1,
+          openErrors: 4,
+          downMonitors: 1,
+          openFeedback: 3,
+          unreadChat: 5,
+        },
+      };
+      const lore: ReturnType<typeof row> = {
+        ...row(1, "Lore", "2026-01-01"),
+        openQuestCount: 7,
+        capabilities: [
+          {
+            key: "plan",
+            enabledAt: "2026-01-01T00:00:00.000Z",
+            options: { feedback: true },
+          },
+          {
+            key: "ship",
+            enabledAt: "2026-01-01T00:00:00.000Z",
+            options: { track: true, uptime: true },
+          },
+          {
+            key: "chat",
+            enabledAt: "2026-01-01T00:00:00.000Z",
+            options: {},
+          },
+          {
+            key: "prompts",
+            enabledAt: "2026-01-01T00:00:00.000Z",
+            options: {},
+          },
+        ],
+      };
+      await mount([lore], 1, [1]);
+
+      await waitFor(() =>
+        expect(screen.getByTestId("project-rail-status-dot")).toBeTruthy(),
+      );
+      expect(
+        screen
+          .getByTestId("project-rail-status-dot")
+          .getAttribute("data-state"),
+      ).toBe("alert");
+
+      const trigger = screen.getByTestId("project-rail-item");
+      expect(trigger.getAttribute("aria-label")).toContain("Lore");
+      expect(trigger.getAttribute("aria-label")).toContain("2 running");
+      expect(trigger.getAttribute("aria-label")).toContain("1 stalled");
+      expect(trigger.getAttribute("aria-label")).toContain("1 down monitor");
+
+      // Focus opens the HoverCard immediately without waiting for hover delay.
+      fireEvent.focus(trigger);
+      const card = await screen.findByTestId("project-rail-hover-card");
+      expect(card.textContent).toContain("Lore");
+
+      const agentsLink = screen.getByTestId("project-rail-card-agents");
+      expect(agentsLink.getAttribute("href")).toBe(
+        "/lore/settings/prompts/jobs",
+      );
+      expect(agentsLink.textContent).toContain("2 running · 1 stalled");
+
+      const unreadLink = screen.getByTestId("project-rail-card-unread");
+      expect(unreadLink.getAttribute("href")).toBe("/lore?account=inbox");
+      expect(unreadLink.textContent).toContain("2 unread");
+
+      const monitorsLink = screen.getByTestId("project-rail-card-monitors");
+      expect(monitorsLink.getAttribute("href")).toBe("/lore/apps");
+      expect(monitorsLink.textContent).toContain("1 down monitor");
+
+      const errorsLink = screen.getByTestId("project-rail-card-errors");
+      expect(errorsLink.getAttribute("href")).toBe("/lore/errors");
+      expect(errorsLink.textContent).toContain("4 unresolved errors");
+
+      const chatLink = screen.getByTestId("project-rail-card-chat");
+      expect(chatLink.getAttribute("href")).toBe("/lore/chat");
+      expect(chatLink.textContent).toContain("5 unread chat");
+
+      const questsJump = screen.getByTestId("project-rail-jump-quests");
+      expect(questsJump.getAttribute("href")).toBe("/lore/quests");
+      expect(questsJump.textContent).toContain("7");
+
+      const feedbackJump = screen.getByTestId("project-rail-jump-feedback");
+      expect(feedbackJump.getAttribute("href")).toBe("/lore/feedback");
+      expect(feedbackJump.textContent).toContain("3");
+    });
+
+    it("hides capability-gated rows and suppresses the hover card while keyboard reordering", async ({
+      expect,
+    }) => {
+      dockApi.statusByProject = {
+        1: {
+          runningJobs: 1,
+          openErrors: 3,
+          downMonitors: 2,
+          unreadChat: 4,
+        },
+      };
+      const minimal: ReturnType<typeof row> = {
+        ...row(1, "Minimal", "2026-01-01"),
+        openQuestCount: 2,
+        capabilities: [
+          {
+            key: "plan",
+            enabledAt: "2026-01-01T00:00:00.000Z",
+            options: {},
+          },
+          {
+            key: "ship",
+            enabledAt: "2026-01-01T00:00:00.000Z",
+            options: { track: false, uptime: false },
+          },
+          {
+            key: "prompts",
+            enabledAt: "2026-01-01T00:00:00.000Z",
+            options: {},
+          },
+        ],
+      };
+      await mount([minimal, row(2, "Other", "2026-01-02")], 1, [1, 2]);
+
+      await waitFor(() =>
+        expect(
+          screen
+            .getByTestId("project-rail-status-dot")
+            .getAttribute("data-state"),
+        ).toBe("running"),
+      );
+
+      const trigger = screen.getAllByTestId("project-rail-item")[0]!;
+      fireEvent.focus(trigger);
+      await screen.findByTestId("project-rail-hover-card");
+
+      expect(screen.getByTestId("project-rail-card-agents")).toBeTruthy();
+      expect(screen.queryByTestId("project-rail-card-monitors")).toBeNull();
+      expect(screen.queryByTestId("project-rail-card-errors")).toBeNull();
+      expect(screen.queryByTestId("project-rail-card-chat")).toBeNull();
+      expect(screen.getByTestId("project-rail-jump-quests")).toBeTruthy();
+      expect(screen.queryByTestId("project-rail-jump-feedback")).toBeNull();
+
+      // Picking up the item with Space suppresses the hover card during reorder,
+      // and dropping with Space does not pop the stale card back open.
+      fireEvent.keyDown(trigger, { key: " " });
+      await waitFor(() =>
+        expect(screen.queryByTestId("project-rail-hover-card")).toBeNull(),
+      );
+      expect(trigger.getAttribute("aria-pressed")).toBe("true");
+
+      fireEvent.keyDown(trigger, { key: " " });
+      await waitFor(() =>
+        expect(trigger.getAttribute("aria-pressed")).toBeNull(),
+      );
+      expect(screen.queryByTestId("project-rail-hover-card")).toBeNull();
+    });
+
+    it("refreshes dock status via MemberFeed when a docked project's job changes", async ({
+      expect,
+    }) => {
+      dockApi.statusByProject = { 1: { runningJobs: 0 } };
+      const loreWithPrompts: ReturnType<typeof row> = {
+        ...row(1, "Lore", "2026-01-01"),
+        capabilities: [
+          {
+            key: "prompts",
+            enabledAt: "2026-01-01T00:00:00.000Z",
+            options: {},
+          },
+        ],
+      };
+      const app = await mount([loreWithPrompts], 1, [1]);
+      await waitFor(() => expect(dockApi.statusCalls).toEqual([[1]]));
+      expect(screen.queryByTestId("project-rail-status-dot")).toBeNull();
+
+      // Frame for an undocked project does not refetch.
+      const hub = app.inject(MemberFeedHub);
+      await act(async () => {
+        hub.publish({
+          kind: HOST_JOB_CHANGED,
+          data: { projectId: 999, status: "running" },
+        });
+      });
+      expect(dockApi.statusCalls).toHaveLength(1);
+
+      // Frame for docked project 1 triggers a refresh and updates the dot.
+      dockApi.statusByProject = { 1: { runningJobs: 1 } };
+      await act(async () => {
+        hub.publish({
+          kind: HOST_JOB_CHANGED,
+          data: { projectId: 1, status: "running" },
+        });
+      });
+      await waitFor(() => expect(dockApi.statusCalls).toHaveLength(2));
+      await waitFor(() =>
+        expect(
+          screen
+            .getByTestId("project-rail-status-dot")
+            .getAttribute("data-state"),
+        ).toBe("running"),
+      );
     });
   });
 });

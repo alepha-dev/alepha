@@ -1,3 +1,4 @@
+import { ProjectCountRegistry } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
@@ -10,6 +11,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { LoreShipApi } from "../src/api/index.ts";
 import { OpenErrorCounter } from "../src/api/index.ts";
 import {
+  monitors,
   projectErrors,
   sigilErrorGroups,
   type Sigil,
@@ -21,6 +23,7 @@ class ProjectErrorTestRepositories {
   sigils = $repository(sigils);
   projectErrors = $repository(projectErrors);
   errorGroups = $repository(sigilErrorGroups);
+  monitors = $repository(monitors);
 }
 
 interface TestContext {
@@ -321,5 +324,43 @@ describe("OpenErrorCounter", () => {
         apps: 0,
       },
     );
+  });
+
+  it("counts active down monitors per project via DeployProjectCounts (#Q5394)", async ({
+    expect,
+  }) => {
+    const projectA = await createTestProject(ctx.alepha);
+    const projectB = await createTestProject(ctx.alepha);
+    const now = "2026-12-17T10:00:00.000Z";
+    const seed = (
+      projectId: number,
+      name: string,
+      status: "up" | "down" | "paused",
+      active = true,
+    ) =>
+      ctx.repos.monitors.create({
+        projectId,
+        name,
+        kind: "http",
+        target: "https://example.app/health",
+        status,
+        active,
+        statusSince: now,
+        nextCheckAt: now,
+      });
+
+    await seed(projectA.id, "api-down-1", "down", true);
+    await seed(projectA.id, "api-down-2", "down", true);
+    await seed(projectA.id, "api-up", "up", true);
+    await seed(projectA.id, "api-inactive-down", "down", false);
+    await seed(projectB.id, "web-paused", "paused", true);
+
+    const registry = ctx.alepha.inject(ProjectCountRegistry);
+    const counts = await registry.count("downMonitors", [
+      projectA.id,
+      projectB.id,
+    ]);
+    expect(counts.get(projectA.id)).toBe(2);
+    expect(counts.get(projectB.id) ?? 0).toBe(0);
   });
 });
