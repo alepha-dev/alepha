@@ -45,6 +45,7 @@ import type {
   ServerRouteRequestHandler,
 } from "../interfaces/ServerRequest.ts";
 import { ServerRequestParser } from "../services/ServerRequestParser.ts";
+import { ServerRuntimeRules } from "./ServerRuntimeRules.ts";
 import { ServerTimingProvider } from "./ServerTimingProvider.ts";
 
 /**
@@ -126,6 +127,7 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
   protected readonly logBuffer = $inject(LogBufferProvider);
   protected readonly tracer = $inject(Tracer);
   protected readonly runtimeRules = $inject(RuntimeRulesProvider);
+  protected readonly serverRuntimeRules = $inject(ServerRuntimeRules);
   protected readonly queryKeysCache = new WeakMap<object, string[]>();
   protected readonly globalMiddlewareRegistry: GlobalMiddlewareEntry[] = [];
 
@@ -784,6 +786,10 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
     }
 
     timing.beginTiming("runHandler");
+    // Timed for `request.slow-action` from here: after the body was parsed
+    // and the request validated, so a slow upload is not a slow handler.
+    const unit = this.runtimeRules.currentUnit();
+    const handlerStarted = this.runtimeRules.now();
     try {
       const result = await route.handler.run(request);
       if (result !== undefined) {
@@ -791,6 +797,9 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
       }
     } finally {
       timing.endTiming("runHandler");
+      if (unit) {
+        unit.state.handlerMs = this.runtimeRules.now() - handlerStarted;
+      }
     }
 
     timing.beginTiming("serializeResponse");

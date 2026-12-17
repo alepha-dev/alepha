@@ -145,6 +145,16 @@ export class ServerStaticProvider {
       path: string;
       handler: ServerHandler;
     }) => {
+      // The same object, not a copy: `headerRoutes` is keyed on it, and the
+      // router keeps it as the route.
+      Object.assign(route, {
+        rules: {
+          "response.too-large": {
+            enabled: false,
+            reason: "a static file is served as it was built",
+          },
+        },
+      });
       this.routerProvider.createRoute(route);
       if (rules) {
         this.headerRoutes.set(route, { rules, prefix });
