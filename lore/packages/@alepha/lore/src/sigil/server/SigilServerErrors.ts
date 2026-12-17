@@ -279,10 +279,32 @@ export class SigilServerErrors {
    * error never reached the point of becoming a response, which is the
    * definition of a crash.
    *
+   * **The lifecycle's own 503 is dropped too** (`ServerNotReadyError`): the
+   * answer to a request before the app is ready, or to `/readyz` while it
+   * stops. A health probe polling a starting app meets it at every deploy, by
+   * design (#Q5330). A 503 the app throws itself is still a crash.
+   *
    * Someone who wants to know how many 404s a route serves wants request
    * analytics. That is a different product and deliberately not this one.
    */
+  /**
+   * This server's own not-ready 503 (`ServerNotReadyError`), read by name
+   * rather than by class so an `alepha` older than the class still loads
+   * this module. Only while this app is not ready or stopping: an upstream
+   * server's one, rebuilt by `HttpClient` and re-thrown by a ready app, is a
+   * real failure.
+   */
+  protected isLifecycleRefusal(error: unknown): boolean {
+    if (
+      (error as { name?: unknown } | undefined)?.name !== "SERVER_NOT_READY"
+    ) {
+      return false;
+    }
+    return !this.alepha.isReady() || this.alepha.isStopping?.() === true;
+  }
+
   protected isCrash(error: unknown): boolean {
+    if (this.isLifecycleRefusal(error)) return false;
     const status = (error as { status?: number } | undefined)?.status;
     if (typeof status !== "number") return true;
     return status >= 500;

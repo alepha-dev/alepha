@@ -1,6 +1,6 @@
 import { $hook, $inject, Alepha } from "alepha";
 
-import { HttpError } from "../errors/HttpError.ts";
+import { ServerNotReadyError } from "../errors/ServerNotReadyError.ts";
 import { ServerHealthProvider } from "./ServerHealthProvider.ts";
 
 /**
@@ -28,10 +28,10 @@ export class ServerNotReadyProvider {
 
       reply.headers["retry-after"] = "5"; // Retry after 5 seconds
 
-      throw new HttpError(
-        { status: 503 },
-        { message: "Server is not ready yet. Please try again later." },
-      );
+      // A `ServerNotReadyError`, not a bare 503: the server logs it below
+      // `error` and an error reporter skips it, since a probe polling a
+      // starting app meets it by design (#Q5330).
+      throw new ServerNotReadyError();
     },
   });
 }

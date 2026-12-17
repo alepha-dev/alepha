@@ -1,7 +1,13 @@
-import { $inject, Alepha, AlephaError, z } from "alepha";
+import { $hook, $inject, Alepha, AlephaError, z } from "alepha";
 import { $logger } from "alepha/logger";
 import { $tool, AlephaMcp, McpServerProvider } from "alepha/mcp";
-import { $action, ServerProvider } from "alepha/server";
+import {
+  $action,
+  HttpError,
+  ServerNotReadyError,
+  ServerProvider,
+  ServiceUnavailableError,
+} from "alepha/server";
 import { ServerLinksProvider } from "alepha/server/links";
 import { describe, expect, it } from "vitest";
 
@@ -114,6 +120,62 @@ describe("SigilServerErrors — what counts as a crash", () => {
 
     const sink = alepha.inject(SigilSinkProvider) as FakeSink;
     expect(sink.ingested).toHaveLength(1);
+  });
+
+  it("should not report the lifecycle's own 503, before ready or while stopping (#Q5330)", async () => {
+    const alepha = make();
+    alepha.inject(SigilServerErrors);
+    const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+
+    // Emitted from the app's own lifecycle hooks: before ready, and once
+    // stop() has begun, which is when the server answers it.
+    alepha.with(
+      class Lifecycle {
+        start = $hook({
+          on: "start",
+          handler: () => emitError(alepha, new ServerNotReadyError()),
+        });
+        stop = $hook({
+          on: "stop",
+          priority: "first",
+          handler: () =>
+            emitError(alepha, new ServerNotReadyError("Server is stopping.")),
+        });
+      },
+    );
+
+    await alepha.start();
+    await alepha.stop();
+
+    expect(sink.ingested).toHaveLength(0);
+  });
+
+  it("should report an upstream server's not-ready 503 re-thrown by a ready app (#Q5330)", async () => {
+    // `HttpClient` rebuilds it as a `ServerNotReadyError`, but this app is
+    // ready: the request it was serving really failed.
+    const alepha = make();
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+
+    await emitError(alepha, new ServerNotReadyError());
+
+    const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+    expect(sink.ingested).toHaveLength(1);
+  });
+
+  it("should report a 503 the app throws itself (#Q5330)", async () => {
+    const alepha = make();
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+
+    await emitError(alepha, new ServiceUnavailableError("upstream down"));
+    await emitError(
+      alepha,
+      new HttpError({ status: 503 }, { message: "maintenance" }),
+    );
+
+    const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+    expect(sink.ingested).toHaveLength(2);
   });
 
   it("should report an error with no status at all", async () => {
