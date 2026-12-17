@@ -26,6 +26,35 @@ interface MessagePage {
 type MessagePages = InfiniteQueryData<MessagePage, string | undefined>;
 
 /**
+ * What the room draws, oldest first: the stored messages of every page held,
+ * then this tab's pending copies of `roomId` (#Q4112).
+ *
+ * ⚠️ A pending copy whose key a stored message already carries
+ * is left out (#Q5320). The stored message reaches the cache before the send
+ * settles, by the live `message.created` frame or by the reply's `add`, in
+ * either order: matched here, the copy goes in the very render its stored
+ * message appears, and the room never shows the message twice.
+ */
+export const roomMessages = (
+  pages: ReadonlyArray<{ items: ChatMessageResource[] }>,
+  sending: ChatMessageResource[],
+  roomId: string | undefined,
+): ChatMessageResource[] => {
+  const byId = new Map<string, ChatMessageResource>();
+  for (const page of pages) {
+    for (const message of page.items) byId.set(message.id, message);
+  }
+  const stored = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+  const own = sending.filter((it) => it.roomId === roomId);
+  if (!own.length) return stored;
+  const keys = new Set(stored.map((it) => it.idempotencyKey).filter(Boolean));
+  const pending = own.filter(
+    (it) => !it.idempotencyKey || !keys.has(it.idempotencyKey),
+  );
+  return pending.length ? [...stored, ...pending] : stored;
+};
+
+/**
  * The messages of the open room (#E161, #Q3929), oldest first, as the
  * conversation draws them.
  *
@@ -63,15 +92,10 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
   // drawn after the stored messages until the answer replaces it.
   const [sending, setSending] = useState<ChatMessageResource[]>([]);
 
-  const messages = useMemo(() => {
-    const byId = new Map<string, ChatMessageResource>();
-    for (const page of query.pages) {
-      for (const message of page.items) byId.set(message.id, message);
-    }
-    const stored = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
-    const own = sending.filter((it) => it.roomId === roomId);
-    return own.length ? [...stored, ...own] : stored;
-  }, [query.pages, sending, roomId]);
+  const messages = useMemo(
+    () => roomMessages(query.pages, sending, roomId),
+    [query.pages, sending, roomId],
+  );
 
   const sendingIds = useMemo(
     () => new Set(sending.map((it) => it.id)),
@@ -149,6 +173,11 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
       authorId?: string;
       body: string;
       files: Array<{ id: string; name: string }>;
+      /**
+       * The composer's key for the message (#Q5199): the stored message
+       * carries it back, and the pending copy goes as it appears.
+       */
+      idempotencyKey: string;
     }): string => {
       const id = crypto.randomUUID();
       setSending((current) => [
@@ -159,6 +188,7 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
           createdAt: dateTime.nowISOString(),
           ...(draft.authorId ? { authorId: draft.authorId } : {}),
           body: draft.body,
+          idempotencyKey: draft.idempotencyKey,
           mentions: [],
           references: [],
           reactions: [],
