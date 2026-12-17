@@ -12,6 +12,8 @@ import { JobProvider } from "./providers/JobProvider.ts";
 import { JobQueueProvider } from "./providers/JobQueueProvider.ts";
 import { JobRetentionProvider } from "./providers/JobRetentionProvider.ts";
 import { JobService } from "./services/JobService.ts";
+import { JobStepEngine } from "./services/JobStepEngine.ts";
+import { JobSweeper } from "./services/JobSweeper.ts";
 
 // -----------------------------------------------------------------------------------------------------------------
 
@@ -150,6 +152,8 @@ export const AlephaApiJobs = $module({
   services: [
     JobProvider,
     JobRetentionProvider,
+    JobStepEngine,
+    JobSweeper,
     JobService,
     AdminJobController,
     DirectJobDispatcher,
