@@ -25,7 +25,7 @@ describe("account permission migration", () => {
         import.meta.dirname,
         dialect === "sqlite"
           ? "../migrations/sqlite/20261212231042_accounts/migration.sql"
-          : "../migrations/postgres/20261130184629_agent_accounts/migration.sql",
+          : "../migrations/postgres/20261212231051_accounts/migration.sql",
       ),
       "utf8",
     );
