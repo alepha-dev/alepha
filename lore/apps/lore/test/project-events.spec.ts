@@ -2,8 +2,10 @@ import {
   LoreDatabase,
   ProjectDeletionService,
   ProjectEventCatalog,
+  ProjectEventDelivery,
   ProjectEvents,
   ProjectMergeService,
+  SubscriptionController,
   projectEvents,
 } from "@lore/core/api";
 import { createPresetRanks } from "@lore/core/testing";
@@ -15,8 +17,13 @@ import {
 import { DeployRegistry, UptimeStateService } from "@lore/ship/api";
 import { appInstances, deployments, monitors } from "@lore/ship/schemas";
 import { Alepha } from "alepha";
-import { JobQueueProvider } from "alepha/api/jobs";
+import {
+  JobProvider,
+  JobQueueProvider,
+  jobExecutionEntity,
+} from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
+import { MemoryEmailProvider } from "alepha/email";
 import {
   $repository,
   DatabaseProvider,
@@ -41,6 +48,7 @@ const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
 
 class EventRows extends TestEntityRepositories {
   events = $repository(projectEvents);
+  jobs = $repository(jobExecutionEntity);
   instances = $repository(appInstances);
   deployments = $repository(deployments);
   monitors = $repository(monitors);
@@ -404,6 +412,86 @@ describe.skipIf(onPostgres)("Project events", () => {
     expect((await events("monitor.up"))[0].fields).toMatchObject({
       state: "up",
     });
+  });
+
+  it("emails monitor.down with its badge pill and ?mine=1 manage link when PUBLIC_URL is set", async ({
+    expect,
+  }) => {
+    Object.assign(alepha.env, { PUBLIC_URL: "https://lore.example" });
+    const time = alepha.inject(DateTimeProvider);
+    time.pause();
+    await rows.users.updateById(user.id, { email: "ops@example.test" });
+    await alepha.inject(SubscriptionController).setSubscription.fetch(
+      {
+        params: { projectId: project.id },
+        body: { event: "monitor.down", channels: ["email"] },
+      },
+      { user },
+    );
+    const monitor = await rows.monitors.create({
+      projectId: project.id,
+      name: "Website",
+      kind: "http",
+      target: "https://example.test/health",
+      confirmations: 1,
+      statusSince: time.nowISOString(),
+      nextCheckAt: time.nowISOString(),
+    });
+    await time.travel(1, "minute");
+    await alepha
+      .inject(UptimeStateService)
+      .apply(
+        await rows.monitors.getById(monitor.id),
+        { ok: false, result: "connection", latencyMs: 0 },
+        time.nowMillis(),
+      );
+
+    const jobs = alepha.inject(JobProvider);
+    for (const name of [ProjectEventDelivery.JOB, "system.notifications.send"])
+      for (const job of await rows.jobs.findMany({
+        where: { jobName: name, status: "pending" },
+      }))
+        await jobs.processExecution(job.jobName, job.id);
+
+    const mail = alepha.inject(MemoryEmailProvider).last;
+    const expectedManageUrl = `https://lore.example/${project.slug}/settings/notifications?mine=1`;
+    expect(mail?.to).toBe("ops@example.test");
+    expect(mail?.subject).toBe(`${project.title}: Website is down`);
+    expect(mail?.body).toContain("Monitor down");
+    expect(mail?.body).toContain("lore-badge-error");
+    expect(mail?.body).toContain("lore-callout-error");
+    expect(mail?.body).toContain(expectedManageUrl);
+    expect(mail?.text).toContain(`Manage notifications: ${expectedManageUrl}`);
+
+    // Without PUBLIC_URL, no broken relative manageUrl is emitted.
+    Object.assign(alepha.env, { PUBLIC_URL: "" });
+    await alepha.inject(SubscriptionController).setSubscription.fetch(
+      {
+        params: { projectId: project.id },
+        body: { event: "monitor.up", channels: ["email"] },
+      },
+      { user },
+    );
+    await time.travel(1, "minute");
+    await alepha
+      .inject(UptimeStateService)
+      .apply(
+        await rows.monitors.getById(monitor.id),
+        { ok: true, result: "up", latencyMs: 12 },
+        time.nowMillis(),
+      );
+    for (const name of [ProjectEventDelivery.JOB, "system.notifications.send"])
+      for (const job of await rows.jobs.findMany({
+        where: { jobName: name, status: "pending" },
+      }))
+        await jobs.processExecution(job.jobName, job.id);
+
+    const mailNoPublicUrl = alepha.inject(MemoryEmailProvider).last;
+    expect(mailNoPublicUrl?.subject).toBe(
+      `${project.title}: Website recovered`,
+    );
+    expect(mailNoPublicUrl?.body).not.toContain("Manage notifications");
+    expect(mailNoPublicUrl?.text).not.toContain("Manage notifications:");
   });
 
   it("prunes events older than 30 days, and keeps the rest", async ({
