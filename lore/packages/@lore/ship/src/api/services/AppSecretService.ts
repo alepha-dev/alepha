@@ -1,5 +1,5 @@
 import { sigilConfig } from "@alepha/lore/sigil";
-import { CredentialSealService } from "@lore/core/api";
+import { BoundParameters, CredentialSealService } from "@lore/core/api";
 import { machines } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import {
@@ -46,6 +46,7 @@ export class AppSecretService {
   protected readonly artifacts = $repository(artifacts);
   protected readonly deployments = $repository(deployments);
   protected readonly seal = $inject(CredentialSealService);
+  protected readonly bound = $inject(BoundParameters);
   protected readonly crypto = $inject(CryptoProvider);
 
   /**
@@ -353,6 +354,50 @@ export class AppSecretService {
         `The stored value for ${row.key} could not be opened; set it again to re-seal it.`,
       );
     }
+  }
+
+  /**
+   * Opens every Lore-managed row (`LORE_MANAGED_SECRET_KEYS`) across several
+   * copies in one query (#Q5414), keeping the same managed-key-only boundary,
+   * delivery normalization and decryption error as {@link openManaged}.
+   */
+  public async openManagedMany(
+    instanceIds: readonly string[],
+  ): Promise<Map<string, Record<string, string>>> {
+    const out = new Map<string, Record<string, string>>();
+    const unique = [...new Set(instanceIds)];
+    if (unique.length === 0) {
+      return out;
+    }
+    const managedKeys = [...LORE_MANAGED_SECRET_KEYS.keys()];
+    const rows = await this.bound.collect(unique, (batch) =>
+      this.rows.findMany({
+        where: {
+          instanceId: { inArray: batch },
+          key: { inArray: managedKeys },
+        },
+      }),
+    );
+    for (const row of rows) {
+      let opened: string;
+      try {
+        opened = AppSecretService.delivered(
+          row.key,
+          await this.seal.open(row.valueSealed, AppSecretService.PURPOSE),
+        );
+      } catch {
+        throw new BadRequestError(
+          `The stored value for ${row.key} could not be opened; set it again to re-seal it.`,
+        );
+      }
+      let bucket = out.get(row.instanceId);
+      if (!bucket) {
+        bucket = {};
+        out.set(row.instanceId, bucket);
+      }
+      bucket[row.key] = opened;
+    }
+    return out;
   }
 
   /**
