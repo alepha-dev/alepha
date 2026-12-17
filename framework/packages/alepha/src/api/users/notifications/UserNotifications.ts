@@ -18,7 +18,7 @@ export class UserNotifications {
 			<h1>Your sign-in code</h1>
 			<p>Use the code below to finish signing in:</p>
 			<p style="margin: 30px 0; text-align: center;">
-				<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+				<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 					${it.code}
 				</span>
 			</p>
@@ -35,7 +35,7 @@ export class UserNotifications {
 				<h1>Votre code de connexion</h1>
 				<p>Utilisez le code ci-dessous pour terminer votre connexion :</p>
 				<p style="margin: 30px 0; text-align: center;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 						${it.code}
 					</span>
 				</p>
@@ -52,7 +52,7 @@ export class UserNotifications {
 				<h1>رمز تسجيل الدخول الخاص بك</h1>
 				<p>استخدم الرمز أدناه لإكمال تسجيل الدخول:</p>
 				<p style="margin: 30px 0; text-align: center;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
 						${it.code}
 					</span>
 				</p>
@@ -69,7 +69,7 @@ export class UserNotifications {
 				<h1>Uw aanmeldcode</h1>
 				<p>Gebruik de onderstaande code om het aanmelden te voltooien:</p>
 				<p style="margin: 30px 0; text-align: center;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
 						${it.code}
 					</span>
 				</p>
@@ -99,12 +99,14 @@ export class UserNotifications {
     sensitive: true,
     email: {
       subject: (it) =>
-        it.appName ? `${it.code} is your ${it.appName} code` : `${it.code} is your sign-in code`,
+        it.appName
+          ? `${it.code} is your ${it.appName} code`
+          : `${it.code} is your sign-in code`,
       body: (it) => `
 			<h1>Your sign-in code</h1>
 			<p>Use the code below to sign in${it.appName ? ` to ${it.appName}` : ""}:</p>
 			<p style="margin: 24px 0; text-align: left;">
-				<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+				<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 					${it.code}
 				</span>
 			</p>
@@ -124,7 +126,7 @@ export class UserNotifications {
 				<h1>Votre code de connexion</h1>
 				<p>Utilisez le code ci-dessous pour vous connecter${it.appName ? ` à ${it.appName}` : ""} :</p>
 				<p style="margin: 24px 0; text-align: left;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 						${it.code}
 					</span>
 				</p>
@@ -145,7 +147,7 @@ export class UserNotifications {
 				<h1>رمز تسجيل الدخول الخاص بك</h1>
 				<p>استخدم الرمز أدناه لتسجيل الدخول${it.appName ? ` إلى ${it.appName}` : ""}:</p>
 				<p style="margin: 30px 0; text-align: right;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
 						${it.code}
 					</span>
 				</p>
@@ -159,12 +161,14 @@ export class UserNotifications {
       nl: {
         email: {
           subject: (it) =>
-            it.appName ? `${it.code} is uw ${it.appName}-code` : `${it.code} is uw aanmeldcode`,
+            it.appName
+              ? `${it.code} is uw ${it.appName}-code`
+              : `${it.code} is uw aanmeldcode`,
           body: (it) => `
 				<h1>Uw aanmeldcode</h1>
 				<p>Gebruik de onderstaande code om u aan te melden${it.appName ? ` bij ${it.appName}` : ""}:</p>
 				<p style="margin: 30px 0; text-align: left;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
 						${it.code}
 					</span>
 				</p>
@@ -196,7 +200,9 @@ export class UserNotifications {
     sensitive: true,
     email: {
       subject: (it) =>
-        it.appName ? `No ${it.appName} account for this address` : "No account for this address",
+        it.appName
+          ? `No ${it.appName} account for this address`
+          : "No account for this address",
       body: (it) => `
 			<h1>No account for this address</h1>
 			<p>Someone asked for a code to sign in${it.appName ? ` to ${it.appName}` : ""} with ${it.email}, but no account uses this address, and new accounts are not open.</p>
@@ -224,7 +230,9 @@ export class UserNotifications {
       ar: {
         email: {
           subject: (it) =>
-            it.appName ? `لا يوجد حساب ${it.appName} لهذا العنوان` : "لا يوجد حساب لهذا العنوان",
+            it.appName
+              ? `لا يوجد حساب ${it.appName} لهذا العنوان`
+              : "لا يوجد حساب لهذا العنوان",
           body: (it) => `
 				<div dir="rtl" lang="ar">
 				<h1>لا يوجد حساب لهذا العنوان</h1>
@@ -261,7 +269,8 @@ export class UserNotifications {
   // Code-based notifications (preferred)
   public readonly passwordReset = $notification({
     category: "security",
-    description: "Email sent to users with a verification code to reset their password.",
+    description:
+      "Email sent to users with a verification code to reset their password.",
     critical: true,
     sensitive: true,
     email: {
@@ -271,7 +280,7 @@ export class UserNotifications {
 			<p>Hi ${it.email},</p>
 			<p>We received a request to reset your password. Use the code below to verify your identity:</p>
 			<p style="margin: 30px 0; text-align: center;">
-				<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+				<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 					${it.code}
 				</span>
 			</p>
@@ -289,7 +298,7 @@ export class UserNotifications {
 				<p>Bonjour,</p>
 				<p>Nous avons reçu une demande de réinitialisation de votre mot de passe. Utilisez le code ci-dessous pour confirmer votre identité :</p>
 				<p style="margin: 30px 0; text-align: center;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 						${it.code}
 					</span>
 				</p>
@@ -307,7 +316,7 @@ export class UserNotifications {
 				<p>مرحبًا،</p>
 				<p>تلقينا طلبًا لإعادة تعيين كلمة المرور الخاصة بك. استخدم الرمز أدناه للتحقق من هويتك:</p>
 				<p style="margin: 30px 0; text-align: center;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
 						${it.code}
 					</span>
 				</p>
@@ -325,7 +334,7 @@ export class UserNotifications {
 				<p>Hallo,</p>
 				<p>We hebben een verzoek ontvangen om uw wachtwoord opnieuw in te stellen. Gebruik de onderstaande code om uw identiteit te bevestigen:</p>
 				<p style="margin: 30px 0; text-align: center;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
 						${it.code}
 					</span>
 				</p>
@@ -344,7 +353,8 @@ export class UserNotifications {
 
   public readonly emailVerification = $notification({
     category: "security",
-    description: "Email sent to users with a verification code to verify their email address.",
+    description:
+      "Email sent to users with a verification code to verify their email address.",
     critical: true,
     sensitive: true,
     email: {
@@ -354,7 +364,7 @@ export class UserNotifications {
 			<p>Hi ${it.email},</p>
 			<p>Thanks for signing up! Use the code below to verify your email address:</p>
 			<p style="margin: 30px 0; text-align: center;">
-				<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+				<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 					${it.code}
 				</span>
 			</p>
@@ -372,7 +382,7 @@ export class UserNotifications {
 				<p>Bonjour,</p>
 				<p>Merci de votre inscription ! Utilisez le code ci-dessous pour vérifier votre adresse e-mail :</p>
 				<p style="margin: 30px 0; text-align: center;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;">
 						${it.code}
 					</span>
 				</p>
@@ -390,7 +400,7 @@ export class UserNotifications {
 				<p>مرحبًا،</p>
 				<p>شكرًا لتسجيلك! استخدم الرمز أدناه للتحقق من عنوان بريدك الإلكتروني:</p>
 				<p style="margin: 30px 0; text-align: center;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
 						${it.code}
 					</span>
 				</p>
@@ -408,7 +418,7 @@ export class UserNotifications {
 				<p>Hallo,</p>
 				<p>Bedankt voor uw registratie! Gebruik de onderstaande code om uw e-mailadres te bevestigen:</p>
 				<p style="margin: 30px 0; text-align: center;">
-					<span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
 						${it.code}
 					</span>
 				</p>
@@ -497,7 +507,8 @@ export class UserNotifications {
 
   public readonly phoneVerification = $notification({
     category: "security",
-    description: "SMS sent to users with a verification code to verify their phone number.",
+    description:
+      "SMS sent to users with a verification code to verify their phone number.",
     critical: true,
     sensitive: true,
     sms: {
@@ -596,7 +607,8 @@ export class UserNotifications {
 
   public readonly passkeyChanged = $notification({
     category: "security",
-    description: "Email sent to users when a passkey is added to or removed from their account.",
+    description:
+      "Email sent to users when a passkey is added to or removed from their account.",
     critical: true,
     sensitive: true,
     email: {
@@ -632,7 +644,9 @@ export class UserNotifications {
       ar: {
         email: {
           subject: (it) =>
-            it.change === "added" ? "أُضيف مفتاح مرور إلى حسابك" : "أُزيل مفتاح مرور من حسابك",
+            it.change === "added"
+              ? "أُضيف مفتاح مرور إلى حسابك"
+              : "أُزيل مفتاح مرور من حسابك",
           body: (it) => `
 				<div dir="rtl" lang="ar">
 				<h1>${it.change === "added" ? "أُضيف مفتاح مرور" : "أُزيل مفتاح مرور"}</h1>
@@ -669,7 +683,8 @@ export class UserNotifications {
 
   public readonly emailVerificationLink = $notification({
     category: "security",
-    description: "Email sent to users with a link to verify their email address.",
+    description:
+      "Email sent to users with a link to verify their email address.",
     critical: true,
     sensitive: true,
     email: {
@@ -679,12 +694,12 @@ export class UserNotifications {
 			<p>Hi ${it.email},</p>
 			<p>Thanks for signing up! Click the button below to verify your email address:</p>
 			<p style="margin: 30px 0;">
-				<a href="${it.verifyUrl}" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+				<a href="${it.verifyUrl}" class="alepha-email-cta" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
 					Verify Email
 				</a>
 			</p>
 			<p>Or copy and paste this link into your browser:</p>
-			<p style="word-break: break-all; color: #666;">${it.verifyUrl}</p>
+			<p class="alepha-email-muted" style="word-break: break-all; color: #666;">${it.verifyUrl}</p>
 			<p>This link will expire in ${it.expiresInMinutes} minutes.</p>
 			<p>If you did not create an account, please ignore this email.</p>
 			<p>Best regards,<br>The Team</p>
@@ -699,12 +714,12 @@ export class UserNotifications {
 				<p>Bonjour,</p>
 				<p>Merci de votre inscription ! Cliquez sur le bouton ci-dessous pour vérifier votre adresse e-mail :</p>
 				<p style="margin: 30px 0;">
-					<a href="${it.verifyUrl}" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+					<a href="${it.verifyUrl}" class="alepha-email-cta" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
 						Vérifier l'adresse
 					</a>
 				</p>
 				<p>Ou copiez ce lien dans votre navigateur :</p>
-				<p style="word-break: break-all; color: #666;" dir="ltr">${it.verifyUrl}</p>
+				<p class="alepha-email-muted" style="word-break: break-all; color: #666;" dir="ltr">${it.verifyUrl}</p>
 				<p>Ce lien expire dans ${it.expiresInMinutes} minutes.</p>
 				<p>Si vous n'avez pas créé de compte, ignorez cet e-mail.</p>
 			`,
@@ -719,12 +734,12 @@ export class UserNotifications {
 				<p>مرحبًا،</p>
 				<p>شكرًا لتسجيلك! انقر على الزر أدناه للتحقق من عنوان بريدك الإلكتروني:</p>
 				<p style="margin: 30px 0;">
-					<a href="${it.verifyUrl}" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+					<a href="${it.verifyUrl}" class="alepha-email-cta" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
 						تحقق من العنوان
 					</a>
 				</p>
 				<p>أو انسخ هذا الرابط والصقه في متصفحك:</p>
-				<p style="word-break: break-all; color: #666;" dir="ltr">${it.verifyUrl}</p>
+				<p class="alepha-email-muted" style="word-break: break-all; color: #666;" dir="ltr">${it.verifyUrl}</p>
 				<p>تنتهي صلاحية هذا الرابط خلال ${it.expiresInMinutes} دقيقة.</p>
 				<p>إذا لم تنشئ حسابًا، يُرجى تجاهل هذه الرسالة.</p>
 				</div>
@@ -739,12 +754,12 @@ export class UserNotifications {
 				<p>Hallo,</p>
 				<p>Bedankt voor uw registratie! Klik op de knop hieronder om uw e-mailadres te bevestigen:</p>
 				<p style="margin: 30px 0;">
-					<a href="${it.verifyUrl}" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+					<a href="${it.verifyUrl}" class="alepha-email-cta" style="background-color: #28a745; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
 						E-mailadres bevestigen
 					</a>
 				</p>
 				<p>Of kopieer deze link en plak hem in uw browser:</p>
-				<p style="word-break: break-all; color: #666;" dir="ltr">${it.verifyUrl}</p>
+				<p class="alepha-email-muted" style="word-break: break-all; color: #666;" dir="ltr">${it.verifyUrl}</p>
 				<p>Deze link verloopt over ${it.expiresInMinutes} minuten.</p>
 				<p>Heeft u geen account aangemaakt? Negeer dan deze e-mail.</p>
 			`,

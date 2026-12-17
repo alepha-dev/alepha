@@ -7,6 +7,7 @@ import {
 } from "alepha/email";
 
 import type { NotificationChannels } from "../primitives/$notification.ts";
+import { NotificationEmailShellProvider } from "../providers/NotificationEmailShellProvider.ts";
 import { NotificationAttachmentService } from "../services/NotificationAttachmentService.ts";
 import { NotificationUnsubscribeService } from "../services/NotificationUnsubscribeService.ts";
 import {
@@ -52,6 +53,7 @@ export class NotificationEmailChannel extends NotificationChannel<
 > {
   protected readonly emailProvider = $inject(EmailProvider);
   protected readonly textRenderer = $inject(EmailTextRenderer);
+  protected readonly shell = $inject(NotificationEmailShellProvider);
   protected readonly unsubscribeTokens = $inject(
     NotificationUnsubscribeService,
   );
@@ -101,7 +103,7 @@ export class NotificationEmailChannel extends NotificationChannel<
         ? await email.subject(renderVariables)
         : email.subject;
 
-    const body =
+    const rawBody =
       typeof email.body === "function"
         ? await email.body(renderVariables)
         : email.body;
@@ -109,12 +111,25 @@ export class NotificationEmailChannel extends NotificationChannel<
     // A template's own text always wins. Deriving one when it is absent is
     // what gets every existing template a plain-text part without any of
     // them being rewritten, which is the whole point: an HTML-only message
-    // scores worse with every spam filter.
+    // scores worse with every spam filter. Derived from `rawBody` before
+    // wrapping so shell chrome and hidden preview filler never pollute it.
     const declared =
       typeof email.text === "function"
         ? await email.text(renderVariables)
         : email.text;
-    const text = declared ?? this.textRenderer.fromHtml(body);
+    const text = declared ?? this.textRenderer.fromHtml(rawBody);
+
+    const body = this.isFullDocument(rawBody)
+      ? rawBody
+      : await this.shell.wrap({
+          html: rawBody,
+          subject,
+          template: payload.template,
+          category: payload.category,
+          critical: payload.critical === true,
+          lang: payload.lang,
+          unsubscribeUrl,
+        });
 
     // Framework-set, never caller-set, so there is nothing for the header
     // policy to refuse here. It guards `$email.send()`, where the map does
@@ -142,6 +157,20 @@ export class NotificationEmailChannel extends NotificationChannel<
       headers,
       attachments,
     };
+  }
+
+  /**
+   * Whether `html` already represents a complete HTML document rather than a
+   * fragment.
+   *
+   * Strips leading whitespace and leading HTML comments before checking for
+   * `<!DOCTYPE` or `<html`, so full-document templates (such as those rendered
+   * with `alepha/react/email`) bypass the email shell and are never
+   * double-wrapped.
+   */
+  protected isFullDocument(html: string): boolean {
+    const stripped = html.replace(/^(?:\s+|<!--[\s\S]*?-->)+/, "");
+    return /^(?:<!DOCTYPE\b|<html[\s>])/i.test(stripped);
   }
 
   public async send(rendered: NotificationEmailRendered) {
