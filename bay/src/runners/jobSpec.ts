@@ -34,7 +34,6 @@ export interface JobSource {
   repository?: string;
   ref?: string;
   branch?: string;
-  trust?: "pr-author-writes";
   resume?: boolean;
 }
 
@@ -107,14 +106,7 @@ const SPEC_KEYS = new Set([
   "github",
   "lane",
 ]);
-const SOURCE_KEYS = new Set([
-  "mode",
-  "repository",
-  "ref",
-  "branch",
-  "trust",
-  "resume",
-]);
+const SOURCE_KEYS = new Set(["mode", "repository", "ref", "branch", "resume"]);
 
 export class JobSpecError extends Error {}
 
@@ -248,7 +240,6 @@ export const parseJobSpec = (raw: unknown, loreUrl: string): JobSpec => {
       repository: str(s.repository, "source.repository"),
       ref: str(s.ref, "source.ref"),
       branch: str(s.branch, "source.branch"),
-      trust: str(s.trust, "source.trust") as JobSource["trust"],
       resume: s.resume === true,
     };
   }
@@ -424,8 +415,8 @@ const validateAgent = (
 export const validateSource = (source?: JobSource): void => {
   if (!source) return;
   if (source.mode === "none") {
-    if (source.repository || source.ref || source.branch || source.trust) {
-      fail("a none source names no repository, ref, branch or trust");
+    if (source.repository || source.ref || source.branch) {
+      fail("a none source names no repository, ref or branch");
     }
     return;
   }
@@ -459,14 +450,6 @@ export const validateSource = (source?: JobSource): void => {
   }
   if (branch && (!validRefName(branch) || branch.startsWith("pull/"))) {
     fail(`"${branch}" is not a branch name this bay makes`);
-  }
-  if (source.trust !== undefined) {
-    if (source.trust !== "pr-author-writes") {
-      fail(`unknown trust "${source.trust}": this bay checks pr-author-writes`);
-    }
-    if (!PULL_REF.test(ref)) {
-      fail("a trust check is for a source at pull/<n>/head");
-    }
   }
 };
 
