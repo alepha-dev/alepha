@@ -209,6 +209,7 @@ export const migrateReplicas = (key: string, app: AppRecord): AppRecord => {
 export class AppStore {
   protected readonly state = $inject(StateStore);
   protected readonly listeners = new Set<() => void>();
+  protected readonly pendingUids = new Map<string, Promise<number>>();
 
   public onChange(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -284,15 +285,44 @@ export class AppStore {
   }
 
   /** The app's uid, allocated once and kept: above every uid already given out. */
-  public async ensureUid(key: string): Promise<number> {
-    const app = this.get(key);
-    if (app?.uid) return app.uid;
-    const taken = this.list().map((a) => a.uid ?? 0);
-    const uid = Math.max(FIRST_APP_UID - 1, ...taken) + 1;
-    await this.patch(key, (a) => {
-      a.uid = uid;
-    });
-    return uid;
+  public ensureUid(key: string): Promise<number> {
+    const pending = this.pendingUids.get(key);
+    if (pending) return pending;
+    const existing = this.get(key)?.uid;
+    if (existing) return Promise.resolve(existing);
+    const work = (async () => {
+      let uid: number | undefined;
+      let changed = false;
+      let missing = false;
+      await this.state.update((state) => {
+        const apps = state.apps as unknown as Record<string, AppRecord>;
+        const app = apps[key];
+        if (!app) {
+          missing = true;
+          return;
+        }
+        if (app.uid) {
+          uid = app.uid;
+          return;
+        }
+        const taken = Object.values(apps).map((a) => a.uid ?? 0);
+        uid = Math.max(FIRST_APP_UID - 1, ...taken) + 1;
+        app.uid = uid;
+        changed = true;
+      });
+      if (missing || uid === undefined) {
+        throw new Error(`no app ${key} on this Bay`);
+      }
+      if (changed) this.emit();
+      return uid;
+    })();
+    this.pendingUids.set(key, work);
+    void work
+      .catch(() => {})
+      .finally(() => {
+        if (this.pendingUids.get(key) === work) this.pendingUids.delete(key);
+      });
+    return work;
   }
 
   protected emit(): void {

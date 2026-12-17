@@ -731,7 +731,7 @@ export class Backups {
         try {
           if (wasRunning) await this.supervisor.stop(app);
           const installed = installBundle(fetched, this.dataDir(app));
-          const secret = this.settleSecret(app, fetched, {
+          const secret = await this.settleSecret(app, fetched, {
             withKey: options.withKey,
           });
           await this.patchBackup(key, (b) => {
@@ -794,11 +794,11 @@ export class Backups {
    * operator asks (`--with-key`). Otherwise the current key stays, with a
    * warning when it is not the one the data was sealed with.
    */
-  protected settleSecret(
+  protected async settleSecret(
     app: AppRecord,
     fetched: Fetched,
     options: { withKey?: boolean; fresh?: boolean },
-  ): { outcome: string; note?: string; warning?: string } {
+  ): Promise<{ outcome: string; note?: string; warning?: string }> {
     const key = appKey(app.name, app.env);
     if (fetched.appSecretStatus === "absent")
       return {
@@ -829,7 +829,7 @@ export class Backups {
     if (replace) {
       env.APP_SECRET = snapshotKey;
       writeEnvFile(envPath, env);
-      void this.store
+      await this.store
         .patch(key, (a) => {
           a.secretSource = "backup";
         })
@@ -891,7 +891,9 @@ export class Backups {
     }
     try {
       installBundle(fetched, this.dataDir(app));
-      const secret = this.settleSecret(app, fetched, { fresh: secretFresh });
+      const secret = await this.settleSecret(app, fetched, {
+        fresh: secretFresh,
+      });
       await this.patchBackup(key, (b) => {
         b.restorePending = undefined;
         b.lastRestore = {
@@ -1218,7 +1220,6 @@ export class Backups {
             throw new Error(
               "this machine does not run apps (apps:enabled is off)",
             );
-          context.ack("running");
           const backup = await run(command.payload, context);
           await this.finish(command.id, context, { status: "done", backup });
         } catch (error) {

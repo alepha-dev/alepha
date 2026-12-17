@@ -244,4 +244,49 @@ describe("the metrics module", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("does not collect or spool inventory frames while disconnected (#Q5447)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bay-metrics-offline-"));
+    try {
+      const alepha = Alepha.create().with(AlephaServerLinksClient);
+      const reporter = alepha.inject(MetricsReporter);
+      const link = alepha.inject(
+        (await import("../src/link/MachineLink.ts")).MachineLink,
+      );
+      const inventory = alepha.inject(
+        (await import("../src/link/MachineInventory.ts")).MachineInventory,
+      );
+      await alepha.inject(ConfigStore).load(join(dir, "config.json"));
+      await alepha.inject(StateStore).load(join(dir, "state.json"));
+
+      let collects = 0;
+      inventory.register("probe", async () => {
+        collects += 1;
+        return { ok: true };
+      });
+
+      await reporter.tick();
+      await reporter.tick();
+      expect(collects).toBe(0);
+
+      // Direct inventory sends while disconnected are dropped rather than spooled.
+      link.send({
+        type: "inventory",
+        at: new Date().toISOString(),
+        data: {},
+      });
+      link.send({
+        type: "event",
+        id: "ev-1",
+        kind: "test",
+        at: new Date().toISOString(),
+        data: {},
+      });
+      const spool = (link as unknown as { spool: Array<{ type: string }> })
+        .spool;
+      expect(spool.map((f) => f.type)).toEqual(["event"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

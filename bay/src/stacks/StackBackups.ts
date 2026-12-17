@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import {
   createHash,
   createHmac,
@@ -28,6 +27,7 @@ import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { containerName } from "../apps/DockerClient.ts";
 import { Backups } from "../backups/Backups.ts";
 import type { BackupTarget } from "../backups/BackupTarget.ts";
+import { snapshot } from "../backups/sqlite.ts";
 import { ControlRefusal } from "../control/ControlServer.ts";
 import { Ledger } from "../daemon/Ledger.ts";
 import { compose, composeCommand } from "./compose.ts";
@@ -100,7 +100,7 @@ export class StackBackups {
     if (!store)
       throw new ControlRefusal(
         "backups have nowhere to go: set apps:backup:endpoint, :bucket, :accessKeyId and :secretAccessKey (bay set)",
-        409,
+        412,
       );
     return store.target;
   }
@@ -200,13 +200,18 @@ export class StackBackups {
                 `files in the volumes of ${service} (the hook dumps its database, not its disk)`,
               ],
       };
-      await target.put(
-        `${key}.json`,
-        JSON.stringify({
-          ...manifest,
-          signature: signed(manifest, target.signingKey),
-        }),
-      );
+      try {
+        await target.put(
+          `${key}.json`,
+          JSON.stringify({
+            ...manifest,
+            signature: signed(manifest, target.signingKey),
+          }),
+        );
+      } catch (error) {
+        await target.delete(key).catch(() => {});
+        throw error;
+      }
       const pruned = await this.prune(stack, env, service);
       this.log.info("Backed up a stack service", {
         stack: stackKey(stack, env),
@@ -228,8 +233,13 @@ export class StackBackups {
   ): Promise<Array<{ key: string; at: string; storedBytes: number }>> {
     this.member(stack, env, service);
     const objects = await this.target().list(this.prefix(stack, env, service));
+    const manifests = new Set(
+      objects
+        .filter((o) => o.key.endsWith(".dump.gz.json"))
+        .map((o) => o.key.slice(0, -".json".length)),
+    );
     return objects
-      .filter((o) => o.key.endsWith(".dump.gz"))
+      .filter((o) => o.key.endsWith(".dump.gz") && manifests.has(o.key))
       .map((o) => ({
         key: o.key,
         // The name is the time it was taken, with `-` for `:`.
@@ -408,25 +418,7 @@ export class StackBackups {
     }
     if ("sqlite" in hook) {
       const file = await this.hostPath(container, hook.sqlite);
-      const db = new Database(file, { readonly: true });
-      try {
-        db.run(`VACUUM INTO '${out.replaceAll("'", "''")}'`);
-      } finally {
-        db.close();
-      }
-      const copy = new Database(out, { readonly: true });
-      try {
-        const row = copy.query("PRAGMA integrity_check").get() as Record<
-          string,
-          string
-        >;
-        if (Object.values(row)[0] !== "ok")
-          throw new Error(
-            `the copy of ${hook.sqlite} fails its integrity check`,
-          );
-      } finally {
-        copy.close();
-      }
+      snapshot(file, out);
       return;
     }
     await this.exec(container, ["sh", "-c", hook.command], { stdout: out });

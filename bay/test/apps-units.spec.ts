@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 
 import { Alepha } from "alepha";
 
@@ -54,7 +55,7 @@ import {
 } from "../src/apps/DockerClient.ts";
 import { loadManifest } from "../src/apps/manifest.ts";
 import { selectRuntime } from "../src/apps/runtimeImages.ts";
-import { untar } from "../src/apps/untar.ts";
+import { MAX_META_BYTES, untar } from "../src/apps/untar.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import { BayDoctor } from "../src/core/BayDoctor.ts";
@@ -148,6 +149,172 @@ describe("untar", () => {
       ),
     ).toContain("neither a gzip nor a zstd");
     expect(existsSync(join(dir, "evil"))).toBe(false);
+  });
+
+  it("enforces maxTotal, caps PAX/GNU metadata, and handles malformed PAX/sizes (#Q5447)", async () => {
+    // maxTotal across multiple small files
+    expect(
+      await failure(() =>
+        untar(
+          archive(
+            zstdTar([
+              { name: "a.txt", data: "12345" },
+              { name: "b.txt", data: "67890" },
+            ]),
+          ),
+          join(dir, "tot"),
+          100,
+          8,
+        ),
+      ),
+    ).toContain("exceeds the 8 byte limit");
+
+    // Oversized PAX metadata entry (> MAX_META_BYTES)
+    const rawHeader = (
+      name: string,
+      sizeField: string | Buffer,
+      type: string,
+    ) => {
+      const h = Buffer.alloc(512);
+      h.write(name, 0, "utf8");
+      h.write("0000644\0", 100);
+      h.write("0000000\0", 108);
+      h.write("0000000\0", 116);
+      if (typeof sizeField === "string") h.write(sizeField, 124);
+      else sizeField.copy(h, 124);
+      h.write("00000000000\0", 136);
+      h.fill(0x20, 148, 156);
+      h[156] = type.charCodeAt(0);
+      h.write("ustar\0", 257);
+      h.write("00", 263);
+      let sum = 0;
+      for (const b of h) sum += b;
+      h.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+      return h;
+    };
+
+    const bigPaxSize =
+      (MAX_META_BYTES + 1).toString(8).padStart(11, "0") + "\0";
+    const bigPaxTar = Buffer.concat([
+      rawHeader("pax", bigPaxSize, "x"),
+      Buffer.alloc(1024),
+    ]);
+    expect(
+      await failure(() =>
+        untar(archive(gzipSync(bigPaxTar), "bigpax.tar.gz"), join(dir, "pax1")),
+      ),
+    ).toContain("metadata entry");
+
+    // Malformed negative PAX record length must not infinite-loop
+    const badPaxBody = Buffer.from("-5 path=foo\n");
+    const badPaxPad = Buffer.alloc((512 - (badPaxBody.length % 512)) % 512);
+    const badPaxTar = Buffer.concat([
+      rawHeader(
+        "pax",
+        badPaxBody.length.toString(8).padStart(11, "0") + "\0",
+        "x",
+      ),
+      badPaxBody,
+      badPaxPad,
+      rawHeader("ok.txt", "00000000002\0", "0"),
+      Buffer.concat([Buffer.from("ok"), Buffer.alloc(510)]),
+      Buffer.alloc(1024),
+    ]);
+    const outBadPax = join(dir, "badpax");
+    await untar(archive(gzipSync(badPaxTar), "badpax.tar.gz"), outBadPax);
+    expect(readFileSync(join(outBadPax, "ok.txt"), "utf8")).toBe("ok");
+
+    // Invalid (NaN) octal size rejected before opening any file descriptor
+    const nanSizeTar = Buffer.concat([
+      rawHeader("bad.txt", "notanumber!\0", "0"),
+      Buffer.alloc(1024),
+    ]);
+    expect(
+      await failure(() =>
+        untar(
+          archive(gzipSync(nanSizeTar), "nansize.tar.gz"),
+          join(dir, "nan"),
+        ),
+      ),
+    ).toContain("invalid size");
+
+    // Negative GNU base-256 size rejected
+    const negSize = Buffer.alloc(12, 0xff);
+    const negSizeTar = Buffer.concat([
+      rawHeader("neg.txt", negSize, "0"),
+      Buffer.alloc(1024),
+    ]);
+    expect(
+      await failure(() =>
+        untar(
+          archive(gzipSync(negSizeTar), "negsize.tar.gz"),
+          join(dir, "neg"),
+        ),
+      ),
+    ).toContain("negative size");
+  });
+});
+
+describe("AppStore.ensureUid & AppSupervisor.cancelAllWatches (#Q5447)", () => {
+  it("allocates distinct UIDs atomically under concurrency and waits for persistence", async () => {
+    const alepha = Alepha.create();
+    const state = alepha.inject(StateStore);
+    const statePath = join(dir, "state.json");
+    await state.load(statePath);
+    const store = alepha.inject(AppStore);
+    await store.upsert({
+      name: "a",
+      env: "prod",
+      domains: [],
+      release: "r1",
+      port: 3000,
+      runtime: "node",
+      static: false,
+    });
+    await store.upsert({
+      name: "b",
+      env: "prod",
+      domains: [],
+      release: "r1",
+      port: 3001,
+      runtime: "node",
+      static: false,
+    });
+    const [u1, u2, u3] = await Promise.all([
+      store.ensureUid("a/prod"),
+      store.ensureUid("a/prod"),
+      store.ensureUid("b/prod"),
+    ]);
+    expect(u1).toBe(u2);
+    expect(u1).not.toBe(u3);
+    const onDisk = JSON.parse(readFileSync(statePath, "utf8"));
+    expect(onDisk.apps["a/prod"].uid).toBe(u1);
+    expect(onDisk.apps["b/prod"].uid).toBe(u3);
+  });
+
+  it("aborts rollback watch sleep immediately on cancelAllWatches", async () => {
+    const alepha = Alepha.create();
+    await alepha.inject(StateStore).load(join(dir, "state-watch.json"));
+    const supervisor = alepha.inject(AppSupervisor);
+    supervisor.rollbackWindowMillis = 60_000;
+    supervisor.rollbackIntervalMillis = 60_000;
+    const watch = supervisor.watchAndRollback(
+      {
+        name: "api",
+        env: "prod",
+        domains: [],
+        release: "r2",
+        port: 3000,
+        runtime: "node",
+        static: false,
+      },
+      "r1",
+    );
+    const started = Date.now();
+    await Bun.sleep(20);
+    supervisor.cancelAllWatches();
+    expect(await watch).toBe("cancelled");
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });
 

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, type Stats } from "node:fs";
+import { stat } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 
 import { $inject } from "alepha";
@@ -180,6 +181,7 @@ export class AppProxy {
   protected server?: Server<SocketData>;
   protected readonly extra = new Map<string, Server<SocketData>>();
   protected flusher?: ReturnType<typeof setInterval>;
+  protected unwatchStore?: () => void;
   protected root = "";
   /**
    * Peers whose edge headers are kept and who are told the request came
@@ -214,7 +216,8 @@ export class AppProxy {
 
   public start(root: string, hostname: string, port: number): void {
     this.root = root;
-    this.store.onChange(() => this.rulesCache.clear());
+    this.unwatchStore?.();
+    this.unwatchStore = this.store.onChange(() => this.rulesCache.clear());
     this.server = this.serve(hostname, port);
     this.flusher = setInterval(
       () => void this.flushLastSeen(),
@@ -285,18 +288,29 @@ export class AppProxy {
     const server = this.server;
     if (!server) return;
     this.server = undefined;
+    this.unwatchStore?.();
+    this.unwatchStore = undefined;
     if (this.flusher) clearInterval(this.flusher);
-    for (const extra of this.extra.values()) void extra.stop(false);
+    this.flusher = undefined;
+    const extras = [...this.extra.values()];
     this.extra.clear();
+    const extraStopping = extras.map((extra) => extra.stop(false));
     for (const probe of this.probes.values()) probe.abort();
     this.probes.clear();
     const stopping = server.stop(false);
     const deadline = Date.now() + 30_000;
-    while (server.pendingRequests > 0 && Date.now() < deadline)
+    while (
+      (server.pendingRequests > 0 ||
+        extras.some((extra) => extra.pendingRequests > 0)) &&
+      Date.now() < deadline
+    )
       await Bun.sleep(50);
     for (const ws of this.sockets) ws.close(1001, "Bay is restarting");
     this.sockets.clear();
-    await Promise.race([stopping, Bun.sleep(5000)]);
+    await Promise.race([
+      Promise.all([stopping, ...extraStopping]),
+      Bun.sleep(5000),
+    ]);
     await this.flushLastSeen();
   }
 
@@ -362,15 +376,22 @@ export class AppProxy {
     const trusted = Boolean(peer && this.trustedPeers.has(peer));
 
     if (app.runtime !== "image") {
-      const file = this.findStatic(app, url.pathname);
+      const file = await this.findStaticEntry(app, url.pathname);
       if (file) {
-        const response = this.serveFile(request, app, url.pathname, file, 200);
+        const response = await this.serveFile(
+          request,
+          app,
+          url.pathname,
+          file.path,
+          200,
+          file.stat,
+        );
         this.touch(key, response.status);
         return response;
       }
       if (app.static) {
         if (app.stopped) return this.answer(503, "app stopped");
-        const response = this.serveFallback(request, app, url.pathname);
+        const response = await this.serveFallback(request, app, url.pathname);
         this.touch(key, response.status);
         return response;
       }
@@ -538,9 +559,13 @@ export class AppProxy {
     key: string,
     headers: Record<string, string>,
   ): Promise<Response> {
-    const body = request.body ? await request.arrayBuffer() : undefined;
-    const bodyless = !body || body.byteLength === 0;
-    const replayable = IDEMPOTENT_METHODS.has(request.method) && bodyless;
+    const hasBody =
+      request.body !== null &&
+      request.method !== "GET" &&
+      request.method !== "HEAD";
+    const replayable = IDEMPOTENT_METHODS.has(request.method) && !hasBody;
+    const canRetryBody = () =>
+      !hasBody || (!request.bodyUsed && !request.body?.locked);
     const deadline = Date.now() + HOLD_MILLIS;
     const tried = new Set<number>();
     let retried = false;
@@ -578,7 +603,7 @@ export class AppProxy {
           {
             method: request.method,
             headers,
-            body: bodyless ? undefined : body,
+            body: hasBody ? request.body : undefined,
             redirect: "manual",
             decompress: false,
             signal: request.signal,
@@ -590,13 +615,18 @@ export class AppProxy {
           return this.answer(499, "client closed the request");
         const code = (error as { code?: string }).code ?? "";
         const dial = isDialFailure(code);
-        if (dial && this.supervisor.held(key) && Date.now() < deadline) {
+        if (
+          dial &&
+          canRetryBody() &&
+          this.supervisor.held(key) &&
+          Date.now() < deadline
+        ) {
           await Bun.sleep(200);
           continue;
         }
         this.eject(key, replica.port);
         tried.add(replica.port);
-        if (!retried && (dial || replayable)) {
+        if (!retried && canRetryBody() && (dial || replayable)) {
           retried = true;
           continue;
         }
@@ -677,7 +707,10 @@ export class AppProxy {
     return [app.release, ...names.sort().toReversed()];
   }
 
-  public findStatic(app: AppRecord, urlPath: string): string | undefined {
+  protected async findStaticEntry(
+    app: AppRecord,
+    urlPath: string,
+  ): Promise<{ path: string; stat: Stats } | undefined> {
     let clean = cleanPath(urlPath);
     if (CONFIG_FILES.has(clean)) return undefined;
     if (clean === "/") clean = "/index.html";
@@ -691,25 +724,49 @@ export class AppProxy {
         const candidate = join(base, name);
         if (!candidate.startsWith(base + sep)) continue;
         try {
-          if (statSync(candidate).isFile()) return candidate;
+          const st = await stat(candidate);
+          if (st.isFile()) return { path: candidate, stat: st };
         } catch {}
       }
     }
     return undefined;
   }
 
-  protected serveFallback(
+  public async findStatic(
+    app: AppRecord,
+    urlPath: string,
+  ): Promise<string | undefined> {
+    return (await this.findStaticEntry(app, urlPath))?.path;
+  }
+
+  protected async serveFallback(
     request: Request,
     app: AppRecord,
     urlPath: string,
-  ): Response {
+  ): Promise<Response> {
     const clean = cleanPath(urlPath);
     if (!extname(clean) && !CONFIG_FILES.has(clean)) {
-      const shell = this.findStatic(app, "/200.html");
-      if (shell) return this.serveFile(request, app, urlPath, shell, 200);
+      const shell = await this.findStaticEntry(app, "/200.html");
+      if (shell)
+        return this.serveFile(
+          request,
+          app,
+          urlPath,
+          shell.path,
+          200,
+          shell.stat,
+        );
     }
-    const notFound = this.findStatic(app, "/404.html");
-    if (notFound) return this.serveFile(request, app, urlPath, notFound, 404);
+    const notFound = await this.findStaticEntry(app, "/404.html");
+    if (notFound)
+      return this.serveFile(
+        request,
+        app,
+        urlPath,
+        notFound.path,
+        404,
+        notFound.stat,
+      );
     return this.answer(404, "404 page not found");
   }
 
@@ -740,13 +797,26 @@ export class AppProxy {
     return rules;
   }
 
-  protected serveFile(
+  protected async serveFile(
     request: Request,
     app: AppRecord,
     urlPath: string,
     file: string,
     status: number,
-  ): Response {
+    fileStat?: Stats,
+  ): Promise<Response> {
+    let baseStat = fileStat;
+    if (!baseStat) {
+      try {
+        baseStat = await stat(file);
+        if (!baseStat.isFile()) return this.answer(404, "404 page not found");
+      } catch (error) {
+        const code = (error as { code?: string }).code;
+        if (code === "ENOENT" || code === "ENOTDIR")
+          return this.answer(404, "404 page not found");
+        throw error;
+      }
+    }
     const headers: Record<string, string | string[] | undefined> = {
       [INGRESS_HEADER]: "1",
       vary: "Accept-Encoding",
@@ -760,6 +830,8 @@ export class AppProxy {
     const type = Bun.file(file).type;
     headers["content-type"] = type;
     let body = Bun.file(file);
+    let servedStat = baseStat;
+    let encoding: string | undefined;
     const accept = request.headers.get("accept-encoding") ?? "";
     for (const [token, suffix] of [
       ["br", ".br"],
@@ -767,9 +839,12 @@ export class AppProxy {
     ] as const) {
       if (!accept.includes(token)) continue;
       try {
-        if (statSync(file + suffix).isFile()) {
+        const st = await stat(file + suffix);
+        if (st.isFile()) {
           body = Bun.file(file + suffix);
           headers["content-encoding"] = token;
+          servedStat = st;
+          encoding = token;
           break;
         }
       } catch {}
@@ -782,7 +857,9 @@ export class AppProxy {
       for (const v of Array.isArray(value) ? value : [value])
         out.append(name, v);
     }
-    const etag = `"${statSync(file).mtimeMs.toString(36)}-${statSync(file).size.toString(36)}"`;
+    const etag = encoding
+      ? `"${servedStat.mtimeMs.toString(36)}-${servedStat.size.toString(36)}-${encoding}"`
+      : `"${servedStat.mtimeMs.toString(36)}-${servedStat.size.toString(36)}"`;
     out.set("etag", etag);
     if (status === 200 && request.headers.get("if-none-match") === etag)
       return new Response(null, { status: 304, headers: out });

@@ -48,12 +48,6 @@ export class Restarter {
           `Bay does not restart while ${jobs.length} job(s) run (${jobs.join(", ")}): a restart would kill them. Try again once they end`,
         );
       }
-      const running = this.ledger.running();
-      if (running.length > 0) {
-        throw new Error(
-          `Bay does not restart while this runs: ${running.join(", ")}. Try again once it is done`,
-        );
-      }
       const restart = this.services.supervised(paths.mode)
         ? this.services.selfRestart(paths.mode)
         : undefined;
@@ -62,6 +56,9 @@ export class Restarter {
           "No supervisor runs this Bay (no systemd unit or LaunchAgent started it), so nothing would start it again: restart it on the machine",
         );
       }
+      // Freeze the ledger before acknowledging so no deploy, backup or write
+      // job can start while the restart is in flight.
+      this.ledger.freeze("restart");
       // From the check above to the stop, no job is taken (#Q5290): one
       // sent meanwhile is refused busy, and Lore queues it again.
       this.runners.close(RESTARTING_REASON);
@@ -76,12 +73,14 @@ export class Restarter {
         });
       } catch (error) {
         this.runners.reopen(RESTARTING_REASON);
+        this.ledger.unfreeze();
         throw error;
       }
       setTimeout(() => {
         void this.services.run(restart).catch(async (error) => {
           this.log.warn("The supervisor did not restart Bay", { error });
           this.runners.reopen(RESTARTING_REASON);
+          this.ledger.unfreeze();
           await this.state.update((state) => {
             state.restart = undefined;
           });
