@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "34bff309-3085-4e05-a790-2834e185f996",
+  "prevIds": ["29522298-d4af-4c19-a30a-8deea9aa309f"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_agents", "agent"],
+      "writes": [
+        "s|col|public.chat_agents.agent",
+        "n|col|public.chat_agents.agent",
+        "e|col|public.chat_agents.agent"
+      ],
+      "reads": ["n|tbl|public.chat_agents", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_agents",
+        "name": "agent",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
