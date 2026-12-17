@@ -55,10 +55,23 @@ const throwSiteFrame = (stack: string): string => {
  * bug is lost each time it is *not* fixed.
  *
  * - `name.<hash>.ext` → `name.ext` (hash = 6+ alphanumerics between dots)
+ * - `server/<runtime>/<hash>.js` → `server/<runtime>/[hash].js`: the server
+ *   build (`alepha build`, runtime `node`, `bun` or `workerd`) names its
+ *   chunks with the hash alone (`server/bun/DpHV9kO-.js`), so the rule above
+ *   never saw them and every deploy started a new group (#Q5331). Only inside
+ *   that build directory: a hash-only name looks like any short file name
+ *   (`helpers.js`), which must keep its identity everywhere else. The cost:
+ *   two chunks throwing the same error from functions of one name (every
+ *   action's `handler`) now share a group; a group split at every deploy
+ *   cost more.
  * - trailing `:line:col` or `:line` removed
  */
 const normalizeFrame = (frame: string): string =>
   frame
     .trim()
     .replace(/\.[A-Za-z0-9_-]{6,}\.(m?js|css)\b/g, ".$1")
+    .replace(
+      /\b(server\/(?:node|bun|workerd)\/)[A-Za-z0-9_-]{6,12}\.(m?js)\b/g,
+      "$1[hash].$2",
+    )
     .replace(/:\d+(?::\d+)?(?=\)?$)/g, "");

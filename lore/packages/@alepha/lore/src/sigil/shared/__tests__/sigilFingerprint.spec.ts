@@ -18,6 +18,52 @@ describe("sigilFingerprintSource", () => {
     expect(after).toBe(before);
   });
 
+  it("keeps one identity across a rebuild of the server bundle, whose chunks are named by hash alone (#Q5331)", () => {
+    // The throw sites of two groups split by consecutive deploys of the Bun
+    // build: same error, same line and column, two chunk names.
+    const name = "SERVER_NOT_READY";
+    const at = (chunk: string) =>
+      `${name}: Server is not ready yet.\n    at handler (/app/server/bun/${chunk}:13:6581)`;
+
+    expect(sigilFingerprintSource(name, at("B2BjxfJ8.js"))).toBe(
+      sigilFingerprintSource(name, at("DpHV9kO-.js")),
+    );
+
+    const run = (frame: string) =>
+      sigilFingerprintSource("Error", `Error\n    at run (${frame})`);
+    expect(run("file:///app/dist/server/node/Qq0-Zz11.js:9:9")).toBe(
+      run("file:///app/dist/server/node/Ab3_xY9z.js:1:2"),
+    );
+    expect(run("server/workerd/a1B2c3D4.js:7:1")).toBe(
+      run("server/workerd/GnSZjZA9.js:4:10"),
+    );
+    expect(
+      sigilFingerprintSource(
+        "Error",
+        "Error\n    at run (server/workerd/GnSZjZA9.js:4:10)",
+      ),
+    ).toBe("Error:at run (server/workerd/[hash].js)");
+  });
+
+  it("keeps a named source file's name, outside the server build or not a hash-length name (#Q5331)", () => {
+    const fp = (frame: string) =>
+      sigilFingerprintSource("Error", `Error\n    at f (${frame})`);
+
+    expect(fp("/src/users/UserService.ts:3:1")).toBe(
+      "Error:at f (/src/users/UserService.ts)",
+    );
+    expect(fp("/app/index.js:3:1")).toBe("Error:at f (/app/index.js)");
+    expect(fp("/app/lib/helpers.js:3:1")).toBe(
+      "Error:at f (/app/lib/helpers.js)",
+    );
+    expect(fp("/app/server/bun/index.js:3:1")).toBe(
+      "Error:at f (/app/server/bun/index.js)",
+    );
+    expect(fp("/app/lib/helpers.js:3:1")).not.toBe(
+      fp("/app/lib/handlers.js:3:1"),
+    );
+  });
+
   it("separates different throw sites", () => {
     const a = sigilFingerprintSource(
       "TypeError",
