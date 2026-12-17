@@ -1756,9 +1756,6 @@ export default {
   "reports.team.mcp.refused": "Refused",
   "reports.team.mcp.error": "Errors",
   "reports.team.mcp.empty": "No MCP call reached this project in the period.",
-  "reports.team.explorer.title": "Explore",
-  "reports.team.explorer.definition":
-    "Query this project's activity and MCP calls yourself: group, filter, chart.",
   "reports.team.day.0": "Mon",
   "reports.team.day.1": "Tue",
   "reports.team.day.2": "Wed",
