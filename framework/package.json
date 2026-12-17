@@ -39,7 +39,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "alepha": "^0.37.0",
     "depcheck": "^1.4.7",
-    "oxfmt": "^0.82.0",
+    "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.0.2009",
     "rolldown": "~1.5.0",

@@ -101,23 +101,23 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "sharp": "0.35.6"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@alepha/ui": "workspace:*",
     "@aparajita/capacitor-secure-storage": "8.0.1",
     "@capacitor/app": "9.0.2",
     "@capacitor/core": "9.2.0",
-    "@capacitor/device": "9.0.2",
-    "@capacitor/haptics": "9.0.0",
-    "@capacitor/splash-screen": "9.0.2",
-    "@capgo/capacitor-updater": "9.1.2",
-    "@capgo/cli": "8.129.2",
+    "@capacitor/device": "^9.0.2",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capgo/capacitor-updater": "^9.1.4",
+    "@capgo/cli": "^8.129.2",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "alepha": "0.37.0",
-    "lucide-react": "^1.92.0",
+    "lucide-react": "^1.93.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rolldown": "~1.5.0",
@@ -134,7 +134,7 @@
     "@capacitor/device": "^9.0.0",
     "@capacitor/haptics": "^9.0.0",
     "@capacitor/splash-screen": "^9.0.0",
-    "@capgo/capacitor-updater": "9.1.2",
+    "@capgo/capacitor-updater": "^9.1.2",
     "alepha": "^0.37.0",
     "lucide-react": "^1.52.0"
   },
