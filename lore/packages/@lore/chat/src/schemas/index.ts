@@ -8,6 +8,10 @@
  */
 export { ChatFeedKind } from "./ChatFeedKind.ts";
 export {
+  type AssistantSessionResource,
+  assistantSessionResourceSchema,
+} from "../api/schemas/assistantSessionResourceSchema.ts";
+export {
   CHAT_AGENT_SOURCES,
   type ChatAgentBody,
   type ChatAgentResource,

@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 
-import { LorePermissions } from "@lore/core/api";
+import { HostJobs, LorePermissions } from "@lore/core/api";
+import {
+  AGENT_MODELS,
+  type AgentId,
+  modelBelongsTo,
+  projects,
+} from "@lore/core/schemas";
 import { $inject } from "alepha";
+import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
@@ -11,10 +18,12 @@ import { type ChatAgent, chatAgents } from "../entities/chatAgents.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
+import { chatSessions } from "../entities/chatSessions.ts";
+import type { AssistantSessionResource } from "../schemas/assistantSessionResourceSchema.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import { ChatAgentEngine } from "./ChatAgentEngine.ts";
 import { ChatAgentRunner } from "./ChatAgentRunner.ts";
-import { type ChatPageContext } from "./ChatHostPreamble.ts";
+import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
@@ -32,6 +41,8 @@ export interface AssistantConversationResource {
   title?: string;
   updatedAt: string;
   agent: string;
+  status: "running" | "paused" | "idle";
+  warm: boolean;
 }
 
 export interface AssistantSendResult {
@@ -53,10 +64,15 @@ export class ChatPersonalRoomService {
   public static readonly MAX_HISTORY = 50;
   public static readonly TITLE_LENGTH = 80;
 
+  protected readonly projects = $repository(projects);
+  protected readonly ranks = $inject(RankService);
   protected readonly rooms = $repository(chatRooms);
   protected readonly members = $repository(chatRoomMembers);
   protected readonly messages = $repository(chatMessages);
   protected readonly agents = $repository(chatAgents);
+  protected readonly sessions = $repository(chatSessions);
+  protected readonly hostJobs = $inject(HostJobs);
+  protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly roomService = $inject(ChatRoomService);
   protected readonly messageService = $inject(ChatMessageService);
   protected readonly parser = $inject(ChatMentionParser);
@@ -166,9 +182,20 @@ export class ChatPersonalRoomService {
     if (rooms.length === 0) {
       return [];
     }
+    const roomIds = rooms.map((r) => r.id);
+    const sessionRows = await this.sessions.findMany({
+      where: {
+        roomId: { inArray: roomIds },
+        userId: { eq: userId },
+        agentKey: { eq: agentKey },
+      },
+    });
+    const sessionByRoom = new Map(sessionRows.map((s) => [s.roomId, s]));
+
     const details = await Promise.all(
       rooms.map(async (room) => {
-        const [firstHuman, latest] = await Promise.all([
+        const session = sessionByRoom.get(room.id);
+        const [firstHuman, latest, activeAnswer, liveJob] = await Promise.all([
           this.messages.findMany({
             where: {
               roomId: { eq: room.id },
@@ -186,21 +213,218 @@ export class ChatPersonalRoomService {
             orderBy: [{ column: "id", direction: "desc" }],
             limit: 1,
           }),
+          session?.activeAnswerId
+            ? this.messages.findOne({
+                where: { id: { eq: session.activeAnswerId } },
+              })
+            : Promise.resolve(undefined),
+          session?.jobId
+            ? this.hostJobs.get(session.jobId)
+            : Promise.resolve(undefined),
         ]);
         const firstLine = firstHuman[0]?.body
           .split("\n")
           .find((line) => line.trim())
           ?.trim()
           .slice(0, ChatPersonalRoomService.TITLE_LENGTH);
+        const runStatus = activeAnswer?.agentRun?.status;
+        const status: "running" | "paused" | "idle" =
+          runStatus === "running" || runStatus === "paused"
+            ? runStatus
+            : "idle";
         return {
           id: room.id,
           ...(firstLine ? { title: firstLine } : {}),
           updatedAt: latest[0]?.createdAt ?? room.updatedAt,
           agent: room.agent ?? "lore",
+          status,
+          warm: liveJob?.status === "running",
         };
       }),
     );
     return details.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  /**
+   * Caller-scoped session metadata, overrides, available models and chat
+   * skills for the expanded harness (#E223, #F1611, #Q5417). Works before
+   * turn 1 (without `roomId` or without a `chat_sessions` row) by reading the
+   * resolved engine defaults.
+   */
+  public async getSession(
+    projectId: number,
+    user: UserAccountToken,
+    query: { roomId?: string; agentId?: string },
+  ): Promise<AssistantSessionResource> {
+    const room = query.roomId
+      ? await this.personalRoom(projectId, query.roomId, user.id)
+      : undefined;
+    const agentKey = room ? (room.agent ?? "lore") : (query.agentId ?? "lore");
+    const agentRow =
+      agentKey === "lore"
+        ? undefined
+        : await this.liveAgent(projectId, agentKey);
+
+    const [resolved, session] = await Promise.all([
+      this.engine.of(projectId, agentRow),
+      room
+        ? this.sessions.findOne({
+            where: {
+              roomId: { eq: room.id },
+              userId: { eq: user.id },
+              agentKey: { eq: agentKey },
+            },
+          })
+        : Promise.resolve(undefined),
+    ]);
+
+    const agentCli =
+      session?.agentCli ?? (resolved.ok ? resolved.agent : undefined);
+    const host = resolved.ok ? resolved.host : undefined;
+    const hostModels = agentCli ? host?.hostAgentModels?.[agentCli] : undefined;
+    const availableModels = hostModels?.length
+      ? hostModels.map((m) => ({ id: m.id, label: m.label ?? m.id }))
+      : agentCli && agentCli in AGENT_MODELS
+        ? AGENT_MODELS[agentCli as AgentId].map((m) => ({
+            id: m.model,
+            label: m.alias,
+          }))
+        : [];
+
+    const defaultSource: "read" | "none" = resolved.ok
+      ? resolved.source
+      : "none";
+    const sourceOverride =
+      defaultSource === "none" ? null : (session?.sourceOverride ?? null);
+    const source: "read" | "none" =
+      defaultSource === "none" ? "none" : (session?.sourceOverride ?? "read");
+
+    const defaultModel = resolved.ok ? resolved.model : undefined;
+    const modelOverride = session?.modelOverride ?? null;
+    const model =
+      session?.modelOverride ?? session?.model ?? defaultModel ?? "default";
+
+    const skills = await this.preamble.availableSkills(
+      projectId,
+      agentRow?.tools ?? undefined,
+    );
+
+    const [liveJob, activeAnswer] = await Promise.all([
+      session?.jobId
+        ? this.hostJobs.get(session.jobId)
+        : Promise.resolve(undefined),
+      session?.activeAnswerId
+        ? this.messages.findOne({
+            where: { id: { eq: session.activeAnswerId } },
+          })
+        : Promise.resolve(undefined),
+    ]);
+
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    const canReadMachine = project?.organizationId
+      ? await this.ranks.can(project.organizationId, "machine:read", user)
+      : false;
+
+    let jobId: string | undefined;
+    if (canReadMachine) {
+      jobId = session?.jobId ?? undefined;
+      if (!jobId && room) {
+        const recent = await this.messages.findMany({
+          where: { roomId: { eq: room.id }, agent: { isNotNull: true } },
+          orderBy: [{ column: "id", direction: "desc" }],
+          limit: 5,
+        });
+        jobId = recent.find((m) => m.agentRun?.jobId)?.agentRun?.jobId;
+      }
+    }
+
+    const runStatus = activeAnswer?.agentRun?.status;
+    const activeStatus: "running" | "paused" | "idle" =
+      runStatus === "running" || runStatus === "paused" ? runStatus : "idle";
+
+    return {
+      ...(host?.slug ? { machineSlug: host.slug } : {}),
+      ...(agentCli ? { runner: agentCli } : {}),
+      ...(resolved.ok && resolved.account?.name
+        ? { accountName: resolved.account.name }
+        : {}),
+      model,
+      ...(defaultModel ? { defaultModel } : {}),
+      modelOverride,
+      availableModels,
+      source,
+      defaultSource,
+      sourceOverride,
+      skills,
+      ...(session?.workspace ? { workspace: session.workspace } : {}),
+      ...(session?.ref ? { ref: session.ref } : {}),
+      ...(session?.commit ? { commit: session.commit } : {}),
+      warm: liveJob?.status === "running",
+      ...(session?.contextTokens !== undefined
+        ? { contextTokens: session.contextTokens }
+        : {}),
+      ...(session?.contextWindow !== undefined
+        ? { contextWindow: session.contextWindow }
+        : {}),
+      ...(session?.turns !== undefined ? { turns: session.turns } : {}),
+      ...(session?.lastTurnMs !== undefined
+        ? { lastTurnMs: session.lastTurnMs }
+        : {}),
+      ...(jobId ? { jobId } : {}),
+      activeStatus,
+    };
+  }
+
+  /**
+   * Updates per-conversation narrow-only model/source overrides and recycles
+   * any warm live job (#Q5417).
+   */
+  public async updateSession(
+    projectId: number,
+    roomId: string,
+    user: UserAccountToken,
+    patch: {
+      modelOverride?: string | null;
+      sourceOverride?: "read" | "none" | null;
+    },
+  ): Promise<AssistantSessionResource> {
+    this.assertCanChat(user);
+    const room = await this.personalRoom(projectId, roomId, user.id);
+    const agentKey = room.agent ?? "lore";
+    const agentRow =
+      agentKey === "lore"
+        ? undefined
+        : await this.liveAgent(projectId, agentKey);
+    if (agentKey !== "lore" && !agentRow) {
+      throw new NotFoundError("This agent no longer exists");
+    }
+    await this.hostSessions.updateSessionOverrides(
+      room,
+      user,
+      { handle: agentRow?.handle ?? "lore", agent: agentRow },
+      patch,
+    );
+    return this.getSession(projectId, user, { roomId });
+  }
+
+  /**
+   * Cancels the session's live warm job while keeping `sessionId` so the next
+   * turn resumes history (#Q5417).
+   */
+  public async restartSession(
+    projectId: number,
+    roomId: string,
+    user: UserAccountToken,
+  ): Promise<void> {
+    this.assertCanChat(user);
+    const room = await this.personalRoom(projectId, roomId, user.id);
+    await this.hostSessions.restartWarmSession(
+      room,
+      user.id,
+      room.agent ?? "lore",
+    );
   }
 
   /**
@@ -220,6 +444,8 @@ export class ChatPersonalRoomService {
        */
       attachments?: string[];
       pageContext?: ChatPageContext;
+      modelOverride?: string | null;
+      sourceOverride?: "read" | "none" | null;
     },
   ): Promise<AssistantSendResult> {
     this.assertCanChat(user);
@@ -227,6 +453,11 @@ export class ChatPersonalRoomService {
     const attachments = input.attachments ?? [];
     if (!body.trim() && attachments.length === 0) {
       throw new BadRequestError("A message needs words or a file");
+    }
+    if (input.sourceOverride === "read") {
+      throw new BadRequestError(
+        "Source override can only narrow read to none; it cannot widen source mode.",
+      );
     }
     await this.messageService.assertOwnUploads(attachments, user.id);
 
@@ -246,6 +477,19 @@ export class ChatPersonalRoomService {
     const resolved = await this.engine.of(projectId, agentRow);
     if (!resolved.ok) {
       throw new BadRequestError(resolved.reason);
+    }
+
+    const trimmedModel =
+      typeof input.modelOverride === "string"
+        ? input.modelOverride.trim()
+        : undefined;
+    if (trimmedModel) {
+      const hostModels = resolved.host.hostAgentModels?.[resolved.agent];
+      if (!modelBelongsTo(resolved.agent, trimmedModel, hostModels)) {
+        throw new BadRequestError(
+          `The model "${trimmedModel}" does not belong to ${resolved.agent}.`,
+        );
+      }
     }
 
     const parsed = this.parser.parse(body, [], []);
@@ -278,7 +522,15 @@ export class ChatPersonalRoomService {
         handle: agentRow?.handle ?? "lore",
         agent: agentRow,
       },
-      { pageContext: input.pageContext },
+      {
+        pageContext: input.pageContext,
+        ...(input.modelOverride !== undefined
+          ? { modelOverride: input.modelOverride }
+          : {}),
+        ...(input.sourceOverride !== undefined
+          ? { sourceOverride: input.sourceOverride }
+          : {}),
+      },
     );
 
     const decoratedAnswer =

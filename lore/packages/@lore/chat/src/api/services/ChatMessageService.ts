@@ -763,6 +763,12 @@ export class ChatMessageService {
               ...(message.agentRun.input
                 ? { input: message.agentRun.input }
                 : {}),
+              ...(message.agentRun.startedAt
+                ? { startedAt: message.agentRun.startedAt }
+                : {}),
+              ...(message.agentRun.finishedAt
+                ? { finishedAt: message.agentRun.finishedAt }
+                : {}),
               ...(message.agentRun.tools
                 ? { tools: message.agentRun.tools }
                 : {}),
