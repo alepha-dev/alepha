@@ -1,5 +1,6 @@
 import { useI18n } from "alepha/react/i18n";
 import { Ban, Check, Scissors, X } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Button } from "../core/Button.tsx";
 import { cn } from "../core/utils.ts";
@@ -38,6 +39,11 @@ export interface AiChatMessageProps {
    * it on the last line only, and never while a turn runs.
    */
   onContinue?: () => void;
+  /**
+   * Per-message action row rendered under finished `assistant` messages
+   * (e.g. Copy, View job; #Q5420).
+   */
+  renderActions?: (item: AiChatItem) => ReactNode;
 }
 
 /**
@@ -164,6 +170,14 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
               {tr("ai.chat.continue", { default: "Continue" })}
             </Button>
           ) : null}
+        </div>
+      ) : null}
+      {item.content && props.renderActions ? (
+        <div
+          data-testid="ai-chat-message-actions"
+          className="mt-1.5 flex items-center gap-1"
+        >
+          {props.renderActions(item)}
         </div>
       ) : null}
     </div>
