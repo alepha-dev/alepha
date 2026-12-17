@@ -24,14 +24,10 @@ import MachineMetrics from "./MachineMetrics.tsx";
 
 const world = {
   empty: false,
-  /** Whether the server sends each gauge's min and max (#Q5311). */
-  spread: false,
   asked: [] as string[],
 };
 
-/** A mean, with its min and max only where the world keeps them. */
-const gauge = (min: number, avg: number, max: number) =>
-  world.spread ? { min, avg, max } : { avg };
+const gauge = (min: number, avg: number, max: number) => ({ min, avg, max });
 
 const point = (at: string, cpu: number) => ({
   at,
@@ -95,8 +91,7 @@ class FakeLinkProvider extends LinkProvider {
             "memory.percent": gauge(40, 42, 44),
             "load.1": gauge(0.5, 1, 1.5),
           },
-          // Analytics Engine samples while Lore runs on Workers (#Q5310).
-          estimated: !world.spread,
+          estimated: false,
           last: {
             at: "2026-12-15T11:55:00.000Z",
             gauges: {
@@ -116,10 +111,9 @@ class FakeLinkProvider extends LinkProvider {
 }
 
 /**
- * The Metrics tab (#Q5212): its range in `?range=` (24 hours unless asked),
- * the machine's state strip, one card per gauge with its current value and
- * its mean (its spread where the server keeps one, #Q5311), whether the
- * figures are estimated (#Q5310), and what an empty machine says.
+ * The Metrics tab (#Q5212, #Q5311): its range in `?range=` (24 hours unless
+ * asked), the machine's state strip, one card per gauge with its current value
+ * and its `min · avg · max` spread, and what an empty machine says.
  */
 describe("MachineMetrics", () => {
   beforeAll(() => {
@@ -131,7 +125,6 @@ describe("MachineMetrics", () => {
   afterEach(async () => {
     cleanup();
     world.empty = false;
-    world.spread = false;
     world.asked = [];
     await alepha?.stop();
     alepha = undefined;
@@ -173,13 +166,10 @@ describe("MachineMetrics", () => {
       (await screen.findByTestId("machine-metrics-cpu-current")).textContent,
     ).toBe("37.3%");
     expect(world.asked).toEqual(["24h"]);
-    // Means only while Analytics Engine samples (#Q5310), and said so.
     expect(screen.getByTestId("machine-metrics-cpu-spread").textContent).toBe(
-      "avg 30%",
+      "min 15% · avg 30% · max 45%",
     );
-    expect(
-      screen.getByTestId("machine-metrics-estimated").textContent,
-    ).toContain("Estimated from a sample");
+    expect(screen.queryByTestId("machine-metrics-estimated")).toBeNull();
     expect(screen.getByTestId("machine-metrics-memory").textContent).toContain(
       "8 GB of 16 GB",
     );
@@ -192,17 +182,6 @@ describe("MachineMetrics", () => {
     expect(strip).toContain("Online");
     expect(strip).toContain("3 d 4 h");
     expect(strip).toContain("1.3.0");
-  });
-
-  it("draws the min, mean and max where the server keeps them, and no estimate (#Q5311)", async ({
-    expect,
-  }) => {
-    world.spread = true;
-    await show();
-    expect(
-      (await screen.findByTestId("machine-metrics-cpu-spread")).textContent,
-    ).toBe("min 15% · avg 30% · max 45%");
-    expect(screen.queryByTestId("machine-metrics-estimated")).toBeNull();
   });
 
   it("switches the range, asks the server for it and keeps it in the URL", async ({

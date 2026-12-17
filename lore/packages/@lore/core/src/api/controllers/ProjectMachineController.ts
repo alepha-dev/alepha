@@ -76,7 +76,7 @@ export class ProjectMachineController {
     method: "GET",
     path: "/projects/:projectId/machines/:machine/metrics",
     description:
-      "One machine's gauges over a range (1h, 24h, 7d, 30d), in buckets: each gauge's mean per bucket and over the range, whether the figures are estimated from a sample, and its current reading",
+      "One machine's gauges over a range (1h, 24h, 7d, 30d), in buckets: each gauge's min, average, and max per bucket and over the range, beside its current reading",
     schema: {
       params: ProjectMachineController.ONE,
       query: z.object({ range: machineMetricsRangeSchema.optional() }),

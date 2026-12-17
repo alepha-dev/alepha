@@ -46,15 +46,10 @@ const GROUPS: Array<{
 ];
 
 /**
- * A machine's gauges over a range (#Q5212): one card per gauge, titled,
- * with its current value, its mean over the range, and its chart, the
- * bucket's mean for a percent, the three load averages for the load.
- * Points come bucketed from the server.
- *
- * Sum only while Lore runs on Workers (Analytics Engine samples); min, max
- * and last come back with #Q5311: the min · avg · max line and the peak
- * line are drawn only where the server sends a min and a max, which it
- * does not until then (#Q5310).
+ * A machine's gauges over a range (#Q5212, #Q5311): one card per gauge, titled,
+ * with its current value, its `min · avg · max` spread over the range, and its
+ * chart (average and peak lines for percentages, the three load averages for
+ * load). Points come bucketed from the server.
  */
 const MachineMetricsChart = (props: MachineMetricsChartProps) => {
   const { tr } = useI18n<I18n, "en">();
@@ -106,7 +101,6 @@ const MachineMetricsChart = (props: MachineMetricsChartProps) => {
       ).map((group) => {
         const head = group.gauges[0]!;
         const spread = metrics.summary[head];
-        // The peak line only where the store keeps a max (#Q5311).
         const peaks = metrics.points.some(
           (point) => point.gauges[head]?.max !== undefined,
         );
@@ -115,10 +109,12 @@ const MachineMetricsChart = (props: MachineMetricsChartProps) => {
             ? ["avg", "max"]
             : ["avg"]
           : group.gauges;
-        // A line of one point draws nothing: the last hour is one bucket
-        // while hours are the finest the store keeps (#Q5311).
-        const sparse =
-          metrics.points.filter((point) => point.gauges[head]).length < 2;
+        // Draw dots when no two consecutive buckets have data so a single
+        // reading or spaced interval (e.g. >1m on the 1h chart) still renders.
+        const sparse = !metrics.points.some(
+          (point, index) =>
+            point.gauges[head] && metrics.points[index - 1]?.gauges[head],
+        );
         const data = metrics.points.map((point) => ({
           at: point.at,
           ...(group.percent

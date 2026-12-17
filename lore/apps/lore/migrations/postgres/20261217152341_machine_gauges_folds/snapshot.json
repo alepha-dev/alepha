@@ -1,0 +1,3494 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0107dc36-e055-4fd2-af1c-c6352981b46f",
+  "prevIds": ["eb506516-627e-4aa2-ab15-d5f44371a5c6"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "analytics_machine_gauges_1h"],
+      "writes": [
+        "s|tbl|public.analytics_machine_gauges_1h",
+        "n|tbl|public.analytics_machine_gauges_1h",
+        "e|tbl|public.analytics_machine_gauges_1h",
+        "n|rel|public.analytics_machine_gauges_1h",
+        "n|type|public.analytics_machine_gauges_1h"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "cpu_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.cpu_sum",
+        "n|col|public.analytics_machine_gauges_raw.cpu_sum",
+        "e|col|public.analytics_machine_gauges_raw.cpu_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "cpu_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.cpu_min",
+        "n|col|public.analytics_machine_gauges_raw.cpu_min",
+        "e|col|public.analytics_machine_gauges_raw.cpu_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "cpu_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.cpu_max",
+        "n|col|public.analytics_machine_gauges_raw.cpu_max",
+        "e|col|public.analytics_machine_gauges_raw.cpu_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_sum",
+        "n|col|public.analytics_machine_gauges_raw.memory_sum",
+        "e|col|public.analytics_machine_gauges_raw.memory_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_min",
+        "n|col|public.analytics_machine_gauges_raw.memory_min",
+        "e|col|public.analytics_machine_gauges_raw.memory_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_max",
+        "n|col|public.analytics_machine_gauges_raw.memory_max",
+        "e|col|public.analytics_machine_gauges_raw.memory_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_used_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_used_sum",
+        "n|col|public.analytics_machine_gauges_raw.memory_used_sum",
+        "e|col|public.analytics_machine_gauges_raw.memory_used_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_used_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_used_min",
+        "n|col|public.analytics_machine_gauges_raw.memory_used_min",
+        "e|col|public.analytics_machine_gauges_raw.memory_used_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_used_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_used_max",
+        "n|col|public.analytics_machine_gauges_raw.memory_used_max",
+        "e|col|public.analytics_machine_gauges_raw.memory_used_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_total_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_total_sum",
+        "n|col|public.analytics_machine_gauges_raw.memory_total_sum",
+        "e|col|public.analytics_machine_gauges_raw.memory_total_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_total_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_total_min",
+        "n|col|public.analytics_machine_gauges_raw.memory_total_min",
+        "e|col|public.analytics_machine_gauges_raw.memory_total_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_total_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_total_max",
+        "n|col|public.analytics_machine_gauges_raw.memory_total_max",
+        "e|col|public.analytics_machine_gauges_raw.memory_total_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_sum",
+        "n|col|public.analytics_machine_gauges_raw.disk_sum",
+        "e|col|public.analytics_machine_gauges_raw.disk_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_min",
+        "n|col|public.analytics_machine_gauges_raw.disk_min",
+        "e|col|public.analytics_machine_gauges_raw.disk_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_max",
+        "n|col|public.analytics_machine_gauges_raw.disk_max",
+        "e|col|public.analytics_machine_gauges_raw.disk_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_used_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_used_sum",
+        "n|col|public.analytics_machine_gauges_raw.disk_used_sum",
+        "e|col|public.analytics_machine_gauges_raw.disk_used_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_used_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_used_min",
+        "n|col|public.analytics_machine_gauges_raw.disk_used_min",
+        "e|col|public.analytics_machine_gauges_raw.disk_used_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_used_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_used_max",
+        "n|col|public.analytics_machine_gauges_raw.disk_used_max",
+        "e|col|public.analytics_machine_gauges_raw.disk_used_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_total_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_total_sum",
+        "n|col|public.analytics_machine_gauges_raw.disk_total_sum",
+        "e|col|public.analytics_machine_gauges_raw.disk_total_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_total_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_total_min",
+        "n|col|public.analytics_machine_gauges_raw.disk_total_min",
+        "e|col|public.analytics_machine_gauges_raw.disk_total_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_total_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_total_max",
+        "n|col|public.analytics_machine_gauges_raw.disk_total_max",
+        "e|col|public.analytics_machine_gauges_raw.disk_total_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load1_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load1_sum",
+        "n|col|public.analytics_machine_gauges_raw.load1_sum",
+        "e|col|public.analytics_machine_gauges_raw.load1_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load1_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load1_min",
+        "n|col|public.analytics_machine_gauges_raw.load1_min",
+        "e|col|public.analytics_machine_gauges_raw.load1_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load1_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load1_max",
+        "n|col|public.analytics_machine_gauges_raw.load1_max",
+        "e|col|public.analytics_machine_gauges_raw.load1_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load5_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load5_sum",
+        "n|col|public.analytics_machine_gauges_raw.load5_sum",
+        "e|col|public.analytics_machine_gauges_raw.load5_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load5_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load5_min",
+        "n|col|public.analytics_machine_gauges_raw.load5_min",
+        "e|col|public.analytics_machine_gauges_raw.load5_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load5_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load5_max",
+        "n|col|public.analytics_machine_gauges_raw.load5_max",
+        "e|col|public.analytics_machine_gauges_raw.load5_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load15_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load15_sum",
+        "n|col|public.analytics_machine_gauges_raw.load15_sum",
+        "e|col|public.analytics_machine_gauges_raw.load15_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load15_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load15_min",
+        "n|col|public.analytics_machine_gauges_raw.load15_min",
+        "e|col|public.analytics_machine_gauges_raw.load15_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load15_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load15_max",
+        "n|col|public.analytics_machine_gauges_raw.load15_max",
+        "e|col|public.analytics_machine_gauges_raw.load15_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "swap_used_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.swap_used_sum",
+        "n|col|public.analytics_machine_gauges_raw.swap_used_sum",
+        "e|col|public.analytics_machine_gauges_raw.swap_used_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "swap_used_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.swap_used_min",
+        "n|col|public.analytics_machine_gauges_raw.swap_used_min",
+        "e|col|public.analytics_machine_gauges_raw.swap_used_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "swap_used_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.swap_used_max",
+        "n|col|public.analytics_machine_gauges_raw.swap_used_max",
+        "e|col|public.analytics_machine_gauges_raw.swap_used_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "swap_total_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.swap_total_sum",
+        "n|col|public.analytics_machine_gauges_raw.swap_total_sum",
+        "e|col|public.analytics_machine_gauges_raw.swap_total_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "swap_total_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.swap_total_min",
+        "n|col|public.analytics_machine_gauges_raw.swap_total_min",
+        "e|col|public.analytics_machine_gauges_raw.swap_total_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "swap_total_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.swap_total_max",
+        "n|col|public.analytics_machine_gauges_raw.swap_total_max",
+        "e|col|public.analytics_machine_gauges_raw.swap_total_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "cpu_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.cpu_sum",
+        "n|col|public.analytics_machine_gauges_rolled.cpu_sum",
+        "e|col|public.analytics_machine_gauges_rolled.cpu_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "cpu_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.cpu_min",
+        "n|col|public.analytics_machine_gauges_rolled.cpu_min",
+        "e|col|public.analytics_machine_gauges_rolled.cpu_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "cpu_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.cpu_max",
+        "n|col|public.analytics_machine_gauges_rolled.cpu_max",
+        "e|col|public.analytics_machine_gauges_rolled.cpu_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_sum",
+        "n|col|public.analytics_machine_gauges_rolled.memory_sum",
+        "e|col|public.analytics_machine_gauges_rolled.memory_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_min",
+        "n|col|public.analytics_machine_gauges_rolled.memory_min",
+        "e|col|public.analytics_machine_gauges_rolled.memory_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_max",
+        "n|col|public.analytics_machine_gauges_rolled.memory_max",
+        "e|col|public.analytics_machine_gauges_rolled.memory_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_used_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_used_sum",
+        "n|col|public.analytics_machine_gauges_rolled.memory_used_sum",
+        "e|col|public.analytics_machine_gauges_rolled.memory_used_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_used_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_used_min",
+        "n|col|public.analytics_machine_gauges_rolled.memory_used_min",
+        "e|col|public.analytics_machine_gauges_rolled.memory_used_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_used_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_used_max",
+        "n|col|public.analytics_machine_gauges_rolled.memory_used_max",
+        "e|col|public.analytics_machine_gauges_rolled.memory_used_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_total_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_total_sum",
+        "n|col|public.analytics_machine_gauges_rolled.memory_total_sum",
+        "e|col|public.analytics_machine_gauges_rolled.memory_total_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_total_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_total_min",
+        "n|col|public.analytics_machine_gauges_rolled.memory_total_min",
+        "e|col|public.analytics_machine_gauges_rolled.memory_total_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_total_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_total_max",
+        "n|col|public.analytics_machine_gauges_rolled.memory_total_max",
+        "e|col|public.analytics_machine_gauges_rolled.memory_total_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_sum",
+        "n|col|public.analytics_machine_gauges_rolled.disk_sum",
+        "e|col|public.analytics_machine_gauges_rolled.disk_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_min",
+        "n|col|public.analytics_machine_gauges_rolled.disk_min",
+        "e|col|public.analytics_machine_gauges_rolled.disk_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_max",
+        "n|col|public.analytics_machine_gauges_rolled.disk_max",
+        "e|col|public.analytics_machine_gauges_rolled.disk_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_used_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_used_sum",
+        "n|col|public.analytics_machine_gauges_rolled.disk_used_sum",
+        "e|col|public.analytics_machine_gauges_rolled.disk_used_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_used_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_used_min",
+        "n|col|public.analytics_machine_gauges_rolled.disk_used_min",
+        "e|col|public.analytics_machine_gauges_rolled.disk_used_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_used_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_used_max",
+        "n|col|public.analytics_machine_gauges_rolled.disk_used_max",
+        "e|col|public.analytics_machine_gauges_rolled.disk_used_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_total_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_total_sum",
+        "n|col|public.analytics_machine_gauges_rolled.disk_total_sum",
+        "e|col|public.analytics_machine_gauges_rolled.disk_total_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_total_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_total_min",
+        "n|col|public.analytics_machine_gauges_rolled.disk_total_min",
+        "e|col|public.analytics_machine_gauges_rolled.disk_total_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_total_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_total_max",
+        "n|col|public.analytics_machine_gauges_rolled.disk_total_max",
+        "e|col|public.analytics_machine_gauges_rolled.disk_total_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load1_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load1_sum",
+        "n|col|public.analytics_machine_gauges_rolled.load1_sum",
+        "e|col|public.analytics_machine_gauges_rolled.load1_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load1_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load1_min",
+        "n|col|public.analytics_machine_gauges_rolled.load1_min",
+        "e|col|public.analytics_machine_gauges_rolled.load1_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load1_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load1_max",
+        "n|col|public.analytics_machine_gauges_rolled.load1_max",
+        "e|col|public.analytics_machine_gauges_rolled.load1_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load5_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load5_sum",
+        "n|col|public.analytics_machine_gauges_rolled.load5_sum",
+        "e|col|public.analytics_machine_gauges_rolled.load5_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load5_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load5_min",
+        "n|col|public.analytics_machine_gauges_rolled.load5_min",
+        "e|col|public.analytics_machine_gauges_rolled.load5_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load5_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load5_max",
+        "n|col|public.analytics_machine_gauges_rolled.load5_max",
+        "e|col|public.analytics_machine_gauges_rolled.load5_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load15_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load15_sum",
+        "n|col|public.analytics_machine_gauges_rolled.load15_sum",
+        "e|col|public.analytics_machine_gauges_rolled.load15_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load15_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load15_min",
+        "n|col|public.analytics_machine_gauges_rolled.load15_min",
+        "e|col|public.analytics_machine_gauges_rolled.load15_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load15_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load15_max",
+        "n|col|public.analytics_machine_gauges_rolled.load15_max",
+        "e|col|public.analytics_machine_gauges_rolled.load15_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "swap_used_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.swap_used_sum",
+        "n|col|public.analytics_machine_gauges_rolled.swap_used_sum",
+        "e|col|public.analytics_machine_gauges_rolled.swap_used_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "swap_used_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.swap_used_min",
+        "n|col|public.analytics_machine_gauges_rolled.swap_used_min",
+        "e|col|public.analytics_machine_gauges_rolled.swap_used_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "swap_used_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.swap_used_max",
+        "n|col|public.analytics_machine_gauges_rolled.swap_used_max",
+        "e|col|public.analytics_machine_gauges_rolled.swap_used_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "swap_total_sum"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.swap_total_sum",
+        "n|col|public.analytics_machine_gauges_rolled.swap_total_sum",
+        "e|col|public.analytics_machine_gauges_rolled.swap_total_sum"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "swap_total_min"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.swap_total_min",
+        "n|col|public.analytics_machine_gauges_rolled.swap_total_min",
+        "e|col|public.analytics_machine_gauges_rolled.swap_total_min"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "swap_total_max"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.swap_total_max",
+        "n|col|public.analytics_machine_gauges_rolled.swap_total_max",
+        "e|col|public.analytics_machine_gauges_rolled.swap_total_max"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "cpu"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.cpu",
+        "n|col|public.analytics_machine_gauges_raw.cpu",
+        "e|col|public.analytics_machine_gauges_raw.cpu"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory",
+        "n|col|public.analytics_machine_gauges_raw.memory",
+        "e|col|public.analytics_machine_gauges_raw.memory"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_used"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_used",
+        "n|col|public.analytics_machine_gauges_raw.memory_used",
+        "e|col|public.analytics_machine_gauges_raw.memory_used"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "memory_total"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.memory_total",
+        "n|col|public.analytics_machine_gauges_raw.memory_total",
+        "e|col|public.analytics_machine_gauges_raw.memory_total"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk",
+        "n|col|public.analytics_machine_gauges_raw.disk",
+        "e|col|public.analytics_machine_gauges_raw.disk"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_used"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_used",
+        "n|col|public.analytics_machine_gauges_raw.disk_used",
+        "e|col|public.analytics_machine_gauges_raw.disk_used"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "disk_total"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.disk_total",
+        "n|col|public.analytics_machine_gauges_raw.disk_total",
+        "e|col|public.analytics_machine_gauges_raw.disk_total"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load1"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load1",
+        "n|col|public.analytics_machine_gauges_raw.load1",
+        "e|col|public.analytics_machine_gauges_raw.load1"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load5"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load5",
+        "n|col|public.analytics_machine_gauges_raw.load5",
+        "e|col|public.analytics_machine_gauges_raw.load5"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "load15"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.load15",
+        "n|col|public.analytics_machine_gauges_raw.load15",
+        "e|col|public.analytics_machine_gauges_raw.load15"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "swap_used"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.swap_used",
+        "n|col|public.analytics_machine_gauges_raw.swap_used",
+        "e|col|public.analytics_machine_gauges_raw.swap_used"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_raw",
+        "swap_total"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_raw.swap_total",
+        "n|col|public.analytics_machine_gauges_raw.swap_total",
+        "e|col|public.analytics_machine_gauges_raw.swap_total"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_raw", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "cpu"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.cpu",
+        "n|col|public.analytics_machine_gauges_rolled.cpu",
+        "e|col|public.analytics_machine_gauges_rolled.cpu"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory",
+        "n|col|public.analytics_machine_gauges_rolled.memory",
+        "e|col|public.analytics_machine_gauges_rolled.memory"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_used"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_used",
+        "n|col|public.analytics_machine_gauges_rolled.memory_used",
+        "e|col|public.analytics_machine_gauges_rolled.memory_used"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "memory_total"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.memory_total",
+        "n|col|public.analytics_machine_gauges_rolled.memory_total",
+        "e|col|public.analytics_machine_gauges_rolled.memory_total"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk",
+        "n|col|public.analytics_machine_gauges_rolled.disk",
+        "e|col|public.analytics_machine_gauges_rolled.disk"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_used"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_used",
+        "n|col|public.analytics_machine_gauges_rolled.disk_used",
+        "e|col|public.analytics_machine_gauges_rolled.disk_used"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "disk_total"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.disk_total",
+        "n|col|public.analytics_machine_gauges_rolled.disk_total",
+        "e|col|public.analytics_machine_gauges_rolled.disk_total"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load1"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load1",
+        "n|col|public.analytics_machine_gauges_rolled.load1",
+        "e|col|public.analytics_machine_gauges_rolled.load1"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load5"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load5",
+        "n|col|public.analytics_machine_gauges_rolled.load5",
+        "e|col|public.analytics_machine_gauges_rolled.load5"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "load15"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.load15",
+        "n|col|public.analytics_machine_gauges_rolled.load15",
+        "e|col|public.analytics_machine_gauges_rolled.load15"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "swap_used"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.swap_used",
+        "n|col|public.analytics_machine_gauges_rolled.swap_used",
+        "e|col|public.analytics_machine_gauges_rolled.swap_used"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "analytics_machine_gauges_rolled",
+        "swap_total"
+      ],
+      "writes": [
+        "s|col|public.analytics_machine_gauges_rolled.swap_total",
+        "n|col|public.analytics_machine_gauges_rolled.swap_total",
+        "e|col|public.analytics_machine_gauges_rolled.swap_total"
+      ],
+      "reads": ["n|tbl|public.analytics_machine_gauges_rolled", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "analytics_machine_gauges_1h",
+        "analytics_machine_gauges_1h_time_bucket_machine_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.analytics_machine_gauges_1h_time_bucket_machine_id_idx",
+        "n|idx|public.analytics_machine_gauges_1h_time_bucket_machine_id_idx",
+        "e|idx|public.analytics_machine_gauges_1h_time_bucket_machine_id_idx",
+        "n|rel|public.analytics_machine_gauges_1h_time_bucket_machine_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.analytics_machine_gauges_1h",
+        "n|sch|public",
+        "n|col|public.analytics_machine_gauges_1h.time_bucket",
+        "n|col|public.analytics_machine_gauges_1h.machine_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "analytics_machine_gauges_1h"],
+      "writes": [
+        "s|fk|public.analytics_machine_gauges_1h.analytics_machine_gauges_1h_machine_id_machines_id_fkey",
+        "n|fk|public.analytics_machine_gauges_1h.analytics_machine_gauges_1h_machine_id_machines_id_fkey",
+        "e|fk|public.analytics_machine_gauges_1h.analytics_machine_gauges_1h_machine_id_machines_id_fkey",
+        "n|con|public.analytics_machine_gauges_1h.analytics_machine_gauges_1h_machine_id_machines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.analytics_machine_gauges_1h",
+        "n|sch|public",
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|col|public.analytics_machine_gauges_1h.machine_id",
+        "n|col|public.machines.id",
+        "e|uniqueness|public.machines.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "analytics_machine_gauges_1h",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "time_bucket",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "machine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "cpu_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "cpu_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "cpu_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "cpu_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_used_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_used_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_used_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_total_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_total_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_total_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "memory_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_used_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_used_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_used_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_total_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_total_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_total_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "disk_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load1_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load1_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load1_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load5_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load5_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load5_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load15_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load15_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load15_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "load_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "swap_used_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "swap_used_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "swap_used_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "swap_total_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "swap_total_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "swap_total_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "swap_samples",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "cpu_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "cpu_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "cpu_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_used_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_used_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_used_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_total_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_total_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "memory_total_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_used_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_used_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_used_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_total_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_total_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "disk_total_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load1_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load1_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load1_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load5_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load5_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load5_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load15_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load15_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "load15_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "swap_used_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "swap_used_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "swap_used_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "swap_total_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "swap_total_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_raw",
+        "name": "swap_total_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "cpu_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "cpu_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "cpu_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_used_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_used_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_used_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_total_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_total_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "memory_total_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_used_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_used_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_used_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_total_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_total_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "disk_total_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load1_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load1_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load1_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load5_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load5_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load5_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load15_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load15_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "load15_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "swap_used_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "swap_used_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "swap_used_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "swap_total_sum",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "swap_total_min",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_rolled",
+        "name": "swap_total_max",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "analytics_machine_gauges_1h_time_bucket_machine_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "time_bucket",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "machine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analytics_machine_gauges_1h",
+        "name": "analytics_machine_gauges_1h_machine_id_machines_id_fkey",
+        "nameExplicit": false,
+        "columns": ["machine_id"],
+        "schemaTo": "public",
+        "tableTo": "machines",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"cpu\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"memory\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"memory_used\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"memory_total\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"disk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"disk_used\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"disk_total\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"load1\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"load5\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"load15\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"swap_used\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_raw\",\"swap_total\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"cpu\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"memory\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"memory_used\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"memory_total\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"disk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"disk_used\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"disk_total\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"load1\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"load5\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"load15\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"swap_used\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"analytics_machine_gauges_rolled\",\"swap_total\"]"
+    }
+  ]
+}
