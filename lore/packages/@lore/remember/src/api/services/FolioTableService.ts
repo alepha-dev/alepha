@@ -665,10 +665,8 @@ export class FolioTableService {
       return position;
     });
 
-    const numbers: number[] = [];
-    for (let i = 0; i < inputs.length; i += 1) {
-      numbers.push(await this.folioRowNumber.next(folio.id));
-    }
+    // One statement for the batch's numbers (#Q5347), never one per row.
+    const numbers = await this.folioRowNumber.nextMany(inputs.length, folio.id);
     const created = await this.rows.createMany(
       prepared.map((cells, index) => ({
         folioId: folio.id,

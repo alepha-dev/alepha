@@ -2,7 +2,7 @@ import { ProjectController, ProjectDashboardController } from "@lore/core/api";
 import type { DashboardScope, ReportsQuery } from "@lore/core/schemas";
 import { createPresetRanks, ReadCounter } from "@lore/core/testing";
 import { ProjectReportsService } from "@lore/plan/api";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -76,6 +76,7 @@ describe("dashboard shared reads", () => {
     alepha.with(AlephaApiUsers);
     bootLore(alepha);
     alepha.with(ReadCounter);
+    alepha.inject(RuntimeViolationRecorder);
     repos = alepha.inject(TestEntityRepositories);
     await alepha.start();
     board = alepha.inject(ProjectDashboardController);
@@ -258,13 +259,21 @@ describe("dashboard shared reads", () => {
       await complete(3);
       const counter = alepha.inject(ReadCounter);
       counter.reset();
+      const violations = alepha.inject(RuntimeViolationRecorder);
+      violations.clear();
 
-      const loaded = await load();
+      const loaded = await alepha
+        .inject(RuntimeRulesProvider)
+        .runUnit(
+          { kind: "request", route: "/api/projects/:projectId/dashboard" },
+          load,
+        );
 
       expect(loaded.computed).toBe(true);
       // The gate on the route reads it once, the board once more: never
       // once per wave of the board.
       expect(counter.of("organization_members")).toBeLessThanOrEqual(2);
+      violations.expectNone();
     });
   });
 });

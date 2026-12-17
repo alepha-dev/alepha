@@ -4,7 +4,12 @@ import {
   ProjectController,
   type RecordedQuestCommits,
 } from "@lore/core/api";
-import { Alepha, z } from "alepha";
+import {
+  Alepha,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+  z,
+} from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { BackgroundTaskProvider } from "alepha/background";
 import { CloudflareDeployClient } from "alepha/cli/infra-lib";
@@ -134,6 +139,7 @@ const setup = async () => {
   alepha.with(TestRows);
   alepha.with(DeployTargetRows);
   alepha.with(TestRecordedCommits);
+  alepha.inject(RuntimeViolationRecorder);
   await alepha.start();
   const recorded = alepha.inject(TestRecordedCommits);
   alepha.inject(LiveQuestRegistry).registerCommits(async () => {
@@ -822,6 +828,106 @@ describe("live quests", () => {
       expect((await live.whereLive(w.project.id, 2))[0]?.since).toBe(
         "2026-11-01T00:00:00.000Z",
       );
+    });
+
+    it("reads every carrying copy's history at once: quest_get on twelve copies breaks no rule (#Q5347)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      const service = alepha.inject(CommitQuestSetService);
+      await service.record({
+        projectId: w.project.id,
+        commitSha: sha("a"),
+        numbers: [1],
+        complete: true,
+        walked: [],
+      });
+      await service.record({
+        projectId: w.project.id,
+        commitSha: sha("b"),
+        numbers: [2],
+        complete: true,
+        walked: [],
+      });
+      const copies = [w.instance];
+      for (let i = 1; i < 12; i++) copies.push(await w.copy(`env-${i}`));
+      for (const [i, copy] of copies.entries()) {
+        await ran(w, {
+          instanceId: copy.id,
+          commitSha: sha("b"),
+          at: "2026-11-01T00:00:00.000Z",
+        });
+        await ran(w, {
+          instanceId: copy.id,
+          commitSha: sha("a"),
+          at: `2026-11-0${2 + (i % 2)}T00:00:00.000Z`,
+        });
+      }
+      const violations = alepha.inject(RuntimeViolationRecorder);
+      violations.clear();
+
+      const live = await alepha
+        .inject(RuntimeRulesProvider)
+        .runUnit({ kind: "request", route: "/mcp" }, () =>
+          alepha.inject(LiveQuestService).whereLive(w.project.id, 1),
+        );
+
+      expect(live).toHaveLength(12);
+      expect(live.find((it) => it.instanceId === copies[1]?.id)?.since).toBe(
+        "2026-11-03T00:00:00.000Z",
+      );
+      expect(live.find((it) => it.instanceId === copies[0]?.id)?.since).toBe(
+        "2026-11-02T00:00:00.000Z",
+      );
+      violations.expectNone();
+    });
+
+    it("reads busy copies' histories within the row limit, and a quiet copy crowded out of a read alone (#Q5347)", async ({
+      expect,
+    }) => {
+      const w = await world();
+      await alepha.inject(CommitQuestSetService).record({
+        projectId: w.project.id,
+        commitSha: sha("a"),
+        numbers: [1],
+        complete: true,
+        walked: [],
+      });
+      const copies = [w.instance];
+      for (let i = 1; i < 12; i++) copies.push(await w.copy(`env-${i}`));
+      const runs = (instanceId: string, count: number, day: number) =>
+        Array.from({ length: count }, (_, i) => ({
+          projectId: w.project.id,
+          instanceId,
+          app: "my-app",
+          tag: "latest",
+          sha256: "e".repeat(64),
+          status: "succeeded",
+          commitSha: sha("a"),
+          createdAt: new Date(Date.UTC(2026, 10, day, 0, i)).toISOString(),
+          finishedAt: new Date(Date.UTC(2026, 10, day, 0, i)).toISOString(),
+        }));
+      // Ten busy copies fill the first read; the eleventh's 200 newer runs
+      // fill the second, which the quiet twelfth shares.
+      const rows = alepha.inject(TestRows).deployments;
+      for (const [i, copy] of copies.slice(0, 11).entries()) {
+        await rows.createMany(runs(copy.id, i === 10 ? 200 : 100, 10) as never);
+      }
+      await rows.createMany(runs(copies[11]!.id, 2, 2) as never);
+      const violations = alepha.inject(RuntimeViolationRecorder);
+      violations.clear();
+
+      const live = await alepha
+        .inject(RuntimeRulesProvider)
+        .runUnit({ kind: "request", route: "/mcp" }, () =>
+          alepha.inject(LiveQuestService).whereLive(w.project.id, 1),
+        );
+
+      expect(live).toHaveLength(12);
+      expect(live.find((it) => it.instanceId === copies[11]?.id)?.since).toBe(
+        "2026-11-02T00:00:00.000Z",
+      );
+      violations.expectNone();
     });
 
     it("leaves a copy of another app in the project on the whole history", async ({
