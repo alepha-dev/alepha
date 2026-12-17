@@ -193,7 +193,7 @@ describe("@alepha/capacitor packaging", () => {
     expect(core.imports).not.toContain("sharp");
     expect([...cli.imports, ...core.imports].filter(rejected)).toEqual([]);
     expect(Object.keys(pkg.dependencies)).toEqual(["sharp"]);
-    expect(pkg.dependencies.sharp).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(pkg.dependencies.sharp).toMatch(/^\^\d+\.\d+\.\d+$/);
     expect(
       Object.keys({ ...pkg.devDependencies, ...pkg.peerDependencies }).filter(
         rejected,

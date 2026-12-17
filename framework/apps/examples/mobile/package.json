@@ -20,11 +20,11 @@
     "@capacitor/android": "9.2.0",
     "@capacitor/app": "9.0.2",
     "@capacitor/core": "9.2.0",
-    "@capacitor/device": "9.0.2",
-    "@capacitor/haptics": "9.0.0",
+    "@capacitor/device": "^9.0.2",
+    "@capacitor/haptics": "^9.0.0",
     "@capacitor/ios": "9.2.0",
-    "@capacitor/splash-screen": "9.0.2",
-    "@capgo/capacitor-updater": "9.1.2",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capgo/capacitor-updater": "^9.1.4",
     "alepha": "workspace:^",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -35,6 +35,6 @@
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.4",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.174.0"
   }
 }
