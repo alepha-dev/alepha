@@ -180,7 +180,9 @@ const parseBackup = (value: unknown): StackBackup => {
         `${k} is not a backup field (command, restore, policy)`,
       );
   if (m.restore !== undefined && (typeof m.restore !== "string" || !m.restore))
-    throw new AlephaError("restore must be a command reading the dump on stdin");
+    throw new AlephaError(
+      "restore must be a command reading the dump on stdin",
+    );
   return withPolicy({
     command: m.command,
     ...(m.restore ? { restore: m.restore as string } : {}),

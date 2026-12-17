@@ -21,6 +21,7 @@ import { ContainerSpecBuilder } from "../src/apps/ContainerSpecBuilder.ts";
 import { DockerClient } from "../src/apps/DockerClient.ts";
 import { Backups } from "../src/backups/Backups.ts";
 import { type BackupTarget, DirTarget } from "../src/backups/BackupTarget.ts";
+import { ServiceDumpRegistry } from "../src/backups/ServiceDumpRegistry.ts";
 import { StacksCommand } from "../src/commands/StacksCommand.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
@@ -706,8 +707,10 @@ describe("stack service dumps", () => {
     const incomplete = await putDump("2026-12-01T00-00-00.000Z", false);
 
     // parseDumpKey handles both legacy and tagged keys.
-    expect(parseDumpKey(prefix, oldUntagged)?.tag).toBeUndefined();
-    expect(parseDumpKey(prefix, newPreDeploy)?.tag).toBe("pre-deploy");
+    expect(StackBackups.parseDumpKey(prefix, oldUntagged)?.tag).toBeUndefined();
+    expect(StackBackups.parseDumpKey(prefix, newPreDeploy)?.tag).toBe(
+      "pre-deploy",
+    );
 
     // list() returns only complete dumps (newest first) with tags.
     const listed = await stackBackups.list("lore", "next", "db");
@@ -825,7 +828,7 @@ describe("stack service dumps", () => {
     }> = [];
     let stopped = true;
     let shouldFail = false;
-    backups.serviceDumps = {
+    alepha.inject(ServiceDumpRegistry).register({
       backup: async (stack, env, service, opts) => {
         calls.push({ stack, env, service, trigger: opts?.trigger });
         if (shouldFail) throw new Error("pg_dump failed");
@@ -846,7 +849,7 @@ describe("stack service dumps", () => {
       list: async () => [],
       restore: async () => ({}),
       isStopped: () => stopped,
-    };
+    });
 
     // Stopped stack is skipped.
     let t = new Date("2026-12-18T01:00:00.000Z");
@@ -1004,7 +1007,7 @@ describe("stack service dumps", () => {
     const { Database } = await import("bun:sqlite");
 
     // Verify createBody produces HostConfig.NetworkMode="none" with NO NetworkingConfig.
-    const body = createBody({
+    const body = DockerClient.createBody({
       key: "bay-restore-test-1",
       image: "sha256:deadbeef",
       env: {
@@ -1015,14 +1018,14 @@ describe("stack service dumps", () => {
       mounts: [],
       noNetwork: true,
       noRestart: true,
-      extraLabels: { [RESTORE_TEST_LABEL]: "1" },
+      extraLabels: { [DockerClient.RESTORE_TEST_LABEL]: "1" },
     });
     expect(body.HostConfig.NetworkMode).toBe("none");
     expect(body.HostConfig.RestartPolicy).toEqual({ Name: "no" });
     expect(body.HostConfig.Mounts).toEqual([]);
     expect(body.NetworkingConfig).toBeUndefined();
     expect(body.ExposedPorts).toBeUndefined();
-    expect(body.Labels[RESTORE_TEST_LABEL]).toBe("1");
+    expect(body.Labels[DockerClient.RESTORE_TEST_LABEL]).toBe("1");
 
     const alepha = Alepha.create();
     const config = alepha.inject(ConfigStore);
@@ -1106,7 +1109,7 @@ describe("stack service dumps", () => {
         removed.push(name);
       },
       listByLabel: async (label: string) => {
-        expect(label).toBe(`${RESTORE_TEST_LABEL}=1`);
+        expect(label).toBe(`${DockerClient.RESTORE_TEST_LABEL}=1`);
         return ["stale-test-1", "stale-test-2"];
       },
     };
@@ -1146,7 +1149,9 @@ describe("stack service dumps", () => {
     expect(created[0]!.spec.noNetwork).toBe(true);
     expect(created[0]!.spec.noRestart).toBe(true);
     expect(created[0]!.spec.mounts).toEqual([]);
-    expect(created[0]!.spec.extraLabels).toEqual({ [RESTORE_TEST_LABEL]: "1" });
+    expect(created[0]!.spec.extraLabels).toEqual({
+      [DockerClient.RESTORE_TEST_LABEL]: "1",
+    });
     expect(created[0]!.spec.env.POSTGRES_USER).toBe("lore");
     expect(created[0]!.spec.env.POSTGRES_DB).toBe("lore");
     expect(
@@ -1352,7 +1357,7 @@ describe("stack service dumps", () => {
     });
 
     const verified: string[] = [];
-    backups.serviceDumps = {
+    alepha.inject(ServiceDumpRegistry).register({
       backup: async () => ({}),
       list: async () => [],
       restore: async () => ({}),
@@ -1361,7 +1366,7 @@ describe("stack service dumps", () => {
         return { ok: true };
       },
       isStopped: () => false,
-    };
+    });
 
     await backups.tick(now);
     expect(verified).toEqual(["db"]);

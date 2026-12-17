@@ -1,3 +1,5 @@
+import { AlephaError } from "alepha";
+
 /**
  * Minimal POSIX USTAR + PAX tar writer and strict reader for Bay host
  * backups (#Q5434).
@@ -21,15 +23,15 @@ const decoder = new TextDecoder();
 /** Validate a logical relative archive path: no absolute paths, traversal, NULs, or backslashes. */
 export const assertSafeTarPath = (path: string): string => {
   if (!path || path.includes("\0") || path.includes("\\")) {
-    throw new Error(`unsafe archive path: "${path}"`);
+    throw new AlephaError(`unsafe archive path: "${path}"`);
   }
   const normalized = path.replace(/\/+$/, "");
   if (!normalized || normalized.startsWith("/")) {
-    throw new Error(`unsafe archive path: "${path}"`);
+    throw new AlephaError(`unsafe archive path: "${path}"`);
   }
   const parts = normalized.split("/");
   if (parts.some((p) => !p || p === "." || p === "..")) {
-    throw new Error(`unsafe archive path: "${path}"`);
+    throw new AlephaError(`unsafe archive path: "${path}"`);
   }
   return normalized;
 };
@@ -55,6 +57,7 @@ const makeHeader = (
   size: number,
   typeflag: string,
   mode = 0o600,
+  mtimeSeconds = 0,
 ): Uint8Array => {
   const header = new Uint8Array(BLOCK);
   const nameBytes = encoder.encode(name).slice(0, 100);
@@ -63,7 +66,7 @@ const makeHeader = (
   writeOctal(header, 108, 8, 0);
   writeOctal(header, 116, 8, 0);
   writeOctal(header, 124, 12, size);
-  writeOctal(header, 136, 12, Math.floor(Date.now() / 1000));
+  writeOctal(header, 136, 12, mtimeSeconds);
   // Checksum placeholder: 8 ASCII spaces.
   header.fill(0x20, 148, 156);
   header[156] = typeflag.charCodeAt(0);
@@ -162,7 +165,7 @@ const readOctal = (
   if (!raw) return 0;
   const parsed = Number.parseInt(raw, 8);
   if (Number.isNaN(parsed) || parsed < 0) {
-    throw new Error(`malformed tar octal field: "${raw}"`);
+    throw new AlephaError(`malformed tar octal field: "${raw}"`);
   }
   return parsed;
 };
@@ -174,7 +177,7 @@ const verifyChecksum = (header: Uint8Array): void => {
     unsigned += i >= 148 && i < 156 ? 0x20 : header[i]!;
   }
   if (unsigned !== expected) {
-    throw new Error("corrupt tar archive: header checksum mismatch");
+    throw new AlephaError("corrupt tar archive: header checksum mismatch");
   }
 };
 
@@ -186,7 +189,7 @@ const parsePax = (data: Uint8Array): Record<string, string> => {
     if (space < 0) break;
     const len = Number.parseInt(decoder.decode(data.subarray(pos, space)), 10);
     if (!Number.isFinite(len) || len <= 0 || pos + len > data.length) {
-      throw new Error("malformed PAX extended header");
+      throw new AlephaError("malformed PAX extended header");
     }
     const record = decoder.decode(data.subarray(space + 1, pos + len - 1));
     const eq = record.indexOf("=");
@@ -204,7 +207,7 @@ const parsePax = (data: Uint8Array): Record<string, string> => {
  */
 export const extractHostTar = (bytes: Uint8Array): HostTarEntry[] => {
   if (bytes.length < BLOCK || bytes.length % BLOCK !== 0) {
-    throw new Error("corrupt tar archive: unexpected byte length");
+    throw new AlephaError("corrupt tar archive: unexpected byte length");
   }
   const entries: HostTarEntry[] = [];
   let offset = 0;
@@ -225,7 +228,9 @@ export const extractHostTar = (bytes: Uint8Array): HostTarEntry[] => {
       ? Number.parseInt(pax.size, 10)
       : readOctal(header, 124, 12);
     if (!Number.isFinite(size) || size < 0 || offset + size > bytes.length) {
-      throw new Error("corrupt tar archive: entry exceeds archive bounds");
+      throw new AlephaError(
+        "corrupt tar archive: entry exceeds archive bounds",
+      );
     }
     const typeChar =
       header[156] === 0 ? "0" : String.fromCharCode(header[156]!);
@@ -250,7 +255,7 @@ export const extractHostTar = (bytes: Uint8Array): HostTarEntry[] => {
       continue;
     }
     if (typeChar !== "0") {
-      throw new Error(
+      throw new AlephaError(
         `refusing non-regular tar entry "${name}" (type "${typeChar}")`,
       );
     }

@@ -28,11 +28,11 @@ import {
   restoreHostTar,
 } from "../src/backups/HostBackups.ts";
 import { HostChangeNotifier } from "../src/backups/HostChangeNotifier.ts";
-import { extractHostTar, packHostTar } from "../src/backups/hostTar.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import { BayDoctor } from "../src/core/BayDoctor.ts";
 import { BayPaths, type BayPathSet } from "../src/core/BayPaths.ts";
+import { extractHostTar, packHostTar } from "../src/helpers/hostTar.ts";
 
 const bin = join(import.meta.dir, "../src/bin/bay.ts");
 
@@ -474,6 +474,7 @@ describe("HostBackups (#Q5434)", () => {
     const bayPaths = alepha.inject(BayPaths);
     bayPaths.forDoctor = () => paths;
     alepha.inject(BackupsDoctorChecks);
+    await alepha.start();
     const report = await alepha.inject(BayDoctor).run({ user: true });
     const check = report.checks.find((c) => c.name === "apps.hostBackup")!;
     expect(check.status).toBe("ok");
@@ -522,6 +523,7 @@ describe("HostBackups (#Q5434)", () => {
       const bayPaths = alepha.inject(BayPaths);
       bayPaths.forDoctor = () => paths;
       alepha.inject(BackupsDoctorChecks);
+      await alepha.start();
       const report = await alepha.inject(BayDoctor).run({ user: true });
       const check = report.checks.find((c) => c.name === "apps.hostBackup")!;
       return { notCovered: inv.backup!.notCovered!, check };

@@ -18,8 +18,6 @@ import { BayDaemon } from "../daemon/BayDaemon.ts";
 import { Ledger } from "../daemon/Ledger.ts";
 import { BackupRefused, ControlRefusal } from "../errors/BayErrors.ts";
 import { loadEnvFile, writeEnvFile } from "../helpers/appEnv.ts";
-import { HostChangeNotifier } from "./HostChangeNotifier.ts";
-import { ServiceDumpRegistry } from "./ServiceDumpRegistry.ts";
 import {
   BUILT_IN_POLICY,
   type BackupPolicy,
@@ -47,6 +45,8 @@ import {
 } from "./BackupStore.ts";
 import type { BackupTarget } from "./BackupTarget.ts";
 import { BackupTargetProvider } from "./BackupTargetProvider.ts";
+import { HostChangeNotifier } from "./HostChangeNotifier.ts";
+import { ServiceDumpRegistry } from "./ServiceDumpRegistry.ts";
 
 export { BackupRefused };
 export type { InventoryBackupFields, TargetHealth };
@@ -97,6 +97,7 @@ export class Backups {
   protected timer?: ReturnType<typeof setInterval>;
   protected probedAt = 0;
   public health: TargetHealth = { status: "unknown", failures: 0 };
+  public hostBackupTick?: (now: Date) => Promise<void>;
 
   /** A target a test builds; otherwise the config's. */
   public get targetOverride(): BackupTarget | undefined {
@@ -937,9 +938,7 @@ export class Backups {
           app.backup?.last &&
           now.getTime() - verified >= policy.verifyEvery
         ) {
-          await dumps
-            .verify?.(app.stack, app.env, app.service)
-            .catch(() => {});
+          await dumps.verify?.(app.stack, app.env, app.service).catch(() => {});
         }
         continue;
       }

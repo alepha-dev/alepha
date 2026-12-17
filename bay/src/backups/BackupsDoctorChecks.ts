@@ -5,10 +5,10 @@ import { $hook, $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { JsonFile } from "../config/JsonFile.ts";
-import { stateSchema } from "../config/stateSchema.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { BayDoctor } from "../core/BayDoctor.ts";
 import { BayPaths } from "../core/BayPaths.ts";
+import { stateSchema } from "../schemas/stateSchema.ts";
 import { DirTarget, S3Target } from "./BackupTarget.ts";
 import { BackupTargetProvider } from "./BackupTargetProvider.ts";
 

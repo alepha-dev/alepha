@@ -13,11 +13,7 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
-
-const userFlag = z
-  .boolean()
-  .describe("The user-mode Bay, even as root")
-  .optional();
+import { userFlag } from "../helpers/flags.ts";
 
 /**
  * `bay host`: encrypted host configuration and secrets backups (`backup`,
@@ -53,7 +49,7 @@ export class HostCommand {
     flags: z.object({
       now: z.boolean().describe("Take an encrypted host backup now").optional(),
       json: z.boolean().optional(),
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
     }),
     handler: async ({ flags }) => {
       if (flags.now) {
@@ -112,7 +108,7 @@ export class HostCommand {
     description: "List encrypted host backups, newest first",
     flags: z.object({
       json: z.boolean().optional(),
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
     }),
     handler: async ({ flags }) => {
       const { backups } = await this.call<{
@@ -162,7 +158,7 @@ export class HostCommand {
         .describe("Overwrite existing config.json or state.json")
         .optional(),
       json: z.boolean().optional(),
-      user: userFlag,
+      user: userFlag("The user-mode Bay, even as root"),
     }),
     handler: async ({ flags }) => {
       if (!flags.identity && !flags.file) {

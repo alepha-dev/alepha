@@ -210,7 +210,12 @@ export class BackupCommands {
       if (member) {
         const dumps = this.serviceDumps.require();
         if (dumps.verify) {
-          return dumps.verify(member.stack, member.env, member.service, cmd.key);
+          return dumps.verify(
+            member.stack,
+            member.env,
+            member.service,
+            cmd.key,
+          );
         }
       }
       return this.backups.verify(key, { key: cmd.key, at: cmd.at });

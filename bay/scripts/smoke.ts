@@ -111,8 +111,8 @@ try {
     }
   };
   const reader = Promise.all([drain(daemon.stdout), drain(daemon.stderr)]);
-  const deadline = Date.now() + 15_000;
-  while (!output.join("").includes("running") && Date.now() < deadline) {
+  const deadline = performance.now() + 15_000;
+  while (!output.join("").includes("running") && performance.now() < deadline) {
     if (daemon.exitCode !== null) {
       fail(`bay start exited early (${daemon.exitCode}): ${output.join("")}`);
     }

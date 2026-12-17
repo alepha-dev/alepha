@@ -792,6 +792,9 @@ jobs:
       - name: TypeScript Check
         run: yarn typecheck
 
+      - name: Check Conventions
+        run: yarn check:conventions
+
       - name: Test Project
         run: yarn test
 

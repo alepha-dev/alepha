@@ -92,7 +92,12 @@ export interface InventoryBackupFields {
       ok: boolean;
       error?: string;
       durationMs?: number;
-      counts?: Record<string, number>;
+      counts?: {
+        tables: number;
+        foreignKeys?: number;
+        indexes?: number;
+        sequences?: number;
+      };
     };
     restore?: {
       at: string;
