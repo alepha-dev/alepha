@@ -196,7 +196,7 @@ export class ErrorCommand {
             [
               "Violation",
               error.violation
-                ? `${error.violation.rule}: ${error.violation.measured} ${error.violation.unit} against a limit of ${error.violation.limit} ${error.violation.unit}${error.violation.coldStart ? " (cold start)" : ""}`
+                ? this.formatViolation(error.violation)
                 : undefined,
             ],
             ["Occurrences", String(error.count)],
@@ -636,6 +636,24 @@ export class ErrorCommand {
       });
     },
   });
+
+  /**
+   * Format a violation line for `lore error get`: full-table reads carry
+   * `limit: 0` as a structural sentinel rather than a numeric row limit.
+   */
+  protected formatViolation(violation: {
+    rule: string;
+    measured: number;
+    limit: number;
+    unit: string;
+    coldStart: boolean;
+  }): string {
+    const suffix = violation.coldStart ? " (cold start)" : "";
+    if (violation.rule === "db.unbounded-read" && violation.limit === 0) {
+      return `${violation.rule}: full-table read without where or limit (${violation.measured} ${violation.unit})${suffix}`;
+    }
+    return `${violation.rule}: ${violation.measured} ${violation.unit} against a limit of ${violation.limit} ${violation.unit}${suffix}`;
+  }
 
   /**
    * The analytics segment as text: the totals, what makes visitors a sum,

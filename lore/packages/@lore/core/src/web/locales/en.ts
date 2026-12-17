@@ -3348,6 +3348,7 @@ export default {
   "errors.violation.rule": "Rule",
   "errors.violation.measured": "Measured",
   "errors.violation.limit": "Limit",
+  "errors.violation.fullTableLimit": "Requires where or limit",
   "errors.violation.coldStart": "Cold start",
   "errors.violation.coldStartYes": "Yes, judged against the cold-start limit",
   "errors.violation.badge": "Violation",

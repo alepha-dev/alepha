@@ -204,11 +204,7 @@ export class SigilServerErrors {
         .join(" ");
       await this.ingest({
         name: `RuntimeViolation: ${violation.rule}`.slice(0, 200),
-        message:
-          `${violation.measured} ${violation.unit} over the limit of ${violation.limit} ${violation.unit}${violation.coldStart ? " (cold start)" : ""}`.slice(
-            0,
-            2000,
-          ),
+        message: this.formatViolationMessage(violation).slice(0, 2000),
         stack: String(violation.stack ?? "").slice(0, 4096),
         sourceUrl: sigilScrubUrl(
           route ? `rule:${violation.rule} ${route}` : `rule:${violation.rule}`,
@@ -237,6 +233,29 @@ export class SigilServerErrors {
       });
     },
   });
+
+  /**
+   * Format a runtime rule violation's message: full-table reads carry
+   * `limit: 0` as a structural sentinel, so explain the missing where/limit
+   * instead of printing "0 rows over the limit of 0 rows".
+   */
+  protected formatViolationMessage(violation: {
+    rule: string;
+    measured: number;
+    limit: number;
+    unit: string;
+    coldStart: boolean;
+    context?: Record<string, unknown>;
+  }): string {
+    const suffix = violation.coldStart ? " (cold start)" : "";
+    if (
+      violation.rule === "db.unbounded-read" &&
+      (violation.context?.kind === "full-table" || violation.limit === 0)
+    ) {
+      return `full-table read without where or limit (${violation.measured} ${violation.unit})${suffix}`;
+    }
+    return `${violation.measured} ${violation.unit} over the limit of ${violation.limit} ${violation.unit}${suffix}`;
+  }
 
   /**
    * Record `error` as reported, and say whether it was new.

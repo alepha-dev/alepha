@@ -362,7 +362,8 @@ export class OrmRuntimeRules {
       return;
     }
     // A full-table read is reported whatever it returned, so it is not
-    // judged against the row limit: its limit is that it names a column.
+    // judged against the row limit: its limit is that it names a column, and
+    // it has no cold-start limit.
     this.runtimeRules.report({
       rule: "db.unbounded-read",
       route: statement.unit?.route,
@@ -370,9 +371,7 @@ export class OrmRuntimeRules {
       measured: rows,
       limit: 0,
       unit: "rows",
-      coldStart: statement.unit
-        ? statement.unit.coldStart
-        : this.runtimeRules.isWarmingUp(),
+      coldStart: false,
       stack,
       context,
     });
