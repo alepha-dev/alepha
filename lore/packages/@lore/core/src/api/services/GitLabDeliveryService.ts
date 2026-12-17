@@ -16,6 +16,7 @@ import {
   type ProjectRepository,
   projectRepositories,
 } from "../entities/projectRepositories.ts";
+import { BoundParameters } from "./BoundParameters.ts";
 import { CodeForgeRegistry } from "./CodeForgeRegistry.ts";
 import { GitHubText } from "./GitHubText.ts";
 import { GitLabClient } from "./GitLabClient.ts";
@@ -65,9 +66,9 @@ export class GitLabDeliveryService {
   public static readonly MAX_BYTES = 1_048_576;
   public static readonly KEEP_MS = 3 * 24 * 3_600_000;
   public static readonly PENDING_GRACE_MS = 60_000;
-  public static readonly PRUNE_CHUNK_SIZE = 90;
 
   protected readonly log = $logger();
+  protected readonly bound = $inject(BoundParameters);
   protected readonly rows = $repository(codeDeliveries);
   protected readonly connections = $repository(projectRepositories);
   protected readonly forges = $inject(CodeForgeRegistry);
@@ -257,12 +258,12 @@ export class GitLabDeliveryService {
       const old = await this.rows.findMany({
         where: { receivedAt: { lt: cutoff } },
         columns: ["id"],
-        limit: GitLabDeliveryService.PRUNE_CHUNK_SIZE,
+        limit: this.bound.limit,
       });
       if (old.length === 0) break;
       await this.rows.deleteMany({ id: { inArray: old.map((it) => it.id) } });
       pruned += old.length;
-      if (old.length < GitLabDeliveryService.PRUNE_CHUNK_SIZE) break;
+      if (old.length < this.bound.limit) break;
     }
     return { handled, pruned };
   }

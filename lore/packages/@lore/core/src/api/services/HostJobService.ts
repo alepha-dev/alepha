@@ -2036,7 +2036,6 @@ export class HostJobService {
       where: { status: { eq: "running" }, commandId: { isNotNull: true } },
     });
     if (running.length === 0) return 0;
-    // Chunked: D1 refuses more than 100 bound parameters.
     const ended = await this.bound.collect(
       running.map((job) => job.commandId as string),
       (batch) =>
@@ -2568,8 +2567,7 @@ export class HostJobService {
 
   /**
    * The steps of a list of jobs, by id (#Q4433): an ended job's from its
-   * row, a running one's read live through the port, in batches under D1's
-   * bound-parameter ceiling.
+   * row, a running one's read live through the port, in bounded batches.
    */
   public async stepsOf(
     rows: HostJob[],
@@ -2584,7 +2582,6 @@ export class HostJobService {
       // snapshot), and reading those again would grow with the project.
       else if (row.status === "running") live.push(row);
     }
-    // Every id is a bound parameter, and D1 takes 100 at most.
     for (const batch of this.bound.chunk(live)) {
       const read = await this.stepsPort.read(
         batch.map((row) => this.stepsJobOf(row)),

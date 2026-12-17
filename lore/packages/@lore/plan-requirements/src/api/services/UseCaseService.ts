@@ -239,7 +239,7 @@ export class UseCaseService {
       this.runService.latestOf(ids),
       this.runService.developmentOf(ids),
     ]);
-    // In batches under D1's bind limit (#Q3959): a use case's rows all
+    // In batches through `BoundParameters`: a use case's rows all
     // fall in its own batch, so each keeps its `position` order.
     const [actors, steps, alternatives, criteria, covered] = await Promise.all([
       this.bound.collect(ids, (batch) =>

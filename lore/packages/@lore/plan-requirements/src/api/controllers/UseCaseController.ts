@@ -399,7 +399,7 @@ export class UseCaseController {
         ) ?? [];
       if (covered.length === 0) return [];
       const numberOf = new Map(covered.map((epic) => [epic.id, epic.number]));
-      // Batched under D1's bind limit (#Q3959), then sorted whole.
+      // Batched through `BoundParameters`, then sorted whole.
       const rows = (
         await this.bound.collect(
           covered.map((epic) => epic.id),

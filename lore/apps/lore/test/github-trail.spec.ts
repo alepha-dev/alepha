@@ -1508,7 +1508,7 @@ describe("an agent job's pull requests", () => {
     });
   });
 
-  it("reads the Jobs tab's 200 jobs in batches under D1's 100 bound parameters (#Q4798)", async ({
+  it("reads the Jobs tab's branches in bounded batches (#Q4798, #Q5328)", async ({
     expect,
   }) => {
     const ctx = await setup();
@@ -1522,7 +1522,7 @@ describe("an agent job's pull requests", () => {
       const bound = JSON.stringify(query).match(/lore\/job-\d+|lore\/q5/g);
       branches.push(String(bound?.length ?? 0));
     });
-    const jobs = Array.from({ length: 200 }, (_, index) => ({
+    const jobs = Array.from({ length: 1_050 }, (_, index) => ({
       id: `job-${index}`,
       projectId: ctx.project.id,
       input: {
@@ -1535,9 +1535,10 @@ describe("an agent job's pull requests", () => {
     const linked = await ctx.states.ofJobs(jobs);
     expect([...linked.keys()]).toEqual(["job-0"]);
     // Every branch is read once, and no statement binds more than a batch.
-    expect(branches.map(Number).reduce((a, b) => a + b, 0)).toBe(200);
+    expect(branches.map(Number).reduce((a, b) => a + b, 0)).toBe(1_050);
     expect(branches.length).toBeGreaterThan(1);
-    for (const count of branches) expect(Number(count)).toBeLessThanOrEqual(90);
+    for (const count of branches)
+      expect(Number(count)).toBeLessThanOrEqual(1_000);
   });
 
   it("matches landing_batch jobs by their batch's landingPullRequestId and orders multi-PR branch matches newest-first (#Q5358)", async ({

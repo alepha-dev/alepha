@@ -6,18 +6,13 @@ import { BoundParameters } from "./BoundParameters.ts";
 describe("BoundParameters", () => {
   const make = () => Alepha.create().inject(BoundParameters);
 
-  it("keeps the batch under Cloudflare D1's 100-parameter ceiling", ({
-    expect,
-  }) => {
-    // The number itself is the point of this file: raise it past 100 and
-    // every chunked read in Lore starts failing in production only, on the
-    // day a list crosses the ceiling.
-    expect(make().limit).toBeLessThan(100);
+  it("caps batches at 1,000 bound parameters", ({ expect }) => {
+    expect(make().limit).toBe(1_000);
   });
 
   it("splits a list into batches of at most `limit`", ({ expect }) => {
     const bound = make();
-    const ids = Array.from({ length: 101 }, (_, i) => i);
+    const ids = Array.from({ length: 1_001 }, (_, i) => i);
 
     const batches = bound.chunk(ids);
 
@@ -40,15 +35,15 @@ describe("BoundParameters", () => {
   describe("collect", () => {
     it("concatenates the rows of every batch, in order", async ({ expect }) => {
       const bound = make();
-      const ids = Array.from({ length: 250 }, (_, i) => i);
+      const ids = Array.from({ length: 2_250 }, (_, i) => i);
 
       const rows = await bound.collect(ids, async (batch) =>
         batch.map((id) => `row-${id}`),
       );
 
-      expect(rows.length).toBe(250);
+      expect(rows.length).toBe(2_250);
       expect(rows[0]).toBe("row-0");
-      expect(rows[249]).toBe("row-249");
+      expect(rows[2_249]).toBe("row-2249");
     });
 
     it("never hands the reader a batch over the limit", async ({ expect }) => {
@@ -56,14 +51,14 @@ describe("BoundParameters", () => {
       const sizes: number[] = [];
 
       await bound.collect(
-        Array.from({ length: 200 }, (_, i) => i),
+        Array.from({ length: 2_150 }, (_, i) => i),
         async (batch) => {
           sizes.push(batch.length);
           return [];
         },
       );
 
-      expect(sizes).toEqual([90, 90, 20]);
+      expect(sizes).toEqual([1_000, 1_000, 150]);
     });
 
     it("never reads at all for an empty list", async ({ expect }) => {

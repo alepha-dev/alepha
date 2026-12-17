@@ -159,7 +159,7 @@ export class QuestUsageService {
 
   /**
    * The entries of several quests: an epic's total, a dashboard's period.
-   * Chunked under D1's bound parameters.
+   * Chunked through `BoundParameters`.
    */
   public async entriesOf(questIds: number[]): Promise<QuestUsage[]> {
     if (questIds.length === 0) return [];

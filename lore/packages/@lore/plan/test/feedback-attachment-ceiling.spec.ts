@@ -12,17 +12,9 @@ import { feedbackOptionsAtom, FeedbackController } from "../src/api/index.ts";
 import { LorePlanApi } from "../src/api/index.ts";
 
 /**
- * The feedback list stopped answering in production on 2026-09-02, with a
- * bare `Query select has failed`, because `toResources` binds every
- * attachment id of every row it returns into one statement and Cloudflare
- * D1 refuses past 100 bound parameters. Project 1 had crossed 100.
- *
- * ⚠️ These specs run on in-memory SQLite, whose ceiling is far above 100, so
- * they cannot reproduce the driver refusal - a 120-parameter statement runs
- * here whether or not it is chunked. What they DO pin is the half that a
- * chunked read can get wrong silently: the merge. A listing that crosses the
- * chunk boundary must still carry every attachment, once each, on the right
- * row. `BoundParameters.spec.ts` pins the bound itself.
+ * Verifies that `FeedbackController.toResources` merges attachment lookups
+ * accurately when a listing carries many attachment ids across rows.
+ * `BoundParameters.spec.ts` pins the batch limit itself.
  */
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
@@ -38,8 +30,7 @@ const PNG_BYTES = Buffer.from(
 );
 
 /**
- * Three rows of 40 attachments: 120 ids in one listing, so the read is two
- * batches at the real limit of 90 rather than one.
+ * Three rows of 40 attachments (120 ids in one listing).
  */
 const ROWS = 3;
 const PER_ROW = 40;
@@ -101,7 +92,7 @@ const createTestUser = async (
   return { id: response.data.id, roles: response.data.roles };
 };
 
-describe("feedback attachments past the D1 parameter ceiling", () => {
+describe("feedback attachments across many ids", () => {
   let ctx: TestContext;
 
   beforeEach(async () => {

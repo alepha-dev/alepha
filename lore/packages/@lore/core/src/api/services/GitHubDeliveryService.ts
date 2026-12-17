@@ -14,6 +14,7 @@ import {
   githubDeliveries,
 } from "../entities/githubDeliveries.ts";
 import { githubRedeliveries } from "../entities/githubRedeliveries.ts";
+import { BoundParameters } from "./BoundParameters.ts";
 import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubText } from "./GitHubText.ts";
 import { GitHubWebhookHandlers } from "./GitHubWebhookHandlers.ts";
@@ -67,15 +68,8 @@ export class GitHubDeliveryService {
   public static readonly KEEP_MS = 3 * 24 * 3_600_000;
 
   /**
-   * Rows one prune statement deletes: ids bound into one `IN (...)`, under
-   * D1's 100-parameter ceiling.
-   */
-  public static readonly PRUNE_CHUNK_SIZE = 90;
-
-  /**
-   * Rows one sweep prunes, both tables together: a backlog (the first sweep
-   * after the window shrank) drains over several sweeps instead of one
-   * statement D1 would time out on.
+   * Rows one sweep prunes, both tables together: keeps a backlog draining over
+   * bounded sweeps rather than one huge statement.
    */
   public static readonly PRUNE_MAX_PER_TICK = 900;
 
@@ -86,6 +80,7 @@ export class GitHubDeliveryService {
   public static readonly PENDING_GRACE_MS = 60_000;
 
   protected readonly log = $logger();
+  protected readonly bound = $inject(BoundParameters);
   protected readonly rows = $repository(githubDeliveries);
   protected readonly asks = $repository(githubRedeliveries);
   protected readonly handlers = $inject(GitHubWebhookHandlers);
@@ -252,7 +247,7 @@ export class GitHubDeliveryService {
   /**
    * Retries what the deferred handling left: `pending` past its grace, and
    * `failed` under the attempt cap. Prunes rows past three days, at most
-   * {@link PRUNE_MAX_PER_TICK} a sweep in chunks of {@link PRUNE_CHUNK_SIZE}.
+   * {@link PRUNE_MAX_PER_TICK} a sweep in chunks of `BoundParameters.limit`.
    */
   async sweep(): Promise<{ handled: number; pruned: number }> {
     const now = this.dateTime.nowMillis();
@@ -303,8 +298,7 @@ export class GitHubDeliveryService {
 
   /**
    * Deletes what `find` returns, a chunk at a time, until it returns less
-   * than a chunk or `budget` rows are gone. One `DELETE ... RETURNING` of a
-   * whole backlog timed out on D1, and past 100 ids it is refused there.
+   * than a chunk or `budget` rows are gone.
    */
   protected async prune(
     budget: number,
@@ -313,10 +307,7 @@ export class GitHubDeliveryService {
   ): Promise<number> {
     let deleted = 0;
     while (deleted < budget) {
-      const chunk = Math.min(
-        GitHubDeliveryService.PRUNE_CHUNK_SIZE,
-        budget - deleted,
-      );
+      const chunk = Math.min(this.bound.limit, budget - deleted);
       const rows = await find(chunk);
       if (rows.length === 0) break;
       await remove(rows.map((row) => row.id));

@@ -81,7 +81,7 @@ The browser side follows the same rule: core's web code (`ProjectView`, the edit
 
 - **A package registers its subject at start**: `CommentService.registerSubject({ type, load })`. `load(projectId, subjectId)` answers the subject of that project or throws the 404: it is the cross-project guard, and `add` calls it before writing.
 - **Core has no comment route.** Each package keeps its endpoints, permissions, mention rules and resource schemas.
-- **Nothing cascades from a subject.** Every delete path of a subject calls `deleteForSubjects(type, ids)`, chunked under D1's bound parameters. A project's hard delete cascades through `projectId`.
+- **Nothing cascades from a subject.** Every delete path of a subject calls `deleteForSubjects(type, ids)`, chunked through `BoundParameters`. A project's hard delete cascades through `projectId`.
 - **One machine mark**: `source` (`commentSourceSchema`, `{ kind: "mcp" | "cli", client? }`). Absent means a person typed it.
 - **A subject's events are not comments**: a triage or history vocabulary stays in its package, and its page merges the two reads.
 - **Project merge**: `CoreProjectMerge` moves the rows by `projectId`; Plan's `WorkProjectMerge` rewrites the `[[#Q12]]` references of every body, whatever the subject.

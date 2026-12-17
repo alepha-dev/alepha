@@ -1,3 +1,4 @@
+import { BoundParameters } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $job } from "alepha/api/jobs";
@@ -18,17 +19,12 @@ export class ProjectErrorJobs {
   protected readonly DAY_MS = 24 * 60 * 60 * 1000;
 
   /**
-   * How many project ids one purge statement may carry as bound parameters.
-   * See {@link ProjectErrorJobs.chunked} for why there is a bound at all.
-   */
-  protected readonly PURGE_BATCH_SIZE = 90;
-
-  /**
    * Fallback Errors retention window when a project sets no `retentionDays`.
    */
   protected readonly DEFAULT_RETENTION_DAYS = 30;
 
   protected readonly log = $logger();
+  protected readonly bound = $inject(BoundParameters);
   protected readonly projects = $repository(projects);
   protected readonly projectErrors = $repository(projectErrors);
   protected readonly dt = $inject(DateTimeProvider);
@@ -73,7 +69,7 @@ export class ProjectErrorJobs {
           nowMs - retentionDays * this.DAY_MS,
         ).toISOString();
 
-        for (const chunk of this.chunked(projectIds)) {
+        for (const chunk of this.bound.chunk(projectIds)) {
           try {
             // Scoped straight to the projects — an error carries its own
             // `projectId`, so there is no sigil indirection to resolve.
@@ -130,23 +126,5 @@ export class ProjectErrorJobs {
       }
     }
     return groups;
-  }
-
-  /**
-   * Splits ids into batches small enough to bind as query parameters.
-   *
-   * Every id in an `inArray` is one bound parameter, and a statement that
-   * exceeds the driver's ceiling fails outright — so an unbounded batch trades
-   * this job's old round-trip cost for a cliff it falls off the day the
-   * instance gets popular. The bound is deliberately well under any limit worth
-   * guessing at: nothing is dropped, the work is simply split, and at today's
-   * project count it is a single batch either way.
-   */
-  protected chunked(ids: number[]): number[][] {
-    const batches: number[][] = [];
-    for (let i = 0; i < ids.length; i += this.PURGE_BATCH_SIZE) {
-      batches.push(ids.slice(i, i + this.PURGE_BATCH_SIZE));
-    }
-    return batches;
   }
 }

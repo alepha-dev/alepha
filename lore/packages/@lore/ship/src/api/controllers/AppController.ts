@@ -880,9 +880,7 @@ export class AppController {
    * row.
    *
    * `inArray` over the ids this project's own rows carry, so the list is
-   * bounded by the project's instance count. ⚠️ If that ever approaches D1's
-   * 100-parameter ceiling (folio #1173), chunk at 90 like `ProjectErrorJobs.chunked`
-   * rather than raising it.
+   * bounded by the project's instance count.
    */
   protected async toResources(
     rows: AppInstance[],

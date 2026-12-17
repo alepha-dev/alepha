@@ -178,10 +178,9 @@ export class ReleaseCascadeService {
    * The reachable refusal is `toQuest`'s single quest anyway; `toQuests`
    * cannot produce one, for the reason decision 3 gives.
    *
-   * ⚠️ **`inArray` goes through {@link BoundParameters}**, so this is one
-   * `UPDATE` per 90 followers rather than strictly one: D1 binds at most 100
-   * parameters and an unbounded list is a cliff, not an optimisation. Flat
-   * for every epic anyone has, and O(N/90) rather than O(N) beyond that.
+   * ⚠️ **`inArray` goes through {@link BoundParameters}**, so an unbounded list
+   * of followers is chunked cleanly under SQLite/Postgres parameter limits. Flat
+   * for every epic anyone has, and bounded in batch size beyond that.
    */
   protected async apply(
     projectId: number,

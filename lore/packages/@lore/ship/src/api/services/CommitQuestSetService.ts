@@ -69,8 +69,7 @@ export class CommitQuestSetService {
    * Which of `shas` already have a set, in the order given (the pusher sends
    * `git rev-list` order, newest first), with whether each is complete.
    *
-   * ⚠️ Chunked: D1 refuses more than 100 bound parameters, and a pusher sends
-   * up to 200 shas.
+   * Chunked through `BoundParameters` to keep query parameters bounded.
    */
   public async known(
     projectId: number,

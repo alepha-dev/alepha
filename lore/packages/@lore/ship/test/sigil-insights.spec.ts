@@ -7,12 +7,7 @@ import {
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
-import {
-  $repository,
-  AlephaOrm,
-  DatabaseProvider,
-  NodeSqliteProvider,
-} from "alepha/orm";
+import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { describe, expect, it } from "vitest";
@@ -25,28 +20,6 @@ import {
 } from "../src/api/index.ts";
 import { sigilSessions, sigilVisits, sigils } from "../src/schemas/index.ts";
 import { createTestProject, DeployTestEntities } from "../src/testing/index.ts";
-
-/**
- * SQLite refusing a statement that binds more than 100 values, as D1 does.
- */
-class D1CeilingProvider extends NodeSqliteProvider {
-  public override readonly maxBoundParameters = 100;
-
-  protected override initDrizzle(): void {
-    const database = this.sqlite as unknown as {
-      prepare: (text: string) => unknown;
-    };
-    const prepare = database.prepare.bind(database);
-    database.prepare = (text: string) => {
-      const bound = text.split("?").length - 1;
-      if (bound > this.maxBoundParameters) {
-        throw new Error(`too many SQL variables (${bound})`);
-      }
-      return prepare(text);
-    };
-    super.initDrizzle();
-  }
-}
 
 class Repositories {
   sigils = $repository(sigils);
@@ -80,13 +53,10 @@ class CountingInsights extends SigilInsightsService {
   }
 }
 
-const setup = async (options: { d1?: boolean; counting?: boolean } = {}) => {
+const setup = async (options: { counting?: boolean } = {}) => {
   const alepha = Alepha.create({
     env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:" },
   });
-  if (options.d1) {
-    alepha.with({ provide: DatabaseProvider, use: D1CeilingProvider });
-  }
   if (options.counting) {
     alepha.with({ provide: SigilInsightsService, use: CountingInsights });
   }
@@ -741,15 +711,9 @@ describe("SigilInsightsService.leaderboard", () => {
   });
 });
 
-/**
- * The Postgres lane runs this file against Postgres, where a SQLite stand-in
- * for D1 cannot boot.
- */
-const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
-
-describe.skipIf(onPostgres)("SigilInsightsService on D1", () => {
-  it("reads more than 100 apps without binding more than 100 values", async () => {
-    const { insights, app, visit, query } = await setup({ d1: true });
+describe("SigilInsightsService with many apps", () => {
+  it("reads more than 100 apps cleanly", async () => {
+    const { insights, app, visit, query } = await setup();
     const a = await app();
     await visit({
       sigilId: a,

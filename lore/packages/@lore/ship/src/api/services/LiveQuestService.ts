@@ -37,8 +37,8 @@ import { DeployedBuildService } from "./DeployedBuildService.ts";
  * commit with no set has an unknown set; "behind" and "not live" are never
  * claimed from an unknown or a partial one.
  *
- * ⚠️ D1 refuses more than 100 bound parameters: a set of quest numbers is
- * never bound into a query, membership is tested in memory.
+ * A live set can hold thousands of quest numbers, so it is never bound into a
+ * query: membership is tested in memory.
  *
  * Registered as the core registry's reader in its constructor, so Plan reads
  * liveness without importing this.

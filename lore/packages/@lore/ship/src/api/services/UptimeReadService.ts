@@ -1,3 +1,4 @@
+import { BoundParameters } from "@lore/core/api";
 import { $inject, type Infer } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, sql } from "alepha/orm";
@@ -19,6 +20,7 @@ export class UptimeReadService {
   protected readonly beats = $repository(monitorHeartbeats);
   protected readonly analytics = $inject(DeployAnalytics);
   protected readonly clock = $inject(DateTimeProvider);
+  protected readonly bound = $inject(BoundParameters);
   protected readonly statusRank = { down: 0, pending: 2, up: 3, paused: 4 };
 
   public hours(window: MonitorWindow): number {
@@ -168,8 +170,7 @@ export class UptimeReadService {
     )
       .toISOString()
       .slice(0, 13);
-    for (let offset = 0; offset < rows.length; offset += 90) {
-      const ids = rows.slice(offset, offset + 90).map((row) => row.id);
+    for (const ids of this.bound.chunk(rows.map((row) => row.id))) {
       const history = await this.analytics.probes.query({
         since: cutoff.slice(0, 10),
         where: { monitorId: { inArray: ids } },
