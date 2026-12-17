@@ -1716,4 +1716,34 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "clipboard.copied": "Copied",
   "clipboard.copyFailed": "Could not copy",
   "secretReveal.done": "Done",
+
+  // Attachment lightbox.
+  "lightbox.close": "Close",
+  "lightbox.download": "Download",
+  "lightbox.loading": "Loading…",
+  "lightbox.maximize": "Maximize",
+  "lightbox.next": "Next",
+  "lightbox.position": "$1 of $2",
+  "lightbox.previous": "Previous",
+  "lightbox.previewTooLarge": "Too large to preview. Open the file instead.",
+  "lightbox.restore": "Restore size",
+  "lightbox.tab.code": "Code",
+  "lightbox.tab.preview": "Preview",
+
+  // Markdown editor.
+  "markdownEditor.action.bold": "Bold",
+  "markdownEditor.action.italic": "Italic",
+  "markdownEditor.action.code": "Inline code",
+  "markdownEditor.action.spoiler": "Spoiler",
+  "markdownEditor.action.link": "Link",
+  "markdownEditor.action.heading1": "Heading 1",
+  "markdownEditor.action.heading2": "Heading 2",
+  "markdownEditor.action.heading3": "Heading 3",
+  "markdownEditor.action.bulletList": "Bulleted list",
+  "markdownEditor.action.quote": "Quote",
+  "markdownEditor.action.codeBlock": "Code block",
+  "markdownEditor.tabHint":
+    "Tab indents. Press Escape, then Tab, to move focus out of the editor.",
+  "markdownEditor.mode.edit": "Edit",
+  "markdownEditor.mode.preview": "Preview",
 };

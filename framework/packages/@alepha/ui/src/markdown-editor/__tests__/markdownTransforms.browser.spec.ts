@@ -1,7 +1,7 @@
-import { parseFlowchart } from "@alepha/ui/markdown";
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 
+import { parseFlowchart } from "../../markdown/diagram/flowchartParser.ts";
 import {
   DIAGRAM_BLOCK,
   insertBlock,
@@ -9,14 +9,8 @@ import {
   toggleFencedCode,
   toggleInlineMarker,
   toggleLinePrefix,
-} from "./markdownTransforms.ts";
+} from "../markdownTransforms.ts";
 
-/**
- * Every case applies the returned spec and asserts on the resulting
- * DOCUMENT, not on the spec's fields. A transform that produces a
- * plausible-looking `changes` object but the wrong text is exactly the bug
- * these need to catch, and only applying it proves the difference.
- */
 const at = (doc: string, from: number, to = from) =>
   EditorState.create({ doc, selection: { anchor: from, head: to } });
 
@@ -43,8 +37,6 @@ describe("toggleInlineMarker", () => {
   });
 
   it("unwraps when the markers are OUTSIDE the selection", () => {
-    // Double-clicking a word selects the word, never its markers — this is
-    // the common path, and the one a naive implementation misses.
     const s = at("a **bold** b", 4, 8);
     expect(applied(s, toggleInlineMarker(s, "**"))).toBe("a bold b");
   });
@@ -64,8 +56,6 @@ describe("toggleInlineMarker", () => {
   });
 
   it("does not mistake bold for italic when unwrapping", () => {
-    // `*` is a prefix of `**`; unwrapping italic on `**bold**` must not
-    // strip one asterisk from each side and leave `*bold*`.
     const s = at("**bold**", 2, 6);
     expect(applied(s, toggleInlineMarker(s, "*"))).toBe(
       "**|bold|**".replace(/\|/g, "*"),
@@ -132,8 +122,6 @@ describe("DIAGRAM_BLOCK", () => {
   });
 
   it("is a starter our own parser can actually read", () => {
-    // A starter that does not render is worse than no starter: the author
-    // inserts it, sees a grey fence, and concludes diagrams do not work.
     const source = /```mermaid\n([\s\S]*?)```/.exec(DIAGRAM_BLOCK);
     expect(parseFlowchart(source?.[1] ?? "")).toBeDefined();
   });
@@ -149,9 +137,6 @@ describe("DIAGRAM_BLOCK", () => {
 describe("toggleFencedCode", () => {
   it("wraps every line the selection touches", () => {
     const doc = "one\ntwo\nthree";
-    // Selection starts mid-first-line and ends mid-last, which is what a
-    // drag-select actually produces - the fence still has to take whole
-    // lines or the markers land inside the text.
     const s = at(doc, 1, 11);
     expect(applied(s, toggleFencedCode(s))).toBe("```\none\ntwo\nthree\n```");
   });
@@ -176,8 +161,6 @@ describe("toggleFencedCode", () => {
   });
 
   it("unwraps when the selection is only the fenced CONTENT", () => {
-    // Selecting the code without its markers is the commonest way to ask
-    // for this, exactly as with the inline toggle.
     const doc = "```\none\ntwo\n```";
     expect(applied(at(doc, 4, 11), toggleFencedCode(at(doc, 4, 11)))).toBe(
       "one\ntwo",
@@ -198,7 +181,6 @@ describe("toggleFencedCode", () => {
   it("puts the caret inside the fence when nothing is selected", () => {
     const s = at("", 0);
     const next = s.update(toggleFencedCode(s)).state;
-    // Right after the opening "```\n".
     expect(next.selection.main.anchor).toBe(4);
   });
 });

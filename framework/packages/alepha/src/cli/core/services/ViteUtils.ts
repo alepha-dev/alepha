@@ -418,16 +418,21 @@ export class ViteUtils {
     "export default function ClientModule() {\n  return null;\n}\n";
 
   /**
-   * Whether a module id names one of the app's own `*.client.ts(x)` files.
+   * Whether a module id names a `*.client.ts(x)` file from the app or an
+   * `@alepha/*` package.
    *
-   * Dependencies are left alone: a package that ships a file named
-   * `index.client.js` means something of its own by it, and stubbing that on
-   * the server would break the package.
+   * Third-party dependencies are left alone: a package outside `@alepha/*`
+   * that ships a file named `index.client.js` means something of its own by
+   * it, and stubbing that on the server would break the package.
    */
   public isClientModule(id: string): boolean {
     const path = id.split("?")[0];
-    if (path.includes("/node_modules/")) {
-      return false;
+    const nmIndex = path.lastIndexOf("/node_modules/");
+    if (nmIndex !== -1) {
+      const afterNm = path.slice(nmIndex + "/node_modules/".length);
+      if (!afterNm.startsWith("@alepha/")) {
+        return false;
+      }
     }
     return /\.client\.[cm]?[jt]sx?$/.test(path);
   }

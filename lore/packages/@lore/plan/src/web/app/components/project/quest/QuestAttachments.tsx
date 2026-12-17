@@ -1,9 +1,6 @@
 import { useToast } from "@alepha/ui";
-import {
-  type I18n,
-  AttachmentLightbox,
-  attachmentPreview,
-} from "@lore/core/web";
+import { AttachmentLightbox, attachmentPreview } from "@alepha/ui/lightbox";
+import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useClient, useInject, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";

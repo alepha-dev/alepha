@@ -442,11 +442,8 @@ export default {
   "folios.editor.action.code-block": "Code block",
   "folios.editor.action.diagram": "Diagram",
   "folios.editor.action.divider": "Divider",
-  "folios.editor.action.link": "Link",
   "folios.editor.menu.insert": "Insert",
   "folios.editor.action.toggle-mode": "Toggle preview",
-  "markdown-editor.tab-hint":
-    "Tab indents. Press Escape, then Tab, to move focus out of the editor.",
   "folios.editor.action.new": "New folio",
   "folios.editor.action.new-directory": "New directory",
   "folios.editor.action.save": "Save",
@@ -1414,6 +1411,9 @@ export default {
   "project.create.step.setup": "Set it up",
   "project.create.step.setup.helper":
     "All of this is changeable later in Settings.",
+  "project.create.stepper.name": "Name",
+  "project.create.stepper.capabilities": "Capabilities",
+  "project.create.stepper.setup": "Setup",
   "project.create.soon": "Soon",
   "project.create.next": "Next",
   "project.create.back": "Back",
@@ -1463,15 +1463,7 @@ export default {
   "quest.view.attachBusy": "Wait for the current upload to finish",
   "quest.view.attachments": "Attachments",
 
-  // The shared `AttachmentLightbox`, which quests and feedback triage
-  // both mount. Under `quest.view.*` until it was lifted (#Q2021).
-  "attachments.position": "$1 of $2",
-  "attachments.previewTooLarge": "Too large to preview. Open the file instead.",
   "attachments.zoom": "Open $1 full size",
-  "attachments.maximize": "Maximize",
-  "attachments.restore": "Restore size",
-  "attachments.tab.preview": "Preview",
-  "attachments.tab.code": "Code",
 
   "quest.view.actions.accept": "Accept the quest",
   "quest.view.actions.start": "Start the quest",
@@ -2254,8 +2246,6 @@ export default {
 
   "project.menu.releases": "Releases",
 
-  "markdown.mode.edit": "Edit",
-  "markdown.mode.preview": "Preview",
   "release.start": "New Release",
   "release.create.confirm": "Create",
   "release.create.tag": "Tag",
@@ -2655,8 +2645,6 @@ export default {
   "common.cancel": "Cancel",
   "common.none": "None",
   "common.download": "Download",
-  "common.next": "Next",
-  "common.previous": "Previous",
   "common.noResults": "No results",
 
   "project.menu.inbox": "Notifications",

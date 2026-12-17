@@ -1,10 +1,7 @@
 import { Button, useClipboard, useDialog, useToast, cn } from "@alepha/ui";
 import { resizeImage } from "@alepha/ui/form";
-import {
-  type I18n,
-  attachmentPreview,
-  formatAttachmentBytes,
-} from "@lore/core/web";
+import { attachmentPreview } from "@alepha/ui/lightbox";
+import { type I18n, formatAttachmentBytes } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {

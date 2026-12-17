@@ -1785,4 +1785,35 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "clipboard.copied": "Copié",
   "clipboard.copyFailed": "Impossible de copier",
   "secretReveal.done": "Terminé",
+
+  // Attachment lightbox.
+  "lightbox.close": "Fermer",
+  "lightbox.download": "Télécharger",
+  "lightbox.loading": "Chargement…",
+  "lightbox.maximize": "Agrandir",
+  "lightbox.next": "Suivant",
+  "lightbox.position": "$1 sur $2",
+  "lightbox.previous": "Précédent",
+  "lightbox.previewTooLarge":
+    "Trop volumineux pour un aperçu. Ouvrez le fichier.",
+  "lightbox.restore": "Taille d'origine",
+  "lightbox.tab.code": "Code",
+  "lightbox.tab.preview": "Aperçu",
+
+  // Markdown editor.
+  "markdownEditor.action.bold": "Gras",
+  "markdownEditor.action.italic": "Italique",
+  "markdownEditor.action.code": "Code en ligne",
+  "markdownEditor.action.spoiler": "Spoiler",
+  "markdownEditor.action.link": "Lien",
+  "markdownEditor.action.heading1": "Titre 1",
+  "markdownEditor.action.heading2": "Titre 2",
+  "markdownEditor.action.heading3": "Titre 3",
+  "markdownEditor.action.bulletList": "Liste à puces",
+  "markdownEditor.action.quote": "Citation",
+  "markdownEditor.action.codeBlock": "Bloc de code",
+  "markdownEditor.tabHint":
+    "Tab indente. Appuyez sur Échap, puis Tab, pour sortir de l'éditeur.",
+  "markdownEditor.mode.edit": "Modifier",
+  "markdownEditor.mode.preview": "Aperçu",
 };

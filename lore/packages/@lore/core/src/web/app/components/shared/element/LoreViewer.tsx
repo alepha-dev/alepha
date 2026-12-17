@@ -1,9 +1,10 @@
+import {
+  AttachmentLightbox,
+  type PreviewableAttachment,
+} from "@alepha/ui/lightbox";
 import { type MarkdownLinkRenderer, MarkdownView } from "@alepha/ui/markdown";
 import { type MouseEvent, useState } from "react";
 
-import AttachmentLightbox, {
-  type PreviewableAttachment,
-} from "../AttachmentLightbox.tsx";
 import type { ElementRef } from "./elementRef.ts";
 import type { WikiLinkLabel } from "./rewriteWikiLinks.ts";
 import { useElementLinks } from "./useElementLinks.ts";

@@ -250,7 +250,6 @@ export {
 } from "./app/services/ReportsDrillDown.ts";
 export { default as ProjectSettingsCapabilitySection } from "./app/components/project/settings/ProjectSettingsCapabilitySection.tsx";
 export { default as ProjectSettingsThreshold } from "./app/components/project/settings/ProjectSettingsThreshold.tsx";
-export { default as AttachmentLightbox } from "./app/components/shared/AttachmentLightbox.tsx";
 // Lore's one chat input (#Q5088): Request Feedback, the project rooms and
 // the assistant, with dictation, mentions and `/` commands.
 export {
@@ -314,7 +313,6 @@ export {
 } from "./app/components/shared/projectMonogram.ts";
 export { default as RedirectPage } from "./app/components/shared/RedirectPage.tsx";
 export { default as ToolbarSpinner } from "./app/components/shared/ToolbarSpinner.tsx";
-export { attachmentPreview } from "./app/components/shared/attachmentPreview.ts";
 export {
   type BulkOutcome,
   settleBulk,
@@ -354,11 +352,12 @@ export {
   default as MarkdownEditor,
   preloadMarkdownEditor,
 } from "./app/components/shared/markdown-editor/MarkdownEditor.tsx";
-export { default as MarkdownModeToggle } from "./app/components/shared/markdown-editor/MarkdownModeToggle.tsx";
 export {
   type MarkdownCommandId,
+  type MarkdownEditorMode,
+  MarkdownModeToggle,
   markdownCommands,
-} from "./app/components/shared/markdown-editor/markdownCommands.ts";
+} from "@alepha/ui/markdown-editor";
 export { matchProjectNav } from "./app/components/shared/spotlight/matchProjectNav.ts";
 export { useBulkReport } from "./app/components/shared/useBulkReport.ts";
 export {
@@ -510,7 +509,6 @@ export {
 // only when another package renders it inline, and otherwise as types alone,
 // which are erased and add no edge. A spec reaches the rest through
 // `@lore/core/testing`, which nothing at runtime imports.
-export type { MarkdownEditorMode } from "./app/components/shared/markdown-editor/MarkdownEditorInner.client.tsx";
 export { default as LazyProjectActivityPage } from "./app/components/project/activity/LazyProjectActivityPage.tsx";
 
 /**
