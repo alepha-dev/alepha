@@ -89,10 +89,20 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
   const prompts = list.data?.items ?? [];
 
   /**
-   * Whether the item may fill the prompt: its arg of that type accepts the
-   * item's status, or the prompt has no such arg.
+   * Whether the item may fill the prompt: when checked for a pinned page,
+   * any status filter the prompt declares for that page must include the
+   * item's status (#Q5401); otherwise (and in addition) its arg of that type
+   * accepts the item's status, or the prompt has no such arg.
    */
-  const fits = (prompt: PromptTitle, item?: PinnedPromptItem) => {
+  const fits = (
+    prompt: PromptTitle,
+    item?: PinnedPromptItem,
+    page?: string,
+  ) => {
+    const statuses = page ? prompt.pinStatuses?.[page] : undefined;
+    if (statuses?.length) {
+      if (!item?.status || !statuses.includes(item.status)) return false;
+    }
     if (!item) return true;
     const arg = prompt.args.find((it) => it.type === item.type);
     if (!arg?.accepts?.length || !item.status) return true;
@@ -109,7 +119,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
   };
 
   const pinned = (page: string, item?: PinnedPromptItem) =>
-    prompts.filter((it) => it.pins.includes(page) && fits(it, item));
+    prompts.filter((it) => it.pins.includes(page) && fits(it, item, page));
 
   /**
    * Whether the member may run the prompt at all: a permission, so a Run
