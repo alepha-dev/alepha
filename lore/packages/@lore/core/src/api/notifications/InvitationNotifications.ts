@@ -10,11 +10,12 @@ import { $repository } from "alepha/orm";
 
 import { projects } from "../entities/projects.ts";
 import { BestEffort } from "../services/BestEffort.ts";
+import { InvitationEmail } from "./email/InvitationEmail.tsx";
+import { LoreEmail } from "./email/LoreEmail.ts";
 import { LoreInboxNotifications } from "./LoreInboxNotifications.ts";
-import { NotificationHtmlEscaper } from "./NotificationHtmlEscaper.ts";
 
 export class InvitationNotifications {
-  protected readonly html = $inject(NotificationHtmlEscaper);
+  protected readonly emails = $inject(LoreEmail);
   protected readonly inbox = $inject(LoreInboxNotifications);
   protected readonly recipients = $inject(NotificationInboxRecipientProvider);
   protected readonly bestEffort = $inject(BestEffort);
@@ -50,23 +51,18 @@ export class InvitationNotifications {
       "Email sent to the invited address when a project owner sends a new invitation. Carries a one-time link that lets the recipient join, whether or not they already have an account.",
     email: {
       subject: "You have been invited to a project",
-      body: (it) => {
-        const projectTitle = this.html.escape(it.projectTitle);
-        const inviterName = this.html.escape(it.inviterName);
-        const invitedEmail = this.html.escape(it.invitedEmail);
-        const acceptUrl = encodeURI(it.acceptUrl);
-        return `
-        <h1>${projectTitle}</h1>
-        <p>Hi,</p>
-        <p><strong>${inviterName}</strong> has invited you to join the project <strong>${projectTitle}</strong> on Lore.</p>
-        <p>
-          <a href="${acceptUrl}" style="display: inline-block; padding: 10px 20px; background-color: #4f46e5; color: white; text-decoration: none; border-radius: 6px;">
-            Join ${projectTitle}
-          </a>
-        </p>
-        <p>The invitation is bound to <strong>${invitedEmail}</strong>. If you already have a Lore account with that address, the link will take you to sign in.</p>
-        <p>This invitation will expire in ${it.expiresInDays} days.</p>
-      `;
+      body: this.emails.render(InvitationEmail),
+      text: (it) => {
+        const days =
+          it.expiresInDays === 1 ? "1 day" : `${it.expiresInDays} days`;
+        return [
+          `${it.inviterName} has invited you to join ${it.projectTitle} on Lore.`,
+          "",
+          `Accept invitation: ${it.acceptUrl}`,
+          "",
+          `This invitation is bound to ${it.invitedEmail}. If you already have a Lore account with that address, the link will take you to sign in.`,
+          `This invitation expires in ${days}.`,
+        ].join("\n");
       },
     },
     schema: z.object({

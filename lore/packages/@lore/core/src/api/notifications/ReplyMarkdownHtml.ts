@@ -44,7 +44,7 @@ export class ReplyMarkdownHtml {
       if (code) {
         if (line.trim().startsWith("```")) {
           out.push(
-            `<pre style="margin: 0 0 12px; padding: 8px; background: #f3f4f6; border-radius: 4px; white-space: pre-wrap;">${this.escaper.escape(code.join("\n"))}</pre>`,
+            `<pre class="lore-md-pre" style="margin: 0 0 12px; padding: 10px 12px; background: #f4f4f5; border: 1px solid #e4e4e7; border-radius: 6px; color: #18181b; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; line-height: 20px; white-space: pre-wrap;">${this.escaper.escape(code.join("\n"))}</pre>`,
           );
           code = undefined;
         } else {
@@ -91,7 +91,9 @@ export class ReplyMarkdownHtml {
       paragraph.push(line.trim());
     }
     if (code) {
-      out.push(`<pre>${this.escaper.escape(code.join("\n"))}</pre>`);
+      out.push(
+        `<pre class="lore-md-pre" style="margin: 0 0 12px; padding: 10px 12px; background: #f4f4f5; border: 1px solid #e4e4e7; border-radius: 6px; color: #18181b; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; line-height: 20px; white-space: pre-wrap;">${this.escaper.escape(code.join("\n"))}</pre>`,
+      );
     }
     flushParagraph();
     flushList();
@@ -113,14 +115,14 @@ export class ReplyMarkdownHtml {
       .replace(
         /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
         (_match, label: string, href: string) =>
-          `<a href="${href}" style="color: #4f46e5;">${label}</a>`,
+          `<a href="${href}" class="lore-md-a" style="color: #18181b; text-decoration: underline;">${label}</a>`,
       )
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
     return html.replace(
       /\uE000(\d+)\uE000/g,
       (_match, index: string) =>
-        `<code style="background: #f3f4f6; padding: 0 4px; border-radius: 3px;">${codes[Number(index)]}</code>`,
+        `<code class="lore-md-code" style="background: #f4f4f5; color: #18181b; padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px;">${codes[Number(index)]}</code>`,
     );
   }
 }
