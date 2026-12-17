@@ -1,5 +1,4 @@
-import { BoundParameters } from "@lore/core/api";
-import { $inject } from "alepha";
+import { chunkList } from "@lore/core/api";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { ConflictError, NotFoundError } from "alepha/server";
@@ -28,7 +27,6 @@ export class ModelPriceService {
   protected readonly log = $logger();
   protected readonly rows = $repository(modelPrices);
   protected readonly usage = $repository(questUsage);
-  protected readonly bound = $inject(BoundParameters);
 
   public async list(): Promise<ModelPriceResource[]> {
     const rows = await this.rows.findMany({
@@ -107,26 +105,27 @@ export class ModelPriceService {
     const resolved = new Map<string, ModelPrice>();
     if (distinct.length === 0) return resolved;
 
-    const exact = await this.bound.collect(distinct, (batch) =>
-      this.rows.findMany({
-        where: { model: { inArray: batch } },
-      }),
-    );
+    const exact = await this.rows.findMany({
+      where: { model: { inArray: distinct } },
+    });
     for (const row of exact) {
       resolved.set(row.model, row);
     }
 
     const missing = distinct.filter((model) => !resolved.has(model));
     if (missing.length > 0) {
-      const aliased = await this.bound.collect(missing, (batch) =>
-        this.rows.findMany({
-          where: {
-            or: batch.map((model) => ({
-              aliases: { arrayContains: [model] },
-            })),
-          },
-        }),
-      );
+      const aliased: ModelPrice[] = [];
+      for (const batch of chunkList(missing, 50)) {
+        aliased.push(
+          ...(await this.rows.findMany({
+            where: {
+              or: batch.map((model) => ({
+                aliases: { arrayContains: [model] },
+              })),
+            },
+          })),
+        );
+      }
       for (const model of missing) {
         const match = this.rowFor(aliased, model);
         if (match) resolved.set(model, match);
@@ -184,15 +183,13 @@ export class ModelPriceService {
    */
   public async priceUnknown(row: ModelPrice): Promise<number> {
     const ids = [row.model, ...(row.aliases ?? [])];
-    const entries: QuestUsage[] = await this.bound.collect(ids, (batch) =>
-      this.usage.findMany({
-        where: {
-          model: { inArray: batch },
-          costKind: { eq: "unknown" },
-          priceRef: { isNull: true },
-        },
-      }),
-    );
+    const entries: QuestUsage[] = await this.usage.findMany({
+      where: {
+        model: { inArray: ids },
+        costKind: { eq: "unknown" },
+        priceRef: { isNull: true },
+      },
+    });
     let priced = 0;
     for (const entry of entries) {
       const cost = this.costOf(entry as PriceableUsage, row);

@@ -1,4 +1,4 @@
-import { BoundParameters, ResourceRegistry } from "@lore/core/api";
+import { ResourceRegistry } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -12,7 +12,6 @@ import { releases } from "../entities/releases.ts";
 export class ReleaseResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly releases = $repository(releases);
-  protected readonly bound = $inject(BoundParameters);
 
   constructor() {
     this.resources.register({
@@ -32,16 +31,14 @@ export class ReleaseResourceKind {
         return new Map(rows.map((r) => [r.number, String(r.id)]));
       },
       describe: async (_projectId, ids) => {
-        const rows = await this.bound.collect(
-          ids
-            .map((id) => Number.parseInt(id, 10))
-            .filter((n) => Number.isFinite(n)),
-          (batch) =>
-            this.releases.findMany({
-              where: { id: { inArray: batch } },
-              columns: ["id", "number", "title", "tag"],
-            }),
-        );
+        const numericIds = ids
+          .map((id) => Number.parseInt(id, 10))
+          .filter((n) => Number.isFinite(n));
+        if (numericIds.length === 0) return [];
+        const rows = await this.releases.findMany({
+          where: { id: { inArray: numericIds } },
+          columns: ["id", "number", "title", "tag"],
+        });
         return rows.map((r) => ({
           id: String(r.id),
           shortId: r.number,

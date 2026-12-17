@@ -15,7 +15,6 @@ import {
 } from "../entities/githubDeliveries.ts";
 import { githubRedeliveries } from "../entities/githubRedeliveries.ts";
 import type { ProjectRepository } from "../entities/projectRepositories.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubText } from "./GitHubText.ts";
 import { GitHubWebhookHandlers } from "./GitHubWebhookHandlers.ts";
@@ -86,7 +85,8 @@ export class GitHubDeliveryService {
   public static readonly PENDING_GRACE_MS = 60_000;
 
   protected readonly log = $logger();
-  protected readonly bound = $inject(BoundParameters);
+  protected static readonly PRUNE_BATCH_SIZE = 1_000;
+
   protected readonly rows = $repository(githubDeliveries);
   protected readonly asks = $repository(githubRedeliveries);
   protected readonly handlers = $inject(GitHubWebhookHandlers);
@@ -282,7 +282,7 @@ export class GitHubDeliveryService {
   /**
    * Retries what the deferred handling left: `pending` past its grace, and
    * `failed` under the attempt cap. Prunes rows past three days, at most
-   * {@link PRUNE_MAX_PER_TICK} a sweep in chunks of `BoundParameters.limit`.
+   * {@link PRUNE_MAX_PER_TICK} a sweep in chunks of {@link PRUNE_BATCH_SIZE}.
    */
   async sweep(): Promise<{ handled: number; pruned: number }> {
     const now = this.dateTime.nowMillis();
@@ -343,7 +343,10 @@ export class GitHubDeliveryService {
   ): Promise<number> {
     let deleted = 0;
     while (deleted < budget) {
-      const chunk = Math.min(this.bound.limit, budget - deleted);
+      const chunk = Math.min(
+        GitHubDeliveryService.PRUNE_BATCH_SIZE,
+        budget - deleted,
+      );
       const rows = await find(chunk);
       if (rows.length === 0) break;
       await remove(rows.map((row) => row.id));

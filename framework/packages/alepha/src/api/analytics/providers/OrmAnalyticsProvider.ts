@@ -9,8 +9,8 @@ import {
 import {
   DatabaseProvider,
   type EntityPrimitive,
-  PG_REF,
   getAttr,
+  PG_REF,
   Repository,
   type SQL,
   sql,
@@ -964,12 +964,10 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
         // clause is invalid SQL, and even if it weren't, matching everything
         // is exactly the wrong behaviour here. Short-circuit instead.
         if (filter.inArray.length === 0) return undefined;
-        conditions.push(
-          sql`${sql.raw(column)} IN (${sql.join(
-            filter.inArray.map((value) => sql`${value}`),
-            sql`, `,
-          )})`,
-        );
+        const clause = repository.whereSql({
+          [name]: { inArray: filter.inArray },
+        });
+        if (clause) conditions.push(clause);
       } else {
         conditions.push(sql`${sql.raw(column)} = ${filter}`);
       }

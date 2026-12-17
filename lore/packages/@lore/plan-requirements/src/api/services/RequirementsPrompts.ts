@@ -1,8 +1,4 @@
-import {
-  BoundParameters,
-  type PromptArgContext,
-  PromptRegistry,
-} from "@lore/core/api";
+import { type PromptArgContext, PromptRegistry } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
 import { $inject } from "alepha";
@@ -47,7 +43,6 @@ export class RequirementsPrompts {
   protected readonly requirements = $repository(requirements);
   protected readonly criteria = $repository(useCaseCriteria);
   protected readonly scenario = $inject(UseCaseService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly localEnv = $inject(LocalRunEnv);
 
   /**
@@ -354,15 +349,13 @@ export class RequirementsPrompts {
     const verifying = await this.criteria.findMany({
       where: { requirementId: { eq: row.id } },
     });
-    // Batched through `BoundParameters`.
-    const cases = await this.bound.collect(
-      [...new Set(verifying.map((it) => it.useCaseId))],
-      (batch) =>
-        this.useCases.findMany({
-          where: { id: { inArray: batch } },
+    const useCaseIds = [...new Set(verifying.map((it) => it.useCaseId))];
+    const cases = useCaseIds.length
+      ? await this.useCases.findMany({
+          where: { id: { inArray: useCaseIds } },
           columns: ["id", "number"],
-        }),
-    );
+        })
+      : [];
     return {
       gone: !!row.deletedAt,
       fields: {

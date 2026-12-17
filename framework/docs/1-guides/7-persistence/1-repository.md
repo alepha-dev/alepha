@@ -194,7 +194,9 @@ Execute raw SQL using the `sql` tagged template. Returns decoded entities.
 import { sql } from "alepha/orm";
 
 const t = this.repo.table;
-const results = await this.repo.query(sql`SELECT * FROM ${t} WHERE ${t.price} > ${100}`);
+const results = await this.repo.query(
+  sql`SELECT * FROM ${t} WHERE ${t.price} > ${100}`,
+);
 ```
 
 `repo.table` is a reference for raw SQL: interpolated, it renders the table name, and each property renders one of its columns. The same column references work as where-filter operands (`{ epicId: { eq: this.epics.table.id } }`) and in a write (``{ count: sql`${t.count} + 1` }``).
@@ -403,7 +405,10 @@ unless the call runs inside `$transactional`.
 Find a single entity by where clause and update it. Throws `DbEntityNotFoundError` if not found. Returns the updated entity.
 
 ```typescript
-const updated = await this.repo.updateOne({ name: { eq: "Widget" } }, { price: 12.99 });
+const updated = await this.repo.updateOne(
+  { name: { eq: "Widget" } },
+  { price: 12.99 },
+);
 ```
 
 ⚠️ **`updateOne` updates every row the where clause matches** and returns the first. Give it a clause that identifies one row (a primary key or a unique column), or use `updateMany`.
@@ -421,7 +426,10 @@ const updated = await this.repo.updateById("some-uuid", { price: 12.99 });
 Update multiple records matching a where clause. Returns an array of updated entity IDs.
 
 ```typescript
-const ids = await this.repo.updateMany({ status: { eq: "draft" } }, { status: "published" });
+const ids = await this.repo.updateMany(
+  { status: { eq: "draft" } },
+  { status: "published" },
+);
 ```
 
 ### Leaving `updatedAt` alone
@@ -578,7 +586,9 @@ await this.quests.findMany({
 | `inArray`    | Value in list     |
 | `notInArray` | Value not in list |
 
-Both also take a subquery (see [Subqueries](#subqueries)); the "at least one value" check applies to a literal array only.
+An empty `inArray: []` compiles to `1 = 0` (matches no rows) and composes safely with `and`, `or`, `not`, `aggregate`, subqueries, and writes. A literal `notInArray: []` still throws `AlephaError` to prevent accidental unfiltered updates or deletes. Both operators also accept a subquery (see [Subqueries](#subqueries)).
+
+Large lists (above 32 items) automatically compile to a single bound parameter (`json_each` on SQLite/D1, `= ANY` / `<> ALL` on PostgreSQL), so queries over thousands of IDs never hit driver parameter limits.
 
 ### Null Operators
 
@@ -751,8 +761,15 @@ A repository builds the statements of a batch without running them, with the cas
 
 ```typescript
 const [, [claimed]] = await database.atomicBatch([
-  this.runs.updateStatement({ id: runId }, { status: "running" }, { touch: false }),
-  this.receipts.insertStatement({ id, runId, status: "claimed" }, { onConflictDoNothing: true }),
+  this.runs.updateStatement(
+    { id: runId },
+    { status: "running" },
+    { touch: false },
+  ),
+  this.receipts.insertStatement(
+    { id, runId, status: "claimed" },
+    { onConflictDoNothing: true },
+  ),
 ]);
 const receipt = claimed ? this.receipts.decodeRow(claimed) : undefined;
 ```
@@ -786,7 +803,9 @@ class OrderService {
 }
 ```
 
-Because nested `transactional()` blocks join the outermost transaction, the callback waits for the _outermost_ commit - even when the method is called from inside someone else's transaction. Callbacks run in registration order and are discarded if the transaction rolls back. Outside any transaction, `afterCommit` runs its callback immediately.
+Because nested `transactional()` blocks join the outermost transaction, the callback waits for the _outermost_ commit - even when the method is called from inside someone else's transaction. Callbacks run in registration order and are discarded if the transaction rolls back. Even if an earlier callback throws, every remaining callback (including cache invalidations) still runs before the first error is rethrown. Outside any transaction, `afterCommit` runs its callback immediately.
+
+For non-critical side effects (such as audit writes or notifications) that should never fail the caller or abort a PostgreSQL transaction (`25P02`), pass `{ bestEffort: true, label?, onError? }`: failures are caught and logged at error level both inside and outside a transaction. Use `database.inTransaction` to check whether the current async context is inside an ambient `transactional()` / `$transactional()` block.
 
 ## Query cache
 
@@ -853,20 +872,20 @@ Repository operations emit lifecycle events:
 
 ## Error Types
 
-| Error                      | HTTP | Thrown When                                                                    |
-| -------------------------- | ---- | ------------------------------------------------------------------------------ |
-| `DbEntityNotFoundError`    | 404  | `getOne`, `getById`, `updateOne`, `updateById`, `deleteById` find no match     |
-| `DbVersionMismatchError`   | 409  | `save` detects a version conflict (optimistic locking)                         |
-| `DbConflictError`          | 409  | Unique constraint violation                                                    |
-| `DbForeignKeyError`        | 409  | Foreign key constraint violation                                               |
-| `DbNotNullError`           | 400  | NOT NULL constraint violation                                                  |
-| `DbDeadlockError`          | 409  | Database deadlock detected                                                     |
-| `DbTooManyParametersError` | 500  | A statement binds more values than the driver accepts (split a long `inArray`) |
-| `DbTimeoutError`           | 503  | A query outlived its `timeout`, or `DATABASE_TIMEOUT`                          |
-| `DbTableNotFoundError`     | 500  | Referenced table does not exist                                                |
-| `DbColumnNotFoundError`    | 500  | Referenced column does not exist                                               |
-| `DbConnectionError`        | 503  | The database cannot be reached                                                 |
-| `DbMigrationError`         | -    | A migration fails to apply at startup                                          |
+| Error                      | HTTP | Thrown When                                                                                |
+| -------------------------- | ---- | ------------------------------------------------------------------------------------------ |
+| `DbEntityNotFoundError`    | 404  | `getOne`, `getById`, `updateOne`, `updateById`, `deleteById` find no match                 |
+| `DbVersionMismatchError`   | 409  | `save` detects a version conflict (optimistic locking)                                     |
+| `DbConflictError`          | 409  | Unique constraint violation                                                                |
+| `DbForeignKeyError`        | 409  | Foreign key constraint violation                                                           |
+| `DbNotNullError`           | 400  | NOT NULL constraint violation                                                              |
+| `DbDeadlockError`          | 409  | Database deadlock detected                                                                 |
+| `DbTooManyParametersError` | 500  | A statement binds more values than the driver accepts (e.g. a raw SQL query or bulk write) |
+| `DbTimeoutError`           | 503  | A query outlived its `timeout`, or `DATABASE_TIMEOUT`                                      |
+| `DbTableNotFoundError`     | 500  | Referenced table does not exist                                                            |
+| `DbColumnNotFoundError`    | 500  | Referenced column does not exist                                                           |
+| `DbConnectionError`        | 503  | The database cannot be reached                                                             |
+| `DbMigrationError`         | -    | A migration fails to apply at startup                                                      |
 
 ## Drizzle
 

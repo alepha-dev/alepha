@@ -1,5 +1,4 @@
 import {
-  BoundParameters,
   type ExportFile,
   ExportPages,
   type ExportPart,
@@ -25,6 +24,8 @@ import { FolioTableService } from "./FolioTableService.ts";
  * whose file row is gone too.
  */
 export class RememberExportSource {
+  protected static readonly PAGE_SIZE = 1_000;
+
   protected readonly registry = $inject(ExportSourceRegistry);
   protected readonly folios = $repository(folios);
   protected readonly attachments = $repository(folioAttachments);
@@ -32,7 +33,6 @@ export class RememberExportSource {
   protected readonly fileService = $inject(FileService);
   protected readonly tables = $inject(FolioTableService);
   protected readonly links = $inject(ResourceLinkService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly writer = $inject(FolioBundleWriter);
 
   constructor() {
@@ -106,7 +106,7 @@ export class RememberExportSource {
       rows
         .filter((folio) => folio.type === "text" && !folio.protected)
         .map((folio) => folio.id),
-      this.bound.limit,
+      RememberExportSource.PAGE_SIZE,
       async (ids) =>
         new Map(
           (
@@ -182,14 +182,12 @@ export class RememberExportSource {
     });
     const stored = new Map(
       (
-        await this.bound.collect(
-          all.map((attachment) => attachment.fileId),
-          (batch) =>
-            this.files.findMany({
-              where: { id: { inArray: batch } },
-              columns: ["id", "mimeType"],
-            }),
-        )
+        await this.files.findMany({
+          where: {
+            id: { inArray: all.map((attachment) => attachment.fileId) },
+          },
+          columns: ["id", "mimeType"],
+        })
       ).map((file) => [file.id, file.mimeType]),
     );
 

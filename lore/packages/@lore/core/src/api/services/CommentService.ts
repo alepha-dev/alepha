@@ -5,7 +5,6 @@ import { NotFoundError } from "alepha/server";
 
 import { type Comment, comments } from "../entities/comments.ts";
 import type { CommentSource } from "../schemas/commentSourceSchema.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 
 /**
  * The threads of core's `comments` table (#E185): one service for every
@@ -23,7 +22,6 @@ import { BoundParameters } from "./BoundParameters.ts";
  */
 export class CommentService {
   protected readonly comments = $repository(comments);
-  protected readonly bounds = $inject(BoundParameters);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly subjects = new Map<string, CommentSubject>();
 
@@ -135,20 +133,19 @@ export class CommentService {
 
   /**
    * Remove the threads of deleted subjects, by hand: nothing cascades from
-   * a subject. Chunked through `BoundParameters`, so a bulk delete or
-   * a purge of any size stays bounded.
+   * a subject.
    */
   public async deleteForSubjects(
     type: string,
     subjectIds: readonly number[],
   ): Promise<void> {
     this.subject(type);
-    for (const batch of this.bounds.chunk([...new Set(subjectIds)])) {
-      await this.comments.deleteMany({
-        subjectType: { eq: type },
-        subjectId: { inArray: batch },
-      });
-    }
+    const unique = [...new Set(subjectIds)];
+    if (unique.length === 0) return;
+    await this.comments.deleteMany({
+      subjectType: { eq: type },
+      subjectId: { inArray: unique },
+    });
   }
 
   protected subject(type: string): CommentSubject {

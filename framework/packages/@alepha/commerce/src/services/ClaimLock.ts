@@ -93,8 +93,7 @@ export class ClaimLock {
       return;
     }
 
-    const tx = this.alepha.get("alepha.orm.tx");
-    if (!tx) {
+    if (!this.db.inTransaction) {
       throw new AlephaError(
         `No transaction to hold the claim lock on ${keys[0]!.namespace}/${keys[0]!.key} in.`,
       );

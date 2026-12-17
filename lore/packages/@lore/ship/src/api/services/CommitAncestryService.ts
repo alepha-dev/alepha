@@ -1,5 +1,4 @@
 import {
-  BoundParameters,
   GitHubClient,
   LiveQuestRegistry,
   ProjectRepositoryService,
@@ -120,7 +119,6 @@ export class CommitAncestryService {
   protected readonly rows = $repository(commitAncestries);
   protected readonly registry = $inject(LiveQuestRegistry);
   protected readonly sets = $inject(CommitQuestSetService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly lookups = $inject(CommitAncestryLookup);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly dt = $inject(DateTimeProvider);
@@ -171,15 +169,13 @@ export class CommitAncestryService {
     // By head: a read names one deployed commit per copy, a handful, where
     // the recorded shas grow with the project.
     const heads = [...new Set([...wanted.values()].map((pair) => pair.head))];
-    const known = await this.bound.collect(heads, (batch) =>
-      this.rows.findMany({
-        where: {
-          projectId: { eq: projectId },
-          headSha: { inArray: batch },
-        },
-        columns: ["commitSha", "headSha", "ancestor"],
-      }),
-    );
+    const known = await this.rows.findMany({
+      where: {
+        projectId: { eq: projectId },
+        headSha: { inArray: heads },
+      },
+      columns: ["commitSha", "headSha", "ancestor"],
+    });
     const asked = new Set<string>();
     for (const row of known) {
       const key = CommitAncestryService.key({

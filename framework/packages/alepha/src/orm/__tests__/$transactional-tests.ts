@@ -1,4 +1,11 @@
-import { $inject, $pipeline, type Alepha, createMiddleware, z } from "alepha";
+import {
+  $inject,
+  $pipeline,
+  type Alepha,
+  AlephaError,
+  createMiddleware,
+  z,
+} from "alepha";
 import { expect } from "vitest";
 
 import {
@@ -426,4 +433,103 @@ export const testAfterCommitWithoutTransaction = async (alepha: Alepha) => {
 
   // No transaction to wait for: the callback runs (and is awaited) in place.
   expect(ran).toBe(true);
+};
+
+export const testInTransactionAndBestEffortAfterCommit = async (
+  alepha: Alepha,
+) => {
+  class App {
+    repo = $repository(item);
+    db = $inject(DatabaseProvider);
+  }
+
+  const app = alepha.inject(App);
+  await alepha.start();
+
+  expect(app.db.inTransaction).toBe(false);
+
+  const caught: unknown[] = [];
+  await app.db.afterCommit(
+    () => {
+      throw new AlephaError("outside boom");
+    },
+    {
+      bestEffort: true,
+      label: "outside step",
+      onError: (err) => caught.push(err),
+    },
+  );
+  expect(caught).toHaveLength(1);
+  expect(caught[0]).toBeInstanceOf(AlephaError);
+
+  const states: boolean[] = [];
+  const order: string[] = [];
+  await app.db.transactional(async () => {
+    states.push(app.db.inTransaction);
+    await app.repo.create({ name: "best-effort" });
+    await app.db.afterCommit(
+      () => {
+        states.push(app.db.inTransaction);
+        order.push("best-effort-throws");
+        throw new AlephaError("inside best-effort boom");
+      },
+      {
+        bestEffort: true,
+        label: "inside step",
+        onError: (err) => caught.push(err),
+      },
+    );
+    await app.db.afterCommit(() => {
+      order.push("after-best-effort");
+    });
+  });
+
+  expect(app.db.inTransaction).toBe(false);
+  expect(states).toStrictEqual([true, false]);
+  expect(order).toStrictEqual(["best-effort-throws", "after-best-effort"]);
+  expect(caught).toHaveLength(2);
+  expect(await app.repo.findMany()).toHaveLength(1);
+};
+
+export const testDrainAfterCommitRunsAllCallbacksOnError = async (
+  alepha: Alepha,
+) => {
+  class App {
+    repo = $repository(item);
+    db = $inject(DatabaseProvider);
+  }
+
+  const app = alepha.inject(App);
+  await alepha.start();
+
+  // Prime query cache before transactional update so we verify cache
+  // invalidation still runs even when an earlier afterCommit callback throws.
+  const created = await app.repo.create({ name: "before" });
+  const cached = await app.repo.findMany({}, { cache: { ttl: 60_000 } });
+  expect(cached.map((r) => r.name)).toStrictEqual(["before"]);
+
+  const order: string[] = [];
+  await expect(
+    app.db.transactional(async () => {
+      await app.db.afterCommit(() => {
+        order.push("first-throws");
+        throw new AlephaError("first failure");
+      });
+      // Repository update queues its own cache-invalidation afterCommit callback
+      // AFTER the throwing callback registered above.
+      await app.repo.updateById(created.id, { name: "after" });
+      await app.db.afterCommit(() => {
+        order.push("second-throws");
+        throw new AlephaError("second failure");
+      });
+      await app.db.afterCommit(() => {
+        order.push("third-runs");
+      });
+    }),
+  ).rejects.toThrow("first failure");
+
+  expect(order).toStrictEqual(["first-throws", "second-throws", "third-runs"]);
+  // Cache must have been invalidated despite the earlier callback throwing.
+  const fresh = await app.repo.findMany({}, { cache: { ttl: 60_000 } });
+  expect(fresh.map((r) => r.name)).toStrictEqual(["after"]);
 };

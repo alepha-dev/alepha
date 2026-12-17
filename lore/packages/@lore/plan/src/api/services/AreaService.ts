@@ -1,4 +1,3 @@
-import { BoundParameters } from "@lore/core/api";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
@@ -26,7 +25,6 @@ export interface AreaStats extends Area {
 export class AreaService {
   areas = $repository(areas);
   quests = $repository(quests);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -46,12 +44,10 @@ export class AreaService {
     }
 
     const uniqueIds = [...new Set(projectIds)];
-    const rows = await this.bound.collect(uniqueIds, (batch) =>
-      this.areas.findMany({
-        where: { projectId: { inArray: batch } },
-        columns: ["projectId"],
-      }),
-    );
+    const rows = await this.areas.findMany({
+      where: { projectId: { inArray: uniqueIds } },
+      columns: ["projectId"],
+    });
 
     for (const row of rows) {
       counts.set(row.projectId, (counts.get(row.projectId) ?? 0) + 1);

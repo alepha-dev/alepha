@@ -2,6 +2,7 @@ import { $inject } from "alepha";
 import { $repository, DatabaseProvider } from "alepha/orm";
 
 import { splitMarkdownCode } from "../../web/app/components/shared/element/markdownCodeSegments.ts";
+import { collectKeysetPages } from "../chunkList.ts";
 import { type FolioLink, folioLinks } from "../entities/folioLinks.ts";
 import {
   ResourceRegistry,
@@ -10,7 +11,6 @@ import {
 import type { LinkRelation } from "../schemas/linkRelationSchema.ts";
 import type { LinkSourceKind } from "../schemas/linkSourceKindSchema.ts";
 import type { LinkTargetKind } from "../schemas/linkTargetKindSchema.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 
 /**
  * A `[[#Q12]]` token, parsed. The letter names the kind and the number is
@@ -72,7 +72,6 @@ export class ResourceLinkService {
   protected readonly database = $inject(DatabaseProvider);
   protected readonly links = $repository(folioLinks);
   protected readonly resources = $inject(ResourceRegistry);
-  protected readonly bound = $inject(BoundParameters);
 
   /**
    * Extract `[[...]]` tokens from markdown content into structured
@@ -362,19 +361,19 @@ export class ResourceLinkService {
     targetKind: LinkTargetKind,
     targetIds: readonly string[],
   ): Promise<FolioLink[]> {
-    return await this.bound.collectPaged(
-      [...new Set(targetIds)],
-      (batch, limit, afterId) =>
-        this.links.findMany({
-          where: {
-            targetType: { eq: targetKind },
-            toId: { inArray: batch },
-            relation: { eq: relation },
-            ...(afterId !== undefined ? { id: { gt: afterId } } : {}),
-          },
-          orderBy: [{ column: "id", direction: "asc" }],
-          limit,
-        }),
+    const unique = [...new Set(targetIds)];
+    if (unique.length === 0) return [];
+    return await collectKeysetPages((limit, afterId) =>
+      this.links.findMany({
+        where: {
+          targetType: { eq: targetKind },
+          toId: { inArray: unique },
+          relation: { eq: relation },
+          ...(afterId !== undefined ? { id: { gt: afterId } } : {}),
+        },
+        orderBy: [{ column: "id", direction: "asc" }],
+        limit,
+      }),
     );
   }
 
@@ -388,16 +387,16 @@ export class ResourceLinkService {
     sourceIds: readonly string[],
     targetKind: LinkTargetKind,
   ): Promise<FolioLink[]> {
-    return await this.bound.collect([...new Set(sourceIds)], (batch) =>
-      this.links.findMany({
-        where: {
-          fromType: { eq: sourceKind },
-          fromId: { inArray: batch },
-          targetType: { eq: targetKind },
-          relation: { eq: relation },
-        },
-      }),
-    );
+    const unique = [...new Set(sourceIds)];
+    if (unique.length === 0) return [];
+    return await this.links.findMany({
+      where: {
+        fromType: { eq: sourceKind },
+        fromId: { inArray: unique },
+        targetType: { eq: targetKind },
+        relation: { eq: relation },
+      },
+    });
   }
 
   /**
@@ -442,13 +441,13 @@ export class ResourceLinkService {
     targetKind: LinkTargetKind,
     targetIds: readonly (string | number)[],
   ): Promise<void> {
-    for (const batch of this.bound.chunk([...targetIds].map(String))) {
-      await this.links.deleteMany({
-        targetType: { eq: targetKind },
-        toId: { inArray: batch },
-        relation: { inArray: ["actor", "covers", "source"] },
-      });
-    }
+    const unique = [...targetIds].map(String);
+    if (unique.length === 0) return;
+    await this.links.deleteMany({
+      targetType: { eq: targetKind },
+      toId: { inArray: unique },
+      relation: { inArray: ["actor", "covers", "source"] },
+    });
   }
 
   /**
@@ -481,17 +480,17 @@ export class ResourceLinkService {
     childKind: LinkTargetKind,
     childIds: readonly string[],
   ): Promise<Map<string, string>> {
-    const rows = await this.bound.collect([...new Set(childIds)], (batch) =>
-      this.links.findMany({
-        where: {
-          fromType: { eq: parentKind },
-          targetType: { eq: childKind },
-          toId: { inArray: batch },
-          relation: { eq: "filed" },
-        },
-        columns: ["fromId", "toId"],
-      }),
-    );
+    const unique = [...new Set(childIds)];
+    if (unique.length === 0) return new Map();
+    const rows = await this.links.findMany({
+      where: {
+        fromType: { eq: parentKind },
+        targetType: { eq: childKind },
+        toId: { inArray: unique },
+        relation: { eq: "filed" },
+      },
+      columns: ["fromId", "toId"],
+    });
     return new Map(rows.map((row) => [row.toId, row.fromId]));
   }
 
@@ -522,13 +521,13 @@ export class ResourceLinkService {
     childKind: LinkTargetKind,
     childIds: readonly string[],
   ): Promise<void> {
-    for (const batch of this.bound.chunk([...childIds])) {
-      await this.links.deleteMany({
-        targetType: { eq: childKind },
-        toId: { inArray: batch },
-        relation: { eq: "filed" },
-      });
-    }
+    const list = [...childIds];
+    if (list.length === 0) return;
+    await this.links.deleteMany({
+      targetType: { eq: childKind },
+      toId: { inArray: list },
+      relation: { eq: "filed" },
+    });
   }
 
   /**
@@ -560,12 +559,12 @@ export class ResourceLinkService {
     kind: LinkSourceKind,
     ids: readonly (string | number)[],
   ): Promise<void> {
-    for (const batch of this.bound.chunk(ids.map(String))) {
-      await this.links.deleteMany({
-        fromType: { eq: kind },
-        fromId: { inArray: batch },
-      });
-    }
+    const list = ids.map(String);
+    if (list.length === 0) return;
+    await this.links.deleteMany({
+      fromType: { eq: kind },
+      fromId: { inArray: list },
+    });
   }
 
   /**
@@ -592,16 +591,15 @@ export class ResourceLinkService {
     ids: string[],
   ): Promise<Array<{ fromId: string; toId: string }>> {
     const inSet = new Set(ids);
-    const rows = await this.bound.collect(ids, (batch) =>
-      this.links.findMany({
-        where: {
-          fromType: { eq: "folio" },
-          targetType: { eq: "folio" },
-          fromId: { inArray: batch },
-        },
-        columns: ["fromId", "toId"],
-      }),
-    );
+    if (ids.length === 0) return [];
+    const rows = await this.links.findMany({
+      where: {
+        fromType: { eq: "folio" },
+        targetType: { eq: "folio" },
+        fromId: { inArray: ids },
+      },
+      columns: ["fromId", "toId"],
+    });
     const seen = new Set<string>();
     const edges: Array<{ fromId: string; toId: string }> = [];
     for (const row of rows) {

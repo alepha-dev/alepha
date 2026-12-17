@@ -1,8 +1,4 @@
-import {
-  BoundParameters,
-  ResourceLinkService,
-  ResourceRegistry,
-} from "@lore/core/api";
+import { ResourceLinkService, ResourceRegistry } from "@lore/core/api";
 import { $inject } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { $repository, $sequence, DatabaseProvider } from "alepha/orm";
@@ -134,7 +130,6 @@ export class FolioTableService {
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly history = $inject(FolioHistoryService);
   protected readonly links = $inject(ResourceLinkService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly searchTerms = $inject(FolioSearchTerms);
   protected readonly folios = $repository(folios);
   protected readonly views = $repository(folioViews);
@@ -1155,29 +1150,23 @@ export class FolioTableService {
       })
     ).map((row) => row.id);
     if (tableIds.length === 0) return [];
-    const matched = await this.bound.collect(tableIds, (batch) =>
-      this.rows.findMany({
-        where: {
-          folioId: { inArray: batch },
-          and: text,
-        },
-        orderBy: [{ column: "position", direction: "asc" }],
-      }),
-    );
+    const matched = await this.rows.findMany({
+      where: {
+        folioId: { inArray: tableIds },
+        and: text,
+      },
+      orderBy: [{ column: "position", direction: "asc" }],
+    });
     const first = new Map<string, FolioRowRecord>();
     for (const row of matched) {
       if (!first.has(row.folioId)) first.set(row.folioId, row);
     }
     const hits = [...first.values()].slice(0, limit);
     if (hits.length === 0) return [];
-    const columns = await this.bound.collect(
-      hits.map((row) => row.folioId),
-      (batch) =>
-        this.columns.findMany({
-          where: { folioId: { inArray: batch } },
-          orderBy: [{ column: "position", direction: "asc" }],
-        }),
-    );
+    const columns = await this.columns.findMany({
+      where: { folioId: { inArray: hits.map((row) => row.folioId) } },
+      orderBy: [{ column: "position", direction: "asc" }],
+    });
     return hits.map((row) => {
       const own = columns.filter((column) => column.folioId === row.folioId);
       return {
@@ -1442,21 +1431,15 @@ export class FolioTableService {
     >();
     if (ids.length === 0) return out;
     const [columns, rows, views] = await Promise.all([
-      this.bound.collect(ids, (batch) =>
-        this.columns.findMany({
-          where: { folioId: { inArray: batch } },
-          orderBy: [{ column: "position", direction: "asc" }],
-        }),
-      ),
-      this.bound.collect(ids, (batch) =>
-        this.rows.findMany({
-          where: { folioId: { inArray: batch } },
-          orderBy: [{ column: "position", direction: "asc" }],
-        }),
-      ),
-      this.bound.collect(ids, (batch) =>
-        this.views.findMany({ where: { folioId: { inArray: batch } } }),
-      ),
+      this.columns.findMany({
+        where: { folioId: { inArray: ids } },
+        orderBy: [{ column: "position", direction: "asc" }],
+      }),
+      this.rows.findMany({
+        where: { folioId: { inArray: ids } },
+        orderBy: [{ column: "position", direction: "asc" }],
+      }),
+      this.views.findMany({ where: { folioId: { inArray: ids } } }),
     ]);
     for (const id of ids) {
       const own = columns.filter((column) => column.folioId === id);

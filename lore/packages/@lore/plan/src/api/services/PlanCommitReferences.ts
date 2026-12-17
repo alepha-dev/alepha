@@ -1,5 +1,4 @@
 import {
-  BoundParameters,
   type CommitQuest,
   type CommitReferenceInput,
   CommitReferenceRegistry,
@@ -29,7 +28,6 @@ export class PlanCommitReferences {
   public static readonly REFERENCE = /(?<![\w#])#Q(\d{1,9})\b/g;
 
   protected readonly registry = $inject(CommitReferenceRegistry);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly audits = $inject(LoreAudits);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly quests = $repository(quests);
@@ -100,14 +98,12 @@ export class PlanCommitReferences {
     if (byQuest.size === 0) return { quests: [], commits: 0 };
 
     const numbers = [...byQuest.keys()];
-    const rows = await this.bound.collect(numbers, (batch) =>
-      this.quests.findMany({
-        where: {
-          projectId: { eq: input.projectId },
-          shortId: { inArray: batch },
-        },
-      }),
-    );
+    const rows = await this.quests.findMany({
+      where: {
+        projectId: { eq: input.projectId },
+        shortId: { inArray: numbers },
+      },
+    });
 
     const at = this.dt.nowISOString();
     const recorded: number[] = [];

@@ -1,8 +1,4 @@
-import {
-  BoundParameters,
-  CommitReferenceRegistry,
-  LiveQuestRegistry,
-} from "@lore/core/api";
+import { CommitReferenceRegistry, LiveQuestRegistry } from "@lore/core/api";
 import { $inject, type FileLike } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
@@ -31,7 +27,6 @@ import { QuestBitmap } from "./QuestBitmap.ts";
  */
 export class CommitQuestSetService {
   protected readonly rows = $repository(commitQuestSets);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly registry = $inject(LiveQuestRegistry);
   protected readonly references = $inject(CommitReferenceRegistry);
 
@@ -68,8 +63,6 @@ export class CommitQuestSetService {
   /**
    * Which of `shas` already have a set, in the order given (the pusher sends
    * `git rev-list` order, newest first), with whether each is complete.
-   *
-   * Chunked through `BoundParameters` to keep query parameters bounded.
    */
   public async known(
     projectId: number,
@@ -360,15 +353,14 @@ export class CommitQuestSetService {
     shas: string[],
     app = "",
   ): Promise<Map<string, CommitQuestSet>> {
-    const rows = await this.bound.collect(shas, (batch) =>
-      this.rows.findMany({
-        where: {
-          projectId: { eq: projectId },
-          app: { eq: app },
-          commitSha: { inArray: batch },
-        },
-      }),
-    );
+    if (shas.length === 0) return new Map();
+    const rows = await this.rows.findMany({
+      where: {
+        projectId: { eq: projectId },
+        app: { eq: app },
+        commitSha: { inArray: shas },
+      },
+    });
     return new Map(rows.map((row) => [row.commitSha, row]));
   }
 }

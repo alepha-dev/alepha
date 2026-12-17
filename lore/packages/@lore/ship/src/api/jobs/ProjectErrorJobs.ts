@@ -1,4 +1,4 @@
-import { BoundParameters } from "@lore/core/api";
+import { chunkList } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $job } from "alepha/api/jobs";
@@ -24,7 +24,6 @@ export class ProjectErrorJobs {
   protected readonly DEFAULT_RETENTION_DAYS = 30;
 
   protected readonly log = $logger();
-  protected readonly bound = $inject(BoundParameters);
   protected readonly projects = $repository(projects);
   protected readonly projectErrors = $repository(projectErrors);
   protected readonly dt = $inject(DateTimeProvider);
@@ -66,7 +65,7 @@ export class ProjectErrorJobs {
           nowMs - retentionDays * this.DAY_MS,
         ).toISOString();
 
-        for (const chunk of this.bound.chunk(projectIds)) {
+        for (const chunk of chunkList(projectIds)) {
           try {
             // Scoped straight to the projects — an error carries its own
             // `projectId`, so there is no sigil indirection to resolve.

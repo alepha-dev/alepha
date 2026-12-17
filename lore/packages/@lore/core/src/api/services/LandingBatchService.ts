@@ -12,7 +12,6 @@ import {
   type LandingBatchSource,
   landingBatchSources,
 } from "../entities/landingBatchSources.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 
 /**
  * A source as the lander hands it to {@link LandingBatchService.open}.
@@ -86,7 +85,6 @@ export class LandingBatchService {
   protected readonly batches = $repository(landingBatches);
   protected readonly sources = $repository(landingBatchSources);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly bound = $inject(BoundParameters);
 
   /**
    * Heard after a batch ended, once: the lander re-arms its wait, Plan
@@ -167,13 +165,11 @@ export class LandingBatchService {
     const out = new Map<string, LandingBatchSource[]>();
     const unique = [...new Set(batchIds)];
     if (unique.length === 0) return out;
-    const rows = await this.bound.collect(unique, (batch) =>
-      this.sources.findMany({
-        where: { batchId: { inArray: batch } },
-        orderBy: [{ column: "createdAt", direction: "asc" }],
-        limit: 1000,
-      }),
-    );
+    const rows = await this.sources.findMany({
+      where: { batchId: { inArray: unique } },
+      orderBy: [{ column: "createdAt", direction: "asc" }],
+      limit: 1000,
+    });
     for (const row of rows) {
       const list = out.get(row.batchId) ?? [];
       list.push(row);
@@ -313,16 +309,14 @@ export class LandingBatchService {
     const skipped = new Set<string>();
     if (entries.length === 0) return skipped;
     const expected = new Map(entries.map((it) => [it.id, it.headSha]));
-    const rows = await this.bound.collect([...expected.keys()], (batch) =>
-      this.sources.findMany({
-        where: {
-          pullRequestId: { inArray: batch },
-          outcome: { eq: "skipped" },
-          skippedAt: { isNotNull: true },
-        },
-        columns: ["pullRequestId", "headSha"],
-      }),
-    );
+    const rows = await this.sources.findMany({
+      where: {
+        pullRequestId: { inArray: [...expected.keys()] },
+        outcome: { eq: "skipped" },
+        skippedAt: { isNotNull: true },
+      },
+      columns: ["pullRequestId", "headSha"],
+    });
     for (const row of rows) {
       if (expected.get(row.pullRequestId) === row.headSha) {
         skipped.add(row.pullRequestId);
@@ -525,16 +519,11 @@ export class LandingBatchService {
     if (options.projectIds) {
       const unique = [...new Set(options.projectIds)];
       if (unique.length === 0) return [];
-      const rows = await this.bound.collect(unique, (batch) =>
-        this.batches.findMany({
-          where: { ...baseWhere, projectId: { inArray: batch } },
-          orderBy: [{ column: "endedAt", direction: "desc" }],
-          limit: options.limit ?? 1000,
-        }),
-      );
-      return rows.sort((a, b) =>
-        String(b.endedAt ?? "").localeCompare(String(a.endedAt ?? "")),
-      );
+      return await this.batches.findMany({
+        where: { ...baseWhere, projectId: { inArray: unique } },
+        orderBy: [{ column: "endedAt", direction: "desc" }],
+        limit: options.limit ?? 1000,
+      });
     }
     return await this.batches.findMany({
       where: baseWhere,

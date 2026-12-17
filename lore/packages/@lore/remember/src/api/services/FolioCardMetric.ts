@@ -1,5 +1,4 @@
 import {
-  BoundParameters,
   DashboardMetricRegistry,
   type DashboardMetricResolver,
   type DashboardResolvable,
@@ -51,7 +50,6 @@ export class FolioCardMetric implements DashboardMetricResolver {
   protected readonly folios = $repository(folios);
   protected readonly tables = $inject(FolioTableService);
   protected readonly codec = $inject(FolioCellCodec);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -105,14 +103,12 @@ export class FolioCardMetric implements DashboardMetricResolver {
     const projectIds = [...new Set(pairs.map((it) => it.project!.id))];
     const shortIds = [...new Set(pairs.map((it) => it.filters!.folio))];
     const found = projectIds.length
-      ? await this.bound.collect(shortIds, (batch) =>
-          this.folios.findMany({
-            where: {
-              projectId: { inArray: projectIds },
-              shortId: { inArray: batch },
-            },
-          }),
-        )
+      ? await this.folios.findMany({
+          where: {
+            projectId: { inArray: projectIds },
+            shortId: { inArray: shortIds },
+          },
+        })
       : [];
     const folioOf = (projectId: number, shortId: number) =>
       found.find((f) => f.projectId === projectId && f.shortId === shortId);

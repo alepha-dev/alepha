@@ -1,5 +1,5 @@
 import {
-  BoundParameters,
+  chunkList,
   type ExportFile,
   ExportPages,
   type ExportPart,
@@ -32,11 +32,11 @@ import { QuestResourceMapper } from "./QuestResourceMapper.ts";
  * `epics`, registered on core's `ExportSourceRegistry`.
  *
  * Every read is paged, so no row cap applies: quests and their comments in
- * pages of {@link PlanExportSources.PAGE}, people and filings in batches
- * through `BoundParameters`.
+ * pages of {@link PlanExportSources.PAGE}.
  */
 export class PlanExportSources {
   public static readonly PAGE = 500;
+  protected static readonly PAGE_SIZE = 1_000;
 
   protected readonly registry = $inject(ExportSourceRegistry);
   protected readonly questsWith = $repository(workRelations, "quests");
@@ -46,7 +46,6 @@ export class PlanExportSources {
   protected readonly comments = $repository(comments);
   protected readonly links = $repository(folioLinks);
   protected readonly users = $repository(users);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly mapper = $inject(QuestResourceMapper);
   protected readonly questWriter = $inject(QuestMarkdownWriter);
@@ -81,7 +80,10 @@ export class PlanExportSources {
       // One page of full rows is read, written and dropped at a time, as
       // the Markdown path does, so the file grows without the project
       // being held in memory.
-      const batches = this.bound.chunk(selected.map((q) => q.id));
+      const batches = chunkList(
+        selected.map((q) => q.id),
+        PlanExportSources.PAGE_SIZE,
+      );
       const encoder = new TextEncoder();
       const stream = () => {
         let next = -1;
@@ -152,7 +154,7 @@ export class PlanExportSources {
     // archive reaches it (`ExportPages`), so one page is held at a time.
     const pages = new ExportPages<number, QuestExportInput>(
       selected.map((q) => q.id),
-      this.bound.limit,
+      PlanExportSources.PAGE_SIZE,
       (batch) => this.questPage(request, batch),
     );
     const files: ExportFile[] = selected.map((q) =>
@@ -225,7 +227,7 @@ export class PlanExportSources {
 
   /**
    * These quests whole, with their release, epic and the three people they
-   * name. At most a bound-parameter batch.
+   * name.
    */
   protected async fullRows(ids: number[]) {
     return await this.questsWith.findMany({
@@ -316,12 +318,13 @@ export class PlanExportSources {
   }
 
   protected async people(ids: string[]) {
-    const rows = await this.bound.collect(ids, (batch) =>
-      this.users.findMany({
-        where: { id: { inArray: batch } },
-        columns: ["id", "email", "username"],
-      }),
-    );
+    const rows =
+      ids.length === 0
+        ? []
+        : await this.users.findMany({
+            where: { id: { inArray: ids } },
+            columns: ["id", "email", "username"],
+          });
     return new Map(rows.map((row) => [row.id, row]));
   }
 
@@ -477,20 +480,17 @@ export class PlanExportSources {
    * Plan never reads a folio itself.
    */
   protected async foliosOfEpics(projectId: number, ids: number[]) {
-    const links = await this.bound.collect(
-      ids.map((id) => String(id)),
-      (batch) =>
-        this.links.findMany({
-          where: {
-            fromType: { eq: "epic" },
-            fromId: { inArray: batch },
-            targetType: { eq: "folio" },
-            relation: { eq: "filed" },
-          },
-          columns: ["fromId", "toId"],
-        }),
-    );
     const out = new Map<number, Array<{ shortId: number; title: string }>>();
+    if (ids.length === 0) return out;
+    const links = await this.links.findMany({
+      where: {
+        fromType: { eq: "epic" },
+        fromId: { inArray: ids.map((id) => String(id)) },
+        targetType: { eq: "folio" },
+        relation: { eq: "filed" },
+      },
+      columns: ["fromId", "toId"],
+    });
     if (links.length === 0) return out;
     const described = await this.resources.describe(
       "folio",

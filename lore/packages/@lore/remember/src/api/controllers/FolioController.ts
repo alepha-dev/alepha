@@ -2,7 +2,6 @@ import {
   type ResourceRef,
   $ownsProject,
   BestEffort,
-  BoundParameters,
   LoreAudits,
   ResourceLinkService,
 } from "@lore/core/api";
@@ -96,7 +95,6 @@ export class FolioController {
   );
   protected readonly users = $repository(users);
   protected readonly linkService = $inject(ResourceLinkService);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly attachmentService = $inject(FolioAttachmentService);
   protected readonly deletion = $inject(FolioDeletion);
   protected readonly recentlyDeleted = $inject(FolioRecentlyDeleted);
@@ -291,19 +289,18 @@ export class FolioController {
         return this.withRowMatches(byText, byRow, offset, limit, columns);
       }
       // An epic's folios are its `filed` links in core's graph (#Q2626),
-      // read in bounded batches and paged here: a folio does not know its
-      // epic.
+      // read and paged here: a folio does not know its epic.
       const filed = await this.linkService.filedChildren(
         { kind: "epic", id: query.epicId },
         "folio",
       );
-      const rows = await this.bound.collect(filed, (batch) =>
-        this.folios.findMany({
-          where: { ...where, id: { inArray: batch } },
-          columns,
-          orderBy,
-        }),
-      );
+      const rows = filed.length
+        ? await this.folios.findMany({
+            where: { ...where, id: { inArray: filed } },
+            columns,
+            orderBy,
+          })
+        : [];
       if (query.q) {
         const inEpic = new Set(filed);
         const byRow = (
@@ -343,9 +340,10 @@ export class FolioController {
       .map((hit) => hit.folioId)
       .filter((id) => !known.has(id));
     const extra = missing.length
-      ? await this.bound.collect(missing, (batch) =>
-          this.folios.findMany({ where: { id: { inArray: batch } }, columns }),
-        )
+      ? await this.folios.findMany({
+          where: { id: { inArray: missing } },
+          columns,
+        })
       : [];
     const merged = [...byText, ...extra].sort(this.byPinnedThenRecent);
     const page = await this.withEpics(merged.slice(offset, offset + limit));
@@ -394,15 +392,14 @@ export class FolioController {
             .filter((n) => Number.isSafeInteger(n) && n > 0),
         ),
       ].slice(0, FolioController.MAX_REF_IDS);
-      const rows = await this.bound.collect(shortIds, (batch) =>
-        this.folios.findMany({
-          where: {
-            projectId: { eq: params.projectId },
-            shortId: { inArray: batch },
-          },
-          columns: ["shortId", "title"],
-        }),
-      );
+      if (shortIds.length === 0) return [];
+      const rows = await this.folios.findMany({
+        where: {
+          projectId: { eq: params.projectId },
+          shortId: { inArray: shortIds },
+        },
+        columns: ["shortId", "title"],
+      });
       return rows.map((r) => ({ shortId: r.shortId, title: r.title }));
     },
   });
@@ -840,21 +837,21 @@ export class FolioController {
     };
 
     const [folioRefs, inboundRefs, outRefs, inRefs] = await Promise.all([
-      this.bound.collect(outFolioIds, (batch) =>
-        this.folios.findMany({
-          where: { id: { inArray: batch } },
-          columns: ["id", "shortId", "title", "directoryId", "projectId"],
-        }),
-      ),
+      outFolioIds.length
+        ? this.folios.findMany({
+            where: { id: { inArray: outFolioIds } },
+            columns: ["id", "shortId", "title", "directoryId", "projectId"],
+          })
+        : [],
       // Folio SOURCES only. Since links went polymorphic an inbound row
       // can come from a quest or an epic, whose stringified integer ids
       // must never be handed to the folios repository as UUIDs.
-      this.bound.collect(inboundFolioIds, (batch) =>
-        this.folios.findMany({
-          where: { id: { inArray: batch } },
-          columns: ["id", "shortId", "title", "directoryId", "projectId"],
-        }),
-      ),
+      inboundFolioIds.length
+        ? this.folios.findMany({
+            where: { id: { inArray: inboundFolioIds } },
+            columns: ["id", "shortId", "title", "directoryId", "projectId"],
+          })
+        : [],
       describeAll(
         idsByKind(out.map((l) => ({ kind: l.targetType, id: l.toId }))),
       ),
@@ -1594,9 +1591,9 @@ export class FolioController {
             },
           })
         : [];
-      // One read of the target's names and a statement per batch, never a
-      // read and two writes per folio (#Q5337): only a title suffixed
-      // because the target holds it is written on its own.
+      // One read of the target's names and one update for those keeping
+      // their title, never a read and two writes per folio (#Q5337): only a
+      // title suffixed because the target holds it is written on its own.
       const moving = folios.filter((it) => it.directoryId !== parentId);
       const titles = await this.nameService.moveMany(
         moving.map((it) => ({
@@ -1607,9 +1604,12 @@ export class FolioController {
         this.nameService.scopeOf(body.projectId, parentId ?? undefined),
       );
       const kept = moving.filter((it) => titles.get(it.id) === it.title);
-      for (const batch of this.bound.chunk(kept.map((it) => it.id))) {
+      if (kept.length > 0) {
         await this.folios.updateMany(
-          { id: { inArray: batch }, projectId: { eq: body.projectId } },
+          {
+            id: { inArray: kept.map((it) => it.id) },
+            projectId: { eq: body.projectId },
+          },
           { directoryId: (parentId ?? null) as string | undefined },
         );
       }

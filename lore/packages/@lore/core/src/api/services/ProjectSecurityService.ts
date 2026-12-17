@@ -16,7 +16,6 @@ import {
 import { type Project, projects } from "../entities/projects.ts";
 import type { CapabilityKey } from "../schemas/capabilityKeySchema.ts";
 import { CapabilityRegistry } from "../schemas/CapabilityRegistry.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 
 /**
  * Project access gates.
@@ -68,7 +67,6 @@ export class ProjectSecurityService {
    */
   capabilities = $repository(projectCapabilities);
   protected readonly registry = $inject(CapabilityRegistry);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly users = $repository(users);
 
   /**
@@ -114,12 +112,10 @@ export class ProjectSecurityService {
       return new Set();
     }
 
-    const alive = await this.bound.collect(organizationIds, (batch) =>
-      this.projects.findMany({
-        where: { organizationId: { inArray: batch } },
-        columns: ["id"],
-      }),
-    );
+    const alive = await this.projects.findMany({
+      where: { organizationId: { inArray: organizationIds } },
+      columns: ["id"],
+    });
 
     return new Set(alive.map((row) => row.id));
   }
@@ -127,12 +123,10 @@ export class ProjectSecurityService {
   async ownedOrganizationIds(userId: string): Promise<string[]> {
     const projectIds = await this.ownedProjectIds(userId);
     if (projectIds.size === 0) return [];
-    const alive = await this.bound.collect([...projectIds], (batch) =>
-      this.projects.findMany({
-        where: { id: { inArray: batch } },
-        columns: ["organizationId"],
-      }),
-    );
+    const alive = await this.projects.findMany({
+      where: { id: { inArray: [...projectIds] } },
+      columns: ["organizationId"],
+    });
     return alive.flatMap((project) =>
       project.organizationId ? [project.organizationId] : [],
     );
@@ -496,11 +490,9 @@ export class ProjectSecurityService {
     }
 
     const uniqueIds = [...new Set(projectIds)];
-    const rows = await this.bound.collect(uniqueIds, (batch) =>
-      this.capabilities.findMany(
-        { where: { projectId: { inArray: batch } } },
-        { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
-      ),
+    const rows = await this.capabilities.findMany(
+      { where: { projectId: { inArray: uniqueIds } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
     );
 
     for (const row of rows) {

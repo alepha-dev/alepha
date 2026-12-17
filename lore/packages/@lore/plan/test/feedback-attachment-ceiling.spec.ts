@@ -12,9 +12,8 @@ import { feedbackOptionsAtom, FeedbackController } from "../src/api/index.ts";
 import { LorePlanApi } from "../src/api/index.ts";
 
 /**
- * Verifies that `FeedbackController.toResources` merges attachment lookups
+ * Verifies that `FeedbackController.toResources` resolves attachment lookups
  * accurately when a listing carries many attachment ids across rows.
- * `BoundParameters.spec.ts` pins the batch limit itself.
  */
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };

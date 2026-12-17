@@ -60,9 +60,10 @@ export class LoreAuditService extends AuditService {
    * and must keep failing loudly.
    *
    * ⚠️ **Transaction-safe (Postgres `25P02`).** When called inside an open
-   * transaction (`alepha.orm.tx`), this defers to `DatabaseProvider.afterCommit()`
-   * so a failed audit insert never aborts the surrounding Postgres transaction
-   * and a rolled-back transaction records no audit.
+   * transaction (`database.inTransaction`), this defers to
+   * `DatabaseProvider.afterCommit()` so a failed audit insert never aborts the
+   * surrounding Postgres transaction and a rolled-back transaction records no
+   * audit.
    */
   public override async record(
     type: string,
@@ -82,7 +83,7 @@ export class LoreAuditService extends AuditService {
         return undefined;
       }
     };
-    if (this.alepha.get("alepha.orm.tx")) {
+    if (this.database.inTransaction) {
       await this.database.afterCommit(async () => {
         await write();
       });

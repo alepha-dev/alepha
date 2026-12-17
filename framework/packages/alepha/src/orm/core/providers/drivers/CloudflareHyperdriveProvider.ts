@@ -64,6 +64,11 @@ export class CloudflareHyperdriveProvider extends DatabaseProvider {
 
   public override readonly dialect = "postgresql";
 
+  /**
+   * The PostgreSQL wire protocol carries the parameter count as a 16-bit integer.
+   */
+  public override readonly maxBoundParameters = 65535;
+
   public override get url(): string {
     return this.env.DATABASE_URL;
   }

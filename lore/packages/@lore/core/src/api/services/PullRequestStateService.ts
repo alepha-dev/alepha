@@ -15,7 +15,6 @@ import type {
 } from "../entities/projectRepositories.ts";
 import { type PullRequestRow, pullRequests } from "../entities/pullRequests.ts";
 import type { PullRequestState } from "../schemas/pullRequestStateSchema.ts";
-import { BoundParameters } from "./BoundParameters.ts";
 import {
   type CodeForgeChecksSnapshot,
   type CodeForgePullRequest,
@@ -134,7 +133,6 @@ export class PullRequestStateService {
   protected readonly repositories = $inject(ProjectRepositoryService);
   protected readonly forges = $inject(CodeForgeRegistry);
   protected readonly client = $inject(GitHubClient);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly log = $logger();
   protected readonly pullRequestListeners: Array<
     (change: PullRequestChange) => Promise<void>
@@ -231,19 +229,13 @@ export class PullRequestStateService {
       return number === undefined ? [] : [{ url, number }];
     });
     if (mine.length === 0) return open;
-    // Batched through `BoundParameters`: a board or the epic list
-    // passes every pull request the project ever recorded.
-    const rows = await this.bound.collect(
-      [...new Set(mine.map((it) => it.number))],
-      (batch) =>
-        this.rows.findMany({
-          where: {
-            ...this.keyWhere(connection),
-            number: { inArray: batch },
-            state: { inArray: ["open", "draft"] },
-          },
-        }),
-    );
+    const rows = await this.rows.findMany({
+      where: {
+        ...this.keyWhere(connection),
+        number: { inArray: [...new Set(mine.map((it) => it.number))] },
+        state: { inArray: ["open", "draft"] },
+      },
+    });
     const openNumbers = new Set(rows.map((it) => it.number));
     for (const it of mine) if (openNumbers.has(it.number)) open.add(it.url);
     return open;
@@ -309,12 +301,10 @@ export class PullRequestStateService {
 
     if (landingJobs.length > 0) {
       const batchIds = [...new Set(landingJobs.map((it) => it.batchId))];
-      const batchRows = await this.bound.collect(batchIds, (batch) =>
-        this.batches.findMany({
-          where: { id: { inArray: batch } },
-          columns: ["id", "projectId", "landingPullRequestId"],
-        }),
-      );
+      const batchRows = await this.batches.findMany({
+        where: { id: { inArray: batchIds } },
+        columns: ["id", "projectId", "landingPullRequestId"],
+      });
       const batchById = new Map(batchRows.map((row) => [row.id, row]));
       const prIds = [
         ...new Set(
@@ -324,9 +314,7 @@ export class PullRequestStateService {
         ),
       ];
       const prRows = prIds.length
-        ? await this.bound.collect(prIds, (batch) =>
-            this.rows.findMany({ where: { id: { inArray: batch } } }),
-          )
+        ? await this.rows.findMany({ where: { id: { inArray: prIds } } })
         : [];
       const prById = new Map(prRows.map((row) => [row.id, row]));
       for (const { job, batchId } of landingJobs) {
@@ -345,33 +333,34 @@ export class PullRequestStateService {
       const mine = wanted.filter((it) => it.job.projectId === projectId);
       const connection = await this.repositories.latestOf(projectId);
       if (!connection) continue;
-      // Batched through `BoundParameters` so large job lists stay bounded.
-      const keys = [
+      const numbers = [
         ...new Set(
-          mine.map((it) =>
-            it.number !== undefined ? `#${it.number}` : `@${it.branch}`,
+          mine.flatMap((it) => (it.number !== undefined ? [it.number] : [])),
+        ),
+      ];
+      const branches = [
+        ...new Set(
+          mine.flatMap((it) =>
+            it.number === undefined && it.branch ? [it.branch] : [],
           ),
         ),
       ];
-      const rows = await this.bound.collect(keys, (batch) => {
-        const numbers = batch.flatMap((key) =>
-          key.startsWith("#") ? [Number(key.slice(1))] : [],
-        );
-        const branches = batch.flatMap((key) =>
-          key.startsWith("@") ? [key.slice(1)] : [],
-        );
-        return this.rows.findMany({
-          where: {
-            ...this.keyWhere(connection),
-            or: [
-              ...(numbers.length ? [{ number: { inArray: numbers } }] : []),
-              ...(branches.length ? [{ headRef: { inArray: branches } }] : []),
-            ],
-          },
-          orderBy: [{ column: "number", direction: "desc" }],
-          limit: 200,
-        });
-      });
+      const rows =
+        numbers.length === 0 && branches.length === 0
+          ? []
+          : await this.rows.findMany({
+              where: {
+                ...this.keyWhere(connection),
+                or: [
+                  ...(numbers.length ? [{ number: { inArray: numbers } }] : []),
+                  ...(branches.length
+                    ? [{ headRef: { inArray: branches } }]
+                    : []),
+                ],
+              },
+              orderBy: [{ column: "number", direction: "desc" }],
+              limit: 200,
+            });
       for (const it of mine) {
         const found = rows
           .filter((row) =>

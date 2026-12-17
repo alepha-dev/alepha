@@ -1,4 +1,4 @@
-import { BoundParameters } from "@lore/core/api";
+import { chunkList } from "@lore/core/api";
 import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import {
@@ -50,7 +50,6 @@ export interface ScopeKey {
 export class FolioNameService {
   protected readonly database = $inject(DatabaseProvider);
   protected readonly names = $repository(folioNames);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   /**
@@ -181,8 +180,7 @@ export class FolioNameService {
   }
 
   /**
-   * Drop the reservations of several entities in one statement. The caller
-   * batches the list through `BoundParameters`.
+   * Drop the reservations of several entities in one statement.
    */
   public async releaseByEntities(entityIds: readonly string[]): Promise<void> {
     if (entityIds.length === 0) return;
@@ -286,7 +284,7 @@ export class FolioNameService {
       else renamed.push(entry);
     }
     const kinds = new Map(entries.map((it) => [it.entityId, it.kind]));
-    for (const batch of this.bound.chunk(kept)) {
+    for (const batch of chunkList(kept)) {
       let moved: unknown[];
       try {
         moved = await this.names.updateMany(

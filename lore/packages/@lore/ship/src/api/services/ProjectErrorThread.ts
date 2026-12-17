@@ -1,6 +1,5 @@
 import {
   BestEffort,
-  BoundParameters,
   CommentService,
   HostJobs,
   ResourceRegistry,
@@ -41,7 +40,6 @@ export class ProjectErrorThread {
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly access = $inject(ProjectErrorAccess);
   protected readonly bestEffort = $inject(BestEffort);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly events = $repository(projectErrorEvents);
   protected readonly users = $repository(users);
@@ -241,9 +239,9 @@ export class ProjectErrorThread {
     ids: ReadonlyArray<string | null | undefined>,
   ): Promise<Map<string, string>> {
     const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
-    const found = await this.bound.collect(unique, (batch) =>
-      this.users.findMany({ where: { id: { inArray: batch } } }),
-    );
+    const found = await this.users.findMany({
+      where: { id: { inArray: unique } },
+    });
     return new Map(found.map((it) => [it.id, displayName(it, "")]));
   }
 

@@ -827,7 +827,7 @@ export { AssignedWorkRegistry } from "./services/AssignedWorkRegistry.ts";
 export { BestEffort } from "./services/BestEffort.ts";
 export { DefaultRankService } from "./services/DefaultRankService.ts";
 export { ProjectReaderPermissions } from "./services/ProjectReaderPermissions.ts";
-export { BoundParameters } from "./services/BoundParameters.ts";
+export { chunkList, collectKeysetPages } from "./chunkList.ts";
 export {
   CommentService,
   type CommentSubject,

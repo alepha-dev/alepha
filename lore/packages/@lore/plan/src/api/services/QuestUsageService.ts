@@ -1,4 +1,4 @@
-import { BoundParameters, JobKeyService } from "@lore/core/api";
+import { JobKeyService } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -37,7 +37,6 @@ export class QuestUsageService {
   protected readonly alepha = $inject(Alepha);
   protected readonly rows = $repository(questUsage);
   protected readonly quests = $repository(quests);
-  protected readonly bound = $inject(BoundParameters);
   protected readonly prices = $inject(ModelPriceService);
 
   /**
@@ -159,13 +158,12 @@ export class QuestUsageService {
 
   /**
    * The entries of several quests: an epic's total, a dashboard's period.
-   * Chunked through `BoundParameters`.
    */
   public async entriesOf(questIds: number[]): Promise<QuestUsage[]> {
     if (questIds.length === 0) return [];
-    return await this.bound.collect(questIds, (batch) =>
-      this.rows.findMany({ where: { questId: { inArray: batch } } }),
-    );
+    return await this.rows.findMany({
+      where: { questId: { inArray: questIds } },
+    });
   }
 
   /**
