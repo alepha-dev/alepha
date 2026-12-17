@@ -3,7 +3,6 @@ import { useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
 import type { AccountProviderConfigFieldsProps } from "../../../registries/AccountProviderUiRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 /**
  * A GitLab account's fields (#Q4972): the instance's address, gitlab.com
@@ -12,7 +11,7 @@ import type { I18n } from "../../../services/I18n.ts";
  * says so as soon as one is picked.
  */
 const GitLabAccountConfigFields = (props: AccountProviderConfigFieldsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const values = useFormValues(props.form as never) as {
     tokenScope?: string;
   };

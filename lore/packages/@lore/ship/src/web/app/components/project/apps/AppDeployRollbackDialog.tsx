@@ -10,7 +10,6 @@ import {
   DialogTitle,
   useToast,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -50,7 +49,7 @@ export interface AppDeployRollbackDialogProps {
  * fast path invites clicking precisely because it is cheap.
  */
 const AppDeployRollbackDialog = (props: AppDeployRollbackDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const deployApi = useClient<DeployController>();
   const run = props.run;

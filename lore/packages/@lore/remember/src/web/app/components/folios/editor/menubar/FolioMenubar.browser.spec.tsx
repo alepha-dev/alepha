@@ -8,6 +8,7 @@ import { AlephaReactRouter } from "alepha/react/router";
 import { describe, it } from "vitest";
 
 import { folioTextSizeAtom } from "../../../../atoms/folioTextSizeAtom.ts";
+import { RememberI18n } from "../../../../services/RememberI18n.ts";
 import type { FolioActionHandlers } from "../useFolioActions.ts";
 import FolioMenubar from "./FolioMenubar.tsx";
 import type { FolioActionState } from "./folioMenubarModel.ts";
@@ -36,7 +37,8 @@ describe("the folio menubar's reading size", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(RememberI18n);
     await alepha.start();
 
     render(
@@ -100,7 +102,8 @@ describe("the folio menubar on a table", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(RememberI18n);
     await alepha.start();
     render(
       <AlephaContext.Provider value={alepha}>

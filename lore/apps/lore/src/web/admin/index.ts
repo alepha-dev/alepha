@@ -1,6 +1,7 @@
 import { AdminRouter } from "@alepha/ui/admin";
 import { $module } from "alepha";
 
+import { AppI18n } from "../AppI18n.ts";
 import { LoreAdminDashboard } from "./LoreAdminDashboard.tsx";
 import { LoreAdminRouter } from "./LoreAdminRouter.tsx";
 
@@ -13,4 +14,7 @@ export const LoreWebAdmin = $module({
    * side effect of a page declaration two files away.
    */
   services: [AdminRouter, LoreAdminRouter, LoreAdminDashboard],
+  register(alepha) {
+    alepha.inject(AppI18n);
+  },
 });

@@ -3,6 +3,7 @@ import { ActionErrorToaster } from "@alepha/ui/shell";
 import { projectFixture } from "@lore/core/testing";
 import { ProjectSettingsRanksPage } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
+import { PlanI18n } from "@lore/plan/web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -105,6 +106,7 @@ describe("project settings writes", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const fake = alepha.inject(FakeLinkProvider);

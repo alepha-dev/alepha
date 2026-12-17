@@ -7,7 +7,7 @@ import {
   useDialog,
   useToast,
 } from "@alepha/ui";
-import { type I18n, ReplicaBadges, useRank } from "@lore/core/web";
+import { ReplicaBadges, useRank } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
@@ -29,7 +29,7 @@ export interface StackServicesTabProps {
  * per-service verbs. Stop asks first: it is durable on the machine.
  */
 const StackServicesTab = (props: StackServicesTabProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const dialog = useDialog();
   const toaster = useToast();

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ArtifactGroup } from "../../../../../api/schemas/artifactGroupSchema.ts";
 import type { ArtifactResource } from "../../../../../api/schemas/artifactResourceSchema.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ArtifactBuilds from "./ArtifactBuilds.tsx";
 
 const aProject = projectFixture({ title: "Acme", slug: "acme" });
@@ -49,6 +50,7 @@ describe("ArtifactBuilds", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, aProject);

@@ -1,5 +1,5 @@
 import { Badge, Button } from "@alepha/ui";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
@@ -86,7 +86,7 @@ export interface ReleaseContentsData {
  * quest belonging elsewhere.
  */
 const ReleaseContents = (props: ReleaseContentsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [areas] = useStore(currentAreasAtom);
   const count = useCountLabel();

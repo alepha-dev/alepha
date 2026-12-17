@@ -1,5 +1,4 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { CircleCheck, TriangleAlert } from "lucide-react";
 
@@ -22,7 +21,7 @@ export interface ErrorTrustIconProps {
  * group trusted on arrival (#Q4255) shows the check with no member's name.
  */
 const ErrorTrustIcon = (props: ErrorTrustIconProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const label = !props.trusted
     ? tr("errors.untrustedHint")
     : props.onArrival

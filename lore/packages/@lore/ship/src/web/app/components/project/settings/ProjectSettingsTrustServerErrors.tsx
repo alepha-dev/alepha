@@ -1,12 +1,7 @@
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import type { ProjectController } from "@lore/core/api";
-import {
-  currentProjectAtom,
-  type I18n,
-  setCurrentProject,
-  useRank,
-} from "@lore/core/web";
+import { currentProjectAtom, setCurrentProject, useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useAlepha, useClient, useStore } from "alepha/react";
 import { useForm } from "alepha/react/form";
@@ -19,7 +14,7 @@ import { useI18n } from "alepha/react/i18n";
  * stays trusted. A one-field form whose change is the write.
  */
 const ProjectSettingsTrustServerErrors = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const { can } = useRank();
   const projectApi = useClient<ProjectController>();

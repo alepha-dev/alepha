@@ -7,7 +7,7 @@ import {
   ChartTooltipContent,
 } from "@alepha/ui/chart";
 import type { ReportsDelivery as ReportsDeliveryData } from "@lore/core/schemas";
-import { type I18n, ReportsKpiRow, ReportsSection } from "@lore/core/web";
+import { ReportsKpiRow, ReportsSection } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
   Bar,
@@ -29,7 +29,7 @@ export interface ReportsDeliveryProps {
  * Reports "Delivery" tab (#Q3008): DORA's four keys, then what ran.
  */
 const ReportsDelivery = (props: ReportsDeliveryProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { delivery } = props;
 
   const hours = (value: number) =>

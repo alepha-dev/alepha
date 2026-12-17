@@ -17,6 +17,7 @@ import { describe, it } from "vitest";
 
 import type { EpicReviewAnswer } from "../../../../../api/schemas/epicReviewAnswerSchema.ts";
 import type { EpicReviewsResult } from "../../../../../api/schemas/epicReviewsResultSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import ProjectEpicReview from "./ProjectEpicReview.tsx";
 
 /**
@@ -117,7 +118,8 @@ describe("ProjectEpicReview", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(PlanI18n);
     alepha.inject(Routes);
     // A question's context renders through `LoreViewer` (#Q4577).
     alepha.inject(ElementReferenceRegistry);

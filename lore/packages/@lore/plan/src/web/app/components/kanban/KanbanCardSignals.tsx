@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -40,7 +39,7 @@ export interface KanbanCardSignalsProps {
  */
 const KanbanCardSignals = (props: KanbanCardSignalsProps) => {
   const { quest } = props;
-  const { l, tr } = useI18n<I18n, "en">();
+  const { l, tr } = useI18n();
   const dt = useInject(DateTimeProvider);
   const [releases] = useStore(currentReleasesAtom);
 

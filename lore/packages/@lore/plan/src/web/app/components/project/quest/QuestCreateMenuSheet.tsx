@@ -1,5 +1,5 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@alepha/ui";
-import type { ProjectCreateDialogProps, I18n } from "@lore/core/web";
+import type { ProjectCreateDialogProps } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouterState } from "alepha/react/router";
@@ -13,7 +13,7 @@ import QuestCreate from "./QuestCreate.tsx";
  * #Q2624).
  */
 const QuestCreateMenuSheet = (props: ProjectCreateDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [reloadKey, setReloadKey] = useStore(kanbanReloadAtom);
   const routerState = useRouterState();
   // The board is a view of `/quests`, chosen by `questsViewAtom`.

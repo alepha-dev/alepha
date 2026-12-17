@@ -1,5 +1,4 @@
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useEffect } from "react";
@@ -24,7 +23,7 @@ export interface StackServiceLogsProps {
  * has uploaded the lines or said why it could not, then the poll stops.
  */
 const StackServiceLogs = (props: StackServiceLogsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<StackDeployController>();
   const { data, refetch } = useQuery(
     {

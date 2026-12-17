@@ -6,7 +6,6 @@ import { useRouter } from "alepha/react/router";
 import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { useMachine } from "./useMachine.ts";
 
 export interface MachineDangerSectionProps {
@@ -23,7 +22,7 @@ const INSTALL_URL = "https://alepha.dev/bay/install.sh";
  * Each asks the home project's rank, through the API's `can`.
  */
 const MachineDangerSection = (props: MachineDangerSectionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const dialog = useDialog();
   const router = useRouter();

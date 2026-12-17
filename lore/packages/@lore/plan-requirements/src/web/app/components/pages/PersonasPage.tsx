@@ -8,7 +8,7 @@ import {
   EmptyTitle,
   Segmented,
 } from "@alepha/ui";
-import { canInProject, currentProjectAtom, type I18n } from "@lore/core/web";
+import { canInProject, currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -35,7 +35,7 @@ import PersonasToCover from "../personas/PersonasToCover.tsx";
  * write control.
  */
 const PersonasPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const personaApi = useClient<PersonaController>();
   const queries = useQueryClient();

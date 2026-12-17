@@ -7,7 +7,6 @@ import {
   Textarea,
 } from "@alepha/ui";
 import { settingsCardEdge } from "@alepha/ui/settings";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
@@ -27,7 +26,7 @@ export interface ProjectSettingsAreaDescriptionProps {
 const ProjectSettingsAreaDescription = (
   props: ProjectSettingsAreaDescriptionProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const areaApi = useClient<AreaController>();
   const [value, setValue] = useState(props.area.description);
 

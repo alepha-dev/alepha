@@ -6,7 +6,7 @@ import {
   textLinkUnderlineClassName,
 } from "@alepha/ui";
 import type { PullRequestController } from "@lore/core/api";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
@@ -56,7 +56,7 @@ export interface PullRequestLinksProps {
  * state and title.
  */
 const PullRequestLinks = (props: PullRequestLinksProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const api = useClient<PullRequestController>();
   const urls = props.pullRequests.map((pr) => pr.url);

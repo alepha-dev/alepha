@@ -6,7 +6,6 @@ import {
   DialogTitle,
 } from "@alepha/ui";
 import type { PromptResource } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import PromptTriggerForm from "./PromptTriggerForm.tsx";
@@ -29,7 +28,7 @@ export interface PromptTriggerDialogProps {
  * the prompt page's Settings tab shows in place (#Q4581), in a dialog.
  */
 const PromptTriggerDialog = (props: PromptTriggerDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>

@@ -12,6 +12,7 @@ import { describe, it } from "vitest";
 
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppDashboard from "./AppDashboard.tsx";
 
 /**
@@ -102,6 +103,7 @@ describe("AppDashboard", () => {
     // The dictionaries are lazy chunks on a service, so nothing loads them
     // until something injects it.
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     return alepha;
   };

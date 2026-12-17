@@ -7,7 +7,6 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { useUserProjects } from "../account/useUserProjects.ts";
 import { machineLendFormSchema } from "./machineLendFormSchema.ts";
 import { useMachine } from "./useMachine.ts";
@@ -23,7 +22,7 @@ export interface MachineSharingSectionProps {
  * Settings tab's Shared with section since #Q5299: one row per project.
  */
 const MachineSharingSection = (props: MachineSharingSectionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const { api, project, refetch } = useMachine();
   useUserProjects();

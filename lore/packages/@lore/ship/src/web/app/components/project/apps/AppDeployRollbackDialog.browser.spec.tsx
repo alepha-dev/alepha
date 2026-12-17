@@ -19,6 +19,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppDeployRollbackDialog from "./AppDeployRollbackDialog.tsx";
 
 /**
@@ -75,6 +76,7 @@ describe("AppDeployRollbackDialog", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const fake = alepha.inject(FakeLinkProvider);

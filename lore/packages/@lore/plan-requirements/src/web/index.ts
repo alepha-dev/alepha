@@ -6,7 +6,9 @@ import { currentPersonaAtom } from "./app/atoms/currentPersonaAtom.ts";
 import { currentUseCaseAtom } from "./app/atoms/currentUseCaseAtom.ts";
 import { useCaseGroupingAtom } from "./app/atoms/useCaseGroupingAtom.ts";
 import { RequirementsRouter } from "./app/RequirementsRouter.ts";
+import { PlanRequirementsI18n } from "./app/services/PlanRequirementsI18n.ts";
 import { RequirementsShell } from "./app/shell/RequirementsShell.ts";
+import type planRequirementsEn from "./locales/en.ts";
 
 /**
  * The browser-safe half of `@lore/plan-requirements`, Plan's Requirements
@@ -30,6 +32,7 @@ export const LorePlanRequirementsWeb = $module({
     // Injected rather than listed in `services`, as `LorePlanWeb` does: a
     // listed service is tagged with this module, and injecting it anywhere
     // would register the whole module.
+    alepha.inject(PlanRequirementsI18n);
     alepha.with(RequirementsRouter);
     alepha.inject(RequirementsShell);
     // The dashboard cards' declarative half, which the browser needs to
@@ -40,6 +43,7 @@ export const LorePlanRequirementsWeb = $module({
 
 // What code outside `src/` imports from this barrel.
 
+export { PlanRequirementsI18n } from "./app/services/PlanRequirementsI18n.ts";
 export { RequirementsRouter } from "./app/RequirementsRouter.ts";
 export { currentPersonaAtom } from "./app/atoms/currentPersonaAtom.ts";
 export { currentUseCaseAtom } from "./app/atoms/currentUseCaseAtom.ts";
@@ -52,5 +56,11 @@ export { REQUIREMENTS_NAV_ROUTES } from "./app/components/pages/requirementsNavR
 declare module "alepha/react/router" {
   interface Routers {
     lorePlanRequirements: RequirementsRouter;
+  }
+}
+
+declare module "alepha/react/i18n" {
+  interface Dictionaries {
+    lorePlanRequirements: typeof planRequirementsEn;
   }
 }

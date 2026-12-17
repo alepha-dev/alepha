@@ -1,5 +1,4 @@
 import { TimeAgo } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Archive, Container, Link2 } from "lucide-react";
 import { useMemo } from "react";
@@ -73,7 +72,7 @@ export interface ReleaseArtifactsTabProps {
  * this release summary keeps its existing rows without download controls.
  */
 const ReleaseArtifactsTab = (props: ReleaseArtifactsTabProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
 
   const size = (bytes: number) =>
     `${l(bytes / 1_000_000, { number: { maximumFractionDigits: 1 } })} MB`;

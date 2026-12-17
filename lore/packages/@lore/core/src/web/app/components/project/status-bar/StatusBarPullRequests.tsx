@@ -24,7 +24,6 @@ import { useState } from "react";
 import type { HostJobController } from "../../../../../api/controllers/HostJobController.ts";
 import type { ProjectStatusBar } from "../../../../../api/schemas/projectStatusBarSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import ProjectStatusBarButton from "./ProjectStatusBarButton.tsx";
 
 export interface StatusBarPullRequestsProps {
@@ -38,7 +37,7 @@ export interface StatusBarPullRequestsProps {
  * `land-pull-requests` workflow are enabled.
  */
 const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const jobApi = useClient<HostJobController>();
   const queryClient = useQueryClient();

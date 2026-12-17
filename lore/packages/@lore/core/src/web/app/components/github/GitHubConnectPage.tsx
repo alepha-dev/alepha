@@ -5,7 +5,6 @@ import { GitPullRequest } from "lucide-react";
 import { useEffect } from "react";
 
 import type { GitHubConnectCallbackResult } from "../../../../api/schemas/githubConnectCallbackResultSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface GitHubConnectPageProps {
   result?: GitHubConnectCallbackResult;
@@ -25,7 +24,7 @@ export interface GitHubConnectPageProps {
  * approve says so. The used code is dropped from the address.
  */
 const GitHubConnectPage = (props: GitHubConnectPageProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter<any>();
   const result = props.result;
 

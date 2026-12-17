@@ -1,6 +1,5 @@
 import type { AiChatToolLabel } from "@alepha/ui/ai";
 import { normalizeChatToolName } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useCallback } from "react";
 
@@ -61,7 +60,7 @@ const LABELLED = new Set([
  * "Running epic update", "Ran epic update".
  */
 export const useAssistantToolLabel = (): AiChatToolLabel => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return useCallback<AiChatToolLabel>(
     (rawName, state) => {
       const name = normalizeChatToolName(rawName);

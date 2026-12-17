@@ -9,7 +9,6 @@ import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { CapabilityRowRegistry } from "../../../registries/CapabilityRowRegistry.ts";
 import { ProjectBlockerRegistry } from "../../../registries/ProjectBlockerRegistry.ts";
 import { capabilityRegistry } from "../../../services/capabilityRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { useCapabilityOption, useCapabilityToggle } from "./useCapability.ts";
 
 export interface ProjectSettingsCapabilitySectionProps {
@@ -54,7 +53,7 @@ export interface ProjectSettingsCapabilitySectionProps {
 const ProjectSettingsCapabilitySection = (
   props: ProjectSettingsCapabilitySectionProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const descriptor = capabilityRegistry.get(props.capability);
   const master = useCapabilityToggle(props.capability);
   const [project] = useStore(currentProjectAtom);
@@ -184,7 +183,7 @@ interface CapabilityOptionRowProps {
  * and a `.map` cannot call one.
  */
 const CapabilityOptionRow = (props: CapabilityOptionRowProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const option = useCapabilityOption(props.capability, props.option);
   // Always called, on itself when there is no dependency: a hook's order
   // cannot depend on a prop.

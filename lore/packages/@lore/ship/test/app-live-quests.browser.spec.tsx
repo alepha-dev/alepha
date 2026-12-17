@@ -1,5 +1,6 @@
 import { projectFixture } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
+import { ShipI18n } from "@lore/ship/web";
 import { cleanup, render } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext, AlephaReact } from "alepha/react";
@@ -55,7 +56,8 @@ const boot = async (answer: InstanceLiveQuests) => {
     .with(AlephaReact)
     .with(AlephaReactI18n)
     .with(AlephaReactRouter)
-    .with(I18n);
+    .with(I18n)
+    .with(ShipI18n);
   alepha.inject(Routes);
   await alepha.start();
   await alepha.inject(I18nProvider).setLang("en");

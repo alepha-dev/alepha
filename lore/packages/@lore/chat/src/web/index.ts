@@ -5,9 +5,11 @@ import { ChatRouter } from "./app/ChatRouter.ts";
 import { ChatProjectLoader } from "./app/loaders/ChatProjectLoader.ts";
 import { ChatAgentUiRegistry } from "./app/services/ChatAgentUiRegistry.ts";
 import { ChatFeedHub } from "./app/services/ChatFeedHub.ts";
+import { ChatI18n } from "./app/services/ChatI18n.ts";
 import { ChatUnread } from "./app/services/ChatUnread.ts";
 import { ToolTrace } from "./app/services/toolTrace.ts";
 import { ChatShell } from "./app/shell/ChatShell.ts";
+import type chatEn from "./locales/en.ts";
 
 /**
  * The browser-safe half of `@lore/chat` (#E161): its pages and its part of
@@ -28,6 +30,7 @@ export const LoreChatWeb = $module({
   register(alepha) {
     // Injected rather than listed in `services`, as every package does: a
     // listed service is tagged with this module.
+    alepha.inject(ChatI18n);
     alepha.with(ChatRouter);
     // At boot, as every service a page injects: the container is locked
     // once the app has started.
@@ -52,6 +55,7 @@ export {
   type ConfirmVerb,
 } from "./app/components/assistantConfirmTitle.ts";
 export { default as ChatAgentAvatar } from "./app/components/ChatAgentAvatar.tsx";
+export { ChatI18n } from "./app/services/ChatI18n.ts";
 export { ChatRouter } from "./app/ChatRouter.ts";
 export { useChatToolSummary } from "./app/hooks/useChatToolSummary.ts";
 export { ChatAgentUiRegistry } from "./app/services/ChatAgentUiRegistry.ts";
@@ -65,5 +69,11 @@ export { ToolTrace } from "./app/services/toolTrace.ts";
 declare module "alepha/react/router" {
   interface Routers {
     loreChat: ChatRouter;
+  }
+}
+
+declare module "alepha/react/i18n" {
+  interface Dictionaries {
+    loreChat: typeof chatEn;
   }
 }

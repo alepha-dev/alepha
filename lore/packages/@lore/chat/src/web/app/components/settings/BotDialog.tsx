@@ -16,7 +16,6 @@ import {
 } from "@lore/core/schemas";
 import {
   currentProjectAtom,
-  type I18n,
   MarkdownEditor,
   type MarkdownEditorMode,
   MarkdownModeToggle,
@@ -201,7 +200,7 @@ const AgentForm = (props: {
   title: string | undefined;
   onClose: () => void;
 }) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { loading } = useFormState(props.form, ["loading"]);
   const values = useFormValues(props.form as never) as Record<string, unknown>;
   const defaults = useAgentRunDefaults(props.projectId, true);

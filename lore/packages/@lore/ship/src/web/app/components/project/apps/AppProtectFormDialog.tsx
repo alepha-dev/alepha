@@ -10,7 +10,6 @@ import {
   DialogTitle,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { useForm, useFormState, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Lock } from "lucide-react";
@@ -37,7 +36,7 @@ export interface AppProtectFormDialogProps {
  * changes nothing; a server error stays here, under the fields.
  */
 const AppProtectFormDialog = (props: AppProtectFormDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const form = useForm({
     id: "app-protect",
     schema: appProtectFormSchema,

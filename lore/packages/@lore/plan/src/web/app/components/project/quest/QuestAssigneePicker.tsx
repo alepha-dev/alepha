@@ -6,7 +6,7 @@ import {
   DropdownMenuTrigger,
   UserAvatar,
 } from "@alepha/ui";
-import { displayName, type I18n, useProjectUsers } from "@lore/core/web";
+import { displayName, useProjectUsers } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronDown, UserMinus } from "lucide-react";
@@ -49,7 +49,7 @@ export interface QuestAssigneePickerProps {
  */
 const QuestAssigneePicker = (props: QuestAssigneePickerProps) => {
   const { quest } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const questApi = useClient<QuestController>();
   const questMutations = useQuestMutations();
   // Unconditionally, unlike the read-only row this replaces: the picker has

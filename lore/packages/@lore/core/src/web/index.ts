@@ -38,6 +38,7 @@ import { StackTraceParser } from "./app/services/StackTraceParser.ts";
 import { ThemesProvider } from "./app/services/ThemesProvider.ts";
 import { MachineShell } from "./app/shell/MachineShell.ts";
 import { QualityShell } from "./app/shell/QualityShell.ts";
+import type coreEn from "./locales/en.ts";
 
 /**
  * The browser-safe half of `@lore/core`, the glue: projects, capabilities, ranks and permissions, notifications, audits, the resource registry and its link graph, search, the dashboard, reports, agent prompts and the web shell: its pages, atoms and
@@ -537,6 +538,17 @@ declare module "alepha/react/router" {
     loreCoreProject: ProjectRouter;
     loreCoreHosts: HostRouter;
     loreCoreQuality: QualityRouter;
+  }
+}
+
+/**
+ * Core's canonical English dictionary in the app's dictionary registry
+ * (#Q5454). Each package registers its own via `import type` so lazy chunks
+ * stay separate.
+ */
+declare module "alepha/react/i18n" {
+  interface Dictionaries {
+    loreCore: typeof coreEn;
   }
 }
 

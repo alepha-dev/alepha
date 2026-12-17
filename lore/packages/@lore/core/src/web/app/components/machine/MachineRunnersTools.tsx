@@ -3,7 +3,6 @@ import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MachineTool } from "../../../../machine/schemas/machineRunnersInventorySchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface MachineRunnersToolsProps {
   tools: MachineTool[];
@@ -16,7 +15,7 @@ export interface MachineRunnersToolsProps {
  * whatever error Bay attached to it.
  */
 const MachineRunnersTools = (props: MachineRunnersToolsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <SettingsSection id="tools" title={tr("machine.runners.tools")}>
       {props.tools.map((tool) => {

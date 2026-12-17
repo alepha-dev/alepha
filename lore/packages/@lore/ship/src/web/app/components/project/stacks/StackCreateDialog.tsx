@@ -9,7 +9,6 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQueryClient } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -30,7 +29,7 @@ export interface StackCreateDialogProps {
  * machine. Closes on success.
  */
 const StackCreateDialog = (props: StackCreateDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const stackApi = useClient<StackController>();
   const queries = useQueryClient();

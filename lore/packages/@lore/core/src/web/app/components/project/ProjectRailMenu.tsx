@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 
 import { USER_DOCK_CAP } from "../../../../api/schemas/userDockCap.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface ProjectRailMenuProps {
   project: { id: number; slug: string };
@@ -57,7 +56,7 @@ export interface ProjectRailMenuProps {
  * dock, it is the temporary slot's, the rail's own rule.
  */
 export const ProjectRailMenu = (props: ProjectRailMenuProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const { copy } = useClipboard({ copiedMessage: tr("dock.menu.copied") });
   const path = router.path("project", {

@@ -11,6 +11,7 @@ import { describe, it } from "vitest";
 
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppCreateDialog from "./AppCreateDialog.tsx";
 
 const aProject = projectFixture({ title: "Alepha", slug: "alepha" });
@@ -79,7 +80,8 @@ describe("AppCreateDialog", () => {
       .with({ provide: LinkProvider, use: RecordingLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(ShipI18n);
     await alepha.start();
     alepha.store.set(currentProjectAtom, aProject);
     alepha.store.set(currentInstancesAtom, instances);

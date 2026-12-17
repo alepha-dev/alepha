@@ -1,7 +1,6 @@
 import { Button } from "@alepha/ui";
 import {
   currentProjectAtom,
-  type I18n,
   formatReference,
   isReferenceKind,
 } from "@lore/core/web";
@@ -53,7 +52,7 @@ type Ref = FolioLinks["outbound"][number] | FolioLinks["inbound"][number];
  * them doesn't exist yet. See the task report.
  */
 const FolioLinksTab = (props: FolioLinksTabProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
   const projectSlug = project ? project.slug : "";

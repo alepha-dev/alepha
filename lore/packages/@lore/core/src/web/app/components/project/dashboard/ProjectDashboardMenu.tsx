@@ -20,7 +20,6 @@ import {
 } from "../../../../../api/schemas/DashboardPresetCatalog.ts";
 import type { DashboardPresetKey } from "../../../../../api/schemas/dashboardPresetKeySchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import {
   capabilityOption,
   hasCapability,
@@ -57,7 +56,7 @@ export interface ProjectDashboardMenuProps {
  * learns it exists.
  */
 const ProjectDashboardMenu = (props: ProjectDashboardMenuProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const usable = (preset: DashboardPreset) =>
     preset.needs.option

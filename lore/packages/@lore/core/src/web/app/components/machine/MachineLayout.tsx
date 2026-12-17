@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 
-import type { I18n } from "../../services/I18n.ts";
 import { useMachine } from "./useMachine.ts";
 
 /**
@@ -31,7 +30,7 @@ import { useMachine } from "./useMachine.ts";
  * `can`, which the Settings tab reads.
  */
 const MachineLayout = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const routerState = useRouterState();
   const { machine, project, slug } = useMachine();

@@ -13,6 +13,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { AppInstanceResource } from "../../../../../api/schemas/appInstanceResourceSchema.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import AppAnalyticsDimensionDialog from "./AppAnalyticsDimensionDialog.tsx";
 
 /**
@@ -93,6 +94,7 @@ describe("AppAnalyticsDimensionDialog", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ShipI18n);
     await alepha.start();
     alepha.store.set(
       currentProjectAtom,

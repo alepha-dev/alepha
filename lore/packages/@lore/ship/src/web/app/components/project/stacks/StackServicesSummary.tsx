@@ -1,5 +1,4 @@
 import { cn } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { StackTarget } from "./stackTarget.ts";
@@ -16,7 +15,7 @@ export interface StackServicesSummaryProps {
  * The same read as the Services tab, so the two never disagree.
  */
 const StackServicesSummary = (props: StackServicesSummaryProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { data } = useStackServices(props.target);
   const services = data?.services ?? [];
   if (services.length === 0) {

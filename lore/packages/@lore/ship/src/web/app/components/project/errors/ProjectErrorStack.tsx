@@ -1,4 +1,4 @@
-import { type I18n, StackTraceViewer } from "@lore/core/web";
+import { StackTraceViewer } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 export interface ProjectErrorStackProps {
@@ -16,7 +16,7 @@ export interface ProjectErrorStackProps {
  * markdown, never `dangerouslySetInnerHTML`.
  */
 const ProjectErrorStack = (props: ProjectErrorStackProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <section className="flex min-w-0 flex-col gap-2" data-testid="error-stack">
       <h2 className="text-sm font-semibold">{tr("errors.stack.title")}</h2>

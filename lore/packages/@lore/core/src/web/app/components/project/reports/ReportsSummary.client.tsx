@@ -13,7 +13,6 @@ import {
 } from "../../../../../api/schemas/reportsSummarySchema.ts";
 import type { ReportsUrl } from "../../../../../api/schemas/reportsUrlSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { ReportsSummaryMarkdown } from "../../../services/ReportsSummaryMarkdown.ts";
 import ReportsDefinition from "./ReportsDefinition.tsx";
 import { ReportsKpiCell } from "./ReportsKpiRow.tsx";
@@ -37,7 +36,7 @@ export interface ReportsSummaryProps {
  * Knowledge, Quality.
  */
 const ReportsSummary = (props: ReportsSummaryProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
   const markdown = useInject(ReportsSummaryMarkdown);

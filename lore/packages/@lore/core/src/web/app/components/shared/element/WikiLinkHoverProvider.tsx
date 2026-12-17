@@ -15,7 +15,6 @@ import {
   ElementReferenceRegistry,
   type ElementReferenceKind,
 } from "../../../registries/ElementReferenceRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { useHoverCardPosition } from "./useHoverCardPosition.ts";
 import WikiLinkPreviewState from "./WikiLinkPreviewState.tsx";
 import {
@@ -437,7 +436,7 @@ interface HoverCardPopoverProps {
 
 const HoverCardPopover = (props: HoverCardPopoverProps) => {
   const { state, projectId, attachmentByUuid } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const target = state.target;
 
   // An attachment is the folio's own, already in hand: a lookup, never a

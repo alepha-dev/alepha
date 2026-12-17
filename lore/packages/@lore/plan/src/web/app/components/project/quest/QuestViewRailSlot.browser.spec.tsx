@@ -5,7 +5,7 @@ import { $inject, Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
-import { AlephaReactI18n } from "alepha/react/i18n";
+import { $dictionary, AlephaReactI18n } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
@@ -16,12 +16,19 @@ import {
   type QuestResource,
   questResourceSchema,
 } from "../../../../../api/schemas/questResourceSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import QuestViewRail from "./QuestViewRail.tsx";
 
 /**
  * Rows another module registers on the quest rail (#E154): Ship's Live row
  * goes through core's `ResourceRailRegistry`, so Plan names no Ship code.
  */
+class SlotTestI18n {
+  en = $dictionary({
+    lazy: async () => ({ default: { "quest.rail.live": "Live" } }),
+  });
+}
+
 class Routes {
   quest = $page({
     name: "projectQuest",
@@ -82,6 +89,8 @@ describe("QuestViewRail registered rows", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(SlotTestI18n);
     const seen: Array<{ projectId: number; number: number }> = [];
     alepha.inject(ResourceRailRegistry).register({
       resource: "quest",

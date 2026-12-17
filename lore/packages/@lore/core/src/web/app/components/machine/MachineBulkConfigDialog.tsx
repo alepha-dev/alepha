@@ -11,7 +11,6 @@ import { Control } from "@alepha/ui/form";
 import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
-import type { I18n } from "../../services/I18n.ts";
 import { machineBulkConfigFormSchema } from "./machineBulkConfigFormSchema.ts";
 
 export interface MachineBulkConfigDialogProps {
@@ -31,7 +30,7 @@ export interface MachineBulkConfigDialogProps {
  * configuration patch, so every other key of each machine stays as it is.
  */
 const MachineBulkConfigDialog = (props: MachineBulkConfigDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const form = useForm({
     schema: machineBulkConfigFormSchema,
     initialValues: {},

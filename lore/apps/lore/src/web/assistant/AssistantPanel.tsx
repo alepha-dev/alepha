@@ -21,7 +21,6 @@ import {
   type ChatInputReference,
   currentProjectAtom,
   DiscussionAttachments,
-  type I18n,
   LoreLogoAnimated,
   sidePanelAtom,
 } from "@lore/core/web";
@@ -76,7 +75,7 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
  * `assistantActivityAtom` shows running/waiting/unread on the header button.
  */
 const AssistantPanel = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Only for a reader who may chat (#Q4783) in a project with Chat on and a host engine (#Q4898).
   const { allowed: enabled } = useAssistantStatus();
   const [open, setOpen] = useStore(assistantOpenAtom);

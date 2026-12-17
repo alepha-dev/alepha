@@ -15,7 +15,7 @@ import type {
   ProjectMachineController,
 } from "@lore/core/api";
 import { APP_NAME_MAX_LENGTH } from "@lore/core/schemas";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -69,7 +69,7 @@ const ACCOUNT = "account:";
  */
 const ArtifactNewCopyDialog = (props: ArtifactNewCopyDialogProps) => {
   const { detail, variant } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const appApi = useClient<AppController>();
   const deployApi = useClient<DeployController>();
   const machineApi = useClient<ProjectMachineController>();

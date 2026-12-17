@@ -1,4 +1,3 @@
-import { type I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MonitorCheckBucket } from "../../../../../api/schemas/monitorCheckBucketSchema.ts";
@@ -16,7 +15,7 @@ export interface MonitorPeriodBarProps {
  * The compact strip of the tables is `MonitorBeatBar`, still the last checks.
  */
 const MonitorPeriodBar = (props: MonitorPeriodBarProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   return (
     <div
       className="flex h-7 min-w-28 items-stretch gap-0.5"

@@ -20,7 +20,6 @@ import {
 import type { DashboardCardResource } from "../../../../../api/schemas/dashboardCardResourceSchema.ts";
 import type { DashboardCardValue as CardValue } from "../../../../../api/schemas/dashboardCardValueSchema.ts";
 import type { DashboardPresentation } from "../../../../../api/schemas/DashboardMetricCatalog.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import DashboardCardFooter from "../DashboardCardFooter.tsx";
 import DashboardCardValue from "../DashboardCardValue.tsx";
 import DashboardSegmentBar from "./DashboardSegmentBar.tsx";
@@ -58,7 +57,7 @@ export interface DashboardTileBodyProps {
  * A `note` needs no resolve: its body is the card's own filters.
  */
 const DashboardTileBody = (props: DashboardTileBodyProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const value = props.value;
   // A value may draw differently from its metric (#Q3520).
   const presentation =

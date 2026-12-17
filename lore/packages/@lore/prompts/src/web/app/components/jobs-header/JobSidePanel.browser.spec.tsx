@@ -26,6 +26,7 @@ import { act } from "react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import { jobPanelAtom } from "../../atoms/jobPanelAtom.ts";
+import { PromptsI18n } from "../../services/PromptsI18n.ts";
 import JobSidePanel from "./JobSidePanel.tsx";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -150,6 +151,7 @@ describe("JobSidePanel", () => {
       .with(MemberFeedHub)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     alepha.inject(Routes);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");

@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { ReleaseResource } from "../../../../../api/schemas/releaseResourceSchema.ts";
@@ -20,7 +19,7 @@ export interface ReleaseProgressProps {
  * exactly why they are worth reading: they are the record of what shipped.
  */
 const ReleaseProgress = (props: ReleaseProgressProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { completed, total } = props.release.progress;
 
   if (total === 0) {

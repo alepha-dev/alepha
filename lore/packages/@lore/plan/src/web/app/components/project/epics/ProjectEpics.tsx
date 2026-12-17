@@ -10,7 +10,6 @@ import {
 } from "@alepha/ui/table";
 import {
   currentProjectAtom,
-  type I18n,
   settleBulk,
   formatReference,
   useBulkReport,
@@ -115,7 +114,7 @@ import { useConfirmEpicDelete } from "./useConfirmEpicDelete.ts";
  * now that the row itself navigates.
  */
 const ProjectEpics = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const optimistic = useOptimisticWrite();
   const confirmDelete = useConfirmEpicDelete();
@@ -1501,7 +1500,7 @@ const REVIEW_BADGE_CLASS =
  * The badge's sentence, singular for one ("1 review blocker open").
  */
 const reviewBadgeText = (
-  tr: I18nProvider<any, any>["tr"],
+  tr: I18nProvider["tr"],
   kind: "openBlockers" | "openQuestions",
   count: number,
 ): string =>

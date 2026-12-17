@@ -3,7 +3,6 @@ import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import {
   currentProjectAtom,
   hasCapability,
-  type I18n,
   ProjectSettingsThreshold,
 } from "@lore/core/web";
 import { useStore } from "alepha/react";
@@ -26,7 +25,7 @@ import ProjectSettingsTrustServerErrors from "./ProjectSettingsTrustServerErrors
  * this stays an owner-facing page; do not re-expose it on the inbox.
  */
 const ProjectSettingsErrorsPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const [rulesOpen, setRulesOpen] = useState(false);
 

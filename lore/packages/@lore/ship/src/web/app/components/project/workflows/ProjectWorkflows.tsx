@@ -7,7 +7,7 @@ import {
   TimeAgo,
   textLinkUnderlineClassName,
 } from "@alepha/ui";
-import { currentProjectAtom, type I18n, useRank } from "@lore/core/web";
+import { currentProjectAtom, useRank } from "@lore/core/web";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
@@ -30,7 +30,7 @@ import WorkflowRunDialog from "./WorkflowRunDialog.tsx";
  * every run shown has finished.
  */
 const ProjectWorkflows = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const [project] = useStore(currentProjectAtom);
   const api = useClient<WorkflowController>();

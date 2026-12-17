@@ -8,6 +8,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { LinkProvider } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
 
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import QuestReferencePreview from "./QuestReferencePreview.tsx";
 
 const world = { reads: 0 };
@@ -51,6 +52,7 @@ describe("QuestReferencePreview", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const card = () => (

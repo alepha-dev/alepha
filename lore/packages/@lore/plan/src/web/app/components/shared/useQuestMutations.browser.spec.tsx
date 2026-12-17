@@ -18,6 +18,7 @@ import {
 } from "../../../../api/schemas/questResourceSchema.ts";
 import { currentAssignedQuestsAtom } from "../../atoms/currentAssignedQuestsAtom.ts";
 import { currentQuestCountAtom } from "../../atoms/currentQuestCountAtom.ts";
+import { PlanI18n } from "../../services/PlanI18n.ts";
 import { useQuestMutations } from "./useQuestMutations.ts";
 
 /**
@@ -131,6 +132,7 @@ describe("useQuestMutations", () => {
       // container without the module is a `ContainerLockedError`.
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

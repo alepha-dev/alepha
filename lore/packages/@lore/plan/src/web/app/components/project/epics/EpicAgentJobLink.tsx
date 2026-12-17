@@ -1,5 +1,5 @@
 import { cn, textLinkUnderlineClassName } from "@alepha/ui";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
@@ -13,7 +13,7 @@ export interface EpicAgentJobLinkProps {
  * streams the job's log while it runs and keeps it after.
  */
 const EpicAgentJobLink = (props: EpicAgentJobLinkProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   if (!props.jobId || !project) return null;
   const slug = project.slug ?? String(project.id);

@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MonitorDetailResource } from "../../../../../api/schemas/monitorDetailResourceSchema.ts";
@@ -6,7 +5,7 @@ export interface MonitorLatencyChartProps {
   points: MonitorDetailResource["points"];
 }
 const MonitorLatencyChart = (props: MonitorLatencyChartProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const points = props.points;
   const max = Math.max(1, ...points.map((point) => point.latencyMs ?? 0));
   const x = (index: number) =>

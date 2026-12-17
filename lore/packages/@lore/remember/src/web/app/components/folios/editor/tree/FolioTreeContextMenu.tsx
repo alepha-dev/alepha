@@ -4,7 +4,7 @@ import {
   ContextMenuSeparator,
   useClipboard,
 } from "@alepha/ui";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { type RouterPath, useRouter } from "alepha/react/router";
@@ -104,7 +104,7 @@ export interface FolioTreeContextMenuProps {
 const FolioTreeContextMenu = (
   props: FolioTreeContextMenuProps,
 ): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const node = props.node;
   const isDirectory = node.data.kind === "directory";

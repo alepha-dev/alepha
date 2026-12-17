@@ -1,5 +1,5 @@
 import { Badge } from "@alepha/ui";
-import { type I18n, formatReference } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 
@@ -46,7 +46,7 @@ export interface ReleaseFlowClusterProps {
  * not work outstanding.
  */
 const ReleaseFlowCluster = (props: ReleaseFlowClusterProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { group } = props;
   const nodes = group.tracks.flatMap((track) => track.nodes);
   const completed = nodes.filter((node) => node.state === "done").length;

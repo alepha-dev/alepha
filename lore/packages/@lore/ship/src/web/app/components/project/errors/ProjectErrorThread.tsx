@@ -2,7 +2,6 @@ import { useDialog, useToast } from "@alepha/ui";
 import {
   CollapsibleBlock,
   DiscussionComposer,
-  type I18n,
   mentionHandle,
   preloadMarkdownEditor,
   useProjectUsers,
@@ -73,7 +72,7 @@ export interface ProjectErrorThreadProps {
  * are, on the page's header.
  */
 const ProjectErrorThread = (props: ProjectErrorThreadProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<ProjectErrorThreadController>();
   const auth = useAuth();
   const dialog = useDialog();

@@ -7,7 +7,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { CirclePlay, GitCommitHorizontal } from "lucide-react";
 
@@ -25,7 +24,7 @@ export interface PersonaChangesProps {
  * since its last run, and "What's new" per release.
  */
 const PersonaChanges = (props: PersonaChangesProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { changes } = props;
   // No run yet to count from, or nothing completed since the last one.
   const compact = changes.releases.length > 0;

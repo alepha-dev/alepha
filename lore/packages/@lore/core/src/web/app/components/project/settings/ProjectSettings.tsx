@@ -5,7 +5,6 @@ import { NestedView, useRouter, useRouterState } from "alepha/react/router";
 
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { ProjectShellRegistry } from "../../../registries/ProjectShellRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { useAtomsVersion } from "../../shared/useAtomsVersion.ts";
 import ProjectSettingsBody from "./ProjectSettingsBody.tsx";
 import { visibleSettingsTabs } from "./projectSettingsSections.ts";
@@ -29,7 +28,7 @@ import { visibleSettingsTabs } from "./projectSettingsSections.ts";
  * matrix and the hosts table want the room, a column of switches does not.
  */
 const ProjectSettings = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const routerState = useRouterState();
   const [project] = useStore(currentProjectAtom);

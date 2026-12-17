@@ -6,6 +6,7 @@ import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { afterEach, describe, it } from "vitest";
 
+import { ChatI18n } from "../services/ChatI18n.ts";
 import { ToolTrace } from "../services/toolTrace.ts";
 import ChatAgentTrace, { type ChatAgentTraceProps } from "./ChatAgentTrace.tsx";
 
@@ -30,6 +31,7 @@ describe("ChatAgentTrace", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ChatI18n);
     alepha.inject(ToolTrace);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");

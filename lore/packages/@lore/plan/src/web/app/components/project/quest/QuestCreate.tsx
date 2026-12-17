@@ -8,7 +8,6 @@ import {
 import { Control } from "@alepha/ui/form";
 import type { ProjectResource } from "@lore/core/schemas";
 import {
-  type I18n,
   capabilityOption,
   CollapsibleBlock,
   useLoreEditorControl,
@@ -77,7 +76,7 @@ const QuestCreate = (props: QuestCreateProps) => {
   const alepha = useAlepha();
   const dt = useInject(DateTimeProvider);
   const router = useRouter();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [currentAreas] = useStore(currentAreasAtom);
   const [releases] = useStore(currentReleasesAtom);
 

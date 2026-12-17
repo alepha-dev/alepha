@@ -4,7 +4,6 @@ import {
   ContextMenuSeparator,
 } from "@alepha/ui";
 import { PALETTE_COLORS, type PaletteColor } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useAction, useAlepha, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -31,7 +30,7 @@ export interface QuestGroupMenuProps {
  * own permission.
  */
 const QuestGroupMenu = (props: QuestGroupMenuProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const router = useRouter();
   const areaApi = useClient<AreaController>();

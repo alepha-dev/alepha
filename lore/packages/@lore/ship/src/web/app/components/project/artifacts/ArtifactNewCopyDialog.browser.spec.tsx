@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { ArtifactDetail } from "../../../../../api/schemas/artifactDetailSchema.ts";
 import type { ArtifactResource } from "../../../../../api/schemas/artifactResourceSchema.ts";
 import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
+import { ShipI18n } from "../../../services/ShipI18n.ts";
 import ArtifactNewCopyDialog from "./ArtifactNewCopyDialog.tsx";
 
 const aProject = projectFixture({ title: "Alepha", slug: "alepha" });
@@ -90,7 +91,8 @@ describe("ArtifactNewCopyDialog", () => {
       .with({ provide: LinkProvider, use: RecordingLinkProvider })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(ShipI18n);
     await alepha.start();
     alepha.store.set(currentProjectAtom, aProject);
     alepha.store.set(currentInstancesAtom, []);

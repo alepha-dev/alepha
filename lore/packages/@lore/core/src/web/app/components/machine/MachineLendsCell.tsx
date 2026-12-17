@@ -2,7 +2,6 @@ import { cn, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MachineSummary } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 
 export interface MachineLendsCellProps {
@@ -15,7 +14,7 @@ export interface MachineLendsCellProps {
  * effective default Agent host.
  */
 const MachineLendsCell = (props: MachineLendsCellProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const shown = props.lends.slice(0, 4);
   const more = props.lends.length - shown.length;
   if (!props.lends.length) return null;

@@ -1,6 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@alepha/ui";
 import { DataTable } from "@alepha/ui/table";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -65,7 +65,7 @@ const TITLE: Record<
 const AppAnalyticsDimensionDialog = (
   props: AppAnalyticsDimensionDialogProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const insightsApi = useClient<InsightsController>();
   const [project] = useStore(currentProjectAtom);
   const [instance] = useStore(currentInstanceAtom);

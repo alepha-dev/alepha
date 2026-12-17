@@ -3,7 +3,6 @@ import {
   TooltipTrigger,
   Tooltip as UiTooltip,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Info } from "lucide-react";
 
@@ -36,7 +35,7 @@ export interface AppAnalyticsEstimatedBadgeProps {
  * this renders nothing until a Cloudflare deployment starts sampling.
  */
 const AppAnalyticsEstimatedBadge = (props: AppAnalyticsEstimatedBadgeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   if (!props.estimated || props.sampleInterval === 1) {
     return null;

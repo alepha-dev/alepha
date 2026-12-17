@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactElement } from "react";
@@ -59,7 +58,7 @@ const formatCount = (chars: number): string => {
 const FolioPinnedBudget = (
   props: FolioPinnedBudgetProps,
 ): ReactElement | null => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [folios] = useStore(userFoliosAtom);
 
   if (!props.folio.pinned || props.folio.protected) return null;

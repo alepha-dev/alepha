@@ -1,6 +1,5 @@
 import { Badge } from "@alepha/ui";
 import type { PullRequestState } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 export interface JobPullRequestStateProps {
@@ -12,7 +11,7 @@ export interface JobPullRequestStateProps {
  * state and a dot for its checks. The page shows the rest.
  */
 const JobPullRequestState = (props: JobPullRequestStateProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const pr = props.pullRequests[0];
   if (!pr) return null;
   const label =

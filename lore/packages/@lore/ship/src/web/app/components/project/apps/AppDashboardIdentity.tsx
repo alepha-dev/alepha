@@ -7,11 +7,7 @@ import {
   cn,
   textLinkUnderlineClassName,
 } from "@alepha/ui";
-import {
-  capabilityOption,
-  currentProjectAtom,
-  type I18n,
-} from "@lore/core/web";
+import { capabilityOption, currentProjectAtom } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -45,7 +41,7 @@ export interface AppDashboardIdentityProps {
  * query behind any of it.
  */
 const AppDashboardIdentity = (props: AppDashboardIdentityProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);

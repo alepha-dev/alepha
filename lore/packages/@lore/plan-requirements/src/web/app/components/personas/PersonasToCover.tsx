@@ -1,4 +1,4 @@
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import { ChevronRight } from "lucide-react";
@@ -28,7 +28,7 @@ export interface PersonasToCoverProps {
  * says what. Neither the fold nor the dismissal is remembered.
  */
 const PersonasToCover = (props: PersonasToCoverProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // A route name built from this package's constants; see the router.
   const router = useRouter<any>();
   const [open, setOpen] = useState(false);

@@ -4,7 +4,6 @@ import { useI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
 
 import { ShellExtensionRegistry } from "../../../registries/ShellExtensionRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface HeaderActionsProps {
   /**
@@ -57,7 +56,7 @@ export interface HeaderActionsProps {
  * belongs on a surface is the surface's to make.
  */
 const HeaderActions = (props: HeaderActionsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // The app's own controls (`ShellExtensionRegistry`), after the surface's:
   // core names none of them.
   const extensions = useInject(ShellExtensionRegistry).headerActions();

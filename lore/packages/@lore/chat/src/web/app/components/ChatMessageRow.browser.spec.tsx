@@ -10,6 +10,7 @@ import { $page, AlephaReactRouter } from "alepha/react/router";
 import { afterEach, describe, it } from "vitest";
 
 import type { ChatMessageResource } from "../../../schemas/index.ts";
+import { ChatI18n } from "../services/ChatI18n.ts";
 import ChatMessageRow from "./ChatMessageRow.tsx";
 
 const AGENT = crypto.randomUUID();
@@ -66,6 +67,7 @@ describe("ChatMessageRow, an agent's answer", () => {
     // What `LoreViewer` reads, injected before the container locks.
     alepha.inject(ElementReferenceRegistry);
     alepha.inject(I18n);
+    alepha.inject(ChatI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(

@@ -21,7 +21,6 @@ import {
 } from "../../../../api/schemas/DashboardMetricCatalog.ts";
 import type { DashboardScope } from "../../../../api/schemas/dashboardScopeSchema.ts";
 import type { DashboardSubjectOptions } from "../../registries/DashboardPickerRegistry.ts";
-import type { I18n } from "../../services/I18n.ts";
 import DashboardCatalogueRow from "./DashboardCatalogueRow.tsx";
 import { metricUnavailableKey } from "./dashboardEligibility.ts";
 import { dashboardFilterFields } from "./dashboardFilterFields.ts";
@@ -116,7 +115,7 @@ export interface DashboardCatalogueProps {
  * the panel gets its closing animation instead of vanishing.
  */
 const DashboardCatalogue = (props: DashboardCatalogueProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const catalog = useInject(DashboardMetricCatalog);
 
   const [query, setQuery] = useState("");

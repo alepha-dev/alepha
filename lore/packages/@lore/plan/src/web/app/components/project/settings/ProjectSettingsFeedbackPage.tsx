@@ -1,6 +1,6 @@
 import { Button, useDialog, useToast } from "@alepha/ui";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
-import { currentProjectAtom, type I18n, useRank } from "@lore/core/web";
+import { currentProjectAtom, useRank } from "@lore/core/web";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { UserX } from "lucide-react";
@@ -16,7 +16,7 @@ import type { TrustedReporterResource } from "../../../../../api/schemas/trusted
  * `feedback:triage`, and the withdraw a signed-in session.
  */
 const ProjectSettingsFeedbackPage = () => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const { can } = useRank();
   const feedbackApi = useClient<FeedbackController>();

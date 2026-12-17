@@ -1,5 +1,5 @@
 import { TimeAgo, cn } from "@alepha/ui";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
   ChevronRight,
@@ -27,7 +27,7 @@ export interface ProjectFeedbackCardProps {
  */
 const ProjectFeedbackCard = (props: ProjectFeedbackCardProps) => {
   const { feedback } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   const reporterLabel =
     feedback.reporter?.name ??

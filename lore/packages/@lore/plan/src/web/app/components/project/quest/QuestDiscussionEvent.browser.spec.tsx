@@ -8,6 +8,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { afterEach, describe, it } from "vitest";
 
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import QuestDiscussionEvent from "./QuestDiscussionEvent.tsx";
 
 const ALICE = "11111111-1111-4111-8111-111111111111";
@@ -37,6 +38,7 @@ describe("QuestDiscussionEvent", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
 

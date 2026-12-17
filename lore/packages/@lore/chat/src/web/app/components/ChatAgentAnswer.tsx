@@ -2,7 +2,7 @@ import {
   type AiChatContentRenderer,
   type AiChatToolLabel,
 } from "@alepha/ui/ai";
-import { canInProject, currentProjectAtom, type I18n } from "@lore/core/web";
+import { canInProject, currentProjectAtom } from "@lore/core/web";
 import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Loader2 } from "lucide-react";
@@ -41,7 +41,7 @@ export interface ChatAgentAnswerProps {
  * server refuses anyone else too: the buttons are a courtesy, not the rule.
  */
 const ChatAgentAnswer = (props: ChatAgentAnswerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const registry = useInject(ChatAgentUiRegistry);
   const useToolLabel = registry.toolLabelHook();

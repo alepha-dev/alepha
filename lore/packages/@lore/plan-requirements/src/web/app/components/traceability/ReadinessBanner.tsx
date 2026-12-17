@@ -1,4 +1,4 @@
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Flag } from "lucide-react";
 
@@ -20,7 +20,7 @@ export interface ReadinessBannerProps {
  * all, the failing Musts named, and whether that blocks the publish.
  */
 const ReadinessBanner = (props: ReadinessBannerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { readiness } = props;
   return (
     <div

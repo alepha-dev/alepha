@@ -41,7 +41,6 @@ import { ACCOUNT_NO_DEFAULT_CAPABILITIES } from "../../../../../api/schemas/acco
 import { agentSpecOf } from "../../../../../api/schemas/agentRegistry.ts";
 import type { HostJobToolQuota } from "../../../../../api/schemas/hostInventoryJobsSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { AgentAvatar } from "../../shared/AgentAvatar.tsx";
 import { AgentQuotaBar } from "../../shared/AgentQuotaBar.tsx";
 import { ProviderAvatar } from "../../shared/ProviderAvatar.tsx";
@@ -71,7 +70,7 @@ import ProjectSettingsAccountRotateDialog from "./ProjectSettingsAccountRotateDi
  * are read with `account:read`, as before.
  */
 const ProjectSettingsAccountsPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const { can } = useRank();
   const toaster = useToast();

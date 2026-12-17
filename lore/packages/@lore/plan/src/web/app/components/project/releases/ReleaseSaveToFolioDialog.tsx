@@ -1,5 +1,4 @@
 import { Button, Input, Label } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { BookMarked } from "lucide-react";
 import { useState } from "react";
@@ -17,7 +16,7 @@ export interface ReleaseSaveToFolioDialogProps {
  * than being generated silently.
  */
 const ReleaseSaveToFolioDialog = (props: ReleaseSaveToFolioDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [title, setTitle] = useState(props.defaultTitle);
 
   return (

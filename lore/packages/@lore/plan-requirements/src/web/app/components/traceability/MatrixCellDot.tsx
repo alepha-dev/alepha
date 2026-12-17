@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MatrixCell } from "./matrixCells.ts";
@@ -12,7 +11,7 @@ export interface MatrixCellDotProps {
  * danger and warning colours: the hues every status chip is drawn in.
  */
 const MatrixCellDot = (props: MatrixCellDotProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     <span
       className={`inline-block size-5 rounded ${MATRIX_CELL_CLASS[props.state]}`}

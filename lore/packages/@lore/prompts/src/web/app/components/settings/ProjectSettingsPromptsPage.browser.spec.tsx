@@ -20,6 +20,7 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { PromptsI18n } from "../../services/PromptsI18n.ts";
 import ProjectSettingsPromptsPage from "./ProjectSettingsPromptsPage.tsx";
 
 const prompt = (over: Partial<PromptResource> = {}): PromptResource => ({
@@ -134,6 +135,7 @@ describe("ProjectSettingsPromptsPage", () => {
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
     alepha.inject(I18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

@@ -5,11 +5,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@alepha/ui";
-import {
-  capabilityOption,
-  currentProjectAtom,
-  type I18n,
-} from "@lore/core/web";
+import { capabilityOption, currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
@@ -35,7 +31,7 @@ import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
  * and this one is short enough not to need one.
  */
 const AppDashboardNextSteps = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
 
   const [project] = useStore(currentProjectAtom);

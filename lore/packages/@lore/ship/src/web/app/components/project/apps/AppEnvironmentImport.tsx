@@ -10,7 +10,6 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
@@ -50,7 +49,7 @@ export interface AppEnvironmentImportProps {
  * from the app's declaration, exactly as for a single set.
  */
 const AppEnvironmentImport = (props: AppEnvironmentImportProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const secretApi = useClient<AppSecretController>();
 

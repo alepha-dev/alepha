@@ -9,7 +9,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useForm } from "alepha/react/form";
@@ -47,7 +47,7 @@ export interface AreaMergeDialogProps {
  * is refused server-side, so the picker never offers it.
  */
 const AreaMergeDialog = (props: AreaMergeDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const areaApi = useClient<AreaController>();
   const [project] = useStore(currentProjectAtom);

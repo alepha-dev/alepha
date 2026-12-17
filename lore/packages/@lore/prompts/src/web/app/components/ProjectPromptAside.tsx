@@ -1,7 +1,6 @@
 import { Badge, cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
 import type { HostJobResource, PromptResource } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 
@@ -20,7 +19,7 @@ export interface ProjectPromptAsideProps {
  * on, where it is pinned, and its last run with the job's link.
  */
 const ProjectPromptAside = (props: ProjectPromptAsideProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { prompt } = props;
   const triggered = prompt.on !== "manual";
   const rows: DetailAsideRow[] = [

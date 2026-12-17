@@ -1,10 +1,6 @@
 import { Button, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import {
-  currentProjectAtom,
-  type I18n,
-  useLoreEditorControl,
-} from "@lore/core/web";
+import { currentProjectAtom, useLoreEditorControl } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -43,7 +39,7 @@ export interface UseCaseFormProps {
  * a criterion's key and setting its method.
  */
 const UseCaseForm = (props: UseCaseFormProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const [project] = useStore(currentProjectAtom);
   const useCaseApi = useClient<UseCaseController>();

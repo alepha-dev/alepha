@@ -18,7 +18,7 @@ import {
 } from "@alepha/ui/table";
 import type { HostJobController } from "@lore/core/api";
 import type { PromptResource } from "@lore/core/schemas";
-import { type I18n, currentProjectAtom, useRank } from "@lore/core/web";
+import { currentProjectAtom, useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -82,7 +82,7 @@ type Open =
  * drawn in its place; its dialog stays open on a refusal, on the field.
  */
 const ProjectSettingsPromptsPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const api = useClient<PromptController>();
   const jobsApi = useClient<HostJobController>();

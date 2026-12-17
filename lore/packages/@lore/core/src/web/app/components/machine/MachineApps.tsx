@@ -4,7 +4,6 @@ import { DataTable, type RowActionEntry } from "@alepha/ui/table";
 import { useI18n } from "alepha/react/i18n";
 import { Layers } from "lucide-react";
 
-import type { I18n } from "../../services/I18n.ts";
 import ReplicaBadges, { type ReplicaHealth } from "./ReplicaBadges.tsx";
 import { inventoryPart, useMachine } from "./useMachine.ts";
 import { useMachineAppScale } from "./useMachineAppScale.ts";
@@ -48,7 +47,7 @@ const replicasOf = (value: unknown): ReplicaHealth[] | undefined =>
  * its last inventory reported them, whichever project deployed them.
  */
 const MachineApps = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { machine, loading } = useMachine();
   const { scale, scaling } = useMachineAppScale();
   const canScale = machine?.can.update === true;

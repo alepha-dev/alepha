@@ -32,7 +32,6 @@ import {
   currentProjectAtom,
   descriptionSnippet,
   displayName,
-  type I18n,
   formatReference,
   useBulkReport,
   useProjectUsers,
@@ -137,7 +136,7 @@ const ProjectQuestsTable = () => {
   const reportBulk = useBulkReport();
   const dateFormatter = useInject(DateTimeProvider);
   const router = useRouter();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const optimistic = useOptimisticWrite();
   const { copy: writeClipboard } = useClipboard();

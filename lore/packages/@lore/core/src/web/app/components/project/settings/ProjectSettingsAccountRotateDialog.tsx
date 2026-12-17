@@ -15,7 +15,6 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { AccountController } from "../../../../../api/controllers/AccountController.ts";
 import type { AccountResource } from "../../../../../api/schemas/accountResourceSchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface ProjectSettingsAccountRotateDialogProps {
   open: boolean;
@@ -38,7 +37,7 @@ export interface ProjectSettingsAccountRotateDialogProps {
 const ProjectSettingsAccountRotateDialog = (
   props: ProjectSettingsAccountRotateDialogProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const api = useClient<AccountController>();
 

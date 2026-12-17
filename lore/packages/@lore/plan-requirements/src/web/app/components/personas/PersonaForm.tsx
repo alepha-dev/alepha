@@ -1,10 +1,6 @@
 import { Button, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import {
-  currentProjectAtom,
-  type I18n,
-  useLoreEditorControl,
-} from "@lore/core/web";
+import { currentProjectAtom, useLoreEditorControl } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useForm, useFormState, useFormValues } from "alepha/react/form";
@@ -60,7 +56,7 @@ export interface PersonaFormProps {
  * create and edit, so the two never drift on validation.
  */
 const PersonaForm = (props: PersonaFormProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const [project] = useStore(currentProjectAtom);
   const personaApi = useClient<PersonaController>();

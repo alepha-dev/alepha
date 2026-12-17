@@ -1,5 +1,5 @@
 import { Segmented } from "@alepha/ui";
-import type { I18n, MarkdownEditorMode } from "@lore/core/web";
+import type { MarkdownEditorMode } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Columns2, Eye, Pencil } from "lucide-react";
 
@@ -20,7 +20,7 @@ export interface FolioModeToolbarProps {
  * that types has to read the mode before it picks Edit.
  */
 const FolioModeToolbar = (props: FolioModeToolbarProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <div

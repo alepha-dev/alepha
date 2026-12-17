@@ -19,6 +19,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
+import { RememberI18n } from "../../../../services/RememberI18n.ts";
 import FolioHistoryTab from "./FolioHistoryTab.tsx";
 
 const revisionOf = (id: string, at: string) => ({
@@ -79,6 +80,7 @@ describe("FolioHistoryTab", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(RememberI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const fake = alepha.inject(FakeLinkProvider);

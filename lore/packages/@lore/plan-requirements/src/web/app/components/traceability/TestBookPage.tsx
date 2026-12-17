@@ -1,5 +1,5 @@
 import { Button } from "@alepha/ui";
-import { currentProjectAtom, formatReference, type I18n } from "@lore/core/web";
+import { currentProjectAtom, formatReference } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Printer } from "lucide-react";
@@ -25,7 +25,7 @@ const RESULT_KEYS = {
  * library and adds none.
  */
 const TestBookPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const api = useClient<RequirementController>();
   const projectId = project?.id ?? 0;

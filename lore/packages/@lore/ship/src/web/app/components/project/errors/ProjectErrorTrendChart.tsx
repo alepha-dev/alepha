@@ -1,4 +1,4 @@
-import { DashboardTileChart, type I18n } from "@lore/core/web";
+import { DashboardTileChart } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { ProjectErrorTrend } from "../../../../../api/schemas/projectErrorTrendSchema.ts";
@@ -20,7 +20,7 @@ export interface ProjectErrorTrendChartProps {
  * case run, a project with no app): thirty zeros would say it stopped.
  */
 const ProjectErrorTrendChart = (props: ProjectErrorTrendChartProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const trend = props.trend;
   if (!trend || trend.empty) return null;
   return (

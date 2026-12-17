@@ -7,7 +7,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import {
   fieldName,
   type MachineConfigField,
@@ -33,7 +32,7 @@ export interface MachineConfigSectionProps {
  * or Not set, with Replace.
  */
 const MachineConfigSection = (props: MachineConfigSectionProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const dialog = useDialog();
   const { api, project, refetch } = useMachine();

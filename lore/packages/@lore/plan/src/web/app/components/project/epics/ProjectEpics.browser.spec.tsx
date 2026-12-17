@@ -26,6 +26,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import { currentQuestCountAtom } from "../../../atoms/currentQuestCountAtom.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import { WorkShell } from "../../../shell/WorkShell.ts";
 import ProjectEpics from "./ProjectEpics.tsx";
 
@@ -238,6 +239,7 @@ describe("ProjectEpics - the status filter", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     // Work registers the agent prompt kinds the page offers (#E75, #Q2624).
     alepha.inject(WorkShell);
     // Core's pins slot (#E175), read by the page's robot button.

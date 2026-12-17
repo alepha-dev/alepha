@@ -11,6 +11,7 @@ import { LinkProvider } from "alepha/server/links";
 import { describe, it } from "vitest";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import EpicMoreMenu from "./EpicMoreMenu.tsx";
 
 /**
@@ -107,7 +108,8 @@ describe("EpicMoreMenu", () => {
       .with({ provide: BrowserDownload, use: MemoryBrowserDownload })
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, projectFixture() as never);

@@ -5,7 +5,6 @@ import type { ReactElement, SVGProps } from "react";
 
 import { repositoryWebUrl } from "../../../../../api/schemas/repositoryForge.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 /**
  * Git's own logo mark, in one colour (`currentColor`), so it takes the
@@ -28,7 +27,7 @@ export const GitLogo = (props: SVGProps<SVGSVGElement>) => (
  * what makes it safe inside `HeaderActions`.
  */
 const HeaderRepositoryButton = (): ReactElement | null => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const href =
     project?.id === undefined

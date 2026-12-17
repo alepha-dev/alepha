@@ -8,7 +8,6 @@ import {
 import { Control } from "@alepha/ui/form";
 import {
   currentProjectAtom,
-  type I18n,
   type ElementRef,
   LoreViewer,
   loreDocsUrl,
@@ -86,7 +85,7 @@ export interface FolioTableDocumentProps {
  * its version; there is no Save button.
  */
 const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dialog = useDialog();
   const toaster = useToast();
   const [project] = useStore(currentProjectAtom);

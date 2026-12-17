@@ -1,12 +1,7 @@
 import { useDialog } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
-import {
-  capabilityOption,
-  currentProjectAtom,
-  type I18n,
-  useRank,
-} from "@lore/core/web";
+import { capabilityOption, currentProjectAtom, useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useForm } from "alepha/react/form";
@@ -32,7 +27,7 @@ const personaModeFieldSchema = z.object({
  * other than off asks first, and the server refuses it without that answer.
  */
 const AppSettingsPersonas = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const dialog = useDialog();
   const appApi = useClient<AppController>();

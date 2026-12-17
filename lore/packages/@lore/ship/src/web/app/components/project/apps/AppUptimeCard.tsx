@@ -6,7 +6,6 @@ import {
   cn,
   textLinkUnderlineClassName,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MonitorListItem } from "../../../../../api/schemas/monitorListItemSchema.ts";
@@ -30,7 +29,7 @@ export interface AppUptimeCardProps {
  * shows at a glance.
  */
 const AppUptimeCard = (props: AppUptimeCardProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const monitor = props.monitor;
 
   const status =

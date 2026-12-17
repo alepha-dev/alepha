@@ -1,4 +1,4 @@
-import type { I18n, PinnedPromptItem } from "@lore/core/web";
+import type { PinnedPromptItem } from "@lore/core/web";
 import type { I18nProvider } from "alepha/react/i18n";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
@@ -16,7 +16,7 @@ export const epicPromptItem = (
     EpicResource,
     "number" | "status" | "dependsOnNumber" | "dependsOnStatus"
   >,
-  tr: I18nProvider<I18n, "en">["tr"],
+  tr: I18nProvider["tr"],
 ): PinnedPromptItem => {
   const blockedBy = epicBlockedBy(epic);
   return {

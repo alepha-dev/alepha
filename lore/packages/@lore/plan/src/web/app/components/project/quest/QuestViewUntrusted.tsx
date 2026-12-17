@@ -1,5 +1,5 @@
 import { Badge, Button } from "@alepha/ui";
-import { currentProjectAtom, type I18n, useRank } from "@lore/core/web";
+import { currentProjectAtom, useRank } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ShieldCheck } from "lucide-react";
@@ -19,7 +19,7 @@ export interface QuestViewUntrustedProps {
  * #Q4281: a project pins `work-quest` to the Quest view instead.
  */
 const QuestViewUntrusted = (props: QuestViewUntrustedProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const api = useClient<QuestAgentController>();
   const [project] = useStore(currentProjectAtom);

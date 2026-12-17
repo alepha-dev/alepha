@@ -1,9 +1,15 @@
 import { DialogProvider, Toaster } from "@alepha/ui";
+import { ChatI18n } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
+import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
+import { PlanI18n } from "@lore/plan/web";
 import { currentReleasesAtom, WorkShell } from "@lore/plan/web";
+import { PromptsI18n } from "@lore/prompts/web";
+import { RememberI18n } from "@lore/remember/web";
 import type { AppInstanceResource } from "@lore/ship/schemas";
 import { ProjectArtifacts } from "@lore/ship/testing";
+import { ShipI18n } from "@lore/ship/web";
 import { currentInstancesAtom } from "@lore/ship/web";
 import {
   cleanup,
@@ -21,6 +27,8 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { beforeAll, describe, expect, it } from "vitest";
+
+import { AppI18n } from "@/web/AppI18n.ts";
 
 /**
  * Records every action the page reaches for and answers what a case set.
@@ -139,6 +147,13 @@ describe("ProjectArtifacts", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(RememberI18n);
+    alepha.inject(ShipI18n);
+    alepha.inject(PlanRequirementsI18n);
+    alepha.inject(ChatI18n);
+    alepha.inject(PromptsI18n);
     // Work registers the `release` kind the tag column links through
     // (#E75, #Q2624).
     alepha.inject(WorkShell);

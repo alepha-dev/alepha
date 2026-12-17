@@ -1,4 +1,3 @@
-import type { I18n } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ScrollText } from "lucide-react";
@@ -15,7 +14,7 @@ export interface QuestListProps {
 }
 
 const QuestList = (props: QuestListProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [areas] = useStore(currentAreasAtom);
   const areaColor = useMemo(() => new AreaDotColor(areas), [areas]);
 

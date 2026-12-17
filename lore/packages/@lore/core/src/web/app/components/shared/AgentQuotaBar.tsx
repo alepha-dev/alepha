@@ -4,7 +4,6 @@ import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
 import type { HostJobToolQuota } from "../../../../api/schemas/hostInventoryJobsSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 export interface AgentQuotaBarProps {
   /**
@@ -24,7 +23,7 @@ export interface AgentQuotaBarProps {
  * groups in its tooltip.
  */
 export const AgentQuotaBar = (props: AgentQuotaBarProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const buckets = props.quota;
   if (!buckets || buckets.length === 0) return null;

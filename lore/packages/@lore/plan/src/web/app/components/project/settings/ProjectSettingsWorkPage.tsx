@@ -1,6 +1,5 @@
 import { SettingsSection } from "@alepha/ui/settings";
 import {
-  type I18n,
   ProjectSettingsCapabilitySection,
   ProjectShellRegistry,
 } from "@lore/core/web";
@@ -17,7 +16,7 @@ import ProjectSettingsTagColors from "./ProjectSettingsTagColors.tsx";
  * after Settings > General.
  */
 const ProjectSettingsWorkPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const shell = useInject(ProjectShellRegistry);
   // "Block a release on a failing Must" is the Requirements tab's
   // (#Q4259), listed only while Requirements is on.

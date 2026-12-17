@@ -1,6 +1,6 @@
 import { Button, Skeleton } from "@alepha/ui";
 import { PlateLayout, type PlateTab, useDetailTab } from "@alepha/ui/shell";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
@@ -44,7 +44,7 @@ type TabKey = "overview" | "manifest" | "builds" | "deployments";
  * endpoint already exists, already groups, and this is its question.
  */
 const ProjectArtifact = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const artifactApi = useClient<ArtifactController>();
   // Read from the router state: this route has no loader, so a `$page` hands

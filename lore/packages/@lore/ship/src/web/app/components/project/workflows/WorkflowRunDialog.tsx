@@ -9,7 +9,6 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQueryClient } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -36,7 +35,7 @@ export interface WorkflowRunDialogProps {
  * open, so the form's schema is this workflow's.
  */
 const WorkflowRunDialog = (props: WorkflowRunDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const api = useClient<WorkflowController>();
   const queries = useQueryClient();

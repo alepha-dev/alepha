@@ -8,6 +8,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { afterEach, describe, it } from "vitest";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
+import { ChatI18n } from "../services/ChatI18n.ts";
 import RoomList from "./RoomList.tsx";
 
 const NOW = Date.parse("2026-11-19T12:00:00Z");
@@ -69,6 +70,7 @@ describe("RoomList", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(ChatI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const byName = new Map(rooms.map((it) => [it.name, it]));

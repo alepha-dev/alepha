@@ -15,7 +15,6 @@ import { useI18n } from "alepha/react/i18n";
 import type { SubscriptionController } from "../../../../../../api/controllers/SubscriptionController.ts";
 import { notificationFormSchema } from "../../../../../../api/schemas/notificationFormSchema.ts";
 import type { ProjectEventCatalogEntry } from "../../../../../../api/schemas/projectEventCatalogEntrySchema.ts";
-import type { I18n } from "../../../../services/I18n.ts";
 import { NotificationLabels } from "./NotificationLabels.ts";
 
 export interface NotificationAddDialogProps {
@@ -57,7 +56,7 @@ export interface NotificationAddDialogProps {
  * monitors. Pickers only, no text.
  */
 const NotificationAddDialog = (props: NotificationAddDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const subscriptions = useClient<SubscriptionController>();
   const available = props.catalog.filter((it) => it.available);
 

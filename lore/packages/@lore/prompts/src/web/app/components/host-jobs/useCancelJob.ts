@@ -1,6 +1,5 @@
 import { useDialog } from "@alepha/ui";
 import type { HostJobController } from "@lore/core/api";
-import type { I18n } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRef } from "react";
@@ -12,7 +11,7 @@ import { useRef } from "react";
  * `after` (a refetch). Answers whether the job was cancelled.
  */
 export const useCancelJob = (after?: (jobId: string) => unknown) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<HostJobController>();
   const dialog = useDialog();
   // The latest callback, never a stale one, without a new action per render.

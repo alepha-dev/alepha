@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import ArtifactManifestNamedTable from "./ArtifactManifestNamedTable.tsx";
@@ -27,7 +26,7 @@ export interface ArtifactManifestSectionsProps {
  * Text only, never markup: every value is a React text node.
  */
 const ArtifactManifestSections = (props: ArtifactManifestSectionsProps) => {
-  const { tr, lang } = useI18n<I18n, "en">();
+  const { tr, lang } = useI18n();
   const parts = artifactManifestParts(props.manifest);
 
   const reading = (expression: string): string | undefined => {

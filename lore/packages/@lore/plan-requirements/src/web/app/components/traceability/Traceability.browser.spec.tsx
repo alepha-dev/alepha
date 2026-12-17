@@ -6,6 +6,9 @@ import {
   ElementReferenceRegistry,
   PinnedPromptsSlot,
 } from "@lore/core/web";
+import { PlanI18n } from "@lore/plan/web";
+import { RememberI18n } from "@lore/remember/web";
+import { ShipI18n } from "@lore/ship/web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -21,6 +24,7 @@ import { readinessOf } from "../../../../api/requirementReadiness.ts";
 import type { RequirementCoverage } from "../../../../api/schemas/requirementCoverageSchema.ts";
 import type { RequirementResource } from "../../../../api/schemas/requirementResourceSchema.ts";
 import type { UseCaseResource } from "../../../../api/schemas/useCaseResourceSchema.ts";
+import { PlanRequirementsI18n } from "../../services/PlanRequirementsI18n.ts";
 import CoverageGaps from "./CoverageGaps.tsx";
 import ReadinessBanner from "./ReadinessBanner.tsx";
 import TraceabilityMatrix from "./TraceabilityMatrix.tsx";
@@ -137,6 +141,10 @@ describe("Traceability", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
       .with(I18n)
+      .with(PlanRequirementsI18n)
+      .with(PlanI18n)
+      .with(RememberI18n)
+      .with(ShipI18n)
       .with(ElementReferenceRegistry)
       .with(PinnedPromptsSlot);
     if (fill) fill(alepha);

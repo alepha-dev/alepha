@@ -1,7 +1,5 @@
 import { useI18n } from "alepha/react/i18n";
 
-import type { I18n } from "../../../services/I18n.ts";
-
 export interface ReportsQualityEmptyProps {
   /**
    * The project's slug, so the command the panel prints is the one this
@@ -21,7 +19,7 @@ export interface ReportsQualityEmptyProps {
  * screen can say.
  */
 const ReportsQualityEmpty = (props: ReportsQualityEmptyProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <div className="flex flex-col items-start gap-4 py-10">

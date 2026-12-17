@@ -17,7 +17,6 @@ import type {
   MachineDoctorCheck,
   MachineResource,
 } from "../../../../api/schemas/machineResourceSchema.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { type MachinePanelJob, machinePanelJobs } from "./machinePanelJobs.ts";
 import { inventoryPart } from "./useMachine.ts";
 
@@ -34,7 +33,7 @@ export interface MachinePanelProps {
  * Read when it opens, never for the rows it is not open on.
  */
 const MachinePanel = (props: MachinePanelProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter<any>();
   const machineApi = useClient<ProjectMachineController>();
   const jobApi = useClient<HostJobController>();

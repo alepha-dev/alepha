@@ -1,5 +1,5 @@
 import { useDialog, useToast } from "@alepha/ui";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { AlephaError } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import {
@@ -275,7 +275,7 @@ export interface UseFolioActionsResult {
 export const useFolioActions = (
   input: UseFolioActionsInput,
 ): UseFolioActionsResult => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const alepha = useAlepha();
   const router = useRouter();
   const dialog = useDialog();

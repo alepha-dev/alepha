@@ -1,4 +1,5 @@
 import { DialogProvider } from "@alepha/ui";
+import { ChatI18n } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import {
   currentProjectAtom,
@@ -6,9 +7,14 @@ import {
   canInProject,
   ProjectScopeGrants,
 } from "@lore/core/web";
+import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
 import type { AreaResource } from "@lore/plan/schemas";
 import { ProjectSettingsAreasPage } from "@lore/plan/testing";
+import { PlanI18n } from "@lore/plan/web";
+import { PromptsI18n } from "@lore/prompts/web";
+import { RememberI18n } from "@lore/remember/web";
 import { EpicFoliosList } from "@lore/remember/web";
+import { ShipI18n } from "@lore/ship/web";
 import { render } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -18,6 +24,8 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { ScopeGrantsProvider } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
+
+import { AppI18n } from "@/web/AppI18n.ts";
 
 /**
  * The whole chain of #Q1958, end to end, with nothing faked in the middle.
@@ -107,6 +115,13 @@ describe("write controls under a rank", () => {
       .with(AlephaReactRouter);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(RememberI18n);
+    alepha.inject(ShipI18n);
+    alepha.inject(PlanRequirementsI18n);
+    alepha.inject(ChatI18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

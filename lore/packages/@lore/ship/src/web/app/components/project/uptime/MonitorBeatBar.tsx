@@ -1,4 +1,3 @@
-import { type I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { MonitorHeartbeatResource } from "../../../../../api/schemas/monitorHeartbeatResourceSchema.ts";
@@ -12,7 +11,7 @@ export interface MonitorBeatBarProps {
   compact?: boolean;
 }
 const MonitorBeatBar = (props: MonitorBeatBarProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   return (
     <div
       className={

@@ -1,8 +1,6 @@
 import { Badge } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
-import type { I18n } from "../../services/I18n.ts";
-
 /**
  * One replica of an app, as the machine reports it: serving (running and in
  * the proxy's pool) or not, and how often it restarted.
@@ -18,7 +16,7 @@ export interface ReplicaHealth {
  * then one chip per replica. Nothing for an app running one.
  */
 const ReplicaBadges = (props: { replicas?: ReplicaHealth[] }) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const replicas = props.replicas ?? [];
   if (replicas.length < 2) {
     return null;

@@ -5,7 +5,6 @@ import {
   currentProjectAtom,
   userProjectsAtom,
   setCurrentProject,
-  type I18n,
 } from "@lore/core/web";
 import { useAction, useAlepha, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -49,7 +48,7 @@ export const useKanbanColumnOps = (
   const kanbanApi = useClient<KanbanController>();
   const alepha = useAlepha();
   const dialog = useDialog();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   /**
    * Writes what a column mutation answered into the two atoms that show it.

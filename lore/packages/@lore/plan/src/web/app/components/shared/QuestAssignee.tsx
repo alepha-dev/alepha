@@ -11,7 +11,6 @@ import {
   AgentAvatar,
   AgentJobStepper,
   currentProjectAtom,
-  type I18n,
 } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -62,7 +61,7 @@ export interface QuestAssigneeProps {
  * and the card says that this is expected.
  */
 const QuestAssignee = (props: QuestAssigneeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const jobsApi = useClient<HostJobController>();
   const jobId = props.quest.agentJobId;

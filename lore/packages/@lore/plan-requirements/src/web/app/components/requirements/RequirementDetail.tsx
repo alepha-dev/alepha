@@ -3,7 +3,6 @@ import {
   canInProject,
   currentProjectAtom,
   formatReference,
-  type I18n,
   LoreViewer,
   PinnedPromptsButton,
 } from "@lore/core/web";
@@ -40,7 +39,7 @@ export interface RequirementDetailProps {
  * and Source changed's Update / Keep.
  */
 const RequirementDetail = (props: RequirementDetailProps) => {
-  const i18n = useI18n<I18n, "en">();
+  const i18n = useI18n();
   const { tr } = i18n;
   const dialog = useDialog();
   const [project] = useStore(currentProjectAtom);

@@ -22,7 +22,6 @@ import {
 import type { QualityReport } from "../../../../../api/schemas/qualityReportSchema.ts";
 import type { ReportsUrl } from "../../../../../api/schemas/reportsUrlSchema.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { ReportsUrlQuery } from "../../../services/ReportsUrlQuery.ts";
 import { default as ReportsKpiRow, type ReportsKpi } from "./ReportsKpiRow.tsx";
 import ReportsQualityEmpty from "./ReportsQualityEmpty.tsx";
@@ -51,7 +50,7 @@ export interface ReportsQualityProps {
  * shipped.
  */
 const ReportsQuality = (props: ReportsQualityProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const [project] = useStore(currentProjectAtom);
   const { latest, runs, previous, target, branch, branches, coverageByTag } =
     props.quality;

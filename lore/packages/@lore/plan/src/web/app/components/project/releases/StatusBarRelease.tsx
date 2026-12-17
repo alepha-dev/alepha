@@ -2,7 +2,6 @@ import { Badge, cn, Popover, PopoverContent, PopoverTrigger } from "@alepha/ui";
 import {
   capabilityOption,
   currentProjectAtom,
-  type I18n,
   ProjectStatusBarButton,
   useRank,
 } from "@lore/core/web";
@@ -21,7 +20,7 @@ import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
  * (already loaded with the project) so it adds zero network requests.
  */
 const StatusBarRelease = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const [project] = useStore(currentProjectAtom);
   const [releases] = useStore(currentReleasesAtom);

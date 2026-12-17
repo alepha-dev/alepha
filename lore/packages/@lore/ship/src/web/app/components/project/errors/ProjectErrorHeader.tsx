@@ -6,7 +6,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@alepha/ui";
-import { type I18n, PinnedPromptsButton } from "@lore/core/web";
+import { PinnedPromptsButton } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
   CheckCircle2,
@@ -48,7 +48,7 @@ export interface ProjectErrorHeaderProps {
  * Plain React text only.
  */
 const ProjectErrorHeader = (props: ProjectErrorHeaderProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { error, kind, previousId, nextId } = props.detail;
   const verbs = props.verbs;
   const forwarded = error.status.startsWith(QUEST_STATUS_PREFIX);

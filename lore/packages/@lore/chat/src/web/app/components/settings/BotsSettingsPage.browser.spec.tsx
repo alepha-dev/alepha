@@ -25,6 +25,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { ChatAgentResource } from "../../../../api/schemas/chatAgentResourceSchema.ts";
+import { ChatI18n } from "../../services/ChatI18n.ts";
 import BotsSettingsPage from "./BotsSettingsPage.tsx";
 
 // The lazy editor chunk, loaded before any spec waits on the dialog.
@@ -151,7 +152,8 @@ describe("Settings > Members > Bots (#Q5502)", () => {
       .with(AlephaReact)
       .with(AlephaReactRouter)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(ChatI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(

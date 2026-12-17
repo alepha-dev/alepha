@@ -13,7 +13,6 @@ import {
 import {
   currentProjectAtom,
   hasCapability,
-  type I18n,
   sidePanelAtom,
   useRank,
 } from "@lore/core/web";
@@ -57,7 +56,7 @@ import PromptJobsRow from "./PromptJobsRow.tsx";
  * hidden tab (`runEvery` skips it).
  */
 const PromptJobsButton = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<HostJobController>();
   const prompts = useClient<PromptController>();
   const { can } = useRank();

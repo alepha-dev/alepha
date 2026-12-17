@@ -1,5 +1,4 @@
 import { useDialog } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 /**
@@ -12,7 +11,7 @@ import { useI18n } from "alepha/react/i18n";
  */
 export const useConfirmMarkLanded = () => {
   const dialog = useDialog();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   return (
     reference: string,
     pullRequests: Array<{ url: string; number?: number; repo?: string }>,

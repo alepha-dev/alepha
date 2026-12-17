@@ -1,5 +1,4 @@
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Fragment, type ReactNode } from "react";
 
@@ -22,7 +21,7 @@ export interface ArtifactNeedsProps {
  */
 const ArtifactNeeds = (props: ArtifactNeedsProps) => {
   const { variant } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   const rows: Array<[label: string, value: ReactNode]> = [];
   if (variant.manifest && variant.format === "image") {

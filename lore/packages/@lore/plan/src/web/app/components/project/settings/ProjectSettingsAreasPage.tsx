@@ -8,11 +8,7 @@ import {
 } from "@alepha/ui";
 import { SettingsSection } from "@alepha/ui/settings";
 import { type BulkAction, DataTable } from "@alepha/ui/table";
-import {
-  currentProjectAtom,
-  descriptionSnippet,
-  type I18n,
-} from "@lore/core/web";
+import { currentProjectAtom, descriptionSnippet } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,
@@ -49,7 +45,7 @@ export interface ProjectSettingsAreasPageProps {
  * navigation, stats, bulk merge, and deleting areas that hold no quests.
  */
 const ProjectSettingsAreasPage = (props: ProjectSettingsAreasPageProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const dialog = useDialog();
   const dt = useInject(DateTimeProvider);

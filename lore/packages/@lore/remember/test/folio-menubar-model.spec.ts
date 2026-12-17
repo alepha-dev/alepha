@@ -1,4 +1,4 @@
-import { en as enDictionary, fr as frDictionary } from "@lore/core/testing";
+import { en as coreEn, fr as coreFr } from "@lore/core/testing";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,6 +7,11 @@ import {
   folioShortcutBindings,
   isFolioActionEnabled,
 } from "../src/web/index.ts";
+import rememberEn from "../src/web/locales/en.ts";
+import rememberFr from "../src/web/locales/fr.ts";
+
+const enDictionary = { ...coreEn, ...rememberEn };
+const frDictionary = { ...coreFr, ...rememberFr };
 
 describe("FOLIO_MENUS", () => {
   it("declares the five menus in the designed order", () => {

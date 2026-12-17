@@ -7,7 +7,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
-import { type I18n, useRank } from "@lore/core/web";
+import { useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -30,7 +30,7 @@ import { useProjectStacks } from "./useProjectStacks.ts";
  * environment left can be deleted from its row.
  */
 const ProjectStacks = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const dialog = useDialog();
   const toaster = useToast();

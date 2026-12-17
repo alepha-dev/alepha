@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Activity, FlaskConical, Globe, Server } from "lucide-react";
 
@@ -20,7 +19,7 @@ export interface ProjectErrorOriginBadgeProps {
  * run. The shared tint Badge, a tone and a glyph each (#Q4261).
  */
 const ProjectErrorOriginBadge = (props: ProjectErrorOriginBadgeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   if (props.kind === "uptime") {
     return (
       <Badge variant="tint" tone="amber" data-testid="error-origin">

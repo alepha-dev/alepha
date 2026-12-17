@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { displayName, type I18n, type ProjectUser } from "@lore/core/web";
+import { displayName, type ProjectUser } from "@lore/core/web";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
@@ -32,7 +32,7 @@ export interface RoomInviteDialogProps {
  * into the private room.
  */
 const RoomInviteDialog = (props: RoomInviteDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const form = useForm(
     {
       schema: roomInviteFormSchema,

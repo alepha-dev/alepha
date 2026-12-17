@@ -38,7 +38,7 @@ export interface AuthRegisterInvitationNoticeProps {
 const AuthRegisterInvitationNotice = (
   props: AuthRegisterInvitationNoticeProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (
     <Card className="mx-auto w-full max-w-md">

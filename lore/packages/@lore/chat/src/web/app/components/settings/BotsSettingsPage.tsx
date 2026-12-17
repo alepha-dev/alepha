@@ -16,7 +16,6 @@ import {
   canInProject,
   currentProjectAtom,
   displayName,
-  type I18n,
   loreDocsUrl,
   useProjectUsers,
 } from "@lore/core/web";
@@ -60,7 +59,7 @@ import BotDialog from "./BotDialog.tsx";
  * listed and edited, with one line saying none answers.
  */
 const BotsSettingsPage = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const dialog = useDialog();
   const api = useClient<ChatAgentController>();

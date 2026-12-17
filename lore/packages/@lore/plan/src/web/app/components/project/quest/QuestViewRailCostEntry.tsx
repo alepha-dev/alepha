@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import type { QuestUsageEntry } from "../../../../../api/schemas/questUsageEntrySchema.ts";
@@ -15,7 +14,7 @@ export interface QuestViewRailCostEntryProps {
  * tokens and requests underneath as detail.
  */
 const QuestViewRailCostEntry = (props: QuestViewRailCostEntryProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const { entry } = props;
   const dollars =
     entry.costUsd === undefined

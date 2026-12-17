@@ -4,7 +4,6 @@ import {
   HoverCardTrigger,
   Skeleton,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
@@ -31,7 +30,7 @@ export interface AppUptimeCellProps {
  * table of thirty apps costs nothing until somebody hovers one.
  */
 const AppUptimeCell = (props: AppUptimeCellProps) => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const api = useClient<MonitorController>();
   const [open, setOpen] = useState(false);
   const monitor = props.monitor;

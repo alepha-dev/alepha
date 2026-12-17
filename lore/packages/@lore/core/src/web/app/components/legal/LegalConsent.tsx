@@ -4,7 +4,6 @@ import { Link, useRouter } from "alepha/react/router";
 import { Fragment, type ReactNode } from "react";
 
 import { legalPagesAtom } from "../../atoms/legalPagesAtom.ts";
-import type { I18n } from "../../services/I18n.ts";
 
 /**
  * The line under the sign-up form (#Q5022): creating an account accepts the
@@ -15,7 +14,7 @@ import type { I18n } from "../../services/I18n.ts";
  * version.
  */
 const LegalConsent = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [published] = useStore(legalPagesAtom);
 

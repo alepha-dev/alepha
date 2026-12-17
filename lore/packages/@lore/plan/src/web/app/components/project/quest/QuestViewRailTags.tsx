@@ -1,5 +1,5 @@
 import { Badge } from "@alepha/ui";
-import { currentProjectAtom, type I18n } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Tags as TagsIcon, X } from "lucide-react";
@@ -32,7 +32,7 @@ export interface QuestViewRailTagsProps {
  * is one click on what is already there, and needs no editor.
  */
 const QuestViewRailTags = (props: QuestViewRailTagsProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const questApi = useClient<QuestController>();
   const [project] = useStore(currentProjectAtom);
   const tags = props.quest.tags ?? [];

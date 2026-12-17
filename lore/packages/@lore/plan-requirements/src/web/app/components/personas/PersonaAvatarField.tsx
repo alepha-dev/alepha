@@ -1,5 +1,4 @@
 import { Button } from "@alepha/ui";
-import { type I18n } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ImageUp, Trash2 } from "lucide-react";
@@ -18,7 +17,7 @@ export interface PersonaAvatarFieldProps {
  * once, since a file is not a field the form submits.
  */
 const PersonaAvatarField = (props: PersonaAvatarFieldProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const personaApi = useClient<PersonaController>();
   const input = useRef<HTMLInputElement>(null);
   const [fileId, setFileId] = useState(props.persona.avatarFileId);

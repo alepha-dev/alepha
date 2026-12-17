@@ -4,7 +4,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { Plus } from "lucide-react";
 
-import type { I18n } from "../../services/I18n.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import LoreLogo from "../shared/LoreLogo.tsx";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
@@ -28,7 +27,7 @@ import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
  * inside a project.
  */
 const HomeHeader = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.

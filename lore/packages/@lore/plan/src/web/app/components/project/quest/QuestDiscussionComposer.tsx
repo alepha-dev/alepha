@@ -4,7 +4,6 @@ import {
   DiscussionAttachments,
   type DiscussionAttachment,
   DiscussionComposer,
-  type I18n,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useClient, useInject, useStore } from "alepha/react";
@@ -84,7 +83,7 @@ export interface QuestDiscussionComposerProps {
  * Autosaving an unsent draft is deliberately out of scope.
  */
 const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const commentApi = useClient<QuestCommentController>();
   const [project] = useStore(currentProjectAtom);
   const questApi = useClient<QuestController>();

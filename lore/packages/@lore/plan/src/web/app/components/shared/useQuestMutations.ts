@@ -1,7 +1,6 @@
 import { useToast } from "@alepha/ui";
 import {
   currentProjectAtom,
-  type I18n,
   type BulkOutcome,
   settleBulk,
 } from "@lore/core/web";
@@ -66,7 +65,7 @@ export const useQuestMutations = (): QuestMutations => {
   const questApi = useClient<QuestController>();
   const me = useAuth().user?.id;
   const toaster = useToast();
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   /**
    * The release the project's default caught this quest with, if it did.

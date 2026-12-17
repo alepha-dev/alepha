@@ -15,6 +15,7 @@ import {
   questResourceSchema,
 } from "../../../../api/schemas/questResourceSchema.ts";
 import { currentAssignedQuestsAtom } from "../../atoms/currentAssignedQuestsAtom.ts";
+import { PlanI18n } from "../../services/PlanI18n.ts";
 import QuestLog from "./QuestLog.tsx";
 
 /**
@@ -82,6 +83,7 @@ describe("QuestLog", () => {
       .with(AlephaReactI18n);
     alepha.inject(Routes);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const faker = alepha.inject(FakeProvider);

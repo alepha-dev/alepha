@@ -9,7 +9,6 @@ import {
   Textarea,
 } from "@alepha/ui";
 import { ControlDate } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
@@ -44,7 +43,7 @@ export interface QuestHoldDialogProps {
  * is refused inline on submit, as before.
  */
 const QuestHoldDialog = (props: QuestHoldDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dt = useInject(DateTimeProvider);
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);

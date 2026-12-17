@@ -1,7 +1,7 @@
 import { Button } from "@alepha/ui";
 import { useDroppable } from "@dnd-kit/core";
 import type { KanbanColumnSettings, PaletteColor } from "@lore/core/schemas";
-import type { I18n, ProjectUser } from "@lore/core/web";
+import type { ProjectUser } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronsLeftRight } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -127,7 +127,7 @@ export interface KanbanColumnProps {
 
 const KanbanColumn = (props: KanbanColumnProps) => {
   const { descriptor, quests, last, onSelect } = props;
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [renaming, setRenaming] = useState(false);
   const { setNodeRef, isOver } = useDroppable({

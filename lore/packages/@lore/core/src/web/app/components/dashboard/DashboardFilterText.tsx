@@ -3,8 +3,6 @@ import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
-import type { I18n } from "../../services/I18n.ts";
-
 export interface DashboardFilterTextProps {
   name: string;
   value: string;
@@ -19,7 +17,7 @@ export interface DashboardFilterTextProps {
  * which saves with the card like any other filter.
  */
 const DashboardFilterText = (props: DashboardFilterTextProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const form = useForm({
     schema: z.object({ value: z.text({ maxLength: 4000 }).optional() }),
     initialValues: { value: props.value },

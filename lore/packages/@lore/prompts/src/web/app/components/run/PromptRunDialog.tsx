@@ -12,7 +12,6 @@ import { agentSpecOf, type PromptResource } from "@lore/core/schemas";
 import {
   AgentQuotaBar,
   currentProjectAtom,
-  type I18n,
   useAgentRunDefaults,
 } from "@lore/core/web";
 import { z } from "alepha";
@@ -88,7 +87,7 @@ export interface PromptRunDialogProps {
  * identity outside the project keeps an empty select.
  */
 const PromptRunDialog = (props: PromptRunDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<PromptController>();
   const me = useAuth().user?.id;
   const missing = props.prompt.args.filter((arg) => !props.given?.[arg.name]);

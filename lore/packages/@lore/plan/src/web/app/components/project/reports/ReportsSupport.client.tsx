@@ -1,6 +1,5 @@
 import type { ReportsSupport as ReportsSupportData } from "@lore/core/schemas";
 import {
-  type I18n,
   ReportsHistogram,
   ReportsKpiRow,
   ReportsSection,
@@ -16,7 +15,7 @@ export interface ReportsSupportProps {
  * Reports "Support" tab (#Q3006): feedback from intake to shipped.
  */
 const ReportsSupport = (props: ReportsSupportProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { support } = props;
 
   const hours = (value: number) =>

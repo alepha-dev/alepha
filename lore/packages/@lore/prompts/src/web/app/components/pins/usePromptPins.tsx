@@ -1,6 +1,5 @@
 import type { RowActionEntry } from "@alepha/ui/table";
 import {
-  type I18n,
   type PinnedPromptItem,
   currentProjectAtom,
   useRank,
@@ -46,7 +45,7 @@ export interface UsePromptPinsOptions {
  * What fills core's `usePinnedPrompts` (`PinnedPromptsSlot`, #E175).
  */
 export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const api = useClient<PromptController>();
   const [project] = useStore(currentProjectAtom);

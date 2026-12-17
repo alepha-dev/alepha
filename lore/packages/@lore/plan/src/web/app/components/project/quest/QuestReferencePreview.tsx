@@ -1,5 +1,4 @@
 import {
-  type I18n,
   type WikiLinkPreviewProps,
   formatReference,
   WikiLinkPreviewState,
@@ -18,7 +17,7 @@ import { QUEST_STATUS_LABEL_KEYS } from "./questChips.ts";
  * (`FolioReferencePreview`).
  */
 const QuestReferencePreview = (props: WikiLinkPreviewProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const questApi = useClient<QuestController>();
   const { projectId, id } = props;
 

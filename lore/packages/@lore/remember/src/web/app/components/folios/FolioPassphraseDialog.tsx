@@ -9,7 +9,6 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useFieldValue, useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -54,7 +53,7 @@ export interface FolioPassphraseDialogProps {
  * dialog stays open so the reader can try again.
  */
 const FolioPassphraseDialog = (props: FolioPassphraseDialogProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toast = useToast();
 
   const form = useForm({

@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@alepha/ui";
-import { formatReference, type I18n } from "@lore/core/web";
+import { formatReference } from "@lore/core/web";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
@@ -29,7 +29,7 @@ const RESULT_KEYS = {
  * commits, the errors its criteria opened, and its release, or its metric.
  */
 const ImpactChain = (props: ImpactChainProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<RequirementCoverageController>();
   const it = props.requirement;
   const impact = useQuery<RequirementImpact>(

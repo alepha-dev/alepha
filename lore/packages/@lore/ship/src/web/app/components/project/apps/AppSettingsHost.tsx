@@ -5,12 +5,7 @@ import type {
   AccountController,
   ProjectMachineController,
 } from "@lore/core/api";
-import {
-  capabilityOption,
-  currentProjectAtom,
-  type I18n,
-  useRank,
-} from "@lore/core/web";
+import { capabilityOption, currentProjectAtom, useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
@@ -72,7 +67,7 @@ const hostFieldSchema = z.object({ hostId: z.text() });
  * nothing.
  */
 const AppSettingsHost = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { can } = useRank();
   const toaster = useToast();
   const appApi = useClient<AppController>();

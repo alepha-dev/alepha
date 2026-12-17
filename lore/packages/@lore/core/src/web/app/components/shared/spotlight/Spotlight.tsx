@@ -41,7 +41,6 @@ import {
   type SpotlightSourceGroup,
   SpotlightSourceRegistry,
 } from "../../../registries/SpotlightSourceRegistry.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { formatReference } from "../element/typedReference.ts";
 import { matchProjectNav } from "./matchProjectNav.ts";
 import { useSpotlightSources } from "./useSpotlightSources.ts";
@@ -93,7 +92,7 @@ interface SpotlightHit {
  * owner can keep the shortcut alive. This component is that owner.
  */
 const Spotlight = (): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   // Untyped on purpose: this navigates to a name or href a module
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.

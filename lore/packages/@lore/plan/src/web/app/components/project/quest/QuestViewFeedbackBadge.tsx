@@ -1,5 +1,4 @@
 import { Badge } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { Inbox } from "lucide-react";
@@ -36,7 +35,7 @@ export interface QuestViewFeedbackBadgeProps {
  * more about the request than about the quest.
  */
 const QuestViewFeedbackBadge = (props: QuestViewFeedbackBadgeProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { reference, href } = useFeedbackReference(props.feedbackId);
 
   if (!reference || !href) {

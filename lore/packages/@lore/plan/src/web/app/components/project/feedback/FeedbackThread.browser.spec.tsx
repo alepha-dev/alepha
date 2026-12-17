@@ -19,6 +19,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { FeedbackCommentResource } from "../../../../../api/schemas/feedbackCommentResourceSchema.ts";
+import { PlanI18n } from "../../../services/PlanI18n.ts";
 import FeedbackThread from "./FeedbackThread.tsx";
 
 const ME = "00000000-0000-4000-8000-000000000001";
@@ -85,6 +86,7 @@ describe("FeedbackThread", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(

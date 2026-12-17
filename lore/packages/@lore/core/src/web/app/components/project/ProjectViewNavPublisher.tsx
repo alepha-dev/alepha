@@ -10,7 +10,6 @@ import {
   projectNavAtom,
 } from "../../atoms/projectNavAtom.ts";
 import { ProjectShellRegistry } from "../../registries/ProjectShellRegistry.ts";
-import type { I18n } from "../../services/I18n.ts";
 import { useAtomsVersion } from "../shared/useAtomsVersion.ts";
 
 export interface ProjectViewNavPublisherProps {
@@ -71,7 +70,7 @@ export interface ProjectViewNavPublisherProps {
  * settings dialogs open on arrival.
  */
 const ProjectViewNavPublisher = (props: ProjectViewNavPublisherProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const [, setProjectNav] = useStore(projectNavAtom);
   const [project] = useStore(currentProjectAtom);

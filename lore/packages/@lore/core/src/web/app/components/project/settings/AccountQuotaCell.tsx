@@ -5,7 +5,6 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { AccountQuotaWindow } from "../../../../../api/schemas/accountQuotaWindowSchema.ts";
 import type { HostJobToolQuota } from "../../../../../api/schemas/hostInventoryJobsSchema.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { AgentQuotaBar } from "../../shared/AgentQuotaBar.tsx";
 
 export interface AccountQuotaCellProps {
@@ -19,7 +18,7 @@ export interface AccountQuotaCellProps {
  * ahead says until when the account is refused.
  */
 const AccountQuotaCell = (props: AccountQuotaCellProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const windows = props.quota ?? [];
   if (windows.length === 0) return null;

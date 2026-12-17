@@ -7,7 +7,6 @@ import {
   TooltipTrigger,
   Tooltip as UiTooltip,
 } from "@alepha/ui";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Info, type LucideIcon, TrendingDown, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
@@ -39,7 +38,7 @@ export interface AppAnalyticsTileProps {
  * One headline number, with its delta against the compared window.
  */
 const AppAnalyticsTile = (props: AppAnalyticsTileProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const Icon = props.icon;
   const { value, previous } = props;
   const delta =

@@ -12,8 +12,6 @@ import {
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
-import type { I18n } from "../../../services/I18n.ts";
-
 export interface ProjectSettingsConfirmationModalProps {
   open: boolean;
   project: { title: string };
@@ -25,7 +23,7 @@ const ProjectSettingsConfirmationModal = (
   props: ProjectSettingsConfirmationModalProps,
 ) => {
   const [inputValue, setInputValue] = useState("");
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const isValid = inputValue === props.project.title;
 
   // Clear on the open → closed transition, during render so a reopen never

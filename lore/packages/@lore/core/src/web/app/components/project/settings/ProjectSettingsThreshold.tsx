@@ -8,7 +8,6 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { ProjectThresholdController } from "../../../../../api/controllers/ProjectThresholdController.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 
 export interface ProjectSettingsThresholdProps {
   /**
@@ -28,7 +27,7 @@ export interface ProjectSettingsThresholdProps {
  * Empty means no threshold, and no alert.
  */
 const ProjectSettingsThreshold = (props: ProjectSettingsThresholdProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<ProjectThresholdController>();
   const [project] = useStore(currentProjectAtom);
   const projectId = project?.id ?? 0;

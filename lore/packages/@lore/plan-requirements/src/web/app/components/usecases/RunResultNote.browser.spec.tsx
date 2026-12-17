@@ -1,4 +1,7 @@
 import { I18n } from "@lore/core/web";
+import { PlanI18n } from "@lore/plan/web";
+import { RememberI18n } from "@lore/remember/web";
+import { ShipI18n } from "@lore/ship/web";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaLogger } from "alepha/logger";
@@ -7,6 +10,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { PlanRequirementsI18n } from "../../services/PlanRequirementsI18n.ts";
 import RunResultNote from "./RunResultNote.tsx";
 
 /**
@@ -29,7 +33,11 @@ describe("RunResultNote", () => {
       .with(AlephaLogger)
       .with(AlephaReact)
       .with(AlephaReactI18n)
-      .with(I18n);
+      .with(I18n)
+      .with(PlanRequirementsI18n)
+      .with(PlanI18n)
+      .with(RememberI18n)
+      .with(ShipI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(

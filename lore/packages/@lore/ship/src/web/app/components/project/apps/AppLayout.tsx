@@ -1,9 +1,5 @@
 import { PlateLayout, type PlateTab } from "@alepha/ui/shell";
-import {
-  capabilityOption,
-  currentProjectAtom,
-  type I18n,
-} from "@lore/core/web";
+import { capabilityOption, currentProjectAtom } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { ClientOnly, useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -68,7 +64,7 @@ const APP_TAB_ROUTES = new Set([
  * Those are true on every tab.
  */
 const AppLayout = () => {
-  const { tr, l } = useI18n<I18n, "en">();
+  const { tr, l } = useI18n();
   const router = useRouter();
   const routerState = useRouterState();
 

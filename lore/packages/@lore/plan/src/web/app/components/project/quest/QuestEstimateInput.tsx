@@ -6,7 +6,6 @@ import {
   PopoverTrigger,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -51,7 +50,7 @@ export interface QuestEstimateInputProps {
  * Stored as minutes either way — `quests.estimateMinutes` is unchanged.
  */
 const QuestEstimateInput = (props: QuestEstimateInputProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const value = props.value ?? null;
 
   // A value off the preset ladder came from the custom picker, so the chip

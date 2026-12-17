@@ -7,7 +7,6 @@ import {
   type PromptCheck,
   type PromptResource,
 } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useQuery } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
@@ -54,7 +53,7 @@ export interface PromptTriggerFormProps {
  * server's message, toasted, with the form left as it was.
  */
 const PromptTriggerForm = (props: PromptTriggerFormProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const api = useClient<PromptController>();
   const eventsApi = useClient<ProjectEventController>();
   const { prompt } = props;

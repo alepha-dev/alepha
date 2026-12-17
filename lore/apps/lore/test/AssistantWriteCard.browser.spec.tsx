@@ -1,5 +1,11 @@
+import { ChatI18n } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import { currentProjectAtom, I18n, userProjectsAtom } from "@lore/core/web";
+import { PlanRequirementsI18n } from "@lore/plan-requirements/web";
+import { PlanI18n } from "@lore/plan/web";
+import { PromptsI18n } from "@lore/prompts/web";
+import { RememberI18n } from "@lore/remember/web";
+import { ShipI18n } from "@lore/ship/web";
 import { fireEvent, render } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -9,6 +15,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { describe, it } from "vitest";
 
+import { AppI18n } from "@/web/AppI18n.ts";
 import { assistantConfirmCard } from "@/web/assistant/assistantConfirmCard.ts";
 
 /**
@@ -30,6 +37,13 @@ describe("the assistant's confirmation cards", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(RememberI18n);
+    alepha.inject(ShipI18n);
+    alepha.inject(PlanRequirementsI18n);
+    alepha.inject(ChatI18n);
+    alepha.inject(PromptsI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
     alepha.store.set(

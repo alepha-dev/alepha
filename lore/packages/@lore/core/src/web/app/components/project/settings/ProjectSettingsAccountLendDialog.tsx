@@ -16,7 +16,6 @@ import { useI18n } from "alepha/react/i18n";
 import type { AccountController } from "../../../../../api/controllers/AccountController.ts";
 import type { AccountResource } from "../../../../../api/schemas/accountResourceSchema.ts";
 import { userProjectsAtom } from "../../../atoms/userProjectsAtom.ts";
-import type { I18n } from "../../../services/I18n.ts";
 import { useUserProjects } from "../../account/useUserProjects.ts";
 
 export interface ProjectSettingsAccountLendDialogProps {
@@ -45,7 +44,7 @@ export interface ProjectSettingsAccountLendDialogProps {
 const ProjectSettingsAccountLendDialog = (
   props: ProjectSettingsAccountLendDialogProps,
 ) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const toaster = useToast();
   const api = useClient<AccountController>();
   useUserProjects();

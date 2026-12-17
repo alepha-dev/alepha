@@ -1,13 +1,10 @@
-import type { I18n } from "@lore/core/web";
-import { useI18n } from "alepha/react/i18n";
-
-type I18nApi = ReturnType<typeof useI18n<I18n, "en">>;
+import { type I18nProvider, useI18n } from "alepha/react/i18n";
 
 /**
  * Any key of the `en` catalogue. Wide on purpose: this hook only knows that
  * two keys describe the same noun, and there is no type that expresses that.
  */
-export type CountLabelKey = Parameters<I18nApi["tr"]>[0];
+export type CountLabelKey = Parameters<I18nProvider["tr"]>[0];
 
 /**
  * `1 epic` / `4 epics`, from a pair of keys.
@@ -23,7 +20,7 @@ export type CountLabelKey = Parameters<I18nApi["tr"]>[0];
  * French, and wrong for languages with more.
  */
 export const useCountLabel = () => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
 
   return (n: number, one: CountLabelKey, many: CountLabelKey): string =>
     String(n === 1 ? tr(one) : tr(many, { args: [String(n)] }));

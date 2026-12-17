@@ -10,7 +10,6 @@ import {
   PinnedPromptsButton,
   SubscriptionBell,
   currentProjectAtom,
-  type I18n,
 } from "@lore/core/web";
 import {
   useClient,
@@ -55,7 +54,7 @@ export interface ProjectFeedbackProps {
 }
 
 const ProjectFeedback = (props: ProjectFeedbackProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const router = useRouter();
   const routerState = useRouterState();
   const [project] = useStore(currentProjectAtom);

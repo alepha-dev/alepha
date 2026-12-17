@@ -7,7 +7,6 @@ import {
   ChartTooltipContent,
 } from "@alepha/ui/chart";
 import type { ReportsPlanning } from "@lore/core/schemas";
-import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import {
   CartesianGrid,
@@ -26,7 +25,7 @@ export interface ReportsReleaseBurnupProps {
  * One open release's burn-up, with its target and its forecast as dated lines.
  */
 const ReportsReleaseBurnup = (props: ReportsReleaseBurnupProps) => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const { release } = props;
   const config = {
     scope: { label: tr("reports.planning.scope"), color: "var(--chart-3)" },

@@ -1,6 +1,6 @@
 import { cn } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import type { DashboardFilterEditorProps, I18n } from "@lore/core/web";
+import type { DashboardFilterEditorProps } from "@lore/core/web";
 import { z } from "alepha";
 import { useStore } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
@@ -20,7 +20,7 @@ import { userFoliosAtom } from "../../../atoms/userFoliosAtom.ts";
 const FolioCardFilterEditor = (
   props: DashboardFilterEditorProps,
 ): ReactElement => {
-  const { tr } = useI18n<I18n, "en">();
+  const { tr } = useI18n();
   const [folios] = useStore(userFoliosAtom);
   const [directories] = useStore(projectDirectoriesAtom);
   const search = useForm({
