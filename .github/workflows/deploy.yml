@@ -7,9 +7,7 @@ permissions:
 # ────────────────────────────────────────────────────────────────────────
 # Every production deploy but Release's:
 #
-# - `lore`: lore.alepha.app, the `lore/next` Bay stack on a VPS while the
-#   repository variable LORE_DEPLOY_TARGET is `next`, else the
-#   `lore-production` Worker (#Q4983).
+# - `lore`: lore.alepha.app, the Bay stack `lore/next` on nfo-ovh-vps-3.
 # - `framework`: the showcase at ui.alepha.dev and the shop demo at
 #   shop.alepha.dev.
 # - `docs`: alepha.dev, every section from `main`.
@@ -25,8 +23,8 @@ permissions:
 #   gh workflow run deploy.yml --ref main -f target=all
 #
 # for a redeploy, or a hotfix whose branch was already green (#Q2707). Never
-# over a Lore migration Verify has not run on `main`: read "Migration safety
-# on D1" in lore/apps/lore/AGENTS.md. To verify first and deploy only if green,
+# over a Lore migration Verify has not run on `main`: read "Migration safety"
+# in lore/apps/lore/AGENTS.md. To verify first and deploy only if green,
 # dispatch Verify with `-f deploy=<target>`, which calls this workflow. A
 # dispatch from any other ref deploys nothing.
 #
@@ -147,21 +145,19 @@ jobs:
           exit 1
 
   # ──────────────────────────────────────────────────────────────────────
-  # lore.alepha.app. There is no human gate: read "Migration safety on D1" in
+  # lore.alepha.app. There is no human gate: read "Migration safety" in
   # lore/apps/lore/AGENTS.md before pushing a migration.
   #
   # The repository variable LORE_DEPLOY is the kill switch: anything but
   # `true` stops every Lore deploy.
   #
-  # The repository variable LORE_DEPLOY_TARGET picks where `main` goes
-  # (#Q4983): `next` is lore.alepha.app since Lore left Workers for a VPS
-  # (2026-12-17): `bay()` over ssh into the `lore/next` stack, on Bun, beside
-  # its Postgres and Redis, with the key in the LORE_NEXT_SSH_KEY secret; the
-  # stack holds its own secrets, so none of production's is passed.
-  # `production` (or unset) is the old `lore-production` Worker on D1, which
-  # no longer serves lore.alepha.app: setting it back redeploys the Worker
-  # onto the domain, over data D1 no longer has. The artifact pushes below
-  # stay on lore.alepha.app either way: the other apps deploy through it.
+  # Since 2026-12-17 Lore runs on a VPS, nfo-ovh-vps-3, as the `web` service
+  # of the Bay stack `lore/next`, on Bun, beside its Postgres 17 and Redis 7;
+  # Cloudflare is only its ingress, through the machine's tunnel. The deploy
+  # is `bay()` over ssh with the key in the LORE_NEXT_SSH_KEY secret. The
+  # stack holds the app's secrets, so the job sends only SIGIL_CONFIG. The stack
+  # keeps the name it had as the Bay rewrite's sandbox: renaming the
+  # environment would make a new, empty stack.
   # ──────────────────────────────────────────────────────────────────────
   lore:
     needs: verified
@@ -179,14 +175,6 @@ jobs:
     defaults:
       run:
         working-directory: lore
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      SIGIL_KEY: ${{ secrets.SIGIL_KEY }}
-      # Not a secret: Lore's own routes its feedback button stays off. The
-      # feedback form itself is one, where the button would open the page
-      # already shown. `*` is one path segment: `/acme/request` only.
-      SIGIL_CONFIG: '{"feedbackButtonExcludedPaths":["/*/request"]}'
 
     steps:
       - name: Git Checkout
@@ -205,36 +193,12 @@ jobs:
         with:
           save-cache: "true"
 
-      # The restore point, in the log, before `alepha deploy` migrates (#Q2603).
-      # Time Travel restores to any minute of the last 30 days anyway; the
-      # bookmark makes that restore one copy-paste:
-      #   wrangler d1 time-travel restore lore-production --bookmark=<it>
-      - name: Time Travel bookmark
-        if: vars.LORE_DEPLOY_TARGET != 'next'
-        working-directory: lore/apps/lore
-        run: yarn wrangler d1 time-travel info lore-production
-
-      # ⚠️ The Worker is `lore-production` (`infra({ name: "lore" })`).
-      # Any other name provisions an empty D1 and moves lore.alepha.app onto it.
+      # ⚠️ No restore point is taken first: the deploy migrates the stack's
+      # Postgres, and Bay dumps a stack service only when asked
+      # (`bay stacks backup lore/next db` on the machine).
+      # The host key is pinned here, not learned on first contact: it is
+      # public, and a changed one must fail the deploy rather than be trusted.
       - name: Deploy
-        if: vars.LORE_DEPLOY_TARGET != 'next'
-        working-directory: lore/apps/lore
-        run: yarn alepha deploy --env production
-        env:
-          GITHUB_CLIENT_ID: ${{ secrets.APP_GITHUB_CLIENT_ID }}
-          GITHUB_CLIENT_SECRET: ${{ secrets.APP_GITHUB_CLIENT_SECRET }}
-          APP_SECRET: ${{ secrets.APP_SECRET }}
-          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
-          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
-
-      # lore.alepha.app on the VPS (#Q4983). The host key is
-      # pinned here, not learned on first contact: it is public, and a changed
-      # one must fail the deploy rather than be trusted.
-      - name: Deploy lore (VPS)
-        if: vars.LORE_DEPLOY_TARGET == 'next'
         working-directory: lore/apps/lore
         run: |
           install -d -m 700 ~/.ssh
@@ -245,12 +209,11 @@ jobs:
           curl -fsS https://lore.alepha.app/version
         env:
           LORE_NEXT_SSH_KEY: ${{ secrets.LORE_NEXT_SSH_KEY }}
-          # ⚠️ Blanked: `bay()` sends every `$env` key the job holds as the
-          # app's secrets, and the stack keeps its own Cloudflare token and
-          # sigil key in the stack. An empty value is never sent.
-          CLOUDFLARE_API_TOKEN: ""
-          CLOUDFLARE_ACCOUNT_ID: ""
-          SIGIL_KEY: ""
+          # Not a secret, and the one key this job sends the stack: Lore's own
+          # routes its feedback button stays off. The feedback form itself is
+          # one, where the button would open the page already shown. `*` is
+          # one path segment: `/acme/request` only.
+          SIGIL_CONFIG: '{"feedbackButtonExcludedPaths":["/*/request"]}'
 
       # One universal archive (#Q5007): node, workerd and bun slices, node
       # first. Bay runs node unless a deploy asks for bun.
@@ -314,9 +277,7 @@ jobs:
         run: yarn gen
 
       # Copy `ui/production`, Worker `alepha-ui-production` (#Q2778).
-      # Built here and deployed `--prebuilt`: until the cutover (#Q4956),
-      # production Lore places this copy on a legacy host, from which the CLI
-      # no longer reads a runtime (#Q4967).
+      # Built here for workerd and deployed `--prebuilt` (#Q4967).
       - name: Deploy
         working-directory: framework/apps/ui
         run: |
@@ -362,9 +323,7 @@ jobs:
       # A demo: its data is disposable. Secrets come from the `shop-production`
       # environment; `deploy` reads each key the build manifest declares from
       # the job env and seals it into copy `shop/production` (#Q2778).
-      # Built here and deployed `--prebuilt`: until the cutover (#Q4956),
-      # production Lore places this copy on a legacy host, from which the CLI
-      # no longer reads a runtime (#Q4967).
+      # Built here for workerd and deployed `--prebuilt` (#Q4967).
       - name: Deploy
         working-directory: framework/apps/examples/shop
         run: |
