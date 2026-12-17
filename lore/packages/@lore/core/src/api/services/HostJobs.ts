@@ -360,6 +360,24 @@ export interface HostJobVisibilityRef {
  */
 export interface HostJobVisibilityGuard {
   canRead(job: HostJobVisibilityRef, userId: string): Promise<boolean>;
+  /**
+   * Batched visibility check for a list of jobs (#Q5493): returns the subset
+   * of `job.id` values `userId` may read. Optional; `HostJobs.canReadJobs`
+   * falls back to `canRead` when omitted.
+   */
+  canReadMany?(
+    jobs: HostJobVisibilityRef[],
+    userId: string,
+  ): Promise<Set<string>>;
+  /**
+   * Batched recipient check for a single job (#Q5493): returns the subset of
+   * `userIds` allowed to read `job`. Optional; `HostJobs.canReadJobForUsers`
+   * falls back to `canRead` when omitted.
+   */
+  canReadForUsers?(
+    job: HostJobVisibilityRef,
+    userIds: string[],
+  ): Promise<Set<string>>;
 }
 
 /**
@@ -478,6 +496,93 @@ export class HostJobs {
       if (!(await guard.canRead(job, userId))) return false;
     }
     return true;
+  }
+
+  /**
+   * Batched visibility check for a list of jobs (#Q5493), returning the set
+   * of `job.id` values `userId` may read. Preserves `canReadJob`'s fail-closed
+   * semantics for `chat`-lane jobs and falls back to `guard.canRead` for any
+   * guard that does not implement `canReadMany`.
+   */
+  public async canReadJobs(
+    jobs: HostJobVisibilityRef[],
+    userId: string | undefined,
+  ): Promise<Set<string>> {
+    const allowed = new Set<string>();
+    if (jobs.length === 0) return allowed;
+    const isChat = (job: HostJobVisibilityRef) =>
+      job.kind === "agent" && job.input.lane === "chat";
+
+    if (!userId) {
+      for (const job of jobs) {
+        if (!isChat(job)) allowed.add(job.id);
+      }
+      return allowed;
+    }
+    if (this.visibilityGuards.length === 0) {
+      for (const job of jobs) {
+        if (!isChat(job) || (job.startedBy && job.startedBy === userId)) {
+          allowed.add(job.id);
+        }
+      }
+      return allowed;
+    }
+
+    let remaining = jobs;
+    for (const guard of this.visibilityGuards) {
+      if (remaining.length === 0) break;
+      if (guard.canReadMany) {
+        const kept = await guard.canReadMany(remaining, userId);
+        remaining = remaining.filter((job) => kept.has(job.id));
+      } else {
+        const next: HostJobVisibilityRef[] = [];
+        for (const job of remaining) {
+          if (await guard.canRead(job, userId)) next.push(job);
+        }
+        remaining = next;
+      }
+    }
+    for (const job of remaining) allowed.add(job.id);
+    return allowed;
+  }
+
+  /**
+   * Batched recipient check for a single job (#Q5493), returning the subset
+   * of `userIds` that may read `job`. Used by `job.changed` fan-out so
+   * multi-member projects do not re-query chat room visibility per recipient.
+   */
+  public async canReadJobForUsers(
+    job: HostJobVisibilityRef,
+    userIds: Iterable<string>,
+  ): Promise<Set<string>> {
+    const distinct = [...new Set(userIds)];
+    if (distinct.length === 0) return new Set();
+    const isChat = job.kind === "agent" && job.input.lane === "chat";
+    if (this.visibilityGuards.length === 0) {
+      return isChat
+        ? new Set(
+            distinct.filter((id) =>
+              Boolean(job.startedBy && job.startedBy === id),
+            ),
+          )
+        : new Set(distinct);
+    }
+
+    let remaining = distinct;
+    for (const guard of this.visibilityGuards) {
+      if (remaining.length === 0) break;
+      if (guard.canReadForUsers) {
+        const kept = await guard.canReadForUsers(job, remaining);
+        remaining = remaining.filter((id) => kept.has(id));
+      } else {
+        const next: string[] = [];
+        for (const id of remaining) {
+          if (await guard.canRead(job, id)) next.push(id);
+        }
+        remaining = next;
+      }
+    }
+    return new Set(remaining);
   }
 
   /**

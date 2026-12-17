@@ -122,12 +122,8 @@ export class HostJobController {
           ...(query.machineId ? { machineId: query.machineId } : {}),
         },
       );
-      const visible: HostJob[] = [];
-      for (const row of rows) {
-        if (await this.jobsPort.canReadJob(row, user?.id)) {
-          visible.push(row);
-        }
-      }
+      const readableIds = await this.jobsPort.canReadJobs(rows, user?.id);
+      const visible = rows.filter((row) => readableIds.has(row.id));
       const items = await this.present(visible);
       if (!query.brief) return { items, ...frozen };
       return {
@@ -541,13 +537,19 @@ export class HostJobController {
         readable.add(projectId);
       }
     }
-    const rowOpen = new Map<string, boolean>();
-    for (const row of rows) {
-      const open =
-        readable.has(row.projectId) &&
-        (await this.jobsPort.canReadJob(row, user.id));
-      rowOpen.set(row.id, open);
-    }
+    const inReadableProjects = rows.filter((row) =>
+      readable.has(row.projectId),
+    );
+    const readableJobIds = await this.jobsPort.canReadJobs(
+      inReadableProjects,
+      user.id,
+    );
+    const rowOpen = new Map<string, boolean>(
+      rows.map((row) => [
+        row.id,
+        readable.has(row.projectId) && readableJobIds.has(row.id),
+      ]),
+    );
     const starterIds = [
       ...new Set(
         rows.flatMap((row) =>

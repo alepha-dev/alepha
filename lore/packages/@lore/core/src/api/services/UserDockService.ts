@@ -126,6 +126,7 @@ export class UserDockService {
               ],
             },
             columns: [
+              "id",
               "projectId",
               "kind",
               "input",
@@ -147,9 +148,12 @@ export class UserDockService {
     const now = this.dateTime.nowMillis();
     const runningByProject = new Map<number, number>();
     const stalledByProject = new Map<number, number>();
-    for (const row of runningRows) {
-      if (row.subjectType === "chat_session") continue;
-      if (!(await this.jobsPort.canReadJob(row, user.id))) continue;
+    const candidates = runningRows.filter(
+      (row) => row.subjectType !== "chat_session",
+    );
+    const readableIds = await this.jobsPort.canReadJobs(candidates, user.id);
+    for (const row of candidates) {
+      if (!readableIds.has(row.id)) continue;
       const last = Date.parse(row.lastEventAt ?? row.startedAt ?? row.queuedAt);
       if (now - last >= HostJobService.SILENT_MS) {
         stalledByProject.set(
