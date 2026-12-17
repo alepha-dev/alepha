@@ -40,6 +40,7 @@ import { useEffect, useRef, useState } from "react";
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import AssistantComposer from "./AssistantComposer.tsx";
 import { assistantConfirmCard } from "./assistantConfirmCard.ts";
+import AssistantHarnessEmpty from "./AssistantHarnessEmpty.tsx";
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
 import AssistantHarnessRail from "./AssistantHarnessRail.tsx";
 import AssistantHarnessShell from "./AssistantHarnessShell.tsx";
@@ -136,6 +137,9 @@ const AssistantPanel = () => {
     modelOverride?: string | null;
     sourceOverride?: "none" | null;
   }>({});
+  const [draftFill, setDraftFill] = useState<
+    { id: number; text: string } | undefined
+  >();
   const [closing, setClosing] = useState(false);
   const [panelKey, setPanelKey] = useState(0);
 
@@ -486,6 +490,7 @@ const AssistantPanel = () => {
         agentId={agent?.id}
         session={sessionQuery.data}
         draftOverrides={draftOverrides}
+        draftFill={draftFill}
         sessionUpdating={updateSessionAction.loading}
         onSelectModel={handleSelectModel}
         onSelectSource={handleSelectSource}
@@ -565,6 +570,31 @@ const AssistantPanel = () => {
               : {}),
           }
         : sessionQuery.data;
+
+    const expandedPortrait = agent ? (
+      <ChatAgentAvatar
+        name={agent.name}
+        avatarId={agent.avatarId}
+        className="size-14 rounded-xl text-lg"
+      />
+    ) : (
+      <span className="flex" data-testid="assistant-listening">
+        <LoreLogoAnimated mood="listening" className="size-24" />
+      </span>
+    );
+
+    const expandedEmptyHero = (
+      <AssistantHarnessEmpty
+        portrait={expandedPortrait}
+        name={title}
+        session={effectiveSession}
+        effectiveSource={effectiveSource}
+        routeStarters={suggestions.map((s) => s.label)}
+        onFillDraft={(text) =>
+          setDraftFill((prev) => ({ id: (prev?.id ?? 0) + 1, text }))
+        }
+      />
+    );
     return (
       <AssistantHarnessShell
         icon={icon}
@@ -604,6 +634,8 @@ const AssistantPanel = () => {
           <AiChatPanel
             key={panelKey}
             {...panelProps}
+            emptyHero={expandedEmptyHero}
+            suggestions={[]}
             maximized
             hideHeader
             focusedStepId={focusedStepId}
