@@ -96,6 +96,46 @@ export class ModelPriceService {
   }
 
   /**
+   * Resolves the price row for each distinct model id: exact `model` matches
+   * in one batched `inArray` read, then alias membership for any remaining
+   * unmatched ids (#Q5360, #Q5495).
+   */
+  public async findByModels(
+    models: string[],
+  ): Promise<Map<string, ModelPrice>> {
+    const distinct = [...new Set(models.filter(Boolean))];
+    const resolved = new Map<string, ModelPrice>();
+    if (distinct.length === 0) return resolved;
+
+    const exact = await this.bound.collect(distinct, (batch) =>
+      this.rows.findMany({
+        where: { model: { inArray: batch } },
+      }),
+    );
+    for (const row of exact) {
+      resolved.set(row.model, row);
+    }
+
+    const missing = distinct.filter((model) => !resolved.has(model));
+    if (missing.length > 0) {
+      const aliased = await this.bound.collect(missing, (batch) =>
+        this.rows.findMany({
+          where: {
+            or: batch.map((model) => ({
+              aliases: { arrayContains: [model] },
+            })),
+          },
+        }),
+      );
+      for (const model of missing) {
+        const match = this.rowFor(aliased, model);
+        if (match) resolved.set(model, match);
+      }
+    }
+    return resolved;
+  }
+
+  /**
    * The row for a model: its exact id first, then an alias.
    */
   public rowFor(rows: ModelPrice[], model: string): ModelPrice | undefined {
