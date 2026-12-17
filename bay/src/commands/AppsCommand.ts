@@ -16,31 +16,17 @@ import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { appKeyArg, formatMib, userFlag } from "../helpers/flags.ts";
+import type {
+  AppStatusRow,
+  ControlMethod,
+  ControlPathFor,
+  ControlRequest,
+  ControlResponse,
+  ControlRouteKey,
+} from "../schemas/controlSchema.ts";
 import { AppsBackupCommand } from "./AppsBackupCommand.ts";
 import { AppsSecretCommand } from "./AppsSecretCommand.ts";
 import { AppsStorageCommand } from "./AppsStorageCommand.ts";
-
-interface AppStatus {
-  key: string;
-  domains: string[];
-  release: string;
-  runtime: string;
-  image?: string;
-  state: string;
-  port: number;
-  memoryBytes?: number;
-  pidsLimit?: number;
-  relaxed: string[];
-  deployedAt?: string;
-  lastRequestAt?: string;
-  replicaCount?: number;
-  replicas?: Array<{
-    index: number;
-    port: number;
-    state: string;
-    restarts: number;
-  }>;
-}
 
 /** `bay apps ...`: the apps this machine runs, through the control socket. */
 export class AppsCommand {
@@ -53,13 +39,13 @@ export class AppsCommand {
   protected readonly secretCmd = $inject(AppsSecretCommand);
   protected readonly storageCmd = $inject(AppsStorageCommand);
 
-  protected call<T>(
+  protected call<M extends ControlMethod, P extends ControlPathFor<M>>(
     user: boolean | undefined,
-    method: "GET" | "POST",
-    path: string,
-    body?: unknown,
-  ): Promise<T> {
-    return this.control.request<T>(
+    method: M,
+    path: P,
+    body?: ControlRequest<`${M} ${P}` & ControlRouteKey>,
+  ): Promise<ControlResponse<`${M} ${P}` & ControlRouteKey>> {
+    return this.control.request(
       this.paths.controlSocket(user),
       method,
       path,
@@ -68,7 +54,7 @@ export class AppsCommand {
     );
   }
 
-  protected printStatus(apps: AppStatus[]): void {
+  protected printStatus(apps: AppStatusRow[]): void {
     if (!apps.length) {
       this.out.line("no apps");
       return;
@@ -88,11 +74,7 @@ export class AppsCommand {
       json: z.boolean().optional(),
     }),
     handler: async ({ flags }) => {
-      const { apps } = await this.call<{ apps: AppStatus[] }>(
-        flags.user,
-        "GET",
-        "/v1/apps",
-      );
+      const { apps } = await this.call(flags.user, "GET", "/v1/apps");
       if (flags.json) this.out.json(apps);
       else this.printStatus(apps);
     },
@@ -107,12 +89,9 @@ export class AppsCommand {
       json: z.boolean().optional(),
     }),
     handler: async ({ args, flags }) => {
-      const { apps } = await this.call<{ apps: AppStatus[] }>(
-        flags.user,
-        "POST",
-        "/v1/apps/status",
-        { key: args },
-      );
+      const { apps } = await this.call(flags.user, "POST", "/v1/apps/status", {
+        key: args,
+      });
       const a = apps[0]!;
       if (flags.json) {
         this.out.json(a);
@@ -214,7 +193,7 @@ export class AppsCommand {
         ? readFileSync(flags.secretsFile, "utf8")
         : undefined;
       let spooled: string | undefined;
-      let body: Record<string, unknown>;
+      let body: ControlRequest<"POST /v1/apps/deploy">;
       if (flags.image) {
         if (args) throw new UsageError("give an artifact or --image, not both");
         if (!flags.name) throw new UsageError("an image deploy needs --name");
@@ -256,14 +235,9 @@ export class AppsCommand {
           replicas: flags.replicas,
         };
       }
-      let result: Record<string, any>;
+      let result: ControlResponse<"POST /v1/apps/deploy">;
       try {
-        result = await this.call<Record<string, any>>(
-          flags.user,
-          "POST",
-          "/v1/apps/deploy",
-          body,
-        );
+        result = await this.call(flags.user, "POST", "/v1/apps/deploy", body);
       } finally {
         if (spooled) rmSync(dirname(spooled), { recursive: true, force: true });
       }
@@ -271,13 +245,16 @@ export class AppsCommand {
         this.out.json(result);
         return;
       }
+      const previous = "previous" in result ? result.previous : undefined;
       this.out.line(
-        `deployed ${result.key}: release ${result.release}${result.previous ? ` (was ${result.previous})` : ""}`,
+        `deployed ${result.key}: release ${result.release}${previous ? ` (was ${previous})` : ""}`,
       );
       if (result.url) this.out.line(`serving ${result.url}`);
       if (result.image) this.out.line(`image ${result.image}`);
-      if (result.healthCheck) this.out.line(`ready by ${result.healthCheck}`);
-      if (result.warning) this.out.line(`warning: ${result.warning}`);
+      if ("healthCheck" in result && result.healthCheck)
+        this.out.line(`ready by ${result.healthCheck}`);
+      if ("warning" in result && result.warning)
+        this.out.line(`warning: ${result.warning}`);
     },
   });
 
@@ -327,9 +304,7 @@ export class AppsCommand {
         .optional(),
     }),
     handler: async ({ args, flags }) => {
-      const { lines } = await this.call<{
-        lines: Array<{ stream: string; text: string }>;
-      }>(flags.user, "POST", "/v1/apps/logs", {
+      const { lines } = await this.call(flags.user, "POST", "/v1/apps/logs", {
         key: args,
         lines: flags.lines,
         replica:
@@ -352,12 +327,7 @@ export class AppsCommand {
     ]),
     flags: z.object({ user: userFlag("The user-mode Bay, even as root") }),
     handler: async ({ args, flags }) => {
-      const result = await this.call<{
-        key: string;
-        from: number;
-        to: number;
-        applied: boolean;
-      }>(flags.user, "POST", "/v1/apps/scale", {
+      const result = await this.call(flags.user, "POST", "/v1/apps/scale", {
         key: args[0],
         replicas: args[1],
       });
@@ -393,7 +363,7 @@ export class AppsCommand {
             throw new UsageError(`--set ${pair}: expected KEY=VALUE`);
           set[pair.slice(0, eq)] = pair.slice(eq + 1);
         }
-        const { changed } = await this.call<{ changed: string[] }>(
+        const { changed } = await this.call(
           flags.user,
           "POST",
           "/v1/apps/env/set",
@@ -410,10 +380,9 @@ export class AppsCommand {
         );
         return;
       }
-      const env = await this.call<{
-        values: Record<string, string>;
-        owned: string[];
-      }>(flags.user, "POST", "/v1/apps/env", { key: args });
+      const env = await this.call(flags.user, "POST", "/v1/apps/env", {
+        key: args,
+      });
       if (flags.names) {
         // Names only, never a value: what a deploy tool reports back.
         this.out.json({
@@ -450,11 +419,7 @@ export class AppsCommand {
       enforce: z.array(z.enum(["writable-rootfs", "capabilities"])).optional(),
     }),
     handler: async ({ args, flags }) => {
-      const r = await this.call<{
-        memoryBytes?: number;
-        pidsLimit?: number;
-        relaxed: string[];
-      }>(flags.user, "POST", "/v1/apps/harden", {
+      const r = await this.call(flags.user, "POST", "/v1/apps/harden", {
         key: args,
         memory: flags.memory,
         pids: flags.pids,

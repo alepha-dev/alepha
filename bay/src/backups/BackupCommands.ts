@@ -14,7 +14,7 @@ import { policyLine } from "../helpers/policy.ts";
 import { LoreCommands } from "../link/LoreCommands.ts";
 import { type CommandContext, MachineLink } from "../link/MachineLink.ts";
 import { BackupInventory } from "./BackupInventory.ts";
-import { Backups, type RestoreOptions } from "./Backups.ts";
+import { Backups } from "./Backups.ts";
 import { ServiceDumpRegistry } from "./ServiceDumpRegistry.ts";
 
 /**
@@ -60,57 +60,40 @@ export class BackupCommands {
   }
 
   protected registerRoutes(): void {
-    const keyOf = (body: unknown) => {
-      const key = (body as { key?: unknown })?.key;
-      if (typeof key !== "string" || !key)
-        throw new ControlRefusal("name the app: name/env");
-      return key;
-    };
-    this.control.route("POST", "/v1/apps/backup", ({ body }) => {
-      const b = body as { tag?: string };
-      return this.backups.backup(keyOf(body), {
+    this.control.route("POST", "/v1/apps/backup", ({ body }) =>
+      this.backups.backup(body.key, {
         trigger: "manual",
-        tag: b.tag,
-      });
-    });
+        tag: body.tag,
+      }),
+    );
     this.control.route("POST", "/v1/apps/backup/status", ({ body }) =>
-      this.backups.status(keyOf(body)),
+      this.backups.status(body.key),
     );
     this.control.route("POST", "/v1/apps/backup/list", ({ body }) =>
-      this.backups.list(keyOf(body)),
+      this.backups.list(body.key),
     );
     this.control.route("POST", "/v1/apps/backup/plan", ({ body }) =>
-      this.backups.plan(keyOf(body)),
+      this.backups.plan(body.key),
     );
     this.control.route("POST", "/v1/apps/backup/verify", ({ body }) =>
-      this.backups.verify(keyOf(body)),
+      this.backups.verify(body.key),
     );
     this.control.route("POST", "/v1/apps/backup/policy", async ({ body }) => {
       try {
-        return policyLine(
-          await this.backups.setPolicy(
-            keyOf(body),
-            (body as { policy?: unknown }).policy,
-          ),
-        );
+        return policyLine(await this.backups.setPolicy(body.key, body.policy));
       } catch (error) {
         if (error instanceof ControlRefusal) throw error;
         throw new ControlRefusal((error as Error).message);
       }
     });
     this.control.route("POST", "/v1/apps/restore", ({ body }) => {
-      const b = body as Omit<RestoreOptions, "key"> & {
-        backup?: string;
-        dismiss?: boolean;
-      };
-      const key = keyOf(body);
-      if (b.dismiss) return this.backups.dismiss(key);
-      return this.backups.restore(key, {
-        key: b.backup,
-        at: b.at,
-        dryRun: b.dryRun,
-        withKey: b.withKey,
-        reason: b.reason,
+      if (body.dismiss) return this.backups.dismiss(body.key);
+      return this.backups.restore(body.key, {
+        key: body.backup,
+        at: body.at,
+        dryRun: body.dryRun,
+        withKey: body.withKey,
+        reason: body.reason,
         trigger: "cli",
       });
     });

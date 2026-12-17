@@ -15,7 +15,6 @@ import {
 } from "../helpers/hostChecks.ts";
 import { ProcessRunner } from "../runners/ProcessRunner.ts";
 import { ToolProbes } from "../runners/ToolProbes.ts";
-import type { JobWorkspace } from "../runners/Workspaces.ts";
 
 interface Tool {
   name: string;
@@ -150,9 +149,11 @@ export class RunnersCommand {
     }),
     handler: async ({ flags }) => {
       const paths = this.paths.resolve(flags.user);
-      const { workspaces } = await this.control.request<{
-        workspaces: JobWorkspace[];
-      }>(paths.socket, "GET", "/v1/runners/workspaces");
+      const { workspaces } = await this.control.request(
+        paths.socket,
+        "GET",
+        "/v1/runners/workspaces",
+      );
       if (flags.json) {
         this.out.json(workspaces);
         return;
@@ -179,11 +180,11 @@ export class RunnersCommand {
     handler: async ({ args, flags }) => {
       const paths = this.paths.resolve(flags.user);
       const [project, workspace] = args.split("/", 2);
-      const { removed } = await this.control.request<{ removed: number }>(
+      const { removed } = await this.control.request(
         paths.socket,
         "POST",
         "/v1/runners/workspaces/remove",
-        { project, workspace },
+        { project: project ?? "", workspace },
       );
       this.out.line(`removed ${removed} workspace(s)`);
     },

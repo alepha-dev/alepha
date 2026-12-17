@@ -217,12 +217,7 @@ export class StackStore {
   // ------------------------------------------------------------------ state
 
   public list(): StackEnvRecord[] {
-    return Object.values(
-      (this.state.current.stacks ?? {}) as unknown as Record<
-        string,
-        StackEnvRecord
-      >,
-    ).sort((a, b) =>
+    return Object.values(this.state.current.stacks).sort((a, b) =>
       StackStore.stackKey(a.stack, a.env).localeCompare(
         StackStore.stackKey(b.stack, b.env),
       ),
@@ -230,9 +225,7 @@ export class StackStore {
   }
 
   public get(stack: string, env: string): StackEnvRecord | undefined {
-    return (
-      this.state.current.stacks as unknown as Record<string, StackEnvRecord>
-    )[StackStore.stackKey(stack, env)];
+    return this.state.current.stacks[StackStore.stackKey(stack, env)];
   }
 
   public require(stack: string, env: string): StackEnvRecord {
@@ -252,7 +245,7 @@ export class StackStore {
   ): Promise<StackEnvRecord> {
     let out!: StackEnvRecord;
     await this.state.update((state) => {
-      const all = state.stacks as unknown as Record<string, StackEnvRecord>;
+      const all = state.stacks;
       const record = (all[StackStore.stackKey(stack, env)] ??= {
         stack,
         env,
@@ -272,9 +265,7 @@ export class StackStore {
 
   public async removeRecord(stack: string, env: string): Promise<void> {
     await this.state.update((state) => {
-      delete (state.stacks as unknown as Record<string, StackEnvRecord>)[
-        StackStore.stackKey(stack, env)
-      ];
+      delete state.stacks[StackStore.stackKey(stack, env)];
     });
   }
 
