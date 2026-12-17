@@ -2,6 +2,7 @@ import {
   type DashboardAttentionItem,
   DashboardAttentionRegistry,
   type DashboardAttentionItems,
+  type DashboardReadShare,
   JobPullRequestLander,
   JobPullRequestService,
   LandingBatchService,
@@ -64,14 +65,32 @@ export class JobPullRequestAttention {
       key: "jobPullRequests",
       needs: { capability: "prompts" },
       requires: "machine:read",
-      read: (project) => this.read(project),
+      read: (project, context) => this.read(project, context.reads),
     });
   }
 
-  async read(project: Project): Promise<DashboardAttentionItems> {
+  async read(
+    project: Project,
+    reads?: DashboardReadShare,
+  ): Promise<DashboardAttentionItems> {
+    const load = () => this.compute(project);
+    return reads
+      ? reads.once(`attention:jobPullRequests:${project.id}`, load)
+      : load();
+  }
+
+  protected async compute(project: Project): Promise<DashboardAttentionItems> {
     const slug = project.slug ?? "";
-    const open = await this.jobPullRequests.open(project.id);
-    const lastBatchOf = await this.lastBatchOf(project.id);
+    const [open, lastBatchOf] = await Promise.all([
+      this.jobPullRequests.open(project.id),
+      this.lastBatchOf(project.id),
+    ]);
+    const nonLanding = open.filter(
+      ({ row }) => row.headRef !== JobPullRequestLander.LANDING_BRANCH,
+    );
+    const skipped = await this.batches.skippedPullRequestIds(
+      nonLanding.map(({ row }) => ({ id: row.id, headSha: row.headSha ?? "" })),
+    );
     const waiting: Array<{
       entry: {
         row: (typeof open)[number]["row"];
@@ -90,7 +109,7 @@ export class JobPullRequestAttention {
         continue;
       }
       const last = lastBatchOf.get(row.id);
-      if (await this.batches.skippedAt(row.id, row.headSha ?? "")) {
+      if (skipped.has(row.id)) {
         waiting.push({ entry, why: "skipped", reason: last?.reason });
       } else if (project.jobMergePolicy === "review") {
         waiting.push({ entry, why: "review" });
@@ -171,8 +190,13 @@ export class JobPullRequestAttention {
     projectId: number,
   ): Promise<Map<string, { status: string; reason?: string }>> {
     const last = new Map<string, { status: string; reason?: string }>();
-    for (const batch of await this.batches.recent(projectId, 10)) {
-      for (const source of await this.batches.sourcesOf(batch.id)) {
+    const recent = await this.batches.recent(projectId, 10);
+    if (recent.length === 0) return last;
+    const sourcesByBatch = await this.batches.sourcesOfMany(
+      recent.map((batch) => batch.id),
+    );
+    for (const batch of recent) {
+      for (const source of sourcesByBatch.get(batch.id) ?? []) {
         if (last.has(source.pullRequestId)) continue;
         last.set(source.pullRequestId, {
           status: batch.status,

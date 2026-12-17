@@ -1,3 +1,4 @@
+import type { ProjectCapability } from "../entities/projectCapabilities.ts";
 import type { DashboardCardResource } from "../schemas/dashboardCardResourceSchema.ts";
 import type { DashboardCardValue } from "../schemas/dashboardCardValueSchema.ts";
 import type { DashboardReadShare } from "./DashboardReadShare.ts";
@@ -40,6 +41,12 @@ export interface DashboardResolvable {
    * outside a board, where such a resolver shows nothing rank-gated.
    */
   permissions?: ReadonlyMap<number, readonly string[]>;
+  /**
+   * The project capabilities already loaded for this board resolution, by
+   * project id (#Q5354): avoids re-reading `project_capabilities` in
+   * multi-source tiles like `needsYou`.
+   */
+  capabilities?: ReadonlyMap<number, ProjectCapability[]>;
 }
 
 /**

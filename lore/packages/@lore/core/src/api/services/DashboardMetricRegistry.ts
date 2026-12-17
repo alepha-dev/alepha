@@ -163,6 +163,7 @@ export class DashboardMetricRegistry {
     evaluatedAt?: string,
     onResolved?: DashboardValuesListener,
     held?: Map<number, string[]>,
+    reads?: DashboardReadShare,
   ): Promise<DashboardCardValue[]> {
     return this.resolveOn(
       cards,
@@ -174,6 +175,7 @@ export class DashboardMetricRegistry {
       evaluatedAt,
       onResolved,
       held,
+      reads,
     );
   }
 
@@ -236,6 +238,7 @@ export class DashboardMetricRegistry {
     evaluatedAt?: string,
     onResolved?: DashboardValuesListener,
     preloadedHeld?: Map<number, string[]>,
+    preloadedReads?: DashboardReadShare,
   ): Promise<DashboardCardValue[]> {
     const resolvers = this.resolvers();
     const values = new Map<number, DashboardCardValue>();
@@ -274,8 +277,8 @@ export class DashboardMetricRegistry {
     // a resolver never sees an id the caller may not read.
     const byMetric = new Map<string, DashboardResolvable[]>();
     // One share for the whole board: tiles drawn from the same report read
-    // it once between them (#Q3490).
-    const reads = new DashboardReadShare();
+    // it once between them (#Q3490), across computed-board waves too (#Q5354).
+    const reads = preloadedReads ?? new DashboardReadShare();
 
     for (const card of cards) {
       const descriptor = this.catalog.find(card.metric);
@@ -318,6 +321,7 @@ export class DashboardMetricRegistry {
           evaluatedAt,
           reads,
           permissions: held,
+          capabilities,
         });
         byMetric.set(card.metric, group);
       } catch (error) {

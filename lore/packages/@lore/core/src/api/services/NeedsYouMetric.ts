@@ -50,9 +50,17 @@ export class NeedsYouMetric implements DashboardMetricResolver {
       number,
       Omit<DashboardCardValue, "cardId" | "ok" | "scopeNames">
     >();
-    const capabilities = await this.security.capabilityRowsForProjects([
-      ...new Set(cards.flatMap((entry) => entry.scope.projectIds)),
-    ]);
+    const missing = [
+      ...new Set(
+        cards.flatMap((entry) =>
+          entry.scope.projectIds.filter((id) => !entry.capabilities?.has(id)),
+        ),
+      ),
+    ];
+    const fetched =
+      missing.length > 0
+        ? await this.security.capabilityRowsForProjects(missing)
+        : undefined;
 
     for (const entry of cards) {
       const project = entry.scope.projects[0];
@@ -62,7 +70,7 @@ export class NeedsYouMetric implements DashboardMetricResolver {
       }
       const held = entry.permissions?.get(project.id) ?? [];
       const sources = this.attention.for(
-        capabilities.get(project.id) ?? [],
+        entry.capabilities?.get(project.id) ?? fetched?.get(project.id) ?? [],
         (permission) => this.readers.grants(held, permission),
       );
       const answers = await Promise.all(
@@ -71,6 +79,7 @@ export class NeedsYouMetric implements DashboardMetricResolver {
           answer: await source.read(project, {
             viewerId: entry.scope.viewerId,
             windowDays: entry.windowDays,
+            reads: entry.reads,
           }),
         })),
       );

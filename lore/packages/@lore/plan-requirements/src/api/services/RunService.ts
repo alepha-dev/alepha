@@ -90,6 +90,7 @@ export class RunService {
    */
   public async developmentOf(
     useCaseIds: number[],
+    preloadedCovers?: Array<{ fromId: string; toId: string }>,
   ): Promise<
     Map<number, { done: boolean; covered: boolean; lastCompletedAt?: string }>
   > {
@@ -98,11 +99,13 @@ export class RunService {
       { done: boolean; covered: boolean; lastCompletedAt?: string }
     >();
     if (useCaseIds.length === 0) return result;
-    const covers = await this.links.relationsTo(
-      "covers",
-      "usecase",
-      useCaseIds.map(String),
-    );
+    const covers =
+      preloadedCovers ??
+      (await this.links.relationsTo(
+        "covers",
+        "usecase",
+        useCaseIds.map(String),
+      ));
     const epicIds = [...new Set(covers.map((it) => Number(it.fromId)))];
     const rows = await this.bound.collect(epicIds, (batch) =>
       this.quests.findMany({

@@ -2,6 +2,7 @@ import {
   DashboardAttentionRegistry,
   type DashboardAttentionItem,
   type DashboardAttentionItems,
+  type DashboardReadShare,
 } from "@lore/core/api";
 import type { Project } from "@lore/core/schemas";
 import { formatReference } from "@lore/core/web";
@@ -30,21 +31,35 @@ export class RequirementsAttentionSources {
       key: "requirements",
       needs: { capability: "plan", option: "requirements" },
       requires: "requirement:read",
-      read: (project) => this.read(project),
+      read: (project, context) => this.read(project, context.reads),
     });
   }
 
-  protected async read(project: Project): Promise<DashboardAttentionItems> {
+  protected async read(
+    project: Project,
+    reads?: DashboardReadShare,
+  ): Promise<DashboardAttentionItems> {
     const slug = project.slug ?? "";
-    const [rows, cases] = await Promise.all([
-      this.requirements.findMany({ where: { projectId: { eq: project.id } } }),
-      this.useCases.findMany({
-        where: { projectId: { eq: project.id }, status: { ne: "deprecated" } },
-      }),
-    ]);
+    const readRequirements = async () =>
+      this.requirementService.toResources(
+        await this.requirements.findMany({
+          where: { projectId: { eq: project.id } },
+          orderBy: [{ column: "number", direction: "asc" }],
+        }),
+      );
+    const readUseCases = async () =>
+      this.useCaseService.toHealthSummaries(
+        await this.useCases.findMany({
+          where: { projectId: { eq: project.id } },
+        }),
+      );
     const [resources, caseResources] = await Promise.all([
-      this.requirementService.toResources(rows),
-      this.useCaseService.toResources(cases),
+      reads
+        ? reads.once(`requirements:${project.id}`, readRequirements)
+        : readRequirements(),
+      reads
+        ? reads.once(`useCases:${project.id}`, readUseCases)
+        : readUseCases(),
     ]);
     const link = (number: number) => ({
       route: "projectRequirements",
@@ -78,7 +93,9 @@ export class RequirementsAttentionSources {
         },
       });
     }
-    for (const it of caseResources.filter((row) => row.stale)) {
+    for (const it of caseResources.filter(
+      (row) => row.status !== "deprecated" && row.stale,
+    )) {
       items.push({
         weight: 15,
         row: {

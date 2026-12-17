@@ -628,7 +628,9 @@ export class ProjectDashboardController {
       data: dashboardStreamEventSchema,
     },
     handler: async ({ params, query, user, emit, close, signal }) => {
-      const board = await this.readBoard(params.projectId, query.dashboard);
+      const board = await this.readBoard(params.projectId, query.dashboard, {
+        summaries: false,
+      });
       const windowDays = Number(query.window ?? 14);
 
       if (board.computed) {
@@ -667,12 +669,19 @@ export class ProjectDashboardController {
    * (any other answers no card), and only a computed board can be dormant:
    * no recorded write in {@link DORMANT_AFTER_DAYS} days (#Q2662).
    */
-  protected async readBoard(projectId: number, slug: string | undefined) {
+  protected async readBoard(
+    projectId: number,
+    slug: string | undefined,
+    options?: { summaries?: boolean },
+  ) {
     const project = await this.projectOf(projectId);
     const target = await this.dashboards.targetBySlug(projectId, slug);
     const stored = await this.cards.listOn(target);
     const dashboard = this.dashboards.toSummary(target.row, target.first);
-    const dashboards = await this.dashboards.summaries(projectId);
+    const dashboards =
+      options?.summaries === false
+        ? []
+        : await this.dashboards.summaries(projectId);
     const computed = stored.length === 0 && target.first;
 
     let dormantSince: string | undefined;

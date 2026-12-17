@@ -1,6 +1,7 @@
 import {
   DashboardMetricRegistry,
   type DashboardMetricResolver,
+  type DashboardReadShare,
   type DashboardResolvable,
 } from "@lore/core/api";
 import {
@@ -58,13 +59,20 @@ export class ReleaseOutlookMetric implements DashboardMetricResolver {
         out.set(entry.card.id, { empty: "noData", detail: {} });
         continue;
       }
-      const release = await this.pick(project.id);
+      const release = await this.pick(project.id, entry.reads);
       if (!release) {
         out.set(entry.card.id, { empty: "noRelease", detail: {} });
         continue;
       }
+      const readContents = () =>
+        this.contents.contentsOfMany(project.id, [release]);
       const held = (
-        await this.contents.contentsOfMany(project.id, [release])
+        entry.reads
+          ? await entry.reads.once(
+              `releaseContents:${project.id}:${release.id}`,
+              readContents,
+            )
+          : await readContents()
       ).get(release.id);
       const progress = this.contents.progressOf(release, held);
       const todo = Math.max(
@@ -130,10 +138,21 @@ export class ReleaseOutlookMetric implements DashboardMetricResolver {
    * The default release when it is open, else the nearest open one with work
    * left: earliest target date first, undated last, then the newest.
    */
-  protected async pick(projectId: number): Promise<Release | undefined> {
-    const chosen = await this.defaults.openDefault(projectId);
+  protected async pick(
+    projectId: number,
+    reads?: DashboardReadShare,
+  ): Promise<Release | undefined> {
+    const readDefault = () => this.defaults.openDefault(projectId);
+    const chosen = reads
+      ? await reads.once(`openDefault:${projectId}`, readDefault)
+      : await readDefault();
     if (chosen) return chosen;
-    const open = (await this.contents.openProgressOf(projectId))
+    const readOpen = () => this.contents.openProgressOf(projectId);
+    const open = (
+      reads
+        ? await reads.once(`openProgressOf:${projectId}`, readOpen)
+        : await readOpen()
+    )
       .filter((it) => it.total > it.completed)
       .map((it) => it.release);
     const at = (release: Release) =>
