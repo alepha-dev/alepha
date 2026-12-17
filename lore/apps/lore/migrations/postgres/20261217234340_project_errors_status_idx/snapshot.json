@@ -1,0 +1,62 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "7a161211-7c25-47f3-b0bf-c509d374ba94",
+  "prevIds": ["495c4d27-ae55-4ccd-a842-100231c6cbb1"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "project_errors",
+        "project_errors_project_id_status_idx"
+      ],
+      "writes": [
+        "s|idx|public.project_errors_project_id_status_idx",
+        "n|idx|public.project_errors_project_id_status_idx",
+        "e|idx|public.project_errors_project_id_status_idx",
+        "n|rel|public.project_errors_project_id_status_idx"
+      ],
+      "reads": [
+        "n|tbl|public.project_errors",
+        "n|sch|public",
+        "n|col|public.project_errors.project_id",
+        "n|col|public.project_errors.status"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_errors",
+        "name": "project_errors_project_id_status_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

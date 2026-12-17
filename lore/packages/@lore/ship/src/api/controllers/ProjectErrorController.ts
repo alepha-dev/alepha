@@ -46,6 +46,7 @@ import {
   type ProjectErrorType,
   projectErrorTypeSchema,
 } from "../schemas/projectErrorTypeSchema.ts";
+import { questLinkedErrorSchema } from "../schemas/questLinkedErrorSchema.ts";
 import { ErrorSeriesWindow } from "../services/ErrorSeriesWindow.ts";
 import { ErrorTrustEvents } from "../services/ErrorTrustEvents.ts";
 import { ProjectErrorAccess } from "../services/ProjectErrorAccess.ts";
@@ -841,7 +842,15 @@ export class ProjectErrorController {
       );
     } catch (error) {
       if (!(error instanceof DbEntityNotFoundError)) throw error;
-      await questKind.disown!(quest.id);
+      // Only roll back adopt when another quest won the race: a concurrent
+      // double-click to this same quest already left status = "quest:<id>"
+      // and must not strip the winning link from quest.source.
+      const fresh = await this.currentProjectErrors.findOne({
+        where: { id: { eq: projectError.id } },
+      });
+      if (fresh?.status !== `${QUEST_STATUS_PREFIX}${quest.id}`) {
+        await questKind.disown!(quest.id, projectError.id);
+      }
       throw new BadRequestError("Error already forwarded to a quest");
     }
     await this.thread.record(projectError.id, "linked", {
@@ -850,6 +859,68 @@ export class ProjectErrorController {
     });
     return { questId: quest.id, questShortId: quest.shortId };
   }
+
+  /**
+   * List every error group linked to a quest (`status = "quest:<id>"`),
+   * resolved from the quest's per-project `shortId` via `ResourceRegistry` so
+   * Ship never imports Plan (#E75, #Q5385).
+   */
+  listQuestErrors = $action({
+    use: [
+      $ownsProject({
+        requires: "error:read",
+        param: "projectId",
+        capability: { key: "ship", action: "list errors linked to a quest" },
+      }),
+    ],
+    method: "GET",
+    path: "/projects/:projectId/quests/:shortId/errors",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        shortId: z.integer(),
+      }),
+      response: z.object({
+        items: z.array(questLinkedErrorSchema),
+      }),
+    },
+    handler: async ({ params, user }) => {
+      const questKind = this.resources.get("quest");
+      if (!questKind?.resolveNumbers) {
+        return { items: [] };
+      }
+      const byNumber = await questKind.resolveNumbers(params.projectId, [
+        params.shortId,
+      ]);
+      const questId = byNumber.get(params.shortId);
+      if (!questId) {
+        return { items: [] };
+      }
+      const agent = await this.isAgent(user);
+      const rows = await this.currentProjectErrors.findMany({
+        where: {
+          projectId: { eq: params.projectId },
+          status: { eq: `${QUEST_STATUS_PREFIX}${questId}` },
+        },
+        orderBy: [
+          { column: "count", direction: "desc" },
+          { column: "id", direction: "asc" },
+        ],
+      });
+      const visible = agent ? rows.filter((row) => row.trustedAt) : rows;
+      return {
+        items: visible.map((row) => ({
+          id: row.id,
+          name: row.name,
+          message: row.message,
+          count: row.count,
+          origin: row.origin,
+          lastSeenAt: row.lastSeenAt,
+          ...(row.violation ? { violation: row.violation } : {}),
+        })),
+      };
+    },
+  });
 
   /**
    * Hard-delete an error row. Owner-only.

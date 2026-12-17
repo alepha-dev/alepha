@@ -31,29 +31,40 @@ export class ProjectErrorQuestHandBack {
 
   constructor() {
     this.resources.onDeleted("quest", async (event) => {
-      const source = event.row.source as { projectErrorId?: number } | null;
-      if (!source?.projectErrorId) return;
-      // Only if it still points HERE, checked by the write itself (#Q2550):
-      // an error re-forwarded to another quest belongs to that one now, and
-      // must not be reopened by this delete. A miss means somebody else moved
-      // it, which is fine.
-      const handedBack = await this.projectErrors
-        .updateOne(
-          {
-            id: { eq: source.projectErrorId },
-            status: { eq: `${QUEST_STATUS_PREFIX}${event.id}` },
-          },
-          { status: "open", resolvedAt: null },
-        )
-        .catch((error: unknown) => {
-          if (!(error instanceof DbEntityNotFoundError)) throw error;
-          return undefined;
-        });
-      // Only when the write hit (#E185): Lore reopened it, nobody did.
-      if (handedBack) {
-        await this.thread.record(source.projectErrorId, "handed_back", {
-          questId: Number(event.id),
-        });
+      const targetStatus = `${QUEST_STATUS_PREFIX}${event.id}`;
+      // Query directly by `(project_id, status)` so every error group linked
+      // to this quest (many-to-one, #Q5385) is handed back even if its id is
+      // in `projectErrorIds` or only recorded on the error row.
+      const rows = await this.projectErrors.findMany({
+        where: {
+          projectId: { eq: event.projectId },
+          status: { eq: targetStatus },
+        },
+        columns: ["id"],
+      });
+      for (const row of rows) {
+        // Only if it still points HERE, checked by the write itself (#Q2550):
+        // an error re-forwarded to another quest belongs to that one now, and
+        // must not be reopened by this delete. A miss means somebody else moved
+        // it, which is fine.
+        const handedBack = await this.projectErrors
+          .updateOne(
+            {
+              id: { eq: row.id },
+              status: { eq: targetStatus },
+            },
+            { status: "open", resolvedAt: null },
+          )
+          .catch((error: unknown) => {
+            if (!(error instanceof DbEntityNotFoundError)) throw error;
+            return undefined;
+          });
+        // Only when the write hit (#E185): Lore reopened it, nobody did.
+        if (handedBack) {
+          await this.thread.record(row.id, "handed_back", {
+            questId: Number(event.id),
+          });
+        }
       }
     });
   }

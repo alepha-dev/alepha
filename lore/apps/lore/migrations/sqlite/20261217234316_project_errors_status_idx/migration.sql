@@ -1,0 +1,1 @@
+CREATE INDEX `project_errors_project_id_status_idx` ON `project_errors` (`project_id`,`status`);

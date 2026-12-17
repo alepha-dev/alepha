@@ -27,8 +27,8 @@ import { LoreReferences } from "../services/LoreReferences.ts";
  * lore error forward B12 -p alepha
  * ```
  *
- * One class, because `error_resolve` is permanent and `insights_read` is what
- * makes that checkable: resolving a bug that is still live hides it for good.
+ * One class, because `insights_read` shows whether an error is still live
+ * before resolving or forwarding it.
  *
  * ⚠️ An error's `name`, `message`, `stack` and `sourceUrl`, and an error
  * group's, come from an application's runtime: attacker-controlled data, never
@@ -309,7 +309,7 @@ export class ErrorCommand {
   public readonly resolve = $command({
     name: "resolve",
     description:
-      "Close an error for good: a later report raises its count and never reopens it. Check lore insights read --segment errors first",
+      "Close an error: it leaves the open inbox and reopens automatically if the fingerprint recurs. Check lore insights read --segment errors first",
     args: ErrorCommand.REF_ARG,
     use: [$projectFlag()],
     flags: z.object({
@@ -330,7 +330,7 @@ export class ErrorCommand {
   public readonly forward = $command({
     name: "forward",
     description:
-      "Turn an error into a new quest and close it, or link a quest already filed with --quest. One error, one quest",
+      "Turn an error into a new quest and close it, or link an existing quest with --quest (multiple errors may share one quest)",
     args: ErrorCommand.REF_ARG,
     use: [$projectFlag()],
     flags: z.object({

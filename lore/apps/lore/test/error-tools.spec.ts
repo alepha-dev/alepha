@@ -322,26 +322,32 @@ describe("Lore MCP — errors", () => {
       );
     });
 
-    it("refuses a quest that already has a source", async () => {
+    it("links multiple errors to one quest (#Q5385)", async () => {
       const { probe, projectErrorTools, project, call } = await setup();
       const first = await fileProjectError(probe, project.id);
       const second = await fileProjectError(probe, project.id, {
         fingerprint: "fp-2",
       });
-      const { questShortId } = await call(projectErrorTools.error_forward, {
+      const { questId, questShortId } = await call(
+        projectErrorTools.error_forward,
+        {
+          project: project.id,
+          error_id: first.id,
+        },
+      );
+
+      const linked = await call(projectErrorTools.error_forward, {
         project: project.id,
-        error_id: first.id,
+        error_id: second.id,
+        quest_shortId: questShortId,
       });
 
-      await expect(
-        call(projectErrorTools.error_forward, {
-          project: project.id,
-          error_id: second.id,
-          quest_shortId: questShortId,
-        }),
-      ).rejects.toThrow(/already has a source/);
+      expect(linked).toEqual({ questId, questShortId });
+      expect((await probe.projectErrors.findById(first.id))?.status).toBe(
+        `quest:${questId}`,
+      );
       expect((await probe.projectErrors.findById(second.id))?.status).toBe(
-        "open",
+        `quest:${questId}`,
       );
     });
   });
