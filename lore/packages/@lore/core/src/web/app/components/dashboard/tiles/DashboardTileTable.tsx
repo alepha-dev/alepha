@@ -24,9 +24,12 @@ const DashboardTileTable = (props: DashboardTileTableProps) => {
   const rows = props.value.rows ?? [];
 
   return (
-    <div className="w-full min-w-0 overflow-hidden" data-testid="tile-table">
+    <div
+      className="min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+      data-testid="tile-table"
+    >
       <table className="w-full table-fixed border-collapse text-[12px]">
-        <thead>
+        <thead className="bg-card sticky top-0">
           <tr className="text-muted-foreground text-[10.5px]">
             {columns.map((column) => (
               <th

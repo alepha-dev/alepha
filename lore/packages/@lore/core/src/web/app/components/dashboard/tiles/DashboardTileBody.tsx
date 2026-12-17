@@ -174,7 +174,10 @@ const DashboardTileBody = (props: DashboardTileBodyProps) => {
     case "feed":
       return (
         <>
-          <ul className="flex w-full min-w-0 flex-col" data-testid="tile-rows">
+          <ul
+            className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto"
+            data-testid="tile-rows"
+          >
             {(value.rows ?? []).map((row, index) => (
               <DashboardTileRow
                 key={row.id ?? `${row.title}-${index}`}

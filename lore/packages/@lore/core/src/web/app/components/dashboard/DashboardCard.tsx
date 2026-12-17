@@ -145,14 +145,18 @@ const DashboardCard = (props: DashboardCardProps) => {
     !!scopeChip || filterChipLabels.length > 0 || filterChipKeys.length > 0;
 
   /**
-   * A tile whose rows are links cannot also be one: a button cannot hold a
-   * button. Its own drill-through moves to a "See all" under the rows.
+   * A tile whose body holds row links or a vertical scrollbar cannot sit inside
+   * a `<button>`: nested buttons are invalid HTML and dragging/clicking a
+   * scrollbar would trigger card navigation. Its drill-through moves to a
+   * pinned "See all" link under the rows.
    */
-  const rowsLink =
-    (props.presentation === "list" ||
-      props.presentation === "feed" ||
-      props.presentation === "status") &&
-    (props.value?.rows ?? []).some((row) => row.link);
+  const effectivePresentation = props.value?.presentation ?? props.presentation;
+  const rowsInteractive =
+    (effectivePresentation === "list" ||
+      effectivePresentation === "feed" ||
+      effectivePresentation === "status" ||
+      effectivePresentation === "table") &&
+    (props.value?.rows?.length ?? 0) > 0;
 
   const body = (
     <DashboardTileBody
@@ -213,7 +217,7 @@ const DashboardCard = (props: DashboardCardProps) => {
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         className={cn(
-          "flex items-center gap-2",
+          "flex shrink-0 items-center gap-2",
           canEdit && "cursor-grab active:cursor-grabbing",
         )}
         onMouseDown={canEdit ? props.onArm : undefined}
@@ -256,7 +260,7 @@ const DashboardCard = (props: DashboardCardProps) => {
       {/* Only when there is a chip: an empty row still costs the card's gap,
           which a chart tile needs for its footer. */}
       {hasChips && (
-        <div className="flex flex-wrap gap-[5px]">
+        <div className="flex shrink-0 flex-wrap gap-[5px]">
           {scopeChip && (
             <span className="bg-muted inline-flex h-[19px] items-center rounded-full px-[7px] text-[11px]">
               {scopeChip}
@@ -280,17 +284,17 @@ const DashboardCard = (props: DashboardCardProps) => {
           ))}
         </div>
       )}
-      {link && !rowsLink ? (
+      {link && !rowsInteractive ? (
         <button
           type="button"
           onClick={open}
           data-testid="dashboard-card-open"
-          className="flex min-h-0 flex-1 flex-col items-start justify-start gap-1.5 overflow-hidden text-left"
+          className="flex min-h-0 w-full flex-1 flex-col items-start justify-start gap-1.5 overflow-hidden text-left"
         >
           {body}
         </button>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-start justify-start gap-1.5 overflow-hidden">
+        <div className="flex min-h-0 w-full flex-1 flex-col items-start justify-start gap-1.5 overflow-hidden">
           {body}
           {link && (
             <button
@@ -303,7 +307,7 @@ const DashboardCard = (props: DashboardCardProps) => {
               // `overflow-hidden` body, which cut it off at the bottom edge.
               className={cn(
                 textLinkClassName,
-                "mt-auto cursor-pointer pb-1 text-xs",
+                "mt-auto shrink-0 cursor-pointer pb-1 text-xs",
               )}
             >
               {tr("dashboard.card.seeAll")}

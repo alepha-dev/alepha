@@ -332,7 +332,11 @@ const DashboardCardFooter = (props: DashboardCardFooterProps) => {
     return "";
   })();
 
-  return <div className="text-muted-foreground text-xs">{line}</div>;
+  if (!line) {
+    return null;
+  }
+
+  return <div className="text-muted-foreground shrink-0 text-xs">{line}</div>;
 };
 
 export default DashboardCardFooter;
