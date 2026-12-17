@@ -13,10 +13,18 @@ import {
   TooltipTrigger,
 } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
-import { ArrowUp, Mic, Paperclip, Plus, Square } from "lucide-react";
+import {
+  ArrowUp,
+  CornerDownLeft,
+  Mic,
+  Paperclip,
+  Plus,
+  Square,
+} from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -49,8 +57,9 @@ export interface ChatInputMention {
 }
 
 /**
- * One `/` command of a surface: `/clear`, say. Picked from the menu `/`
- * opens, it empties the input and runs.
+ * One `/` command of a surface: `/clear` runs an action and clears the box;
+ * a skill sets `insert` (e.g. `"/deploy "`) to insert the command and keep
+ * the caret after it (#Q5422).
  */
 export interface ChatInputCommand {
   /**
@@ -61,7 +70,24 @@ export interface ChatInputCommand {
    * One line, shown beside the name.
    */
   description: string;
-  run: () => void;
+  /**
+   * When set, picking the command writes this string into the input and
+   * places the caret after it instead of clearing the input and calling `run`.
+   */
+  insert?: string;
+  run?: () => void;
+}
+
+/**
+ * One `#` reference the picker offers: a quest, a folio or an epic (#Q5422).
+ */
+export interface ChatInputReference {
+  /**
+   * Token inserted after `#`, e.g. `Q12`, `F7`, `E3`.
+   */
+  ref: string;
+  kind: "quest" | "folio" | "epic";
+  title: string;
 }
 
 /**
@@ -90,8 +116,10 @@ export type ChatInputTestIds = Partial<
     | "dictationStatus"
     | "send"
     | "stop"
+    | "queue"
     | "mentions"
-    | "commands",
+    | "commands"
+    | "references",
     string
   >
 >;
@@ -137,6 +165,20 @@ export interface ChatInputProps {
    */
   busy?: boolean;
   onStop?: () => void;
+  /**
+   * While `busy`, pressing Enter or clicking the Queue button calls this
+   * instead of being blocked (#Q5422).
+   */
+  onQueue?: () => void;
+  /**
+   * Whether a follow-up may be queued while `busy`. Defaults to non-empty text.
+   */
+  canQueue?: boolean;
+  queueLabel?: string;
+  /**
+   * Controls rendered beside `+` on the left of the composer bar (#Q5422).
+   */
+  toolbarStart?: ReactNode;
   sendLabel?: string;
   /**
    * Disables the send button whatever is typed: files still uploading, say.
@@ -190,6 +232,14 @@ export interface ChatInputProps {
    * `/` at the start of an empty input opens these.
    */
   commands?: ChatInputCommand[];
+  /**
+   * `#` opens a debounced reference picker (quests, folios, epics) and
+   * highlights `#Q<n>`, `#F<n>` and `#E<n>` inline in the backdrop (#Q5422).
+   */
+  references?: {
+    search: (query: string) => Promise<ChatInputReference[]>;
+    label?: string;
+  };
   testIds?: ChatInputTestIds;
   /**
    * The textarea's height: `min-h-24` for a form's one field, say.
@@ -226,11 +276,44 @@ const ChatInput = (props: ChatInputProps) => {
   const [mention, setMention] = useState<
     { start: number; query: string } | undefined
   >(undefined);
+  const [reference, setReference] = useState<
+    { start: number; query: string } | undefined
+  >(undefined);
+  const [referenceResults, setReferenceResults] = useState<
+    ChatInputReference[]
+  >([]);
+  const referenceSearchRef = useRef(props.references?.search);
+  referenceSearchRef.current = props.references?.search;
   const [closedCommands, setClosedCommands] = useState<string | undefined>();
   const [active, setActive] = useState(0);
   const [dragging, setDragging] = useState(false);
   const ids = props.testIds ?? {};
   const value = props.value;
+
+  const refQuery = reference?.query ?? "";
+  const hasReferenceQuery = Boolean(reference && refQuery.length > 0);
+  useEffect(() => {
+    if (!hasReferenceQuery || !referenceSearchRef.current) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const search = referenceSearchRef.current;
+      if (!search) return;
+      void search(refQuery)
+        .then((items) => {
+          if (!cancelled) {
+            setReferenceResults(items.slice(0, MAX_OPTIONS));
+            setActive(0);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setReferenceResults([]);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [hasReferenceQuery, refQuery]);
 
   // ---- popups ---------------------------------------------------------
 
@@ -260,14 +343,22 @@ const ChatInput = (props: ChatInputProps) => {
           .slice(0, MAX_OPTIONS)
       : [];
 
-  const popup: "mentions" | "commands" | undefined =
+  const referenceOptions = hasReferenceQuery ? referenceResults : [];
+
+  const popup: "mentions" | "commands" | "references" | undefined =
     commandOptions.length > 0
       ? "commands"
       : mentionOptions.length > 0
         ? "mentions"
-        : undefined;
+        : referenceOptions.length > 0
+          ? "references"
+          : undefined;
   const optionCount =
-    popup === "commands" ? commandOptions.length : mentionOptions.length;
+    popup === "commands"
+      ? commandOptions.length
+      : popup === "mentions"
+        ? mentionOptions.length
+        : referenceOptions.length;
   const optionId = (index: number) => `${listId}-option-${index}`;
 
   /**
@@ -292,18 +383,30 @@ const ChatInput = (props: ChatInputProps) => {
   }, [value]);
 
   /**
-   * The `@word` the caret is in, if any.
+   * The `@word` or `#ref` the caret is in, if any.
    */
   const track = (text: string, caret: number) => {
-    if (!props.mentions) return;
-    const match = /(^|[\s(])@([\w.-]*)$/.exec(text.slice(0, caret));
-    if (!match) {
+    if (props.mentions) {
+      const match = /(^|[\s(])@([\w.-]*)$/.exec(text.slice(0, caret));
+      if (match) {
+        const query = match[2] ?? "";
+        setMention({ start: caret - query.length - 1, query });
+        setReference(undefined);
+        setActive(0);
+        return;
+      }
       setMention(undefined);
-      return;
     }
-    const query = match[2] ?? "";
-    setMention({ start: caret - query.length - 1, query });
-    setActive(0);
+    if (props.references) {
+      const match = /(^|[\s(])#([\w-]*)$/.exec(text.slice(0, caret));
+      if (match) {
+        const query = match[2] ?? "";
+        setReference({ start: caret - query.length - 1, query });
+        setActive(0);
+        return;
+      }
+      setReference(undefined);
+    }
   };
 
   const pickMention = (candidate: ChatInputMention) => {
@@ -317,10 +420,26 @@ const ChatInput = (props: ChatInputProps) => {
     setMention(undefined);
   };
 
+  const pickReference = (item: ChatInputReference) => {
+    if (!reference) return;
+    const end = reference.start + 1 + reference.query.length;
+    const inserted = `#${item.ref} `;
+    props.onValueChange(
+      value.slice(0, reference.start) + inserted + value.slice(end),
+    );
+    caretAfter.current = reference.start + inserted.length;
+    setReference(undefined);
+  };
+
   const runCommand = (command: ChatInputCommand) => {
-    props.onValueChange("");
     setActive(0);
-    command.run();
+    if (command.insert !== undefined) {
+      props.onValueChange(command.insert);
+      caretAfter.current = command.insert.length;
+      return;
+    }
+    props.onValueChange("");
+    command.run?.();
   };
 
   const pick = (index: number) => {
@@ -330,10 +449,14 @@ const ChatInput = (props: ChatInputProps) => {
     } else if (popup === "mentions") {
       const candidate = mentionOptions[index] ?? mentionOptions[0];
       if (candidate) pickMention(candidate);
+    } else if (popup === "references") {
+      const item = referenceOptions[index] ?? referenceOptions[0];
+      if (item) pickReference(item);
     }
   };
 
   const canSend = props.canSend ?? value.trim().length > 0;
+  const canQueue = props.canQueue ?? value.trim().length > 0;
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -353,6 +476,7 @@ const ChatInput = (props: ChatInputProps) => {
         event.preventDefault();
         if (popup === "commands") setClosedCommands(value);
         setMention(undefined);
+        setReference(undefined);
         return;
       }
     }
@@ -362,7 +486,11 @@ const ChatInput = (props: ChatInputProps) => {
       props.sendOnEnter !== false
     ) {
       event.preventDefault();
-      if (canSend && !props.busy) props.onSend?.();
+      if (props.busy) {
+        if (props.onQueue && canQueue) props.onQueue();
+      } else if (canSend) {
+        props.onSend?.();
+      }
       return;
     }
     props.onKeyDown?.(event);
@@ -385,9 +513,17 @@ const ChatInput = (props: ChatInputProps) => {
       aria-label={
         popup === "commands"
           ? tr("chatInput.commands")
-          : (props.mentions?.label ?? tr("chatInput.mentions"))
+          : popup === "mentions"
+            ? (props.mentions?.label ?? tr("chatInput.mentions"))
+            : (props.references?.label ?? "References")
       }
-      data-testid={popup === "commands" ? ids.commands : ids.mentions}
+      data-testid={
+        popup === "commands"
+          ? ids.commands
+          : popup === "mentions"
+            ? ids.mentions
+            : ids.references
+      }
       className="bg-popover text-popover-foreground absolute bottom-full left-3 z-10 mb-1 w-72 overflow-hidden rounded-md border p-1 shadow-md"
     >
       {popup === "commands"
@@ -414,31 +550,57 @@ const ChatInput = (props: ChatInputProps) => {
               </span>
             </div>
           ))
-        : mentionOptions.map((candidate, index) => (
-            <div
-              key={candidate.handle}
-              id={optionId(index)}
-              role="option"
-              tabIndex={-1}
-              data-handle={candidate.handle}
-              aria-selected={index === active}
-              // Picked on mouse down, before the input loses focus.
-              onMouseDown={(event) => {
-                event.preventDefault();
-                pickMention(candidate);
-              }}
-              className={cn(
-                "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm",
-                index === active && "bg-hover text-foreground",
-              )}
-            >
-              {candidate.icon}
-              <span className="font-medium">@{candidate.handle}</span>
-              <span className="text-muted-foreground truncate text-xs">
-                {props.mentions?.hint?.(candidate) ?? candidate.label}
-              </span>
-            </div>
-          ))}
+        : popup === "mentions"
+          ? mentionOptions.map((candidate, index) => (
+              <div
+                key={candidate.handle}
+                id={optionId(index)}
+                role="option"
+                tabIndex={-1}
+                data-handle={candidate.handle}
+                aria-selected={index === active}
+                // Picked on mouse down, before the input loses focus.
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  pickMention(candidate);
+                }}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm",
+                  index === active && "bg-hover text-foreground",
+                )}
+              >
+                {candidate.icon}
+                <span className="font-medium">@{candidate.handle}</span>
+                <span className="text-muted-foreground truncate text-xs">
+                  {props.mentions?.hint?.(candidate) ?? candidate.label}
+                </span>
+              </div>
+            ))
+          : referenceOptions.map((item, index) => (
+              <div
+                key={item.ref}
+                id={optionId(index)}
+                role="option"
+                tabIndex={-1}
+                data-ref={item.ref}
+                aria-selected={index === active}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  pickReference(item);
+                }}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm",
+                  index === active && "bg-hover text-foreground",
+                )}
+              >
+                <span className="font-mono text-xs font-medium">
+                  #{item.ref}
+                </span>
+                <span className="text-muted-foreground truncate text-xs">
+                  {item.title}
+                </span>
+              </div>
+            ))}
     </div>
   );
 
@@ -472,13 +634,16 @@ const ChatInput = (props: ChatInputProps) => {
       {props.attachments}
 
       <div className="relative flex min-w-0">
-        {props.mentions && (
+        {(props.mentions || props.references) && (
           <ChatInputHighlight
             value={value}
             handles={
-              props.mentions.handles ??
-              props.mentions.candidates.map((it) => it.handle)
+              props.mentions
+                ? (props.mentions.handles ??
+                  props.mentions.candidates.map((it) => it.handle))
+                : []
             }
+            highlightReferences={Boolean(props.references)}
             backdrop={backdrop}
             className="px-3.5 pt-3 pb-2 leading-[22px]"
           />
@@ -487,13 +652,21 @@ const ChatInput = (props: ChatInputProps) => {
           ref={input}
           name={props.name}
           data-testid={ids.input}
-          role={props.mentions || props.commands ? "combobox" : undefined}
+          role={
+            props.mentions || props.commands || props.references
+              ? "combobox"
+              : undefined
+          }
           aria-label={props.label}
           aria-autocomplete={
-            props.mentions || props.commands ? "list" : undefined
+            props.mentions || props.commands || props.references
+              ? "list"
+              : undefined
           }
           aria-expanded={
-            props.mentions || props.commands ? Boolean(popup) : undefined
+            props.mentions || props.commands || props.references
+              ? Boolean(popup)
+              : undefined
           }
           aria-controls={popup ? listId : undefined}
           aria-activedescendant={popup ? optionId(active) : undefined}
@@ -514,6 +687,7 @@ const ChatInput = (props: ChatInputProps) => {
           }
           onBlur={() => {
             setMention(undefined);
+            setReference(undefined);
             props.onBlur?.();
           }}
           onPaste={(event) => {
@@ -549,7 +723,7 @@ const ChatInput = (props: ChatInputProps) => {
       )}
 
       <div className="flex items-center justify-between gap-2 px-2.5 pt-1 pb-2.5">
-        <div>
+        <div className="flex min-w-0 items-center gap-1.5">
           {props.onFiles && (
             <>
               <input
@@ -605,6 +779,7 @@ const ChatInput = (props: ChatInputProps) => {
               </DropdownMenu>
             </>
           )}
+          {props.toolbarStart}
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -652,17 +827,44 @@ const ChatInput = (props: ChatInputProps) => {
           )}
 
           {props.busy && props.onStop ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="outlined"
-              className="rounded-full"
-              aria-label={tr("chatInput.stop")}
-              data-testid={ids.stop}
-              onClick={() => props.onStop?.()}
-            >
-              <Square className="size-3 fill-current" />
-            </Button>
+            <>
+              {props.onQueue && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="minimal"
+                        className="rounded-full"
+                        disabled={!canQueue || props.disabled}
+                        aria-label={props.queueLabel ?? "Queue follow-up"}
+                        data-testid={ids.queue}
+                        onClick={() => {
+                          if (canQueue) props.onQueue?.();
+                        }}
+                      />
+                    }
+                  >
+                    <CornerDownLeft className="size-3.5" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {props.queueLabel ?? "Queue follow-up"}
+                  </TooltipContent>
+                </Tooltip>
+              )}
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outlined"
+                className="rounded-full"
+                aria-label={tr("chatInput.stop")}
+                data-testid={ids.stop}
+                onClick={() => props.onStop?.()}
+              >
+                <Square className="size-3 fill-current" />
+              </Button>
+            </>
           ) : (
             <Tooltip>
               <TooltipTrigger

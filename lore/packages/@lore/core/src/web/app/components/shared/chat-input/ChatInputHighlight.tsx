@@ -13,6 +13,10 @@ export interface ChatInputHighlightProps {
    */
   handles: string[];
   /**
+   * Also highlight `#Q<n>`, `#F<n>` and `#E<n>` references inline (#Q5422).
+   */
+  highlightReferences?: boolean;
+  /**
    * The backdrop, which the composer scrolls with its textarea.
    */
   backdrop: RefObject<HTMLDivElement | null>;
@@ -20,11 +24,11 @@ export interface ChatInputHighlightProps {
 }
 
 /**
- * The chat input's mention highlight (#Q4867): a backdrop behind the
- * textarea, with the same font, padding, line height and wrapping, that
- * draws the text transparent and each `@handle` naming a member or an agent
- * on the blue of the pill it becomes once sent. The textarea's own text
- * stays on top, so the caret, the selection and typing are untouched.
+ * The chat input's mention & reference highlight (#Q4867, #Q5422): a backdrop
+ * behind the textarea, with the same font, padding, line height and wrapping,
+ * that draws the text transparent and each `@handle` or `#Q`/`#F`/`#E` token
+ * on the tint of the pill it becomes once sent. The textarea's own text stays
+ * on top, so the caret, the selection and typing are untouched.
  *
  * Background only: the pill's padding and weight would change glyph widths
  * and the caret would drift from the text. Hidden from assistive
@@ -40,13 +44,25 @@ const ChatInputHighlight = (props: ChatInputHighlightProps) => (
       props.className,
     )}
   >
-    {composerSegments(props.value, props.handles).map((segment, index) =>
+    {composerSegments(
+      props.value,
+      props.handles,
+      props.highlightReferences,
+    ).map((segment, index) =>
       segment.mention ? (
         <mark
           // Keyed by position: the segments are rebuilt on every keystroke.
           key={index}
           data-testid="chat-composer-mention"
           className="rounded-sm bg-blue-500/15 text-transparent"
+        >
+          {segment.text}
+        </mark>
+      ) : segment.reference ? (
+        <mark
+          key={index}
+          data-testid="chat-composer-reference"
+          className="bg-primary/15 rounded-sm text-transparent"
         >
           {segment.text}
         </mark>

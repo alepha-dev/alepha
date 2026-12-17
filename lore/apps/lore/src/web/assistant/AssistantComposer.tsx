@@ -1,12 +1,19 @@
+import { Button } from "@alepha/ui";
 import type { AiChatComposerProps, AiChatFile } from "@alepha/ui/ai";
+import type { AssistantSessionResource } from "@lore/chat/schemas";
 import {
   ChatInput,
+  type ChatInputCommand,
+  type ChatInputReference,
   DiscussionAttachments,
   type I18n,
   useChatInputDictation,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
+import { Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+
+import AssistantSessionPills from "./AssistantSessionPills.tsx";
 
 export interface AssistantComposerProps extends AiChatComposerProps {
   /**
@@ -20,18 +27,54 @@ export interface AssistantComposerProps extends AiChatComposerProps {
   onUpload?: (file: File) => Promise<AiChatFile | undefined>;
   /**
    * Sends a message with the files uploaded for it, in place of `onSend`
-   * when there are any.
+   * when there are any (or when pre-turn-1 session overrides are attached).
    */
   onSendWithFiles?: (message: string, files: AiChatFile[]) => void;
+  /**
+   * Current conversation id (undefined before turn 1). Used to scope the
+   * queued follow-up and session pills.
+   */
+  conversationId?: string;
+  /**
+   * Current agent id (undefined for `@lore`). Switching agents clears any
+   * queued follow-up.
+   */
+  agentId?: string;
+  /**
+   * Bay session metadata and chat skills from #Q5417's session action (#Q5422).
+   */
+  session?: AssistantSessionResource;
+  /**
+   * Pre-turn-1 local session overrides (#Q5422).
+   */
+  draftOverrides?: {
+    modelOverride?: string | null;
+    sourceOverride?: "none" | null;
+  };
+  /**
+   * True while a `PATCH .../session` override request is in flight.
+   */
+  sessionUpdating?: boolean;
+  onSelectModel?: (modelOverride: string | null) => void;
+  onSelectSource?: (sourceOverride: "none" | null) => void;
+  /**
+   * `#` reference search backed by `SearchController.search` (#Q5422).
+   */
+  onSearchReferences?: (query: string) => Promise<ChatInputReference[]>;
+  /**
+   * Optional draft fill trigger from the expanded empty state (#Q5423):
+   * whenever `id` changes, fills the textarea with `text` and focuses it
+   * without sending.
+   */
+  draftFill?: { id: number; text: string };
 }
 
 /**
- * The assistant's message box (#Q5088): Lore's one chat input, in place of
- * `AiChatComposer`, through `AiChatPanel`'s `renderComposer`. Enter sends,
- * the round button stops a running turn, the mic dictates where the browser
- * can, and `/clear` starts a new conversation. `+`, a paste or a drop
- * attach files to the next message, as in Lore Chat's composer (#Q5160):
- * shown above the text while they wait, and sending waits for an upload.
+ * The assistant's message box (#Q5088, #Q5422): Lore's one chat input, in place
+ * of `AiChatComposer`, through `AiChatPanel`'s `renderComposer`. Supports `/`
+ * commands & project chat skills, `#` reference picker (quests, folios, epics),
+ * narrow-only Model and `./src` session override pills, file uploads, voice
+ * dictation, and one client-side queued follow-up while a turn is running.
  *
  * What is typed lives here, so a re-render of the panel never drops it.
  */
@@ -40,11 +83,85 @@ const AssistantComposer = (props: AssistantComposerProps) => {
   const [value, setValue] = useState("");
   const [pending, setPending] = useState<AiChatFile[]>([]);
   const [uploading, setUploading] = useState(0);
+  const [queued, setQueued] = useState<
+    { text: string; files: AiChatFile[] } | undefined
+  >();
   const current = useRef(value);
   current.current = value;
   const dictation = useChatInputDictation(() => current.current, setValue);
   const root = useRef<HTMLDivElement>(null);
   const waiting = Boolean(props.waiting);
+
+  // Clear queued follow-up on conversation or agent switch, without dropping a
+  // follow-up queued during turn 1 when `conversationId` transitions from
+  // `undefined` to the newly created room id.
+  const [prevScope, setPrevScope] = useState({
+    conversationId: props.conversationId,
+    agentId: props.agentId,
+  });
+  if (
+    prevScope.agentId !== props.agentId ||
+    (prevScope.conversationId !== undefined &&
+      prevScope.conversationId !== props.conversationId)
+  ) {
+    setPrevScope({
+      conversationId: props.conversationId,
+      agentId: props.agentId,
+    });
+    if (queued) setQueued(undefined);
+  } else if (prevScope.conversationId !== props.conversationId) {
+    setPrevScope({
+      conversationId: props.conversationId,
+      agentId: props.agentId,
+    });
+  }
+
+  // Track Stop clicks so a stopped turn never auto-sends a queued follow-up.
+  const stoppedRef = useRef(false);
+  const wasBusyRef = useRef(Boolean(props.busy));
+
+  const dispatchMessage = (message: string, files: AiChatFile[]) => {
+    if (props.onSendWithFiles) {
+      props.onSendWithFiles(message, files);
+      return;
+    }
+    props.onSend(message);
+  };
+  const dispatchRef = useRef(dispatchMessage);
+  dispatchRef.current = dispatchMessage;
+
+  useEffect(() => {
+    const isBusy = Boolean(props.busy);
+    if (!wasBusyRef.current && isBusy) {
+      stoppedRef.current = false;
+    }
+    const endedNaturally =
+      wasBusyRef.current && !isBusy && !waiting && !stoppedRef.current;
+    wasBusyRef.current = isBusy;
+    if (endedNaturally && queued) {
+      const next = queued;
+      setQueued(undefined);
+      dispatchRef.current(next.text, next.files);
+    }
+  }, [props.busy, waiting, queued]);
+
+  const [lastFillId, setLastFillId] = useState<number | undefined>();
+  if (props.draftFill && props.draftFill.id !== lastFillId) {
+    setLastFillId(props.draftFill.id);
+    setValue(props.draftFill.text);
+  }
+
+  useEffect(() => {
+    if (!props.draftFill) return;
+    const text = props.draftFill.text;
+    window.requestAnimationFrame(() => {
+      const ta = root.current?.querySelector("textarea");
+      if (ta) {
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(text.length, text.length);
+      }
+    });
+  }, [props.draftFill?.id]);
 
   useEffect(() => {
     // Not on a touch screen, where a focused field opens the keyboard over
@@ -83,17 +200,109 @@ const AssistantComposer = (props: AssistantComposerProps) => {
     }
     dictation.abort();
     setValue("");
-    if (pending.length > 0 && props.onSendWithFiles) {
-      const files = pending;
-      setPending([]);
-      props.onSendWithFiles(message, files);
-      return;
-    }
-    props.onSend(message);
+    const files = pending;
+    if (files.length > 0) setPending([]);
+    dispatchMessage(message, files);
   };
 
+  const canQueue = Boolean(
+    props.busy &&
+    !waiting &&
+    !queued &&
+    uploading === 0 &&
+    (value.trim().length > 0 || pending.length > 0),
+  );
+
+  const queue = () => {
+    const message = value.trim();
+    if (!canQueue || (!message && pending.length === 0)) return;
+    dictation.abort();
+    setQueued({ text: message, files: pending });
+    setValue("");
+    setPending([]);
+  };
+
+  const handleStop = () => {
+    stoppedRef.current = true;
+    props.onStop?.();
+  };
+
+  const commands: ChatInputCommand[] = [
+    ...(!props.busy
+      ? [
+          {
+            name: "clear",
+            description: tr("assistant.command.clear"),
+            run: props.onClear,
+          },
+        ]
+      : []),
+    ...(props.session?.skills ?? []).map((skill) => ({
+      name: skill.name,
+      description: skill.description || `/${skill.name}`,
+      insert: `/${skill.name} `,
+    })),
+  ];
+
+  const sessionLocked = Boolean(
+    props.busy ||
+    waiting ||
+    props.sessionUpdating ||
+    props.session?.activeStatus === "running" ||
+    props.session?.activeStatus === "paused",
+  );
+
   return (
-    <div ref={root} data-testid="ai-chat-composer">
+    <div ref={root} data-testid="ai-chat-composer" className="space-y-1.5">
+      {queued && (
+        <div
+          data-testid="assistant-queued-strip"
+          className="bg-muted/60 flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs"
+        >
+          <span className="text-muted-foreground shrink-0 font-medium">
+            Queued
+          </span>
+          <span className="min-w-0 flex-1 truncate">
+            {queued.text ||
+              `${queued.files.length} file${queued.files.length === 1 ? "" : "s"}`}
+          </span>
+          {queued.files.length > 0 && queued.text && (
+            <span className="text-muted-foreground shrink-0 font-mono text-[11px]">
+              +{queued.files.length}
+            </span>
+          )}
+          <Button
+            type="button"
+            variant="minimal"
+            size="xs"
+            data-testid="assistant-queued-edit"
+            className="h-6 gap-1 px-1.5 text-xs"
+            onClick={() => {
+              setValue(queued.text);
+              setPending(queued.files);
+              setQueued(undefined);
+              window.requestAnimationFrame(() => {
+                root.current?.querySelector("textarea")?.focus();
+              });
+            }}
+          >
+            <Pencil className="size-3" />
+            Edit
+          </Button>
+          <Button
+            type="button"
+            variant="minimal"
+            size="xs"
+            data-testid="assistant-queued-cancel"
+            className="text-muted-foreground hover:text-foreground h-6 gap-1 px-1.5 text-xs"
+            onClick={() => setQueued(undefined)}
+          >
+            <X className="size-3" />
+            Cancel
+          </Button>
+        </div>
+      )}
+
       <ChatInput
         value={value}
         onValueChange={setValue}
@@ -112,9 +321,24 @@ const AssistantComposer = (props: AssistantComposerProps) => {
           (value.trim().length > 0 || pending.length > 0)
         }
         busy={props.busy}
-        onStop={props.onStop}
+        onStop={handleStop}
+        onQueue={!waiting ? queue : undefined}
+        canQueue={canQueue}
+        queueLabel="Queue follow-up"
         sendLabel={tr("chatInput.send")}
         dictation={dictation}
+        toolbarStart={
+          props.session && props.onSelectModel && props.onSelectSource ? (
+            <AssistantSessionPills
+              session={props.session}
+              draftOverrides={props.draftOverrides}
+              hasConversation={Boolean(props.conversationId)}
+              locked={sessionLocked}
+              onSelectModel={props.onSelectModel}
+              onSelectSource={props.onSelectSource}
+            />
+          ) : undefined
+        }
         {...(props.onUpload
           ? {
               attachments: (pending.length > 0 || uploading > 0) && (
@@ -140,18 +364,11 @@ const AssistantComposer = (props: AssistantComposerProps) => {
               attachLabel: tr("chat.composer.attach"),
             }
           : {})}
-        // Not while a turn runs: its answer would stream into the new
-        // conversation. Stop it first, then clear.
-        commands={
-          props.busy
-            ? []
-            : [
-                {
-                  name: "clear",
-                  description: tr("assistant.command.clear"),
-                  run: props.onClear,
-                },
-              ]
+        commands={commands}
+        references={
+          props.onSearchReferences
+            ? { search: props.onSearchReferences, label: "References" }
+            : undefined
         }
         testIds={{
           input: "assistant-composer-input",
@@ -160,7 +377,9 @@ const AssistantComposer = (props: AssistantComposerProps) => {
           fileInput: "assistant-file-input",
           send: "assistant-composer-send",
           stop: "assistant-composer-stop",
+          queue: "assistant-composer-queue",
           commands: "assistant-composer-commands",
+          references: "assistant-composer-references",
         }}
       />
     </div>

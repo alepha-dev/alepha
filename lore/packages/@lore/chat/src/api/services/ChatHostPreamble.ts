@@ -411,7 +411,7 @@ export class ChatHostPreamble {
         [
           "## Project skills",
           "",
-          `This project defines reusable prompts you can load as skills. When a request matches one of them, call \`prompt_get\` with its \`name\` and \`project: ${projectId}\` and follow its steps:`,
+          `This project defines reusable prompts you can load as skills. When a request matches one of them, call \`prompt_get\` with its \`name\` and \`project: ${projectId}\` and follow its steps. A message starting with \`/<name>\` explicitly invokes that skill: load it with \`prompt_get\` and treat any trailing text as context or arguments.`,
           "",
           list,
         ].join("\n"),
