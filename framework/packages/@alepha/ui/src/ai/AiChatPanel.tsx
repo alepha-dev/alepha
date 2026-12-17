@@ -142,6 +142,10 @@ export interface AiChatViewProps {
    * scrolls it into view (#Q5419, #Q5421).
    */
   focusedStepId?: string;
+  /**
+   * Per-message action row rendered under finished `assistant` messages (#Q5420).
+   */
+  renderMessageActions?: (item: AiChatItem) => ReactNode;
 }
 
 /**
@@ -177,9 +181,15 @@ export interface AiChatPanelProps extends AiChatViewProps {
    */
   onMaximize?: () => void;
   /**
-   * The panel fills the screen: the button reads as the way back.
+   * The panel fills the screen: constrains thread and composer to `max-w-3xl`
+   * and reads the button as the way back (#Q5420).
    */
   maximized?: boolean;
+  /**
+   * Hides the panel's built-in header when an outer shell supplies its own
+   * top bar (#Q5420).
+   */
+  hideHeader?: boolean;
   /**
    * Renders the title, so a shell can give it its own element (a drawer
    * names its dialog with it). Defaults to a heading.
@@ -239,80 +249,84 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     <div data-testid="ai-chat" className="flex h-full min-h-0 w-full flex-col">
       {/* `h-14`, the height of `AppShell`'s header: docked beside a page, the
           two headers' bottom lines continue each other (#Q3584). */}
-      <div
-        {...props.headerProps}
-        data-testid="ai-chat-header"
-        className={cn(
-          "border-border flex h-14 shrink-0 items-center gap-2 border-b ps-4 pe-2.5",
-          props.headerProps?.className,
-        )}
-      >
-        {props.icon ?? <Sparkles className="text-primary size-4 shrink-0" />}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {props.renderTitle ? (
-            props.renderTitle(title, titleClassName)
-          ) : (
-            <h2 className={titleClassName}>{title}</h2>
+      {!props.hideHeader && (
+        <div
+          {...props.headerProps}
+          data-testid="ai-chat-header"
+          className={cn(
+            "border-border flex h-14 shrink-0 items-center gap-2 border-b ps-4 pe-2.5",
+            props.headerProps?.className,
           )}
-          {props.subtitle && (
-            <p
-              data-testid="ai-chat-subtitle"
-              className="text-muted-foreground truncate text-xs leading-tight"
-            >
-              {props.subtitle}
-            </p>
-          )}
-        </div>
-        {props.headerActions}
-        {props.history !== false && (
-          <AiChatHistory
-            current={chat.conversationId}
-            scope={props.scope}
-            persona={props.persona}
-            disabled={chat.loading}
-            onOpen={(id) => chat.open(id)}
-          />
-        )}
-        <AiChatHeaderButton
-          disabled={chat.loading || empty}
-          label={tr("ai.chat.new", { default: "New conversation" })}
-          onClick={() => chat.open(undefined)}
         >
-          <SquarePen className="size-4" />
-        </AiChatHeaderButton>
-        {props.onMinimize && (
-          <AiChatHeaderButton
-            label={tr("ai.chat.minimize", { default: "Minimize" })}
-            onClick={props.onMinimize}
-          >
-            <Minus className="size-4" />
-          </AiChatHeaderButton>
-        )}
-        {props.onMaximize && (
-          <AiChatHeaderButton
-            data-testid="ai-chat-maximize"
-            aria-pressed={Boolean(props.maximized)}
-            label={
-              props.maximized
-                ? tr("ai.chat.exitFullscreen", { default: "Exit full screen" })
-                : tr("ai.chat.fullscreen", { default: "Full screen" })
-            }
-            onClick={props.onMaximize}
-          >
-            {props.maximized ? (
-              <Minimize2 className="size-4" />
+          {props.icon ?? <Sparkles className="text-primary size-4 shrink-0" />}
+          <div className="flex min-w-0 flex-1 flex-col">
+            {props.renderTitle ? (
+              props.renderTitle(title, titleClassName)
             ) : (
-              <Maximize2 className="size-4" />
+              <h2 className={titleClassName}>{title}</h2>
             )}
+            {props.subtitle && (
+              <p
+                data-testid="ai-chat-subtitle"
+                className="text-muted-foreground truncate text-xs leading-tight"
+              >
+                {props.subtitle}
+              </p>
+            )}
+          </div>
+          {props.headerActions}
+          {props.history !== false && (
+            <AiChatHistory
+              current={chat.conversationId}
+              scope={props.scope}
+              persona={props.persona}
+              disabled={chat.loading}
+              onOpen={(id) => chat.open(id)}
+            />
+          )}
+          <AiChatHeaderButton
+            disabled={chat.loading || empty}
+            label={tr("ai.chat.new", { default: "New conversation" })}
+            onClick={() => chat.open(undefined)}
+          >
+            <SquarePen className="size-4" />
           </AiChatHeaderButton>
-        )}
-        <AiChatHeaderButton
-          label={tr("ai.chat.close", { default: "Close" })}
-          onClick={props.onClose}
-        >
-          <X className="size-4" />
-        </AiChatHeaderButton>
-      </div>
+          {props.onMinimize && (
+            <AiChatHeaderButton
+              label={tr("ai.chat.minimize", { default: "Minimize" })}
+              onClick={props.onMinimize}
+            >
+              <Minus className="size-4" />
+            </AiChatHeaderButton>
+          )}
+          {props.onMaximize && (
+            <AiChatHeaderButton
+              data-testid="ai-chat-maximize"
+              aria-pressed={Boolean(props.maximized)}
+              label={
+                props.maximized
+                  ? tr("ai.chat.exitFullscreen", {
+                      default: "Exit full screen",
+                    })
+                  : tr("ai.chat.fullscreen", { default: "Full screen" })
+              }
+              onClick={props.onMaximize}
+            >
+              {props.maximized ? (
+                <Minimize2 className="size-4" />
+              ) : (
+                <Maximize2 className="size-4" />
+              )}
+            </AiChatHeaderButton>
+          )}
+          <AiChatHeaderButton
+            label={tr("ai.chat.close", { default: "Close" })}
+            onClick={props.onClose}
+          >
+            <X className="size-4" />
+          </AiChatHeaderButton>
+        </div>
+      )}
       <div
         ref={thread}
         data-testid="ai-chat-thread"
@@ -321,115 +335,129 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
         // the thread outgrows the panel (#Q3174). `overflow-x-hidden`: a
         // line wider than the column scrolls inside itself, never the whole
         // thread sideways (#Q4546).
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 py-4 *:shrink-0"
+        className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 py-4"
       >
-        {empty ? (
-          <AiChatEmpty
-            hero={props.emptyHero}
-            centered={props.emptyCentered}
-            suggestions={props.suggestions}
-            disabled={chat.loading}
-            onPick={(prompt) => chat.send(prompt)}
-          />
-        ) : (
-          <>
-            {rows.map((row) =>
-              row.kind === "tools" ? (
-                <AiChatToolTrace
-                  key={row.key}
-                  tools={row.tools}
-                  busy={row === turnTrace}
-                  startedAt={row.startedAt}
-                  finishedAt={row.finishedAt}
-                  jobUrl={row.jobUrl}
-                  focusedStepId={props.focusedStepId}
-                  label={props.toolLabel}
-                  summary={props.toolSummary}
-                  renderContent={props.renderContent}
-                />
-              ) : (
-                <AiChatMessage
-                  key={row.item.id}
-                  item={row.item}
-                  renderLink={props.renderLink}
-                  renderContent={props.renderContent}
-                  renderFiles={props.renderFiles}
-                  toolLabel={props.toolLabel}
-                  // Only where continuing still means "this answer": the
-                  // last line, with no turn running and no card waiting.
-                  onContinue={
-                    row.item.cut &&
-                    row.item === chat.items[chat.items.length - 1] &&
-                    !chat.loading &&
-                    !chat.pending
-                      ? () =>
-                          void chat.send(
-                            tr("ai.chat.continueMessage", {
-                              default: "Continue",
-                            }),
-                          )
-                      : undefined
-                  }
-                />
-              ),
-            )}
-            {chat.streaming && (
-              <div
-                data-testid="ai-chat-streaming"
-                className="me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words"
-              >
-                {props.renderContent ? (
-                  props.renderContent(chat.streaming)
-                ) : (
-                  <MarkdownView
-                    content={chat.streaming}
-                    renderLink={props.renderLink}
+        <div
+          data-testid="ai-chat-thread-inner"
+          className={cn(
+            "flex min-h-full w-full flex-col gap-3 *:shrink-0",
+            props.maximized && "mx-auto max-w-3xl",
+          )}
+        >
+          {empty ? (
+            <AiChatEmpty
+              hero={props.emptyHero}
+              centered={props.emptyCentered}
+              suggestions={props.suggestions}
+              disabled={chat.loading}
+              onPick={(prompt) => chat.send(prompt)}
+            />
+          ) : (
+            <>
+              {rows.map((row) =>
+                row.kind === "tools" ? (
+                  <AiChatToolTrace
+                    key={row.key}
+                    tools={row.tools}
+                    busy={row === turnTrace}
+                    startedAt={row.startedAt}
+                    finishedAt={row.finishedAt}
+                    jobUrl={row.jobUrl}
+                    focusedStepId={props.focusedStepId}
+                    label={props.toolLabel}
+                    summary={props.toolSummary}
+                    renderContent={props.renderContent}
                   />
-                )}
-              </div>
-            )}
-            {busy && !turnTrace && !chat.streaming && (
-              <div
-                data-testid="ai-chat-thinking"
-                className="text-muted-foreground flex items-center gap-1.5 px-0.5 text-xs"
-                aria-live="polite"
-              >
-                <Spinner className="size-3.5" />
-                {tr("ai.chat.thinking", { default: "Thinking…" })}
-              </div>
-            )}
-            {chat.pending?.kind === "confirm" && Card && (
-              <Card
-                pending={chat.pending}
-                loading={chat.loading}
-                onApprove={() => chat.approve()}
-                onDeny={() => chat.deny()}
-              />
-            )}
-          </>
-        )}
-        {chat.error && (
-          <Alert variant="destructive" data-testid="ai-chat-error">
-            <AlertDescription>{chat.error}</AlertDescription>
-          </Alert>
-        )}
+                ) : (
+                  <AiChatMessage
+                    key={row.item.id}
+                    item={row.item}
+                    renderLink={props.renderLink}
+                    renderContent={props.renderContent}
+                    renderFiles={props.renderFiles}
+                    toolLabel={props.toolLabel}
+                    renderActions={props.renderMessageActions}
+                    // Only where continuing still means "this answer": the
+                    // last line, with no turn running and no card waiting.
+                    onContinue={
+                      row.item.cut &&
+                      row.item === chat.items[chat.items.length - 1] &&
+                      !chat.loading &&
+                      !chat.pending
+                        ? () =>
+                            void chat.send(
+                              tr("ai.chat.continueMessage", {
+                                default: "Continue",
+                              }),
+                            )
+                        : undefined
+                    }
+                  />
+                ),
+              )}
+              {chat.streaming && (
+                <div
+                  data-testid="ai-chat-streaming"
+                  className="me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words"
+                >
+                  {props.renderContent ? (
+                    props.renderContent(chat.streaming)
+                  ) : (
+                    <MarkdownView
+                      content={chat.streaming}
+                      renderLink={props.renderLink}
+                    />
+                  )}
+                </div>
+              )}
+              {busy && !turnTrace && !chat.streaming && (
+                <div
+                  data-testid="ai-chat-thinking"
+                  className="text-muted-foreground flex items-center gap-1.5 px-0.5 text-xs"
+                  aria-live="polite"
+                >
+                  <Spinner className="size-3.5" />
+                  {tr("ai.chat.thinking", { default: "Thinking…" })}
+                </div>
+              )}
+              {chat.pending?.kind === "confirm" && Card && (
+                <Card
+                  pending={chat.pending}
+                  loading={chat.loading}
+                  onApprove={() => chat.approve()}
+                  onDeny={() => chat.deny()}
+                />
+              )}
+            </>
+          )}
+          {chat.error && (
+            <Alert variant="destructive" data-testid="ai-chat-error">
+              <AlertDescription>{chat.error}</AlertDescription>
+            </Alert>
+          )}
+        </div>
       </div>
       <div className="border-border border-t px-3 pt-3 pb-2.5">
-        {(() => {
-          const composer: AiChatComposerProps = {
-            busy,
-            waiting: chat.pending?.kind === "confirm",
-            placeholder: props.placeholder,
-            focusOnOpen: props.focusOnOpen !== false,
-            onSend: (message) => void chat.send(message),
-            onStop: () => chat.stop(),
-          };
-          return props.renderComposer ? (
-            props.renderComposer(composer)
-          ) : (
-            <AiChatComposer {...composer} />
-          );
-        })()}
+        <div
+          data-testid="ai-chat-composer-inner"
+          className={cn("w-full", props.maximized && "mx-auto max-w-3xl")}
+        >
+          {(() => {
+            const composer: AiChatComposerProps = {
+              busy,
+              waiting: chat.pending?.kind === "confirm",
+              placeholder: props.placeholder,
+              focusOnOpen: props.focusOnOpen !== false,
+              onSend: (message) => void chat.send(message),
+              onStop: () => chat.stop(),
+            };
+            return props.renderComposer ? (
+              props.renderComposer(composer)
+            ) : (
+              <AiChatComposer {...composer} />
+            );
+          })()}
+        </div>
       </div>
     </div>
   );

@@ -1,14 +1,17 @@
-import { Dialog, DialogContent, DialogTitle } from "@alepha/ui";
 import {
   type AiChatActivity,
   type AiChatComposerProps,
   type AiChatFile,
   AiChatFloat,
+  type AiChatItem,
   AiChatPanel,
   type AiChatSuggestion,
   useAiChatFloatDrag,
 } from "@alepha/ui/ai";
-import type { ChatMessageController } from "@lore/chat/api";
+import type {
+  ChatAssistantController,
+  ChatMessageController,
+} from "@lore/chat/api";
 import { ChatAgentAvatar, useChatToolSummary } from "@lore/chat/web";
 import {
   assistantAskAtom,
@@ -25,6 +28,7 @@ import {
   useAlepha,
   useClient,
   useInject,
+  useQuery,
   useStore,
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -34,8 +38,11 @@ import { useEffect, useRef, useState } from "react";
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import AssistantComposer from "./AssistantComposer.tsx";
 import { assistantConfirmCard } from "./assistantConfirmCard.ts";
+import AssistantHarnessRail from "./AssistantHarnessRail.tsx";
+import AssistantHarnessShell from "./AssistantHarnessShell.tsx";
 import AssistantHeaderButton from "./AssistantHeaderButton.tsx";
 import AssistantHistory from "./AssistantHistory.tsx";
+import AssistantMessageActions from "./AssistantMessageActions.tsx";
 import {
   assistantActivityAtom,
   assistantOpenAtom,
@@ -115,8 +122,35 @@ const AssistantPanel = () => {
 
   const drag = useAiChatFloatDrag();
   const [maximized, setMaximized] = useState(false);
+  const [railOpen, setRailOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [panelKey, setPanelKey] = useState(0);
+
+  const assistantApi = useClient<ChatAssistantController>();
+  const sessionQuery = useQuery(
+    {
+      key: ["assistant-session", projectId, chat.conversationId, agent?.id],
+      enabled: available && open && (projectId ?? 0) > 0,
+      handler: () =>
+        assistantApi.getAssistantSession({
+          params: { projectId: projectId! },
+          query: {
+            ...(chat.conversationId ? { roomId: chat.conversationId } : {}),
+            ...(!chat.conversationId && agent?.id ? { agentId: agent.id } : {}),
+          },
+        }),
+    },
+    [
+      assistantApi,
+      available,
+      open,
+      projectId,
+      chat.conversationId,
+      agent?.id,
+      chat.answering,
+    ],
+  );
 
   // Track open -> close transitions so the floating card fades out in place.
   const [wasOpen, setWasOpen] = useState(open);
@@ -364,24 +398,58 @@ const AssistantPanel = () => {
     ),
   };
 
+  const renderMessageActions = (item: AiChatItem) => {
+    const jobId = chat.jobIdByMessageId[item.id];
+    const jobUrl =
+      canReadMachine && jobId ? `/${project.slug}/jobs/${jobId}` : undefined;
+    return <AssistantMessageActions content={item.content} jobUrl={jobUrl} />;
+  };
+
   if (open && maximized) {
+    const firstUser = chat.messages.find((m) => m.authorId && m.body.trim());
+    const conversationTitle = firstUser?.body
+      .split("\n")
+      .find((line) => line.trim())
+      ?.trim()
+      .slice(0, 80);
+
     return (
-      <Dialog open onOpenChange={(next) => next || setMaximized(false)}>
-        <DialogContent
-          showCloseButton={false}
-          data-testid="ai-chat-fullscreen"
-          className="flex h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 motion-reduce:data-open:animate-none sm:max-w-[calc(100vw-2rem)]"
-        >
+      <AssistantHarnessShell
+        icon={icon}
+        agentName={title}
+        conversationTitle={conversationTitle}
+        projectTitle={project.title}
+        session={sessionQuery.data}
+        railOpen={railOpen}
+        inspectorOpen={inspectorOpen}
+        onToggleRail={() => setRailOpen((v) => !v)}
+        onToggleInspector={() => setInspectorOpen((v) => !v)}
+        onCollapse={() => setMaximized(false)}
+        onClose={() => setOpen(false)}
+        rail={
+          <AssistantHarnessRail
+            projectId={project.id}
+            projectSlug={project.slug}
+            agents={agents}
+            selectedAgent={agent}
+            currentConversationId={chat.conversationId}
+            disabled={chat.loading}
+            onSelectAgent={select}
+            onNewSession={() => void chat.open()}
+            onOpenConversation={(id) => void chat.open(id)}
+            onNavigateChatRooms={() => setOpen(false)}
+          />
+        }
+        center={
           <AiChatPanel
             key={panelKey}
             {...panelProps}
             maximized
-            renderTitle={(heading, className) => (
-              <DialogTitle className={className}>{heading}</DialogTitle>
-            )}
+            hideHeader
+            renderMessageActions={renderMessageActions}
           />
-        </DialogContent>
-      </Dialog>
+        }
+      />
     );
   }
 
