@@ -9,7 +9,7 @@ import type { Comment } from "@lore/core/schemas";
 import { displayName } from "@lore/core/web";
 import { $inject } from "alepha";
 import { users } from "alepha/api/users";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 
 import {
   type ProjectErrorEvent,
@@ -36,6 +36,7 @@ export class ProjectErrorThread {
    */
   public static readonly SUBJECT = "error";
 
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly comments = $inject(CommentService);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly access = $inject(ProjectErrorAccess);
@@ -57,24 +58,32 @@ export class ProjectErrorThread {
   /**
    * Record a change of triage state, after the change itself.
    *
-   * ⚠️ Never thrown, and never rolled back into a refused verb: there is no
-   * transaction (D1), the status has already changed, and an error resolved
-   * with a missing line in its history is still resolved. The failure is
-   * logged at error level, so it reaches the errors inbox.
+   * ⚠️ Deferred through `DatabaseProvider.afterCommit` so callers running
+   * inside a transaction (such as `QuestDeletionService.delete` via
+   * `ProjectErrorQuestHandBack`, #Q5473) never invoke `BestEffort` inside an
+   * open transaction and discard the event on rollback. Outside a transaction,
+   * `afterCommit` runs immediately. The failure is logged at error level, so
+   * it still reaches the errors inbox.
    */
   public async record(
     errorId: number,
     kind: ProjectErrorEventKind,
     details: { actorId?: string; questId?: number } = {},
   ): Promise<void> {
-    await this.bestEffort.run(`Recording the '${kind}' event of an error`, () =>
-      this.events.create({
-        projectErrorId: errorId,
-        kind,
-        ...(details.actorId ? { actorId: details.actorId } : {}),
-        ...(details.questId !== undefined ? { questId: details.questId } : {}),
-      }),
-    );
+    await this.database.afterCommit(async () => {
+      await this.bestEffort.run(
+        `Recording the '${kind}' event of an error`,
+        () =>
+          this.events.create({
+            projectErrorId: errorId,
+            kind,
+            ...(details.actorId ? { actorId: details.actorId } : {}),
+            ...(details.questId !== undefined
+              ? { questId: details.questId }
+              : {}),
+          }),
+      );
+    });
   }
 
   /**
@@ -175,8 +184,10 @@ export class ProjectErrorThread {
    */
   public async deleteFor(errorIds: readonly number[]): Promise<void> {
     if (errorIds.length === 0) return;
-    await this.bestEffort.run("Deleting the comments of deleted errors", () =>
-      this.comments.deleteForSubjects(ProjectErrorThread.SUBJECT, errorIds),
+    await this.database.afterCommit(() =>
+      this.bestEffort.run("Deleting the comments of deleted errors", () =>
+        this.comments.deleteForSubjects(ProjectErrorThread.SUBJECT, errorIds),
+      ),
     );
   }
 

@@ -1,17 +1,29 @@
 import {
   BestEffort,
+  CommentService,
   eventSubscriptions,
   LoreAudits,
   LoreAuditService,
   ProjectController,
+  ProjectDeletionService,
   ProjectEventDelivery,
   ProjectMergeService,
   projectEvents,
   ResourceLinkService,
 } from "@lore/core/api";
-import { folioLinks } from "@lore/core/schemas";
+import { comments, folioLinks } from "@lore/core/schemas";
 import { createPresetRanks } from "@lore/core/testing";
+import { UseCaseController } from "@lore/plan-requirements/api";
 import {
+  personas,
+  useCaseActors,
+  useCaseAlternatives,
+  useCaseCriteria,
+  useCases,
+  useCaseSteps,
+} from "@lore/plan-requirements/schemas";
+import {
+  EpicReviewService,
   FeedbackController,
   QuestController,
   QuestReminders,
@@ -23,12 +35,25 @@ import {
   DirectoryController,
   FolioController,
   FolioAttachmentService,
+  FolioDirectoryService,
+  FolioNameService,
   FolioTableController,
   FolioTableService,
 } from "@lore/remember/api";
-import { folioColumns, folioRows, folios } from "@lore/remember/schemas";
+import {
+  folioColumns,
+  folioDirectories,
+  folioNames,
+  folioRows,
+  folios,
+} from "@lore/remember/schemas";
 import { AppService, ProjectErrorController } from "@lore/ship/api";
-import { appInstances, projectErrors, sigils } from "@lore/ship/schemas";
+import {
+  appInstances,
+  projectErrorEvents,
+  projectErrors,
+  sigils,
+} from "@lore/ship/schemas";
 import { $hook, Alepha, AlephaError, z } from "alepha";
 import { audits } from "alepha/api/audits";
 import { jobExecutionEntity, JobQueueProvider } from "alepha/api/jobs";
@@ -348,8 +373,20 @@ class RollbackRows extends TestEntityRepositories {
   public readonly folios = $repository(folios);
   public readonly folioColumns = $repository(folioColumns);
   public readonly folioRows = $repository(folioRows);
+  public readonly folioDirectories = $repository(folioDirectories);
+  public readonly folioNames = $repository(folioNames);
+  public readonly folioLinks = $repository(folioLinks);
+  public readonly comments = $repository(comments);
   public readonly appInstances = $repository(appInstances);
   public readonly sigils = $repository(sigils);
+  public readonly projectErrors = $repository(projectErrors);
+  public readonly projectErrorEvents = $repository(projectErrorEvents);
+  public readonly personas = $repository(personas);
+  public readonly useCases = $repository(useCases);
+  public readonly useCaseActors = $repository(useCaseActors);
+  public readonly useCaseSteps = $repository(useCaseSteps);
+  public readonly useCaseAlternatives = $repository(useCaseAlternatives);
+  public readonly useCaseCriteria = $repository(useCaseCriteria);
 }
 
 class RecordingQueue extends JobQueueProvider {
@@ -397,7 +434,7 @@ class FailingOwnerService extends OrganizationMemberService {
 class MidTransactionTripwire {
   public target?: {
     table: string;
-    event: "create" | "update";
+    event: "create" | "update" | "delete";
     onCall: number;
   };
   protected calls = 0;
@@ -432,7 +469,26 @@ class MidTransactionTripwire {
     },
   });
 
-  public arm(table: string, event: "create" | "update", onCall = 1): void {
+  protected readonly onDelete = $hook({
+    on: "repository:delete:after",
+    handler: ({ tableName }) => {
+      if (
+        this.target?.event === "delete" &&
+        this.target.table === tableName &&
+        ++this.calls === this.target.onCall
+      ) {
+        this.target = undefined;
+        this.calls = 0;
+        throw new AlephaError(`tripwire on delete ${tableName}`);
+      }
+    },
+  });
+
+  public arm(
+    table: string,
+    event: "create" | "update" | "delete",
+    onCall = 1,
+  ): void {
     this.calls = 0;
     this.target = { table, event, onCall };
   }
@@ -908,9 +964,11 @@ describe("transaction rollbacks and Postgres 25P02 safety (#Q5327)", () => {
         tables.restoreSnapshot(folio, snapshot!, project.createdBy),
       ).rejects.toThrow("tripwire on create folio_rows");
 
+      // Since #Q5473 `writeApplyColumnOperations` is transactional, so the
+      // failed `remove` + `reindex` above rolled back and all 3 columns stayed.
       expect(
         await rows.folioColumns.findMany({ where: { folioId: folio.id } }),
-      ).toHaveLength(2);
+      ).toHaveLength(3);
       expect(
         await rows.folioRows.findMany({ where: { folioId: folio.id } }),
       ).toHaveLength(2);
@@ -1099,6 +1157,410 @@ describe("transaction rollbacks and Postgres 25P02 safety (#Q5327)", () => {
         .testRemind(quest, time.nowISOString());
       expect(claimed).toBe(false);
       expect(await rows.events.count({ projectId: project.id })).toBe(0);
+    });
+  });
+
+  describe("remaining multi-table transactions (#Q5473)", () => {
+    it("rolls back all 4 scenario child tables when UseCaseService.writeScenario fails mid-write", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows, tripwire } = await boot();
+      const project = await createTestProject(app, {
+        capabilities: [{ key: "plan", options: { requirements: true } }],
+      });
+      await createPresetRanks(app, project.id);
+      const user: UserAccountToken = {
+        id: project.createdBy,
+        roles: ["user"],
+      };
+      const persona = await rows.personas.create({
+        projectId: project.id,
+        number: 1,
+        name: "Buyer",
+      });
+      const useCasesController = app.inject(UseCaseController);
+      const created = await useCasesController.createUseCase(
+        {
+          params: { projectId: project.id },
+          body: {
+            title: "Checkout",
+            actors: [{ personaId: persona.id, role: "primary" }],
+            steps: [{ text: "Original step" }],
+            alternatives: [{ key: "3a", text: "Original alt" }],
+            criteria: [{ text: "Original criterion" }],
+          },
+        },
+        { user },
+      );
+
+      tripwire.arm("use_case_criteria", "create", 1);
+      await expect(
+        useCasesController.updateUseCase(
+          {
+            params: { id: created.id },
+            body: {
+              actors: [{ personaId: persona.id, role: "beneficiary" }],
+              steps: [{ text: "Updated step" }],
+              alternatives: [{ key: "4a", text: "Updated alt" }],
+              criteria: [{ text: "Updated criterion" }],
+            },
+          },
+          { user },
+        ),
+      ).rejects.toThrow("tripwire on create use_case_criteria");
+
+      const steps = await rows.useCaseSteps.findMany({
+        where: { useCaseId: { eq: created.id } },
+      });
+      const alts = await rows.useCaseAlternatives.findMany({
+        where: { useCaseId: { eq: created.id } },
+      });
+      const criteria = await rows.useCaseCriteria.findMany({
+        where: { useCaseId: { eq: created.id } },
+      });
+      const actors = await rows.useCaseActors.findMany({
+        where: { useCaseId: { eq: created.id } },
+      });
+      const reloaded = await rows.useCases.getById(created.id);
+
+      expect(steps.map((it) => it.text)).toEqual(["Original step"]);
+      expect(alts.map((it) => it.text)).toEqual(["Original alt"]);
+      expect(criteria.map((it) => it.text)).toEqual(["Original criterion"]);
+      expect(actors.map((it) => it.role)).toEqual(["primary"]);
+      expect(reloaded.scenarioVersion).toBe(created.scenarioVersion);
+    });
+
+    it("rolls back earlier column operations when a later operation in FolioTableService.applyColumnOperations fails", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot();
+      const project = await createTestProject(app);
+      const folio = await createTestFolio(app, project, { type: "table" });
+      const tables = app.inject(FolioTableService);
+
+      await tables.applyColumnOperations(
+        folio,
+        [{ op: "add", name: "Name", type: "text" }],
+        project.createdBy,
+      );
+
+      await expect(
+        tables.applyColumnOperations(
+          folio,
+          [
+            { op: "add", name: "Status", type: "text" },
+            { op: "rename", column: "DoesNotExist", name: "Broken" },
+          ],
+          project.createdBy,
+        ),
+      ).rejects.toThrow("Column operation 2 (rename)");
+
+      const cols = await rows.folioColumns.findMany({
+        where: { folioId: { eq: folio.id } },
+      });
+      expect(cols.map((it) => it.name)).toEqual(["Name"]);
+    });
+
+    it("rolls back folio row and name reservation when FolioController.create fails during seedColumns, and handles ON CONFLICT claim inside transactions", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows, tripwire } = await boot();
+      const project = await createTestProject(app);
+      await createPresetRanks(app, project.id);
+      const user: UserAccountToken = {
+        id: project.createdBy,
+        roles: ["user"],
+      };
+      const controller = app.inject(FolioController);
+
+      tripwire.arm("folio_columns", "create", 1);
+      await expect(
+        controller.create(
+          {
+            body: {
+              projectId: project.id,
+              title: "Atomic Table",
+              type: "table",
+            },
+          },
+          { user },
+        ),
+      ).rejects.toThrow("tripwire on create folio_columns");
+
+      expect(
+        await rows.folios.findMany({
+          where: { projectId: { eq: project.id } },
+        }),
+      ).toHaveLength(0);
+      expect(
+        await rows.folioNames.findMany({
+          where: { rootScope: { eq: String(project.id) } },
+        }),
+      ).toHaveLength(0);
+
+      // Verify `FolioNameService.claim` actually collides on attempt 0 and
+      // retries via ON CONFLICT DO NOTHING inside a transaction without
+      // causing Postgres 25P02.
+      const names = app.inject(FolioNameService);
+      const database = app.inject(DatabaseProvider);
+      const scope = names.scopeOf(project.id);
+      const firstId = crypto.randomUUID();
+      await names.reserve("Shared", "folio", firstId, scope);
+      const originalAutoSuffix = names.autoSuffix.bind(names);
+      let autoSuffixCalls = 0;
+      names.autoSuffix = async (desired, key) => {
+        autoSuffixCalls += 1;
+        // Simulate a concurrent winner between `autoSuffix` and `insert`:
+        // attempt 0 returns the already-taken name so `ON CONFLICT DO NOTHING`
+        // returns zero rows and attempt 1 retries with the real suffix.
+        if (autoSuffixCalls === 1) return desired;
+        return await originalAutoSuffix(desired, key);
+      };
+      try {
+        const claimed = await database.transactional(async () => {
+          const secondName = await names.claim(
+            "Shared",
+            "folio",
+            crypto.randomUUID(),
+            scope,
+          );
+          // A follow-up query in the same transaction proves no 25P02 abort.
+          const count = await rows.folioNames.count({
+            rootScope: { eq: String(project.id) },
+          });
+          expect(count).toBe(2);
+          return secondName;
+        });
+        expect(autoSuffixCalls).toBe(2);
+        expect(claimed).toBe("Shared (1)");
+      } finally {
+        names.autoSuffix = originalAutoSuffix;
+      }
+    });
+
+    it("rolls back folio_names when FolioDirectoryService.create or rename fails", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows, tripwire } = await boot();
+      const project = await createTestProject(app);
+      const directories = app.inject(FolioDirectoryService);
+
+      tripwire.arm("folio_directories", "create", 1);
+      await expect(
+        directories.create({ projectId: project.id, name: "Specs" }),
+      ).rejects.toThrow("tripwire on create folio_directories");
+
+      expect(
+        await rows.folioDirectories.findMany({
+          where: { projectId: { eq: project.id } },
+        }),
+      ).toHaveLength(0);
+      expect(
+        await rows.folioNames.findMany({
+          where: { rootScope: { eq: String(project.id) } },
+        }),
+      ).toHaveLength(0);
+
+      const dir = await directories.create({
+        projectId: project.id,
+        name: "Specs",
+      });
+      tripwire.arm("folio_directories", "update", 1);
+      await expect(directories.rename(dir.id, "Guides")).rejects.toThrow(
+        "tripwire on update folio_directories",
+      );
+
+      const reloaded = await rows.folioDirectories.getById(dir.id);
+      expect(reloaded.name).toBe("Specs");
+      const reserved = await rows.folioNames.findOne({
+        where: { entityId: { eq: dir.id } },
+      });
+      expect(reserved?.lowerName).toBe("specs");
+    });
+
+    it("rolls back review row and sequence when EpicReviewService.create fails on items", async ({
+      expect,
+    }) => {
+      const { alepha: app, tripwire } = await boot();
+      const project = await createTestProject(app);
+      const epic = await createTestEpic(app, project, { status: "draft" });
+      const reviews = app.inject(EpicReviewService);
+      const sequences = app.inject(SequenceProvider);
+      const beforeSeq =
+        (await sequences.peek("reviewItemNumber", String(epic.id))) ?? 0;
+
+      tripwire.arm("epic_review_items", "create", 1);
+      await expect(
+        reviews.create(
+          epic,
+          { id: project.createdBy, roles: ["user"] },
+          {
+            summary: "Should roll back",
+            items: [{ kind: "question", title: "Q1" }],
+          },
+        ),
+      ).rejects.toThrow("tripwire on create epic_review_items");
+
+      expect(await reviews.countReviews(epic.id)).toBe(0);
+      expect(
+        (await sequences.peek("reviewItemNumber", String(epic.id))) ?? 0,
+      ).toBe(beforeSeq);
+    });
+
+    it("rolls back QuestDeletionService.delete (and defers handed_back error thread event) on mid-transaction failure", async ({
+      expect,
+    }) => {
+      class FailingCommentDelete extends CommentService {
+        public failNextDelete = false;
+
+        public override async deleteForSubjects(
+          ...args: Parameters<CommentService["deleteForSubjects"]>
+        ): Promise<void> {
+          if (this.failNextDelete) {
+            this.failNextDelete = false;
+            throw new AlephaError("comment cleanup failed mid-transaction");
+          }
+          await super.deleteForSubjects(...args);
+        }
+      }
+
+      const { alepha: app, rows } = await boot((container) => {
+        container.with({ provide: CommentService, use: FailingCommentDelete });
+      });
+      const project = await createTestProject(app);
+      await createPresetRanks(app, project.id);
+      const user: UserAccountToken = {
+        id: project.createdBy,
+        roles: ["user"],
+      };
+      const error = await rows.projectErrors.create({
+        projectId: project.id,
+        fingerprint: "fp-del-tx",
+        name: "AlephaError",
+        message: "Boom",
+        status: "open",
+        count: 1,
+        firstSeenAt: new Date().toISOString(),
+        lastSeenAt: new Date().toISOString(),
+      });
+      const target = await createTestQuest(app, project, {
+        source: { projectErrorId: error.id },
+      });
+      await rows.projectErrors.updateById(error.id, {
+        status: `quest:${target.id}`,
+      });
+      const dependent = await createTestQuest(app, project, {
+        dependsOn: target.id,
+      });
+      await rows.folioLinks.create({
+        fromType: "quest",
+        fromId: String(target.id),
+        targetType: "quest",
+        toId: String(dependent.id),
+      });
+
+      // Fail on the 5th and final step (`comments.deleteForSubjects`), after
+      // `dependsOn` clear, `ProjectErrorQuestHandBack`, outbound link delete,
+      // and `quests.deleteById` have all run inside the transaction.
+      app.inject(FailingCommentDelete).failNextDelete = true;
+      await expect(
+        app
+          .inject(QuestController)
+          .deleteQuest({ params: { id: target.id } }, { user }),
+      ).rejects.toThrow("comment cleanup failed mid-transaction");
+
+      expect((await rows.quests.getById(dependent.id)).dependsOn).toBe(
+        target.id,
+      );
+      expect((await rows.projectErrors.getById(error.id)).status).toBe(
+        `quest:${target.id}`,
+      );
+      expect(
+        await rows.projectErrorEvents.findMany({
+          where: { projectErrorId: { eq: error.id } },
+        }),
+      ).toHaveLength(0);
+      expect(
+        await rows.folioLinks.findMany({
+          where: {
+            fromType: { eq: "quest" },
+            fromId: { eq: String(target.id) },
+          },
+        }),
+      ).toHaveLength(1);
+      expect(await rows.quests.findById(target.id)).toBeDefined();
+
+      // Now let the delete commit and confirm the deferred `handed_back` event fires.
+      await app
+        .inject(QuestController)
+        .deleteQuest({ params: { id: target.id } }, { user });
+      expect((await rows.projectErrors.getById(error.id)).status).toBe("open");
+      expect(
+        await rows.projectErrorEvents.findMany({
+          where: {
+            projectErrorId: { eq: error.id },
+            kind: { eq: "handed_back" },
+          },
+        }),
+      ).toHaveLength(1);
+    });
+
+    it("rolls back ResourceLinkService.syncLinks when inserting replacement links fails", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows, tripwire } = await boot();
+      const project = await createTestProject(app);
+      const q1 = await createTestQuest(app, project);
+      const q2 = await createTestQuest(app, project);
+      const links = app.inject(ResourceLinkService);
+
+      await links.syncLinks(
+        { kind: "quest", id: q1.id, projectId: project.id },
+        `See [[#Q${q2.shortId}]]`,
+      );
+
+      tripwire.arm("folio_links", "create", 1);
+      await expect(
+        links.syncLinks(
+          { kind: "quest", id: q1.id, projectId: project.id },
+          `Still [[#Q${q2.shortId}]]`,
+        ),
+      ).rejects.toThrow("tripwire on create folio_links");
+
+      const surviving = await rows.folioLinks.findMany({
+        where: { fromType: { eq: "quest" }, fromId: { eq: String(q1.id) } },
+      });
+      expect(surviving).toHaveLength(1);
+      expect(surviving[0]?.toId).toBe(String(q2.id));
+    });
+
+    it("rolls back project, slug, memberships, and quests when ProjectDeletionService.deleteProject fails mid-transaction", async ({
+      expect,
+    }) => {
+      const { alepha: app, rows } = await boot();
+      const project = await createTestProject(app, {
+        title: "Keep Me",
+        slug: "keep-me",
+      });
+      await createPresetRanks(app, project.id);
+      const quest = await createTestQuest(app, project);
+
+      const deletion = app.inject(ProjectDeletionService);
+      deletion.registerStep({
+        order: 99,
+        run: async () => {
+          throw new AlephaError("post-delete step failed");
+        },
+      });
+
+      await expect(deletion.deleteProject(project.id)).rejects.toThrow(
+        "post-delete step failed",
+      );
+
+      const reloaded = await rows.projects.findById(project.id);
+      expect(reloaded).toBeDefined();
+      expect(reloaded?.slug).toBe("keep-me");
+      expect(await rows.quests.findById(quest.id)).toBeDefined();
     });
   });
 });

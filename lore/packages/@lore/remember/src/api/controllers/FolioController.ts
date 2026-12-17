@@ -12,7 +12,7 @@ import { $inject, z } from "alepha";
 import { users } from "alepha/api/users";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, $sequence } from "alepha/orm";
+import { $repository, $sequence, DatabaseProvider } from "alepha/orm";
 import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
 import {
   $action,
@@ -84,6 +84,7 @@ type FolioListColumn =
   | "content";
 
 export class FolioController {
+  protected readonly database = $inject(DatabaseProvider);
   folios = $repository(folios);
   protected readonly directories = $repository(folioDirectories);
   /**
@@ -1101,23 +1102,20 @@ export class FolioController {
       );
       // Drive-style: a title already taken in this folder is suffixed
       // rather than refused, exactly as `FolioDirectoryService.create`
-      // does for a directory. The name is CLAIMED before the row exists,
-      // under an id generated here (#Q2548): there is no transaction (D1),
-      // so a reservation written after the insert could lose the race and
-      // leave a committed folio with the same title and no reservation. A
-      // racer that loses the claim re-suffixes instead.
+      // does for a directory. Claim, sequence, folio insert, and table
+      // column/row seeding run inside one transaction (#Q5473) so any
+      // failure rolls back the reservation and partial table cleanly.
       const scope = this.nameService.scopeOf(body.projectId, directoryId);
       const id = this.crypto.randomUUIDv7(this.dateTime.nowMillis());
-      const title = await this.nameService.claim(
-        body.title,
-        "folio",
-        id,
-        scope,
-      );
-      let folio: Folio;
-      try {
+      const created = await this.database.transactional(async () => {
+        const title = await this.nameService.claim(
+          body.title,
+          "folio",
+          id,
+          scope,
+        );
         const shortId = await this.folioShortId.next(String(body.projectId));
-        folio = await this.folios.create({
+        const folio = await this.folios.create({
           id,
           projectId: body.projectId,
           shortId,
@@ -1141,23 +1139,17 @@ export class FolioController {
                 content,
               }),
         });
-      } catch (error) {
-        await this.bestEffort.run(
-          "createFolio: releasing the claimed name failed",
-          () => this.nameService.releaseByEntity(id),
-        );
-        throw error;
-      }
-      const created = folio;
-      // A table's columns (or the table it copies) follow the row: a
-      // failure here leaves a table with no columns, which the grid offers
-      // to fill, and is reported rather than swallowed.
-      if (isTable) {
-        if (source) {
-          await this.tables.copyTable(source.id, created.id, created.projectId);
-        } else await this.tables.seedColumns(created, body.columns ?? []);
-      }
-      // Everything below follows the committed row, and is best effort
+        if (isTable) {
+          if (source) {
+            await this.tables.copyTable(source.id, folio.id, folio.projectId);
+          } else {
+            await this.tables.seedColumns(folio, body.columns ?? []);
+          }
+        }
+        return folio;
+      });
+      // Everything below follows the committed row (via `afterCommit` so an
+      // enclosing transaction stays `25P02`-safe), and is best effort
       // (#Q2555): a failure is logged as an error, never a 500 that invites
       // a retry creating a second folio.
       //
@@ -1170,33 +1162,35 @@ export class FolioController {
       // link sync is redone by the next save, a missed revision leaves the
       // History tab without its baseline, a missed audit leaves the feed
       // without the line.
-      await Promise.all([
-        isProtected
-          ? undefined
-          : // A brand-new id has no links to clear, so the delete is skipped.
-            this.bestEffort.run("createFolio: link sync failed", () =>
-              this.linkService.syncLinks(this.folioSource(created), content, {
-                created: true,
-              }),
-            ),
-        // Seed the revision log with a `create` entry. Snapshot is the folio
-        // as it stands right after insert: the History tab's baseline to
-        // diff later edits against. A new folio has no revision to fold
-        // into, no live row to fill and nothing over the cap, so nothing is
-        // read first.
-        this.bestEffort.run("createFolio: create revision failed", () =>
-          this.historyService.recordRevision(created, user.id, {
-            action: "create",
-            first: true,
-          }),
-        ),
-        this.logFolio("create", folio, user, { protected: isProtected }),
-      ]);
+      await this.database.afterCommit(async () => {
+        await Promise.all([
+          isProtected
+            ? undefined
+            : // A brand-new id has no links to clear, so the delete is skipped.
+              this.bestEffort.run("createFolio: link sync failed", () =>
+                this.linkService.syncLinks(this.folioSource(created), content, {
+                  created: true,
+                }),
+              ),
+          // Seed the revision log with a `create` entry. Snapshot is the folio
+          // as it stands right after insert: the History tab's baseline to
+          // diff later edits against. A new folio has no revision to fold
+          // into, no live row to fill and nothing over the cap, so nothing is
+          // read first.
+          this.bestEffort.run("createFolio: create revision failed", () =>
+            this.historyService.recordRevision(created, user.id, {
+              action: "create",
+              first: true,
+            }),
+          ),
+          this.logFolio("create", created, user, { protected: isProtected }),
+        ]);
+      });
 
       // Always true here: a brand-new folio has nothing to fold into. Sent
       // anyway so the two save paths answer the same shape and the client
       // never has to ask which one it called.
-      return { ...folio, epicId: undefined, revisionsChanged: true };
+      return { ...created, epicId: undefined, revisionsChanged: true };
     },
   });
 

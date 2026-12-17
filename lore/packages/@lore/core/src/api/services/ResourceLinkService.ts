@@ -1,5 +1,5 @@
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 
 import { splitMarkdownCode } from "../../web/app/components/shared/element/markdownCodeSegments.ts";
 import { type FolioLink, folioLinks } from "../entities/folioLinks.ts";
@@ -69,6 +69,7 @@ export class ResourceLinkService {
    */
   protected readonly MAX_LINKS_PER_FOLIO = 200;
 
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly links = $repository(folioLinks);
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly bound = $inject(BoundParameters);
@@ -197,18 +198,14 @@ export class ResourceLinkService {
 
   /**
    * Replace the set of outbound links of a source with the references parsed
-   * from the supplied content. Idempotent.
-   *
-   * Not atomic, and there is no transaction to make it so (D1): a failure
-   * between the delete and the insert leaves the source with fewer links
-   * than its content names, until its next save re-syncs them. Callers run
-   * it after their main write, through `BestEffort` (#Q2555).
+   * from the supplied content. Idempotent and atomic (#Q5473): delete and
+   * insert run in a single transaction so a failure mid-sync never leaves a
+   * source with wiped links. Callers run it after their main write, through
+   * `BestEffort` (#Q2555).
    *
    * ⚠️ **Pass `created` on a create path.** The source id is brand new there,
-   * so the DELETE below cannot match a row - it is one wasted statement on
-   * every quest, epic and folio ever made, and on D1 a statement is a round
-   * trip. It showed worst where creates are batched: a 31-row CSV import
-   * spent 31 of its 226 statements on deletes that matched nothing (#Q2146).
+   * so the DELETE below cannot match a row — skipping it saves a statement on
+   * every create.
    *
    * ⚠️ It is a CREATE flag, not a "there is nothing to insert" flag. The
    * update path needs the delete unconditionally, because previous links may
@@ -223,47 +220,36 @@ export class ResourceLinkService {
   ): Promise<void> {
     const fromId = String(source.id);
     const tokens = this.parseTokens(content);
-    // The lookup and the delete of the old rows in one step (#Q2637): the
-    // delete does not depend on what the body names. A failure of either
-    // leaves what the delete-then-insert always could on D1, a source with
-    // fewer link rows than its body, which its next save re-syncs.
-    const [targets] = await Promise.all([
-      this.resolveTokenIds(tokens, source.projectId, {
-        kind: source.kind,
-        id: fromId,
-      }),
-      // Mentions only: a `filed` row is an explicit act no body holds, and
-      // an epic whose description is saved must keep the folios it files
-      // (#Q2626).
-      opts.created
-        ? undefined
-        : this.links.deleteMany({
-            fromType: { eq: source.kind },
-            fromId: { eq: fromId },
-            relation: { isNull: true },
-          }),
-    ]);
+    const targets = await this.resolveTokenIds(tokens, source.projectId, {
+      kind: source.kind,
+      id: fromId,
+    });
 
-    if (targets.length === 0) return;
+    if (opts.created && targets.length === 0) return;
 
-    // One multi-row INSERT, not one per target. This runs on EVERY folio
-    // and quest write, and on D1 an insert is a round trip: a folio with
-    // 20 wiki links used to pay 20 of them per save, and now pays one.
-    //
-    // ⚠️ `createMany` chunks by the driver's parameter ceiling (twenty of
-    // these rows per statement on D1, since 2026-09-05: a folio with 28
-    // links used to fail its save with `too many SQL variables`) and its
-    // batches are not atomic on their own. That costs little here: this
-    // delete-then-insert was never atomic on D1 either, and the next save
-    // of the source re-syncs whatever a failure left out.
-    await this.links.createMany(
-      targets.map((target) => ({
-        fromType: source.kind,
-        fromId,
-        toId: target.toId,
-        targetType: target.targetType,
-      })),
-    );
+    await this.database.transactional(async () => {
+      if (!opts.created) {
+        // Mentions only: a `filed` row is an explicit act no body holds, and
+        // an epic whose description is saved must keep the folios it files
+        // (#Q2626).
+        await this.links.deleteMany({
+          fromType: { eq: source.kind },
+          fromId: { eq: fromId },
+          relation: { isNull: true },
+        });
+      }
+
+      if (targets.length === 0) return;
+
+      await this.links.createMany(
+        targets.map((target) => ({
+          fromType: source.kind,
+          fromId,
+          toId: target.toId,
+          targetType: target.targetType,
+        })),
+      );
+    });
   }
 
   /**
@@ -280,18 +266,20 @@ export class ResourceLinkService {
       child.id,
     ]);
     if (current.get(child.id) === String(parent.id)) return false;
-    await this.links.deleteMany({
-      fromType: { eq: parent.kind },
-      targetType: { eq: child.kind },
-      toId: { eq: child.id },
-      relation: { eq: "filed" },
-    });
-    await this.links.create({
-      fromType: parent.kind,
-      fromId: String(parent.id),
-      targetType: child.kind,
-      toId: child.id,
-      relation: "filed",
+    await this.database.transactional(async () => {
+      await this.links.deleteMany({
+        fromType: { eq: parent.kind },
+        targetType: { eq: child.kind },
+        toId: { eq: child.id },
+        relation: { eq: "filed" },
+      });
+      await this.links.create({
+        fromType: parent.kind,
+        fromId: String(parent.id),
+        targetType: child.kind,
+        toId: child.id,
+        relation: "filed",
+      });
     });
     return true;
   }
@@ -303,9 +291,8 @@ export class ResourceLinkService {
    * case's actors, its covering epics) and calls this after writing them, so
    * backlinks and `[[#U7]]` reads see the edge.
    *
-   * Not atomic (D1): a delete then an insert. The caller runs it after its
-   * main write through `BestEffort`, and every save of the source rewrites
-   * it, so a failure here heals on the next save.
+   * Delete and insert run in one transaction (#Q5473); callers run it after
+   * commit through `BestEffort`.
    */
   public async mirrorInbound(
     relation: Exclude<LinkRelation, "filed">,
@@ -313,29 +300,31 @@ export class ResourceLinkService {
     sourceKind: LinkSourceKind,
     sourceIds: readonly (string | number)[],
   ): Promise<void> {
-    await this.links.deleteMany({
-      fromType: { eq: sourceKind },
-      targetType: { eq: target.kind },
-      toId: { eq: String(target.id) },
-      relation: { eq: relation },
-    });
     const ids = [...new Set(sourceIds.map(String))];
-    if (ids.length === 0) return;
-    await this.links.createMany(
-      ids.map((fromId) => ({
-        fromType: sourceKind,
-        fromId,
-        targetType: target.kind,
-        toId: String(target.id),
-        relation,
-      })),
-    );
+    await this.database.transactional(async () => {
+      await this.links.deleteMany({
+        fromType: { eq: sourceKind },
+        targetType: { eq: target.kind },
+        toId: { eq: String(target.id) },
+        relation: { eq: relation },
+      });
+      if (ids.length === 0) return;
+      await this.links.createMany(
+        ids.map((fromId) => ({
+          fromType: sourceKind,
+          fromId,
+          targetType: target.kind,
+          toId: String(target.id),
+          relation,
+        })),
+      );
+    });
   }
 
   /**
    * Rewrite the MIRROR rows of `relation` one source holds: after this, it
    * points at exactly `targetIds` of `targetKind` (#E153: a requirement's
-   * `source` folio). Same order and same healing as {@link mirrorInbound}.
+   * `source` folio). Same transaction and healing as {@link mirrorInbound}.
    */
   public async mirrorOutbound(
     relation: Exclude<LinkRelation, "filed">,
@@ -343,23 +332,25 @@ export class ResourceLinkService {
     targetKind: LinkTargetKind,
     targetIds: readonly (string | number)[],
   ): Promise<void> {
-    await this.links.deleteMany({
-      fromType: { eq: source.kind },
-      fromId: { eq: String(source.id) },
-      targetType: { eq: targetKind },
-      relation: { eq: relation },
-    });
     const ids = [...new Set(targetIds.map(String))];
-    if (ids.length === 0) return;
-    await this.links.createMany(
-      ids.map((toId) => ({
-        fromType: source.kind,
-        fromId: String(source.id),
-        targetType: targetKind,
-        toId,
-        relation,
-      })),
-    );
+    await this.database.transactional(async () => {
+      await this.links.deleteMany({
+        fromType: { eq: source.kind },
+        fromId: { eq: String(source.id) },
+        targetType: { eq: targetKind },
+        relation: { eq: relation },
+      });
+      if (ids.length === 0) return;
+      await this.links.createMany(
+        ids.map((toId) => ({
+          fromType: source.kind,
+          fromId: String(source.id),
+          targetType: targetKind,
+          toId,
+          relation,
+        })),
+      );
+    });
   }
 
   /**

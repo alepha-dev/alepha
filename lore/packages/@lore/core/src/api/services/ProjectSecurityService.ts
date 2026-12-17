@@ -91,14 +91,11 @@ export class ProjectSecurityService {
    * transfer a quota counting it charges the giver forever and the receiver
    * nothing.
    *
-   * ⚠️ Two reads rather than a join, and the second is what does the work:
-   * `findMany` applies the soft-delete scope itself, so a project that was
-   * deleted simply does not come back. Production holds owner rows on
-   * soft-deleted projects - `ProjectDeletionService` deletes the project and
-   * the membership rows in two statements and D1 has no transaction to bind
-   * them - so filtering on the PROJECT is the only thing that can be relied
-   * on. Membership rows the delete missed are harmless once this is the
-   * count.
+   * ⚠️ Two reads rather than a join: `organization_members` keys on
+   * `organizationId`, so the second read resolves `organizationId -> projectId`
+   * while `findMany` applies the soft-delete scope to exclude deleted projects
+   * (`ProjectDeletionService` deletes the project and its memberships
+   * atomically since #Q5473).
    */
   async ownedProjectIds(userId: string): Promise<Set<number>> {
     const owned = await this.members.findMany({
