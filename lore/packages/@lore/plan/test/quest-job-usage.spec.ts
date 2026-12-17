@@ -1,5 +1,5 @@
 import type { HostJobSummary } from "@lore/core/api";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -8,6 +8,7 @@ import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { LorePlanApi } from "../src/api/index.ts";
+import { ModelPriceService } from "../src/api/services/ModelPriceService.ts";
 import { QuestUsageService } from "../src/api/services/QuestUsageService.ts";
 import {
   createTestProject,
@@ -35,6 +36,7 @@ describe("QuestJobUsage", () => {
     alepha.with(AlephaApiUsers);
     alepha.with(LorePlanApi);
     alepha.inject(WorkTestEntities);
+    alepha.inject(RuntimeViolationRecorder);
     await alepha.start();
   });
 
@@ -333,5 +335,109 @@ describe("QuestJobUsage", () => {
     await end(jobOf(project.id), totals, undefined);
 
     expect((await usageOf(quest.id)).entries).toHaveLength(2);
+  });
+
+  it("batches writes and model price lookups for 12+ quests without db.repeated-query (#Q5495)", async ({
+    expect,
+  }) => {
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    const rules = alepha.inject(RuntimeRulesProvider);
+    rules.options.coldStart = false;
+
+    const project = await createTestProject(alepha);
+    const questRows = [];
+    for (let i = 1; i <= 12; i += 1) {
+      questRows.push(await createTestQuest(alepha, project, { shortId: i }));
+    }
+
+    const prices = alepha.inject(ModelPriceService);
+    const sonnetPrice = await prices.create({
+      model: "claude-sonnet-5-5",
+      aliases: ["claude-sonnet-5.5"],
+      inputPerMTok: 3,
+      outputPerMTok: 15,
+    });
+
+    const questSteps = questRows.map((q, index) => {
+      const start = new Date(Date.UTC(2026, 11, 15, 10, index * 5, 0));
+      const finish = new Date(Date.UTC(2026, 11, 15, 10, (index + 1) * 5, 0));
+      return step(q.shortId, start.toISOString(), finish.toISOString());
+    });
+
+    violations.clear();
+
+    // 1) Client-side priced job spanning 12 quests across 2 models (24 entries).
+    await rules.runUnit({ kind: "message", route: "/ws/machines" }, () =>
+      end(
+        jobOf(project.id),
+        {
+          agent: "claude",
+          turns: 24,
+          costUsd: 12,
+          models: [
+            {
+              model: "claude-opus-5-5",
+              inputTokens: 1200,
+              outputTokens: 600,
+              costUsd: 9.6,
+            },
+            {
+              model: "claude-haiku-5-5",
+              inputTokens: 240,
+              outputTokens: 120,
+              costUsd: 2.4,
+            },
+          ],
+        },
+        stepsOf(questSteps),
+      ),
+    );
+    violations.expectNone("db.repeated-query");
+
+    let opusTotal = 0;
+    let haikuTotal = 0;
+    for (const q of questRows) {
+      const { entries } = await usageOf(q.id);
+      expect(entries).toHaveLength(2);
+      const opus = entries.find((e) => e.model === "claude-opus-5-5")!;
+      const haiku = entries.find((e) => e.model === "claude-haiku-5-5")!;
+      expect(opus.split).toBe("time");
+      expect(haiku.split).toBe("time");
+      opusTotal += opus.costUsd ?? 0;
+      haikuTotal += haiku.costUsd ?? 0;
+    }
+    expect(opusTotal).toBeCloseTo(9.6);
+    expect(haikuTotal).toBeCloseTo(2.4);
+
+    // 2) Unpriced job spanning 12 quests priced via ModelPriceService (alias).
+    violations.clear();
+    await rules.runUnit({ kind: "message", route: "/ws/machines" }, () =>
+      end(
+        jobOf(project.id, { input: { model: "claude-sonnet-5.5" } as never }),
+        {
+          agent: "acp",
+          inputTokens: 12_000_000,
+          outputTokens: 1_200_000,
+        },
+        stepsOf(questSteps),
+      ),
+    );
+    violations.expectNone("db.repeated-query");
+
+    let pricedTotal = 0;
+    for (const q of questRows) {
+      const { entries } = await usageOf(q.id);
+      const sonnet = entries.find((e) => e.model === "claude-sonnet-5.5")!;
+      expect(sonnet).toMatchObject({
+        costKind: "api-equivalent",
+        priceRef: sonnetPrice.id,
+        inputTokens: 1_000_000,
+        outputTokens: 100_000,
+      });
+      // 1M * $3 + 0.1M * $15 = $4.50 per quest
+      expect(sonnet.costUsd).toBeCloseTo(4.5);
+      pricedTotal += sonnet.costUsd ?? 0;
+    }
+    expect(pricedTotal).toBeCloseTo(54);
   });
 });
