@@ -61,7 +61,7 @@ The repository's workflow is "The workflow" in `../framework/AGENTS.md` (#Q3706)
 
 Every pull request runs Lore's jobs of **Verify** (`.github/workflows/verify.yml` at the root: `lore-checks`, `lore-test` x6, `lore-test-postgres` x3, `lore-e2e` x6, `lore-e2e-cli`, `lore-docker`, closed by `gate (lore)`).
 
-⚠️ **`main` deploys to production with no human gate.** Every push to `main` (a merged pull request, whose Verify ran on that very tree) starts **Deploy** (`deploy.yml`), whose job `lore` runs `alepha deploy` on `lore-production`, unless the repository variable `LORE_DEPLOY`, the kill switch, is set to anything but `true`. Lore migrations target D1, which cascade-wipes children on `DROP TABLE`: read "Migration safety on D1" in `apps/lore/AGENTS.md` before pushing one.
+⚠️ **`main` deploys to production with no human gate.** Every push to `main` (a merged pull request, whose Verify ran on that very tree) starts **Deploy** (`deploy.yml`), whose job `lore` deploys the Bay stack `lore/next` on nfo-ovh-vps-3 (lore.alepha.app, on Bun and Postgres since 2026-12-17), unless the repository variable `LORE_DEPLOY`, the kill switch, is set to anything but `true`. No restore point is taken before the deploy migrates production's Postgres: read "Migration safety" in `apps/lore/AGENTS.md` before pushing a migration.
 
 **A hotfix can skip the wait** (#Q2707): `gh workflow run deploy.yml --ref main -f target=lore` (or `-f target=all`, which also ships the framework apps and the docs) deploys main as it stands, without looking for a Verify. Use it only when every commit main holds beyond the last deploy was green on its own branch, and never when one of them carries a migration. A dispatch from any other ref is skipped.
 
@@ -78,7 +78,7 @@ Lore ships in the repository's one release (#Q2776): `release.yml` at the root s
 
 ## Production logs
 
-A machine command's life is logged on both sides, by its id (#Q5141), so one id finds it whole: Lore's Worker logs in Workers Observability (`lore-production`), Bay's in `journalctl -u bay` on the machine. Ids, statuses, steps and reasons only, never a payload, a prompt or a secret.
+A machine command's life is logged on both sides, by its id (#Q5141), so one id finds it whole: Lore's in its app logs on nfo-ovh-vps-3 (below), Bay's in `journalctl -u bay` on the machine. Ids, statuses, steps and reasons only, never a payload, a prompt or a secret.
 
 | side | level | line                                               | fields                                                       |
 | ---- | ----- | -------------------------------------------------- | ------------------------------------------------------------ |
@@ -92,12 +92,14 @@ A machine command's life is logged on both sides, by its id (#Q5141), so one id 
 | Bay  | info  | `Command ack sent` (warn when `failed`)            | `id`, `kind`, `status`, `step`, `reason`                     |
 | Bay  | warn  | `The job's pull failed`                            | `id`, `route`, `status` (none on a network error), `message` |
 
-lore.alepha.app is the Worker `lore-production`, and its logs are in Workers Observability (kept 7 days). Read them with `yarn alepha prod-logs` in `lore/`, which only needs `cf auth login`:
+lore.alepha.app is the app `lore.web/next` of the Bay stack `lore/next` on nfo-ovh-vps-3 (`ssh ubuntu@51.255.160.17`). Read its logs there, one JSON line each:
 
-- `--from 2026-12-14T15:36:40Z --to 2026-12-14T15:37:30Z` for a window (UTC), or `--since 15m`; `--path /api/machines` for one route family; `--grep <id>` for a command, job or quest id; `--errors` for errors and warnings only.
-- `--invocations` prints one line per invocation (HTTP request, queue batch, `hibernatableWebSocket` message, Durable Object `jsrpc`), with its outcome and wall time. It is the timeline to read when two invocations race: the queue consumer that writes a row, and a machine's request or socket ack that reads it.
-- Machine socket messages (Bay's acks) run in the socket Durable Object and log only their invocation (`message`): what an ack did is in the database, not in the logs. A path in a request log reads `REDACTED` in the trigger and in full in `data.path`.
-- Production D1 runs `DATABASE_D1_MODE: "sessions"` with read replication on: a request without a bookmark, and a socket message, may read a replica that lags the queue consumer's writes (#Q5140). Suspect that first when a row "was not there" a second after it was written.
+```bash
+sudo bay apps logs lore.web/next --lines 1000 | grep <id>
+```
+
+- It runs several replicas: each line is prefixed with its replica (`[#1]`), and `--replica <n>` reads one. Docker keeps three 10 MB files per container, so the window is hours on a busy day, not days.
+- `sudo bay stacks list` shows the stack's services (`web`, `db` on Postgres 17, `redis` on Redis 7) and their state; `journalctl -u bay` is Bay's own side of a machine command.
 
 ## Lore: the planning memory
 

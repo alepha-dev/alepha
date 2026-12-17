@@ -48,8 +48,8 @@ apps/lore/
 │   ├── providers/        # LoreSigilSinkProvider: Lore reporting on itself, in process
 │   └── web/admin/        # Lore's pages inside the shared admin shell
 ├── test/                 # Scenario specs: they span several packages, and boot through bootLore()
-├── migrations/sqlite/    # Drizzle migrations (D1 / SQLite), the whole app's
-├── scripts/              # inventory, rehearsal, font fetch
+├── migrations/          # Drizzle migrations, the whole app's: postgres/ (production) and sqlite/ (SQLite, D1)
+├── scripts/              # inventory, font fetch
 └── public/               # Static assets served at /
 ```
 
@@ -69,7 +69,7 @@ yarn test              # alepha test
 yarn db:generate       # Generate new migration from entity changes
 yarn v                 # From the repo root: lint, typecheck, audits, unit tests, build, both e2e suites (apps/e2e)
 yarn v --fast          # The inner loop: stops after the unit tests. CI stays the gate
-yarn deploy            # alepha deploy -e production (Cloudflare D1)
+yarn deploy            # Never by hand: CI deploys main to the Bay stack lore/next (lore.alepha.app)
 ```
 
 ## What's deployed? — `GET /version`
@@ -81,11 +81,11 @@ it any more (`VersionController` was deleted).
 ```bash
 curl -s https://lore.alepha.app/version
 # {"name":"lore","version":"0.27.1","commit":"6faea71",
-#  "build":{"date":"2026-08-31T...","runtime":"workerd","dev":false},
+#  "build":{"date":"2026-08-31T...","runtime":"bun","dev":false},
 #  "framework":"0.27.1"}
 ```
 
-Use it to confirm a deploy actually went live (vs. a stale Cloudflare cache) and
+Use it to confirm a deploy actually went live (vs. a stale cache) and
 to map a reported bug to the exact tip it runs against.
 
 The record is resolved once at build time and baked into the server **and** the
@@ -108,11 +108,13 @@ meta: { version: pkg.version },
 build resolves both. `commit` survives CI's shallow clone (resolving HEAD needs
 no tags), so even a `"latest"` build says exactly which commit is running.
 
-## ⚠️ Migration safety on D1 (production-data bomb, real incident)
+## ⚠️ Migration safety (production-data bomb, real incident)
+
+Production runs on **Postgres** since 2026-12-17 (the stack `lore/next`, `migrations/postgres/`). Every migration is generated for SQLite too (`migrations/sqlite/`), which the test suites, dev servers, self-hosted images and any Lore deployed as a Worker on D1 run, so the SQLite rules below still hold for every migration.
 
 A table rebuild is how drizzle-kit changes what SQLite cannot alter in place (`CREATE __new`, `INSERT FROM SELECT`, `DROP old`, `RENAME`). Its `DROP old` fires `ON DELETE CASCADE` and `SET NULL` on every referencing child row unless `PRAGMA foreign_keys=OFF` holds for that statement.
 
-**This already cost us all of lore-production once** (2026-05-13, migration `0023_special_purifiers.sql` flipping campaign feature defaults — `DROP TABLE campaigns` cascade-wiped `characters`, `quests`, `chapters`, `folios`, `petitions`). Recovered from D1 backup. Tracked upstream as [drizzle-team/drizzle-orm#4938](https://github.com/drizzle-team/drizzle-orm/issues/4938), no fix shipped.
+**This already cost us all of production once**, when it ran on D1 (2026-05-13, migration `0023_special_purifiers.sql` flipping campaign feature defaults — `DROP TABLE campaigns` cascade-wiped `characters`, `quests`, `chapters`, `folios`, `petitions`). Recovered from D1 backup. Tracked upstream as [drizzle-team/drizzle-orm#4938](https://github.com/drizzle-team/drizzle-orm/issues/4938), no fix shipped.
 
 **Which transport decides it.** In May the migrations went through the D1 query endpoint, which ignores the pragma. Since framework #1514 `D1MigrationsService` applies each migration file through the D1 **import** flow, which honoured it in one measurement (2026-09-07: 5 of 5 child rows kept, against 0 of 5 through the query endpoint; folio #F1359). One five-row measurement is not a guarantee, so the rule stands for a different reason: **a rebuild of a table with children is unproven at scale, and never needed** - a plain column goes with `ALTER TABLE ... DROP COLUMN`, which drizzle-kit generates on its own for any column without a foreign key, and which D1 has applied to `quests`, `sigils`, `folios` and `projects`.
 
@@ -120,17 +122,17 @@ A table rebuild is how drizzle-kit changes what SQLite cannot alter in place (`C
 
 1. **The framework marker.** `check:migrations` (and `alepha deploy`) refuses any `DROP TABLE` without a `-- alepha-allow-drop-table: <why>` comment on the line above it.
 2. **`test/migration-safety.spec.ts`.** Every dropped table needs a per-migration `SANCTIONED_DROPS` entry, and since `CASCADE_BASELINE` a table whose previous snapshot shows a `CASCADE` or `SET NULL` child is refused **whatever the entry says**. Only a leaf can be rebuilt or dropped (precedent: `folio_blobs` in `20261004225050_drop_dead_folio_columns`, now in git history).
-3. **The Time Travel bookmark.** `Deploy` prints `wrangler d1 time-travel info lore-production` before every deploy; the restore is the one command it prints.
+3. ⚠️ **No restore point is taken by the deploy.** D1's Time Travel left with the Worker. Bay dumps the stack's Postgres only when asked: before pushing a risky migration, take one on the machine (`sudo bay stacks backup lore/next db`); `sudo bay stacks restore lore/next db` puts the newest back, with no prompt.
 
 **A drop ships in the pull request that stops reading it** (#E174), under the migrate-before-deploy window below. The guards above still hold: the marker, the `SANCTIONED_DROPS` entry, leaves only, and never a rebuild of a table with children.
 
-**The migrate-before-deploy window is accepted.** `alepha deploy` migrates, then deploys, so for a few seconds the previous Worker still SELECTs a dropped column and its reads of that table fail. With one user, the owner accepted it (2026-10-04): a drop simply deploys, with no quiet hour and no post-deploy migration phase.
+**The migrate-before-deploy window is accepted.** `alepha deploy` migrates, then deploys, so for a few seconds the previous release still SELECTs a dropped column and its reads of that table fail. With one user, the owner accepted it (2026-10-04): a drop simply deploys, with no quiet hour and no post-deploy migration phase.
 
-**One baseline since 2026-11-12** (#Q3497). The 153 migrations before it were collapsed into `20261112161955_baseline`, generated from the entities, and production's `d1_migrations` was reset to that one row (`alepha infra db baseline mark --reset`, bookkeeping only). The migrations this file cites by name live in git history. Production keeps the drift its history left (nullable `sigils.name`, `NO ACTION` on four `quests` foreign keys, old column defaults, `NOT NULL` primary keys) while a fresh database follows the entities: never "fix" that drift with a rebuild.
+**One baseline since 2026-11-12** (#Q3497). The 153 migrations before it were collapsed into `20261112161955_baseline`, generated from the entities, and production's migration table, then on D1, was reset to that one row (`alepha infra db baseline mark --reset`, bookkeeping only). The migrations this file cites by name live in git history. Production keeps the drift its history left (nullable `sigils.name`, `NO ACTION` on four `quests` foreign keys, old column defaults, `NOT NULL` primary keys) while a fresh database follows the entities: never "fix" that drift with a rebuild.
 
-**Limits of local testing:** every database the suites build is empty or seeded by hand, so passing tests cannot prove that production data survives a migration. The manual migration rehearsal workflow was removed at the owner's request on 2026-10-10; CI no longer checks migrations against a copy of production. The `alepha rehearse` command remains available for an explicitly arranged run on an ephemeral CI runner, with cleanup even if the process is interrupted.
+**Limits of local testing:** every database the suites build is empty or seeded by hand, so passing tests cannot prove that production data survives a migration. CI does not check migrations against a copy of production: the rehearsal workflow was removed on 2026-10-10, and `alepha rehearse`, which copied the D1 database, left with it on 2026-12-17.
 
-**CI auto-deploys to prod on every push to `main`** (the root's `.github/workflows/deploy.yml`, workflow **Deploy**, job `lore`, runs `yarn alepha deploy --env production` from `apps/lore`, once its `verified` job has found the merge queue's green Verify on that commit). A deploy replaced while waiting by a newer push skips that commit; the newer one ships both. There is no human gate between push and prod migration. Treat every D1 migration as you would a `DROP DATABASE`: read every line before pushing.
+**CI auto-deploys to prod on every push to `main`** (the root's `.github/workflows/deploy.yml`, workflow **Deploy**, job `lore`, runs `yarn alepha deploy --env next` from `apps/lore`, into the Bay stack `lore/next`, once its `verified` job has found the merge queue's green Verify on that commit). A deploy replaced while waiting by a newer push skips that commit; the newer one ships both. There is no human gate between push and prod migration. Treat every migration as you would a `DROP DATABASE`: read every line before pushing.
 
 ### What the 2026-08 great-rename migration got right (worked example)
 
@@ -255,7 +257,7 @@ runtime it booted under**, and the two runtimes are not the same one:
 
 - `yarn db:generate` runs on **Node**, where `index.ts` selects
   `OrmAnalyticsProvider` → the table entered no snapshot and no migration.
-- Production runs **workerd**, where `index.workerd.ts` selects
+- Production ran **workerd** then, where `index.workerd.ts` selects
   `WaeAnalyticsProvider` → it reads a table nothing ever created.
 
 Same blind spot as the two entries above, third mechanism: not an empty test
@@ -296,10 +298,11 @@ deploy apart purely because the first error masked the second.
 **The rule:** schema must not vary by runtime. Migrations are generated under one
 and applied under another, so anything registered behind "which provider did we
 select" exists in exactly one of the two. To check a suspicion of this class,
-diff what the snapshot declares against what production actually has:
+diff what the snapshot declares against what production actually has, in the
+`db` service of the stack `lore/next` on nfo-ovh-vps-3:
 
 ```bash
-npx wrangler d1 execute lore-production --remote --json --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+ssh ubuntu@51.255.160.17 'sudo docker exec bay-lore.db-next psql -U lore -d lore -c "\dt"'
 ```
 
 The companion defect — why no error was ever raised for any of it — is under
@@ -402,40 +405,23 @@ When you need to drive the app yourself in a browser (via a browser agent, Playw
 
 Dev mode is what you usually want — it keeps state between runs and emails accumulate on disk.
 
-### ⚠️ Prod-like is not production — only workerd is
+### ⚠️ Prod-like is not production
 
-| Mode         | Runtime       | Catches                               |
-| ------------ | ------------- | ------------------------------------- |
-| `yarn dev`   | Node + Vite   | most things                           |
-| `yarn start` | Node, bundled | bundler/env issues                    |
-| **wrangler** | **workerd**   | **isolate limits, Workers-only APIs** |
+| Mode                | Runtime       | Database                 | Catches                          |
+| ------------------- | ------------- | ------------------------ | -------------------------------- |
+| `yarn dev`          | Node + Vite   | SQLite                   | most things                      |
+| `yarn start`        | Node, bundled | SQLite, in memory        | bundler/env issues               |
+| **lore.alepha.app** | **Bun**       | **Postgres 17**, Redis 7 | Bun-only behaviour, Postgres SQL |
 
-The third row is not optional for anything that smells production-only. Quest #132 (folio page → error boundary in prod) was investigated once and closed as "not reproducible": dev fine, `node dist` fine, SSR already off. All true, and all irrelevant — the bug was an isolate crash, and neither Node mode runs an isolate. Under wrangler it reproduced on the first try.
+Production runs the `bun` slice on Postgres, and neither local mode does. For a
+fault that smells production-only, run the Postgres suite first
+(`lore-test-postgres` in Verify, Lore's whole suite on Postgres in Nightly),
+then read production's own logs (`lore/AGENTS.md`, "Production logs").
 
-```bash
-yarn alepha infra build -e production
-```
-
-Then, in `dist/`, copy `wrangler.jsonc` to `wrangler.local.jsonc` with `routes` and `send_email` removed and `APP_SECRET` set in `vars`, and:
-
-```bash
-npx wrangler dev --config wrangler.local.jsonc --local --port 8788
-```
-
-`--local` is what keeps the D1/R2/KV bindings simulated. **Never drop it** — the config carries the real production `database_id`.
-
-Traps, all of which cost time once:
-
-- **The local D1 starts empty.** `alepha infra build` wipes `dist/`, and `dist/.wrangler/state` with it, so this is needed after every rebuild:
-  ```bash
-  for d in migrations/sqlite/2*/; do sed 's|--> statement-breakpoint|;|g' "$d/migration.sql"; echo ";"; done > /tmp/all.sql
-  npx wrangler d1 execute DB --config wrangler.local.jsonc --local --file=/tmp/all.sql
-  ```
-- **No email.** Registration still works: the verification code sits in plaintext in the job payload —
-  `SELECT payload FROM job_executions WHERE job_name LIKE '%notification%' ORDER BY rowid DESC LIMIT 1`.
-- **Sessions expire in 15 minutes.** A batch of `curl`s that suddenly all return 302 means the token aged out, not a regression.
-- **Measure bytes, not status codes.** A crashed isolate still returns `200` — the early head has already been flushed. The signal is a truncated body: ~300 bytes with no `</html>`, versus ~21KB for a healthy page.
-- **Restart between probes.** Once an isolate dies, every later route on that instance looks broken too. Diagnosing without a restart makes one broken route look like six.
+The `workerd` slice is still built, for a Lore deployed as a Cloudflare Worker,
+and isolate crashes only show under workerd: a crashed isolate still returns
+`200` with a truncated body (~300 bytes, no `</html>`), so measure bytes, not
+status codes, when chasing one there.
 
 ### Accounts
 
