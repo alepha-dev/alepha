@@ -176,17 +176,6 @@ export class AgentJobService {
         );
       }
     }
-    // A pull request's head read by an automation, or by a prompt a
-    // trigger started, is never trusted: only a member's own run may skip
-    // the author's check (#Q4251, #Q4275).
-    if (
-      request.record &&
-      request.record.cause.kind !== "hand" &&
-      source.ref?.startsWith("pull/") &&
-      source.mode !== "none"
-    ) {
-      source.trust = "pr-author-writes";
-    }
     // A write job not on one quest is named after itself (#Q4248); one on a
     // pull request works on its branch, which Bay asks GitHub for (#Q4251).
     const id = randomUUID();
@@ -328,7 +317,6 @@ export class AgentJobService {
         ...(request.source.branch && request.source.mode === "write"
           ? { branch: request.source.branch }
           : {}),
-        ...(request.source.trust ? { trust: request.source.trust } : {}),
         ...(request.source.resume &&
         request.source.mode === "write" &&
         request.source.branch

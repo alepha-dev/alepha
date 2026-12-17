@@ -76,7 +76,6 @@ class Links extends LinkProvider {
           url,
           number: Number(url.split("/").pop()),
           state: "open",
-          outside: false,
         })),
     });
     states.can = () => false;

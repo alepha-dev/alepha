@@ -91,16 +91,6 @@ export interface CodeForgeProvider {
     number: number,
   ) => Promise<CodeForgePullRequest | undefined>;
   /**
-   * Server-side checks before a job works a pull request: whether its
-   * author may write to the repository (a job never runs an outsider's code
-   * untrusted), whether it comes from a fork, and the ref that fetches its
-   * head (`pull/<n>/head`, `merge-requests/<iid>/head`).
-   */
-  checkPullRequest: (
-    row: ProjectRepository,
-    number: number,
-  ) => Promise<CodeForgePullRequestCheck>;
-  /**
    * The ref that fetches a pull request's head on this forge.
    */
   pullRequestRef: (number: number) => string;
@@ -154,17 +144,6 @@ export interface CodeForgePullRequest {
   headSha: string;
   baseRef: string;
   authorLogin?: string;
-}
-
-export interface CodeForgePullRequestCheck {
-  /**
-   * The author can write to the repository (`write` or more on GitHub,
-   * `access_level >= 30` on GitLab).
-   */
-  trusted: boolean;
-  fork: boolean;
-  ref: string;
-  authorPermission?: string;
 }
 
 export interface CodeForgeWebhookInput {

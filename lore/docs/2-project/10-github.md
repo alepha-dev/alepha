@@ -74,13 +74,6 @@ The quest then lists the commit, and the pull request with its state (open,
 draft, merged, closed), its checks (passing, failing, pending) and its review.
 A pull request naming an epic as `#E3` attaches to the epic the same way.
 
-A pull request whose author has write, maintain or admin access to the
-repository, or that Lore's own GitHub App opened, is from the team, read from
-GitHub with no question asked. Any other author is **outside the team**: no
-prompt trigger acts on that pull request and Lore never lands it, since its
-title and description were written by someone outside the project. To let
-triggers act on one anyway, trust it from a shell or an agent (below).
-
 ## Events and prompt triggers
 
 Once a project is connected, **Settings ▸ Notifications** offers GitHub's
@@ -89,7 +82,6 @@ events, to subscribe a member, Discord or a webhook to:
 - Pull request opened on GitHub, ready for review, merged, closed unmerged;
 - review requested, pull request reviewed;
 - checks failing, checks passing;
-- pull request trusted;
 - a workflow run failed on the default branch.
 
 The same events can start a [prompt](/lore/docs/agents-prompts). For example,
@@ -144,9 +136,8 @@ fixes what is its own, and ends: never merging, never turning auto-merge on.
 
 #### One batch at a time
 
-A pull request is **ready to land** when it is not a draft, it goes into the
-default branch from a branch of the repository itself (not a fork), and its
-author is on the team. A job's pull request is ready once the job that opened
+A pull request is **ready to land** when it is not a draft and it goes into the
+default branch from a branch of the repository itself (not a fork). A job's pull request is ready once the job that opened
 it succeeded and no other job works its branch, or once a member marks its
 draft ready after that job ended, whatever its end; a member's own pull
 request needs nothing more. Lore does not land it at once: it waits **five minutes** after the last pull request
@@ -191,9 +182,8 @@ into the default branch, whichever pull request it is, runs the batch again: a
 run that finds the default branch still red holds it again.
 
 Lore only ever lands a pull request on the repository's own branch, into its
-default branch, by an author on the team or one a member trusted: one a job
-of the project opened, or one a member opened. A pull request from a fork or
-from outside the team is never merged. Nor is one whose job failed, timed out
+default branch: one a job of the project opened, or one a member opened. A pull
+request from a fork is never merged. Nor is one whose job failed, timed out
 or was cancelled, unless a member turns its draft ready after the job ended,
 or lands it with **Land the PR**. To keep a member's pull request out of the next batch,
 mark it a draft. **Needs you** on the dashboard lists the pull requests a
@@ -220,8 +210,8 @@ to ignore. The same action takes the pull request's number alone, from a
 shell or an agent: `lore job land 118`, or the `job_pull_request_land` MCP
 tool. By its number it lands a member's own pull request too, one no job
 opened, as the five-minute wait would; it is refused with what the pull
-request lacks when Lore would never land it (a draft, a fork's, from outside
-the team, into another branch). A bot asked about a stuck pull request can call either, with the
+request lacks when Lore would never land it (a draft, a fork's, into another
+branch). A bot asked about a stuck pull request can call either, with the
 rights of the member who asked.
 
 A landing run's own page shows its batch: each pull request it took, landed or
@@ -234,8 +224,7 @@ its pull requests for review, has no Agent host, or Prompts is off.
 
 ## What Lore does not do
 
-- It does not merge a pull request from a fork, or one by an author outside
-  the team that no member trusted.
+- It does not merge a pull request from a fork.
 - It does not change workflow files.
 - It does not complete a quest whose work is not done: completing stays your
   call, or the agent's. A quest completed while its pull request is open reads
@@ -250,7 +239,6 @@ lore account create github --provider github   # prints the App's install link
 lore github disconnect
 lore repo status             # the same repository, on GitHub or GitLab
 lore repo connect --account github-acme --repo acme/web
-lore pull-request trust 118
 lore workflow list
 lore workflow run --workflow-id 4242 --ref main --inputs bump=minor
 lore workflow rerun --run-id 9001 --failed-only
@@ -260,7 +248,7 @@ lore workflow cancel --run-id 9001
 ## From an agent
 
 The MCP tools `github_status`, `github_disconnect`, `repo_status`, `repo_repositories`, `repo_connect`,
-`repo_disconnect`, `pull_request_trust`, `workflow_list`, `workflow_run`,
+`repo_disconnect`, `workflow_list`, `workflow_run`,
 `workflow_rerun` and `workflow_cancel` do what the commands above do.
 
 ## Setting up the GitHub App

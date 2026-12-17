@@ -860,7 +860,7 @@ describe("the agent job", () => {
       );
     });
 
-    it("never lets a triggered run skip a pull request author's check (#Q4251, #Q4277)", async ({
+    it("emits no source.trust on a triggered pull request run (#Q5367)", async ({
       expect,
     }) => {
       await makeAgentHost(w);
@@ -876,7 +876,6 @@ describe("the agent job", () => {
       expect(job.input.source).toEqual({
         mode: "read",
         ref: "pull/5/head",
-        trust: "pr-author-writes",
       });
     });
 

@@ -18,7 +18,6 @@ import type { PullRequestState } from "../schemas/pullRequestStateSchema.ts";
 import { BoundParameters } from "./BoundParameters.ts";
 import { GitHubClient } from "./GitHubClient.ts";
 import { GitHubText } from "./GitHubText.ts";
-import { GitHubTokenService } from "./GitHubTokenService.ts";
 import {
   type GitHubWebhookContext,
   GitHubWebhookHandlers,
@@ -129,13 +128,8 @@ export class PullRequestStateService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly repositories = $inject(ProjectRepositoryService);
   protected readonly client = $inject(GitHubClient);
-  protected readonly tokens = $inject(GitHubTokenService);
   protected readonly bound = $inject(BoundParameters);
   protected readonly log = $logger();
-  protected readonly permissions = new Map<
-    string,
-    { permission: string; until: number }
-  >();
   protected readonly pullRequestListeners: Array<
     (change: PullRequestChange) => Promise<void>
   > = [];
@@ -404,7 +398,6 @@ export class PullRequestStateService {
       review: row.review,
       headRef: row.headRef,
       baseRef: row.baseRef,
-      outside: this.outside(row),
       ...(row.queued !== undefined ? { queued: row.queued } : {}),
       ...(row.authorLogin ? { authorLogin: row.authorLogin } : {}),
       ...(row.mergeableState ? { mergeableState: row.mergeableState } : {}),
@@ -412,26 +405,7 @@ export class PullRequestStateService {
         ? { failingChecks: row.failingChecks }
         : {}),
       ...(row.mergedAt ? { mergedAt: row.mergedAt } : {}),
-      ...(row.trustedAt ? { trustedAt: row.trustedAt } : {}),
-      ...(row.authorPermission
-        ? { authorPermission: row.authorPermission }
-        : {}),
     };
-  }
-
-  /**
-   * From outside the team (#Q4368): Bay's rule, an author without write,
-   * maintain or admin on the repository, and no member's trust. The App's
-   * own bot reads as `app`. A permission not read yet (GitHub refused or
-   * failed) is outside: the rule fails closed, and the next delivery reads
-   * it again.
-   */
-  outside(row: PullRequestRow): boolean {
-    if (row.trustedAt) return false;
-    if (!row.authorPermission) return true;
-    return !["admin", "maintain", "write", "app"].includes(
-      row.authorPermission,
-    );
   }
 
   /**
@@ -520,52 +494,6 @@ export class PullRequestStateService {
   }
 
   /**
-   * A member trusts a pull request from outside the team (#Q4368): stored on
-   * the row, with `pull_request.trusted` in the same batch, once.
-   */
-  async trust(row: PullRequestRow, userId: string): Promise<PullRequestRow> {
-    if (row.trustedAt) return row;
-    const connection = await this.repositories.byRepositoryId(row);
-    if (!connection) {
-      return await this.rows.updateById(row.id, {
-        trustedBy: userId,
-        trustedAt: this.dateTime.nowISOString(),
-      });
-    }
-    return await this.write(
-      connection,
-      row,
-      { trustedBy: userId, trustedAt: this.dateTime.nowISOString() },
-      { action: "trusted", actorId: userId },
-    );
-  }
-
-  /**
-   * The author's permission read again for a row still outside the team
-   * and not trusted (#Q5142): what the lander asks before it leaves a job's
-   * pull request out. A row read as `none` while the App's bot went by an
-   * old name is the App's own again. Unchanged when GitHub cannot say.
-   */
-  async rereadAuthor(
-    connection: ProjectRepository,
-    row: PullRequestRow,
-  ): Promise<PullRequestRow> {
-    if (!this.outside(row)) return row;
-    const permission = await this.permissionOf(connection, row.authorLogin);
-    if (!permission || permission === row.authorPermission) return row;
-    return await this.setAuthorPermission(row, permission);
-  }
-
-  async setAuthorPermission(
-    row: PullRequestRow,
-    permission: string,
-  ): Promise<PullRequestRow> {
-    return await this.rows.updateById(row.id, {
-      authorPermission: permission.slice(0, 20),
-    });
-  }
-
-  /**
    * Writes a pull request from its GitHub object, as a delivery or the
    * backfill carries it, and tells the listeners.
    */
@@ -576,11 +504,6 @@ export class PullRequestStateService {
       event: string;
       action?: string;
       silent?: boolean;
-      /**
-       * How a forge other than GitHub reads the author's permission
-       * (GitLab's access level, #Q4971): asked only while the row has none.
-       */
-      permission?: () => Promise<string | undefined>;
     },
   ): Promise<PullRequestRow | undefined> {
     const number = this.text.integer(data.number);
@@ -640,18 +563,6 @@ export class PullRequestStateService {
         : {}),
     };
     const updatedAt = this.text.text(data.updated_at, 40);
-    // The author's permission, read until it is known (#Q4368): an author
-    // outside the team waits for a member's trust. A backfilled row reads
-    // it too, so an old outside pull request is not taken for the team's.
-    // One still outside is read again (#Q5142): a `none` read while the
-    // App's bot went by an old name would otherwise keep its own pull
-    // requests outside for good.
-    const authorPermission =
-      before?.authorPermission && !this.outside(before)
-        ? undefined
-        : meta.permission
-          ? await meta.permission().catch(() => undefined)
-          : await this.permissionOf(connection, fields.authorLogin);
     // Two deliveries of one second that disagree on the state (#Q5200): a
     // push's payload built while the pull request was a draft, delivered
     // after its `ready_for_review`, would leave it a draft for good. GitHub
@@ -699,7 +610,6 @@ export class PullRequestStateService {
             ...(meta.action === "review_requested" && before.review === "none"
               ? { review: "requested" as const }
               : {}),
-            ...(authorPermission ? { authorPermission } : {}),
           }
         : {
             ...fields,
@@ -710,7 +620,6 @@ export class PullRequestStateService {
               meta.action === "review_requested"
                 ? ("requested" as const)
                 : ("none" as const),
-            ...(authorPermission ? { authorPermission } : {}),
           };
       // A stale delivery with nothing left to write changes nothing.
       if (before && stale && Object.keys(patch).length === 0) return before;
@@ -1090,7 +999,6 @@ export class PullRequestStateService {
           state: before.state,
           checks: before.checks,
           review: before.review,
-          ...(meta.action === "trusted" ? { trustedAt: { isNull: true } } : {}),
         },
         data,
         event,
@@ -1114,42 +1022,6 @@ export class PullRequestStateService {
       this.text.text(head?.label, 255) ??
       `${this.text.text(this.text.object(head?.repo)?.full_name, 200) ?? "fork"}:${ref}`
     ).slice(0, 255);
-  }
-
-  /**
-   * The author's permission on the repository: `app` for the App's own bot,
-   * or undefined when it cannot be read (no App, a revoked installation, a
-   * rate limit), never a reason to drop the delivery. Remembered ten
-   * minutes per repository and author, so a backfill asks once per author.
-   */
-  protected async permissionOf(
-    connection: ProjectRepository,
-    login: string | undefined,
-  ): Promise<string | undefined> {
-    if (!login) return undefined;
-    try {
-      const bot = await this.tokens.botIdentity();
-      if (login.toLowerCase() === bot.name.toLowerCase()) return "app";
-    } catch {
-      // No App: the permission below fails the same way.
-    }
-    const key = `${connection.codeProvider}:${connection.baseUrl}:${connection.repositoryId}:${login}`;
-    const now = this.dateTime.nowMillis();
-    const known = this.permissions.get(key);
-    if (known && known.until > now) return known.permission;
-    try {
-      const token = await this.repositories.readToken(connection);
-      const permission = await this.client.getCollaboratorPermission(
-        token,
-        { owner: connection.owner, name: connection.name },
-        login,
-      );
-      if (this.permissions.size > 1_000) this.permissions.clear();
-      this.permissions.set(key, { permission, until: now + 600_000 });
-      return permission;
-    } catch {
-      return undefined;
-    }
   }
 
   // ---- handlers -----------------------------------------------------------

@@ -64,11 +64,6 @@ export interface AgentJobRequest {
     ref?: string;
     branch?: string;
     /**
-     * A job at `pull/<n>/head` whose author must be able to write to the
-     * repository (#Q4251); absent is a member's trust.
-     */
-    trust?: "pr-author-writes";
-    /**
      * A write job continuing an ended one in its kept worktree (#Q4340).
      */
     resume?: boolean;

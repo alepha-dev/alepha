@@ -131,7 +131,7 @@ export class WorkEventSources {
     pullRequests: NonNullable<Quest["pullRequests"]>,
     url: string,
     actorId?: string,
-    options: { silent?: boolean; outside?: boolean; seen?: boolean } = {},
+    options: { silent?: boolean; seen?: boolean } = {},
   ): Promise<Quest | Epic> {
     const { row } = target;
     const number = pullRequestNumberInUrl(url) ?? 0;
@@ -168,9 +168,6 @@ export class WorkEventSources {
           ? { quest_shortId: target.row.shortId }
           : { epic_number: target.row.number }),
         ...(actorId ? { actor_id: actorId } : {}),
-        // A pull request from outside the team (#Q4368): no prompt trigger
-        // acts on it until a member trusts it.
-        ...(options.outside ? { outside: true } : {}),
         url:
           target.kind === "quest"
             ? `/${slug}/quests/${target.row.shortId}`

@@ -152,7 +152,6 @@ export default {
     "Pull request checks failed",
   "notifications.event.pull_request.checks_passed":
     "Pull request checks passed",
-  "notifications.event.pull_request.trusted": "Pull request trusted",
   "notifications.event.workflow_run.failed":
     "Workflow run failed on the default branch",
   "notifications.event.pull_request.added": "Pull request added",
@@ -5661,7 +5660,6 @@ export default {
   "prompts.run.model": "Model",
   "prompts.run.model.default": "The host's default",
   "prompts.run.fix": "Push fixes to the pull request's branch",
-  "prompts.run.trust": "I trust the pull request's author",
   "prompts.arg.epic": "Epic",
   "prompts.arg.quest": "Quest",
   "prompts.arg.feedback": "Feedback",

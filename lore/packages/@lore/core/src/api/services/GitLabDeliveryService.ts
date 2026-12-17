@@ -377,17 +377,6 @@ export class GitLabDeliveryService {
     const row = await this.states.upsertFrom(connection, data, {
       event: "pull_request",
       action: mapped,
-      permission: async () => {
-        if (authorId === undefined) return undefined;
-        const account = await this.gitlab.accountOf(connection);
-        const level = await this.client.accessLevel(
-          connection.baseUrl,
-          await this.gitlab.tokenOf(account),
-          connection.repositoryId,
-          authorId,
-        );
-        return GitLabCodeForgeProvider.permissionOf(level);
-      },
     });
     if (!row) return true;
     // `approved` is the merge request meeting its approval rules (a single

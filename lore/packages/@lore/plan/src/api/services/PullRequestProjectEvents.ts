@@ -19,15 +19,11 @@ import { PlanGitHubTrail } from "./PlanGitHubTrail.ts";
  *
  * - `pull_request.opened`, `.ready`, `.merged`, `.closed`,
  *   `.review_requested`, `.reviewed`, `.checks_failed`, `.checks_passed`,
- *   `.trusted`, and `workflow_run.failed` on the default branch.
+ *   and `workflow_run.failed` on the default branch.
  * - Each is written in the same guarded batch as the transition that raises
  *   it (`onTransition`), so a redelivered delivery emits nothing.
  * - `requires: "code"`: absent from the catalog of a project that is not
  *   connected to a repository, on GitHub or GitLab (#E208).
- * - `outside`: an author outside the team (Bay's rule) whom no member
- *   trusted. A prompt trigger does not fire on such an event
- *   (`PromptTriggers`); subscriptions still notify. `pull_request.trusted`
- *   fires the triggers waiting on `pull_request.opened`.
  *
  * `pull_request.added` stays: it means "recorded on a quest or an epic";
  * these mean "happened on GitHub".
@@ -44,7 +40,6 @@ export class PullRequestProjectEvents {
     head_ref: "text",
     base_ref: "text",
     quest_shortId: "number",
-    outside: "boolean",
     checks: "text",
     review: "text",
     actor_id: "member",
@@ -79,9 +74,7 @@ export class PullRequestProjectEvents {
       `#${this.text(it.number)} ${this.text(it.title)}`;
     event("pull_request.opened", "Pull request opened on GitHub", (it) => ({
       title: `Pull request opened: ${pr(it)}`,
-      text: it.outside
-        ? "By an author outside the team: it waits for a member's trust."
-        : `By ${this.text(it.author) || "someone"}.`,
+      text: `By ${this.text(it.author) || "someone"}.`,
     }));
     event("pull_request.ready", "Pull request ready for review", (it) => ({
       title: `Pull request ready: ${pr(it)}`,
@@ -133,10 +126,6 @@ export class PullRequestProjectEvents {
       }),
       { tone: "success", label: "Checks passed" },
     );
-    event("pull_request.trusted", "Pull request trusted", (it) => ({
-      title: `Pull request trusted: ${pr(it)}`,
-      text: "A member trusted it: agents may act on it now.",
-    }));
     this.catalog.register({
       name: "workflow_run.failed",
       label: "Workflow run failed on the default branch",
@@ -199,7 +188,6 @@ export class PullRequestProjectEvents {
         head_ref: row.headRef,
         base_ref: row.baseRef,
         ...(quest !== undefined ? { quest_shortId: quest } : {}),
-        outside: this.states.outside(row),
         checks: row.checks,
         review: row.review,
         ...(transition.actorId ? { actor_id: transition.actorId } : {}),
@@ -210,7 +198,6 @@ export class PullRequestProjectEvents {
 
   protected nameOf(transition: PullRequestTransition): string | undefined {
     const { before, row, action } = transition;
-    if (action === "trusted") return "pull_request.trusted";
     if (!before) {
       return action === "opened" || action === "reopened"
         ? "pull_request.opened"

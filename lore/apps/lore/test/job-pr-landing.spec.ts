@@ -194,9 +194,6 @@ const setup = async () => {
       permissions: {},
     },
   });
-  github.on("GET", /^\/repos\/acme\/web\/collaborators\/([^/]+)\/permission$/, {
-    json: { permission: "write", role_name: "write" },
-  });
   github.on("GET", /^\/users\/lore-acme\[bot\]$/, {
     json: { id: 123456, login: "lore-acme[bot]" },
   });
@@ -658,42 +655,6 @@ describe("the lander: the wait, then one decision (#Q5101)", () => {
     expect(sent[0]!.url).toContain("/repos/acme/web/pulls/118/merge");
   });
 
-  it("lands a pull request of the App's own bot read as `none` under an old name, once the wait ran out (#Q5142)", async ({
-    expect,
-  }) => {
-    const ctx = await setup();
-    await ctx.job("succeeded", "lore/job-52bd9176");
-    const data = ctx.pr({
-      head: { ref: "lore/job-52bd9176", sha: HEAD, repo: { id: 101 } },
-    });
-    ctx.live.set(118, { ...data, mergeable_state: "clean" });
-    await ctx.deliver("pull_request", { action: "opened", pull_request: data });
-    await ctx.deliver("check_suite", {
-      action: "completed",
-      check_suite: {
-        id: 77,
-        head_sha: HEAD,
-        status: "completed",
-        conclusion: "success",
-      },
-    });
-    // Read while the bot went by another name: GitHub answered `none`.
-    const [row] = await ctx.rows.pullRequests.findMany({
-      where: { number: { eq: 118 } },
-    });
-    await ctx.rows.pullRequests.updateById(row!.id, {
-      authorPermission: "none",
-    });
-    await ctx.job("succeeded", "lore/job-52bd9176");
-    await ctx.lander.arm(ctx.project.id);
-    expect(await ctx.expire()).toBe("merged");
-    const [after] = await ctx.rows.pullRequests.findMany({
-      where: { number: { eq: 118 } },
-    });
-    expect(after!.authorPermission).toBe("app");
-    expect(ctx.merges()).toHaveLength(1);
-  });
-
   it("reads a lone pull request's pending checks again after the wait when their delivery is lost, and lands it (#Q5142)", async ({
     expect,
   }) => {
@@ -740,27 +701,12 @@ describe("the lander: the wait, then one decision (#Q5101)", () => {
     );
   });
 
-  it("refuses a draft, a pull request from outside the team, a fork and a job that failed, and lands nothing under the review policy", async ({
+  it("refuses a draft, a fork and a job that failed, and lands nothing under the review policy", async ({
     expect,
   }) => {
     const ctx = await setup();
     await ctx.job("failed");
     await ctx.open();
-    // A person outside the team: read access only.
-    ctx.github.on(
-      "GET",
-      /^\/repos\/acme\/web\/collaborators\/alice\/permission$/,
-      {
-        json: { permission: "read", role_name: "read" },
-      },
-    );
-    await ctx.open({
-      id: 9002,
-      number: 119,
-      html_url: "https://github.com/acme/web/pull/119",
-      user: { login: "alice", id: 555 },
-      head: { ref: "fix/login", sha: "b".repeat(40), repo: { id: 101 } },
-    });
     // A fork naming its branch like a job's.
     await ctx.job("succeeded", "lore/q8");
     await ctx.open({
@@ -801,10 +747,6 @@ describe("the lander: the wait, then one decision (#Q5101)", () => {
       user: { login: "adam", id: 556 },
       head: { ref: "fix/scope", sha: "c".repeat(40), repo: { id: 101 } },
     });
-    const [row] = await ctx.rows.pullRequests.findMany({
-      where: { number: { eq: 120 } },
-    });
-    expect(row!.authorPermission).toBe("write");
     // Opened green: the edge armed the wait.
     expect((await ctx.projectRow()).landingDueAt).toBeTruthy();
     expect(await ctx.expire()).toBe("merged");
@@ -1359,22 +1301,6 @@ describe("Land now, and Land the PR (#Q5101, #Q4696, #Q5087)", () => {
     await ctx.job("running", "lore/q9");
     await expect(land.byNumber(122)).rejects.toThrow(
       "A job is still working on lore/q9",
-    );
-    ctx.github.on(
-      "GET",
-      /^\/repos\/acme\/web\/collaborators\/eve\/permission$/,
-      { json: { permission: "read", role_name: "read" } },
-    );
-    await ctx.open(
-      session({
-        id: 9006,
-        number: 123,
-        html_url: "https://github.com/acme/web/pull/123",
-        user: { login: "eve", id: 777 },
-      }),
-    );
-    await expect(land.byNumber(123)).rejects.toThrow(
-      "its author is not on the team, and no member trusted it",
     );
     await ctx.open(
       session({

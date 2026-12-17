@@ -155,7 +155,6 @@ describe("Project events", () => {
       "pull_request.ready",
       "pull_request.review_requested",
       "pull_request.reviewed",
-      "pull_request.trusted",
       "quest.assigned",
       "quest.completed",
       "quest.created",

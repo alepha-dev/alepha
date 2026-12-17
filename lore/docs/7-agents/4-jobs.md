@@ -417,11 +417,7 @@ A few things only a job does:
   about stays pending with a question. Once an item is triaged, its **Agent
   job** link opens the job.
 - **Review PR** reads a pull request's head; with **Push fixes to the pull request's branch** it works on
-  the pull request's own branch, and is refused for a fork. A pull request is
-  its author's text: before the agent starts, the machine asks GitHub whether the
-  author can write to the repository, and fails the job when they cannot. A
-  member who trusts the author ticks **I trust the pull request's author** (or
-  passes `--trust`), and the machine asks nothing. A triggered run never can.
+  the pull request's own branch, and is refused for a fork.
 - **Work on quest**, **Work on epic** and **Work on feedback** run in a
   worktree on the work's branch, run the project's checks, look at a changed
   screen when the machine has `playwright-cli`, commit naming the quest, push,

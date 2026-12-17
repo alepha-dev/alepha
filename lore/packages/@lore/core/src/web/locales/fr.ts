@@ -157,7 +157,6 @@ export default {
     "Vérifications de pull request en échec",
   "notifications.event.pull_request.checks_passed":
     "Vérifications de pull request réussies",
-  "notifications.event.pull_request.trusted": "Pull request approuvée",
   "notifications.event.workflow_run.failed":
     "Workflow en échec sur la branche par défaut",
   "notifications.event.pull_request.added": "Pull request ajoutée",
@@ -5722,7 +5721,6 @@ export default {
   "prompts.run.model.default": "Modèle par défaut de l'hôte",
   "prompts.run.fix":
     "Pousser les corrections sur la branche de la pull request",
-  "prompts.run.trust": "Je fais confiance à l'auteur de la pull request",
   "prompts.arg.epic": "Épopée",
   "prompts.arg.quest": "Quête",
   "prompts.arg.feedback": "Retour",

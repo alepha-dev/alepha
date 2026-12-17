@@ -156,8 +156,7 @@ Some MCP tools stay excluded from every chat session by server policy:
 - other chat rooms, and changing how agents, notifications or capabilities run
   (`prompt_update`, `prompt_delete`, `prompt_duplicate`, `job_freeze` and
   `job_unfreeze` stay on Settings > Prompts);
-- moving file bytes, connecting the project to GitHub, and trusting a pull
-  request for agents.
+- moving file bytes and connecting the project to GitHub.
 
 When **Prompts** is enabled on the project, the session's first message lists
 the project's chat-enabled prompts as **skills**: when your request matches
