@@ -228,7 +228,7 @@ describe("table folio history", () => {
   }) => {
     const project = await createTestProject(alepha);
     const folio = await createTestFolio(alepha, project, { type: "table" });
-    await tables().seedColumns(folio, [
+    const columns = await tables().seedColumns(folio, [
       { name: "Title", type: "text" },
       { name: "Notes", type: "text" },
       { name: "Amount", type: "number" },
@@ -240,27 +240,32 @@ describe("table folio history", () => {
         options: { choices: ["Todo", "Done"] },
       },
     ]);
-    for (let batch = 0; batch < 20; batch += 1) {
-      await tables().addRows(
-        folio,
-        Array.from({ length: 100 }, (_, i) => ({
-          cells: {
-            Title: `Row ${batch * 100 + i} ${"t".repeat(40)}`,
-            Notes: "n".repeat(120),
-            Amount: batch * 100 + i,
-            Due: "2026-11-20T10:00:00Z",
-            Done: i % 2 === 0,
-            Status: "Todo",
-          },
-        })),
-      );
-    }
+    const [titleCol, notesCol, amountCol, dueCol, doneCol, statusCol] = columns;
+    const todoChoiceId = statusCol.options.choices![0].id;
+    await repo.rows.createMany(
+      Array.from({ length: 2000 }, (_, i) => ({
+        folioId: folio.id,
+        number: i + 1,
+        position: i + 1,
+        cells: {
+          [titleCol.id]: `Row ${i} ${"t".repeat(40)}`,
+          [notesCol.id]: "n".repeat(120),
+          [amountCol.id]: i,
+          [dueCol.id]: "2026-11-20T10:00:00Z",
+          [doneCol.id]: i % 2 === 0,
+          [statusCol.id]: todoChoiceId,
+        },
+      })),
+    );
 
     const snapshot = await tables().encodeSnapshot(folio.id);
     const bytes = new TextEncoder().encode(snapshot).length;
-    // Measured 1,139,355 bytes (#Q3513).
+    // Measured ~1.14 MB (#Q3513).
+    expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(FolioTableService.MAX_SNAPSHOT_BYTES);
-    expect(tables().decodeSnapshot(snapshot)?.rows).toHaveLength(2000);
+    const decoded = tables().decodeSnapshot(snapshot);
+    expect(decoded?.rows).toHaveLength(2000);
+    expect(Object.keys(decoded!.rows[0].cells)).toHaveLength(6);
   });
 
   it("records a table too large to snapshot as such, and still writes", async ({
