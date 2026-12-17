@@ -114,6 +114,9 @@ export class OrmRuntimeRules {
     "runTransaction",
     "runExclusiveNativeTransaction",
     "countForPage",
+    "readOne",
+    "holdsAny",
+    "readEventLog",
   ]);
 
   /**
@@ -123,6 +126,7 @@ export class OrmRuntimeRules {
   protected static readonly OWN_METHODS = new Set([
     ...OrmRuntimeRules.OWN_INTERNAL_METHODS,
     "execute",
+    "run",
     "query",
     "findMany",
     "findOne",
@@ -533,7 +537,7 @@ export class OrmRuntimeRules {
    */
   protected isOwnOrmFrame(frame: string, ownFiles?: Set<string>): boolean {
     if (
-      /[\\/]alepha[\\/](?:src|dist)[\\/](?:orm|tracing|core)[\\/](?![^(]*__tests__)/.test(
+      /[\\/]alepha[\\/](?:src|dist)[\\/](?:orm|tracing|core|api[\\/]analytics)[\\/](?![^(]*__tests__)/.test(
         frame,
       )
     ) {
@@ -545,7 +549,7 @@ export class OrmRuntimeRules {
     }
     if (parsed.className) {
       return (
-        /(?:Repository|Provider|Executor|OrmRuntimeRules)$/.test(
+        /(?:Repository|Provider|Executor|OrmRuntimeRules|AnalyticsPrimitive|EventLogPrimitive)$/.test(
           parsed.className,
         ) &&
         (OrmRuntimeRules.OWN_METHODS.has(parsed.method) ||

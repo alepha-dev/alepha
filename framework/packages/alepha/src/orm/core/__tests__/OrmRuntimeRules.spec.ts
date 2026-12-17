@@ -281,4 +281,37 @@ describe("OrmRuntimeRules Bun classless bundle stack parsing (#Q5362)", () => {
 
     await alepha.stop();
   });
+
+  it("skips bundled Bun analytics/eventLog frames in a separate chunk to attribute to the app caller (#Q5396)", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create();
+    const rules = alepha.inject(TestOrmRuntimeRules);
+
+    const analyticsSite = makeError([
+      "    at begin (/app/server/bun/chunk-orm.js:6:5072)",
+      "    at execute (/app/server/bun/chunk-orm.js:8:1200)",
+      "    at run (/app/server/bun/chunk-orm.js:8:1800)",
+      "    at readOne (/app/server/bun/chunk-analytics.js:12:400)",
+      "    at query (/app/server/bun/chunk-analytics.js:12:100)",
+      "    at query (/app/server/bun/chunk-analytics.js:10:50)",
+      "    at resolveAll (/app/server/bun/chunk-app.js:50:12)",
+    ]);
+    expect(rules.testCallSiteOf(analyticsSite).key).toBe(
+      "at resolveAll (/app/server/bun/chunk-app.js:50:12)",
+    );
+
+    const eventLogSite = makeError([
+      "    at begin (/app/server/bun/chunk-orm.js:6:5072)",
+      "    at execute (/app/server/bun/chunk-orm.js:8:1200)",
+      "    at run (/app/server/bun/chunk-orm.js:8:1800)",
+      "    at readEventLog (/app/server/bun/chunk-analytics.js:20:300)",
+      "    at query (/app/server/bun/chunk-analytics.js:20:100)",
+      "    at query (/app/server/bun/chunk-analytics.js:18:50)",
+      "    at topPages (/app/server/bun/chunk-app.js:88:14)",
+    ]);
+    expect(rules.testCallSiteOf(eventLogSite).key).toBe(
+      "at topPages (/app/server/bun/chunk-app.js:88:14)",
+    );
+  });
 });

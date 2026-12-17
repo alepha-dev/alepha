@@ -302,6 +302,7 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
         LIMIT 1
       `,
       z.object({ hit: z.coerce.number() }),
+      { op: "select", table: repository.entity.name },
     );
     return rows.length > 0;
   }
@@ -386,6 +387,7 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
         DO ${merge.length > 0 ? sql`UPDATE SET ${sql.join(merge, sql`, `)}` : sql`NOTHING`}
       `,
       z.object({}),
+      { op: "insert", table: target.entity.name },
     );
 
     // Deleting the source rows AFTER the target rows land is what makes a
@@ -396,6 +398,7 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
     await this.database.run(
       sql`DELETE FROM ${source.table} WHERE ${sql.raw(timeColumn)} < ${boundary}`,
       z.object({}),
+      { op: "delete", table: source.entity.name },
     );
   }
 
@@ -479,6 +482,7 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
       await this.database.run(
         sql`DELETE FROM ${repositories[tier].table} WHERE ${sql.raw(timeColumn)} < ${boundary}`,
         z.object({}),
+        { op: "delete", table: repositories[tier].entity.name },
       );
     }
   }
@@ -516,6 +520,7 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
     const rows = await this.database.run(
       sql`SELECT MIN(${sql.raw(AnalyticsEntityFactory.TIME_COLUMN)}) AS oldest FROM ${repository.table}`,
       z.object({ oldest: z.string().nullable() }),
+      { op: "select", table: repository.entity.name },
     );
     return rows[0]?.oldest ?? undefined;
   }
@@ -661,6 +666,7 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
             )})
           `,
           z.object({ value: schema }),
+          { op: "select", table: target.entity.name },
         );
         for (const row of found) existing.add(row.value);
       }
@@ -1099,6 +1105,7 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
         HAVING COUNT(*) > 0
       `,
       z.object(shape),
+      { op: "select", table: repository.entity.name },
     );
 
     return rows as Array<Record<string, string | number | null>>;
