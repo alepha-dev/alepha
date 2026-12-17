@@ -7,8 +7,9 @@ permissions:
 # ────────────────────────────────────────────────────────────────────────
 # Every production deploy but Release's:
 #
-# - `lore`: lore.alepha.app (`lore-production`), or lore-next.alepha.app
-#   while the repository variable LORE_DEPLOY_TARGET is `next` (#Q4983).
+# - `lore`: lore.alepha.app, the `lore/next` Bay stack on a VPS while the
+#   repository variable LORE_DEPLOY_TARGET is `next`, else the
+#   `lore-production` Worker (#Q4983).
 # - `framework`: the showcase at ui.alepha.dev and the shop demo at
 #   shop.alepha.dev.
 # - `docs`: alepha.dev, every section from `main`.
@@ -153,14 +154,14 @@ jobs:
   # `true` stops every Lore deploy.
   #
   # The repository variable LORE_DEPLOY_TARGET picks where `main` goes
-  # (#Q4983): `production` (or unset) is lore.alepha.app as always; `next` is
-  # lore-next.alepha.app, the breakable sandbox of the Bay rewrite (folio
-  # #F1597), and lore.alepha.app is then not deployed at all. `next` deploys
-  # with `bay()` over ssh into the `lore/next` stack, on Bun, with the key in
-  # the LORE_NEXT_SSH_KEY secret; the stack holds its own secrets, so none of
-  # production's is passed. The cutover (#Q4956) sets the variable back to
-  # `production`. The artifact pushes below stay on lore.alepha.app either way:
-  # the other apps deploy through it.
+  # (#Q4983): `next` is lore.alepha.app since Lore left Workers for a VPS
+  # (2026-12-17): `bay()` over ssh into the `lore/next` stack, on Bun, beside
+  # its Postgres and Redis, with the key in the LORE_NEXT_SSH_KEY secret; the
+  # stack holds its own secrets, so none of production's is passed.
+  # `production` (or unset) is the old `lore-production` Worker on D1, which
+  # no longer serves lore.alepha.app: setting it back redeploys the Worker
+  # onto the domain, over data D1 no longer has. The artifact pushes below
+  # stay on lore.alepha.app either way: the other apps deploy through it.
   # ──────────────────────────────────────────────────────────────────────
   lore:
     needs: verified
@@ -229,10 +230,10 @@ jobs:
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
           TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
 
-      # lore-next.alepha.app instead of production (#Q4983). The host key is
+      # lore.alepha.app on the VPS (#Q4983). The host key is
       # pinned here, not learned on first contact: it is public, and a changed
       # one must fail the deploy rather than be trusted.
-      - name: Deploy lore-next
+      - name: Deploy lore (VPS)
         if: vars.LORE_DEPLOY_TARGET == 'next'
         working-directory: lore/apps/lore
         run: |
@@ -241,11 +242,11 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           echo "51.255.160.17 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEp2sh75UREdArjX/qlBhntvjuYejwCslN7N+1sZqRkc" > ~/.ssh/known_hosts
           yarn alepha deploy --env next
-          curl -fsS https://lore-next.alepha.app/version
+          curl -fsS https://lore.alepha.app/version
         env:
           LORE_NEXT_SSH_KEY: ${{ secrets.LORE_NEXT_SSH_KEY }}
           # ⚠️ Blanked: `bay()` sends every `$env` key the job holds as the
-          # app's secrets, and lore-next keeps its own Cloudflare token and
+          # app's secrets, and the stack keeps its own Cloudflare token and
           # sigil key in the stack. An empty value is never sent.
           CLOUDFLARE_API_TOKEN: ""
           CLOUDFLARE_ACCOUNT_ID: ""
