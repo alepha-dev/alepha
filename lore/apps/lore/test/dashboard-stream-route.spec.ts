@@ -94,10 +94,17 @@ describe("project dashboard stream route", () => {
       headers: await bearer(user),
     } as never);
     const events: DashboardStreamEvent[] = [];
+    let cut = false;
     if (response.status === 200) {
-      for await (const event of response) events.push(event);
+      // A handler that throws once the stream is open has its connection
+      // cut: the iteration throws, after the events sent so far.
+      try {
+        for await (const event of response) events.push(event);
+      } catch {
+        cut = true;
+      }
     }
-    return { status: response.status, events };
+    return { status: response.status, events, cut };
   };
 
   const load = async (values?: "false") =>
@@ -206,13 +213,17 @@ describe("project dashboard stream route", () => {
 
     // The layout read answers this slug with a 404 first, so the page never
     // opens its stream: here it only has to fail rather than send a board.
+    // `$sse` sends its 200 once the handler starts, so the board's 404 is a
+    // refused request only when it is thrown before the headers leave, as on
+    // SQLite in memory; on Postgres the read is slower and the open stream is
+    // cut instead (#Q5345). Either is a failure.
     it("sends no board for a dashboard slug the project does not have", async ({
       expect,
     }) => {
-      const { status, events } = await stream("no-such-board");
+      const { status, events, cut } = await stream("no-such-board");
 
-      expect(status).not.toBe(200);
-      expect(events.some((event) => event.type === "done")).toBe(false);
+      expect(status !== 200 || cut).toBe(true);
+      expect(events).toEqual([]);
     });
   });
 });
