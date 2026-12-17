@@ -2383,12 +2383,24 @@ export class HostJobService {
     // A write job that exited 0 with its own work left (#Q5150) is not
     // reported succeeded: failed, with why, so it is continued.
     if (outcome.status === "succeeded") {
-      const unfinished = await this.bestEffort.run(
-        "read whether an ended job left its work unfinished",
-        () => this.unfinished.reasonOf(job, this.stepsJobOf(job)),
-      );
-      if (unfinished) {
-        outcome = { ...outcome, status: "failed", reason: unfinished };
+      const isAcp =
+        job.kind === "agent" &&
+        agentSpecOf(job.input.agent ?? HostJobService.DEFAULT_AGENT)
+          ?.transcript === "acp";
+      const errorBanner =
+        isAcp && outcome.result
+          ? AgentTranscript.acpErrorBanner(outcome.result)
+          : undefined;
+      if (errorBanner) {
+        outcome = { ...outcome, status: "failed", reason: errorBanner };
+      } else {
+        const unfinished = await this.bestEffort.run(
+          "read whether an ended job left its work unfinished",
+          () => this.unfinished.reasonOf(job, this.stepsJobOf(job)),
+        );
+        if (unfinished) {
+          outcome = { ...outcome, status: "failed", reason: unfinished };
+        }
       }
     }
     // An agent stopped for want of credit (#Q5161, #Q5162) failed for its

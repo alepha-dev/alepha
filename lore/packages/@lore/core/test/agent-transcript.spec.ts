@@ -771,4 +771,48 @@ describe("AgentTranscript", () => {
       AgentTranscript.parse(rawDump, "claude").unknown ?? [],
     );
   });
+
+  it("records Antigravity CLI error banners (e.g. NOT_FOUND 404) on end_turn as totals.error (#Q5439)", ({
+    expect,
+  }) => {
+    const banner = "⚠ NOT_FOUND (code 404): Requested entity was not found.";
+    const acpLog = `${[
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: banner },
+          },
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 4,
+        result: {
+          stopReason: "end_turn",
+          usage: { inputTokens: 8000, outputTokens: 120 },
+        },
+      }),
+    ].join("\n")}\n`;
+
+    const parsed = AgentTranscript.parse(acpLog, "antigravity");
+    expect(parsed.totals?.error).toBe(banner);
+    expect(parsed.unknown).toBeUndefined();
+    expect(AgentTranscript.acpErrorBanner(banner)).toBe(banner);
+    expect(
+      AgentTranscript.acpErrorBanner("Fixed the 404 error banner bug."),
+    ).toBeUndefined();
+
+    // Structured error result even when stopReason is absent.
+    const noStopReason = `${JSON.stringify({
+      jsonrpc: "2.0",
+      id: 5,
+      result: { isError: true, error: "NOT_FOUND" },
+    })}\n`;
+    expect(AgentTranscript.parse(noStopReason, "antigravity").totals).toEqual({
+      error: "NOT_FOUND",
+    });
+  });
 });

@@ -284,9 +284,37 @@ export const acpUsageTotals = (usage?: AcpUsage): JobTotals | undefined => {
 };
 
 /**
+ * Error banner an ACP agent CLI prints when a model call fails
+ * (`⚠ NOT_FOUND (code 404): Requested entity was not found.`,
+ * `⚠ RESOURCE_EXHAUSTED (code 429): ...`; #Q5439). Matches either the whole
+ * final message or its final standalone line, whether or not earlier steps
+ * in the same turn reported token usage.
+ */
+export const ACP_ERROR_BANNER =
+  /^⚠\uFE0F?\s+[A-Z][A-Z0-9_]*\s+\(code\s+\d+\)(?::\s*.*)?$/;
+
+/**
+ * Extract an ACP CLI error banner from a turn's text, or undefined when the
+ * text is a normal reply (#Q5439).
+ */
+export const acpErrorBanner = (text: string): string | undefined => {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  if (ACP_ERROR_BANNER.test(trimmed)) return trimmed;
+  const lines = trimmed
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const last = lines.at(-1);
+  if (last && ACP_ERROR_BANNER.test(last)) return last;
+  return undefined;
+};
+
+/**
  * Whether a turn's text is an ACP CLI's own error rather than a reply.
  */
 export const acpFailed = (text: string, usage: boolean): boolean => {
+  if (acpErrorBanner(text) !== undefined) return true;
   if (!text.startsWith("Error: ")) return false;
   const rest = text.slice("Error: ".length);
   return (
@@ -340,16 +368,45 @@ export class AcpResult implements ResultReader {
       };
       return;
     }
-    const stopReason = message.result?.stopReason;
+    const result = message.result;
+    const resultError =
+      typeof result?.error === "string"
+        ? result.error
+        : typeof result?.error?.message === "string"
+          ? result.error.message
+          : undefined;
+    const stopReason = result?.stopReason;
     if (typeof stopReason !== "string" || !stopReason) {
+      if (result?.isError === true || resultError) {
+        const text = this.text.trim();
+        this.reply = {
+          reply: acpError(resultError || text || "the agent turn failed"),
+          isError: true,
+        };
+      }
       this.text = "";
       return;
     }
     const text = this.text.trim();
-    const usage = message.result.usage;
-    if (acpFailed(text, usage !== undefined)) {
+    const usage = result.usage;
+    const banner = acpErrorBanner(text);
+    if (banner) {
+      this.reply = {
+        reply: acpError(banner),
+        isError: true,
+      };
+    } else if (acpFailed(text, usage !== undefined)) {
       this.reply = {
         reply: acpError(text.replace(/^Error: /, "")),
+        isError: true,
+      };
+    } else if (
+      result.isError === true ||
+      resultError ||
+      stopReason === "error"
+    ) {
+      this.reply = {
+        reply: acpError(resultError || text || "the agent turn failed"),
         isError: true,
       };
     } else if (stopReason === "refusal") {
