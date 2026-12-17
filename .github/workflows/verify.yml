@@ -642,6 +642,7 @@ jobs:
             packages/@lore/plan/test/quest-count.spec.ts
             packages/@lore/plan/test/quest-tags.spec.ts
             packages/@lore/chat/test/chat-
+            packages/@lore/build/test/commit-index.spec.ts
 
   lore-e2e:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')

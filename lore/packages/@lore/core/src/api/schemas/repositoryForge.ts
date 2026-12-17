@@ -26,9 +26,17 @@ export interface RepositoryForge {
    * Whether a repository URL is on this forge.
    */
   matches: (url: URL) => boolean;
+  /**
+   * The repository's web root URL, when it differs from the clone URL with
+   * trailing `/` and `.git` stripped (e.g., Lore Git's `/<project>/code/<repo>`).
+   */
+  webRoot?: (url: URL) => string;
   commitPath: (sha: string) => string;
   pullRequestPath: (number: number) => string;
 }
+
+const defaultWebRoot = (url: URL): string =>
+  `${url.origin}${url.pathname.replace(/\/+$/, "").replace(/\.git$/i, "")}`;
 
 export const REPOSITORY_FORGES: RepositoryForge[] = [
   {
@@ -42,6 +50,28 @@ export const REPOSITORY_FORGES: RepositoryForge[] = [
     matches: (url) => url.hostname.toLowerCase() === "gitlab.com",
     commitPath: (sha) => `/-/commit/${sha}`,
     pullRequestPath: (number) => `/-/merge_requests/${number}`,
+  },
+  {
+    name: "lore",
+    matches: () => false,
+    webRoot: (url) => {
+      const clean = url.pathname
+        .replace(/^\/+|\/+$/g, "")
+        .replace(/\.git$/i, "");
+      const parts = clean.split("/").filter(Boolean);
+      if (parts.length === 1) {
+        return `${url.origin}/${parts[0]}/code/${parts[0]}`;
+      }
+      if (parts.length === 2) {
+        return `${url.origin}/${parts[0]}/code/${parts[1]}`;
+      }
+      if (parts.length === 3 && parts[1] === "code") {
+        return `${url.origin}/${parts[0]}/code/${parts[2]}`;
+      }
+      return defaultWebRoot(url);
+    },
+    commitPath: (sha) => `/commit/${sha}`,
+    pullRequestPath: (number) => `/pulls/${number}`,
   },
 ];
 
@@ -89,6 +119,7 @@ export interface RepositoryLinks {
  */
 export const repositoryWebUrl = (
   repositoryUrl: string | null | undefined,
+  provider?: string | null,
 ): string | undefined => {
   const raw = repositoryUrl?.trim();
   if (!raw) return undefined;
@@ -109,7 +140,10 @@ export const repositoryWebUrl = (
   // password in the URL never reaches a link a page draws.
   const path = url.pathname.replace(/\/+$/, "").replace(/\.git$/i, "");
   if (!path) return undefined;
-  return `${url.origin}${path}`;
+  const forge = provider
+    ? REPOSITORY_FORGES.find((entry) => entry.name === provider)
+    : REPOSITORY_FORGES.find((entry) => entry.matches(url));
+  return forge?.webRoot ? forge.webRoot(url) : `${url.origin}${path}`;
 };
 
 export const repositoryLinks = (
@@ -128,9 +162,7 @@ export const repositoryLinks = (
     ? REPOSITORY_FORGES.find((entry) => entry.name === provider)
     : REPOSITORY_FORGES.find((entry) => entry.matches(url));
   if (!forge) return undefined;
-  // The root without a trailing slash, whatever was stored before the write
-  // schema stripped it.
-  const root = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  const root = forge.webRoot ? forge.webRoot(url) : defaultWebRoot(url);
   return {
     forge: forge.name,
     commit: (sha) => `${root}${forge.commitPath(sha)}`,

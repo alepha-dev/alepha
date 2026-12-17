@@ -1,6 +1,6 @@
 import { LoreBuildApi } from "@lore/build/api";
 import { LoreBuildMcp } from "@lore/build/mcp";
-import { LoreBuildWeb } from "@lore/build/web";
+import { BuildRouter, LoreBuildWeb } from "@lore/build/web";
 import { LoreChatApi } from "@lore/chat/api";
 import { LoreChatMcp } from "@lore/chat/mcp";
 import { ChatRouter, LoreChatWeb } from "@lore/chat/web";
@@ -52,6 +52,7 @@ export type LoreRouter = CoreRouter &
   WorkRouter &
   RequirementsRouter &
   KnowledgeRouter &
+  BuildRouter &
   QualityRouter &
   DeployRouter &
   PromptsRouter;
@@ -107,6 +108,7 @@ export const bootLore = (
     alepha.inject(WorkRouter);
     alepha.inject(RequirementsRouter);
     alepha.inject(KnowledgeRouter);
+    alepha.inject(BuildRouter);
     alepha.inject(QualityRouter);
     alepha.inject(DeployRouter);
     alepha.inject(ChatRouter);

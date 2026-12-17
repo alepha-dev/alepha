@@ -24,13 +24,14 @@ const HeaderRepositoryButton = (): ReactElement | null => {
   const href =
     project?.id === undefined
       ? undefined
-      : repositoryWebUrl(project.repositoryUrl);
+      : repositoryWebUrl(project.repositoryUrl, project.repositoryProvider);
 
   if (!href) {
     return null;
   }
 
   const label = tr("header.actions.repository");
+  const external = project?.repositoryProvider !== "lore";
 
   return (
     <Tooltip>
@@ -42,7 +43,14 @@ const HeaderRepositoryButton = (): ReactElement | null => {
             nativeButton={false}
             aria-label={label}
             data-testid={HeaderRepositoryButton.TEST_ID}
-            render={<a href={href} target="_blank" rel="noopener noreferrer" />}
+            render={
+              <a
+                href={href}
+                {...(external
+                  ? { target: "_blank", rel: "noopener noreferrer" }
+                  : {})}
+              />
+            }
           />
         }
       >

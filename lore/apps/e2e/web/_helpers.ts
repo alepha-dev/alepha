@@ -171,6 +171,7 @@ export const apiPost = async <T>(
 export type CapabilityKey =
   | "plan"
   | "remember"
+  | "build"
   | "ship"
   | "chat"
   | "prompts"

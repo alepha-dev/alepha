@@ -60,6 +60,11 @@ const NAV_ROUTE_NAMES = [
   // Settings > Machines > Accounts: its tab, and the run dialog's link
   // when a project has none (#Q4637, #Q4935).
   "projectSettingsAccounts",
+  // Build's band and the code browser (#Q4133, #Q5379): capabilityNav.ts,
+  // BuildShell.ts, codeRepoTabs.ts.
+  "projectCode",
+  "projectCodeRepo",
+  "codeRepoHome",
   // Reports' Quality tab (#Q4217): QualityShell.ts.
   "reportsQuality",
   // Apps section + the per-app tab bar — capabilityNav.ts, AppLayout.tsx,

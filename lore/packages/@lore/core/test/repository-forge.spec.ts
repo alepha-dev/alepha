@@ -51,6 +51,28 @@ describe("repositoryLinks on GitLab", () => {
       ),
     ).toBe("https://git.example.app/a/b");
   });
+  it("builds Lore Git's webRoot, commit, and pullRequest links when provider is lore (#Q5379)", ({
+    expect,
+  }) => {
+    expect(repositoryWebUrl("https://lore.example/acme/api.git", "lore")).toBe(
+      "https://lore.example/acme/code/api",
+    );
+    expect(repositoryWebUrl("https://lore.example/acme.git", "lore")).toBe(
+      "https://lore.example/acme/code/acme",
+    );
+    const links = repositoryLinks("https://lore.example/acme/api.git", "lore");
+    expect(links?.forge).toBe("lore");
+    expect(links?.commit("abc1234")).toBe(
+      "https://lore.example/acme/code/api/commit/abc1234",
+    );
+    expect(links?.pullRequest(7)).toBe(
+      "https://lore.example/acme/code/api/pulls/7",
+    );
+    // Without provider === "lore", unknown host stays unlinked.
+    expect(
+      repositoryLinks("https://lore.example/acme/api.git"),
+    ).toBeUndefined();
+  });
 });
 
 describe("repositoryLinks", () => {
