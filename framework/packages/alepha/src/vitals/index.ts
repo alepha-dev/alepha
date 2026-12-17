@@ -7,4 +7,5 @@
  *
  * @module alepha.vitals
  */
+export * from "./isHydrationMismatch.ts";
 export * from "./WebVitalsCollector.ts";

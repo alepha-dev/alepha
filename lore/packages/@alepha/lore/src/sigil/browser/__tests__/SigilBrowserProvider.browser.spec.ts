@@ -400,16 +400,50 @@ describe("SigilBrowserProvider", () => {
     it("appends the component stack to the stack the sink fingerprints on", async () => {
       const { alepha, provider } = await startedProvider();
       await (alepha.events as any).emit("react:render:recovered", {
-        error: Object.assign(new Error("Hydration failed"), {
-          stack: "Error: Hydration failed\n    at hydrateRoot",
+        error: Object.assign(new Error("Suspense retry failed"), {
+          stack: "Error: Suspense retry failed\n    at renderRoot",
         }),
         componentStack: "\n    at StatusBar\n    at Layout",
       });
 
-      expect(provider.debugPendingErrors()).toEqual(["Hydration failed"]);
+      expect(provider.debugPendingErrors()).toEqual(["Suspense retry failed"]);
       // The subtree is what separates one mismatch from another, so it belongs
       // in the field the fingerprint is taken over.
       expect(provider.debugPendingErrorStacks()[0]).toContain("at StatusBar");
+    });
+
+    it("skips hydration mismatches in react:render:recovered so ReactRuntimeRules reports them once as ui.hydration-mismatch (#Q5387)", async () => {
+      const { alepha, provider } = await startedProvider();
+      await (alepha.events as any).emit("react:render:recovered", {
+        error: new Error(
+          "Minified React error #418; visit https://react.dev/errors/418",
+        ),
+        componentStack: "\n    at StatusBar\n    at Layout",
+      });
+      await (alepha.events as any).emit("react:render:recovered", {
+        error: new Error(
+          "Hydration failed because the server rendered HTML didn't match the client.",
+        ),
+      });
+      // Neither hydration error is double-reported as a normal client crash.
+      expect(provider.debugPendingErrors()).toEqual([]);
+
+      // The structured violation from ReactRuntimeRules still lands once.
+      await alepha.events.emit("runtime:rule:violated", {
+        rule: "ui.hydration-mismatch",
+        route: "/projects/:slug",
+        measured: 1,
+        limit: 0,
+        unit: "count",
+        coldStart: false,
+        context: {
+          target: "/projects/:slug",
+          action: "ui.hydration-mismatch /projects/:slug",
+        },
+      });
+      const queued = provider.debugPendingErrorRecords();
+      expect(queued).toHaveLength(1);
+      expect(queued[0]?.name).toBe("RuntimeViolation: ui.hydration-mismatch");
     });
 
     it("reports one with no component stack rather than dropping it", async () => {

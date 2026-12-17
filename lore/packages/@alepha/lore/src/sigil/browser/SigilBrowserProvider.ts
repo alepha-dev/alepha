@@ -10,6 +10,7 @@ import type {} from "alepha/react";
 import type {} from "alepha/react/router";
 import { ReactVitalsProvider } from "alepha/react/vitals";
 import type {} from "alepha/server/links";
+import { isHydrationMismatchError } from "alepha/vitals";
 
 import type { SigilEnvelope } from "../shared/schemas/sigilEnvelope.ts";
 import {
@@ -248,9 +249,14 @@ export class SigilBrowserProvider {
        * stack - so the subtree that mismatched is what separates one of these
        * from another, which is exactly what a fingerprint should key on.
        */
-      this.alepha.events.on("react:render:recovered", (ev) =>
-        this.reportRenderError(ev),
-      );
+      this.alepha.events.on("react:render:recovered", (ev) => {
+        // Hydration mismatches are emitted as `ui.hydration-mismatch` runtime
+        // violations by `ReactRuntimeRules` and forwarded via
+        // `runtime:rule:violated` (#Q5387), so skip here to avoid creating both
+        // a crash group and a violation group in Lore.
+        if (isHydrationMismatchError(ev.error)) return;
+        this.reportRenderError(ev);
+      });
 
       /*
        * A render crash an error boundary caught: the visitor sees a fallback

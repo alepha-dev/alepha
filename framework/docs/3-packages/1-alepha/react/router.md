@@ -45,7 +45,7 @@ This module enables:
 - [`ReactPageProvider`](/docs/reference-providers-reactpageprovider) - Handle page routes for React applications. (Browser and Server)
 - [`ReactPrefetchProvider`](/docs/reference-providers-reactprefetchprovider) - Fetches a page before it is clicked: the `lazy` chunks of the page and of its
 - [`ReactPreloadProvider`](/docs/reference-providers-reactpreloadprovider) - Adds HTTP Link headers for preloading entry assets.
-- [`ReactRuntimeRules`](/docs/reference-providers-reactruntimerules) - Browser-side React runtime rules (`alepha.react.rules.options`).
+- [`ReactRuntimeRules`](/docs/reference-providers-reactruntimerules) - Browser-side React runtime rules (`alepha.react.rules.options`):
 - [`ReactServerErrorProvider`](/docs/reference-providers-reactservererrorprovider) - Answers a browser navigation with an HTML error page instead of JSON.
 - [`ReactServerProvider`](/docs/reference-providers-reactserverprovider) - React server provider responsible for SSR and static file serving.
 - [`ReactServerTemplateProvider`](/docs/reference-providers-reactservertemplateprovider) - Handles HTML streaming for SSR.
