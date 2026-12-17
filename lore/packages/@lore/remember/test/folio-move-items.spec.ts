@@ -1,5 +1,10 @@
 import { ProjectController } from "@lore/core/api";
-import { $hook, Alepha } from "alepha";
+import {
+  $hook,
+  Alepha,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+} from "alepha";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -61,6 +66,7 @@ describe("moveFolioItems", () => {
     alepha.with(AlephaApiUsers);
     alepha.with(LoreRememberApi);
     alepha.with(FolioStatements);
+    alepha.inject(RuntimeViolationRecorder);
     await alepha.start();
     const user = await alepha
       .inject(UserService)
@@ -137,14 +143,21 @@ describe("moveFolioItems", () => {
 
     const statements = alepha.inject(FolioStatements);
     statements.count = 0;
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    violations.clear();
 
     const answer = (
-      await move({
-        folioIds: many.map((f) => f.id),
-        directoryIds: [],
-        parentId: target.id,
-      })
+      await alepha
+        .inject(RuntimeRulesProvider)
+        .runUnit({ kind: "request", route: "/api/folios/move" }, () =>
+          move({
+            folioIds: many.map((f) => f.id),
+            directoryIds: [],
+            parentId: target.id,
+          }),
+        )
     ).data;
+    violations.expectNone();
 
     // The selection, the target's names, the names kept, the suffixed
     // one's name (a read and an update), the folios kept, the suffixed one.

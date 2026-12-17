@@ -50,6 +50,12 @@ export class LiveQuestService {
    */
   public static readonly HISTORY = 100;
 
+  /**
+   * Copies whose runs one read asks for: {@link HISTORY} each, so a read
+   * stays within the `db.unbounded-read` limit of 1000 rows.
+   */
+  public static readonly COPIES_PER_READ = 10;
+
   protected readonly instances = $repository(appInstances);
   protected readonly runs = $repository(deployments);
   protected readonly builds = $inject(DeployedBuildService);
@@ -168,9 +174,12 @@ export class LiveQuestService {
     const states = await this.states(projectId, undefined, reading);
     const { links } = await reading;
     const carrying = states.filter((state) => state.numbers?.has(number));
+    // Every carrying copy's history in one read of the runs and one of their
+    // sets (#Q5347): three statements per copy made `quest_get` run 66.
+    const histories = await this.histories(projectId, carrying, links);
     const live: LiveQuestInstance[] = [];
     for (const state of carrying) {
-      const since = await this.since(projectId, state, number, links);
+      const since = this.sinceIn(histories.get(state.instanceId) ?? [], number);
       live.push({
         instanceId: state.instanceId,
         app: state.app,
@@ -536,15 +545,10 @@ export class LiveQuestService {
 
   /**
    * The finish time of the oldest deployment in the newest unbroken run of
-   * succeeded deployments carrying the quest, bounded at {@link HISTORY}.
+   * succeeded deployments carrying the quest, in a copy's history (newest
+   * first, bounded at {@link HISTORY}).
    */
-  protected async since(
-    projectId: number,
-    copy: { instanceId: string; app: string },
-    number: number,
-    links?: QuestLinks,
-  ): Promise<string | undefined> {
-    const { runs } = await this.history(projectId, copy, links);
+  protected sinceIn(runs: HistoryRun[], number: number): string | undefined {
     let since: string | undefined;
     for (const run of runs) {
       if (!run.numbers?.has(number)) {
@@ -565,46 +569,123 @@ export class LiveQuestService {
     copy: { instanceId: string; app: string },
     links?: QuestLinks,
   ): Promise<{ runs: HistoryRun[] }> {
-    const rows = await this.runs.findMany({
-      where: {
-        projectId: { eq: projectId },
-        instanceId: { eq: copy.instanceId },
-        status: { eq: "succeeded" },
-      },
-      columns: ["id", "commitSha", "finishedAt", "createdAt"],
-      orderBy: [{ column: "createdAt", direction: "desc" }],
-      limit: LiveQuestService.HISTORY,
-    });
+    const runs = await this.histories(projectId, [copy], links);
+    return { runs: runs.get(copy.instanceId) ?? [] };
+  }
+
+  /**
+   * {@link history} for several copies at once (#Q5347): their runs in one
+   * read per {@link COPIES_PER_READ} copies, then one read of the
+   * whole-history sets and one of the app sets, whatever the number of
+   * copies.
+   *
+   * A read asks for up to {@link HISTORY} runs per copy in all, so it never
+   * returns more than the `db.unbounded-read` limit. A copy that got fewer
+   * than its share from a full read may have lost its older runs to a busier
+   * copy's, and is read again alone.
+   */
+  protected async histories(
+    projectId: number,
+    copies: Array<{ instanceId: string; app: string }>,
+    links?: QuestLinks,
+  ): Promise<Map<string, HistoryRun[]>> {
+    const out = new Map<string, HistoryRun[]>();
+    if (copies.length === 0) {
+      return out;
+    }
+    const ids = [...new Set(copies.map((copy) => copy.instanceId))];
+    const read = (instanceIds: string[]) =>
+      this.runs.findMany({
+        where: {
+          projectId: { eq: projectId },
+          instanceId:
+            instanceIds.length === 1
+              ? { eq: instanceIds[0] as string }
+              : { inArray: instanceIds },
+          status: { eq: "succeeded" },
+        },
+        columns: ["id", "instanceId", "commitSha", "finishedAt", "createdAt"],
+        orderBy: [{ column: "createdAt", direction: "desc" }],
+        limit: LiveQuestService.HISTORY * instanceIds.length,
+      });
+    type Run = Awaited<ReturnType<typeof read>>[number];
+    const byCopy = new Map<string, Run[]>(ids.map((id) => [id, []]));
+    const keep = (rows: Run[]) => {
+      for (const row of rows) {
+        const list = byCopy.get(row.instanceId);
+        if (list && list.length < LiveQuestService.HISTORY) {
+          list.push(row);
+        }
+      }
+    };
+    const short: string[] = [];
+    for (let i = 0; i < ids.length; i += LiveQuestService.COPIES_PER_READ) {
+      const chunk = ids.slice(i, i + LiveQuestService.COPIES_PER_READ);
+      const rows = await read(chunk);
+      keep(rows);
+      if (
+        chunk.length > 1 &&
+        rows.length === LiveQuestService.HISTORY * chunk.length
+      ) {
+        short.push(
+          ...chunk.filter(
+            (id) => (byCopy.get(id)?.length ?? 0) < LiveQuestService.HISTORY,
+          ),
+        );
+      }
+    }
+    for (const id of short) {
+      byCopy.set(id, []);
+      keep(await read([id]));
+    }
+
     const shas = [
-      ...new Set(rows.flatMap((row) => (row.commitSha ? [row.commitSha] : []))),
+      ...new Set(
+        [...byCopy.values()].flatMap((list) =>
+          list.flatMap((row) => (row.commitSha ? [row.commitSha] : [])),
+        ),
+      ),
     ];
-    const sets = await this.sets.setsOf(projectId, shas);
-    const appSets = await this.sets.appSetsOf(
-      projectId,
-      shas.map((sha) => ({ app: copy.app, sha })),
-    );
-    const linked = links ?? (await this.linksOf(projectId));
+    const pairs = new Map<string, { app: string; sha: string }>();
+    for (const copy of copies) {
+      for (const row of byCopy.get(copy.instanceId) ?? []) {
+        if (!row.commitSha) continue;
+        pairs.set(CommitQuestSetService.appKey(copy.app, row.commitSha), {
+          app: copy.app,
+          sha: row.commitSha,
+        });
+      }
+    }
+    const [sets, appSets, linked] = await Promise.all([
+      this.sets.setsOf(projectId, shas),
+      this.sets.appSetsOf(projectId, [...pairs.values()]),
+      links ?? this.linksOf(projectId),
+    ]);
     for (const set of [...sets.values(), ...appSets.values()]) {
       set.numbers = this.withLinked(set.numbers, linked);
     }
-    return {
-      runs: rows.map((row) => {
-        const scoped = row.commitSha
-          ? appSets.get(CommitQuestSetService.appKey(copy.app, row.commitSha))
-          : undefined;
-        const set =
-          scoped ??
-          (row.commitSha ? sets.get(row.commitSha.toLowerCase()) : undefined);
-        return {
-          id: row.id,
-          createdAt: row.createdAt,
-          ...(row.finishedAt ? { finishedAt: row.finishedAt } : {}),
-          ...(set ? { numbers: set.numbers } : {}),
-          complete: set?.complete === true,
-          paths: scoped?.paths ?? "",
-        };
-      }),
-    };
+    for (const copy of copies) {
+      out.set(
+        copy.instanceId,
+        (byCopy.get(copy.instanceId) ?? []).map((row) => {
+          const scoped = row.commitSha
+            ? appSets.get(CommitQuestSetService.appKey(copy.app, row.commitSha))
+            : undefined;
+          const set =
+            scoped ??
+            (row.commitSha ? sets.get(row.commitSha.toLowerCase()) : undefined);
+          return {
+            id: row.id,
+            createdAt: row.createdAt,
+            ...(row.finishedAt ? { finishedAt: row.finishedAt } : {}),
+            ...(set ? { numbers: set.numbers } : {}),
+            complete: set?.complete === true,
+            paths: scoped?.paths ?? "",
+          };
+        }),
+      );
+    }
+    return out;
   }
 }
 

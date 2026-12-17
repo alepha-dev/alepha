@@ -1,5 +1,5 @@
 import type { PrimitiveSide } from "alepha";
-import { $inject, createPrimitive, Primitive } from "alepha";
+import { $inject, AlephaError, createPrimitive, Primitive } from "alepha";
 import { KIND } from "alepha/internal";
 
 import { SequenceProvider } from "../providers/SequenceProvider.ts";
@@ -88,6 +88,45 @@ export class SequencePrimitive extends Primitive<SequencePrimitiveOptions> {
       startWith: this.options.startWith,
       incrementBy: this.options.incrementBy,
     });
+  }
+
+  /**
+   * Atomically advance the counter by `count` values in one statement, and
+   * return them in order: what `count` calls of {@link next} would return,
+   * without a statement each.
+   *
+   * ```ts
+   * const numbers = await this.rowNumber.nextMany(rows.length, folioId);
+   * ```
+   *
+   * The values are consecutive (one `incrementBy` apart) and reserved
+   * together: a concurrent call gets the values before or after them, never
+   * in between. The same transaction semantics as {@link next} apply.
+   */
+  public async nextMany(
+    count: number,
+    scope: string = "default",
+  ): Promise<number[]> {
+    if (!Number.isInteger(count) || count < 0) {
+      throw new AlephaError(
+        `Sequence '${this.name}' cannot reserve ${count} values: pass a whole number`,
+      );
+    }
+    if (count === 0) {
+      return [];
+    }
+    const start = this.options.startWith ?? 1;
+    const step = this.options.incrementBy ?? 1;
+    // A new counter is inserted at the block's last value; an existing one
+    // moves by the whole block. Either way the block ends at `last`.
+    const last = await this.provider.advance(this.name, scope, {
+      startWith: start + (count - 1) * step,
+      incrementBy: count * step,
+    });
+    return Array.from(
+      { length: count },
+      (_, i) => last - (count - 1 - i) * step,
+    );
   }
 
   /**

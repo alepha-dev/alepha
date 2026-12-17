@@ -7,7 +7,12 @@ import {
 import { LorePromptsApi } from "@lore/prompts/api";
 import { LoreShipApi } from "@lore/ship/api";
 import { DeployTestEntities } from "@lore/ship/testing";
-import { $hook, Alepha } from "alepha";
+import {
+  $hook,
+  Alepha,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+} from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -58,6 +63,7 @@ describe("AgentHostService.listWithLoans", () => {
     alepha.with(LorePromptsApi);
     alepha.inject(DeployTestEntities);
     const reads = alepha.inject(MachineReads);
+    const violations = alepha.inject(RuntimeViolationRecorder);
     await registerTestMachines(alepha);
     await alepha.start();
 
@@ -70,13 +76,18 @@ describe("AgentHostService.listWithLoans", () => {
     const service = alepha.inject(AgentHostService);
     reads.queries.length = 0;
 
-    const listed = await service.listWithLoans(home.id);
+    const listed = await alepha
+      .inject(RuntimeRulesProvider)
+      .runUnit({ kind: "request", route: "/mcp" }, () =>
+        service.listWithLoans(home.id),
+      );
     expect(listed.map((it) => it.machine.slug)).toEqual(["lent", "own"]);
     expect(await service.listWithLoans(alone.id)).toEqual([]);
 
     // Every read names the machines it wants.
     expect(reads.queries).toHaveLength(2);
     for (const query of reads.queries) expect(query.where).toBeDefined();
+    violations.expectNone();
     await alepha.stop();
   });
 });
