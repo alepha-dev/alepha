@@ -45,15 +45,14 @@ export class AgentRunPreamble {
     "- **A browser**, when `playwright-cli` is on this host (`command -v playwright-cli`): use it whenever seeing the app tells you more than reading its code, to reproduce a report, to check a change a person sees, to play a scenario. Build and start the app as the repository's agent instructions say, on a port of its own that no other run uses, and stop it when you are done: running it delivers nothing, so a read-only run may too. The browser runs as this job's user, with no sandbox: open only the app you started, or the copy your instructions name. Without `playwright-cli`, or when the app cannot be started here, say that no browser check was made rather than pretend.";
 
   /**
-   * The one-shot rule (#Q4689), the last line of every job's preamble, so
-   * every built-in prompt opens with it: a job's chat has no reader and
-   * nobody answers it, so a run never ends on a question or on something
-   * waiting for a person. A decision goes on its quest, a follow-up is a
-   * loose quest to do, tagged when it waits on a person (#Q4809). The tag is Plan's `QUEST_NEEDS_ANSWER_TAG`, written out:
-   * this package does not depend on Plan.
+   * The autonomous one-shot rule (#Q4689, updated in #E236/#Q5598): members
+   * may send live steering messages or attachments mid-run or reply afterward
+   * to resume, but a run must never stall waiting for a person to answer.
+   * Open decisions still go on their quest with `needs-answer`, follow-ups are
+   * filed as loose quests, and the run ends cleanly.
    */
   public static readonly ONE_SHOT =
-    "- **Nobody reads this run's chat, and nobody answers it: the run is one-shot.** What you did is what you wrote to Lore; your final message is a short summary. Never end on a question, or on something waiting for a person to act: an open decision goes on the quest it belongs to (a comment, and the tag `needs-answer`), a follow-up you will not take is filed as a loose quest to do (`quest_create` without `draft`, tagged `needs-answer` or `needs-human` when it waits on a person), and a pull request is left for Lore to land: never merge it, never turn on auto-merge. Your reply may name what is left open, where your instructions ask it to, but only after it is written in Lore: nobody answers the reply.";
+    "- **Treat this run as autonomous (never stall waiting for a reply).** A member may send live steering messages or files mid-run, or reply afterward to resume this Job session, and you should incorporate any message that arrives — but never pause or wait for a person to answer. What you did is what you wrote to Lore; your final message is a short summary. Never end on a question or wait on a person to act: an open decision goes on the quest it belongs to (a comment, and the tag `needs-answer`), a follow-up you will not take is filed as a loose quest to do (`quest_create` without `draft`, tagged `needs-answer` or `needs-human` when it waits on a person), and a pull request is left for Lore to land: never merge it, never turn on auto-merge. Your reply may name what is left open, where your instructions ask it to, only after it is written in Lore.";
 
   /**
    * How a write job's pull request lands (#Q4690, one text since #Q5102):

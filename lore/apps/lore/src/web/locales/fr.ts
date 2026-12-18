@@ -32,6 +32,21 @@ export default {
     "Aucun hôte d'agent n'est connecté pour exécuter des prompts sur ce projet.",
   "assistant.job.queued":
     "Une exécution avec les mêmes arguments est déjà active ; celle-ci est mise en file d'attente.",
+  "assistant.job.steerPlaceholder":
+    "Orientez le job en cours ou déposez un fichier",
+  "assistant.job.resumePlaceholder":
+    "Répondez pour reprendre cette session Job",
+  "assistant.job.steerSend": "Envoyer au job en cours",
+  "assistant.job.steer.interrupts":
+    "L'envoi interrompt l'appel d'outil en cours avant de transmettre votre message.",
+  "assistant.job.steer.queues":
+    "Votre message est transmis en direct au job en cours.",
+  "assistant.job.readonly.permission":
+    "Lecture seule : piloter ou reprendre cette session Job nécessite $1.",
+  "assistant.job.readonly.queued":
+    "En attente du démarrage du job avant de pouvoir envoyer des messages.",
+  "assistant.job.readonly.notPokeable":
+    "Ce job en cours n'accepte pas de messages en cours d'exécution sur son hôte.",
   "assistant.inspector.open": "Afficher les détails de la session",
   "assistant.inspector.close": "Fermer les détails de la session",
   "assistant.group.pinned": "Épinglées",

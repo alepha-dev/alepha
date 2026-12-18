@@ -1027,7 +1027,9 @@ export {
 export { HostJobs } from "./services/HostJobs.ts";
 export {
   type JobSessionHandler,
+  type JobSessionPromptBridge,
   type JobSessionRef,
+  type JobSessionResumeInput,
   JobSessions,
   type JobSessionStartInput,
 } from "./services/JobSessions.ts";

@@ -1,6 +1,7 @@
 import { Button } from "@alepha/ui";
 import type { AiChatComposerProps, AiChatFile } from "@alepha/ui/ai";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
+import { agentPokeSemantics } from "@lore/core/schemas";
 import {
   ChatInput,
   type ChatInputCommand,
@@ -9,10 +10,11 @@ import {
   useChatInputDictation,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
-import { Pencil, X } from "lucide-react";
+import { AlertTriangle, Info, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import AssistantSessionPills from "./AssistantSessionPills.tsx";
+import { JOB_AGENT_ID } from "./useAssistantAgents.ts";
 
 export interface AssistantComposerProps extends AiChatComposerProps {
   /**
@@ -90,6 +92,27 @@ const AssistantComposer = (props: AssistantComposerProps) => {
   const dictation = useChatInputDictation(() => current.current, setValue);
   const root = useRef<HTMLDivElement>(null);
   const waiting = Boolean(props.waiting);
+  const hostJob = props.session?.hostJob;
+  const isJob =
+    props.session?.agent === JOB_AGENT_ID ||
+    props.agentId === JOB_AGENT_ID ||
+    Boolean(hostJob);
+  const canSteerJob = !isJob || Boolean(hostJob?.canSteer);
+  const jobQueued = isJob && hostJob?.status === "queued";
+  const jobRunning =
+    isJob && (Boolean(props.busy) || hostJob?.status === "running");
+  const liveSteer =
+    isJob &&
+    jobRunning &&
+    Boolean(hostJob?.pokeable) &&
+    canSteerJob &&
+    !waiting;
+  const jobReadOnly =
+    isJob && (!canSteerJob || jobQueued || (jobRunning && !hostJob?.pokeable));
+  const inputDisabled = waiting || jobReadOnly;
+  const pokeSemantics = liveSteer
+    ? agentPokeSemantics(props.session?.runner)
+    : undefined;
 
   // Clear queued follow-up on conversation or agent switch, without dropping a
   // follow-up queued during turn 1 when `conversationId` transitions from
@@ -191,8 +214,8 @@ const AssistantComposer = (props: AssistantComposerProps) => {
     const message = value.trim();
     if (
       (!message && pending.length === 0) ||
-      props.busy ||
-      waiting ||
+      (props.busy && !liveSteer) ||
+      inputDisabled ||
       uploading > 0
     ) {
       return;
@@ -205,6 +228,7 @@ const AssistantComposer = (props: AssistantComposerProps) => {
   };
 
   const canQueue = Boolean(
+    !isJob &&
     props.busy &&
     !waiting &&
     !queued &&
@@ -251,8 +275,59 @@ const AssistantComposer = (props: AssistantComposerProps) => {
     props.session?.activeStatus === "paused",
   );
 
+  const readonlyNotice = jobReadOnly
+    ? !canSteerJob
+      ? tr("assistant.job.readonly.permission", {
+          args: [hostJob?.steerPermission ?? "prompt:run"],
+        })
+      : jobQueued
+        ? tr("assistant.job.readonly.queued")
+        : tr("assistant.job.readonly.notPokeable")
+    : undefined;
+
+  const placeholder = waiting
+    ? tr("assistant.waiting")
+    : jobReadOnly
+      ? (readonlyNotice ?? tr("assistant.job.readonly.notPokeable"))
+      : liveSteer
+        ? tr("assistant.job.steerPlaceholder")
+        : isJob
+          ? tr("assistant.job.resumePlaceholder")
+          : (props.placeholder ?? tr("assistant.placeholder"));
+
+  const canUpload = Boolean(props.onUpload) && !jobReadOnly;
+
   return (
     <div ref={root} data-testid="ai-chat-composer" className="space-y-1.5">
+      {liveSteer && pokeSemantics && (
+        <div
+          data-testid="assistant-steer-notice"
+          data-semantics={pokeSemantics}
+          className="text-muted-foreground flex items-center gap-1.5 px-1 text-xs"
+        >
+          {pokeSemantics === "interrupts" ? (
+            <AlertTriangle className="text-warning size-3.5 shrink-0" />
+          ) : (
+            <Info className="size-3.5 shrink-0" />
+          )}
+          <span>
+            {pokeSemantics === "interrupts"
+              ? tr("assistant.job.steer.interrupts")
+              : tr("assistant.job.steer.queues")}
+          </span>
+        </div>
+      )}
+
+      {readonlyNotice && (
+        <div
+          data-testid="assistant-readonly-notice"
+          className="text-muted-foreground flex items-center gap-1.5 px-1 text-xs"
+        >
+          <Info className="size-3.5 shrink-0" />
+          <span>{readonlyNotice}</span>
+        </div>
+      )}
+
       {queued && (
         <div
           data-testid="assistant-queued-strip"
@@ -306,25 +381,24 @@ const AssistantComposer = (props: AssistantComposerProps) => {
         value={value}
         onValueChange={setValue}
         label={tr("chat.composer.label")}
-        placeholder={
-          waiting
-            ? tr("assistant.waiting")
-            : (props.placeholder ?? tr("assistant.placeholder"))
-        }
-        disabled={waiting}
+        placeholder={placeholder}
+        disabled={inputDisabled}
         onSend={send}
         canSend={
-          !props.busy &&
-          !waiting &&
+          (!props.busy || liveSteer) &&
+          !inputDisabled &&
           uploading === 0 &&
           (value.trim().length > 0 || pending.length > 0)
         }
         busy={props.busy}
+        sendWhileBusy={liveSteer}
         onStop={handleStop}
-        onQueue={!waiting ? queue : undefined}
+        onQueue={!isJob && !waiting ? queue : undefined}
         canQueue={canQueue}
         queueLabel="Queue follow-up"
-        sendLabel={tr("chatInput.send")}
+        sendLabel={
+          liveSteer ? tr("assistant.job.steerSend") : tr("chatInput.send")
+        }
         dictation={dictation}
         toolbarStart={
           props.session && props.onSelectModel && props.onSelectSource ? (
@@ -338,7 +412,7 @@ const AssistantComposer = (props: AssistantComposerProps) => {
             />
           ) : undefined
         }
-        {...(props.onUpload
+        {...(canUpload
           ? {
               attachments: (pending.length > 0 || uploading > 0) && (
                 // The files waiting for the next message, inside the box

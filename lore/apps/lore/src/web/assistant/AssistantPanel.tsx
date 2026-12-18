@@ -590,7 +590,7 @@ const AssistantPanel = () => {
           <AssistantComposer
             {...composer}
             conversationId={chat.conversationId}
-            agentId={agent?.id}
+            agentId={effectiveAgentId}
             session={sessionQuery.data}
             draftOverrides={draftOverrides}
             draftFill={draftFill}
@@ -602,8 +602,11 @@ const AssistantPanel = () => {
               setDraftOverrides({});
               void chat.open();
             }}
-            {...(canInProject(project, "chat:write") ||
-            (isJobAgent && canInProject(project, "machine:read"))
+            {...((
+              isJobAgent
+                ? Boolean(sessionQuery.data?.hostJob?.canSteer)
+                : canInProject(project, "chat:write")
+            )
               ? {
                   onUpload: async (file: File) => {
                     const result = await uploadFile.run(file);
