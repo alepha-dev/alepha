@@ -74,6 +74,7 @@ export class BunRedisSubscriberProvider extends RedisSubscriberProvider {
   public override async close(): Promise<void> {
     if (this.client) {
       this.log.debug("Closing subscriber connection...");
+      this.client.onclose = null;
       this.client.close();
       this.client = undefined;
       this.listeners.clear();

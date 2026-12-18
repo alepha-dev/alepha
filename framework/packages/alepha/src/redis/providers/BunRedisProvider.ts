@@ -102,7 +102,7 @@ export class BunRedisProvider extends RedisProvider {
     };
 
     this.client.onclose = (error) => {
-      if (this.alepha.isStarted() && error) {
+      if (this.alepha.isStarted() && !this.alepha.isStopping() && error) {
         this.log.error("Redis connection closed", error);
       }
     };
@@ -118,6 +118,7 @@ export class BunRedisProvider extends RedisProvider {
   public override async close(): Promise<void> {
     if (this.client) {
       this.log.debug("Closing connection...");
+      this.client.onclose = null;
       this.client.close();
       this.client = undefined;
       this.log.info("Connection closed");
@@ -136,7 +137,7 @@ export class BunRedisProvider extends RedisProvider {
     const client = new Bun.RedisClient(this.getUrl(), this.getClientOptions());
 
     client.onclose = (error) => {
-      if (this.alepha.isStarted() && error) {
+      if (this.alepha.isStarted() && !this.alepha.isStopping() && error) {
         this.log.error("Redis duplicate connection closed", error);
       }
     };
