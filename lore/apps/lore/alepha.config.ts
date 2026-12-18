@@ -118,6 +118,8 @@ export default defineConfig({
         "../../../framework/packages/@alepha/ui/src",
       ],
       dynamicPrefixes: [
+        // Project sidebar mode labels registered by feature modules (#Q5577).
+        "project.mode.",
         // The Machines list's presets, by status (#Q5275).
         "machines.preset.",
         // A quest usage entry's source, cost kind and split (#Q5138), by value.
