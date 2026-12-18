@@ -79,21 +79,50 @@ export class JobTools {
     },
   });
 
+  /**
+   * Maximum raw UTF-8 bytes of job log returned by one MCP `job_get` call
+   * (#Q5535): half of `HostJobService.READ_LOG_MAX_BYTES` because MCP
+   * `tools/call` serializes structured results twice (double-escaped in
+   * `content[0].text` plus `structuredContent`), keeping multi-MB NDJSON
+   * transcripts well under the 5 MB `response.too-large` limit and the
+   * 200 ms `loop.blocked` threshold.
+   */
+  public static readonly READ_LOG_MAX_BYTES = 512 * 1024;
+
   job_get = $tool({
     title: "Read a host job",
     description:
-      "One host job: what it ran (agent, model, workspace, prompt, timeout), its status, exit code and reason, and with `log` its output so far.",
+      "One host job: what it ran (agent, model, workspace, prompt, timeout), its status, exit code and reason, and with `log` (or `after_stdout` / `after_stderr`) its bounded output chunk with `next` byte offsets and `more` flag for paging large logs.",
     annotations: { readOnlyHint: true },
     schema: { params: jobGetParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {
       const job = await this.jobs.getJob({ params: { jobId: params.id } });
-      if (!params.log) return job;
+      const wantLog =
+        params.log ??
+        (params.after_stdout !== undefined ||
+          params.after_stderr !== undefined);
+      if (!wantLog) return job;
       // Access is already verified by `this.jobs.getJob` above (`ownsJob` +
       // `canReadJob`). Reading in-process through `HostJobService.readLog`
       // avoids repeating `host_jobs` lookups and re-decompressing archived
-      // logs on every HTTP chunk (#Q5494).
-      const log = await this.jobService.readLog(params.id);
-      return { ...job, stdout: log.stdout, stderr: log.stderr };
+      // logs on every HTTP chunk (#Q5494), while bounding each MCP call so
+      // dual `content` + `structuredContent` serialization stays under
+      // `response.too-large` and `loop.blocked` (#Q5535).
+      const log = await this.jobService.readLog(
+        params.id,
+        {
+          stdout: params.after_stdout,
+          stderr: params.after_stderr,
+        },
+        { maxBytes: JobTools.READ_LOG_MAX_BYTES },
+      );
+      return {
+        ...job,
+        stdout: log.stdout,
+        stderr: log.stderr,
+        next: log.next,
+        more: log.more,
+      };
     },
   });
 
