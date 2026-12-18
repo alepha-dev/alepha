@@ -38,6 +38,7 @@ import {
   sha256Hex,
 } from "./BackupStore.ts";
 import { type BackupTarget, DirTarget, S3Target } from "./BackupTarget.ts";
+import { HostChangeNotifier } from "./HostChangeNotifier.ts";
 import {
   BUILT_IN_POLICY,
   type BackupPolicy,
@@ -187,6 +188,7 @@ export class Backups {
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly ledger = $inject(Ledger);
+  protected readonly hostChanges = $inject(HostChangeNotifier);
   protected readonly retries = new Map<
     string,
     { failures: number; at: number }
@@ -839,6 +841,7 @@ export class Backups {
     if (replace) {
       env.APP_SECRET = snapshotKey;
       writeEnvFile(envPath, env);
+      this.hostChanges.notify("app-secret-restored");
       void this.store
         .patch(key, (a) => {
           a.secretSource = "backup";
@@ -1061,6 +1064,7 @@ export class Backups {
       )
         await this.verify(key).catch(() => {});
     }
+    await this.hostBackupTick?.(now);
   }
 
   /**
@@ -1203,6 +1207,9 @@ export class Backups {
       outcome.reason ? { reason: outcome.reason } : undefined,
     );
   }
+
+  /** Host-backup daily schedule callback, wired by `HostBackups` (#Q5434). */
+  public hostBackupTick?: (now: Date) => Promise<void>;
 
   /**
    * The dumps of the services Compose runs, set by the stacks module: a
@@ -1517,12 +1524,16 @@ export class Backups {
 
   /** What a backup of the app deliberately leaves out. */
   protected notCovered(app: AppRecord): string[] {
-    return [
-      ".env (secrets)",
+    const out: string[] = [];
+    if (!this.config.current.apps.backup.hostRecipient) {
+      out.push(".env (secrets)");
+    }
+    out.push(
       app.storageBackend === "s3"
         ? "storage/ (uploads live in the storage bucket: durable, but not point-in-time; turn on the bucket's versioning)"
         : "storage/ (uploads live only on this machine's disk: `bay apps storage migrate` puts them in a bucket)",
-    ];
+    );
+    return out;
   }
 
   /**

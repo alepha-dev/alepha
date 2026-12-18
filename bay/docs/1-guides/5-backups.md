@@ -16,7 +16,7 @@ failure is somebody believing it covers more than it does.
 | the app's SQLite files       | yes                     | backups in the target, every SQLite file under the app's `data/`                                            |
 | `APP_SECRET`                 | yes, with the databases | each backup carries it; a machine connected to Lore also gets it from Lore. [See below](#the-signing-key)  |
 | `storage/` (uploads)         | no                      | `apps:storage` + `bay apps storage migrate`: [uploads live in a bucket](#moving-uploads-to-a-bucket)         |
-| the rest of `.env`           | no                      | secrets are deployed again with the app; [the rest is lost](#disaster-recovery)                              |
+| the rest of `.env`           | with `hostRecipient`    | [Host backups](#host-backups) encrypt `.env`, `config.json`, `state.json`, stacks and `ingress/` to an age key |
 | a stack service              | when it declares a hook | `x-lore.backup` (scheduled under the same policy layers), see [Stacks](/bay/docs/guides-stacks#backups-and-volumes) |
 | an image app, a static site  | nothing to back up      | Bay provisions no database for them: keep state in a stack service or a bucket                               |
 
@@ -292,21 +292,24 @@ So recovering from a lost host is:
 
 Each app comes back with its data as of its last backup, the `APP_SECRET`
 that data was sealed with, the secrets the deploy carries, and its uploads
-from the storage bucket. What does not come back:
+from the storage bucket. Without [Host backups](#host-backups)
+(`apps:backup:hostRecipient`), the following do not come back automatically:
 
-- **Values set with `bay apps env --set`.** They were in that `.env` too: set
-  them again.
+- **Values set with `bay apps env --set`.** Covered by [Host backups](#host-backups);
+  otherwise set them again.
 - **Uploads that were on the old host's disk only**, which is why
   [the last section](#moving-uploads-to-a-bucket) exists.
-- **Stacks.** Recovery covers apps only. A stack's variables and routes are in
-  no backup, and its service dumps are never restored on their own: deploy the
-  stack again (Lore sends its variables, routes and registry logins), then
+- **Stacks.** App auto-recovery covers apps only. Stack compose revisions,
+  variables, and registries come back via `bay host restore` when
+  [Host backups](#host-backups) are enabled; otherwise deploy the stack again
+  (Lore sends its variables, routes and registry logins), then
   `bay stacks restore` each service.
 - **The `APP_SECRET` of an app Bay does not back up** (one on its own
-  non-SQLite `DATABASE_URL`, or with no database): Lore gives it back on a
-  machine connected to it, and a machine without Lore mints a new one.
-- **Bay's own configuration**: `config.json` is in no backup. Set it again,
-  `lore:token` included.
+  non-SQLite `DATABASE_URL`, or with no database): covered by [Host backups](#host-backups)
+  and by Lore on a linked machine.
+- **Bay's own configuration**: `config.json`, `state.json`, and `ingress/`
+  come back via `bay host restore` when [Host backups](#host-backups) are
+  configured; otherwise set them again, `lore:token` included.
 
 When the target cannot be read, or the restore fails, the deploy does not
 fail: the app starts on an empty database, and the deploy says so with a
@@ -354,6 +357,62 @@ so. To give an instance a new key, or one you kept somewhere, see
 [`bay apps secret replace`](/bay/docs/guides-operating#replacing-the-signing-key).
 
 `bay apps restore --dry-run` says whether a backup carries a key.
+
+## Host backups
+
+Bay can back up its own configuration and every secret on the host—encrypted
+to an [age](https://age-encryption.org/) public key (`age1...`) whose private
+identity never touches the server:
+
+```bash
+# On your workstation (store the private identity in your password manager):
+age-keygen -o bay-host.key
+
+# On the host (public key only):
+bay set apps:backup:hostRecipient age1...
+bay host backup --now
+bay host backups
+```
+
+Each host backup packs `config.json`, `state.json`, every app's `.env` (never
+`data/` or `releases/`), every stack directory (compose revisions, `.env`,
+`registries.json`, `.owner`; excluding `.backups/` and temporary staging
+folders), and regular files under `ingress/` (such as the cloudflared tunnel
+token and Caddy certificates; skipping Unix sockets and symlinks).
+
+Host backups run daily on `apps:backup:schedule` and automatically (debounced
+to 10 minutes) after configuration, app `.env`, or stack changes. They are
+stored under `<prefix>/host/<stamp>.tar.age` with a signed manifest
+`<stamp>.tar.age.json`, and retained for **30 daily + 12 monthly** snapshots
+with bucket-lock prune tolerance.
+
+When `apps:backup:hostRecipient` is set, `bay apps backup` stops listing
+`.env (secrets)` as uncovered and `bay doctor` (`apps.hostBackup`) reports the
+host backup configuration.
+
+### Restoring a host backup
+
+`bay host restore` runs locally and **refuses while Bay is running** (so the
+live daemon's `StateStore` cannot overwrite restored `state.json`). It writes
+restored files with mode `0600` in `0700` directories, rejects path traversal
+or non-regular tar entries, and resets missing-release apps in `state.json` so
+`bay stacks deploy` brings services up cleanly while leaving app binaries
+pending deployment.
+
+To keep the age private identity off the VPS completely, decrypt on your
+workstation and pipe the tar over SSH:
+
+```bash
+age -d -i bay-host.key host-backup.tar.age \
+  | ssh new-host 'sudo bay host restore --file -'
+```
+
+Or decrypt directly on the host with `--identity <file>` (with `--file
+<local.tar.age>` or fetching the verified newest backup from the configured
+target when `--file` is omitted), then `shred -u` the identity file. Pause
+scheduled backups (`sudo bay set apps:backup:enabled false`) before starting
+Bay so scheduled dumps cannot run against an empty database before you restore
+your stack services.
 
 ## Moving uploads to a bucket
 

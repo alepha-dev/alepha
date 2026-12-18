@@ -24,6 +24,7 @@ import { $logger } from "alepha/logger";
 import { RE2JS } from "re2js";
 
 import { Backups } from "../backups/Backups.ts";
+import { HostChangeNotifier } from "../backups/HostChangeNotifier.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { StateStore } from "../config/StateStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
@@ -293,6 +294,7 @@ export class Apps {
   protected readonly ledger = $inject(Ledger);
   public readonly supervisor = $inject(AppSupervisor);
   protected readonly backups = $inject(Backups);
+  protected readonly hostChanges = $inject(HostChangeNotifier);
   protected readonly stacks = $inject(Stacks);
   /** Every command and control call running: the stop waits for them. */
   protected readonly inFlight = new InFlight();
@@ -412,7 +414,11 @@ export class Apps {
   public deploy(input: DeployInput): Promise<DeployOutcome> {
     // An upgrade waits for it (#Q5301).
     const what = input.name ? appKey(input.name, input.env) : "an app";
-    return this.ledger.run(`deploy ${what}`, () => this.deployArtifact(input));
+    return this.ledger.run(`deploy ${what}`, async () => {
+      const outcome = await this.deployArtifact(input);
+      this.hostChanges.notify(`app-deploy:${what}`);
+      return outcome;
+    });
   }
 
   protected async deployArtifact(input: DeployInput): Promise<DeployOutcome> {
@@ -568,7 +574,9 @@ export class Apps {
           },
         );
       }
-      return this.app(key);
+      const deployed = this.app(key);
+      this.hostChanges.notify(`app-deploy-image:${key}`);
+      return deployed;
     } finally {
       release();
     }
@@ -801,6 +809,7 @@ export class Apps {
     }
     if (!changed.length) return [];
     writeEnvFile(path, env);
+    this.hostChanges.notify(`app-env:${key}`);
     if (!app.stopped) await this.restart(key);
     return changed.sort();
   }
@@ -824,6 +833,7 @@ export class Apps {
     const env = loadEnvFile(path);
     env.APP_SECRET = next;
     writeEnvFile(path, env);
+    this.hostChanges.notify(`app-secret:${key}`);
     await this.store.patch(key, (a) => {
       a.secretSource = value ? "operator" : "minted";
     });

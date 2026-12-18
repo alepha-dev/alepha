@@ -4,6 +4,9 @@ import { dirname } from "node:path";
 import { $inject } from "alepha";
 
 import { ConfigStore } from "../config/ConfigStore.ts";
+import { JsonFile } from "../config/JsonFile.ts";
+import { stateSchema } from "../config/stateSchema.ts";
+import { StateStore } from "../config/StateStore.ts";
 import { BayDoctor } from "../core/BayDoctor.ts";
 import { BayPaths } from "../core/BayPaths.ts";
 import { Backups } from "./Backups.ts";
@@ -57,6 +60,7 @@ export const checkDirTarget = (
 export class BackupsDoctorChecks {
   protected readonly doctor = $inject(BayDoctor);
   protected readonly config = $inject(ConfigStore);
+  protected readonly state = $inject(StateStore);
   protected readonly paths = $inject(BayPaths);
   protected readonly backups = $inject(Backups);
 
@@ -115,6 +119,39 @@ export class BackupsDoctorChecks {
         return {
           status: "ok",
           detail: `${store.target.label} answers; scheduled backups on${where}`,
+        };
+      },
+    });
+    this.doctor.register({
+      name: "apps.hostBackup",
+      docs: "backups#host-backups",
+      run: async (context) => {
+        const paths = this.paths.forDoctor(context);
+        const config = await this.config.ensure(paths.config);
+        if (!config.apps.enabled)
+          return { status: "skip", detail: "apps is off" };
+        if (!this.backups.target())
+          return { status: "skip", detail: "no backup target configured" };
+        const recipient = config.apps.backup.hostRecipient;
+        if (!recipient) {
+          return {
+            status: "warn",
+            detail:
+              "host backups are off: config.json, apps' .env and stack compose files exist only on this host (bay set apps:backup:hostRecipient age1...)",
+          };
+        }
+        let last = this.state.current?.hostBackup?.last;
+        if (!last) {
+          const raw = await JsonFile.read(paths.state).catch(() => undefined);
+          if (raw && typeof raw === "object") {
+            const parsed = stateSchema.safeParse(raw);
+            if (parsed.success) last = parsed.data.hostBackup?.last;
+          }
+        }
+        const suffix = last ? `; last ${last.at} (${last.files} files)` : "";
+        return {
+          status: "ok",
+          detail: `host backups configured (encrypted to ${recipient.slice(0, 12)}…)${suffix}`,
         };
       },
     });

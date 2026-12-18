@@ -138,6 +138,18 @@ export const appsConfigSchema = z
           .string()
           .regex(/^[0-9a-f]{64}$/i, "a 64-character hex signing key")
           .optional(),
+        /**
+         * age public recipient (`age1...`) for encrypted host configuration
+         * and secret backups (`config.json`, `state.json`, apps' `.env`, stack
+         * directories, `ingress/`). Public key only; never a secret.
+         */
+        hostRecipient: z
+          .string()
+          .regex(
+            /^age1[023456789acdefghjklmnpqrstuvwxyz]{58,}$/,
+            "an age public recipient (age1...)",
+          )
+          .optional(),
         schedule: z.string().default("0 3 * * *"),
         /**
          * The rest of the global backup policy (retention, onDeploy,

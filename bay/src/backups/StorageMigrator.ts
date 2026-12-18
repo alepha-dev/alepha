@@ -10,6 +10,7 @@ import { type AppRecord, AppStore, instanceSegment } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
+import { HostChangeNotifier } from "./HostChangeNotifier.ts";
 
 /** The local file storage keeps each blob's name and type beside it. */
 const META_SUFFIX = ".meta.json";
@@ -39,6 +40,7 @@ export class StorageMigrator {
   protected readonly store = $inject(AppStore);
   protected readonly supervisor = $inject(AppSupervisor);
   protected readonly control = $inject(ControlServer);
+  protected readonly hostChanges = $inject(HostChangeNotifier);
 
   constructor() {
     this.control.route("POST", "/v1/apps/storage/migrate", ({ body }) => {
@@ -183,6 +185,7 @@ export class StorageMigrator {
           S3_KEY_PREFIX: prefix,
         });
         writeEnvFile(envPath, next);
+        this.hostChanges.notify(`storage-migrate:${key}`);
         const updated: AppRecord = await this.store.patch(key, (a) => {
           a.storageBackend = "s3";
         });
