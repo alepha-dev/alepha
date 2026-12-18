@@ -7,6 +7,7 @@ import {
   ProjectSecurityService,
 } from "@lore/core/api";
 import { $inject, Alepha } from "alepha";
+import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, DbConflictError } from "alepha/orm";
 import {
@@ -57,6 +58,7 @@ export class ChatRoomService {
   protected readonly messages = $repository(chatMessages);
   protected readonly agents = $repository(chatAgents);
   protected readonly security = $inject(ProjectSecurityService);
+  protected readonly ranks = $inject(RankService);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly alepha = $inject(Alepha);
@@ -219,6 +221,18 @@ export class ChatRoomService {
       roomMembers.find((it) => it.userId === userId),
       rosterByUser,
     );
+  }
+
+  /**
+   * Ids of project members who hold `chat:read`, excluding the caller (#Q5589).
+   */
+  public async directCandidateIds(
+    projectId: number,
+    callerId: string,
+  ): Promise<string[]> {
+    const organizationId = await this.security.organizationIdOf(projectId);
+    const holders = await this.ranks.holdersOf(organizationId, "chat:read");
+    return holders.filter((userId) => userId !== callerId);
   }
 
   /**

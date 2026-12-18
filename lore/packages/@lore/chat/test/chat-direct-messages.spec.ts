@@ -1,4 +1,7 @@
+import { ProjectSecurityService } from "@lore/core/api";
+import { createTestMemberByProjectId } from "@lore/core/testing";
 import { SchemaValidationError } from "alepha";
+import { RankService } from "alepha/api/organizations";
 import { HttpError } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -272,5 +275,39 @@ describe("direct messages API (#Q5588)", () => {
         ),
       ),
     ).toBe(409);
+  });
+
+  it("lists direct message candidates holding chat:read and excludes self and members without chat:read (#Q5589)", async ({
+    expect,
+  }) => {
+    const noChat = await kit.user();
+    const security = kit.alepha.inject(ProjectSecurityService);
+    const ranks = kit.alepha.inject(RankService);
+    const organizationId = await security.organizationIdOf(kit.projectId);
+    await ranks.save(
+      organizationId,
+      {
+        key: "silent",
+        name: "Silent",
+        permissions: ["project:read", "quest:read"],
+      },
+      kit.owner,
+    );
+    await createTestMemberByProjectId(kit.alepha, kit.projectId, noChat.id, {
+      rank: "silent",
+    });
+
+    const candidates = (
+      await rooms.listChatDirectCandidates.fetch(
+        { params: { projectId: kit.projectId } },
+        { user: kit.owner },
+      )
+    ).data.userIds;
+
+    expect(candidates).toContain(kit.member.id);
+    expect(candidates).toContain(kit.viewer.id);
+    expect(candidates).not.toContain(kit.owner.id);
+    expect(candidates).not.toContain(noChat.id);
+    expect(candidates).not.toContain(kit.stranger.id);
   });
 });

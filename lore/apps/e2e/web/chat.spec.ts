@@ -393,6 +393,84 @@ test.describe("Chat", () => {
     await expect(page.getByTestId("chat-conversation")).toBeVisible();
     await expect(page.getByTestId("assistant-button")).toHaveCount(0);
   });
+
+  test("direct messages open between two members, count live on the Chat segment, and stay hidden from a third member (#Q5589)", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+    await registerAndVerify(
+      page,
+      `chat-dm-a-${crypto.randomUUID()}@example.com`,
+      "GoodPassw0rd",
+    );
+    const { slug } = await createProjectViaWizard(page, "Chat DM", {
+      capabilities: ["chat"],
+    });
+    const memberB = await newUserContext(browser, baseURL!, "chat-dm-b");
+    const memberC = await newUserContext(browser, baseURL!, "chat-dm-c");
+    try {
+      await inviteAndAccept(page, memberB, slug);
+      await inviteAndAccept(page, memberC, slug);
+
+      // B and C sit in Project mode.
+      await memberB.page.goto(`/${slug}`);
+      await memberB.page.waitForSelector("html[data-alepha-hydrated='true']");
+      await memberC.page.goto(`/${slug}`);
+      await memberC.page.waitForSelector("html[data-alepha-hydrated='true']");
+
+      // A opens a direct message to B via the + button under Direct messages.
+      await page.goto(`/${slug}/chat/general`);
+      await page.getByTestId("chat-new-direct").click();
+      const form = page.getByTestId("chat-new-direct-form");
+      await expect(form).toBeVisible();
+      await form.getByRole("combobox", { name: "Member" }).click();
+      const bOption = page.getByRole("option", { name: /chat-dm-b/i }).first();
+      const bLabel = (await bOption.textContent())?.trim() ?? "chat-dm-b";
+      await bOption.click();
+      await form.getByRole("button", { name: /^message$/i }).click();
+
+      // A lands in the direct room; header and composer name B.
+      await expect(page.getByTestId("chat-room-title")).toContainText(bLabel);
+      const composer = page.getByTestId("chat-composer");
+      await composer.fill("Private hello for B");
+      await composer.press("Enter");
+      await expect(
+        page
+          .getByTestId("chat-message")
+          .filter({ hasText: "Private hello for B" }),
+      ).toBeVisible({ timeout: 15_000 });
+
+      // B's Chat segment counts it live while away from Chat.
+      const bChatSegment = memberB.page
+        .getByTestId("project-mode-switch")
+        .getByRole("radio", { name: /^Chat/ });
+      await expect(bChatSegment).toContainText("@1", { timeout: 20_000 });
+
+      // B opens Chat mode and sees the direct row live under Direct messages.
+      await bChatSegment.click();
+      const bDirectRow = memberB.page.getByTestId("chat-direct-row");
+      await expect(bDirectRow).toHaveCount(1, { timeout: 15_000 });
+      await bDirectRow.first().click();
+      await expect(
+        memberB.page
+          .getByTestId("chat-message")
+          .filter({ hasText: "Private hello for B" }),
+      ).toBeVisible({ timeout: 15_000 });
+
+      // C sees neither a count nor any direct message row.
+      const cChatSegment = memberC.page
+        .getByTestId("project-mode-switch")
+        .getByRole("radio", { name: /^Chat/ });
+      await expect(cChatSegment).not.toContainText(/\d/);
+      await cChatSegment.click();
+      await expect(memberC.page.getByTestId("chat-direct-row")).toHaveCount(0);
+    } finally {
+      await memberB.ctx.close();
+      await memberC.ctx.close();
+    }
+  });
 });
 
 /**

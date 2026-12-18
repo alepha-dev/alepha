@@ -1,0 +1,85 @@
+import {
+  Badge,
+  cn,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  UserAvatar,
+} from "@alepha/ui";
+import { displayName, type ProjectUser } from "@lore/core/web";
+import { useI18n } from "alepha/react/i18n";
+
+import type { ChatRoomResource } from "../../../schemas/index.ts";
+import type { ChatRoomUnread } from "../helpers/roomOrder.ts";
+
+export interface DirectMessageRowProps {
+  room: ChatRoomResource;
+  user?: ProjectUser;
+  unread?: ChatRoomUnread;
+  selected: boolean;
+  onOpen: (room: ChatRoomResource) => void;
+}
+
+/**
+ * One direct message row under Chat mode's Direct messages group (#Q5589):
+ * the same 32 px `SidebarMenuButton` box as a room row so selection inherits
+ * the Project nav's active surface and 1 px inset border by construction, with
+ * the other member's 18 px `UserAvatar` in the `#` slot, their display name,
+ * and unread counts always in the red mention tint.
+ */
+const DirectMessageRow = (props: DirectMessageRowProps) => {
+  const { tr } = useI18n();
+  const { room } = props;
+  const unread = props.unread?.unread ?? 0;
+  const label = displayName(
+    props.user,
+    room.direct?.handle ?? tr("chat.message.removedMember"),
+  );
+
+  return (
+    <SidebarMenuItem className="group/room rounded-md">
+      <SidebarMenuButton
+        type="button"
+        isActive={props.selected}
+        data-testid="chat-direct-row"
+        data-room={room.name}
+        data-user={room.direct?.userId}
+        aria-current={props.selected ? "page" : undefined}
+        onClick={() => props.onOpen(room)}
+        className={cn(
+          "h-8 w-full gap-2 px-2 text-left [&_svg]:size-auto",
+          !props.selected && "hover:bg-hover-weak",
+        )}
+      >
+        <span className="flex w-3.5 shrink-0 items-center justify-center">
+          <UserAvatar
+            public
+            user={props.user}
+            alt=""
+            className="size-[18px] shrink-0"
+          />
+        </span>
+        <span
+          className={cn(
+            "min-w-0 truncate text-sm",
+            unread > 0 && "font-semibold",
+            room.archivedAt && "text-muted-foreground",
+          )}
+        >
+          {label}
+        </span>
+        <span className="flex-1" />
+        {unread > 0 && (
+          <Badge
+            variant="tint"
+            tone="red"
+            aria-label={tr("chat.rooms.unread", { args: [String(unread)] })}
+          >
+            {unread}
+          </Badge>
+        )}
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+};
+
+export default DirectMessageRow;

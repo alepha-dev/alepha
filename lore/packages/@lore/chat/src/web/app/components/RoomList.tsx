@@ -7,12 +7,14 @@ import {
   Skeleton,
 } from "@alepha/ui";
 import { DndContext, useSortableList } from "@alepha/ui/sortable";
+import type { ProjectUser } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Plus } from "lucide-react";
 import { type ReactNode, useId } from "react";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
 import { type ChatRoomUnread, orderRooms } from "../helpers/roomOrder.ts";
+import DirectMessageRow from "./DirectMessageRow.tsx";
 import RoomListRow, { type RoomListRowAction } from "./RoomListRow.tsx";
 
 export interface RoomListProps {
@@ -47,7 +49,22 @@ export interface RoomListProps {
    */
   loading?: boolean;
   /**
-   * Optional second group rendered under Rooms (such as Direct messages, #Q5589).
+   * Project members, used to resolve avatar and display name on direct
+   * message rows (#Q5589).
+   */
+  users?: ProjectUser[];
+  /**
+   * Whether the reader may open a new direct message (`chat:write`). When
+   * true, the Direct messages group shows even with no rows so its `+` is
+   * always reachable.
+   */
+  canOpenDirect?: boolean;
+  /**
+   * The `+` above the Direct messages group, when the reader may start one.
+   */
+  onNewDirect?: () => void;
+  /**
+   * Optional extra content rendered under the list.
    */
   children?: ReactNode;
 }
@@ -66,6 +83,17 @@ const RoomList = (props: RoomListProps) => {
   const hintId = useId();
   const variant = props.variant ?? "sidebar";
   const regularRooms = props.rooms.filter((room) => !room.direct);
+  const directRooms = props.rooms
+    .filter((room) => !!room.direct)
+    .toSorted((a, b) => {
+      const timeA = a.lastMessage?.createdAt ?? a.createdAt;
+      const timeB = b.lastMessage?.createdAt ?? b.createdAt;
+      if (timeA !== timeB) return timeB.localeCompare(timeA);
+      return b.id.localeCompare(a.id);
+    });
+  const userById = new Map((props.users ?? []).map((user) => [user.id, user]));
+  const showDirectGroup =
+    Boolean(props.canOpenDirect) || directRooms.length > 0;
   const ordered = orderRooms(regularRooms, props.unread, {
     filter: "all",
   });
@@ -128,6 +156,21 @@ const RoomList = (props: RoomListProps) => {
     </DndContext>
   );
 
+  const directItems = (
+    <SidebarMenu>
+      {directRooms.map((room) => (
+        <DirectMessageRow
+          key={room.id}
+          room={room}
+          user={room.direct ? userById.get(room.direct.userId) : undefined}
+          unread={props.unread.get(room.id)}
+          selected={room.id === props.selectedId}
+          onOpen={props.onOpen}
+        />
+      ))}
+    </SidebarMenu>
+  );
+
   return (
     <nav
       aria-label={tr("chat.rooms.label")}
@@ -167,6 +210,30 @@ const RoomList = (props: RoomListProps) => {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
             {items}
+            {showDirectGroup && (
+              <div
+                className="mt-4 flex flex-col gap-1"
+                data-testid="chat-direct-group"
+              >
+                <div className="flex h-7 items-center justify-between px-2">
+                  <span className="text-muted-foreground text-xs font-medium">
+                    {tr("chat.direct.label")}
+                  </span>
+                  {props.onNewDirect && (
+                    <Button
+                      variant="minimal"
+                      size="icon-sm"
+                      aria-label={tr("chat.direct.new.title")}
+                      data-testid="chat-new-direct"
+                      onClick={props.onNewDirect}
+                    >
+                      <Plus className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
+                {directItems}
+              </div>
+            )}
             {props.children}
           </div>
         </>
@@ -191,6 +258,27 @@ const RoomList = (props: RoomListProps) => {
             </div>
             <SidebarGroupContent>{items}</SidebarGroupContent>
           </SidebarGroup>
+          {showDirectGroup && (
+            <SidebarGroup data-testid="chat-direct-group">
+              <div className="flex h-7 items-center justify-between px-2">
+                <span className="text-muted-foreground text-xs font-medium">
+                  {tr("chat.direct.label")}
+                </span>
+                {props.onNewDirect && (
+                  <Button
+                    variant="minimal"
+                    size="icon-sm"
+                    aria-label={tr("chat.direct.new.title")}
+                    data-testid="chat-new-direct"
+                    onClick={props.onNewDirect}
+                  >
+                    <Plus className="size-3.5" />
+                  </Button>
+                )}
+              </div>
+              <SidebarGroupContent>{directItems}</SidebarGroupContent>
+            </SidebarGroup>
+          )}
           {props.children}
         </>
       )}

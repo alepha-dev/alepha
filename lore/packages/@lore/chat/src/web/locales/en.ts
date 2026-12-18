@@ -1,6 +1,13 @@
 export default {
   "chat.page.pick": "Pick a room on the left.",
   "chat.rooms.label": "Rooms",
+  "chat.direct.label": "Direct messages",
+  "chat.direct.new.title": "New message",
+  "chat.direct.new.member": "Member",
+  "chat.direct.new.submit": "Message",
+  "chat.direct.new.empty": "No other members in this project yet.",
+  "chat.direct.archivedNotice":
+    "This member left the project: the conversation stays readable and takes no new messages.",
   "chat.rooms.none.all": "No rooms yet.",
   "chat.rooms.reorder.hint":
     "Press Space to move this room in the list, then the arrow keys, and Space again to drop it. The order is everyone’s.",
@@ -20,6 +27,7 @@ export default {
   "chat.message.older": "Older messages load as you scroll up.",
   "chat.composer.label": "Message",
   "chat.composer.placeholder": "Message #$1",
+  "chat.composer.placeholderDirect": "Message $1",
   "chat.composer.send": "Send",
   "chat.bot.tag": "Bot",
   "chat.bot.trace.read": "Read $1",
