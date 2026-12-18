@@ -212,4 +212,139 @@ describe("AssistantComposer", () => {
     await mount();
     expect(screen.queryByTestId("assistant-composer-more")).toBeNull();
   });
+
+  it("steers a running pokeable Job session live without queueing, and shows ACP interrupt warning for copilot (#Q5598)", async ({
+    expect,
+  }) => {
+    const sent: Array<{ message: string; files: string[] }> = [];
+    const baseSession = {
+      agent: "job" as const,
+      model: "claude-sonnet-4-5",
+      availableModels: [],
+      source: "write" as const,
+      defaultSource: "write" as const,
+      sourceOverride: null,
+      modelOverride: null,
+      skills: [],
+      warm: true,
+      activeStatus: "running" as const,
+      jobId: "00000000-0000-4000-8000-0000000000a1",
+      hostJob: {
+        id: "00000000-0000-4000-8000-0000000000a1",
+        status: "running" as const,
+        queuedAt: "2026-12-18T10:00:00.000Z",
+        pokeable: true,
+        canSteer: true,
+        steerPermission: "prompt:run",
+      },
+    };
+
+    const { input } = await mount({
+      busy: true,
+      agentId: "job",
+      session: { ...baseSession, runner: "claude" },
+      onSendWithFiles: (message, files) =>
+        sent.push({ message, files: files.map((it) => it.name) }),
+    });
+
+    expect(screen.queryByTestId("assistant-composer-queue")).toBeNull();
+    expect(screen.getByTestId("assistant-composer-send")).toBeTruthy();
+    expect(screen.getByTestId("assistant-composer-stop")).toBeTruthy();
+    expect(
+      screen
+        .getByTestId("assistant-steer-notice")
+        .getAttribute("data-semantics"),
+    ).toBe("waits");
+
+    type(input, "Skip the slow migration step");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(sent).toEqual([
+      { message: "Skip the slow migration step", files: [] },
+    ]);
+    expect(screen.queryByTestId("assistant-queued-strip")).toBeNull();
+
+    // Copilot (ACP) shows the interrupt warning.
+    await alepha?.stop();
+    alepha = undefined;
+    document.body.innerHTML = "";
+    await mount({
+      busy: true,
+      agentId: "job",
+      session: { ...baseSession, runner: "copilot" },
+    });
+    const acpNotice = screen.getByTestId("assistant-steer-notice");
+    expect(acpNotice.getAttribute("data-semantics")).toBe("interrupts");
+    expect(acpNotice.textContent).toMatch(/interrupts/i);
+  });
+
+  it("renders read-only notice on Job sessions without steer permission and enables reply-to-resume when ended (#Q5598)", async ({
+    expect,
+  }) => {
+    const { input } = await mount({
+      busy: false,
+      agentId: "job",
+      onUpload: async () => undefined,
+      session: {
+        agent: "job",
+        runner: "claude",
+        model: "claude-sonnet-4-5",
+        availableModels: [],
+        source: "none",
+        defaultSource: "none",
+        sourceOverride: null,
+        modelOverride: null,
+        skills: [],
+        warm: false,
+        activeStatus: "idle",
+        hostJob: {
+          id: "00000000-0000-4000-8000-0000000000a2",
+          status: "succeeded",
+          queuedAt: "2026-12-18T10:00:00.000Z",
+          canSteer: false,
+          steerPermission: "quest:update",
+        },
+      },
+    });
+    expect(input.disabled).toBe(true);
+    expect(screen.queryByTestId("assistant-composer-more")).toBeNull();
+    expect(
+      screen.getByTestId("assistant-readonly-notice").textContent,
+    ).toContain("quest:update");
+
+    // Ended Job session with `canSteer: true` accepts a reply to resume.
+    await alepha?.stop();
+    alepha = undefined;
+    document.body.innerHTML = "";
+    const resumed: string[] = [];
+    const second = await mount({
+      busy: false,
+      agentId: "job",
+      onSendWithFiles: (msg) => resumed.push(msg),
+      session: {
+        agent: "job",
+        runner: "claude",
+        model: "claude-sonnet-4-5",
+        availableModels: [],
+        source: "none",
+        defaultSource: "none",
+        sourceOverride: null,
+        modelOverride: null,
+        skills: [],
+        warm: false,
+        activeStatus: "idle",
+        hostJob: {
+          id: "00000000-0000-4000-8000-0000000000a3",
+          status: "succeeded",
+          queuedAt: "2026-12-18T10:00:00.000Z",
+          canSteer: true,
+          steerPermission: "prompt:run",
+        },
+      },
+    });
+    expect(second.input.disabled).toBe(false);
+    expect(second.input.placeholder).toMatch(/resume/i);
+    type(second.input, "Also add a regression test");
+    fireEvent.keyDown(second.input, { key: "Enter" });
+    expect(resumed).toEqual(["Also add a regression test"]);
+  });
 });

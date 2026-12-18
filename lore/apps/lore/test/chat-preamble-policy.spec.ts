@@ -206,7 +206,7 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     // Must NOT contain one-shot or browser directives from AgentRunPreamble.
     expect(prompt).not.toContain(AgentRunPreamble.ONE_SHOT);
     expect(prompt).not.toContain(AgentRunPreamble.BROWSER);
-    expect(prompt).not.toContain("Nobody reads this run's chat");
+    expect(prompt).not.toContain("Treat this run as autonomous");
     expect(prompt).not.toContain("playwright-cli");
 
     // Must NOT reference dead Alepha AI-only tools.

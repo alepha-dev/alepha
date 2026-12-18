@@ -896,7 +896,7 @@ export class ChatMessageService {
   public async attachment(
     projectId: number,
     fileId: string,
-    userId: string,
+    userOrId: UserAccountToken | string,
   ): Promise<{
     id: string;
     name: string;
@@ -904,6 +904,8 @@ export class ChatMessageService {
     size: number;
     data: string;
   }> {
+    const user = typeof userOrId === "string" ? undefined : userOrId;
+    const userId = typeof userOrId === "string" ? userOrId : userOrId.id;
     const message = await this.messages.findOne({
       where: { attachments: { like: `%"${fileId}"%` } },
     });
@@ -916,19 +918,22 @@ export class ChatMessageService {
     }
     if (ChatRoomService.isJobRoom(rawRoom)) {
       await this.security.assertCapability(projectId, "prompts");
-      const jobKey = await this.jobKeys.current();
+      const jobKey =
+        (user ? await this.jobKeys.scopeOf(user) : undefined) ??
+        (await this.jobKeys.current());
       if (jobKey) {
         let sameSession =
           jobKey.projectId === projectId && rawRoom.hostJobId === jobKey.jobId;
         if (!sameSession && jobKey.projectId === projectId) {
-          const linked = await this.messages.findOne({
+          const jobMessages = await this.messages.findMany({
             where: {
               roomId: { eq: rawRoom.id },
               agent: { eq: "job" },
-              agentRun: { like: `%"jobId":"${jobKey.jobId}"%` } as never,
             },
           });
-          sameSession = Boolean(linked);
+          sameSession = jobMessages.some(
+            (msg) => msg.agentRun?.jobId === jobKey.jobId,
+          );
         }
         if (!sameSession) {
           throw new NotFoundError("File not found");

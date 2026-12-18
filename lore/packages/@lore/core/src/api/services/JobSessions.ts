@@ -1,4 +1,5 @@
 import { AlephaError } from "alepha";
+import type { UserAccountToken } from "alepha/security";
 
 import type { HostJobSummary } from "./HostJobs.ts";
 
@@ -45,17 +46,53 @@ export interface JobSessionHandler {
 }
 
 /**
+ * Input handed from `@lore/chat` to `@lore/prompts` when a member replies in
+ * an ended `Job` session to resume it in the same machine, workspace, and
+ * branch (#E236, #Q5598).
+ */
+export interface JobSessionResumeInput {
+  projectId: number;
+  job: HostJobSummary;
+  user: UserAccountToken;
+  replyText: string;
+  replyMessageId: string;
+  freshSession?: boolean;
+}
+
+/**
+ * Contract `@lore/prompts` fills so `@lore/chat` can check the prompt's
+ * permission for mid-run steering and resume ended `Job` sessions without
+ * importing `@lore/prompts` (#E236, #Q5598).
+ */
+export interface JobSessionPromptBridge {
+  permissionForJob(projectId: number, job: HostJobSummary): Promise<string>;
+  resumeFromReply(
+    input: JobSessionResumeInput,
+  ): Promise<{ jobId: string; roomId?: string }>;
+}
+
+/**
  * Core port connecting `@lore/prompts` and `HostJobController` to `@lore/chat`'s
- * `JobSessionService` with zero cross-package imports (#E236, #Q5597).
+ * `JobSessionService` with zero cross-package imports (#E236, #Q5597, #Q5598).
  */
 export class JobSessions {
   protected handler?: JobSessionHandler;
+  protected promptBridge?: JobSessionPromptBridge;
 
   public register(handler: JobSessionHandler): void {
     if (this.handler) {
       throw new AlephaError("A job session handler is already registered");
     }
     this.handler = handler;
+  }
+
+  public registerPromptBridge(bridge: JobSessionPromptBridge): void {
+    if (this.promptBridge) {
+      throw new AlephaError(
+        "A job session prompt bridge is already registered",
+      );
+    }
+    this.promptBridge = bridge;
   }
 
   public get available(): boolean {
@@ -77,5 +114,22 @@ export class JobSessions {
   public async roomIdsForJobs(jobIds: string[]): Promise<Map<string, string>> {
     if (!this.handler || jobIds.length === 0) return new Map();
     return this.handler.roomIdsForJobs(jobIds);
+  }
+
+  public async permissionForJob(
+    projectId: number,
+    job: HostJobSummary,
+  ): Promise<string> {
+    if (!this.promptBridge) return "machine:update";
+    return this.promptBridge.permissionForJob(projectId, job);
+  }
+
+  public async resumeFromReply(
+    input: JobSessionResumeInput,
+  ): Promise<{ jobId: string; roomId?: string }> {
+    if (!this.promptBridge) {
+      throw new AlephaError("No job session prompt bridge is registered");
+    }
+    return this.promptBridge.resumeFromReply(input);
   }
 }
