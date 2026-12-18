@@ -68,6 +68,28 @@ export const stateSchema = z
     stacks: z.record(z.string(), z.object({}).loose()).default({}),
     ingress: z.object({}).loose().default({}),
     runners: z.object({}).loose().default({}),
+    hostBackup: z
+      .object({
+        last: z
+          .object({
+            at: z.string(),
+            key: z.string(),
+            trigger: z.string(),
+            bytes: z.number(),
+            storedBytes: z.number(),
+            files: z.number(),
+          })
+          .optional(),
+        failure: z
+          .object({
+            at: z.string(),
+            error: z.string(),
+            consecutive: z.number(),
+          })
+          .optional(),
+      })
+      .loose()
+      .optional(),
   })
   .loose();
 
