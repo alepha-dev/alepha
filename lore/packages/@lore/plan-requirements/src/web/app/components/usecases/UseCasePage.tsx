@@ -279,9 +279,11 @@ const UseCasePage = (props: UseCasePageProps) => {
               </WarningNotice>
             ) : null}
             {tab === "scenario" ? (
-              <div className="grid gap-4 xl:grid-cols-2">
-                <UseCaseScenario useCase={useCase} />
-                <UseCaseCriteria useCase={useCase} />
+              <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <UseCaseScenario key={useCase.id} useCase={useCase} />
+                <div className="min-w-0 xl:sticky xl:top-0">
+                  <UseCaseCriteria useCase={useCase} />
+                </div>
               </div>
             ) : tab === "coverage" ? (
               <UseCaseCoverage projectId={project.id} useCase={useCase} />

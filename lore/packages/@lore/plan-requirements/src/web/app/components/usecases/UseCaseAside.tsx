@@ -4,6 +4,7 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { UseCaseResource } from "../../../../api/schemas/useCaseResourceSchema.ts";
 import AlephaRoleValue from "../personas/AlephaRoleValue.tsx";
+import PersonaAvatar from "../personas/PersonaAvatar.tsx";
 import ReferenceLink from "../shared/ReferenceLink.tsx";
 import { developmentKey } from "./developmentKey.ts";
 import RunStateBadge from "./RunStateBadge.tsx";
@@ -77,14 +78,17 @@ const UseCaseAside = (props: UseCaseAsideProps) => {
                     key={actor.personaId}
                     className="flex justify-between gap-2"
                   >
-                    <span className="flex min-w-0 flex-col items-start gap-1">
-                      <ReferenceLink kind="persona" number={actor.number}>
-                        {actor.name}
-                      </ReferenceLink>
-                      {/* What the persona is, as its card shows it (#Q3967). */}
-                      {actor.alephaRole ? (
-                        <AlephaRoleValue role={actor.alephaRole} />
-                      ) : null}
+                    <span className="flex min-w-0 items-start gap-2">
+                      <PersonaAvatar name={actor.name} className="size-5" />
+                      <span className="flex min-w-0 flex-col items-start gap-1">
+                        <ReferenceLink kind="persona" number={actor.number}>
+                          {actor.name}
+                        </ReferenceLink>
+                        {/* What the persona is, as its card shows it (#Q3967). */}
+                        {actor.alephaRole ? (
+                          <AlephaRoleValue role={actor.alephaRole} />
+                        ) : null}
+                      </span>
                     </span>
                     <span className="text-muted-foreground text-xs">
                       {tr(ACTOR_ROLE_LABEL_KEYS[actor.role])}

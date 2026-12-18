@@ -244,6 +244,13 @@ export default {
   "requirements.usecase.validation.validate": "Valider",
   "requirements.usecase.view.lanes": "Couloirs",
   "requirements.usecase.view.steps": "Étapes",
+  "requirements.usecase.refs.openAll": "Tout ouvrir",
+  "requirements.usecase.refs.closeAll": "Tout fermer",
+  "requirements.usecase.refs.openCount":
+    "Cas d’usage cités : $1 sur $2 ouverts",
+  "requirements.usecase.refs.openPage": "Ouvrir la page",
+  "requirements.usecase.refs.cycle": "Déjà ouvert plus haut dans cette branche",
+  "requirements.usecase.refs.loading": "Chargement…",
   "requirements.usecase.when": "Quand",
   "folios.wikilink.broken.useCaseNotFound":
     "Aucun cas d’usage ne correspond à cette référence.",

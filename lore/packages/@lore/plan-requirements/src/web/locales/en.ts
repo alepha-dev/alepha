@@ -240,6 +240,12 @@ export default {
   "requirements.usecase.validation.validate": "Validate",
   "requirements.usecase.view.lanes": "Lanes",
   "requirements.usecase.view.steps": "Steps",
+  "requirements.usecase.refs.openAll": "Open all",
+  "requirements.usecase.refs.closeAll": "Close all",
+  "requirements.usecase.refs.openCount": "Cited use cases: $1 of $2 open",
+  "requirements.usecase.refs.openPage": "Open the page",
+  "requirements.usecase.refs.cycle": "Already open above in this branch",
+  "requirements.usecase.refs.loading": "Loading…",
   "requirements.usecase.when": "When",
   "folios.wikilink.broken.useCaseNotFound":
     "No use case matches this reference.",
