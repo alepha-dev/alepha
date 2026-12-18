@@ -979,6 +979,14 @@ export default {
     "Their pending items in this project are trusted now, and what they send later arrives trusted: an agent reads it with no member reading it first. You can withdraw this in Settings > Plan > Feedback; the items already trusted stay trusted.",
   "feedback.trust.reporter.confirmLabel": "Trust reporter",
   "feedback.trust.reporter.done": "$1 is trusted in this project",
+  "feedback.invite.reporter": "Invite $1",
+  "feedback.invite.reporter.description":
+    "Invite this reporter to join the project as a member so they can view the project and receive notifications.",
+  "feedback.invite.reporter.confirmTitle": "Invite $1 to $2?",
+  "feedback.invite.reporter.confirm":
+    "An invitation to join $1 with the default Member rank will be sent to their email address. Once they accept, they can view the project and receive notifications. Inviting them does not automatically trust their existing untrusted feedback.",
+  "feedback.invite.reporter.confirmLabel": "Send invitation",
+  "feedback.invite.reporter.done": "Invitation sent to $1",
   "feedback.trustedReporters.title": "Trusted reporters",
   "feedback.trustedReporters.description":
     "People outside the team whose feedback arrives trusted in this project: an agent reads it with no member trusting each item. Trust a reporter from one of their items. A trust is removed when the member who gave it leaves the project or can no longer triage feedback.",

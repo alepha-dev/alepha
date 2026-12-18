@@ -999,6 +999,14 @@ export default {
     "Ses retours en attente dans ce projet reçoivent votre confiance maintenant, et ce qu'elle enverra ensuite arrive avec : un agent le lit sans qu'un membre l'ait lu d'abord. Vous pouvez la retirer dans Paramètres > Plan > Retours ; les retours qui l'ont déjà reçue la gardent.",
   "feedback.trust.reporter.confirmLabel": "Faire confiance",
   "feedback.trust.reporter.done": "$1 a votre confiance dans ce projet",
+  "feedback.invite.reporter": "Inviter $1",
+  "feedback.invite.reporter.description":
+    "Inviter cette personne à rejoindre le projet en tant que membre afin qu'elle puisse consulter le projet et recevoir des notifications.",
+  "feedback.invite.reporter.confirmTitle": "Inviter $1 dans $2 ?",
+  "feedback.invite.reporter.confirm":
+    "Une invitation à rejoindre $1 avec le rang Membre par défaut sera envoyée à son adresse e-mail. Une fois acceptée, elle pourra consulter le projet et recevoir des notifications. L'inviter n'accorde pas automatiquement la confiance à ses retours non fiables existants.",
+  "feedback.invite.reporter.confirmLabel": "Envoyer l'invitation",
+  "feedback.invite.reporter.done": "Invitation envoyée à $1",
   "feedback.trustedReporters.title": "Personnes de confiance",
   "feedback.trustedReporters.description":
     "Des personnes extérieures à l'équipe dont les retours arrivent avec la confiance du projet : un agent les lit sans qu'un membre fasse confiance à chacun. Faites confiance à une personne depuis l'un de ses retours. Une confiance disparaît quand le membre qui l'a donnée quitte le projet ou ne peut plus trier les retours.",
