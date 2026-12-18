@@ -21,7 +21,7 @@ import {
   type ChatInputReference,
   currentProjectAtom,
   DiscussionAttachments,
-  LoreLogoAnimated,
+  LoreLogo,
   sidePanelAtom,
 } from "@lore/core/web";
 import {
@@ -427,13 +427,10 @@ const AssistantPanel = () => {
   ) : (
     <span
       aria-hidden
-      className="relative inline-block size-6 shrink-0"
+      className="inline-flex size-6 shrink-0 items-center justify-center"
       data-testid="assistant-portrait"
     >
-      <LoreLogoAnimated
-        portrait
-        className="pointer-events-none absolute -inset-[40%] size-[180%]"
-      />
+      <LoreLogo className="size-full object-contain" />
     </span>
   );
 
@@ -455,7 +452,7 @@ const AssistantPanel = () => {
       testId="assistant-lore-welcome"
       portrait={
         <span className="flex" data-testid="assistant-listening">
-          <LoreLogoAnimated mood="listening" className="size-36" />
+          <LoreLogo size={64} className="size-16 object-contain" />
         </span>
       }
       name={tr("assistant.title")}
@@ -647,7 +644,7 @@ const AssistantPanel = () => {
     />
   ) : (
     <span className="flex" data-testid="assistant-listening">
-      <LoreLogoAnimated mood="listening" className="size-24" />
+      <LoreLogo size={56} className="size-14 object-contain" />
     </span>
   );
 
