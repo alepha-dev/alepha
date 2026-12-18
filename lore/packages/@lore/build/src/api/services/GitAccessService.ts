@@ -105,8 +105,11 @@ export class GitAccessService {
       };
     }
 
-    const capabilities = await this.projectSecurity.capabilitiesOf(project.id);
-    if (!("build" in capabilities)) {
+    const buildEnabled = await this.projectSecurity.hasCapabilityOrRefresh(
+      project.id,
+      "build",
+    );
+    if (!buildEnabled) {
       return write
         ? {
             allowed: false,
@@ -159,8 +162,11 @@ export class GitAccessService {
     }
 
     const write = input.service === "git-receive-pack";
-    const capabilities = await this.projectSecurity.capabilitiesOf(project.id);
-    if (!("build" in capabilities)) {
+    const buildEnabled = await this.projectSecurity.hasCapabilityOrRefresh(
+      project.id,
+      "build",
+    );
+    if (!buildEnabled) {
       return write
         ? {
             allowed: false,

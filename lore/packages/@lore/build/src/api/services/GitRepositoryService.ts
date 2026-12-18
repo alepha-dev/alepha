@@ -35,8 +35,11 @@ export class GitRepositoryService {
    * (404 when off).
    */
   public async assertBuildEnabled(projectId: number): Promise<void> {
-    const capabilities = await this.projectSecurity.capabilitiesOf(projectId);
-    if (!("build" in capabilities)) {
+    const enabled = await this.projectSecurity.hasCapabilityOrRefresh(
+      projectId,
+      "build",
+    );
+    if (!enabled) {
       throw new NotFoundError("Build is not enabled for this project.");
     }
   }

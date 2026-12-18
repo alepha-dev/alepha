@@ -9,6 +9,7 @@ import { $ownsProject } from "../security/$ownsProject.ts";
 import { ProjectPermissions } from "../security/ProjectPermissions.ts";
 import { BestEffort } from "../services/BestEffort.ts";
 import { LoreAudits } from "../services/LoreAudits.ts";
+import { ProjectCacheSync } from "../services/ProjectCacheSync.ts";
 import { ProjectCapabilityGuards } from "../services/ProjectCapabilityGuards.ts";
 import { ProjectCapabilityHooks } from "../services/ProjectCapabilityHooks.ts";
 import { ProjectResourceMapper } from "../services/ProjectResourceMapper.ts";
@@ -37,6 +38,7 @@ export class ProjectCapabilityController {
   protected readonly registry = $inject(CapabilityRegistry);
   protected readonly projectMapper = $inject(ProjectResourceMapper);
   protected readonly audits = $inject(LoreAudits);
+  protected readonly cacheSync = $inject(ProjectCacheSync);
   protected readonly projectPermissions = $inject(ProjectPermissions);
   protected readonly capabilityGuards = $inject(ProjectCapabilityGuards);
   protected readonly capabilityHooks = $inject(ProjectCapabilityHooks);
@@ -214,6 +216,13 @@ export class ProjectCapabilityController {
           );
         }
       }
+
+      // Drop any cached rows on sibling replicas over pub/sub and clear this
+      // request's memo before recomputing permissions (#Q5631).
+      this.security.invalidateCapabilityMemo(params.projectId);
+      await this.cacheSync.broadcastTableInvalidation(
+        this.security.capabilities.tableName,
+      );
 
       const row = await project.getOne({
         where: { id: { eq: params.projectId } },
