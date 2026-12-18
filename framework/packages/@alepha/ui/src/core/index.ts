@@ -69,12 +69,7 @@ export {
   AvatarImage,
   type AvatarImageProps,
 } from "./Avatar.tsx";
-export {
-  Badge,
-  type BadgeProps,
-  type BadgeTone,
-  badgeVariants,
-} from "./Badge.tsx";
+export { Badge, type BadgeProps, type BadgeTone, badgeVariants } from "./Badge.tsx";
 export { BrandIcon, type BrandIconProps } from "./BrandIcon.tsx";
 export {
   Breadcrumb,
@@ -220,10 +215,7 @@ export {
   DialogTrigger,
   type DialogTriggerProps,
 } from "./Dialog.tsx";
-export {
-  DirectionProvider,
-  type DirectionProviderProps,
-} from "./DirectionProvider.tsx";
+export { DirectionProvider, type DirectionProviderProps } from "./DirectionProvider.tsx";
 export {
   Drawer,
   type DrawerProps,
@@ -374,12 +366,9 @@ export {
   PaginationPrevious,
   type PaginationPreviousProps,
 } from "./Pagination.tsx";
-export {
-  outlineEntry,
-  PageOutline,
-  type PageOutlineProps,
-} from "./PageOutline.tsx";
+export { outlineEntry, PageOutline, type PageOutlineProps } from "./PageOutline.tsx";
 export { PaneRail, type PaneRailProps } from "./PaneRail.tsx";
+export { PaneTabs, type PaneTab, type PaneTabsProps } from "./PaneTabs.tsx";
 export {
   Popover,
   type PopoverMobileMode,
@@ -427,11 +416,7 @@ export {
   type SecretRevealDialogProps,
   type SecretRevealItem,
 } from "./SecretRevealDialog.tsx";
-export {
-  Segmented,
-  type SegmentedOption,
-  type SegmentedProps,
-} from "./Segmented.tsx";
+export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented.tsx";
 export { Separator, type SeparatorProps } from "./Separator.tsx";
 export {
   Sheet,
@@ -559,17 +544,8 @@ export {
 } from "./useDialog.tsx";
 export { useIsMobile } from "./useIsMobile.ts";
 export { UserAvatar, type UserAvatarProps } from "./UserAvatar.tsx";
-export {
-  type UserAvatarUser,
-  userDisplayName,
-  type UserNameParts,
-} from "./userInitials.ts";
-export {
-  type Toast,
-  type ToastIntent,
-  type ToastOptions,
-  useToast,
-} from "./useToast.tsx";
+export { type UserAvatarUser, userDisplayName, type UserNameParts } from "./userInitials.ts";
+export { type Toast, type ToastIntent, type ToastOptions, useToast } from "./useToast.tsx";
 export {
   type OptimisticWrite,
   type OptimisticWriteOptions,

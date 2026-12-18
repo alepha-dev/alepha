@@ -23,13 +23,7 @@ const OPTIONS: SegmentedOption[] = [
 
 const Harness = (props: { options?: typeof OPTIONS; initial?: string }) => {
   const [value, setValue] = useState(props.initial ?? "a");
-  return (
-    <Segmented
-      options={props.options ?? OPTIONS}
-      value={value}
-      onChange={setValue}
-    />
-  );
+  return <Segmented options={props.options ?? OPTIONS} value={value} onChange={setValue} />;
 };
 
 /**
@@ -45,9 +39,7 @@ const press = (key: string) => {
 };
 
 const checked = () =>
-  screen
-    .getAllByRole("radio")
-    .find((r) => r.getAttribute("aria-checked") === "true")?.textContent;
+  screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true")?.textContent;
 
 /**
  * `role="radiogroup"` promises arrow-key navigation: a radio group moves
@@ -145,8 +137,7 @@ describe("Segmented on a right-to-left page", () => {
  * first enabled one when nothing is checked, and the arrow keys move inside.
  */
 describe("Segmented Tab stops", () => {
-  const tabIndexes = () =>
-    screen.getAllByRole("radio").map((r) => r.getAttribute("tabindex"));
+  const tabIndexes = () => screen.getAllByRole("radio").map((r) => r.getAttribute("tabindex"));
 
   it("makes only the checked option a Tab stop", () => {
     render(<Harness initial="b" />);
@@ -185,9 +176,7 @@ describe("Segmented Tab stops", () => {
     const bravo = screen.getByRole("radio", { name: "Bravo" });
     expect(bravo.hasAttribute("title")).toBe(false);
     // `title` keeps the native tooltip.
-    expect(
-      screen.getByRole("radio", { name: "Charlie" }).getAttribute("title"),
-    ).toBe("Charlie");
+    expect(screen.getByRole("radio", { name: "Charlie" }).getAttribute("title")).toBe("Charlie");
 
     fireEvent.pointerEnter(bravo, { pointerType: "mouse" });
     fireEvent.mouseEnter(bravo);
@@ -195,9 +184,7 @@ describe("Segmented Tab stops", () => {
     fireEvent.mouseMove(bravo);
     await waitFor(
       () =>
-        expect(
-          document.querySelector('[data-slot="tooltip-content"]')?.textContent,
-        ).toBe("Bravo"),
+        expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Bravo"),
       { timeout: 2000 },
     );
 
@@ -207,8 +194,7 @@ describe("Segmented Tab stops", () => {
 });
 
 describe("Segmented width", () => {
-  const root = () =>
-    document.querySelector('[data-slot="segmented"]') as HTMLElement;
+  const root = () => document.querySelector('[data-slot="segmented"]') as HTMLElement;
 
   it("is as wide as its labels by default, even in a flex column", () => {
     render(
@@ -224,5 +210,112 @@ describe("Segmented width", () => {
     render(<Segmented options={OPTIONS} value="a" fullWidth />);
     expect(root().classList.contains("w-full")).toBe(true);
     expect(root().classList.contains("w-fit")).toBe(false);
+  });
+});
+
+describe("Segmented tone and ghost variant", () => {
+  const root = () => document.querySelector('[data-slot="segmented"]') as HTMLElement;
+  const thumb = () => document.querySelector('[data-slot="segmented-thumb"]') as HTMLElement;
+
+  it("keeps primary tone as the default", () => {
+    render(
+      <Segmented
+        value="a"
+        options={[
+          { value: "a", label: "Alpha", count: 3 },
+          { value: "b", label: "Bravo", count: 5 },
+        ]}
+      />,
+    );
+
+    expect(root().getAttribute("data-tone")).toBe("primary");
+    expect(thumb().className).toContain("bg-primary");
+    expect(thumb().className).not.toContain("bg-muted");
+
+    const radios = screen.getAllByRole("radio");
+    expect(radios[0]?.className).toContain("text-primary-foreground");
+    const counts = document.querySelectorAll('[data-slot="segmented-count"]');
+    expect(counts[0]?.className).toContain("text-primary-foreground");
+    expect(counts[1]?.className).toContain("text-muted-foreground");
+  });
+
+  it("applies neutral tone to thumb, active label and counts", () => {
+    render(
+      <Segmented
+        tone="neutral"
+        value="a"
+        options={[
+          { value: "a", label: "Project", count: 2 },
+          { value: "b", label: "Chat", count: "@4" },
+          { value: "c", label: "Agents" },
+        ]}
+      />,
+    );
+
+    expect(root().getAttribute("data-tone")).toBe("neutral");
+    expect(thumb().className).toContain("bg-muted");
+    expect(thumb().className).toContain("ring-1");
+    expect(thumb().className).toContain("ring-foreground/8");
+    expect(thumb().className).toContain("shadow-sm");
+    expect(thumb().className).not.toContain("bg-primary");
+
+    const radios = screen.getAllByRole("radio");
+    expect(radios[0]?.className).toContain("text-foreground");
+    expect(radios[0]?.className).not.toContain("text-primary-foreground");
+    expect(radios[1]?.className).toContain("text-muted-foreground");
+
+    const counts = document.querySelectorAll('[data-slot="segmented-count"]');
+    expect(counts[0]?.className).toContain("text-primary-text");
+    expect(counts[1]?.className).toContain("text-primary-text");
+  });
+
+  it("renders ghost variant with no border, no track and no padding while landing the thumb on its segment", () => {
+    const { rerender } = render(
+      <Segmented
+        tone="neutral"
+        variant="ghost"
+        size="sm"
+        fullWidth
+        value="a"
+        options={[
+          { value: "a", label: "Project" },
+          { value: "b", label: "Chat", count: 3 },
+          { value: "c", label: "Agents" },
+        ]}
+      />,
+    );
+
+    const el = root();
+    expect(el.getAttribute("data-variant")).toBe("ghost");
+    expect(el.className).toContain("border-0");
+    expect(el.className).toContain("bg-transparent");
+    expect(el.className).toContain("p-0");
+    expect(el.className).toContain("h-7");
+    expect(el.className).not.toContain("bg-muted/40");
+    expect(el.className).not.toContain("p-0.5");
+
+    // Simulate layout geometry for a 240x28 frameless control (0px border, 0px padding).
+    el.getBoundingClientRect = () => new DOMRect(10, 20, 240, 28);
+    const radios = screen.getAllByRole("radio");
+    radios[1]!.getBoundingClientRect = () => new DOMRect(90, 20, 80, 28);
+
+    rerender(
+      <Segmented
+        tone="neutral"
+        variant="ghost"
+        size="sm"
+        fullWidth
+        value="b"
+        options={[
+          { value: "a", label: "Project" },
+          { value: "b", label: "Chat", count: 3 },
+          { value: "c", label: "Agents" },
+        ]}
+      />,
+    );
+
+    expect(thumb().style.transform).toMatch(/^translate\(80px(?:, 0px)?\)$/);
+    expect(thumb().style.width).toBe("80px");
+    expect(thumb().style.height).toBe("28px");
   });
 });
