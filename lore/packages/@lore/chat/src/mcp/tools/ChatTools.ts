@@ -155,6 +155,13 @@ export class ChatTools {
       "Open a file attached to a chat message in a room you can see, by its id. An image comes back inline as an image you can look at, a text-like file (txt, csv, json, markdown) decoded, anything else as a note naming it. A chat turn names the files the member attached with their ids.",
     title: "Get chat attachment",
     annotations: { readOnlyHint: true, idempotentHint: true },
+    rules: {
+      "response.too-large": {
+        limit: 16 * 1024 * 1024,
+        reason:
+          "Chat attachments up to 10 MiB are returned inline as base64 MCP content blocks (~13.3 MiB plus JSON-RPC envelope)",
+      },
+    },
     schema: {
       params: z.object({
         file: z

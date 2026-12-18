@@ -275,6 +275,13 @@ export class FeedbackTools {
       "Fetch the actual content of one feedback attachment. Owner/member-only. For images the bytes are returned inline as an image block — so a screenshot attached to a bug report can be viewed directly. For text-like files (txt/csv/json) the decoded text is returned; other binary types (pdf, xlsx, …) return a metadata note only. Pass `attachmentId` from a feedback_get `attachments[].id`, or from a `discussion[].attachments[].id`: files posted in the thread are fetched the same way.",
     title: "Get feedback attachment",
     annotations: { readOnlyHint: true, idempotentHint: true },
+    rules: {
+      "response.too-large": {
+        limit: 16 * 1024 * 1024,
+        reason:
+          "Feedback attachments up to 10 MiB are returned inline as base64 MCP content blocks (~13.3 MiB plus JSON-RPC envelope)",
+      },
+    },
     schema: {
       params: feedbackAttachmentGetParamsSchema,
     },

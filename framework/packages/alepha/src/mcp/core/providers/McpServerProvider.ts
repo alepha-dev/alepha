@@ -5,6 +5,8 @@ import {
   ActionToolSchema,
   Alepha,
   AlephaError,
+  type RuntimeRuleOverrides,
+  RuntimeRulesProvider,
   SchemaValidationError,
   TimeoutError,
 } from "alepha";
@@ -139,6 +141,7 @@ export class McpServerProvider {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly tracer = $inject(Tracer);
   protected readonly traceparentCodec = $inject(TraceparentCodec);
+  protected readonly runtimeRules = $inject(RuntimeRulesProvider);
 
   protected readonly actionToolSchema = $inject(ActionToolSchema);
 
@@ -410,6 +413,10 @@ export class McpServerProvider {
    */
   public registerTool(tool: ToolPrimitive<any>): void {
     this.log.trace(`Registering MCP tool: ${tool.name}`);
+    this.runtimeRules.assertOverrides(
+      `mcp tool ${tool.name}`,
+      tool.options.rules,
+    );
     this.assertUnregistered(this.tools, tool.name, "tool");
     this.assertUnregistered(this.actionTools, tool.name, "tool");
     this.tools.set(tool.name, tool);
@@ -507,6 +514,7 @@ export class McpServerProvider {
       this.actionToolSchema.fromAction(action),
     );
     this.log.trace(`Registering MCP tool from action: ${tool.name}`);
+    this.runtimeRules.assertOverrides(`mcp tool ${tool.name}`, tool.rules);
     this.assertUnregistered(this.tools, tool.name, "tool");
     this.assertUnregistered(this.actionTools, tool.name, "tool");
     this.actionTools.set(tool.name, tool);
@@ -1569,36 +1577,98 @@ export class McpServerProvider {
 
     switch (method) {
       case "initialize":
+        this.refineRuntimeUnit(method);
         return this.handleInitialize(params);
       case "server/discover":
+        this.refineRuntimeUnit(method);
         return this.handleDiscover();
       case "ping":
+        this.refineRuntimeUnit(method);
         return this.handlePing();
       case "tools/list":
+        this.refineRuntimeUnit(method);
         return this.handleToolsList(params, context);
       case "tools/call":
         return this.handleToolsCall(params, context);
       case "resources/list":
+        this.refineRuntimeUnit(method);
         return this.handleResourcesList(params);
       case "resources/templates/list":
+        this.refineRuntimeUnit(method);
         return this.handleResourceTemplatesList(params);
       case "resources/read":
         return this.handleResourcesRead(params, context);
       case "prompts/list":
+        this.refineRuntimeUnit(method);
         return this.handlePromptsList(params);
       case "prompts/get":
         return this.handlePromptsGet(params, context);
       case "completion/complete":
+        this.refineRuntimeUnit(method);
         return this.handleCompletionComplete(params, context);
       case "tasks/get":
+        this.refineRuntimeUnit(method);
         return this.handleTasksGet(params, context);
       case "tasks/update":
+        this.refineRuntimeUnit(method);
         return this.handleTasksUpdate(params, context);
       case "tasks/cancel":
+        this.refineRuntimeUnit(method);
         return this.handleTasksCancel(params, context);
       default:
         throw new McpMethodNotFoundError({ method });
     }
+  }
+
+  /**
+   * Refine the active HTTP request's `RuntimeUnit` with the resolved MCP
+   * method and registered target (#Q5529) so `ServerRuntimeRules`,
+   * `ServerEventLoopProbe` and `OrmRuntimeRules` attribute violations to the
+   * specific tool, prompt, resource or protocol method rather than `POST /mcp`
+   * as a whole.
+   *
+   * Only called with server-known method names or registered primitive names,
+   * never arbitrary untrusted caller input or raw resource URIs.
+   */
+  protected refineRuntimeUnit(
+    suffix: string,
+    overrides?: RuntimeRuleOverrides,
+  ): void {
+    const unit = this.runtimeRules.currentUnit();
+    if (!unit || unit.kind !== "request") {
+      return;
+    }
+    const base =
+      typeof unit.state.mcpBaseRoute === "string"
+        ? unit.state.mcpBaseRoute
+        : unit.route.replace(/\/+$/, "");
+    unit.state.mcpBaseRoute = base;
+    const nextRoute = `${base}/${suffix}`;
+    if (unit.route !== nextRoute) {
+      unit.route = nextRoute;
+      unit.coldStart = this.runtimeRules.isColdStart(
+        unit.method
+          ? `${unit.method} ${nextRoute}`
+          : `${unit.kind}:${nextRoute}`,
+      );
+    }
+    if (overrides) {
+      unit.overrides = { ...unit.overrides, ...overrides };
+    }
+  }
+
+  /**
+   * Normalize a registered primitive name into a single path segment free of
+   * `?`, `#`, `/` and whitespace so URL scrubbers keep the refined route
+   * intact (#Q5529).
+   */
+  protected safeUnitSegment(name: string): string {
+    return (
+      name
+        .replace(/[?#]/g, "")
+        .trim()
+        .replace(/[\s/]+/g, "-") || "unknown"
+    );
   }
 
   /**
@@ -1612,9 +1682,11 @@ export class McpServerProvider {
 
     switch (method) {
       case "notifications/initialized":
+        this.refineRuntimeUnit(method);
         this.log.debug("MCP client initialized");
         break;
       case "notifications/cancelled": {
+        this.refineRuntimeUnit(method);
         const requestId = request.params?.requestId as string | number;
         const found =
           requestId !== undefined &&
@@ -1796,15 +1868,23 @@ export class McpServerProvider {
     params: Record<string, unknown>,
     context?: McpContext,
   ): Promise<McpToolCallResult> {
+    if (typeof params.name !== "string" || params.name.length === 0) {
+      this.refineRuntimeUnit("tools/call");
+    }
     const name = this.requireStringParam(params, "name");
     const args = (params.arguments ?? {}) as Record<string, unknown>;
 
     const tool = this.tools.get(name);
     const action = tool ? undefined : this.actionTools.get(name);
     if (action) {
+      this.refineRuntimeUnit(
+        `tools/${this.safeUnitSegment(action.name)}`,
+        action.rules,
+      );
       return this.handleActionCall(action, args, context);
     }
     if (!tool) {
+      this.refineRuntimeUnit("tools/call");
       // McpToolNotFoundError is intentionally a JSON-RPC protocol error,
       // not a tool execution error — see SEP-1303 (only validation/runtime
       // failures of an existing tool are reported via isError: true).
@@ -1816,6 +1896,11 @@ export class McpServerProvider {
       await this.announceToolEnd(name, "refused", context);
       throw new McpToolNotFoundError({ tool: name });
     }
+
+    this.refineRuntimeUnit(
+      `tools/${this.safeUnitSegment(tool.name)}`,
+      tool.options.rules,
+    );
 
     try {
       // A gate an application holds over every call: a throw refuses it,
@@ -2386,6 +2471,9 @@ export class McpServerProvider {
     params: Record<string, unknown>,
     context?: McpContext,
   ): Promise<McpResourceReadResult> {
+    if (typeof params.uri !== "string" || params.uri.length === 0) {
+      this.refineRuntimeUnit("resources/read");
+    }
     const uri = this.requireStringParam(params, "uri");
 
     // A concrete resource always wins over a template that happens to match
@@ -2393,6 +2481,9 @@ export class McpServerProvider {
     // deliberate special case, and the special case is the more specific one.
     const resource = this.resources.get(uri) ?? this.views.get(uri);
     if (resource) {
+      this.refineRuntimeUnit(
+        `resources/${this.safeUnitSegment(resource.name)}`,
+      );
       return this.toReadResult(
         uri,
         resource.mimeType,
@@ -2401,11 +2492,16 @@ export class McpServerProvider {
       );
     }
 
+    let matchedTemplate = false;
     for (const template of this.resourceTemplates.values()) {
       const variables = template.match(uri);
       if (!variables) {
         continue;
       }
+      matchedTemplate = true;
+      this.refineRuntimeUnit(
+        `resources/${this.safeUnitSegment(template.name)}`,
+      );
       const content = await template.read(uri, variables, context);
       // A template can match the shape of a URI and still have nothing at it
       // — `folio://3/999` is well-formed and absent. Returning undefined is
@@ -2416,6 +2512,9 @@ export class McpServerProvider {
       return this.toReadResult(uri, template.mimeType, content);
     }
 
+    if (!matchedTemplate) {
+      this.refineRuntimeUnit("resources/read");
+    }
     throw new McpResourceNotFoundError({ uri });
   }
 
@@ -2521,14 +2620,19 @@ export class McpServerProvider {
     params: Record<string, unknown>,
     context?: McpContext,
   ): Promise<McpPromptGetResult> {
+    if (typeof params.name !== "string" || params.name.length === 0) {
+      this.refineRuntimeUnit("prompts/get");
+    }
     const name = this.requireStringParam(params, "name");
     const args = (params.arguments ?? {}) as Record<string, string>;
 
     const prompt = this.prompts.get(name);
     if (!prompt) {
+      this.refineRuntimeUnit("prompts/get");
       throw new McpPromptNotFoundError({ prompt: name });
     }
 
+    this.refineRuntimeUnit(`prompts/${this.safeUnitSegment(prompt.name)}`);
     const messages = await prompt.get(args, context);
 
     return {
