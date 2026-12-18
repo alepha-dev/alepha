@@ -17,6 +17,7 @@ import { AlephaError } from "alepha";
  */
 export class LiveQuestRegistry {
   protected commits?: RecordedQuestCommitSource;
+  protected commitsMany?: RecordedQuestCommitsManySource;
   protected reader?: LiveQuestReader;
 
   public registerCommits(source: RecordedQuestCommitSource): void {
@@ -26,6 +27,15 @@ export class LiveQuestRegistry {
       );
     }
     this.commits = source;
+  }
+
+  public registerCommitsMany(source: RecordedQuestCommitsManySource): void {
+    if (this.commitsMany) {
+      throw new AlephaError(
+        "A batched recorded quest commit source is already registered",
+      );
+    }
+    this.commitsMany = source;
   }
 
   public registerReader(reader: LiveQuestReader): void {
@@ -42,6 +52,38 @@ export class LiveQuestRegistry {
     projectId: number,
   ): Promise<RecordedQuestCommits[]> {
     return (await this.commits?.(projectId)) ?? [];
+  }
+
+  /**
+   * Every quest with at least one recorded commit for each of `projectIds`,
+   * batched in one cross-project read when a batched source is registered
+   * (#Q5543).
+   */
+  public async recordedCommitsMany(
+    projectIds: readonly number[],
+  ): Promise<Map<number, RecordedQuestCommits[]>> {
+    const unique = [...new Set(projectIds)];
+    const out = new Map<number, RecordedQuestCommits[]>();
+    if (unique.length === 0) {
+      return out;
+    }
+    if (this.commitsMany) {
+      const found = await this.commitsMany(unique);
+      for (const projectId of unique) {
+        out.set(projectId, found.get(projectId) ?? []);
+      }
+      return out;
+    }
+    if (!this.commits) {
+      for (const projectId of unique) {
+        out.set(projectId, []);
+      }
+      return out;
+    }
+    for (const projectId of unique) {
+      out.set(projectId, await this.commits(projectId));
+    }
+    return out;
   }
 
   /**
@@ -69,6 +111,10 @@ export class LiveQuestRegistry {
 export type RecordedQuestCommitSource = (
   projectId: number,
 ) => Promise<RecordedQuestCommits[]>;
+
+export type RecordedQuestCommitsManySource = (
+  projectIds: readonly number[],
+) => Promise<Map<number, RecordedQuestCommits[]>>;
 
 export interface RecordedQuestCommits {
   /**

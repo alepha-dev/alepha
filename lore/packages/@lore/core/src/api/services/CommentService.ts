@@ -3,6 +3,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
+import { chunkList } from "../chunkList.ts";
 import { type Comment, comments } from "../entities/comments.ts";
 import type { CommentSource } from "../schemas/commentSourceSchema.ts";
 
@@ -111,6 +112,40 @@ export class CommentService {
         : {}),
       ...(options.source ? { source: options.source } : {}),
     });
+  }
+
+  /**
+   * Write several comments on subjects already verified by the caller (e.g.
+   * system comments emitted after a batched job transition, #Q5543).
+   */
+  public async addMany(
+    type: string,
+    entries: ReadonlyArray<{
+      projectId: number;
+      subjectId: number;
+      authorId?: string;
+      body: string;
+      attachments?: string[];
+      source?: CommentSource;
+    }>,
+  ): Promise<void> {
+    this.subject(type);
+    if (entries.length === 0) return;
+    for (const batch of chunkList(entries, 500)) {
+      await this.comments.createMany(
+        batch.map((entry) => ({
+          projectId: entry.projectId,
+          subjectType: type,
+          subjectId: entry.subjectId,
+          ...(entry.authorId ? { authorId: entry.authorId } : {}),
+          body: entry.body,
+          ...(entry.attachments?.length
+            ? { attachments: entry.attachments }
+            : {}),
+          ...(entry.source ? { source: entry.source } : {}),
+        })),
+      );
+    }
   }
 
   /**

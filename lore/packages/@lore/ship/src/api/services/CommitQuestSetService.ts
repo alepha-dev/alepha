@@ -1,4 +1,8 @@
-import { CommitReferenceRegistry, LiveQuestRegistry } from "@lore/core/api";
+import {
+  chunkList,
+  CommitReferenceRegistry,
+  LiveQuestRegistry,
+} from "@lore/core/api";
 import { $inject, type FileLike } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
@@ -105,35 +109,169 @@ export class CommitQuestSetService {
    * `(app, commit)` pairs given, keyed by {@link appKey}. A pair with no
    * such set is absent: its copy reads the whole-history set.
    *
-   * One read per app, and a project has a handful.
+   * Batched into one read across all requested apps (#Q5543).
    */
   public async appSetsOf(
     projectId: number,
     pairs: Array<{ app: string; sha: string }>,
   ): Promise<Map<string, CommitQuests & { paths: string }>> {
-    const byApp = new Map<string, Set<string>>();
-    for (const pair of pairs) {
-      const shas = byApp.get(pair.app);
-      if (shas) {
-        shas.add(pair.sha.toLowerCase());
+    const { appSets } = await this.setsAndAppSetsOf(projectId, [], pairs);
+    return appSets;
+  }
+
+  /**
+   * Both whole-history (`app = ""`) and app-scoped (`app != ""`) commit sets
+   * for one project in a single batched query (#Q5543).
+   */
+  public async setsAndAppSetsOf(
+    projectId: number,
+    shas: readonly string[],
+    pairs: ReadonlyArray<{ app: string; sha: string }>,
+  ): Promise<ProjectCommitQuestSets> {
+    const byProject = await this.setsAndAppSetsForProjects([
+      { projectId, shas, pairs },
+    ]);
+    return (
+      byProject.get(projectId) ?? {
+        sets: new Map(),
+        appSets: new Map(),
+      }
+    );
+  }
+
+  /**
+   * Whole-history and app-scoped commit sets across several projects in one
+   * batched query (#Q5543), filtering rows in memory to the exact requested
+   * `(projectId, sha)` and `(projectId, app, sha)` entries.
+   */
+  public async setsAndAppSetsForProjects(
+    requests: ReadonlyArray<{
+      projectId: number;
+      shas: readonly string[];
+      pairs: ReadonlyArray<{ app: string; sha: string }>;
+    }>,
+  ): Promise<Map<number, ProjectCommitQuestSets>> {
+    const out = new Map<number, ProjectCommitQuestSets>();
+    const wantedByProject = new Map<
+      number,
+      { wholeShas: Set<string>; appKeys: Set<string>; apps: Set<string> }
+    >();
+    const allApps = new Set<string>();
+    const projectsPerSha = new Map<string, Set<number>>();
+
+    const trackSha = (sha: string, projectId: number) => {
+      const set = projectsPerSha.get(sha);
+      if (set) {
+        set.add(projectId);
       } else {
-        byApp.set(pair.app, new Set([pair.sha.toLowerCase()]));
+        projectsPerSha.set(sha, new Set([projectId]));
+      }
+    };
+
+    for (const req of requests) {
+      let bucket = wantedByProject.get(req.projectId);
+      if (!bucket) {
+        bucket = { wholeShas: new Set(), appKeys: new Set(), apps: new Set() };
+        wantedByProject.set(req.projectId, bucket);
+        out.set(req.projectId, { sets: new Map(), appSets: new Map() });
+      }
+      for (const rawSha of req.shas) {
+        const sha = rawSha.toLowerCase();
+        bucket.wholeShas.add(sha);
+        bucket.apps.add("");
+        allApps.add("");
+        trackSha(sha, req.projectId);
+      }
+      for (const pair of req.pairs) {
+        if (!pair.app) continue;
+        const sha = pair.sha.toLowerCase();
+        bucket.appKeys.add(CommitQuestSetService.appKey(pair.app, sha));
+        bucket.apps.add(pair.app);
+        allApps.add(pair.app);
+        trackSha(sha, req.projectId);
       }
     }
-    const sets = new Map<string, CommitQuests & { paths: string }>();
-    for (const [app, shas] of byApp) {
-      if (!app) {
-        continue;
-      }
-      for (const [sha, row] of await this.find(projectId, [...shas], app)) {
-        sets.set(CommitQuestSetService.appKey(app, sha), {
-          numbers: QuestBitmap.decode(row.quests),
-          complete: row.complete,
-          paths: row.paths ?? "",
-        });
+
+    const projectIds = [...wantedByProject.keys()].filter((id) => {
+      const bucket = wantedByProject.get(id)!;
+      return bucket.wholeShas.size > 0 || bucket.appKeys.size > 0;
+    });
+    const allShas = [...projectsPerSha.keys()];
+    const appList = [...allApps];
+
+    if (
+      projectIds.length === 0 ||
+      allShas.length === 0 ||
+      appList.length === 0
+    ) {
+      return out;
+    }
+
+    let maxProjectsPerSha = 1;
+    for (const projects of projectsPerSha.values()) {
+      if (projects.size > maxProjectsPerSha) {
+        maxProjectsPerSha = projects.size;
       }
     }
-    return sets;
+    // Bound rows per sha by each project's own app count (not the sum of
+    // distinct app names across unrelated projects), and chunk `appList` as
+    // well so bind parameters stay safe even with hundreds of distinct apps.
+    let maxAppsPerProject = 1;
+    for (const bucket of wantedByProject.values()) {
+      if (bucket.apps.size > maxAppsPerProject) {
+        maxAppsPerProject = bucket.apps.size;
+      }
+    }
+
+    for (const projectChunk of chunkList(projectIds, 500)) {
+      for (const appChunk of chunkList(appList, 500)) {
+        const maxRowsPerSha = Math.max(
+          1,
+          Math.min(appChunk.length, maxAppsPerProject) * maxProjectsPerSha,
+        );
+        const shaChunkSize = Math.min(
+          500,
+          Math.max(1, Math.floor(1_000 / maxRowsPerSha)),
+        );
+        for (const shaChunk of chunkList(allShas, shaChunkSize)) {
+          const rows = await this.rows.findMany({
+            where: {
+              projectId:
+                projectChunk.length === 1
+                  ? { eq: projectChunk[0] as number }
+                  : { inArray: projectChunk },
+              app:
+                appChunk.length === 1
+                  ? { eq: appChunk[0] as string }
+                  : { inArray: appChunk },
+              commitSha: { inArray: shaChunk },
+            },
+          });
+          for (const row of rows) {
+            const wanted = wantedByProject.get(row.projectId);
+            const result = out.get(row.projectId);
+            if (!wanted || !result) continue;
+            if (row.app === "") {
+              if (!wanted.wholeShas.has(row.commitSha)) continue;
+              result.sets.set(row.commitSha, {
+                numbers: QuestBitmap.decode(row.quests),
+                complete: row.complete,
+              });
+            } else {
+              const key = CommitQuestSetService.appKey(row.app, row.commitSha);
+              if (!wanted.appKeys.has(key)) continue;
+              result.appSets.set(key, {
+                numbers: QuestBitmap.decode(row.quests),
+                complete: row.complete,
+                paths: row.paths ?? "",
+              });
+            }
+          }
+        }
+      }
+    }
+
+    return out;
   }
 
   /**
@@ -368,6 +506,11 @@ export class CommitQuestSetService {
 export interface CommitQuests {
   numbers: Set<number>;
   complete: boolean;
+}
+
+export interface ProjectCommitQuestSets {
+  sets: Map<string, CommitQuests>;
+  appSets: Map<string, CommitQuests & { paths: string }>;
 }
 
 /**

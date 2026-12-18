@@ -17,7 +17,7 @@ import {
   sigilErrorGroups,
   sigils,
 } from "@lore/ship/schemas";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -56,6 +56,9 @@ const setup = async () => {
   bootLore(alepha, ["api"]);
   const probe = alepha.inject(Probe);
   const users = alepha.inject(UserService);
+  const violations = alepha.inject(RuntimeViolationRecorder);
+  const rules = alepha.inject(RuntimeRulesProvider);
+  rules.options.coldStart = false;
   alepha.inject(TestEntityRepositories);
   await alepha.start();
 
@@ -210,6 +213,8 @@ const setup = async () => {
   return {
     alepha,
     probe,
+    violations,
+    rules,
     owner,
     projectId: project.id,
     projectController,
@@ -219,6 +224,7 @@ const setup = async () => {
     thread,
     questController,
     jobs,
+    commitSets,
     createSigilAndInstance,
     deployCommit,
     fileSigilError,
@@ -717,5 +723,260 @@ describe("post-deploy error auto-verify and auto-resolve (#Q5388)", () => {
       where: { subjectType: { eq: "error" }, subjectId: { eq: err.id } },
     });
     expect(commentRows).toHaveLength(0);
+  });
+
+  it("verifies >10 projects with multi-app path-scoped instances without db.repeated-query (#Q5543)", async ({
+    expect,
+  }) => {
+    const tError = "2026-12-10T08:00:00.000Z";
+    const tDeploy = "2026-12-10T10:00:00.000Z";
+    const tRegress = "2026-12-10T12:00:00.000Z";
+
+    const expectedResolved: Array<{
+      errorId: number;
+      questId: number;
+      questShortId: number;
+      commitSha: string;
+    }> = [];
+    const expectedRegressed: Array<{
+      errorId: number;
+      questId: number;
+      questShortId: number;
+      commitSha: string;
+    }> = [];
+    const expectedLinked: Array<{ errorId: number; questId: number }> = [];
+
+    // Seed 12 projects, each with 3 path-scoped apps (36 instances total)
+    // and quest-linked sigil errors covering auto-resolve, regression,
+    // still-quiet, and cross-project fingerprint isolation.
+    for (let p = 0; p < 12; p++) {
+      const proj = await w.projectController.createProject.run(
+        {
+          body: {
+            title: `Multi Project ${p}`,
+            capabilities: [
+              { key: "plan" },
+              { key: "ship", options: { track: true } },
+            ],
+          },
+        },
+        { user: w.owner },
+      );
+
+      const appEntries: Array<{
+        app: string;
+        sigilId: string;
+        instanceId: string;
+      }> = [];
+      for (let a = 0; a < 3; a++) {
+        const app = `proj-${p}-app-${a}`;
+        const token = `sg_${crypto.randomUUID().replaceAll("-", "")}`;
+        const sigil = await w.probe.sigils.create({
+          projectId: proj.id,
+          name: `${app}/production`,
+          tokenHash: `hash_${token}`,
+          tokenPrefix: token.slice(0, 10),
+        });
+        const instance = await w.probe.appInstances.create({
+          projectId: proj.id,
+          app,
+          env: "production",
+          sigilId: sigil.id,
+        });
+        appEntries.push({ app, sigilId: sigil.id, instanceId: instance.id });
+      }
+
+      const mode = p < 6 ? "resolve" : p < 9 ? "regress" : "wait";
+      // Intentionally share a fingerprint between a resolving project (p=0)
+      // and a waiting/regressing project (p=9) to prove cross-project
+      // sigil_error_groups isolation.
+      const fingerprint =
+        p === 0 || p === 9 ? "fp-shared-across-projects" : `fp-proj-${p}`;
+      const groupLastSeen = mode === "regress" ? tRegress : tError;
+
+      for (const entry of appEntries) {
+        await w.probe.sigilErrorGroups.create({
+          sigilId: entry.sigilId,
+          fingerprint,
+          name: "RuntimeViolation: db.slow-query",
+          message: `failure ${p}`,
+          stackSample: "Error: boom\n    at handler (app.ts:1:1)",
+          sourceUrl: `/api/${p}`,
+          origin: "server",
+          firstSeenAt: tError,
+          lastSeenAt: groupLastSeen,
+          count: 1,
+        });
+      }
+
+      const err = await w.probe.projectErrors.create({
+        projectId: proj.id,
+        fingerprint,
+        name: "RuntimeViolation: db.slow-query",
+        message: `failure ${p}`,
+        stack: "Error: boom\n    at handler (app.ts:1:1)",
+        sourceUrl: `/api/${p}`,
+        origin: "server",
+        firstSeenAt: tError,
+        lastSeenAt: groupLastSeen,
+        count: 3,
+        trustedAt: groupLastSeen,
+      });
+
+      const forwarded = await w.errors.forwardProjectErrorToQuest.run(
+        { params: { projectId: proj.id, errorId: err.id }, body: {} },
+        { user: w.owner },
+      );
+      const commitSha = `${p.toString(16).padStart(2, "0")}${"cafe".repeat(9)}ab`;
+      await w.probe.quests.updateById(forwarded.questId, {
+        completedAt: "2026-12-10T09:00:00.000Z",
+        commits: [
+          {
+            sha: commitSha,
+            message: `fix #Q${forwarded.questShortId}`,
+            at: "2026-12-10T09:00:00.000Z",
+          },
+        ],
+      });
+
+      const priorSha = `${p.toString(16).padStart(2, "0")}${"beef".repeat(9)}cd`;
+      const priorDeployTime = "2026-12-10T07:00:00.000Z";
+      const deployTime = mode === "wait" ? "2026-12-11T10:00:00.000Z" : tDeploy;
+      await w.setNow(deployTime);
+      await w.commitSets.record({
+        projectId: proj.id,
+        commitSha: priorSha,
+        numbers: [],
+        walked: [priorSha],
+        complete: true,
+      });
+      await w.commitSets.record({
+        projectId: proj.id,
+        commitSha,
+        numbers: [forwarded.questShortId],
+        walked: [commitSha],
+        complete: true,
+      });
+      for (const entry of appEntries) {
+        await w.commitSets.record({
+          projectId: proj.id,
+          commitSha: priorSha,
+          scope: { app: entry.app, paths: `apps/${entry.app}` },
+          numbers: [],
+          walked: [priorSha],
+          complete: true,
+        });
+        await w.probe.deployments.create({
+          projectId: proj.id,
+          instanceId: entry.instanceId,
+          app: entry.app,
+          tag: "latest",
+          sha256: priorSha.padEnd(64, "0"),
+          status: "succeeded",
+          commitSha: priorSha,
+          dirty: false,
+          finishedAt: priorDeployTime,
+        });
+        await w.commitSets.record({
+          projectId: proj.id,
+          commitSha,
+          scope: { app: entry.app, paths: `apps/${entry.app}` },
+          numbers: [forwarded.questShortId],
+          walked: [commitSha],
+          complete: true,
+        });
+        await w.probe.deployments.create({
+          projectId: proj.id,
+          instanceId: entry.instanceId,
+          app: entry.app,
+          tag: "latest",
+          sha256: commitSha.padEnd(64, "0"),
+          status: "succeeded",
+          commitSha,
+          dirty: false,
+          finishedAt: deployTime,
+        });
+      }
+
+      if (mode === "resolve") {
+        expectedResolved.push({
+          errorId: err.id,
+          questId: forwarded.questId,
+          questShortId: forwarded.questShortId,
+          commitSha,
+        });
+      } else if (mode === "regress") {
+        expectedRegressed.push({
+          errorId: err.id,
+          questId: forwarded.questId,
+          questShortId: forwarded.questShortId,
+          commitSha,
+        });
+      } else {
+        expectedLinked.push({
+          errorId: err.id,
+          questId: forwarded.questId,
+        });
+      }
+    }
+
+    // 25h after tDeploy (resolved projects pass 24h quiet window; wait
+    // projects deployed at 2026-12-11T10:00 only have 1h elapsed).
+    await w.setNow("2026-12-11T11:00:00.000Z");
+    w.violations.clear();
+    await w.jobs.verifyLiveQuestErrors.trigger();
+
+    w.violations.expectNone("db.repeated-query");
+    w.violations.expectNone("db.unbounded-read");
+
+    for (const item of expectedResolved) {
+      const row = await w.probe.projectErrors.findById(item.errorId);
+      expect(row?.status).toBe("resolved");
+      expect(row?.resolvedAt).toBe("2026-12-11T11:00:00.000Z");
+      const events = await w.probe.projectErrorEvents.findMany({
+        where: { projectErrorId: { eq: item.errorId } },
+      });
+      expect(
+        events.some(
+          (e) => e.kind === "deploy_resolved" && e.questId === item.questId,
+        ),
+      ).toBe(true);
+      const commentRows = await w.probe.comments.findMany({
+        where: {
+          subjectType: { eq: "error" },
+          subjectId: { eq: item.errorId },
+        },
+      });
+      expect(commentRows).toHaveLength(1);
+      expect(commentRows[0]?.body).toContain(`#Q${item.questShortId}`);
+      expect(commentRows[0]?.body).toContain(item.commitSha);
+    }
+
+    for (const item of expectedRegressed) {
+      const row = await w.probe.projectErrors.findById(item.errorId);
+      expect(row?.status).toBe("open");
+      const events = await w.probe.projectErrorEvents.findMany({
+        where: { projectErrorId: { eq: item.errorId } },
+      });
+      expect(
+        events.some(
+          (e) => e.kind === "deploy_regressed" && e.questId === item.questId,
+        ),
+      ).toBe(true);
+      const commentRows = await w.probe.comments.findMany({
+        where: {
+          subjectType: { eq: "error" },
+          subjectId: { eq: item.errorId },
+        },
+      });
+      expect(commentRows).toHaveLength(1);
+      expect(commentRows[0]?.body).toContain(`#Q${item.questShortId}`);
+      expect(commentRows[0]?.body).toContain(item.commitSha);
+    }
+
+    for (const item of expectedLinked) {
+      const row = await w.probe.projectErrors.findById(item.errorId);
+      expect(row?.status).toBe(`quest:${item.questId}`);
+    }
   });
 });
