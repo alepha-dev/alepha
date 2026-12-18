@@ -133,6 +133,42 @@ export class AppProxy {
       : "no-cache";
   }
 
+  /**
+   * Sanitize a WebSocket close code and reason before forwarding to
+   * `WebSocket.close()` or `ServerWebSocket.close()`. Only RFC 6455 sendable
+   * codes (`1000`–`1014` excluding `1004`–`1006`, or `3000`–`4999`) are kept;
+   * anything else falls back to `fallback`. `reason` is truncated at a UTF-8
+   * code-point boundary to at most 123 bytes.
+   */
+  public static sanitizeClose(
+    code: number,
+    reason: string | undefined,
+    fallback: number,
+  ): { code: number; reason: string } {
+    const valid =
+      Number.isInteger(code) &&
+      ((code >= 1000 &&
+        code <= 1014 &&
+        code !== 1004 &&
+        code !== 1005 &&
+        code !== 1006) ||
+        (code >= 3000 && code <= 4999));
+    const safeCode = valid ? code : fallback;
+    const rawReason = reason ?? "";
+    if (Buffer.byteLength(rawReason, "utf8") <= 123) {
+      return { code: safeCode, reason: rawReason };
+    }
+    let out = "";
+    let bytes = 0;
+    for (const ch of rawReason) {
+      const size = Buffer.byteLength(ch, "utf8");
+      if (bytes + size > 123) break;
+      out += ch;
+      bytes += size;
+    }
+    return { code: safeCode, reason: out };
+  }
+
   protected static requestId(): string {
     return randomBytes(16).toString("hex");
   }
@@ -278,8 +314,12 @@ export class AppProxy {
         close: (ws, code, reason) => {
           this.sockets.delete(ws);
           const peer = ws.data.peer;
-          if (peer && peer.readyState <= WebSocket.OPEN)
-            peer.close(code === 1005 ? 1000 : code, reason);
+          if (peer && peer.readyState <= WebSocket.OPEN) {
+            const safe = AppProxy.sanitizeClose(code, reason, 1000);
+            try {
+              peer.close(safe.code, safe.reason);
+            } catch {}
+          }
         },
       },
     });
@@ -311,7 +351,11 @@ export class AppProxy {
       this.dateTime.nowMillis() < deadline
     )
       await Bun.sleep(50);
-    for (const ws of this.sockets) ws.close(1001, "Bay is restarting");
+    for (const ws of this.sockets) {
+      try {
+        ws.close(1001, "Bay is restarting");
+      } catch {}
+    }
     this.sockets.clear();
     await Promise.race([
       Promise.all([stopping, ...extraStopping]),
@@ -553,8 +597,13 @@ export class AppProxy {
       this.dateTime.nowMillis() < deadline
     )
       await Bun.sleep(50);
-    for (const ws of this.sockets)
-      if (set.has(ws.data.port)) ws.close(1001, "the app moved");
+    for (const ws of this.sockets) {
+      if (set.has(ws.data.port)) {
+        try {
+          ws.close(1001, "the app moved");
+        } catch {}
+      }
+    }
   }
 
   /**
@@ -680,7 +729,9 @@ export class AppProxy {
     } catch (error) {
       this.log.warn("WebSocket upstream refused", { app: ws.data.key, error });
       this.eject(ws.data.key, ws.data.port);
-      ws.close(1011, "app unavailable");
+      try {
+        ws.close(1011, "app unavailable");
+      } catch {}
       return;
     }
     let opened = false;
@@ -698,15 +749,20 @@ export class AppProxy {
       );
     });
     peer.addEventListener("close", (event) => {
-      if (ws.readyState === WebSocket.OPEN)
-        ws.close(
-          event.code === 1005 || event.code === 1006 ? 1011 : event.code,
-          event.reason,
-        );
+      if (ws.readyState === WebSocket.OPEN) {
+        const safe = AppProxy.sanitizeClose(event.code, event.reason, 1011);
+        try {
+          ws.close(safe.code, safe.reason);
+        } catch {}
+      }
     });
     peer.addEventListener("error", () => {
       if (!opened) this.eject(ws.data.key, ws.data.port);
-      if (ws.readyState === WebSocket.OPEN) ws.close(1011, "app unavailable");
+      if (ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.close(1011, "app unavailable");
+        } catch {}
+      }
     });
   }
 
