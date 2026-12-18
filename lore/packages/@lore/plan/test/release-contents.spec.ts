@@ -494,4 +494,122 @@ describe("ReleaseContentService.contentsOf", () => {
       total: 2,
     });
   });
+
+  it("contentsOf projects only the needed scalar columns on quests and epics (#Q5564)", async ({
+    expect,
+  }) => {
+    const user = await createTestUser(ctx);
+    const project = await createTestProject(ctx, user);
+    const release = await aRelease(user, project.id, "0.29.0");
+    const epic = (
+      await ctx.epicController.createEpic.fetch(
+        {
+          params: { projectId: project.id },
+          body: {
+            title: "Projected epic",
+            description:
+              "Large epic specification that contentsOf must not load",
+          },
+        },
+        { user },
+      )
+    ).data;
+    await attachEpicToRelease(user, epic.id, release.id);
+    const viaEpic = (
+      await ctx.questController.createQuest.fetch(
+        {
+          body: {
+            projectId: project.id,
+            title: "Through the epic",
+            area: "orm",
+            priority: "high",
+            description: "Large quest body that contentsOf must not load",
+            objectives: [{ title: "Step 1", completed: false }],
+            tags: ["perf"],
+          },
+        },
+        { user },
+      )
+    ).data;
+    await attachQuestToEpic(user, epic.id, viaEpic.id);
+    const loose = (
+      await ctx.questController.createQuest.fetch(
+        {
+          body: {
+            projectId: project.id,
+            title: "Loose quest",
+            area: "orm",
+            priority: "medium",
+            releaseId: release.id,
+            description: "Another large quest body",
+            objectives: [{ title: "Step 1", completed: false }],
+            tags: ["db"],
+          },
+        },
+        { user },
+      )
+    ).data;
+
+    const single = await ctx.contents.contentsOf(release);
+
+    const allowedQuestCols = new Set([
+      "id",
+      "shortId",
+      "title",
+      "area",
+      "priority",
+      "dependsOn",
+      "epicId",
+      "releaseId",
+      "completedAt",
+      "acceptedAt",
+      "shelvedAt",
+      "draftAt",
+      "completedBy",
+    ]);
+    const allowedEpicCols = new Set([
+      "id",
+      "number",
+      "title",
+      "status",
+      "dependsOn",
+    ]);
+
+    expect(single.quests.map((q) => q.id).sort((a, b) => a - b)).toEqual(
+      [viaEpic.id, loose.id].sort((a, b) => a - b),
+    );
+    for (const quest of single.quests) {
+      expect(
+        Object.keys(quest)
+          .filter((key) => (quest as Record<string, unknown>)[key] != null)
+          .every((key) => allowedQuestCols.has(key)),
+      ).toBe(true);
+      expect(quest).not.toHaveProperty("description");
+      expect(quest).not.toHaveProperty("completionMessage");
+      expect(quest).not.toHaveProperty("objectives");
+      expect(quest).not.toHaveProperty("commits");
+      expect(quest).not.toHaveProperty("pullRequests");
+      expect(quest).not.toHaveProperty("tags");
+    }
+
+    expect(single.epics).toHaveLength(1);
+    for (const e of single.epics) {
+      expect(
+        Object.keys(e)
+          .filter((key) => (e as Record<string, unknown>)[key] != null)
+          .every((key) => allowedEpicCols.has(key)),
+      ).toBe(true);
+      expect(e).not.toHaveProperty("description");
+    }
+
+    const endpoint = (
+      await ctx.releaseController.getReleaseContents.fetch(
+        { params: { id: release.id } },
+        { user },
+      )
+    ).data;
+    expect(endpoint.epics).toHaveLength(1);
+    expect(endpoint.epics[0].quests.map((q) => q.id)).toEqual([viaEpic.id]);
+    expect(endpoint.looseQuests.map((q) => q.id)).toEqual([loose.id]);
+  });
 });

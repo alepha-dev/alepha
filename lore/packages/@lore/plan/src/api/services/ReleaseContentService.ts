@@ -16,11 +16,46 @@ export type ReleaseQuestTally = Pick<
   "id" | "releaseId" | "epicId" | "acceptedAt" | "completedAt" | "shelvedAt"
 >;
 
-export interface ReleaseContents<Q extends ReleaseQuestTally = Quest> {
+/**
+ * The scalar columns of a quest read by {@link ReleaseContentService.contentsOf}
+ * and its callers (`getReleaseContents`, `renderChangelog`, `progressOf`),
+ * leaving heavy text and JSON columns (`description`, `completionMessage`,
+ * `objectives`, `commits`, `pullRequests`, `tags`) unloaded (#Q5564).
+ */
+export type ReleaseQuestRow = Pick<
+  Quest,
+  | "id"
+  | "shortId"
+  | "title"
+  | "area"
+  | "priority"
+  | "dependsOn"
+  | "epicId"
+  | "releaseId"
+  | "completedAt"
+  | "acceptedAt"
+  | "shelvedAt"
+  | "draftAt"
+  | "completedBy"
+>;
+
+/**
+ * The scalar columns of an epic read by {@link ReleaseContentService.contentsOf}
+ * and its callers (#Q5564).
+ */
+export type ReleaseEpicRow = Pick<
+  Epic,
+  "id" | "number" | "title" | "status" | "dependsOn"
+>;
+
+export interface ReleaseContents<
+  Q extends ReleaseQuestTally = ReleaseQuestRow,
+  E extends ReleaseEpicRow = ReleaseEpicRow,
+> {
   /**
    * The epics attached to this release, in `number` order.
    */
-  epics: Epic[];
+  epics: E[];
   /**
    * Every quest in the release, each exactly once.
    */
@@ -73,6 +108,36 @@ export class ReleaseContentService {
   ];
 
   /**
+   * The columns of {@link ReleaseQuestRow}, as `findMany` takes them.
+   */
+  protected static readonly CONTENT_COLUMNS: Array<keyof ReleaseQuestRow> = [
+    "id",
+    "shortId",
+    "title",
+    "area",
+    "priority",
+    "dependsOn",
+    "epicId",
+    "releaseId",
+    "completedAt",
+    "acceptedAt",
+    "shelvedAt",
+    "draftAt",
+    "completedBy",
+  ];
+
+  /**
+   * The columns of {@link ReleaseEpicRow}, as `findMany` takes them.
+   */
+  protected static readonly EPIC_COLUMNS: Array<keyof ReleaseEpicRow> = [
+    "id",
+    "number",
+    "title",
+    "status",
+    "dependsOn",
+  ];
+
+  /**
    * {@link contentsOf} for a whole list, in one parallel batch rather than
    * queried per release.
    *
@@ -86,7 +151,7 @@ export class ReleaseContentService {
    * ⚠️ Its quests are {@link ReleaseQuestTally} rows, never whole quests:
    * every caller counts them (the release list's progress, the release
    * metrics), and the list runs on every project switch (#Q5168). A caller
-   * that needs a quest's title or description reads {@link contentsOf}.
+   * that needs a quest's title or changelog fields reads {@link contentsOf}.
    */
   async contentsOfMany(
     projectId: number,
@@ -164,11 +229,13 @@ export class ReleaseContentService {
   async contentsOf(release: Release): Promise<ReleaseContents> {
     const attachedEpics = await this.epics.findMany({
       where: { releaseId: { eq: release.id } },
+      columns: ReleaseContentService.EPIC_COLUMNS,
       orderBy: [{ column: "number", direction: "asc" }],
     });
     const epicIds = attachedEpics.map((epic) => epic.id);
 
-    // Direct-release quests plus epic-inherited quests (#Q4941).
+    // Direct-release quests plus epic-inherited quests (#Q4941), fetched
+    // concurrently and projected to scalar columns only (#Q5564).
     //
     // ⚠️ `releaseId: { isNull: true }` on the epic read is what makes an
     // explicit attachment OVERRIDE the epic's: a quest inside one of this
@@ -178,22 +245,25 @@ export class ReleaseContentService {
     //
     // ⚠️ No `deletedAt` filter here on purpose: `Repository.withDeletedAt`
     // scopes each `findMany` call automatically.
-    const directQuests = await this.quests.findMany({
-      where: {
-        projectId: { eq: release.projectId },
-        releaseId: { eq: release.id },
-      },
-    });
-    const epicQuests =
+    const [directQuests, epicQuests] = await Promise.all([
+      this.quests.findMany({
+        where: {
+          projectId: { eq: release.projectId },
+          releaseId: { eq: release.id },
+        },
+        columns: ReleaseContentService.CONTENT_COLUMNS,
+      }),
       epicIds.length > 0
-        ? await this.quests.findMany({
+        ? this.quests.findMany({
             where: {
               projectId: { eq: release.projectId },
               epicId: { inArray: epicIds },
               releaseId: { isNull: true },
             },
+            columns: ReleaseContentService.CONTENT_COLUMNS,
           })
-        : [];
+        : Promise.resolve([]),
+    ]);
 
     return this.partition(attachedEpics, new Set(epicIds), [
       ...directQuests,
@@ -262,11 +332,11 @@ export class ReleaseContentService {
    * Shared by both forms above, so the single-release and batched paths can
    * never sort the same rows differently.
    */
-  protected partition<Q extends ReleaseQuestTally>(
-    attachedEpics: Epic[],
+  protected partition<Q extends ReleaseQuestTally, E extends ReleaseEpicRow>(
+    attachedEpics: E[],
     epicIdSet: Set<number>,
     found: Q[],
-  ): ReleaseContents<Q> {
+  ): ReleaseContents<Q, E> {
     // Split here rather than filtered in SQL: both halves are wanted, and one
     // query answering the whole membership question is the point of this
     // service. `quests` is what every denominator counts.
