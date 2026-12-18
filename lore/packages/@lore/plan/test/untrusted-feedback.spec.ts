@@ -2,7 +2,11 @@ import { ProjectController, ProjectSecurityService } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
 import { Alepha, z } from "alepha";
 import { audits } from "alepha/api/audits";
-import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
+import {
+  InvitationService,
+  organizationInvitations,
+} from "alepha/api/organizations";
+import { AdminUserController, AlephaApiUsers, users } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
 import { $repository } from "alepha/orm";
@@ -110,6 +114,8 @@ class Rows {
   quests = $repository(quests);
   trustedReporters = $repository(feedbackTrustedReporters);
   audits = $repository(audits);
+  invitations = $repository(organizationInvitations);
+  users = $repository(users);
 }
 
 /**
@@ -655,6 +661,197 @@ describe("untrusted feedback", () => {
         await ctx.alepha.inject(Rows).trustedReporters.findMany({}),
       ).toHaveLength(0);
       expect((await rowOf(theirs.data.id)).trustedAt).toBeFalsy();
+    });
+  });
+
+  describe("invite a reporter (#Q5567)", () => {
+    const inviteReporter = (
+      projectId: number,
+      feedbackId: number,
+      user: { id: string; roles: string[] },
+      body: { rank?: string } = {},
+    ) =>
+      ctx.feedbackController.inviteReporter.fetch(
+        { params: { projectId, feedbackId }, body },
+        { user },
+      );
+
+    const auditsOf = (action: string) =>
+      ctx.alepha.inject(Rows).audits.findMany({
+        where: { action: { eq: action } },
+      });
+
+    it("invites an outside reporter, updates reporterMembership across none -> invited -> member, and keeps trust separate", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const filed = await submit(ctx, projectId, outsider, 1);
+
+      const readDetail = async () =>
+        (
+          await ctx.feedbackController.getFeedback.fetch(
+            { params: { projectId, feedbackId: filed.data.id } },
+            { user: owner },
+          )
+        ).data;
+      const readByShortId = async () =>
+        (
+          await ctx.feedbackController.getFeedbackByShortId.fetch(
+            { params: { projectId, shortId: filed.data.shortId } },
+            { user: owner },
+          )
+        ).data;
+      const readList = async () =>
+        (
+          await ctx.feedbackController.listFeedback.fetch(
+            { params: { projectId }, query: { status: "pending" } },
+            { user: owner },
+          )
+        ).data.items;
+
+      // Before inviting: outsider is "none" on all member-facing reads, and
+      // raw email is never exposed on the feedback resource.
+      const before = await readDetail();
+      expect(before.reporterMembership).toBe("none");
+      expect((await readByShortId()).reporterMembership).toBe("none");
+      expect((await readList()).map((it) => it.reporterMembership)).toEqual([
+        "none",
+      ]);
+      expect("email" in (before.reporter ?? {})).toBe(false);
+
+      // Reporter's own list must never expose reporterMembership.
+      const myList = await ctx.feedbackController.listMyFeedback.fetch(
+        { query: {} },
+        { user: outsider },
+      );
+      expect(myList.data.content).toHaveLength(1);
+      expect(myList.data.content[0].reporterMembership).toBeUndefined();
+
+      // Invite the reporter.
+      const invited = await inviteReporter(projectId, filed.data.id, owner);
+      expect(invited.data.userId).toBe(outsider.id);
+      expect(invited.data.invitationId).toBeTruthy();
+
+      // Trust stays separate: the feedback item is still untrusted and not yet trusted.
+      const afterInviteRow = await rowOf(filed.data.id);
+      expect(afterInviteRow.untrusted).toBe(true);
+      expect(afterInviteRow.trustedAt).toBeFalsy();
+
+      // Audit entry recorded.
+      const auditRows = await auditsOf("invite-reporter");
+      expect(auditRows).toHaveLength(1);
+      expect(auditRows[0].userId).toBe(owner.id);
+      expect(auditRows[0].resourceId).toBe(String(filed.data.shortId));
+
+      // Pending invitation now reflected as "invited".
+      expect((await readDetail()).reporterMembership).toBe("invited");
+      expect((await readList()).map((it) => it.reporterMembership)).toEqual([
+        "invited",
+      ]);
+
+      // Second invite while pending is refused.
+      await expect(
+        inviteReporter(projectId, filed.data.id, owner),
+      ).rejects.toMatchObject({ status: 400 });
+
+      // Once the reporter accepts the invitation, status becomes "member"
+      // and inviting again is refused.
+      await ctx.alepha
+        .inject(InvitationService)
+        .accept(invited.data.invitationId, outsider as UserAccountToken);
+      expect((await readDetail()).reporterMembership).toBe("member");
+      expect((await readList()).map((it) => it.reporterMembership)).toEqual([
+        "member",
+      ]);
+      await expect(
+        inviteReporter(projectId, filed.data.id, owner),
+      ).rejects.toMatchObject({ status: 400 });
+    });
+
+    it("accepts an optional assignable rank when inviting a reporter", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      const filed = await submit(ctx, projectId, outsider, 1);
+
+      const res = await inviteReporter(projectId, filed.data.id, owner, {
+        rank: "viewer",
+      });
+      const invitation = await ctx.alepha
+        .inject(Rows)
+        .invitations.getById(res.data.invitationId);
+      expect(invitation.rank).toBe("viewer");
+    });
+
+    it("enforces invitation:create and sessionOnly, and refuses missing reporter or email", async ({
+      expect,
+    }) => {
+      const owner = await createTestUser(ctx);
+      const member = await createTestUser(ctx);
+      const outsider = await createTestUser(ctx);
+      const projectId = await createProject(ctx, owner);
+      await createTestMemberByProjectId(ctx.alepha, projectId, member.id, {
+        rank: "member",
+      });
+      const filed = await submit(ctx, projectId, outsider, 1);
+      const ours = await submit(ctx, projectId, owner, 2);
+
+      // Non-session credentials refused.
+      for (const credential of [
+        { type: "api-key", id: "key-1" },
+        { type: "oauth", clientId: "mcp-client" },
+      ]) {
+        await expect(
+          ctx.feedbackController.inviteReporter.run(
+            { params: { projectId, feedbackId: filed.data.id }, body: {} },
+            { user: { ...owner, credential } as UserAccountToken },
+          ),
+        ).rejects.toThrow(/signed-in session/);
+      }
+
+      // Member without invitation:create and outsider are refused with 403.
+      await expect(
+        inviteReporter(projectId, filed.data.id, member),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        inviteReporter(projectId, filed.data.id, outsider),
+      ).rejects.toMatchObject({ status: 403 });
+
+      // Already a project member (team-written item) is refused with 400.
+      const oursDetail = await ctx.feedbackController.getFeedback.fetch(
+        { params: { projectId, feedbackId: ours.data.id } },
+        { user: owner },
+      );
+      expect(oursDetail.data.reporterMembership).toBe("member");
+      await expect(
+        inviteReporter(projectId, ours.data.id, owner),
+      ).rejects.toMatchObject({ status: 400 });
+
+      // Missing reporterUserId is refused with 400.
+      await ctx.alepha
+        .inject(Rows)
+        .feedback.updateById(filed.data.id, { reporterUserId: null });
+      await expect(
+        inviteReporter(projectId, filed.data.id, owner),
+      ).rejects.toMatchObject({ status: 400 });
+
+      // Reporter with no email address is refused with 400 and omits reporterMembership.
+      const noEmailFiled = await submit(ctx, projectId, outsider, 3);
+      await ctx.alepha
+        .inject(Rows)
+        .users.updateById(outsider.id, { email: null });
+      const noEmailDetail = await ctx.feedbackController.getFeedback.fetch(
+        { params: { projectId, feedbackId: noEmailFiled.data.id } },
+        { user: owner },
+      );
+      expect(noEmailDetail.data.reporterMembership).toBeUndefined();
+      await expect(
+        inviteReporter(projectId, noEmailFiled.data.id, owner),
+      ).rejects.toMatchObject({ status: 400 });
     });
   });
 });

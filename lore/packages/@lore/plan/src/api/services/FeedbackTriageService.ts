@@ -16,6 +16,10 @@ import {
 } from "@lore/core/schemas";
 import { $inject, type Infer } from "alepha";
 import { files } from "alepha/api/files";
+import {
+  InvitationService,
+  organizationInvitations,
+} from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, $sequence, type PageQuery } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -95,6 +99,10 @@ export class FeedbackTriageService {
   protected readonly fileSystem = $inject(FileSystemProvider);
   protected readonly trustedReporters = $inject(FeedbackTrustedReporters);
   protected readonly buckets = $inject(WorkBuckets);
+  protected readonly invitationService = $inject(InvitationService);
+  protected readonly organizationInvitations = $repository(
+    organizationInvitations,
+  );
 
   /**
    * Per-project sequence for `feedback.shortId`.
@@ -544,6 +552,59 @@ export class FeedbackTriageService {
   }
 
   /**
+   * Invite the reporter of a feedback item to join the project (#Q5567).
+   * Resolves the reporter's email server-side from `reporterUserId` and
+   * delegates to `InvitationService.create` without exposing the email address
+   * to the client. Keeps feedback trust separate until the reporter accepts.
+   */
+  public async inviteReporter(
+    projectId: number,
+    feedbackId: number,
+    user: UserAccountToken,
+    options: { rank?: string } = {},
+  ): Promise<{ invitationId: string; userId: string }> {
+    await this.security.assertCapability(projectId, "plan", {
+      option: "feedback",
+      action: "invite a reporter",
+    });
+    const item = await this.loadFeedback(projectId, feedbackId);
+    if (!item.reporterUserId) {
+      throw new BadRequestError("This feedback item has no reporter to invite");
+    }
+    const email = item.reporter?.email?.trim();
+    if (!email) {
+      throw new BadRequestError("This reporter has no email address to invite");
+    }
+    if (await this.security.isMemberById(projectId, item.reporterUserId)) {
+      throw new BadRequestError(
+        "This reporter is already a member of this project",
+      );
+    }
+    const organizationId = await this.security.organizationIdOf(projectId);
+    const invitation = await this.invitationService.create(
+      organizationId,
+      {
+        email,
+        ...(options.rank ? { rank: options.rank } : {}),
+      },
+      this.security.asProjectCaller(user),
+    );
+    await this.audits.feedback.logSuccess("invite-reporter", {
+      ...auditActor(user),
+      ...auditScope(projectId),
+      resourceType: "feedback",
+      resourceId: String(item.shortId),
+      description: item.title,
+      metadata: {
+        userId: item.reporterUserId,
+        invitationId: invitation.id,
+        ...(options.rank ? { rank: options.rank } : {}),
+      },
+    });
+    return { invitationId: invitation.id, userId: item.reporterUserId };
+  }
+
+  /**
    * List a project's trusted reporters.
    */
   public async listTrustedReporters(
@@ -882,15 +943,18 @@ export class FeedbackTriageService {
   ): Promise<FeedbackResource[]> {
     if (rows.length === 0) return [];
 
-    const trustedReporters = options.reporterTrust
-      ? await this.trustedReporters.trustedAmong(
-          rows.flatMap((row) =>
-            row.untrusted && row.reporterUserId
-              ? [{ projectId: row.projectId, userId: row.reporterUserId }]
-              : [],
+    const [trustedReporters, reporterMemberships] = options.reporterTrust
+      ? await Promise.all([
+          this.trustedReporters.trustedAmong(
+            rows.flatMap((row) =>
+              row.untrusted && row.reporterUserId
+                ? [{ projectId: row.projectId, userId: row.reporterUserId }]
+                : [],
+            ),
           ),
-        )
-      : undefined;
+          this.reporterMembershipsOf(rows),
+        ])
+      : [undefined, undefined];
 
     const fileIds = [...new Set(rows.flatMap((p) => p.attachments ?? []))];
     const fileEntities = fileIds.length
@@ -952,6 +1016,14 @@ export class FeedbackTriageService {
                 `${p.projectId}:${p.reporterUserId}`,
               ),
             }
+          : {}),
+        ...(reporterMemberships && p.reporterUserId
+          ? (() => {
+              const membership = reporterMemberships.get(
+                `${p.projectId}:${p.reporterUserId}`,
+              );
+              return membership ? { reporterMembership: membership } : {};
+            })()
           : {}),
         truster: p.truster
           ? {
@@ -1044,5 +1116,85 @@ export class FeedbackTriageService {
     const idx = name.lastIndexOf(".");
     if (idx < 0 || idx === name.length - 1) return undefined;
     return name.slice(idx + 1).toLowerCase();
+  }
+
+  /**
+   * Batch-compute each reporter's project membership / pending invitation
+   * state for member-facing feedback reads (#Q5567).
+   */
+  protected async reporterMembershipsOf(
+    rows: FeedbackWithRelations[],
+  ): Promise<Map<string, "none" | "invited" | "member">> {
+    const result = new Map<string, "none" | "invited" | "member">();
+    const withReporter = rows.filter((row) => !!row.reporterUserId);
+    if (withReporter.length === 0) return result;
+
+    const projectIds = [...new Set(withReporter.map((row) => row.projectId))];
+    const orgByProject =
+      await this.security.organizationIdsByProject(projectIds);
+    const orgIds = [...new Set(orgByProject.values())];
+    if (orgIds.length === 0) return result;
+
+    const userIds = [
+      ...new Set(
+        withReporter
+          .map((row) => row.reporterUserId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    const emails = [
+      ...new Set(
+        withReporter
+          .map((row) => row.reporter?.email?.trim().toLowerCase())
+          .filter((email): email is string => !!email),
+      ),
+    ];
+
+    const [memberRows, invitationRows] = await Promise.all([
+      this.security.members.findMany({
+        where: {
+          organizationId: { inArray: orgIds },
+          userId: { inArray: userIds },
+        },
+        columns: ["organizationId", "userId"],
+      }),
+      emails.length > 0
+        ? this.organizationInvitations.findMany({
+            where: {
+              organizationId: { inArray: orgIds },
+              email: { inArray: emails },
+              status: { eq: "pending" },
+            },
+            columns: ["organizationId", "email"],
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const memberKeys = new Set(
+      memberRows.map((row) => `${row.organizationId}:${row.userId}`),
+    );
+    const invitedKeys = new Set(
+      invitationRows.map(
+        (row) => `${row.organizationId}:${row.email.trim().toLowerCase()}`,
+      ),
+    );
+
+    for (const row of withReporter) {
+      const orgId = orgByProject.get(row.projectId);
+      if (!orgId || !row.reporterUserId) continue;
+      const key = `${row.projectId}:${row.reporterUserId}`;
+      if (memberKeys.has(`${orgId}:${row.reporterUserId}`)) {
+        result.set(key, "member");
+      } else {
+        const email = row.reporter?.email?.trim().toLowerCase();
+        if (email && invitedKeys.has(`${orgId}:${email}`)) {
+          result.set(key, "invited");
+        } else if (email) {
+          result.set(key, "none");
+        }
+      }
+    }
+
+    return result;
   }
 }

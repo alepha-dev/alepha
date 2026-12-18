@@ -33,6 +33,7 @@ class FakeLinkProvider extends LinkProvider {
   rejected: number[] = [];
   trusted: number[] = [];
   trustedReporters: number[] = [];
+  invitedReporters: number[] = [];
 
   /**
    * A Proxy rather than a literal: opening the create-a-quest sheet mounts
@@ -62,6 +63,13 @@ class FakeLinkProvider extends LinkProvider {
           return {
             userId: "00000000-0000-4000-8000-000000000002",
             trustedItems: 1,
+          };
+        },
+        inviteReporter: async (config: { params: { feedbackId: number } }) => {
+          this.invitedReporters.push(config.params.feedbackId);
+          return {
+            invitationId: "00000000-0000-4000-8000-000000000099",
+            userId: "00000000-0000-4000-8000-000000000002",
           };
         },
       } as Record<string, unknown>,
@@ -657,5 +665,182 @@ describe("ProjectFeedbackDetail - Trust", () => {
     expect(marker.getAttribute("aria-label")).toBe("Trusted by Ada Lovelace");
     expect(marker.getAttribute("data-trusted")).toBe("true");
     expect(view.queryByTestId("feedback-trust")).toBeNull();
+  });
+});
+
+/**
+ * Invite reporter (#Q5567): members with `invitation:create` can invite an
+ * outside reporter directly from the feedback detail header when they are
+ * neither already a project member nor already invited.
+ */
+describe("ProjectFeedbackDetail - Invite reporter", () => {
+  beforeAll(() => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as never;
+  });
+
+  const show = async (
+    feedback: FeedbackResource,
+    options: {
+      permissions?: string[];
+      onChanged?: () => void;
+    } = {},
+  ) => {
+    const alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(I18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(WorkShell);
+    alepha.inject(PinnedPromptsSlot);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture(
+        options.permissions ? { permissions: options.permissions } : {},
+      ) as never,
+    );
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectFeedbackDetail
+            feedback={feedback}
+            onChanged={options.onChanged ?? (() => {})}
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    return { alepha, fake: alepha.inject(FakeLinkProvider), view };
+  };
+
+  const outsideFeedback: FeedbackResource = {
+    ...pendingFeedback,
+    untrusted: true,
+    reporterUserId: "00000000-0000-4000-8000-000000000002",
+    reporterTrusted: false,
+    reporterMembership: "none",
+    reporter: {
+      id: "00000000-0000-4000-8000-000000000002",
+      name: "Grace Hopper",
+    },
+  } as FeedbackResource;
+
+  it("offers Invite <reporter> inside the Trust ... menu, confirms, calls inviteReporter, and notifies onChanged", async ({
+    expect,
+  }) => {
+    const changes: number[] = [];
+    const { fake, view } = await show(outsideFeedback, {
+      onChanged: () => changes.push(1),
+    });
+
+    fireEvent.click(await view.findByTestId("feedback-trust-more"));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Invite Grace Hopper" }),
+    );
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm.textContent).toContain("Invite Grace Hopper to Lore?");
+    expect(confirm.textContent).toContain("default Member rank");
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "Send invitation" }),
+    );
+
+    await waitFor(() => expect(fake.invitedReporters).toEqual([42]));
+    await waitFor(() => expect(changes).toEqual([1]));
+    expect(fake.trusted).toEqual([]);
+    expect(fake.trustedReporters).toEqual([]);
+  });
+
+  it("does nothing when the Invite confirmation is cancelled", async ({
+    expect,
+  }) => {
+    const changes: number[] = [];
+    const { fake, view } = await show(outsideFeedback, {
+      onChanged: () => changes.push(1),
+    });
+
+    fireEvent.click(await view.findByTestId("feedback-trust-more"));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Invite Grace Hopper" }),
+    );
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    expect(fake.invitedReporters).toEqual([]);
+    expect(changes).toEqual([]);
+  });
+
+  it("offers Invite <reporter> directly in the header once the item and reporter are already trusted", async ({
+    expect,
+  }) => {
+    const { fake, view } = await show({
+      ...outsideFeedback,
+      trustedAt: "2026-08-26T11:00:00.000Z",
+      reporterTrusted: true,
+    });
+
+    expect(view.queryByTestId("feedback-trust")).toBeNull();
+    expect(view.queryByTestId("feedback-trust-reporter")).toBeNull();
+    fireEvent.click(
+      await view.findByRole("button", { name: /Invite Grace Hopper/ }),
+    );
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "Send invitation" }),
+    );
+    await waitFor(() => expect(fake.invitedReporters).toEqual([42]));
+  });
+
+  it("offers Invite <reporter> beside Trust <reporter> on a non-pending item whose reporter is untrusted", async ({
+    expect,
+  }) => {
+    const { view } = await show({
+      ...outsideFeedback,
+      status: "rejected",
+    });
+
+    expect(view.queryByTestId("feedback-trust")).toBeNull();
+    expect(await view.findByTestId("feedback-trust-reporter")).toBeTruthy();
+    expect(await view.findByTestId("feedback-invite-reporter")).toBeTruthy();
+  });
+
+  it("hides Invite <reporter> without invitation:create permission", async ({
+    expect,
+  }) => {
+    const { view } = await show(outsideFeedback, {
+      permissions: ["feedback:read", "feedback:triage"],
+    });
+
+    fireEvent.click(await view.findByTestId("feedback-trust-more"));
+    expect(
+      await screen.findByRole("menuitem", { name: "Trust Grace Hopper" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("menuitem", { name: "Invite Grace Hopper" }),
+    ).toBeNull();
+  });
+
+  it("hides Invite <reporter> when the reporter is already invited or already a member", async ({
+    expect,
+  }) => {
+    for (const membership of ["invited", "member"] as const) {
+      const { view } = await show({
+        ...outsideFeedback,
+        trustedAt: "2026-08-26T11:00:00.000Z",
+        reporterTrusted: true,
+        reporterMembership: membership,
+      });
+      await view.findByTestId("feedback-detail-title");
+      expect(view.queryByTestId("feedback-invite-reporter")).toBeNull();
+      view.unmount();
+    }
   });
 });

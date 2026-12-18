@@ -83,6 +83,14 @@ export const feedbackResourceSchema = feedback.schema.extend({
    * own list.
    */
   reporterTrusted: z.boolean().optional(),
+  /**
+   * The reporter's membership status in the project (#Q5567), so the detail
+   * header offers "Invite <reporter>" only when `"none"` (neither already a
+   * member nor already holding a pending invitation). Answered on member-facing
+   * reads without exposing the reporter's email address; absent on the
+   * reporter's own list.
+   */
+  reporterMembership: z.enum(["none", "invited", "member"]).optional(),
 });
 
 export type FeedbackResource = Infer<typeof feedbackResourceSchema>;

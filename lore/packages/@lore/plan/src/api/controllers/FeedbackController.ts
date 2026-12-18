@@ -261,6 +261,38 @@ export class FeedbackController {
       this.triage.trustReporter(params.projectId, params.feedbackId, user),
   });
 
+  inviteReporter = $action({
+    use: [
+      $ownsProject({
+        param: "projectId",
+        requires: ["feedback:read", "invitation:create"],
+        secure: { sessionOnly: true },
+      }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/feedback/:feedbackId/invite-reporter",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        feedbackId: z.integer(),
+      }),
+      body: z.object({
+        rank: z.text().optional(),
+      }),
+      response: z.object({
+        invitationId: z.uuid(),
+        userId: z.uuid(),
+      }),
+    },
+    handler: async ({ params, body, user }) =>
+      this.triage.inviteReporter(
+        params.projectId,
+        params.feedbackId,
+        user,
+        body,
+      ),
+  });
+
   listTrustedReporters = $action({
     use: [$ownsProject({ param: "projectId", requires: "feedback:triage" })],
     method: "GET",
