@@ -1,5 +1,5 @@
-import { commerceEn } from "@alepha/commerce/lib/i18n-en";
-import { commerceFr } from "@alepha/commerce/lib/i18n-fr";
+import { commerceEn } from "@alepha/commerce/i18n/en";
+import { commerceFr } from "@alepha/commerce/i18n/fr";
 import { uiFr } from "@alepha/ui/i18n/fr";
 import { $dictionary } from "alepha/react/i18n";
 

@@ -169,13 +169,17 @@ class AlephaPackageBuilderCli {
         return bin;
       };
 
-      pkgData.publishConfig = {
-        ...pkgData.publishConfig,
-        ...(pkgData.main ? { main: toDistPath(pkgData.main) } : {}),
-        ...(pkgData.types ? { types: toDistTypes(pkgData.types) } : {}),
-        ...(pkgData.bin ? { bin: remapBin(pkgData.bin) } : {}),
-        exports: publishExports,
-      };
+      if (pkgData.private === true) {
+        delete pkgData.publishConfig;
+      } else {
+        pkgData.publishConfig = {
+          ...pkgData.publishConfig,
+          ...(pkgData.main ? { main: toDistPath(pkgData.main) } : {}),
+          ...(pkgData.types ? { types: toDistTypes(pkgData.types) } : {}),
+          ...(pkgData.bin ? { bin: remapBin(pkgData.bin) } : {}),
+          exports: publishExports,
+        };
+      }
 
       await this.fs.writeFile(
         "package.json",

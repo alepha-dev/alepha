@@ -340,9 +340,12 @@ const sample = async (target: Target, kind: EventKind): Promise<Sample> => {
   try {
     // Ready: the port takes a connection and workerd is up. A TCP connect,
     // not a request, so the Worker handles nothing before the reading.
+    // alepha-allow no-date-now: standalone benchmark script measuring real wall-clock timeout
     const deadline = Date.now() + 120_000;
     for (;;) {
+      // alepha-allow no-date-now: standalone benchmark script measuring real wall-clock timeout
       if (Date.now() > deadline) {
+        // alepha-allow no-bare-error: standalone benchmark script outside any Alepha container
         throw new Error(`workerd never became ready:\n${output.slice(-2000)}`);
       }
       const open = await new Promise<boolean>((ok) => {
@@ -369,6 +372,7 @@ const sample = async (target: Target, kind: EventKind): Promise<Sample> => {
         /\bworkerd\b/.test(it.command) && !/\bwrangler\b/.test(it.command),
     );
     if (workers.length === 0) {
+      // alepha-allow no-bare-error: standalone benchmark script outside any Alepha container
       throw new Error(`no workerd process found:\n${output.slice(-2000)}`);
     }
     const readAll = () => workers.reduce((sum, it) => sum + cpuOf(it.pid), 0);
@@ -441,10 +445,14 @@ const loadOfProcess = async (
     },
   });
   try {
+    // alepha-allow no-date-now: standalone benchmark script measuring real wall-clock timeout
     const deadline = Date.now() + 120_000;
     for (;;) {
-      if (Date.now() > deadline)
+      // alepha-allow no-date-now: standalone benchmark script measuring real wall-clock timeout
+      if (Date.now() > deadline) {
+        // alepha-allow no-bare-error: standalone benchmark script outside any Alepha container
         throw new Error(`${runtime} never answered /health`);
+      }
       const ok = await fetch(`http://localhost:${port}/health`).then(
         (it) => it.ok,
         () => false,

@@ -44,12 +44,15 @@
     "./webhooks": "./src/webhooks/index.ts",
     "./recovery": "./src/recovery/index.ts",
     "./admin": "./src/admin/index.ts",
-    "./lib/*": "./src/lib/*.ts",
+    "./i18n/en": "./src/lib/i18n-en.ts",
+    "./i18n/fr": "./src/lib/i18n-fr.ts",
+    "./documents/en": "./src/lib/documents-en.ts",
+    "./documents/fr": "./src/lib/documents-fr.ts",
     "./styles.css": "./src/styles.css",
-    "./admin/components/*": "./src/admin/components/*.tsx",
-    "./shipping/components/*": "./src/shipping/components/*.tsx",
-    "./promotions/components/*": "./src/promotions/components/*.tsx",
-    "./checkout/components/*": "./src/checkout/components/*.tsx"
+    "./admin/components": "./src/admin/components/index.ts",
+    "./shipping/components": "./src/shipping/components/index.ts",
+    "./promotions/components": "./src/promotions/components/index.ts",
+    "./checkout/components": "./src/checkout/components/index.ts"
   },
   "publishConfig": {
     "main": "./dist/index.js",
@@ -107,26 +110,38 @@
         "types": "./dist/vat/index.d.ts",
         "default": "./dist/vat/index.js"
       },
-      "./lib/*": {
-        "types": "./dist/lib/*.d.ts",
-        "default": "./dist/lib/*.js"
+      "./i18n/en": {
+        "types": "./dist/lib/i18n-en.d.ts",
+        "default": "./dist/lib/i18n-en.js"
+      },
+      "./i18n/fr": {
+        "types": "./dist/lib/i18n-fr.d.ts",
+        "default": "./dist/lib/i18n-fr.js"
+      },
+      "./documents/en": {
+        "types": "./dist/lib/documents-en.d.ts",
+        "default": "./dist/lib/documents-en.js"
+      },
+      "./documents/fr": {
+        "types": "./dist/lib/documents-fr.d.ts",
+        "default": "./dist/lib/documents-fr.js"
       },
       "./styles.css": "./src/styles.css",
-      "./admin/components/*": {
-        "types": "./dist/admin/components/*.d.ts",
-        "default": "./dist/admin/components/*.js"
+      "./admin/components": {
+        "types": "./dist/admin/components/index.d.ts",
+        "default": "./dist/admin/components/index.js"
       },
-      "./checkout/components/*": {
-        "types": "./dist/checkout/components/*.d.ts",
-        "default": "./dist/checkout/components/*.js"
+      "./checkout/components": {
+        "types": "./dist/checkout/components/index.d.ts",
+        "default": "./dist/checkout/components/index.js"
       },
-      "./shipping/components/*": {
-        "types": "./dist/shipping/components/*.d.ts",
-        "default": "./dist/shipping/components/*.js"
+      "./shipping/components": {
+        "types": "./dist/shipping/components/index.d.ts",
+        "default": "./dist/shipping/components/index.js"
       },
-      "./promotions/components/*": {
-        "types": "./dist/promotions/components/*.d.ts",
-        "default": "./dist/promotions/components/*.js"
+      "./promotions/components": {
+        "types": "./dist/promotions/components/index.d.ts",
+        "default": "./dist/promotions/components/index.js"
       }
     }
   },

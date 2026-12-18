@@ -5,6 +5,8 @@
  *
  * `$1` is a placeholder. Keep this file and `documents-en.ts` key for key: a
  * spec holds them to it.
+ *
+ * @module alepha.commerce.documents.fr
  */
 export const commerceDocumentsFr: Record<string, string> = {
   "invoice.lang": "fr",

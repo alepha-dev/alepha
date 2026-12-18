@@ -1,3 +1,4 @@
+import { AlephaError } from "alepha";
 import { TrustedTypes } from "alepha/react";
 import * as React from "react";
 import type { TooltipValueType } from "recharts";
@@ -36,7 +37,7 @@ function useChart() {
   const context = React.useContext(ChartContext);
 
   if (!context) {
-    throw new Error("useChart must be used within a <ChartContainer />");
+    throw new AlephaError("useChart must be used within a <ChartContainer />");
   }
 
   return context;

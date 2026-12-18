@@ -73,6 +73,7 @@ const result = await page.evaluate<MeasureResult, MeasureArg>(
 
     const ctx = document.createElement("canvas").getContext("2d");
     if (!ctx) {
+      // alepha-allow no-bare-error: executes inside Playwright page.evaluate() in the browser context
       throw new Error("2d canvas context unavailable");
     }
     ctx.font = `${size}px InterMeasure`;

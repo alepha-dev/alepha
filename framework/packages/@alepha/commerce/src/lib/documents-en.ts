@@ -4,6 +4,8 @@
  *
  * The fallback for any locale nobody supplied, and for any key a partial
  * dictionary left out.
+ *
+ * @module alepha.commerce.documents.en
  */
 export const commerceDocumentsEn: Record<string, string> = {
   "invoice.lang": "en",

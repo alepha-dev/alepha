@@ -17,7 +17,7 @@ export * from "./services/OrderRefundService.ts";
  * Back-office endpoints for the catalog and orders.
  *
  * The React pages that consume them live under
- * `@alepha/commerce/admin/components/*` and are **not** part of this module -
+ * `@alepha/commerce/admin/components` and are **not** part of this module -
  * importing it from a headless API app must not pull React in.
  *
  * ### Why the pages are here and not in `@alepha/ui/admin`

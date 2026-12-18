@@ -153,6 +153,7 @@
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json && node scripts/copy-css.ts",
+    "lint": "alepha lint",
     "test": "alepha test",
     "typecheck": "tsc --noEmit"
   },

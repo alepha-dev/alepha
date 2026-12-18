@@ -29,23 +29,12 @@
       "default": "./src/core/index.ts"
     }
   },
-  "publishConfig": {
-    "main": "./dist/core/index.js",
-    "types": "./dist/core/index.d.ts",
-    "exports": {
-      ".": {
-        "types": "./dist/core/index.d.ts",
-        "import": "./dist/core/index.js",
-        "default": "./dist/core/index.js"
-      }
-    }
-  },
   "scripts": {
     "lint": "alepha lint && yarn build:check",
     "typecheck": "alepha typecheck",
     "test": "alepha test",
-    "build": "node ../../alepha/scripts/build.ts",
-    "build:check": "node ../../alepha/scripts/build.ts --check"
+    "build": "node ../../../scripts/build-package.ts",
+    "build:check": "node ../../../scripts/build-package.ts --check"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
