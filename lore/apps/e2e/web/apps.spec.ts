@@ -405,7 +405,9 @@ test.describe("Apps", () => {
       // nav table crashed every settings page once.
       await page.goto(`/${projectSlug}/settings/quality`);
       await page.waitForLoadState("networkidle");
-      await expect(page.getByText(/Coverage target/i)).toBeVisible({
+      await expect(
+        page.getByText("Coverage target (%)", { exact: true }),
+      ).toBeVisible({
         timeout: 15_000,
       });
       await expect(
