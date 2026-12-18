@@ -53,8 +53,22 @@ interface Lore {
   url: string;
   dataDir: string;
   child: ChildProcess;
-  log: () => string;
+  log: (maxChars?: number) => string;
+  fullLog: () => string;
 }
+
+const LOG_TAIL = 12_000;
+
+const writeE2eLogs = (files: Record<string, string>) => {
+  const logDir = process.env.E2E_LOG_DIR;
+  if (!logDir) return;
+  try {
+    mkdirSync(logDir, { recursive: true });
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(join(logDir, name), content);
+    }
+  } catch {}
+};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -124,7 +138,13 @@ const bootLore = async (): Promise<Lore> => {
     });
     return res.ok ? true : undefined;
   });
-  return { url, dataDir, child, log: () => output.slice(-3000) };
+  return {
+    url,
+    dataDir,
+    child,
+    log: (maxChars = LOG_TAIL) => output.slice(-maxChars),
+    fullLog: () => output,
+  };
 };
 
 const request = async <T = unknown>(
@@ -213,6 +233,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
     let dir = "";
     let lore: Lore | undefined;
     let bayProc: ChildProcess | undefined;
+    let bayLog = "";
 
     beforeAll(async () => {
       dir = mkdtempSync(join(tmpdir(), "lore-ci-e2e-"));
@@ -220,6 +241,10 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
     }, 90_000);
 
     afterAll(async () => {
+      writeE2eLogs({
+        "ci-machine-bay.log": bayLog,
+        "ci-machine-lore.log": lore?.fullLog() ?? "",
+      });
       bayProc?.kill("SIGTERM");
       lore?.child.kill("SIGKILL");
       if (dir) rmSync(dir, { recursive: true, force: true });
@@ -289,7 +314,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
         });
       }
 
-      let bayLog = "";
+      bayLog = "";
       bayProc = spawn(
         "bun",
         ["src/bin/bay.ts", "start", "--user", "--foreground"],
@@ -326,10 +351,88 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
         },
         45_000,
       ).catch((error) => {
+        writeE2eLogs({
+          "ci-machine-bay.log": bayLog,
+          "ci-machine-lore.log": server.fullLog(),
+          "ci-machine-state.json": JSON.stringify(
+            { stage: "machine-online", machine: lastMachineDetail },
+            null,
+            2,
+          ),
+        });
         throw new Error(
-          `${(error as Error).message}\nMachine: ${JSON.stringify(lastMachineDetail)}\nBay:\n${bayLog.slice(-3000)}\nLore:\n${server.log()}`,
+          `${(error as Error).message}\nMachine: ${JSON.stringify(lastMachineDetail)}\nBay:\n${bayLog.slice(-LOG_TAIL)}\nLore:\n${server.log()}`,
         );
       });
+
+      const collectDiagnostics = async (
+        stage: string,
+        pipeline: string,
+        polledRuns: Array<{ id: string; status: string }> | undefined,
+      ): Promise<string> => {
+        const machine = await ok(
+          call(server, owner, "getMachine", {
+            params: { projectId: proj.id, machine: minted.machine.slug },
+          }),
+        ).catch((err) => ({ error: String(err) }));
+        const runs =
+          polledRuns ??
+          (await ok<{ runs: Array<{ id: string; status: string }> }>(
+            call(server, owner, "listCiRuns", {
+              params: { projectId: proj.id, slug: "app" },
+              query: { pipeline },
+            }),
+          )
+            .then((r) => r.runs)
+            .catch(() => []));
+        const latestRun = runs[0]
+          ? await ok<{
+              id: string;
+              status: string;
+              jobs?: Array<{
+                id: string;
+                jobKey: string;
+                status: string;
+                exitCode?: number | null;
+              }>;
+            }>(
+              call(server, owner, "getCiRun", {
+                params: {
+                  projectId: proj.id,
+                  slug: "app",
+                  runRef: runs[0].id,
+                },
+              }),
+            ).catch((err) => ({ error: String(err) }))
+          : undefined;
+        const jobLogs: Record<string, unknown> = {};
+        if (latestRun && "jobs" in latestRun && Array.isArray(latestRun.jobs)) {
+          for (const job of latestRun.jobs) {
+            jobLogs[job.jobKey] = await ok<{
+              stdout?: string;
+              stderr?: string;
+            }>(
+              call(server, owner, "getCiJobLogs", {
+                params: { projectId: proj.id, slug: "app", jobId: job.id },
+              }),
+            ).catch((err) => ({ error: String(err) }));
+          }
+        }
+        const snapshot = { stage, pipeline, machine, runs, latestRun, jobLogs };
+        writeE2eLogs({
+          "ci-machine-bay.log": bayLog,
+          "ci-machine-lore.log": server.fullLog(),
+          [`ci-machine-${stage}.json`]: JSON.stringify(snapshot, null, 2),
+        });
+        return [
+          `Machine: ${JSON.stringify(machine)}`,
+          `Runs: ${JSON.stringify(runs)}`,
+          `LatestRun: ${JSON.stringify(latestRun)}`,
+          `JobLogs: ${JSON.stringify(jobLogs)}`,
+          `Bay:\n${bayLog.slice(-LOG_TAIL)}`,
+          `Lore:\n${server.log()}`,
+        ].join("\n");
+      };
 
       // 3. Create an unprotected CI secret + verify (DAG) & deploy pipelines.
       const secretVal = "super-secret-ci-e2e-value-987654";
@@ -438,7 +541,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
       );
 
       // 5. Wait for verify run to succeed on Bay.
-      let lastVerifyRuns: unknown;
+      let lastVerifyRuns: Array<{ id: string; status: string }> | undefined;
       const verifyRun = await until(
         "verify CI run to succeed",
         async () => {
@@ -468,10 +571,13 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
           );
         },
         60_000,
-      ).catch((error) => {
-        throw new Error(
-          `${(error as Error).message}\nRuns: ${JSON.stringify(lastVerifyRuns)}\nMachine: ${JSON.stringify(lastMachineDetail)}\nBay:\n${bayLog.slice(-3000)}\nLore:\n${server.log()}`,
+      ).catch(async (error) => {
+        const diag = await collectDiagnostics(
+          "verify",
+          "verify",
+          lastVerifyRuns,
         );
+        throw new Error(`${(error as Error).message}\n${diag}`);
       });
       expect(verifyRun.status).toBe("succeeded");
 
@@ -511,6 +617,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
         }),
       );
 
+      let lastDeployRuns: Array<{ id: string; status: string }> | undefined;
       const deployStatus = await until(
         "deploy CI run to succeed on main",
         async () => {
@@ -522,6 +629,7 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
               query: { pipeline: "deploy" },
             }),
           );
+          lastDeployRuns = runs;
           const run = runs[0];
           if (!run) return undefined;
           if (run.status === "failed" || run.status === "cancelled") {
@@ -530,10 +638,13 @@ describe.skipIf(process.env.E2E_MACHINE !== "1")(
           return run.status === "succeeded" ? run.status : undefined;
         },
         60_000,
-      ).catch((error) => {
-        throw new Error(
-          `${(error as Error).message}\nBay:\n${bayLog.slice(-3000)}\nLore:\n${server.log()}`,
+      ).catch(async (error) => {
+        const diag = await collectDiagnostics(
+          "deploy",
+          "deploy",
+          lastDeployRuns,
         );
+        throw new Error(`${(error as Error).message}\n${diag}`);
       });
       expect(deployStatus).toBe("succeeded");
     }, 150_000);

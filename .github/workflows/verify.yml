@@ -835,7 +835,34 @@ jobs:
 
       - name: Run Machine E2E Tests
         timeout-minutes: 18
+        env:
+          E2E_LOG_DIR: ${{ runner.temp }}/e2e-machine-logs
         run: yarn e2e-machine
+
+      - name: Capture Failure Diagnostics
+        if: failure()
+        env:
+          E2E_LOG_DIR: ${{ runner.temp }}/e2e-machine-logs
+        run: |
+          mkdir -p "$E2E_LOG_DIR"
+          {
+            echo "=== docker ps -a ==="
+            docker ps -a || true
+            for id in $(docker ps -aq 2>/dev/null || true); do
+              echo "=== docker logs $id ==="
+              docker logs --tail 200 "$id" 2>&1 || true
+            done
+          } > "$E2E_LOG_DIR/docker.log"
+          ls -lh "$E2E_LOG_DIR" || true
+
+      - name: Upload E2E Machine Logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bay-e2e-machine-logs
+          path: ${{ runner.temp }}/e2e-machine-logs
+          if-no-files-found: ignore
+          retention-days: 7
 
   # ══════════════════════════════════════════════════════════════════════
   # alepha.dev, the site in `docs/`, documenting the three products from
