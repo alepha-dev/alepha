@@ -1,7 +1,7 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { Alepha } from "alepha";
 import type { JobExecutionResource } from "alepha/api/jobs";
-import { AlephaDateTime } from "alepha/datetime";
+import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
@@ -93,18 +93,20 @@ describe("AdminJobExecutionSheet", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n);
     const links = alepha.inject(Links);
+    const dateTime = alepha.inject(DateTimeProvider);
     links.answers = answers;
     await alepha.start();
+    dateTime.pause();
     render(
       <AlephaContext.Provider value={alepha}>
         <AdminJobExecutionSheet
           executionId={answers[0].id}
           onClose={() => {}}
-          pollMs={60}
+          pollMs={10_000}
         />
       </AlephaContext.Provider>,
     );
-    return links;
+    return { links, dateTime };
   };
 
   it("shows the overview, the error in full, the logs as lines and the payload", async () => {
@@ -151,7 +153,7 @@ describe("AdminJobExecutionSheet", () => {
       error: undefined,
       can: { retry: false, cancel: false, delete: true },
     } as JobExecutionResource;
-    const links = await mount([running, running, done]);
+    const { links, dateTime } = await mount([running, running, done]);
 
     const drawer = await waitFor(() => screen.getByRole("dialog"));
     await waitFor(() =>
@@ -159,7 +161,15 @@ describe("AdminJobExecutionSheet", () => {
         within(drawer).getByText("The logs arrive when the run ends."),
       ).toBeTruthy(),
     );
+    expect(links.reads).toBe(1);
 
+    await act(() => dateTime.travel(10_000));
+    await waitFor(() => expect(links.reads).toBe(2));
+    expect(
+      within(drawer).getByText("The logs arrive when the run ends."),
+    ).toBeTruthy();
+
+    await act(() => dateTime.travel(10_000));
     await waitFor(() =>
       expect(within(drawer).getByText("Succeeded")).toBeTruthy(),
     );
@@ -167,12 +177,11 @@ describe("AdminJobExecutionSheet", () => {
       within(drawer).queryByText("The logs arrive when the run ends."),
     ).toBeNull();
     expect(within(drawer).getByText("Sending welcome email")).toBeTruthy();
+    expect(links.reads).toBe(3);
 
     // It stops at the terminal status rather than polling forever.
-    const readsAtEnd = links.reads;
-    await new Promise((r) => setTimeout(r, 180));
-    expect(links.reads).toBe(readsAtEnd);
-    expect(readsAtEnd).toBe(3);
+    await act(() => dateTime.travel(30_000));
+    expect(links.reads).toBe(3);
   });
 
   it("says so in one line when a finished run kept no log", async () => {
@@ -195,7 +204,7 @@ describe("AdminJobExecutionSheet", () => {
       logs: undefined,
       can: { retry: false, cancel: true, delete: false },
     } as JobExecutionResource;
-    const links = await mount([running]);
+    const { links, dateTime } = await mount([running]);
 
     const drawer = await waitFor(() => screen.getByRole("dialog"));
     await waitFor(() =>
@@ -203,20 +212,23 @@ describe("AdminJobExecutionSheet", () => {
         within(drawer).getByText("The logs arrive when the run ends."),
       ).toBeTruthy(),
     );
+    expect(links.reads).toBe(1);
 
     Object.defineProperty(document, "hidden", {
       configurable: true,
       value: true,
     });
     try {
-      const readsWhenHidden = links.reads;
-      await new Promise((r) => setTimeout(r, 180));
-      expect(links.reads).toBe(readsWhenHidden);
+      await act(() => dateTime.travel(30_000));
+      expect(links.reads).toBe(1);
     } finally {
       Object.defineProperty(document, "hidden", {
         configurable: true,
         value: false,
       });
     }
+
+    await act(() => dateTime.travel(10_000));
+    await waitFor(() => expect(links.reads).toBe(2));
   });
 });
