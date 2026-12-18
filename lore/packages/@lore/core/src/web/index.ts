@@ -203,6 +203,7 @@ export {
 } from "./app/components/project/capabilityNav.ts";
 export {
   ROUTES_APP,
+  ROUTES_SETTINGS,
   ROUTES_STACK,
   ROUTES_FULL_WIDTH,
   SECTION_HREF_ROUTES,
@@ -479,6 +480,7 @@ export {
   type ProjectModeContribution,
   type ProjectModeDot,
   ProjectShellRegistry,
+  SETTINGS_MODE_KEY,
 } from "./app/registries/ProjectShellRegistry.ts";
 export { visibleSettingsTabs } from "./app/components/project/settings/projectSettingsSections.ts";
 export {

@@ -5,6 +5,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   useIsMobile,
+  useSidebar,
 } from "@alepha/ui";
 import { useSettingsDialog } from "@alepha/ui/settings";
 import { useStore } from "alepha/react";
@@ -19,6 +20,7 @@ import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
 import { ProjectRailCard } from "./ProjectRailCard.tsx";
+import ProjectSettingsButton from "./ProjectSettingsButton.tsx";
 import { RECENT_PROJECTS_CAP } from "./recentProjectsCap.ts";
 
 export interface ProjectSwitcherProps {
@@ -27,6 +29,15 @@ export interface ProjectSwitcherProps {
    * same frame (#Q5577).
    */
   modeSwitch?: ReactNode;
+  /**
+   * Whether a settings route is currently active, lighting the cog button
+   * (#Q5603).
+   */
+  settingsActive?: boolean;
+  /**
+   * Opens Settings mode from the cog button in the project block (#Q5603).
+   */
+  onOpenSettings?: () => void;
 }
 
 /**
@@ -52,6 +63,8 @@ const ProjectSwitcher = (props: ProjectSwitcherProps) => {
   const create = useProjectCreateEntry();
   const [dock] = useStore(userDockAtom);
   const isMobile = useIsMobile();
+  const { state } = useSidebar();
+  const collapsed = !isMobile && state === "collapsed";
 
   if (!project) {
     return null;
@@ -65,15 +78,28 @@ const ProjectSwitcher = (props: ProjectSwitcherProps) => {
       <div data-slot="project-block" className={frameClassName}>
         <div
           data-testid="project-title"
-          className="flex h-10 min-w-0 items-center px-1 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:overflow-hidden group-data-[collapsible=icon]:px-0"
+          className="flex h-10 min-w-0 items-center justify-between gap-1 px-1 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:overflow-hidden group-data-[collapsible=icon]:px-0"
         >
           <ProjectRailCard
             compact
             project={project}
             title={<span className="font-semibold">{project.title}</span>}
           />
+          {!collapsed && props.onOpenSettings && (
+            <ProjectSettingsButton
+              active={Boolean(props.settingsActive)}
+              onClick={props.onOpenSettings}
+            />
+          )}
         </div>
         {props.modeSwitch}
+        {collapsed && props.onOpenSettings && (
+          <ProjectSettingsButton
+            active={Boolean(props.settingsActive)}
+            collapsed
+            onClick={props.onOpenSettings}
+          />
+        )}
       </div>
     );
   }
@@ -118,96 +144,104 @@ const ProjectSwitcher = (props: ProjectSwitcherProps) => {
 
   return (
     <div data-slot="project-block" className={frameClassName}>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          data-testid="project-switcher"
-          render={
-            <button
-              type="button"
-              className="hover:bg-hover-weak text-foreground focus-visible:ring-ring/50 flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md px-1 text-left transition-colors outline-none focus-visible:ring-2"
+      <div className="flex min-w-0 items-center gap-1 pe-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            data-testid="project-switcher"
+            render={
+              <button
+                type="button"
+                className="hover:bg-hover-weak text-foreground focus-visible:ring-ring/50 flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-md px-1 text-left transition-colors outline-none focus-visible:ring-2"
+              />
+            }
+          >
+            <ProjectIcon
+              fileId={project.icon}
+              title={project.title}
+              seed={project.slug}
+              className="size-8 shrink-0 rounded-lg"
             />
-          }
-        >
-          <ProjectIcon
-            fileId={project.icon}
-            title={project.title}
-            seed={project.slug}
-            className="size-8 shrink-0 rounded-lg"
-          />
-          <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-            <span className="truncate font-semibold">{project.title}</span>
-          </div>
-          <ChevronsUpDown className="text-muted-foreground ml-auto size-4 shrink-0" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          side="bottom"
-          sideOffset={4}
-          className="min-w-56"
-        >
-          <DropdownMenuItem render={<Link href={router.path("home")} />}>
-            <Home className="size-4" />
-            {tr("home.nav")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {recent.map((c) => {
-            const isActive = c.id === project.id;
-            return (
-              <DropdownMenuItem
-                key={c.id}
-                render={
-                  <Link
-                    href={router.path("project", {
-                      params: { projectSlug: c.slug },
-                    })}
+            <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+              <span className="truncate font-semibold">{project.title}</span>
+            </div>
+            <ChevronsUpDown className="text-muted-foreground ml-auto size-4 shrink-0" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            side="bottom"
+            sideOffset={4}
+            className="min-w-56"
+          >
+            <DropdownMenuItem render={<Link href={router.path("home")} />}>
+              <Home className="size-4" />
+              {tr("home.nav")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {recent.map((c) => {
+              const isActive = c.id === project.id;
+              return (
+                <DropdownMenuItem
+                  key={c.id}
+                  render={
+                    <Link
+                      href={router.path("project", {
+                        params: { projectSlug: c.slug },
+                      })}
+                    />
+                  }
+                >
+                  <ProjectIcon
+                    fileId={c.icon}
+                    title={c.title}
+                    seed={c.slug}
+                    className="size-6"
                   />
-                }
+                  <span className="flex-1 truncate">{c.title}</span>
+                  {isActive && <Check className="size-4" />}
+                </DropdownMenuItem>
+              );
+            })}
+            {hasMore && (
+              <DropdownMenuItem
+                data-testid="switcher-all-projects"
+                onClick={() => account.open("projects")}
               >
-                <ProjectIcon
-                  fileId={c.icon}
-                  title={c.title}
-                  seed={c.slug}
-                  className="size-6"
-                />
-                <span className="flex-1 truncate">{c.title}</span>
-                {isActive && <Check className="size-4" />}
+                <LayoutGrid className="size-4" />
+                {tr("account.projects.see-all")}
               </DropdownMenuItem>
-            );
-          })}
-          {hasMore && (
-            <DropdownMenuItem
-              data-testid="switcher-all-projects"
-              onClick={() => account.open("projects")}
-            >
-              <LayoutGrid className="size-4" />
-              {tr("account.projects.see-all")}
-            </DropdownMenuItem>
-          )}
-          {create.state !== "hidden" && <DropdownMenuSeparator />}
-          {create.state === "hidden" ? null : create.state === "shown" ? (
-            <DropdownMenuItem
-              render={<Link href={router.path("projectCreate")} />}
-            >
-              <Plus className="size-4" />
-              {tr("home.create-project")}
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem disabled>
-              <Plus className="size-4" />
-              <div className="flex flex-col">
-                <span>{tr("home.create-project")}</span>
-                {maxProjects && (
-                  <span className="text-muted-foreground text-xs">
-                    {tr("home.create-project.max", {
-                      args: [String(maxProjects)],
-                    })}
-                  </span>
-                )}
-              </div>
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            )}
+            {create.state !== "hidden" && <DropdownMenuSeparator />}
+            {create.state === "hidden" ? null : create.state === "shown" ? (
+              <DropdownMenuItem
+                render={<Link href={router.path("projectCreate")} />}
+              >
+                <Plus className="size-4" />
+                {tr("home.create-project")}
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem disabled>
+                <Plus className="size-4" />
+                <div className="flex flex-col">
+                  <span>{tr("home.create-project")}</span>
+                  {maxProjects && (
+                    <span className="text-muted-foreground text-xs">
+                      {tr("home.create-project.max", {
+                        args: [String(maxProjects)],
+                      })}
+                    </span>
+                  )}
+                </div>
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {props.onOpenSettings && (
+          <ProjectSettingsButton
+            active={Boolean(props.settingsActive)}
+            onClick={props.onOpenSettings}
+          />
+        )}
+      </div>
       {props.modeSwitch}
     </div>
   );

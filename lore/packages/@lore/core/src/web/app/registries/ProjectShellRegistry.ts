@@ -1,5 +1,5 @@
 import { AlephaError, type Atom } from "alepha";
-import { FolderKanban } from "lucide-react";
+import { Cog, FolderKanban } from "lucide-react";
 import type { ComponentType } from "react";
 
 import {
@@ -13,6 +13,7 @@ import {
   CORE_NAV,
   type ProjectShellContext,
 } from "../components/project/capabilityNav.ts";
+import { ROUTES_SETTINGS } from "../components/project/projectViewRoutes.ts";
 import {
   CORE_SETTINGS_SECTIONS,
   type SettingsSectionDef,
@@ -69,6 +70,18 @@ export class ProjectShellRegistry {
       order: 0,
       landingRoute: "projectDashboard",
       activeOn: () => false,
+      enabled: () => true,
+    },
+    {
+      key: SETTINGS_MODE_KEY,
+      labelKey: "project.menu.settings",
+      icon: Cog,
+      order: 100,
+      segment: false,
+      landingRoute: "projectSettingsBanner",
+      activeOn: (routeName) =>
+        Boolean(this.findSettingsTab(routeName)) ||
+        ROUTES_SETTINGS.has(routeName),
       enabled: () => true,
     },
   ];
@@ -164,18 +177,24 @@ export class ProjectShellRegistry {
   }
 
   /**
-   * Modes offered for this project and reader, in declared `order`.
+   * Segment modes offered in the mode switch for this project and reader, in
+   * declared `order`. Non-segment modes (such as Settings, entered through the
+   * project block's cog, #Q5603) are excluded here while still resolved by
+   * {@link modeFor}.
    */
   public offeredModes(
     project: ShellProject,
     context: ProjectShellContext,
   ): ProjectModeContribution[] {
-    return this.modes.filter((mode) => mode.enabled(project, context));
+    return this.modes.filter(
+      (mode) => mode.segment !== false && mode.enabled(project, context),
+    );
   }
 
   /**
-   * Active mode derived purely from the current route name. Any route not
-   * matched by a registered mode (including Settings) falls back to Project.
+   * Active mode derived purely from the current route name. Settings routes
+   * resolve to `SETTINGS_MODE_KEY` (#Q5603); any route not matched by a
+   * registered mode falls back to Project.
    */
   public modeFor(routeName: string): ProjectModeContribution {
     const matched = this.modes.find(
@@ -343,16 +362,25 @@ export class ProjectShellRegistry {
 
 export const PROJECT_MODE_KEY = "project";
 
+export const SETTINGS_MODE_KEY = "settings";
+
 export type ProjectModeDot = "running" | "waiting";
 
 /**
- * One mode of the project sidebar switch (Project, Chat, Agents — #Q5577).
+ * One mode of the project sidebar (Project, Chat, Agents, Settings — #Q5577,
+ * #Q5603).
  */
 export interface ProjectModeContribution {
   key: string;
   labelKey: string;
   icon: ComponentType<{ className?: string }>;
   order: number;
+  /**
+   * Whether this mode appears as a segment in `ProjectModeSwitch` (defaults to
+   * `true`). Set to `false` for modes entered by their own control (such as
+   * Settings via the project block's cog, #Q5603).
+   */
+  segment?: boolean;
   /**
    * Route pushed the first time the mode is entered in a project (before the
    * session remembers a deeper page for it).

@@ -559,8 +559,13 @@ test.describe("Apps", () => {
       await page.goto(`/${projectSlug}/settings/capabilities`);
       await page.waitForLoadState("networkidle");
 
-      const sidebarQuests = page.locator(`a[href="/${projectSlug}/quests"]`);
-      await expect(sidebarQuests).toBeVisible({ timeout: 15_000 });
+      // Settings mode shows the permission-gated Settings sections (`Members`
+      // requires `member:read`); if a write dropped `permissions` from
+      // `currentProjectAtom`, it would vanish immediately.
+      const sidebarMembers = page.locator(
+        `a[href="/${projectSlug}/settings/members"]`,
+      );
+      await expect(sidebarMembers).toBeVisible({ timeout: 15_000 });
 
       // `deploy` rather than `track`: nothing later in this spec depends on
       // it, and it is flipped straight back so the copy ends as it started.
@@ -572,8 +577,14 @@ test.describe("Apps", () => {
         await deploy.click();
         expect((await saved).ok()).toBe(true);
         // No reload: a reload is what USED to be the fix.
-        await expect(sidebarQuests).toBeVisible();
+        await expect(sidebarMembers).toBeVisible();
       }
+
+      // Back to Project mode: Quests (Plan) survived too, with no reload.
+      await page.getByTestId("settings-back-to-project").click();
+      await expect(
+        page.locator(`a[href="/${projectSlug}/quests"]`),
+      ).toBeVisible({ timeout: 15_000 });
     });
 
     let token = "";

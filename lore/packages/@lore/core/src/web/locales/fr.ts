@@ -542,6 +542,7 @@ export default {
     "Voulez-vous vraiment quitter $1 ? Les quêtes non terminées seront libérées pour les autres membres.",
   "project.settings.leave.modal.cancel": "Annuler",
   "project.settings.leave.modal.submit": "Quitter le projet",
+  "project.settings.back": "Retour au projet",
   "project.settings.general.title": "Projet",
   "project.settings.nav.general": "Général",
   "project.settings.nav.members": "Membres",

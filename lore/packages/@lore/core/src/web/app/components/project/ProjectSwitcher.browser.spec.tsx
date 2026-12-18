@@ -1,4 +1,4 @@
-import { SidebarProvider } from "@alepha/ui";
+import { SidebarProvider, TooltipProvider } from "@alepha/ui";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -93,7 +93,12 @@ describe("ProjectSwitcher", () => {
     currentId: number,
     mobile: boolean,
     dock: number[] = [],
-    modeSwitch?: React.ReactNode,
+    options: {
+      modeSwitch?: React.ReactNode;
+      settingsActive?: boolean;
+      onOpenSettings?: () => void;
+      sidebarOpen?: boolean;
+    } = {},
   ) => {
     setMobile(mobile);
     alepha = Alepha.create()
@@ -128,9 +133,15 @@ describe("ProjectSwitcher", () => {
 
     render(
       <AlephaContext.Provider value={alepha}>
-        <SidebarProvider>
-          <ProjectSwitcher modeSwitch={modeSwitch} />
-        </SidebarProvider>
+        <TooltipProvider>
+          <SidebarProvider defaultOpen={options.sidebarOpen ?? true}>
+            <ProjectSwitcher
+              modeSwitch={options.modeSwitch}
+              settingsActive={options.settingsActive}
+              onOpenSettings={options.onOpenSettings}
+            />
+          </SidebarProvider>
+        </TooltipProvider>
       </AlephaContext.Provider>,
     );
   };
@@ -157,7 +168,9 @@ describe("ProjectSwitcher", () => {
   it("renders modeSwitch inside the same project block frame on desktop and phone (#Q5577)", async ({
     expect,
   }) => {
-    await mount(1, false, [], <div data-testid="fake-mode-switch">Switch</div>);
+    await mount(1, false, [], {
+      modeSwitch: <div data-testid="fake-mode-switch">Switch</div>,
+    });
     const desktopBlock = document.querySelector('[data-slot="project-block"]');
     expect(desktopBlock).toBeTruthy();
     expect(desktopBlock?.contains(screen.getByTestId("project-title"))).toBe(
@@ -171,7 +184,9 @@ describe("ProjectSwitcher", () => {
     await alepha?.stop();
     alepha = undefined;
 
-    await mount(1, true, [], <div data-testid="fake-mode-switch">Switch</div>);
+    await mount(1, true, [], {
+      modeSwitch: <div data-testid="fake-mode-switch">Switch</div>,
+    });
     const mobileBlock = document.querySelector('[data-slot="project-block"]');
     expect(mobileBlock).toBeTruthy();
     expect(mobileBlock?.contains(screen.getByTestId("project-switcher"))).toBe(
@@ -180,6 +195,72 @@ describe("ProjectSwitcher", () => {
     expect(mobileBlock?.contains(screen.getByTestId("fake-mode-switch"))).toBe(
       true,
     );
+  });
+
+  it("renders the Settings cog in the project block on desktop, collapsed rail and phone (#Q5603)", async ({
+    expect,
+  }) => {
+    let clicks = 0;
+    const stopMounted = async () => {
+      cleanup();
+      await alepha?.stop();
+      alepha = undefined;
+    };
+
+    await mount(1, false, [], {
+      settingsActive: true,
+      onOpenSettings: () => {
+        clicks++;
+      },
+    });
+    const desktopCog = screen.getByTestId("project-settings-button");
+    expect(desktopCog.getAttribute("aria-label")).toBe("Settings");
+    expect(desktopCog.getAttribute("aria-pressed")).toBe("true");
+    expect(desktopCog.getAttribute("data-active")).toBe("true");
+    expect(desktopCog.className).toContain("bg-muted");
+    expect(screen.getByTestId("project-title").contains(desktopCog)).toBe(true);
+    fireEvent.click(desktopCog);
+    expect(clicks).toBe(1);
+
+    await stopMounted();
+
+    await mount(1, false, [], {
+      sidebarOpen: false,
+      settingsActive: false,
+      onOpenSettings: () => {
+        clicks++;
+      },
+    });
+    const collapsedCog = screen.getByTestId("project-settings-button");
+    expect(collapsedCog.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("project-title").contains(collapsedCog)).toBe(
+      false,
+    );
+    expect(
+      document
+        .querySelector('[data-slot="project-block"]')
+        ?.contains(collapsedCog),
+    ).toBe(true);
+    fireEvent.click(collapsedCog);
+    expect(clicks).toBe(2);
+
+    await stopMounted();
+
+    await mount(1, true, [], {
+      settingsActive: true,
+      onOpenSettings: () => {
+        clicks++;
+      },
+    });
+    const mobileCog = screen.getByTestId("project-settings-button");
+    expect(mobileCog.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      document
+        .querySelector('[data-slot="project-block"]')
+        ?.contains(mobileCog),
+    ).toBe(true);
+    fireEvent.click(mobileCog);
+    expect(clicks).toBe(3);
   });
 
   it("leaves an archived project out of the menu", async ({ expect }) => {

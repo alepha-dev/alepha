@@ -45,20 +45,25 @@ test.describe("Project settings — capabilities", () => {
     );
     await releases.click();
     expect((await off).ok()).toBe(true);
+
+    await page.getByTestId("settings-back-to-project").click();
+    await page.waitForLoadState("networkidle");
     await expect(sidebarReleases).toHaveCount(0);
 
-    await page.reload();
+    await page.goto(`/${slug}/settings/capabilities`);
     await page.waitForLoadState("networkidle");
     await expect(
       page.getByRole("switch", { name: /^releases$/i }),
     ).toHaveAttribute("aria-checked", "false", { timeout: 10_000 });
-    await expect(sidebarReleases).toHaveCount(0);
 
     const on = page.waitForResponse((res) =>
       res.url().includes("/capabilities/plan"),
     );
     await page.getByRole("switch", { name: /^releases$/i }).click();
     expect((await on).ok()).toBe(true);
+
+    await page.getByTestId("settings-back-to-project").click();
+    await page.waitForLoadState("networkidle");
     await expect(sidebarReleases).toBeVisible();
   });
 
@@ -77,6 +82,12 @@ test.describe("Project settings — capabilities", () => {
     const sidebarFolios = page.locator(`a[href="/${slug}/folios"]`);
     await expect(sidebarFolios).toBeVisible();
 
+    // Visit Folios so Project mode remembers it before turning Remember off.
+    await sidebarFolios.click();
+    await page.waitForURL(`**/${slug}/folios`, { timeout: 15_000 });
+
+    await page.getByTestId("project-settings-button").click();
+    await page.waitForURL(`**/${slug}/settings`, { timeout: 15_000 });
     await page.goto(`/${slug}/settings/capabilities`);
     await page.waitForLoadState("networkidle");
 
@@ -91,14 +102,18 @@ test.describe("Project settings — capabilities", () => {
     await master.click();
     expect((await saved).ok()).toBe(true);
 
-    // The entry goes, and so does the Folios settings section. The page it was
-    // turned off from stays: General is always listed, which is why every
-    // master lives there (#Q2565).
-    await expect(sidebarFolios).toHaveCount(0);
+    // The entry goes from Project mode's sidebar, and so does any capability
+    // settings section. General stays listed (#Q2565). Back to project falls
+    // back to the dashboard instead of 404ing on the disabled /folios URL.
     await expect(
       page.locator(`a[href="/${slug}/settings/knowledge"]`),
     ).toHaveCount(0);
-    await page.reload();
+    await page.getByTestId("settings-back-to-project").click();
+    await page.waitForURL(new RegExp(`/${slug}$`), { timeout: 15_000 });
+    await page.waitForLoadState("networkidle");
+    await expect(sidebarFolios).toHaveCount(0);
+
+    await page.goto(`/${slug}/settings/capabilities`);
     await page.waitForLoadState("networkidle");
     await expect(
       page.getByRole("switch", { name: "Remember" }),
@@ -110,6 +125,128 @@ test.describe("Project settings — capabilities", () => {
     );
     await page.getByRole("switch", { name: "Remember" }).click();
     expect((await back).ok()).toBe(true);
+    await page.getByTestId("settings-back-to-project").click();
+    await page.waitForLoadState("networkidle");
     await expect(sidebarFolios).toBeVisible();
+  });
+
+  test("Settings sidebar mode: cog, Back to project, no footer group, collapsed rail, phone and no-switch block (#Q5603)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+
+    const ts = Date.now();
+    await registerAndVerify(page, `setmode${ts}@example.com`, "GoodPassw0rd");
+    const { slug } = await createProjectViaWizard(
+      page,
+      `Setm${ts}`.slice(0, 20),
+      { capabilities: ["plan", "remember", "chat"] },
+    );
+
+    const sidebar = page.locator('[data-slot="sidebar"]').first();
+    const cog = sidebar.getByTestId("project-settings-button");
+
+    // Project mode: no Settings group in the sidebar footer, cog unpressed in project block.
+    await expect(sidebar.locator('[data-slot="sidebar-footer"]')).toHaveCount(
+      0,
+    );
+    await expect(cog).toBeVisible();
+    await expect(cog).toHaveAttribute("aria-pressed", "false");
+
+    // Visit a Project page other than dashboard so Back to project remembers it.
+    await page.goto(`/${slug}/quests`);
+    await page.waitForLoadState("networkidle");
+
+    // Click cog: enters Settings mode on General, cog pressed, no switch segment selected.
+    await cog.click();
+    await page.waitForURL(`**/${slug}/settings`, { timeout: 15_000 });
+    await expect(cog).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      sidebar.locator(
+        '[data-testid="project-mode-switch"] [role="radio"][aria-checked="true"]',
+      ),
+    ).toHaveCount(0);
+    await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
+    await expect(
+      sidebar.locator(`a[href="/${slug}/settings"]`),
+    ).toHaveAttribute("aria-current", "page");
+
+    // Switch to Members section, then Back to project -> returns to /quests (not settings).
+    await sidebar.locator(`a[href="/${slug}/settings/members"]`).click();
+    await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
+    await expect(
+      sidebar.locator(`a[href="/${slug}/settings/members"]`),
+    ).toHaveAttribute("aria-current", "page");
+
+    await sidebar.getByTestId("settings-back-to-project").click();
+    await page.waitForURL(`**/${slug}/quests`, { timeout: 15_000 });
+    await expect(cog).toHaveAttribute("aria-pressed", "false");
+
+    // Clicking the cog again reopens the last Settings page (/settings/members).
+    await cog.click();
+    await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
+    await expect(cog).toHaveAttribute("aria-pressed", "true");
+
+    // Clicking the Chat segment leaves Settings mode.
+    await sidebar
+      .getByTestId("project-mode-switch")
+      .getByRole("radio", { name: /^Chat/ })
+      .click();
+    await page.waitForURL(`**/${slug}/chat**`, { timeout: 15_000 });
+    await expect(cog).toHaveAttribute("aria-pressed", "false");
+    await expect(sidebar.locator('[data-slot="sidebar-footer"]')).toHaveCount(
+      0,
+    );
+
+    // Command palette still lists Settings sections in Project/Chat modes.
+    await page.keyboard.press("Control+k");
+    const search = page.getByPlaceholder(/search/i);
+    await expect(search).toBeVisible({ timeout: 5_000 });
+    await search.fill("Members");
+    await expect(
+      page.getByRole("option", { name: /members/i }).first(),
+    ).toBeVisible({ timeout: 5_000 });
+    await page.keyboard.press("Escape");
+
+    // Collapsed icon rail: cog sits under mode icons and enters Settings.
+    await page.goto(`/${slug}/quests`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: /Collapse sidebar/ }).click();
+    await expect(cog).toBeVisible();
+    await cog.click();
+    await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
+    await expect(cog).toHaveAttribute("aria-pressed", "true");
+    await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
+    await page.getByRole("button", { name: /Expand sidebar/ }).click();
+
+    // Disable Chat: no mode switch -> one-row block (icon, name, cog), Back to project exits.
+    await page.goto(`/${slug}/settings/capabilities`);
+    await page.waitForLoadState("networkidle");
+    const chatSaved = page.waitForResponse((res) =>
+      res.url().includes("/capabilities/chat"),
+    );
+    await page.getByRole("switch", { name: "Chat" }).click();
+    expect((await chatSaved).ok()).toBe(true);
+    await expect(sidebar.getByTestId("project-mode-switch")).toHaveCount(0);
+    await expect(cog).toHaveAttribute("aria-pressed", "true");
+    await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
+    await sidebar.getByTestId("settings-back-to-project").click();
+    await page.waitForURL(`**/${slug}/quests`, { timeout: 15_000 });
+    await expect(sidebar.getByTestId("project-mode-switch")).toHaveCount(0);
+
+    // Phone viewport: cog sits beside project dropdown inside project-block and switches sheet to Settings.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole("button", { name: /Expand sidebar/ }).click();
+    const sheet = page.locator('[data-slot="sidebar"][data-mobile="true"]');
+    await expect(sheet).toBeVisible();
+    const mobileCog = sheet.getByTestId("project-settings-button");
+    await expect(mobileCog).toBeVisible();
+    await mobileCog.click();
+    await page.waitForURL(`**/${slug}/settings/capabilities`, {
+      timeout: 15_000,
+    });
+    await expect(sheet.getByTestId("settings-back-to-project")).toBeVisible();
+    await sheet.locator(`a[href="/${slug}/settings/members"]`).click();
+    await page.waitForURL(`**/${slug}/settings/members`, { timeout: 15_000 });
   });
 });
