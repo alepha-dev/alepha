@@ -258,6 +258,9 @@ export default {
   "home.pillar.remember.title": "Se souvenir",
   "home.pillar.remember.description":
     "Un wiki de notes reliées, qui garde les décisions et leurs raisons.",
+  "home.pillar.build.title": "Construire",
+  "home.pillar.build.description":
+    "Hébergez vos dépôts git, et parcourez fichiers, commits, diffs et blame.",
   "home.pillar.ship.title": "Livrer",
   "home.pillar.ship.description":
     "Déployez vos applications, puis suivez leurs erreurs, leurs performances et leur disponibilité.",
