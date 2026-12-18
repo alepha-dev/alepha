@@ -1,4 +1,5 @@
 import {
+  type DragEvent,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -252,6 +253,9 @@ export const TreeView = <T,>(props: TreeViewProps<T>): ReactElement => {
    * the selected row, then the first, when it is gone or was never set.
    */
   const [focusedId, setFocusedId] = useState<string>();
+  const [fileDropId, setFileDropId] = useState<string | undefined>(undefined);
+  const acceptsFiles = props.onFilesDrop !== undefined;
+  const activeFileDropId = acceptsFiles ? fileDropId : undefined;
   const tabStopId =
     (focusedId !== undefined &&
       props.rows.some((row) => row.node.id === focusedId) &&
@@ -340,6 +344,9 @@ export const TreeView = <T,>(props: TreeViewProps<T>): ReactElement => {
       onDragOver: (id, position) => implRef.current.onDragOver?.(id, position),
       onDrop: (id) => implRef.current.onDrop?.(id),
       acceptsFiles: () => implRef.current.onFilesDrop !== undefined,
+      onFileDragOver: (id) =>
+        setFileDropId((prev) => (prev === id ? prev : id)),
+      onFileDragEnd: () => setFileDropId(undefined),
       onFilesDrop: (id, files) => implRef.current.onFilesDrop?.(id, files),
       onDragEnd: () => implRef.current.onDragEnd?.(),
       commitRename: (id, name) => implRef.current.onCommitRename?.(id, name),
@@ -416,8 +423,16 @@ export const TreeView = <T,>(props: TreeViewProps<T>): ReactElement => {
   }, [props.dragId, props.rows, forbidden]);
 
   // The folder the current drop targets, when the drop would do something.
-  const target = props.drop ? drag.containerOf(props.drop.id) : undefined;
-  const targetAllowed = drag.allows(target);
+  const rowTarget = props.drop ? drag.containerOf(props.drop.id) : undefined;
+  const rowTargetAllowed = drag.allows(rowTarget);
+  const fileTarget =
+    activeFileDropId !== undefined
+      ? drag.containerOf(activeFileDropId)
+      : undefined;
+  const fileTargetAllowed =
+    activeFileDropId !== undefined && fileTarget !== undefined;
+  const target = rowTargetAllowed ? rowTarget : fileTarget;
+  const targetAllowed = rowTargetAllowed || fileTargetAllowed;
 
   // Its rows: the folder's own row and everything beneath it that is shown.
   const block = useMemo(() => {
@@ -434,14 +449,22 @@ export const TreeView = <T,>(props: TreeViewProps<T>): ReactElement => {
 
   // A closed folder held under the pointer opens, so a drop can go deep in
   // one gesture (as in a file manager). Only while a drag is on.
+  const hoveredId = rowTargetAllowed ? props.drop?.id : activeFileDropId;
   const opensAfterHover = targetAllowed && typeof target === "string";
   const hoveredClosed =
-    opensAfterHover && props.drop?.id === target && props.collapsed.has(target);
+    opensAfterHover && hoveredId === target && props.collapsed.has(target);
   useEffect(() => {
     if (!hoveredClosed || typeof target !== "string") return;
     const timer = setTimeout(() => facade.toggle(target), 600);
     return () => clearTimeout(timer);
   }, [hoveredClosed, target, facade]);
+
+  const onDragLeave = (e: DragEvent<HTMLDivElement>): void => {
+    if (fileDropId === undefined) return;
+    const next = e.relatedTarget as Node | null;
+    if (next && e.currentTarget.contains(next)) return;
+    setFileDropId(undefined);
+  };
 
   return (
     // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving tab stop: the rows take the focus, the tree only hears their arrow keys
@@ -454,6 +477,7 @@ export const TreeView = <T,>(props: TreeViewProps<T>): ReactElement => {
       // the tree (and its empty space below the rows) is the root folder,
       // and only the consumer draws that.
       data-drop-root={targetAllowed && target === null ? "" : undefined}
+      onDragLeave={acceptsFiles ? onDragLeave : undefined}
       onKeyDown={onKeyDown}
     >
       {props.rows.map((row) => (
@@ -470,6 +494,7 @@ export const TreeView = <T,>(props: TreeViewProps<T>): ReactElement => {
           isRenaming={props.renamingId === row.node.id}
           isDragging={props.dragId === row.node.id}
           isDraggable={props.draggable === true}
+          acceptsFiles={acceptsFiles}
           isDragActive={isDragActive}
           dropAllowed={drag.allows(drag.containerOf(row.node.id))}
           inDropBlock={block.has(row.node.id)}

@@ -213,6 +213,8 @@ describe("TreeView drag and drop", () => {
 
     const over = dragOver(rowOf("Branch"), 10, ["Files"]);
     expect(over.dropEffect).toBe("copy");
+    expect(rowOf("Branch").hasAttribute("data-drop-block")).toBe(true);
+    expect(rowOf("Branch").className).toContain("bg-primary/15");
 
     const file = new File(["a,b"], "budget.csv", { type: "text/csv" });
     dispatchDrag(rowOf("Branch"), "drop", 10, {
@@ -221,6 +223,37 @@ describe("TreeView drag and drop", () => {
       files: [file],
     } as FakeDataTransfer);
     expect(received).toEqual([["d-0", ["budget.csv"]]]);
+    expect(rowOf("Branch").hasAttribute("data-drop-block")).toBe(false);
+  });
+
+  it("highlights the target folder block during an OS file drag and clears it on dragleave", () => {
+    render(
+      <TreeView
+        label="Files"
+        rows={flattenTree(NESTED, new Set())}
+        collapsed={new Set()}
+        onSelect={() => {}}
+        onToggle={() => {}}
+        draggable
+        onFilesDrop={() => {}}
+      />,
+    );
+
+    // Dragging a file over a nested leaf highlights its parent folder's whole block.
+    dragOver(rowOf("Alpha"), 10, ["Files"]);
+    for (const label of ["Branch", "Alpha", "Bravo"]) {
+      expect(rowOf(label).hasAttribute("data-drop-block")).toBe(true);
+    }
+    expect(rowOf("Top").hasAttribute("data-drop-block")).toBe(false);
+
+    // Dragging a file over a root-level leaf flags the root and clears the folder block.
+    dragOver(rowOf("Top"), 10, ["Files"]);
+    expect(rowOf("Branch").hasAttribute("data-drop-block")).toBe(false);
+    expect(screen.getByRole("tree").hasAttribute("data-drop-root")).toBe(true);
+
+    // Leaving the tree clears the file-drag target highlight.
+    fireEvent.dragLeave(screen.getByRole("tree"), { relatedTarget: null });
+    expect(screen.getByRole("tree").hasAttribute("data-drop-root")).toBe(false);
   });
 
   const NESTED = buildTree([

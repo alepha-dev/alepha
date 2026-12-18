@@ -990,4 +990,139 @@ describe("FolioTree", () => {
       expect(screen.queryByText("Rename")).toBeNull();
     });
   });
+
+  describe("OS file drops (#Q5586)", () => {
+    const dispatchFileEvent = (
+      target: Element,
+      type: "dragover" | "drop",
+      files: File[],
+    ) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true });
+      const dataTransfer = {
+        types: ["Files"],
+        dropEffect: "",
+        files,
+      };
+      Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+      fireEvent(target, event);
+      return dataTransfer;
+    };
+
+    it("creates a text folio in the target directory when a .txt file is dropped on a directory row", async () => {
+      await mount();
+      const file = new File(["Hello from notes"], "meeting-notes.txt", {
+        type: "text/plain",
+      });
+
+      const over = dispatchFileEvent(rowFor("Framework"), "dragover", [file]);
+      expect(over.dropEffect).toBe("copy");
+      expect(rowFor("Framework").hasAttribute("data-drop-block")).toBe(true);
+
+      await act(async () => {
+        dispatchFileEvent(rowFor("Framework"), "drop", [file]);
+      });
+
+      await waitFor(() => {
+        const createCall = calls.find((c) => c.name === "create");
+        expect(createCall).toBeDefined();
+        expect(createCall?.input).toEqual({
+          body: {
+            projectId: 1,
+            title: "meeting-notes",
+            content: "Hello from notes",
+            directoryId: DIR_A,
+          },
+        });
+      });
+      expect(rowFor("Framework").hasAttribute("data-drop-block")).toBe(false);
+    });
+
+    it("creates text folios when .md and .markdown files are dropped on a directory row", async () => {
+      await mount();
+      const md = new File(["# Architecture"], "architecture.md", {
+        type: "text/markdown",
+      });
+      const markdown = new File(["## Spec"], "design-spec.markdown", {
+        type: "text/markdown",
+      });
+
+      await act(async () => {
+        dispatchFileEvent(rowFor("Lore"), "drop", [md, markdown]);
+      });
+
+      await waitFor(() => {
+        const creates = calls.filter((c) => c.name === "create");
+        expect(creates).toHaveLength(2);
+        expect(creates[0]?.input).toEqual({
+          body: {
+            projectId: 1,
+            title: "architecture",
+            content: "# Architecture",
+            directoryId: DIR_B,
+          },
+        });
+        expect(creates[1]?.input).toEqual({
+          body: {
+            projectId: 1,
+            title: "design-spec",
+            content: "## Spec",
+            directoryId: DIR_B,
+          },
+        });
+      });
+    });
+
+    it("opens the CSV import dialog targeting the directory when a .csv file is dropped", async () => {
+      await mount();
+      const csv = new File(["Name,Value\nAlpha,1"], "budget.csv", {
+        type: "text/csv",
+      });
+
+      await act(async () => {
+        dispatchFileEvent(rowFor("Framework"), "drop", [csv]);
+      });
+
+      expect(await screen.findByText("Import a CSV as a table")).not.toBeNull();
+      expect(calls.filter((c) => c.name === "create")).toHaveLength(0);
+    });
+
+    it("silently ignores unsupported file types", async () => {
+      await mount();
+      const pdf = new File(["%PDF"], "manual.pdf", {
+        type: "application/pdf",
+      });
+      const png = new File(["png"], "diagram.png", { type: "image/png" });
+      const jsonWithTextMime = new File(['{"a":1}'], "config.json", {
+        type: "text/plain",
+      });
+      const dotfileWithTextMime = new File(["SECRET=1"], ".env", {
+        type: "text/plain",
+      });
+
+      await act(async () => {
+        dispatchFileEvent(rowFor("Framework"), "drop", [
+          pdf,
+          png,
+          jsonWithTextMime,
+          dotfileWithTextMime,
+        ]);
+      });
+
+      expect(calls.filter((c) => c.name === "create")).toHaveLength(0);
+      expect(screen.queryByText("Import a CSV as a table")).toBeNull();
+    });
+
+    it("refuses drops for read-only viewers", async () => {
+      await mount({}, true);
+      const file = new File(["secret"], "notes.md", {
+        type: "text/markdown",
+      });
+
+      await act(async () => {
+        dispatchFileEvent(rowFor("Framework"), "drop", [file]);
+      });
+
+      expect(calls.filter((c) => c.name === "create")).toHaveLength(0);
+    });
+  });
 });

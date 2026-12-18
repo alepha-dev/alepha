@@ -36,6 +36,7 @@ export interface FolioTreeVerbs {
   createFolio: (parentId?: string) => Promise<void>;
   createTable: (parentId?: string) => Promise<void>;
   createCalendar: (parentId?: string) => Promise<void>;
+  importTextFiles: (files: File[], parentId?: string) => Promise<void>;
   createDirectory: (parentId?: string) => Promise<void>;
   remove: (node: FolioTreeNode) => Promise<void>;
   duplicate: (node: FolioTreeNode) => Promise<void>;
@@ -312,6 +313,7 @@ export const useFolioTreeModel = (
     createFolio,
     createTable,
     createCalendar,
+    importTextFiles,
     createDirectory,
     remove,
     duplicate,
@@ -341,6 +343,7 @@ export const useFolioTreeModel = (
     createFolio,
     createTable,
     createCalendar,
+    importTextFiles,
     createDirectory,
     remove,
     duplicate,
@@ -358,6 +361,8 @@ export const useFolioTreeModel = (
       createFolio: (parentId) => implRef.current.createFolio(parentId),
       createTable: (parentId) => implRef.current.createTable(parentId),
       createCalendar: (parentId) => implRef.current.createCalendar(parentId),
+      importTextFiles: (files, parentId) =>
+        implRef.current.importTextFiles(files, parentId),
       createDirectory: (parentId) => implRef.current.createDirectory(parentId),
       remove: (node) => implRef.current.remove(node),
       duplicate: (node) => implRef.current.duplicate(node),
