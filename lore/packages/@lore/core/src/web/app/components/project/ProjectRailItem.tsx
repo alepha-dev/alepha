@@ -7,6 +7,7 @@ import {
   cn,
 } from "@alepha/ui";
 import { useSortableItem } from "@alepha/ui/sortable";
+import { useAlepha, useStore } from "alepha/react";
 import { Link, useRouter } from "alepha/react/router";
 import {
   type KeyboardEvent,
@@ -18,6 +19,7 @@ import {
 
 import type { DockStatusItem } from "../../../../api/schemas/dockStatusResponseSchema.ts";
 import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
+import { projectRailHoverDismissedAtom } from "../../atoms/projectRailHoverDismissedAtom.ts";
 import {
   capabilityOption,
   hasCapability,
@@ -88,11 +90,13 @@ export interface ProjectRailItemProps {
  * one is also a drag handle and a drop target for reordering the dock (#Q3438).
  */
 export const ProjectRailItem = (props: ProjectRailItemProps) => {
+  const alepha = useAlepha();
   const router = useRouter();
   const ref = useRef<HTMLDivElement | null>(null);
-  const dismissedUntilLeave = useRef(false);
+  const [dismissed, setDismissed] = useStore(projectRailHoverDismissedAtom);
   const [open, setOpen] = useState(false);
   const { project, active, status } = props;
+  const dismissedHere = dismissed.projectId === project.id;
   const sortable = !props.temporary;
   const suppressed = Boolean(props.dragging || props.picked);
   const caps = { capabilities: project.capabilities ?? [] };
@@ -136,6 +140,34 @@ export const ProjectRailItem = (props: ProjectRailItemProps) => {
     }
   }, [active]);
 
+  // If the pointer moved off this button while `ProjectView` was remounting on
+  // a project switch, neither the old nor the new button saw `pointerleave`:
+  // clear the dismissal on the first pointer move outside this slot (#Q5572).
+  useEffect(() => {
+    if (!dismissedHere) {
+      return;
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      if (
+        ref.current &&
+        event.target instanceof Node &&
+        !ref.current.contains(event.target)
+      ) {
+        setDismissed({});
+      }
+    };
+    document.addEventListener("pointermove", onPointerMove, { passive: true });
+    return () => document.removeEventListener("pointermove", onPointerMove);
+  }, [dismissedHere, setDismissed]);
+
+  const clearDismissed = () => {
+    if (
+      alepha.store.get(projectRailHoverDismissedAtom).projectId === project.id
+    ) {
+      setDismissed({});
+    }
+  };
+
   return (
     // The wrapper carries dnd-kit's refs and pointer listener: `Link`
     // forwards no ref. Only the pointer listener, not `attributes` nor the
@@ -162,9 +194,14 @@ export const ProjectRailItem = (props: ProjectRailItemProps) => {
           <HoverCard
             // A hover card left open when a drag or keyboard reorder starts
             // would ride along with the pointer: shut while suppressed.
-            open={open && !suppressed}
+            open={open && !suppressed && !dismissedHere}
             onOpenChange={(next) => {
-              if (next && (suppressed || dismissedUntilLeave.current)) {
+              if (
+                next &&
+                (suppressed ||
+                  alepha.store.get(projectRailHoverDismissedAtom).projectId ===
+                    project.id)
+              ) {
                 return;
               }
               setOpen(next);
@@ -190,18 +227,11 @@ export const ProjectRailItem = (props: ProjectRailItemProps) => {
                   draggable={false}
                   onKeyDown={props.onKeyDown}
                   onClick={() => {
-                    dismissedUntilLeave.current = true;
+                    setDismissed({ projectId: project.id });
                     setOpen(false);
                   }}
-                  onPointerLeave={() => {
-                    dismissedUntilLeave.current = false;
-                  }}
-                  onMouseLeave={() => {
-                    dismissedUntilLeave.current = false;
-                  }}
-                  onBlur={() => {
-                    dismissedUntilLeave.current = false;
-                  }}
+                  onPointerLeave={clearDismissed}
+                  onMouseLeave={clearDismissed}
                   className={cn(
                     "group/rail relative flex shrink-0 rounded-2xl",
                     props.temporary && "opacity-50 hover:opacity-100",
