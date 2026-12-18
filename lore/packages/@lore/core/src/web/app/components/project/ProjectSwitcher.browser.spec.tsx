@@ -93,6 +93,7 @@ describe("ProjectSwitcher", () => {
     currentId: number,
     mobile: boolean,
     dock: number[] = [],
+    modeSwitch?: React.ReactNode,
   ) => {
     setMobile(mobile);
     alepha = Alepha.create()
@@ -128,7 +129,7 @@ describe("ProjectSwitcher", () => {
     render(
       <AlephaContext.Provider value={alepha}>
         <SidebarProvider>
-          <ProjectSwitcher />
+          <ProjectSwitcher modeSwitch={modeSwitch} />
         </SidebarProvider>
       </AlephaContext.Provider>,
     );
@@ -140,67 +141,45 @@ describe("ProjectSwitcher", () => {
     await screen.findByText("Acme");
   };
 
-  it("is a plain title on desktop, where the rail switches", async ({
+  it("is a plain non-clickable title inside the project block on desktop (#Q5577)", async ({
     expect,
   }) => {
     await mount(1, false);
 
-    expect(screen.getByTestId("project-title").textContent).toContain("Lore");
+    const title = screen.getByTestId("project-title");
+    expect(title.textContent).toContain("Lore");
+    expect(title.tagName).toBe("DIV");
+    expect(title.hasAttribute("aria-haspopup")).toBe(false);
     expect(screen.queryByTestId("project-switcher")).toBeNull();
-  });
-
-  it("opens the project's card from the desktop title (#Q4834)", async ({
-    expect,
-  }) => {
-    await mount(1, false);
-    // A Viewer: no `project:update`.
-    alepha!.store.set(currentProjectAtom, {
-      ...row(1, "Lore"),
-      permissions: ["project:read"],
-    });
-    // Closed, the title is on the page once.
     expect(screen.queryByTestId("project-card")).toBeNull();
-    expect(screen.getAllByText("Lore")).toHaveLength(1);
-
-    const title = await screen.findByTestId("project-title");
-    expect(title.tagName).toBe("BUTTON");
-    fireEvent.click(title);
-
-    const card = await screen.findByTestId("project-card");
-    expect(card.textContent).toContain("Lore");
-    expect(card.textContent).toContain("Created");
-    // No slug line under the title (#Q4847).
-    expect(card.textContent).not.toContain("/lore");
-    // Absent facts are left out: the fixture has no repository and the
-    // overview row no member count.
-    expect(screen.queryByTestId("project-card-repository")).toBeNull();
-    expect(screen.queryByTestId("project-card-members")).toBeNull();
-    // No Settings link (#Q4847).
-    expect(screen.queryByTestId("project-card-settings")).toBeNull();
-    expect(card.textContent).not.toContain("Settings");
   });
 
-  it("shows the repository and the members when the project has them, and no Settings link or slug for an editor (#Q4834, #Q4847)", async ({
+  it("renders modeSwitch inside the same project block frame on desktop and phone (#Q5577)", async ({
     expect,
   }) => {
-    await mount(1, false);
-    alepha!.store.set(currentProjectAtom, {
-      ...row(1, "Lore"),
-      repositoryUrl: "https://bot:secret@github.com/acme/lore.git",
-      memberCount: 4,
-      permissions: ["project:update"],
-    });
-    fireEvent.click(await screen.findByTestId("project-title"));
-
-    const card = await screen.findByTestId("project-card");
-    expect(screen.getByTestId("project-card-repository").textContent).toBe(
-      "github.com/acme/lore",
+    await mount(1, false, [], <div data-testid="fake-mode-switch">Switch</div>);
+    const desktopBlock = document.querySelector('[data-slot="project-block"]');
+    expect(desktopBlock).toBeTruthy();
+    expect(desktopBlock?.contains(screen.getByTestId("project-title"))).toBe(
+      true,
     );
-    expect(screen.getByTestId("project-card-members").textContent).toBe("4");
-    expect(screen.queryByTestId("project-card-settings")).toBeNull();
-    expect(card.textContent).not.toContain("Settings");
-    // The repository's link holds "/lore"; the slug line is gone.
-    expect(card.textContent).not.toContain("Lore/lore");
+    expect(desktopBlock?.contains(screen.getByTestId("fake-mode-switch"))).toBe(
+      true,
+    );
+
+    cleanup();
+    await alepha?.stop();
+    alepha = undefined;
+
+    await mount(1, true, [], <div data-testid="fake-mode-switch">Switch</div>);
+    const mobileBlock = document.querySelector('[data-slot="project-block"]');
+    expect(mobileBlock).toBeTruthy();
+    expect(mobileBlock?.contains(screen.getByTestId("project-switcher"))).toBe(
+      true,
+    );
+    expect(mobileBlock?.contains(screen.getByTestId("fake-mode-switch"))).toBe(
+      true,
+    );
   });
 
   it("leaves an archived project out of the menu", async ({ expect }) => {

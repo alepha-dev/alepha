@@ -4,9 +4,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
   useIsMobile,
 } from "@alepha/ui";
 import { useSettingsDialog } from "@alepha/ui/settings";
@@ -14,32 +11,39 @@ import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import { Check, ChevronsUpDown, Home, LayoutGrid, Plus } from "lucide-react";
-import { useState } from "react";
+import type { ReactNode } from "react";
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
-import { ProjectCardDialog } from "./ProjectCardDialog.tsx";
 import { ProjectRailCard } from "./ProjectRailCard.tsx";
 import { RECENT_PROJECTS_CAP } from "./recentProjectsCap.ts";
 
+export interface ProjectSwitcherProps {
+  /**
+   * Optional mode switch rendered underneath the project title inside the
+   * same frame (#Q5577).
+   */
+  modeSwitch?: ReactNode;
+}
+
 /**
- * The top of the project sidebar.
+ * The top project block of the sidebar (#Q5577).
  *
- * On desktop the current project's icon and name: switching is the rail's
- * job there (#Q3374), and a second switcher beside it was one too many. A
- * click opens the project's card (#Q4834). At phone width the rail is
- * hidden, so the dropdown below stays the way to change project.
- * `useIsMobile` breaks at 768px, the rail's `md`.
+ * One frame holding the project's icon and name, and — when two or more
+ * sidebar modes are offered — the neutral frameless mode switch beneath it.
+ *
+ * On desktop the title row is plain content (not clickable): switching
+ * projects is the rail's job there (#Q3374). On a phone, where the rail is
+ * hidden (`useIsMobile` breaks at 768px, the rail's `md`), the title row stays
+ * the project dropdown trigger inside the same frame.
  *
  * ⚠️ One or the other, never both hidden by CSS: two copies of the title
- * would make every `getByText(title)` in the e2e suite ambiguous. The server
- * draws the desktop title; a phone swaps in the dropdown on hydration, while
- * its sidebar is still the closed off-canvas sheet, so nothing flashes.
+ * would make every `getByText(title)` in the e2e suite ambiguous.
  */
-const ProjectSwitcher = () => {
+const ProjectSwitcher = (props: ProjectSwitcherProps) => {
   const { tr } = useI18n();
   const router = useRouter();
   const account = useSettingsDialog("account");
@@ -48,39 +52,29 @@ const ProjectSwitcher = () => {
   const create = useProjectCreateEntry();
   const [dock] = useStore(userDockAtom);
   const isMobile = useIsMobile();
-  const [card, setCard] = useState(false);
 
   if (!project) {
     return null;
   }
 
+  const frameClassName =
+    "border-sidebar-border/80 bg-card/65 flex flex-col gap-1 rounded-lg border p-1 transition-[padding,background-color,border-color] group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 dark:bg-white/[0.03]";
+
   if (!isMobile) {
     return (
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <SidebarMenuButton
-            size="lg"
-            data-testid="project-title"
-            aria-haspopup="dialog"
-            onClick={() => setCard(true)}
-            className="border-sidebar-border/80 bg-card/65 hover:bg-hover dark:hover:bg-hover rounded-lg border transition-[width,height,padding,background-color,border-color] group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent dark:bg-white/[0.03]"
-          >
-            {/* The rail's card, compact (#Q3420): image and title. The
-                repository is the Git logo among the header's actions
-                (#Q4794). */}
-            <ProjectRailCard
-              compact
-              project={project}
-              title={<span className="font-semibold">{project.title}</span>}
-            />
-          </SidebarMenuButton>
-          <ProjectCardDialog
+      <div data-slot="project-block" className={frameClassName}>
+        <div
+          data-testid="project-title"
+          className="flex h-10 min-w-0 items-center px-1 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:overflow-hidden group-data-[collapsible=icon]:px-0"
+        >
+          <ProjectRailCard
+            compact
             project={project}
-            open={card}
-            onOpenChange={setCard}
+            title={<span className="font-semibold">{project.title}</span>}
           />
-        </SidebarMenuItem>
-      </SidebarMenu>
+        </div>
+        {props.modeSwitch}
+      </div>
     );
   }
 
@@ -123,120 +117,99 @@ const ProjectSwitcher = () => {
   const hasMore = projects.length > recent.length;
 
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            data-testid="project-switcher"
-            render={
-              // A Control field's border (feedback #P2179): `--input` at
-              // rest, `--border-hover` under the pointer, kept while the menu
-              // is open. `border-color` joins the button's own
-              // width/height/padding transition rather than replacing it, so
-              // the collapse animation is untouched and the border eases on
-              // the default curve a field's `transition-colors` uses.
-              <SidebarMenuButton
-                size="lg"
-                className="border-border bg-background text-foreground hover:bg-background hover:text-foreground data-[state=open]:bg-background data-[state=open]:text-foreground hover:border-border-hover border transition-[width,height,padding,border-color]"
-              />
-            }
-          >
-            <ProjectIcon
-              fileId={project.icon}
-              title={project.title}
-              seed={project.slug}
-              className="size-8 rounded-lg"
+    <div data-slot="project-block" className={frameClassName}>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          data-testid="project-switcher"
+          render={
+            <button
+              type="button"
+              className="hover:bg-hover-weak text-foreground focus-visible:ring-ring/50 flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md px-1 text-left transition-colors outline-none focus-visible:ring-2"
             />
-            <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-              <span className="truncate font-semibold">{project.title}</span>
-            </div>
-            <ChevronsUpDown className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            side="bottom"
-            sideOffset={4}
-            // No width class here on purpose: `DropdownMenuContent` already
-            // carries `w-(--anchor-width)`, and since `cn()` resolves conflicts
-            // any `w-*` passed in REPLACES it. This used to pass
-            // `w-(--radix-dropdown-menu-trigger-width)` — a variable nothing in
-            // this codebase defines — which silently overrode the working
-            // anchor width and left the menu on `min-w-56` alone.
-            className="min-w-56"
-          >
-            <DropdownMenuItem render={<Link href={router.path("home")} />}>
-              <Home className="size-4" />
-              {tr("home.nav")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            {recent.map((c) => {
-              const isActive = c.id === project.id;
-              return (
-                <DropdownMenuItem
-                  key={c.id}
-                  // A real anchor, like every other entry in this menu — an
-                  // `onClick` that calls `router.push` navigates on a plain
-                  // click and does nothing else, so shift/⌘/middle-click could
-                  // not open a project in a new tab, the browser showed no
-                  // target URL on hover, and "copy link address" was absent.
-                  // Clicking the active project now re-enters its own route
-                  // instead of no-opping, which is what an anchor to the page
-                  // you are on does everywhere else (Lore feedback #61).
-                  render={
-                    <Link
-                      href={router.path("project", {
-                        params: { projectSlug: c.slug },
-                      })}
-                    />
-                  }
-                >
-                  <ProjectIcon
-                    fileId={c.icon}
-                    title={c.title}
-                    seed={c.slug}
-                    className="size-6"
+          }
+        >
+          <ProjectIcon
+            fileId={project.icon}
+            title={project.title}
+            seed={project.slug}
+            className="size-8 shrink-0 rounded-lg"
+          />
+          <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+            <span className="truncate font-semibold">{project.title}</span>
+          </div>
+          <ChevronsUpDown className="text-muted-foreground ml-auto size-4 shrink-0" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          side="bottom"
+          sideOffset={4}
+          className="min-w-56"
+        >
+          <DropdownMenuItem render={<Link href={router.path("home")} />}>
+            <Home className="size-4" />
+            {tr("home.nav")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {recent.map((c) => {
+            const isActive = c.id === project.id;
+            return (
+              <DropdownMenuItem
+                key={c.id}
+                render={
+                  <Link
+                    href={router.path("project", {
+                      params: { projectSlug: c.slug },
+                    })}
                   />
-                  <span className="flex-1 truncate">{c.title}</span>
-                  {isActive && <Check className="size-4" />}
-                </DropdownMenuItem>
-              );
-            })}
-            {hasMore && (
-              <DropdownMenuItem
-                data-testid="switcher-all-projects"
-                onClick={() => account.open("projects")}
+                }
               >
-                <LayoutGrid className="size-4" />
-                {tr("account.projects.see-all")}
+                <ProjectIcon
+                  fileId={c.icon}
+                  title={c.title}
+                  seed={c.slug}
+                  className="size-6"
+                />
+                <span className="flex-1 truncate">{c.title}</span>
+                {isActive && <Check className="size-4" />}
               </DropdownMenuItem>
-            )}
-            {create.state !== "hidden" && <DropdownMenuSeparator />}
-            {create.state === "hidden" ? null : create.state === "shown" ? (
-              <DropdownMenuItem
-                render={<Link href={router.path("projectCreate")} />}
-              >
-                <Plus className="size-4" />
-                {tr("home.create-project")}
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem disabled>
-                <Plus className="size-4" />
-                <div className="flex flex-col">
-                  <span>{tr("home.create-project")}</span>
-                  {maxProjects && (
-                    <span className="text-muted-foreground text-xs">
-                      {tr("home.create-project.max", {
-                        args: [String(maxProjects)],
-                      })}
-                    </span>
-                  )}
-                </div>
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
+            );
+          })}
+          {hasMore && (
+            <DropdownMenuItem
+              data-testid="switcher-all-projects"
+              onClick={() => account.open("projects")}
+            >
+              <LayoutGrid className="size-4" />
+              {tr("account.projects.see-all")}
+            </DropdownMenuItem>
+          )}
+          {create.state !== "hidden" && <DropdownMenuSeparator />}
+          {create.state === "hidden" ? null : create.state === "shown" ? (
+            <DropdownMenuItem
+              render={<Link href={router.path("projectCreate")} />}
+            >
+              <Plus className="size-4" />
+              {tr("home.create-project")}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem disabled>
+              <Plus className="size-4" />
+              <div className="flex flex-col">
+                <span>{tr("home.create-project")}</span>
+                {maxProjects && (
+                  <span className="text-muted-foreground text-xs">
+                    {tr("home.create-project.max", {
+                      args: [String(maxProjects)],
+                    })}
+                  </span>
+                )}
+              </div>
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {props.modeSwitch}
+    </div>
   );
 };
 

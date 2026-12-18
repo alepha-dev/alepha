@@ -53,7 +53,9 @@ export const ProjectRailCard = (props: ProjectRailCardProps) => {
       <div
         className={cn(
           "flex min-w-0 flex-col",
-          props.compact ? "gap-0.5" : "gap-1",
+          props.compact
+            ? "gap-0.5 group-data-[collapsible=icon]:hidden"
+            : "gap-1",
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
