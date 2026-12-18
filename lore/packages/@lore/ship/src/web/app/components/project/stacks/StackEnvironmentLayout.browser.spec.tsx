@@ -83,6 +83,7 @@ class Routes {
       this.routes,
       this.variables,
       this.volumes,
+      this.backups,
       this.settings,
     ],
     component: () => null,
@@ -115,6 +116,11 @@ class Routes {
   volumes = $page({
     name: "stackVolumes",
     path: "/volumes",
+    component: () => null,
+  });
+  backups = $page({
+    name: "stackBackups",
+    path: "/backups",
     component: () => null,
   });
   settings = $page({
@@ -220,6 +226,7 @@ describe("StackEnvironmentLayout", () => {
       "Routes",
       "Variables",
       "Volumes",
+      "Backups",
       "Settings",
     ]);
     expect(links.map((it) => it.getAttribute("href"))).toEqual(
@@ -230,6 +237,7 @@ describe("StackEnvironmentLayout", () => {
         "routes",
         "variables",
         "volumes",
+        "backups",
         "settings",
       ].map((tab) => `/acme/stacks/shop/production/${tab}`),
     );

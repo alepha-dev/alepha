@@ -1189,6 +1189,7 @@ export default {
   "stacks.tab.routes": "Routes",
   "stacks.tab.variables": "Variables",
   "stacks.tab.volumes": "Volumes",
+  "stacks.tab.backups": "Sauvegardes",
   "stacks.tab.settings": "Paramètres",
   "stacks.services.col.service": "Service",
   "stacks.services.col.kind": "Type",
@@ -1269,6 +1270,10 @@ export default {
   "stacks.volumes.unknown": "pas encore communiqué",
   "stacks.volumes.sizes":
     "Les tailles se lisent sur la machine, avec bay stack volumes : les mesurer coûte trop cher pour chaque rapport.",
+  "stacks.backups.empty":
+    "Aucun service de cette stack ne déclare de point de sauvegarde.",
+  "stacks.backups.serviceDescription":
+    "Sauvegardes planifiées et tests de restauration exécutés par Bay pour ce service.",
   "stacks.settings.host": "Machine",
   "stacks.settings.host.description":
     "Où se déploient les environnements de cette stack.",
@@ -1327,6 +1332,9 @@ export default {
   "backup.fact.verify": "Dernier test de restauration",
   "backup.verify.ok": "réussi",
   "backup.verify.failed": "échoué",
+  "backup.verify.counts": "$1 tables",
+  "backup.verify.countsFull":
+    "$1 tables, $2 clés étrangères, $3 index, $4 séquences",
   "backup.policy.summary": "Planning : $1. Rétention : $2.",
   "backup.policy.disabled":
     "Les sauvegardes sont désactivées pour cette copie.",

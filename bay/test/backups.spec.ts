@@ -858,6 +858,133 @@ describe("Backups", () => {
     });
   });
 
+  it("reports stack services with a backup hook in the inventory, including lastVerify counts and failed restore tests (#Q5486)", async () => {
+    const { backups, store } = await setup();
+    const now = new Date("2026-12-18T12:00:00.000Z");
+
+    // Compose service without a backup hook reports backups: false.
+    await store.upsert({
+      name: "lore.redis",
+      env: "next",
+      stack: "lore",
+      service: "redis",
+      serviceKind: "service",
+      release: "",
+      runtime: "image",
+      static: false,
+      domains: [],
+      port: 0,
+    });
+    expect(backups.inventoryFields(store.get("lore.redis/next")!, now)).toEqual(
+      { backups: false },
+    );
+
+    // Compose service with a postgres backup hook reports backups: true, policy, last dump, and verify.
+    await store.upsert({
+      name: "lore.db",
+      env: "next",
+      stack: "lore",
+      service: "db",
+      serviceKind: "service",
+      release: "",
+      runtime: "image",
+      static: false,
+      domains: [],
+      port: 0,
+      stackBackup: { postgres: { user: "lore", db: "lore" } },
+      backup: {
+        last: {
+          at: "2026-12-18T11:30:00.000Z",
+          key: "stacks/lore-next/db/2026-12-18T11-30-00.000Z.dump.gz",
+          trigger: "schedule",
+          rawBytes: 1024 * 1024,
+          storedBytes: 256 * 1024,
+          durationMs: 1200,
+          databases: [],
+        },
+        lastVerify: {
+          at: "2026-12-18T11:35:00.000Z",
+          key: "stacks/lore-next/db/2026-12-18T11-30-00.000Z.dump.gz",
+          ok: true,
+          durationMs: 3400,
+          counts: { tables: 42, foreignKeys: 18, indexes: 60, sequences: 12 },
+        },
+      },
+    });
+
+    const healthy = backups.inventoryFields(store.get("lore.db/next")!, now);
+    expect(healthy).toMatchObject({
+      backups: true,
+      lastBackupAt: "2026-12-18T11:30:00.000Z",
+      backup: {
+        state: "ok",
+        policy: { enabled: true },
+        last: {
+          at: "2026-12-18T11:30:00.000Z",
+          kind: "postgres",
+          storedBytes: 256 * 1024,
+        },
+        verify: {
+          at: "2026-12-18T11:35:00.000Z",
+          ok: true,
+          durationMs: 3400,
+          counts: { tables: 42, foreignKeys: 18, indexes: 60, sequences: 12 },
+        },
+        notCovered: [expect.stringContaining("volumes of db")],
+      },
+    });
+    expect(healthy.backupStale).toBeUndefined();
+
+    // Aging past the hourly schedule marks it stale.
+    const later = new Date("2026-12-18T15:05:00.000Z");
+    const stale = backups.inventoryFields(store.get("lore.db/next")!, later);
+    expect(stale.backupStale).toBe(true);
+    expect(stale.backup!.state).toBe("stale");
+
+    // A failed restore test marks the backup state as failing even when the last dump succeeded.
+    await store.patch("lore.db/next", (a) => {
+      a.backup!.lastVerify = {
+        at: "2026-12-18T11:45:00.000Z",
+        key: "stacks/lore-next/db/2026-12-18T11-30-00.000Z.dump.gz",
+        ok: false,
+        error: "pg_restore exited 1",
+        durationMs: 900,
+      };
+    });
+    const failedVerify = backups.inventoryFields(
+      store.get("lore.db/next")!,
+      now,
+    );
+    expect(failedVerify.backup!.state).toBe("failing");
+    expect(failedVerify.lastBackupError).toBe("pg_restore exited 1");
+    expect(failedVerify.backup!.verify).toMatchObject({
+      ok: false,
+      error: "pg_restore exited 1",
+      durationMs: 900,
+    });
+
+    // A ControlRefusal (e.g. verifying an app with no backup yet) does not
+    // overwrite lastVerify or flip state from "never" to "failing".
+    const beforeRefusal = backups.inventoryFields(
+      store.get("crm/production")!,
+      now,
+    );
+    expect(beforeRefusal.backup!.state).toBe("never");
+    let verifyRefused = false;
+    try {
+      await backups.verify("crm/production");
+    } catch {
+      verifyRefused = true;
+    }
+    expect(verifyRefused).toBe(true);
+    const afterRefusal = backups.inventoryFields(
+      store.get("crm/production")!,
+      now,
+    );
+    expect(afterRefusal.backup!.state).toBe("never");
+    expect(afterRefusal.backup!.verify).toBeUndefined();
+  });
+
   it("verifies the backup a backup-verify names, under Lore's restore key, and the newest without one", async () => {
     const { backups, store, data, link } = await setup();
     makeDb(join(data, "app.db"), 3).close();

@@ -17,7 +17,7 @@ import type {
   HostInventoryBackup,
 } from "@lore/core/schemas";
 import { useAction } from "alepha/react";
-import { useI18n } from "alepha/react/i18n";
+import { type I18nProvider, useI18n } from "alepha/react/i18n";
 import {
   DatabaseBackup,
   History,
@@ -49,8 +49,27 @@ export { BackupStateBadge, type BackupStateBadgeProps };
  * real restore), which is what actually holds.
  */
 export interface BackupSource {
-  /** The machine name, typed back to confirm a restore. */
+  /**
+   * The machine name, typed back to confirm a restore.
+   */
   appLabel: string;
+  /**
+   * Optional card title override (e.g. a stack service name).
+   */
+  title?: string;
+  /**
+   * Optional card description override.
+   */
+  description?: string;
+  /**
+   * Optional badge beside the state pill (e.g. `postgres`, `sqlite`).
+   */
+  kindBadge?: string;
+  /**
+   * Whether Bay supports `restore --dry-run` on this target. True for app
+   * bundles; false for stack service dumps, which restore directly.
+   */
+  canRestoreDryRun?: boolean;
   backup?: HostInventoryBackup;
   /**
    * What to say in place of the backup facts while `backup` is absent, when
@@ -145,7 +164,10 @@ const BackupPanel = (props: BackupPanelProps) => {
         const done = { kind: body.kind, command, result };
         setOutcome(done);
         if (body.kind === "backups-list" && result) {
-          setListed(result as HostBackupsListResult);
+          const normalized = normalizeListResult(result);
+          if (normalized) {
+            setListed(normalized);
+          }
         }
         if (body.kind === "restore" && body.dryRun) {
           setDryRunFor(command.status === "done" ? pointId : undefined);
@@ -211,10 +233,15 @@ const BackupPanel = (props: BackupPanelProps) => {
         <CardHeader className="flex flex-row items-start justify-between gap-3">
           <div className="flex flex-col gap-1.5">
             <CardTitle className="flex items-center gap-2 text-base">
-              {tr("backup.title")}
+              {source.title ?? tr("backup.title")}
+              {source.kindBadge && (
+                <Badge variant="outline">{source.kindBadge}</Badge>
+              )}
               {backup && <BackupStateBadge state={backup.state} />}
             </CardTitle>
-            <CardDescription>{tr("backup.description")}</CardDescription>
+            <CardDescription>
+              {source.description ?? tr("backup.description")}
+            </CardDescription>
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4 text-sm">
@@ -305,7 +332,7 @@ const BackupPanel = (props: BackupPanelProps) => {
                   label={tr("backup.fact.verify")}
                   value={
                     backup.verify
-                      ? `${backup.verify.ok ? tr("backup.verify.ok") : tr("backup.verify.failed")} · ${l(backup.verify.at, { date: "fromNow" })}`
+                      ? formatVerify(backup.verify, tr, l)
                       : undefined
                   }
                 />
@@ -329,7 +356,7 @@ const BackupPanel = (props: BackupPanelProps) => {
                 </p>
               )}
               {backup.verify?.error && (
-                <p className="text-muted-foreground font-mono text-xs">
+                <p className="text-danger-text font-mono text-xs">
                   {backup.verify.error}
                 </p>
               )}
@@ -612,26 +639,30 @@ const BackupPanel = (props: BackupPanelProps) => {
                 ? tr("backup.restore.point", { args: [restoreKey] })
                 : tr("backup.restore.latest")}
             </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                placeholder={tr("backup.restore.at")}
-                value={restoreAt}
-                maxLength={40}
-                onChange={(event) => setRestoreAt(event.target.value)}
-                disabled={!writable || busy || !!restoreKey}
-                data-testid="backup-restore-at"
-              />
-              {source.canRestoreFrom && (
-                <Input
-                  placeholder={tr("backup.restore.from")}
-                  value={restoreFrom}
-                  maxLength={200}
-                  onChange={(event) => setRestoreFrom(event.target.value)}
-                  disabled={!writable || busy}
-                  data-testid="backup-restore-from"
-                />
-              )}
-            </div>
+            {(source.canRestoreDryRun !== false || source.canRestoreFrom) && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {source.canRestoreDryRun !== false && (
+                  <Input
+                    placeholder={tr("backup.restore.at")}
+                    value={restoreAt}
+                    maxLength={40}
+                    onChange={(event) => setRestoreAt(event.target.value)}
+                    disabled={!writable || busy || !!restoreKey}
+                    data-testid="backup-restore-at"
+                  />
+                )}
+                {source.canRestoreFrom && (
+                  <Input
+                    placeholder={tr("backup.restore.from")}
+                    value={restoreFrom}
+                    maxLength={200}
+                    onChange={(event) => setRestoreFrom(event.target.value)}
+                    disabled={!writable || busy}
+                    data-testid="backup-restore-from"
+                  />
+                )}
+              </div>
+            )}
             <Input
               placeholder={tr("backup.restore.reason")}
               value={restoreReason}
@@ -649,31 +680,33 @@ const BackupPanel = (props: BackupPanelProps) => {
               disabled={!writable || busy}
               data-testid="backup-restore-confirm"
             />
-            {dryRunFor !== pointId && (
+            {source.canRestoreDryRun !== false && dryRunFor !== pointId && (
               <p className="text-muted-foreground">
                 {tr("backup.restore.dryRunFirst")}
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outlined"
-                size="sm"
-                disabled={!writable || busy}
-                loading={spins(
-                  (body) => body.kind === "restore" && !!body.dryRun,
-                )}
-                onClick={() => restore(true)}
-                data-testid="backup-restore-dry"
-              >
-                <History className="size-4" aria-hidden />
-                {tr("backup.restore.dryRun")}
-              </Button>
+              {source.canRestoreDryRun !== false && (
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  disabled={!writable || busy}
+                  loading={spins(
+                    (body) => body.kind === "restore" && !!body.dryRun,
+                  )}
+                  onClick={() => restore(true)}
+                  data-testid="backup-restore-dry"
+                >
+                  <History className="size-4" aria-hidden />
+                  {tr("backup.restore.dryRun")}
+                </Button>
+              )}
               <Button
                 variant="solid"
                 intent="danger"
                 size="sm"
-                // A dry run of this very point first, a reason Bay records,
-                // and the machine name typed back: three deliberate steps
+                // A dry run of this very point first (when supported), a reason
+                // Bay records, and the machine name typed back: deliberate steps
                 // before the one write that replaces live data.
                 disabled={
                   !writable ||
@@ -681,7 +714,7 @@ const BackupPanel = (props: BackupPanelProps) => {
                   !source.deployAllowed ||
                   !reason ||
                   !confirmed ||
-                  dryRunFor !== pointId
+                  (source.canRestoreDryRun !== false && dryRunFor !== pointId)
                 }
                 loading={spins(
                   (body) => body.kind === "restore" && !body.dryRun,
@@ -746,12 +779,118 @@ export const eventSummary = (event: Pick<AppBackupEvent, "data">) => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const formatVerify = (
+  verify: NonNullable<HostInventoryBackup["verify"]>,
+  tr: I18nProvider["tr"],
+  l: I18nProvider["l"],
+): string => {
+  const parts = [
+    `${verify.ok ? tr("backup.verify.ok") : tr("backup.verify.failed")} · ${l(verify.at, { date: "fromNow" })}`,
+  ];
+  const details: string[] = [];
+  if (verify.durationMs !== undefined) {
+    details.push(`${(verify.durationMs / 1000).toFixed(1)}s`);
+  }
+  if (verify.counts) {
+    const c = verify.counts;
+    if (
+      c.foreignKeys !== undefined &&
+      c.indexes !== undefined &&
+      c.sequences !== undefined
+    ) {
+      details.push(
+        tr("backup.verify.countsFull", {
+          args: [
+            String(c.tables),
+            String(c.foreignKeys),
+            String(c.indexes),
+            String(c.sequences),
+          ],
+        }),
+      );
+    } else {
+      details.push(tr("backup.verify.counts", { args: [String(c.tables)] }));
+    }
+  }
+  if (details.length > 0) {
+    parts.push(`(${details.join(" · ")})`);
+  }
+  return parts.join(" ");
+};
 const RESULT_KINDS = new Set<HostBackupCommandBody["kind"]>([
   "backups-list",
   "backup-verify",
   "target-probe",
   "restore",
 ]);
+
+/**
+ * Normalize a `backups-list` command result to {@link HostBackupsListResult}.
+ *
+ * Go Bay hosts upload `{ catalog, backups, truncated? }` directly; TypeScript
+ * Bay machines upload `{ status: "done", backup: { count, backups } }` where
+ * each entry carries `storedBytes` instead of `bytes`.
+ */
+const normalizeListResult = (
+  raw: unknown,
+): HostBackupsListResult | undefined => {
+  if (!raw || typeof raw !== "object") {
+    return undefined;
+  }
+  const obj = raw as Record<string, unknown>;
+  if (
+    obj.catalog &&
+    typeof obj.catalog === "object" &&
+    Array.isArray(obj.backups)
+  ) {
+    return raw as HostBackupsListResult;
+  }
+  const inner =
+    obj.backup && typeof obj.backup === "object"
+      ? (obj.backup as Record<string, unknown>)
+      : obj;
+  if (!Array.isArray(inner.backups)) {
+    return undefined;
+  }
+  const backups: HostBackupsListResult["backups"] = [];
+  let totalBytes = 0;
+  for (const item of inner.backups) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    if (typeof row.key !== "string" || typeof row.at !== "string") continue;
+    const bytes =
+      typeof row.bytes === "number"
+        ? row.bytes
+        : typeof row.storedBytes === "number"
+          ? row.storedBytes
+          : 0;
+    totalBytes += bytes;
+    backups.push({
+      key: row.key,
+      at: row.at,
+      bytes,
+      ...(typeof row.kind === "string" ? { kind: row.kind } : {}),
+      ...(typeof row.files === "number" ? { files: row.files } : {}),
+      ...(typeof row.tag === "string" ? { tag: row.tag } : {}),
+    });
+  }
+  const count = typeof inner.count === "number" ? inner.count : backups.length;
+  return {
+    catalog: {
+      listedAt: new Date().toISOString(),
+      count,
+      totalBytes,
+      ...(backups.length > 0
+        ? {
+            newestAt: backups[0]?.at,
+            oldestAt: backups[backups.length - 1]?.at,
+          }
+        : {}),
+    },
+    backups,
+    ...(count > backups.length ? { truncated: count - backups.length } : {}),
+  };
+};
 
 const POLICY_EXAMPLE = `{
   "schedule": { "every": "6h" },

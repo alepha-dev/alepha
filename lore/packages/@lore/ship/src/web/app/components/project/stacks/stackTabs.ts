@@ -9,5 +9,6 @@ export const STACK_TABS = [
   { route: "stackRoutes", labelKey: "stacks.tab.routes" },
   { route: "stackVariables", labelKey: "stacks.tab.variables" },
   { route: "stackVolumes", labelKey: "stacks.tab.volumes" },
+  { route: "stackBackups", labelKey: "stacks.tab.backups" },
   { route: "stackSettings", labelKey: "stacks.tab.settings" },
 ] as const;

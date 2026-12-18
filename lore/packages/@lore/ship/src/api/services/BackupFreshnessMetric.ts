@@ -13,6 +13,8 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
 import { type AppInstance, appInstances } from "../entities/appInstances.ts";
+import { stackEnvironments } from "../entities/stackEnvironments.ts";
+import { stacks } from "../entities/stacks.ts";
 import { BayRemovalService } from "./BayRemovalService.ts";
 import { StackMachines } from "./StackMachines.ts";
 
@@ -57,6 +59,8 @@ export class BackupFreshnessMetric implements DashboardMetricResolver {
 
   protected readonly catalog = $inject(DashboardMetricCatalog);
   protected readonly instances = $repository(appInstances);
+  protected readonly stacksRepo = $repository(stacks);
+  protected readonly stackEnvsRepo = $repository(stackEnvironments);
   protected readonly bay = $inject(BayRemovalService);
   protected readonly onMachines = $inject(StackMachines);
 
@@ -92,33 +96,120 @@ export class BackupFreshnessMetric implements DashboardMetricResolver {
       ],
     });
 
-    // A machine reports each app's backups in a Bay host's shape
-    // (#Q5104), read the same way. A deployed copy whose machine reports no
-    // backup state for it (a Bay older than that, or no report yet) is
-    // listed untoned, never as fresh, rather than dropped.
-    const onMachines = await Promise.all(
-      copies.map(async (copy) => {
-        const target = await this.bay.machineTarget(copy);
-        if (target.status !== "ok") return undefined;
-        const reported = await this.onMachines.reportedApp(
-          target.machine.id,
-          target.machineApp,
-          copy.env,
-        );
-        if (reported?.backups === undefined) {
-          return {
-            state: "unknown" as const,
-            row: this.machineRow(copy, slug),
-          };
-        }
-        const state = BackupFreshnessMetric.stateOf(reported.instance);
-        return state
-          ? { state, row: this.row(copy, reported.instance, state, slug) }
-          : undefined;
-      }),
+    // A machine reports each app and backed-up stack service in a Bay host's
+    // shape (#Q5104, #Q5486), read the same way. A deployed copy whose machine
+    // reports no backup state for it (a Bay older than that, or no report yet)
+    // is listed untoned, never as fresh, rather than dropped.
+    const appTargets = await Promise.all(
+      copies.map(async (copy) => ({
+        copy,
+        target: await this.bay.machineTarget(copy),
+      })),
     );
-    const rows = onMachines
-      .flatMap((it) => (it ? [it] : []))
+
+    // Stack environments of the project (in project scope; an app-scoped tile
+    // names specific app sigils, and Compose services carry no sigil).
+    const projectStacks = sigilIds
+      ? []
+      : await this.stacksRepo.findMany({
+          where: { projectId: { eq: project.id } },
+          orderBy: { column: "name", direction: "asc" },
+        });
+    const projectEnvs =
+      projectStacks.length > 0
+        ? await this.stackEnvsRepo.findMany({
+            where: {
+              stackId: { inArray: projectStacks.map((s) => s.id) },
+              revision: { isNotNull: true },
+            },
+            orderBy: { column: "env", direction: "asc" },
+          })
+        : [];
+    const stackById = new Map(projectStacks.map((s) => [s.id, s]));
+    const stackTargets: Array<{
+      stack: string;
+      env: string;
+      machineId: string;
+    }> = [];
+    const checkedLoans = new Map<string, boolean>();
+    for (const env of projectEnvs) {
+      const stack = stackById.get(env.stackId);
+      if (!stack) continue;
+      const machineId = this.onMachines.machineIdOf(stack, env);
+      if (!machineId) continue;
+      let lent = checkedLoans.get(machineId);
+      if (lent === undefined) {
+        lent = Boolean(await this.onMachines.lent(project.id, machineId));
+        checkedLoans.set(machineId, lent);
+      }
+      if (!lent) continue;
+      stackTargets.push({ stack: stack.name, env: env.env, machineId });
+    }
+
+    const machineIds = [
+      ...appTargets.flatMap((it) =>
+        it.target.status === "ok" ? [it.target.machine.id] : [],
+      ),
+      ...stackTargets.map((it) => it.machineId),
+    ];
+    const inventories = await this.onMachines.latestAppsByMachine(machineIds);
+
+    const items: Array<{ state: BackupFreshnessState; row: Row }> = [];
+
+    for (const { copy, target } of appTargets) {
+      if (target.status !== "ok") continue;
+      const reported = inventories
+        .get(target.machine.id)
+        ?.apps.find(
+          (app) =>
+            !app.stack &&
+            app.name === target.machineApp &&
+            app.env === copy.env,
+        );
+      if (reported?.backups === undefined) {
+        items.push({
+          state: "unknown",
+          row: this.machineRow(copy, slug),
+        });
+        continue;
+      }
+      const state = BackupFreshnessMetric.stateOf(reported.instance);
+      if (state) {
+        items.push({
+          state,
+          row: this.row(copy, reported.instance, state, slug),
+        });
+      }
+    }
+
+    for (const { stack, env, machineId } of stackTargets) {
+      const reported = (inventories.get(machineId)?.apps ?? []).filter(
+        (app) =>
+          app.stack === stack &&
+          app.env === env &&
+          app.serviceKind === "service" &&
+          app.service &&
+          app.backups === true,
+      );
+      reported.sort((a, b) => (a.service ?? "").localeCompare(b.service ?? ""));
+      for (const svc of reported) {
+        const state = BackupFreshnessMetric.stateOf(svc.instance);
+        if (!state) continue;
+        items.push({
+          state,
+          row: this.stackServiceRow(
+            stack,
+            env,
+            svc.service!,
+            svc.instance,
+            state,
+            slug,
+          ),
+        });
+      }
+    }
+
+    const rows = items
       .sort((a, b) => this.risk(a.state) - this.risk(b.state))
       .map((it) => it.row);
     if (rows.length === 0) return { empty: "noBackup", detail: {} };
@@ -186,6 +277,39 @@ export class BackupFreshnessMetric implements DashboardMetricResolver {
   }
 
   /**
+   * One backed up stack service's row (#Q5486): `<stack>.<service>/<env>`,
+   * linking to the stack environment's Backups tab.
+   */
+  protected stackServiceRow(
+    stack: string,
+    env: string,
+    service: string,
+    app: HostInventoryApp,
+    state: BackupFreshnessState,
+    slug: string,
+  ): Row {
+    const last = app.backup?.last;
+    const at = last?.at ?? app.lastBackupAt;
+    const bytes = last?.storedBytes ?? last?.rawBytes;
+    const badge = BackupFreshnessMetric.BADGES[state];
+    return {
+      id: `${stack}.${service}/${env}`,
+      title: bytes === undefined ? "" : BackupFreshnessMetric.size(bytes),
+      ...(badge ? { badge } : {}),
+      ...(at ? { at } : {}),
+      state: BackupFreshnessMetric.TONES[state],
+      ...(slug
+        ? {
+            link: {
+              route: "stackBackups",
+              params: { projectSlug: slug, stack, env },
+            },
+          }
+        : {}),
+    };
+  }
+
+  /**
    * The state Bay gives a copy's backups, read from its whole picture when
    * the machine sends one and from the flat fields otherwise. `undefined`
    * when the copy is not backed up at all (off, or no bucket).
@@ -196,8 +320,11 @@ export class BackupFreshnessMetric implements DashboardMetricResolver {
     const reported = app.backup?.state;
     if (reported) {
       if (reported === "off" || reported === "unconfigured") return undefined;
+      if (reported === "restore-pending") return reported;
+      // A failed restore test surfaces as failing even when the last dump
+      // itself succeeded (#Q5486).
+      if (app.backup?.verify?.ok === false) return "failing";
       if (
-        reported === "restore-pending" ||
         reported === "failing" ||
         reported === "stale" ||
         reported === "never" ||

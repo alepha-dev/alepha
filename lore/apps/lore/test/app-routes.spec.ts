@@ -82,6 +82,7 @@ const NAV_ROUTE_NAMES = [
   "stackRoutes",
   "stackVariables",
   "stackVolumes",
+  "stackBackups",
   "stackSettings",
   // Settings sections and tabs — projectSettingsSections.ts, read by the
   // sidebar group and the tab bar. The heir of the nav array that broke.
