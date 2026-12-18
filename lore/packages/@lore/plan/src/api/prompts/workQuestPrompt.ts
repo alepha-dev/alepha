@@ -16,6 +16,7 @@ import { visualCheckRule } from "./visualCheckRule.ts";
  */
 export const workQuestPromptTextFor = (context: {
   codeProvider?: CodeProvider;
+  hasCiPipelines?: boolean;
 }): string => {
   const isLore = context.codeProvider === "lore";
   return `Work on quest {{quest.reference}} "{{quest.title}}" of the Lore project "{{project}}".
@@ -36,7 +37,7 @@ The quest: {{quest.url}}
 5. Commit it as one commit, its message naming {{quest.reference}}. One quest is one commit: the pull request is rebase-merged, so main receives its commits as they are. A later fix goes into that commit (amend it, then push with \`--force-with-lease\`).
 6. Push the branch and open a pull request into main${isLore ? " with `pr_create`" : ""}. Its title names {{quest.reference}}, and its description links the quest. Record it on the quest with \`quest_pull_request_add\` (its URL, number and title), rather than posting its link as a comment.
 7. If the project verifies on CI, the run on the pull request is the source of truth and a green local check is not: wait for it, or carry on with something else and read it when it lands. Fix and push again until it is green.
-8. Review it first (below), then, once the review's fixes are pushed, ${landingRule({ base: "main", quests: "the quest", indent: "   ", codeProvider: context.codeProvider })}
+8. Review it first (below), then, once the review's fixes are pushed, ${landingRule({ base: "main", quests: "the quest", indent: "   ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines })}
 9. Complete the quest in this run. \`quest_complete\` with a short note: what shipped, what was left out and why, and the pull request. Completing it while its pull request is open makes it \`landing\`: Lore completes it when the pull request merges. Do not record the branch's sha: the rebase merge replaces it, and Lore records the commit main receives. A fix after that, for a red run or a review, still goes into the quest's one commit.
 10. If you created a local worktree yourself, remove it; in a Bay-prepared job worktree, leave removal to Bay. Then stop: do not wait for the merge.
 

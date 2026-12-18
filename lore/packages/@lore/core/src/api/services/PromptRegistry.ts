@@ -223,7 +223,10 @@ export interface BuiltinPrompt {
    * projects instruct agents to use `pr_*` MCP tools instead of `gh`. `text`
    * remains the default fallback for direct readers without a project context.
    */
-  textFor?: (context: { codeProvider?: CodeProvider }) => string;
+  textFor?: (context: {
+    codeProvider?: CodeProvider;
+    hasCiPipelines?: boolean;
+  }) => string;
   /**
    * What a copy of it says that a run of it does not (#Q5139): appended to
    * the text `render` answers (Copy, `prompt_render`, `lore prompt render`),

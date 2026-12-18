@@ -69,6 +69,11 @@ const ALIASES: Record<string, string> = {
   machine_upgrade_all: "machine upgrade-all",
   // The machine is the positional argument: `lore machine apps scale <machine>`.
   machine_apps_scale: "machine apps scale",
+  // Lore CI ergonomic aliases (#E231, #Q5509).
+  ci_pipeline_list: "ci pipelines",
+  ci_run_list: "ci runs",
+  ci_run_get: "ci run",
+  ci_job_logs: "ci logs",
 };
 
 const GAPS: string[] = [];
@@ -85,6 +90,8 @@ const JOB_KEY_ONLY: Record<string, string> = {
     "The landing job's key only, on a source of its own batch (#Q5100); a member's Land the PR clears a skip.",
   landing_hold:
     "The landing job's key only, on its own batch (#Q5118); the next merge into the base releases a hold.",
+  ci_run:
+    "Active ak_lorejob_* write-lane job key only (#E231, #Q5509); spawns/promotes a child CI run inside the parent job's write slot. Members use `lore ci dispatch`.",
 };
 
 /**
@@ -123,6 +130,10 @@ const POSITIONAL = new Set([
   "handle",
   // `lore job poke <id> [message]` (#Q4456).
   "message",
+  // `lore ci run|cancel|rerun <run>`, `lore ci logs <job>`, `lore ci dispatch <pipeline>` (#Q5509).
+  "run",
+  "job",
+  "pipeline",
 ]);
 
 /**

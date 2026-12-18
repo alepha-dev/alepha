@@ -1,0 +1,238 @@
+import {
+  HostJobService,
+  JobKeyService,
+  MachineCommandTransport,
+} from "@lore/core/api";
+import { hostJobs, type Machine } from "@lore/core/schemas";
+import {
+  ackMachineCommand,
+  createTestMachine,
+  setTestRunners,
+} from "@lore/core/testing/machines";
+import { $repository } from "alepha/orm";
+import { NodeHttpServerProvider } from "alepha/server";
+import { afterEach, describe, it } from "vitest";
+
+import { CiOrchestratorService, CiPipelineService } from "../src/api/index.ts";
+import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
+
+class RecordingTransport extends MachineCommandTransport {
+  override async push(
+    _machine: Machine,
+    _frame: Parameters<MachineCommandTransport["push"]>[1],
+  ): Promise<boolean> {
+    return true;
+  }
+}
+
+class McpProbe {
+  public readonly hostJobs = $repository(hostJobs);
+}
+
+describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
+  let ctx: CodeRepoContext | undefined;
+
+  afterEach(async () => {
+    await ctx?.stop();
+    ctx = undefined;
+  });
+
+  async function callMcp(
+    world: CodeRepoContext,
+    token: string,
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<{
+    isError?: boolean;
+    data?: Record<string, unknown>;
+    text?: string;
+  }> {
+    const baseUrl = world.alepha.inject(NodeHttpServerProvider).hostname;
+    const res = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args },
+      }),
+    });
+    const json = (await res.json()) as {
+      result?: { isError?: boolean; content?: Array<{ text?: string }> };
+      error?: { message?: string };
+    };
+    const text = json.result?.content?.[0]?.text ?? json.error?.message;
+    let data: Record<string, unknown> | undefined;
+    if (text && !json.result?.isError) {
+      try {
+        data = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        // non-JSON text
+      }
+    }
+    return { isError: Boolean(json.result?.isError || json.error), data, text };
+  }
+
+  it("enforces ci_run job-key-only contract and refuses autonomous job keys on ci_dispatch/cancel/rerun", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo({
+      mcp: true,
+      probes: [McpProbe],
+      providers: [
+        { provide: MachineCommandTransport, use: RecordingTransport },
+      ],
+    });
+
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const hostJobsSvc = ctx.alepha.inject(HostJobService);
+    const jobKeys = ctx.alepha.inject(JobKeyService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const probe = ctx.alepha.inject(McpProbe);
+
+    const m1 = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "runner-mcp",
+    });
+    await setTestRunners(ctx.alepha, m1.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+
+    ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.checkout("-b", "feat/mcp");
+    const headSha = ctx.history.commit("feat", {
+      "src/index.ts": "export {};\n",
+    });
+    ctx.history.push();
+
+    await pipelines.create(
+      ctx.projectId,
+      ctx.repository.slug,
+      {
+        slug: "verify",
+        name: "Verify",
+        triggers: {
+          pull_request: { branches: ["main"] },
+          dispatch: {},
+        },
+        jobs: {
+          test: {
+            name: "Test",
+            steps: [{ name: "Run", run: "echo ok" }],
+          },
+        },
+      },
+      ctx.owner,
+    );
+
+    // Start a running write-lane agent job and mint its ak_lorejob_* key.
+    const parent = await hostJobsSvc.start({
+      projectId: ctx.projectId,
+      machineId: m1.id,
+      kind: "agent",
+      startedBy: ctx.owner.id,
+      input: {
+        agent: "claude",
+        hostLogin: true,
+        workspace: "mcp-test",
+        source: { mode: "write", branch: "feat/mcp" },
+        prompt: "work",
+        timeoutSeconds: 600,
+      },
+    });
+    const parentRow = await probe.hostJobs.getById(parent.id);
+    await ackMachineCommand(ctx.alepha, parentRow.machineId!, {
+      id: parentRow.commandId!,
+      status: "running",
+    });
+    const jobToken = await jobKeys.mint(parent, {});
+
+    // 1. Job key can list pipelines and spawn a child run via ci_run.
+    const listRes = await callMcp(ctx, jobToken, "ci_pipeline_list", {
+      project: ctx.projectId,
+      repo: ctx.repository.slug,
+    });
+    expect(listRes.isError).toBe(false);
+    expect(
+      (listRes.data?.pipelines as Array<{ slug: string }>)?.[0]?.slug,
+    ).toBe("verify");
+
+    const runRes = await callMcp(ctx, jobToken, "ci_run", {
+      project: ctx.projectId,
+      repo: ctx.repository.slug,
+      pipeline: "verify",
+      ref: "feat/mcp",
+      sha: headSha,
+      waitSeconds: 0,
+    });
+    expect(runRes.isError).toBe(false);
+    const run = runRes.data?.run as {
+      id: string;
+      parentJobId: string;
+      jobs: Array<{ id: string; hostJobId: string }>;
+    };
+    expect(run.parentJobId).toBe(parent.id);
+    expect(run.jobs[0]?.hostJobId).toBeTruthy();
+
+    // 2. Job key can read ci_run_list, ci_run_get, and ci_job_logs.
+    const runsRes = await callMcp(ctx, jobToken, "ci_run_list", {
+      project: ctx.projectId,
+      repo: ctx.repository.slug,
+    });
+    expect(runsRes.isError).toBe(false);
+    expect((runsRes.data?.runs as unknown[] | undefined)?.length).toBe(1);
+
+    const getRes = await callMcp(ctx, jobToken, "ci_run_get", {
+      project: ctx.projectId,
+      repo: ctx.repository.slug,
+      run: run.id,
+    });
+    expect(getRes.isError).toBe(false);
+
+    const logsRes = await callMcp(ctx, jobToken, "ci_job_logs", {
+      project: ctx.projectId,
+      repo: ctx.repository.slug,
+      job: run.jobs[0]!.id,
+      tail: 20,
+    });
+    expect(logsRes.isError).toBe(false);
+
+    // 3. Autonomous job key is REFUSED on ci_dispatch, ci_cancel, and ci_rerun.
+    const dispatchRes = await callMcp(ctx, jobToken, "ci_dispatch", {
+      project: ctx.projectId,
+      repo: ctx.repository.slug,
+      pipeline: "verify",
+      ref: "main",
+    });
+    expect(dispatchRes.isError).toBe(true);
+
+    const cancelRes = await callMcp(ctx, jobToken, "ci_cancel", {
+      project: ctx.projectId,
+      repo: ctx.repository.slug,
+      run: run.id,
+    });
+    expect(cancelRes.isError).toBe(true);
+
+    const rerunRes = await callMcp(ctx, jobToken, "ci_rerun", {
+      project: ctx.projectId,
+      repo: ctx.repository.slug,
+      run: run.id,
+      failed: true,
+    });
+    expect(rerunRes.isError).toBe(true);
+
+    // Owner dispatch still succeeds directly.
+    const ownerRun = await orchestrator.dispatch(
+      ctx.projectId,
+      ctx.repository.slug,
+      "verify",
+      { ref: "main" },
+      ctx.owner,
+    );
+    expect(ownerRun.event).toBe("dispatch");
+  });
+});
