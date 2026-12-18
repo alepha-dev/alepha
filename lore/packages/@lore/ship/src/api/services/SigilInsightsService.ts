@@ -272,6 +272,83 @@ export class SigilInsightsService {
     limit: number,
   ): Promise<SigilInsightsLeaderboard> {
     this.assertQuery(query);
+    if (query.sigilIds.length === 0) {
+      return { rows: [], visitorsFrom: null, estimated: false };
+    }
+    const plan = query.traffic !== "bots" ? await this.plan(query) : undefined;
+    return this.buildLeaderboard(query, dimension, limit, { plan });
+  }
+
+  /**
+   * Multiple dimensions' leaderboards in one pass (#Q5498): computes the
+   * query plan once and batches all visit-backed dimensions into a single
+   * `sigil_visits` CTE + `UNION ALL` query per sigil chunk so unfiltered
+   * past-log `getInsights` requests stay well under `db.repeated-query`.
+   */
+  public async leaderboards(
+    query: SigilInsightsQuery,
+    dimensions: readonly SigilInsightsDimension[],
+    limit: number,
+  ): Promise<SigilInsightsLeaderboard[]> {
+    this.assertQuery(query);
+    if (query.sigilIds.length === 0) {
+      return dimensions.map(() => ({
+        rows: [],
+        visitorsFrom: null,
+        estimated: false,
+      }));
+    }
+    const plan = query.traffic !== "bots" ? await this.plan(query) : undefined;
+    let visitGroups:
+      | Map<
+          SigilInsightsDimension,
+          Array<{ value: string; visitors: number; views: number }>
+        >
+      | undefined;
+    if (plan?.people) {
+      const byVisitsDims = dimensions.filter((dimension) =>
+        this.leaderboardUsesVisits(query, plan, dimension),
+      );
+      if (byVisitsDims.length > 0) {
+        visitGroups = await this.groupVisitsMany(
+          query,
+          plan.people,
+          byVisitsDims,
+        );
+      }
+    }
+    return Promise.all(
+      dimensions.map((dimension) =>
+        this.buildLeaderboard(query, dimension, limit, {
+          plan,
+          visitGroups: visitGroups?.get(dimension),
+        }),
+      ),
+    );
+  }
+
+  protected leaderboardUsesVisits(
+    query: SigilInsightsQuery,
+    plan: Awaited<ReturnType<SigilInsightsService["plan"]>>,
+    dimension: SigilInsightsDimension,
+  ): boolean {
+    const visitDimension = dimension === "entry" || dimension === "exit";
+    // Under a path filter, a visit only knows its entry page: past the
+    // log, the page's other dimensions read the log and `sigil_views`.
+    const pathPastLog =
+      !plan.inLog && (dimension === "path" || !!query.filters.path);
+    return visitDimension || plan.visitsOnly || (!plan.inLog && !pathPastLog);
+  }
+
+  protected async buildLeaderboard(
+    query: SigilInsightsQuery,
+    dimension: SigilInsightsDimension,
+    limit: number,
+    precomputed: {
+      plan?: Awaited<ReturnType<SigilInsightsService["plan"]>>;
+      visitGroups?: Array<{ value: string; visitors: number; views: number }>;
+    } = {},
+  ): Promise<SigilInsightsLeaderboard> {
     const values = new Map<
       string,
       { visitors: number | null; views: number }
@@ -281,7 +358,6 @@ export class SigilInsightsService {
       visitorsFrom: null,
       estimated: false,
     };
-    if (query.sigilIds.length === 0) return out;
     const add = (value: string, visitors: number | null, views: number) => {
       const row = values.get(value) ?? { visitors: null, views: 0 };
       if (visitors !== null) row.visitors = (row.visitors ?? 0) + visitors;
@@ -291,22 +367,21 @@ export class SigilInsightsService {
 
     let humanViewsEnd = query.from;
     if (query.traffic !== "bots") {
-      const plan = await this.plan(query);
+      const plan = precomputed.plan ?? (await this.plan(query));
       out.visitorsFrom = plan.visitorsFrom;
       if (plan.preV2) {
         humanViewsEnd = plan.preV2.to;
       }
       if (plan.people) {
         const people = plan.people;
-        const visitDimension = dimension === "entry" || dimension === "exit";
-        // Under a path filter, a visit only knows its entry page: past the
-        // log, the page's other dimensions read the log and `sigil_views`.
         const pathPastLog =
           !plan.inLog && (dimension === "path" || !!query.filters.path);
-        const byVisits =
-          visitDimension || plan.visitsOnly || (!plan.inLog && !pathPastLog);
+        const byVisits = this.leaderboardUsesVisits(query, plan, dimension);
         if (byVisits) {
-          for (const row of await this.groupVisits(query, people, dimension)) {
+          const rows =
+            precomputed.visitGroups ??
+            (await this.groupVisits(query, people, dimension));
+          for (const row of rows) {
             add(row.value, row.visitors, row.views);
           }
         } else if (pathPastLog) {
@@ -795,6 +870,7 @@ export class SigilInsightsService {
         WHERE ${this.visitConditions(query, chunk, window, options)}
         ${group ? sql`GROUP BY ${group}` : sql``}`,
         shape,
+        { op: "select", table: "sigil_visits" },
       );
       for (const row of rows) {
         if (!group && Number(row.visits ?? 0) === 0) continue;
@@ -890,6 +966,148 @@ export class SigilInsightsService {
         visitors: row.visitors,
         views: row.views,
       }));
+  }
+
+  /**
+   * Static CTE column alias and SQL text literal for each visit dimension
+   * (never interpolated from untrusted input).
+   */
+  protected visitDimensionSpec(dimension: SigilInsightsDimension): {
+    alias: string;
+    label: string;
+  } {
+    const specs: Record<
+      SigilInsightsDimension,
+      { alias: string; label: string }
+    > = {
+      path: { alias: "entry_path", label: "CAST('path' AS TEXT)" },
+      entry: { alias: "entry_path", label: "CAST('entry' AS TEXT)" },
+      exit: { alias: "exit_path", label: "CAST('exit' AS TEXT)" },
+      country: { alias: "country", label: "CAST('country' AS TEXT)" },
+      referrer: { alias: "referrer", label: "CAST('referrer' AS TEXT)" },
+      campaign: { alias: "campaign", label: "CAST('campaign' AS TEXT)" },
+      device: { alias: "device", label: "CAST('device' AS TEXT)" },
+      browser: { alias: "browser", label: "CAST('browser' AS TEXT)" },
+      os: { alias: "os", label: "CAST('os' AS TEXT)" },
+      auth: { alias: "auth", label: "CAST('auth' AS TEXT)" },
+      network: { alias: "network", label: "CAST('network' AS TEXT)" },
+    };
+    const spec = Object.hasOwn(specs, dimension) ? specs[dimension] : undefined;
+    if (!spec) {
+      throw new AlephaError(`Unknown visit insights dimension: ${dimension}`);
+    }
+    return spec;
+  }
+
+  /**
+   * Group multiple `sigil_visits` dimensions in a single CTE + `UNION ALL`
+   * query per sigil chunk (#Q5498): avoids running up to 10 identical
+   * `visitRows` scans on unfiltered past-log `getInsights` requests, keeping
+   * both SQLite and Postgres well under `db.repeated-query` and cutting DB
+   * round trips.
+   */
+  protected async groupVisitsMany(
+    query: SigilInsightsQuery,
+    window: Window,
+    dimensions: readonly SigilInsightsDimension[],
+  ): Promise<
+    Map<
+      SigilInsightsDimension,
+      Array<{ value: string; visitors: number; views: number }>
+    >
+  > {
+    const unique = [...new Set(dimensions)];
+    const out = new Map<
+      SigilInsightsDimension,
+      Array<{ value: string; visitors: number; views: number }>
+    >();
+    for (const dimension of unique) {
+      out.set(dimension, []);
+    }
+    if (window.from >= window.to || unique.length === 0) return out;
+    if (unique.length === 1) {
+      const only = unique[0]!;
+      out.set(only, await this.groupVisits(query, window, only));
+      return out;
+    }
+
+    const t = this.visits.table;
+    const n = z.union([z.null(), z.coerce.number()]);
+    const shape = z.object({
+      dim: z.coerce.string(),
+      key: z.union([z.null(), z.coerce.string()]),
+      visitors: n,
+      views: n,
+    });
+    const merged = new Map<
+      SigilInsightsDimension,
+      Map<string, { visitors: number; views: number }>
+    >();
+    for (const dimension of unique) {
+      merged.set(dimension, new Map());
+    }
+
+    const branches = unique.map((dimension) => {
+      const spec = this.visitDimensionSpec(dimension);
+      const alias = sql.raw(spec.alias);
+      // Explicit CAST(... AS TEXT) keeps `UNION ALL` column typing unambiguous
+      // across both SQLite and PostgreSQL without extra bound parameters.
+      const label = sql.raw(spec.label);
+      return sql`SELECT ${label} AS dim,
+          ${alias} AS key,
+          COUNT(DISTINCT session_id) AS visitors,
+          SUM(views) AS views
+        FROM filtered
+        WHERE ${alias} IS NOT NULL
+        GROUP BY ${alias}`;
+    });
+
+    for (const chunk of chunkList(query.sigilIds)) {
+      const rows = await this.database.run(
+        sql`WITH filtered AS (
+          SELECT ${t.sessionId} AS session_id,
+            ${t.views} AS views,
+            ${t.entryPath} AS entry_path,
+            ${t.exitPath} AS exit_path,
+            ${t.country} AS country,
+            ${t.referrer} AS referrer,
+            ${t.campaign} AS campaign,
+            ${t.device} AS device,
+            ${t.browser} AS browser,
+            ${t.os} AS os,
+            ${t.auth} AS auth,
+            ${t.network} AS network
+          FROM ${t}
+          WHERE ${this.visitConditions(query, chunk, window)}
+        )
+        ${sql.join(branches, sql` UNION ALL `)}`,
+        shape,
+        { op: "select", table: "sigil_visits" },
+      );
+      for (const row of rows) {
+        if (row.key === null) continue;
+        const dim = row.dim as SigilInsightsDimension;
+        const bucket = merged.get(dim);
+        if (!bucket) continue;
+        const value = String(row.key);
+        const it = bucket.get(value) ?? { visitors: 0, views: 0 };
+        it.visitors += Number(row.visitors ?? 0);
+        it.views += Number(row.views ?? 0);
+        bucket.set(value, it);
+      }
+    }
+
+    for (const [dimension, bucket] of merged) {
+      out.set(
+        dimension,
+        [...bucket.entries()].map(([value, counts]) => ({
+          value,
+          visitors: counts.visitors,
+          views: counts.views,
+        })),
+      );
+    }
+    return out;
   }
 
   // -------------------------------------------------------------------------

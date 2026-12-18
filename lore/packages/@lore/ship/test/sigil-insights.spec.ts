@@ -1052,9 +1052,10 @@ describe("InsightsController.getInsights traffic='all' query budget (#Q5490)", (
       { value: "US", visitors: null, views: 1 },
     ]);
 
-    // Unfiltered: `pathPastLog` is active on the `path` leaderboard; `sigil_views`
-    // stays within the repeated-query budget (the remaining 13-query site on
-    // unfiltered past-log windows is `visitRows` on `sigil_visits`, #Q5498).
+    // Unfiltered: `pathPastLog` is active on the `path` leaderboard, and the
+    // remaining 10 visit-backed leaderboards batch into one CTE + UNION ALL
+    // pass over `sigil_visits` (#Q5498), keeping the whole request under
+    // `db.repeated-query`.
     violations.clear();
     const allUnfiltered = await controller.getInsights.fetch(
       {
@@ -1064,18 +1065,36 @@ describe("InsightsController.getInsights traffic='all' query budget (#Q5490)", (
       { user: member },
     );
 
-    expect(
-      violations
-        .of("db.repeated-query")
-        .filter((v) =>
-          String(v.context.table ?? "").startsWith("analytics_sigil_views"),
-        ),
-    ).toEqual([]);
+    violations.expectNone("db.repeated-query");
     expect(allUnfiltered.data.totals.views).toBe(6);
     expect(allUnfiltered.data.leaderboards.path).toEqual([
       { value: "/x", visitors: 1, views: 4 },
       { value: "/z", visitors: 1, views: 1 },
       { value: "/y", visitors: null, views: 1 },
     ]);
+    expect(allUnfiltered.data.leaderboards.country).toEqual([
+      { value: "DE", visitors: 1, views: 2 },
+      { value: "FR", visitors: 1, views: 2 },
+      { value: "GB", visitors: null, views: 1 },
+      { value: "US", visitors: null, views: 1 },
+    ]);
+    expect(allUnfiltered.data.leaderboards.entry).toEqual([
+      { value: "/x", visitors: 2, views: 6 },
+    ]);
+    expect(allUnfiltered.data.leaderboards.exit).toEqual([
+      { value: "/y", visitors: 1, views: 2 },
+      { value: "/z", visitors: 1, views: 2 },
+    ]);
+
+    // Also stays under `db.repeated-query` when `compare: true` adds previous-window reads.
+    violations.clear();
+    await controller.getInsights.fetch(
+      {
+        params: { projectId: project.id },
+        query: { from, to, traffic: "all", compare: true },
+      },
+      { user: member },
+    );
+    violations.expectNone("db.repeated-query");
   });
 });
