@@ -261,10 +261,12 @@ export const SECTION_HREF_ROUTES: Record<
   | "projectUseCases"
   | "projectPersonas"
   | "projectCode"
+  | "projectChat"
 > = {
   projectFolios: "projectFolios",
   projectFoliosNew: "projectFolios",
   projectFoliosFolio: "projectFolios",
+  projectChatRoom: "projectChat",
   projectEpic: "projectEpics",
   projectQuest: "projectQuests",
   // An error's page climbs back to the inbox (#E185).

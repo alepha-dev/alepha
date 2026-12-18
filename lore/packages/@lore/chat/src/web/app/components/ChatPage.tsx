@@ -1,12 +1,11 @@
-import { PaneResizer, useDialog, useIsMobile } from "@alepha/ui";
+import { PaneRail, useIsMobile } from "@alepha/ui";
 import {
-  canInProject,
-  currentProjectAtom,
   DOCK_STATUS_KEY,
   DOCK_UNREAD_KEY,
   displayName,
   MemberFeedHub,
   mentionHandle,
+  usePageCrumb,
   useProjectUsers,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
@@ -16,13 +15,12 @@ import {
   useInject,
   useQuery,
   useQueryClient,
-  useStore,
 } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { MessagesSquare } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ChatAgentController } from "../../../api/controllers/ChatAgentController.ts";
 import type { ChatMessageController } from "../../../api/controllers/ChatMessageController.ts";
@@ -33,17 +31,21 @@ import type {
   ChatRoomResource,
   ChatServerFrame,
 } from "../../../schemas/index.ts";
-import { chatRoomListWidthAtom } from "../atoms/chatRoomListWidthAtom.ts";
 import { offeredAgents } from "../helpers/offeredAgents.ts";
+import { orderRooms } from "../helpers/roomOrder.ts";
+import { useChatInspector } from "../hooks/useChatInspector.ts";
+import {
+  lastRoomFor,
+  rememberLastRoom,
+  useChatRooms,
+} from "../hooks/useChatRooms.ts";
 import { useRoomMessages } from "../hooks/useRoomMessages.ts";
-import { roomRenameFormSchema } from "../schemas/roomRenameFormSchema.ts";
 import { ChatFeedHub } from "../services/ChatFeedHub.ts";
 import { ChatUnread } from "../services/ChatUnread.ts";
 import type { ChatMentionCandidate, ChatPendingFile } from "./ChatComposer.tsx";
 import Conversation from "./Conversation.tsx";
 import NewRoomDialog from "./NewRoomDialog.tsx";
 import RoomList from "./RoomList.tsx";
-import type { RoomListRowAction } from "./RoomListRow.tsx";
 import RoomMembersPanel from "./RoomMembersPanel.tsx";
 
 /**
@@ -54,28 +56,20 @@ const TYPING_FOR_MS = 6000;
 const TYPING_EVERY_MS = 3000;
 
 /**
- * The Chat page (#E161, #Q3929), layout C of the mockup: the room inbox on
- * the left, the open room on the right. The project sidebar is left as the
- * reader set it. `/<project>/chat/<room>` opens a room by its name.
- *
- * On a phone the list and the conversation are two screens.
+ * The Chat page (#E161, #Q3929, #Q5578): on desktop, the room list lives in
+ * the project sidebar (`ChatSidebar`) and the page draws the conversation and
+ * its Folio-style inspector pane side by side on the page background. On a
+ * phone, `/<project>/chat` keeps the full-screen room list and the
+ * conversation as two screens.
  */
 const ChatPage = () => {
   const { tr } = useI18n();
-  const [project] = useStore(currentProjectAtom);
-  const projectId = project?.id ?? 0;
-  const projectSlug = project?.slug ?? "";
   const router = useRouter();
   const state = useRouterState();
   const roomName = state.params.room as string | undefined;
   const auth = useAuth();
   const me = auth.user?.id;
   const isMobile = useIsMobile();
-  const dialogs = useDialog();
-  // The room list's width: the cookie's, and the drag's while one is under
-  // way, so a drag repaints without writing the cookie on every move.
-  const [listWidth, setListWidth] = useStore(chatRoomListWidthAtom);
-  const [dragWidth, setDragWidth] = useState<number | undefined>();
   const users = useProjectUsers();
   const roomsApi = useClient<ChatRoomController>();
   const messagesApi = useClient<ChatMessageController>();
@@ -85,59 +79,83 @@ const ChatPage = () => {
   const feed = useInject(MemberFeedHub);
   const unreadBadge = useInject(ChatUnread);
   const dateTime = useInject(DateTimeProvider);
+  const inspector = useChatInspector();
+  const [creating, setCreating] = useState(false);
 
-  const roomsKey = ["chat-rooms", projectId];
-  const unreadKey = ["chat-unread", projectId];
-  const { data: roomPage, error: roomsError } = useQuery(
-    {
-      key: roomsKey,
-      enabled: projectId > 0,
-      // Every sent or arriving message refreshes this list. Without the old
-      // list held while it reloads, the open room vanished for a frame and
-      // the whole conversation remounted: the flicker on each send.
-      keepPreviousData: true,
-      handler: () => roomsApi.listChatRooms({ params: { projectId } }),
-    },
-    [roomsApi, projectId],
-  );
-  const { data: unreadPage } = useQuery(
-    {
-      key: unreadKey,
-      enabled: projectId > 0,
-      keepPreviousData: true,
-      handler: () => messagesApi.getChatUnreadCounts({ params: { projectId } }),
-    },
-    [messagesApi, projectId],
-  );
+  const chat = useChatRooms();
+  const {
+    projectId,
+    projectSlug,
+    rooms,
+    roomsLoading,
+    unread,
+    unreadKey,
+    refreshLists,
+    canManage,
+    canCreate,
+    openRoom,
+    actionsFor,
+    reorderRooms,
+  } = chat;
+
   useEffect(() => unreadBadge.hold(), [unreadBadge]);
-  useEffect(() => {
-    if (unreadPage && projectId > 0) {
-      unreadBadge.setFromItems(projectId, unreadPage.items);
-    }
-  }, [unreadBadge, projectId, unreadPage]);
-  const rooms = roomPage?.items ?? [];
-  // Nothing read yet (#Q4912): the list draws skeleton rows and the pane
-  // says nothing, rather than "No rooms yet." for the first second. A
-  // failed read is not loading.
-  const roomsLoading = projectId > 0 && !roomPage && !roomsError;
-  const unread = useMemo(
-    () =>
-      new Map(
-        (unreadPage?.items ?? []).map((row) => [
-          row.roomId,
-          { unread: row.unread, mentions: row.mentions },
-        ]),
-      ),
-    [unreadPage],
-  );
 
-  // A room named in the URL, else `general` on a wide screen; a phone starts
-  // on the list.
+  // On desktop, landing on `/<project>/chat` with no `:room` replaces the URL
+  // with the last opened unarchived room for this project, else the first room
+  // in list order (#Q5578). On phone, `/<project>/chat` stays the room-list screen.
+  const regularOrdered = orderRooms(
+    rooms.filter((it) => !it.direct),
+    unread,
+    { filter: "all" },
+  );
+  const fallbackRoom = regularOrdered[0] ?? rooms[0];
+
+  useEffect(() => {
+    if (isMobile || roomName || roomsLoading || !projectSlug || !fallbackRoom) {
+      return;
+    }
+    const rememberedName = lastRoomFor(projectSlug);
+    const remembered = rememberedName
+      ? rooms.find((it) => it.name === rememberedName && !it.archivedAt)
+      : undefined;
+    const target = remembered ?? fallbackRoom;
+    void router.push("projectChatRoom", {
+      params: { projectSlug, room: target.name },
+      replace: true,
+    });
+  }, [
+    isMobile,
+    roomName,
+    roomsLoading,
+    projectSlug,
+    fallbackRoom,
+    rooms,
+    router,
+  ]);
+
+  // Keep `room` unset on desktop `/<project>/chat` until the redirect above
+  // lands on the remembered or fallback room so `fallbackRoom` never briefly
+  // mounts, marks read, or overwrites `rememberLastRoom`.
   const room: ChatRoomResource | undefined = roomName
     ? rooms.find((it) => it.name === roomName)
-    : isMobile
-      ? undefined
-      : (rooms.find((it) => it.name === "general") ?? rooms[0]);
+    : undefined;
+
+  useEffect(() => {
+    if (!isMobile && projectSlug && roomName && room) {
+      rememberLastRoom(projectSlug, room.name);
+    }
+  }, [isMobile, projectSlug, roomName, room?.name]);
+
+  useEffect(() => {
+    if (!inspector.drawer || !inspector.open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") inspector.setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [inspector.drawer, inspector.open, inspector.setOpen]);
+
+  usePageCrumb(state.name ?? "", room ? `#${room.name}` : undefined);
 
   const { data: memberPage } = useQuery(
     {
@@ -153,19 +171,6 @@ const ChatPage = () => {
   );
 
   const conversation = useRoomMessages(projectId, room?.id);
-
-  // Lists refresh from frames, at most once per half second: a busy room
-  // sends many.
-  const refresh = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const refreshLists = useCallback(() => {
-    clearTimeout(refresh.current);
-    // Through the member feed, which waits for a hidden tab (#Q4759).
-    refresh.current = setTimeout(() => {
-      feed.refresh(roomsKey);
-      feed.refresh(unreadKey);
-    }, 500);
-  }, [feed, projectId]);
-  useEffect(() => () => clearTimeout(refresh.current), []);
 
   // Who is typing in the open room, each until a few seconds pass or
   // their message arrives. Never stored.
@@ -243,20 +248,13 @@ const ChatPage = () => {
           body: { messageId },
         });
         queries.invalidate(unreadKey);
-        // The room's mentions were marked read with it: the dock's badge,
-        // which counts them, reads again in this tab at once (#Q4191).
         queries.invalidate([DOCK_UNREAD_KEY]);
         queries.invalidate([DOCK_STATUS_KEY]);
       },
-      // A read state that did not move is retried by the next message: it
-      // is not worth a toast.
       onError: () => {},
     },
-    [messagesApi, projectId],
+    [messagesApi, projectId, queries, unreadKey],
   );
-  // A message still being sent carries a local random id, not a server one:
-  // as a read state it would sort past every later message, and the room
-  // would never read as unread again. Only a delivered message marks it.
   const newest = conversation.messages.findLast(
     (message) => !conversation.sending.has(message.id),
   )?.id;
@@ -273,15 +271,6 @@ const ChatPage = () => {
     void markRead.run(room.id, newest);
   }, [room?.id, newest]);
 
-  const open = (target?: ChatRoomResource) => {
-    void router.push(target ? "projectChatRoom" : "projectChat", {
-      params: {
-        projectSlug,
-        ...(target ? { room: target.name } : {}),
-      },
-    });
-  };
-
   const sendMessage = useAction<
     [roomId: string, body: string, attachments: string[], key: string],
     void
@@ -296,8 +285,6 @@ const ChatPage = () => {
             idempotencyKey: key,
           },
         });
-        // A retry whose first request was stored answers that message, the
-        // same id (#Q5199): `add` replaces it where it is already shown.
         conversation.add(message);
         refreshLists();
       },
@@ -305,10 +292,6 @@ const ChatPage = () => {
     [messagesApi, projectId, conversation.add, refreshLists],
   );
 
-  // The message shows as pending at once (#Q4112). The composer gets its
-  // text back when the send failed: the toast says why, and the words are
-  // not lost. `key` is the composer's for this message, the same on a
-  // resend of the words it got back (#Q5199).
   const send = async (
     body: string,
     files: ChatPendingFile[],
@@ -408,7 +391,6 @@ const ChatPage = () => {
     },
     [agentsApi, projectId],
   );
-  // With AI off no agent answers, so none is offered (#E170).
   const agents = offeredAgents(agentPage);
   const agentLabels = Object.fromEntries(
     agents.map((agent) => [agent.handle, agent.label]),
@@ -430,76 +412,6 @@ const ChatPage = () => {
   );
   const [deciding, setDeciding] = useState<string | undefined>(undefined);
 
-  // Who `@` offers: the agents first, then the members of a private room or
-  // everyone who reads an open one; never the writer.
-  const people: ChatMentionCandidate[] = room?.private
-    ? (memberPage?.items ?? [])
-        .filter((member) => member.userId !== me && member.name)
-        .map((member) => ({
-          handle: member.name!,
-          label: member.label ?? member.name!,
-        }))
-    : users
-        .filter((user) => user.id !== me)
-        .map((user) => ({
-          handle: mentionHandle(user),
-          label: displayName(user),
-        }));
-  // Agents answer a reader who may talk to the assistant only (#Q4783): for
-  // anyone else `@` offers people, and a typed agent handle gets a refusal.
-  const candidates: ChatMentionCandidate[] = [
-    ...(auth.has("ai:chat") ? agents : []),
-    ...people,
-  ];
-
-  const [creating, setCreating] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const canManage = !!project && canInProject(project, "chat:manage");
-
-  // A room row's "...": join, rename, archive or unarchive, leave. The
-  // members panel shows members only; the server checks each verb again.
-  type RoomVerb = "join" | "archive" | "unarchive" | "leave";
-  const roomVerb = useAction<[target: ChatRoomResource, verb: RoomVerb], void>(
-    {
-      handler: async (_context, target, verb) => {
-        const params = { projectId, roomId: target.id };
-        if (verb === "join") await roomsApi.joinChatRoom({ params });
-        else if (verb === "leave") await roomsApi.leaveChatRoom({ params });
-        else if (verb === "archive") await roomsApi.archiveChatRoom({ params });
-        else await roomsApi.unarchiveChatRoom({ params });
-        queries.invalidate(["chat-room-members", target.id]);
-        refreshLists();
-      },
-    },
-    [roomsApi, projectId, queries, refreshLists],
-  );
-  const renameRoom = useAction<[target: ChatRoomResource, name: string], void>(
-    {
-      handler: async (_context, target, name) => {
-        const renamed = await roomsApi.renameChatRoom({
-          params: { projectId, roomId: target.id },
-          body: { name },
-        });
-        refreshLists();
-        // The open room is addressed by its name: follow it.
-        if (target.id === room?.id) open(renamed);
-      },
-    },
-    [roomsApi, projectId, refreshLists, room?.id],
-  );
-  const askRename = async (target: ChatRoomResource) => {
-    const name = await dialogs.prompt({
-      title: tr("chat.room.rename.title"),
-      label: tr("chat.room.rename"),
-      defaultValue: target.name,
-      confirmLabel: tr("chat.room.rename.submit"),
-      validate: (value) =>
-        roomRenameFormSchema.safeParse({ name: value }).success
-          ? null
-          : tr("chat.room.new.nameHelp"),
-    });
-    if (name && name !== target.name) void renameRoom.run(target, name);
-  };
   const notifyLevel = useAction<[level: "mentions" | "muted"], void>(
     {
       handler: async (_context, level) => {
@@ -513,96 +425,34 @@ const ChatPage = () => {
     },
     [messagesApi, projectId, room?.id, refreshLists],
   );
-  // The list's order, for everyone: saved on a drop, by chat:manage only.
-  const reorderRooms = useAction<[roomIds: string[]], void>(
-    {
-      handler: async (_context, roomIds) => {
-        await roomsApi.reorderChatRooms({
-          params: { projectId },
-          body: { roomIds },
-        });
-        refreshLists();
-      },
-    },
-    [roomsApi, projectId, refreshLists],
-  );
 
-  const actionsFor = (target: ChatRoomResource): RoomListRowAction[] => {
-    const actions: RoomListRowAction[] = [];
-    const busy = roomVerb.loading || renameRoom.loading;
-    const manages = canManage || (!!me && target.createdBy === me);
-    if (
-      !target.private &&
-      !target.joined &&
-      !target.archivedAt &&
-      roomsApi.joinChatRoom.can()
-    ) {
-      actions.push({
-        key: "join",
-        label: tr("chat.room.join"),
-        disabled: busy,
-        onSelect: () => void roomVerb.run(target, "join"),
-      });
-    }
-    if (manages && !target.archivedAt) {
-      actions.push({
-        key: "rename",
-        label: tr("chat.room.rename.action"),
-        disabled: busy,
-        onSelect: () => void askRename(target),
-      });
-    }
-    if (manages) {
-      actions.push(
-        target.archivedAt
-          ? {
-              key: "unarchive",
-              label: tr("chat.room.unarchive"),
-              disabled: busy,
-              onSelect: () => void roomVerb.run(target, "unarchive"),
-            }
-          : {
-              key: "archive",
-              label: tr("chat.room.archive"),
-              disabled: busy,
-              onSelect: () => void roomVerb.run(target, "archive"),
-            },
-      );
-    }
-    if (target.joined) {
-      actions.push({
-        key: "leave",
-        label: tr("chat.room.leave"),
-        destructive: true,
-        disabled: busy,
-        onSelect: () => void roomVerb.run(target, "leave"),
-      });
-    }
-    return actions;
-  };
+  const people: ChatMentionCandidate[] = room?.private
+    ? (memberPage?.items ?? [])
+        .filter((member) => member.userId !== me && member.name)
+        .map((member) => ({
+          handle: member.name!,
+          label: member.label ?? member.name!,
+        }))
+    : users
+        .filter((user) => user.id !== me)
+        .map((user) => ({
+          handle: mentionHandle(user),
+          label: displayName(user),
+        }));
+  const candidates: ChatMentionCandidate[] = [
+    ...(auth.has("ai:chat") ? agents : []),
+    ...people,
+  ];
 
-  const list = (
-    <RoomList
-      onCreate={
-        roomsApi.createChatRoom.can() ? () => setCreating(true) : undefined
-      }
-      rooms={rooms}
-      unread={unread}
-      selectedId={room?.id}
-      loading={roomsLoading}
-      onOpen={open}
-      actionsFor={actionsFor}
-      onReorder={
-        canManage ? (roomIds) => void reorderRooms.run(roomIds) : undefined
-      }
-    />
-  );
-
-  const right = room ? (
+  const mainPane = room ? (
     <Conversation
       room={room}
       onNotify={
         room.joined ? (level) => void notifyLevel.run(level) : undefined
+      }
+      roomActions={actionsFor(room)}
+      onOpenInspectorDrawer={
+        isMobile ? () => inspector.setOpen(true) : undefined
       }
       projectId={projectId}
       projectSlug={projectSlug}
@@ -615,8 +465,6 @@ const ChatPage = () => {
       loading={conversation.loading}
       canWrite={messagesApi.sendChatMessage.can()}
       canManage={canManage}
-      panelOpen={panelOpen}
-      onTogglePanel={() => setPanelOpen((value) => !value)}
       candidates={candidates}
       onEdit={async (message, body) =>
         (await editMessage.run(message, body)).ok
@@ -639,17 +487,14 @@ const ChatPage = () => {
           .run(message, decision)
           .finally(() => setDeciding(undefined));
       }}
-      onBack={isMobile ? () => open() : undefined}
+      onBack={isMobile ? () => openRoom() : undefined}
       typing={typing.map((it) => it.userId)}
       onTyping={onTyping}
     />
   ) : roomsLoading ? (
-    // The rooms are still read: no "pick a room" nor "not found" yet.
-    <div className="bg-card h-full" data-testid="chat-pane-loading" />
+    <div className="h-full flex-1" data-testid="chat-pane-loading" />
   ) : (
-    // Content, on `bg-card` as the conversation it stands in for, not the
-    // page's dotted background.
-    <div className="bg-card flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
+    <div className="flex h-full flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
       <MessagesSquare className="text-muted-foreground size-8" />
       <p className="text-muted-foreground max-w-md text-sm">
         {roomName ? tr("chat.room.notFound") : tr("chat.page.pick")}
@@ -657,8 +502,8 @@ const ChatPage = () => {
     </div>
   );
 
-  const panel =
-    room && panelOpen ? (
+  const inspectorPanel =
+    room && inspector.open ? (
       <RoomMembersPanel
         room={room}
         projectId={projectId}
@@ -668,66 +513,81 @@ const ChatPage = () => {
         members={memberPage?.items ?? []}
         agents={memberPage?.agents ?? []}
         agentLabels={agentLabels}
-        onClose={() => setPanelOpen(false)}
+        onClose={() => inspector.setOpen(false)}
       />
     ) : undefined;
 
-  const dialog = (
-    <NewRoomDialog
-      open={creating}
-      projectId={projectId}
-      onOpenChange={setCreating}
-      onCreated={(created) => open(created)}
-    />
-  );
-
   if (isMobile) {
     return (
-      <div className="h-full min-h-0">
-        {panel ?? (room ? right : list)}
-        {dialog}
+      <div className="relative h-full min-h-0">
+        {inspectorPanel ? (
+          <div className="bg-background absolute inset-0 z-20 flex [&>aside]:w-full [&>aside]:border-l-0">
+            {inspectorPanel}
+          </div>
+        ) : room ? (
+          mainPane
+        ) : (
+          <>
+            <RoomList
+              variant="page"
+              onCreate={canCreate ? () => setCreating(true) : undefined}
+              rooms={rooms}
+              unread={unread}
+              selectedId={undefined}
+              loading={roomsLoading}
+              onOpen={openRoom}
+              actionsFor={actionsFor}
+              onReorder={
+                canManage
+                  ? (roomIds) => void reorderRooms.run(roomIds)
+                  : undefined
+              }
+            />
+            <NewRoomDialog
+              open={creating}
+              projectId={projectId}
+              onOpenChange={setCreating}
+              onCreated={(created) => openRoom(created)}
+            />
+          </>
+        )}
       </div>
     );
   }
 
-  const width = dragWidth ?? listWidth.width ?? LIST_DEFAULT_WIDTH;
-
   return (
-    <div
-      className="grid h-full min-h-0"
-      style={{
-        gridTemplateColumns: panel ? `${width}px 1fr 18rem` : `${width}px 1fr`,
-      }}
-    >
-      {/* Resized by dragging its edge, with the shared handle the quest log
-          and the folio tree use: it draws the edge's rule itself. */}
-      <div className="relative min-h-0">
-        {list}
-        <PaneResizer
-          width={listWidth.width ?? LIST_DEFAULT_WIDTH}
-          minWidth={LIST_MIN_WIDTH}
-          maxWidth={LIST_MAX_WIDTH}
-          defaultWidth={LIST_DEFAULT_WIDTH}
-          onResize={setDragWidth}
-          onWidth={(next) => {
-            setDragWidth(undefined);
-            setListWidth({ width: next });
-          }}
+    <div className="relative flex h-full min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{mainPane}</div>
+      {room && !inspector.open && (
+        <PaneRail
+          side="right"
+          label={tr("chat.room.panel.open")}
+          onExpand={inspector.toggle}
+          data-testid="chat-inspector-rail"
         />
-      </div>
-      <div className="min-h-0">{right}</div>
-      {panel}
-      {dialog}
+      )}
+      {inspectorPanel && (
+        <>
+          {inspector.drawer && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 z-10 bg-black/20"
+              onClick={() => inspector.setOpen(false)}
+            />
+          )}
+          <div
+            className={
+              inspector.drawer
+                ? "bg-background absolute inset-y-0 right-0 z-20 flex shadow-lg"
+                : "contents"
+            }
+          >
+            {inspectorPanel}
+          </div>
+        </>
+      )}
     </div>
   );
 };
-
-/**
- * The room list's width bounds and default, in pixels: 296 is the 18.5rem
- * it had when it was fixed.
- */
-const LIST_MIN_WIDTH = 220;
-const LIST_MAX_WIDTH = 480;
-const LIST_DEFAULT_WIDTH = 296;
 
 export default ChatPage;

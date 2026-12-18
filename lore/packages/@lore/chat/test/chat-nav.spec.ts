@@ -1,68 +1,83 @@
 import { projectFixture } from "@lore/core/testing";
-import {
-  CORE_NAV,
-  NAV_BANDS,
-  ProjectShellRegistry,
-  type ProjectShellContext,
-} from "@lore/core/web";
+import { ProjectShellRegistry, type ProjectShellContext } from "@lore/core/web";
 import { Alepha } from "alepha";
 import { describe, it } from "vitest";
 
+import { chatUnreadAtom } from "../src/web/app/atoms/chatUnreadAtom.ts";
 import { ChatShell } from "../src/web/app/shell/ChatShell.ts";
 
 /**
- * Chat's one sidebar row (#E161, #Q3924): between Activity and Quests as in
- * the mockup, and absent while the project has chat off or the rank cannot
- * read it.
+ * Chat's mode registration in the project shell (#E161, #Q5578): registered as
+ * a sidebar mode rather than an Activity nav row, offered only when `chat` is
+ * enabled and the reader holds `chat:read`.
  */
 const boot = () => {
   const alepha = Alepha.create();
   alepha.inject(ChatShell);
-  return alepha.inject(ProjectShellRegistry);
+  return { alepha, shell: alepha.inject(ProjectShellRegistry) };
 };
 
-const context: ProjectShellContext = {
-  routeName: "projectChat",
+const makeContext = (
+  alepha: Alepha,
+  routeName = "projectChat",
+): ProjectShellContext => ({
+  routeName,
   params: {},
-  get: () => undefined,
-};
+  get: (atom) => alepha.store.get(atom),
+});
 
-const offered = (
+const offeredModeKeys = (
+  alepha: Alepha,
   shell: ProjectShellRegistry,
   capabilities: string[],
   permissions: string[],
 ): string[] =>
   shell
-    .offeredNav(
+    .offeredModes(
       {
         ...projectFixture({ capabilities: capabilities as never }),
         permissions,
       } as never,
-      context,
+      makeContext(alepha),
     )
-    .map((entry) => entry.route);
+    .map((mode) => mode.key);
 
-describe("the Chat sidebar row", () => {
+describe("the Chat sidebar mode (#Q5578)", () => {
   it("is offered with chat on and chat:read held, and only then", ({
     expect,
   }) => {
-    const shell = boot();
+    const { alepha, shell } = boot();
 
-    expect(offered(shell, ["chat"], ["chat:read"])).toContain("projectChat");
-    expect(offered(shell, ["plan"], ["chat:read"])).not.toContain(
-      "projectChat",
+    expect(offeredModeKeys(alepha, shell, ["chat"], ["chat:read"])).toContain(
+      "chat",
     );
-    expect(offered(shell, ["chat"], [])).not.toContain("projectChat");
+    expect(
+      offeredModeKeys(alepha, shell, ["plan"], ["chat:read"]),
+    ).not.toContain("chat");
+    expect(offeredModeKeys(alepha, shell, ["chat"], [])).not.toContain("chat");
+    expect(shell.navOf("chat")).toEqual([]);
   });
 
-  it("sits after Activity, in the band above Quests", ({ expect }) => {
-    const [row] = boot().navOf("chat");
-    const activity = CORE_NAV.find((it) => it.route === "projectActivity")!;
+  it("activates on projectChat routes and surfaces unread and mention counts", ({
+    expect,
+  }) => {
+    const { alepha, shell } = boot();
 
-    expect(row!.group).toBe("activity");
-    expect(row!.order).toBeGreaterThan(activity.order);
-    // Quests open the next band, so Chat is the last row before them.
-    expect(NAV_BANDS.indexOf("work")).toBe(NAV_BANDS.indexOf("activity") + 1);
-    expect(row!.permission).toBe("chat:read");
+    expect(shell.modeFor("projectChat").key).toBe("chat");
+    expect(shell.modeFor("projectChatRoom").key).toBe("chat");
+    expect(shell.modeFor("projectDashboard").key).toBe("project");
+
+    const mode = shell.modeFor("projectChat");
+    expect(shell.reads()).toContain(chatUnreadAtom);
+    expect(mode.sidebar).toBeDefined();
+
+    alepha.store.set(chatUnreadAtom, { projectId: 1, total: 0, mentions: 0 });
+    expect(mode.count?.(makeContext(alepha))).toBeUndefined();
+
+    alepha.store.set(chatUnreadAtom, { projectId: 1, total: 4, mentions: 0 });
+    expect(mode.count?.(makeContext(alepha))).toBe(4);
+
+    alepha.store.set(chatUnreadAtom, { projectId: 1, total: 4, mentions: 2 });
+    expect(mode.count?.(makeContext(alepha))).toBe("@4");
   });
 });
