@@ -590,7 +590,10 @@ const ChatPage = () => {
 
   if (isMobile) {
     return (
-      <div className="relative h-full min-h-0">
+      <div
+        data-testid="chat-workspace"
+        className="bg-background relative h-full min-h-0"
+      >
         {inspectorPanel ? (
           <div className="bg-background absolute inset-0 z-20 flex [&>aside]:w-full [&>aside]:border-l-0">
             {inspectorPanel}
@@ -646,7 +649,10 @@ const ChatPage = () => {
   }
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 overflow-hidden">
+    <div
+      data-testid="chat-workspace"
+      className="bg-background relative flex h-full min-h-0 flex-1 overflow-hidden"
+    >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{mainPane}</div>
       {room && !inspector.open && (
         <PaneRail

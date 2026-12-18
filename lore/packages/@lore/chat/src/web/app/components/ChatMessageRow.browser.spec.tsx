@@ -56,7 +56,11 @@ describe("ChatMessageRow, an agent's answer", () => {
     alepha = undefined;
   });
 
-  const mount = async (message: ChatMessageResource, author: string) => {
+  const mount = async (
+    message: ChatMessageResource,
+    author: string,
+    extraProps: { continued?: boolean } = {},
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -76,7 +80,7 @@ describe("ChatMessageRow, an agent's answer", () => {
           <ChatMessageRow
             message={message}
             author={author}
-            continued={false}
+            continued={extraProps.continued ?? false}
             mentionsMe={false}
             projectId={1}
             projectSlug="acme"
@@ -147,5 +151,34 @@ describe("ChatMessageRow, an agent's answer", () => {
 
     const chip = screen.getByText("@jarvis");
     expect(chip.closest("a")?.getAttribute("href")).toContain("?mention=");
+  });
+
+  it("renders clock time with exact datetime tooltip instead of relative TimeAgo (#Q5620)", async ({
+    expect,
+  }) => {
+    await mount(answer({ createdAt: "2026-11-23T12:34:00.000Z" }), "Jarvis");
+
+    const time = screen.getByTestId("chat-message-time");
+    expect(time.textContent).toMatch(/^\d{2}:\d{2}$/);
+    expect(time.textContent).not.toContain("ago");
+    expect(time.getAttribute("title")).toContain("2026");
+    expect(screen.queryByTestId("chat-message-hover-time")).toBeNull();
+  });
+
+  it("renders a hover clock timestamp in the left gutter on continued rows (#Q5620)", async ({
+    expect,
+  }) => {
+    await mount(answer({ createdAt: "2026-11-23T12:49:00.000Z" }), "Jarvis", {
+      continued: true,
+    });
+
+    expect(screen.queryByTestId("chat-message-time")).toBeNull();
+    const hoverTime = screen.getByTestId("chat-message-hover-time");
+    expect(hoverTime.textContent).toMatch(/^\d{2}:\d{2}$/);
+    expect(hoverTime.getAttribute("title")).toContain("2026");
+    expect(hoverTime.className).toContain("opacity-0");
+    expect(hoverTime.className).toContain("group-hover:opacity-100");
+    expect(hoverTime.className).toContain("group-focus-within:opacity-100");
+    expect(hoverTime.className).toContain("tabular-nums");
   });
 });
