@@ -1,5 +1,6 @@
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
 
+import { POPUP_ARROW_CLASS, PopupArrowSvg } from "./PopupArrowSvg.tsx";
 import { cn } from "./utils.ts";
 
 export type HoverCardProps = PreviewCardPrimitive.Root.Props;
@@ -19,16 +20,27 @@ const HoverCardTrigger = (props: HoverCardTriggerProps) => {
 export type HoverCardContentProps = PreviewCardPrimitive.Popup.Props &
   Pick<
     PreviewCardPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
-  >;
+    "align" | "alignOffset" | "arrowPadding" | "side" | "sideOffset"
+  > & {
+    /**
+     * Render a floating arrow pointing toward the trigger across all 12
+     * `side` × `align` placements and collision flips (#Q5617).
+     *
+     * @default false
+     */
+    arrow?: boolean;
+  };
 
 const HoverCardContent = (props: HoverCardContentProps) => {
   const {
     className,
     side = "bottom",
-    sideOffset = 4,
+    arrow = false,
+    sideOffset = arrow ? 8 : 4,
     align = "center",
     alignOffset = 4,
+    arrowPadding = 10,
+    children,
     ...rest
   } = props;
   return (
@@ -36,6 +48,7 @@ const HoverCardContent = (props: HoverCardContentProps) => {
       <PreviewCardPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
+        arrowPadding={arrowPadding}
         side={side}
         sideOffset={sideOffset}
         className="isolate z-50"
@@ -47,7 +60,17 @@ const HoverCardContent = (props: HoverCardContentProps) => {
             className,
           )}
           {...rest}
-        />
+        >
+          {children}
+          {arrow && (
+            <PreviewCardPrimitive.Arrow
+              data-slot="hover-card-arrow"
+              className={POPUP_ARROW_CLASS}
+            >
+              <PopupArrowSvg />
+            </PreviewCardPrimitive.Arrow>
+          )}
+        </PreviewCardPrimitive.Popup>
       </PreviewCardPrimitive.Positioner>
     </PreviewCardPrimitive.Portal>
   );
