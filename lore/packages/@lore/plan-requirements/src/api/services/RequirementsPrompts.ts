@@ -18,6 +18,7 @@ import {
   testStaleUseCasesPromptText,
   testUseCasePromptText,
   writeUseCaseSpecPromptText,
+  writeUseCaseSpecPromptTextFor,
 } from "../prompts/requirementsPrompts.ts";
 import type { UseCaseResource } from "../schemas/useCaseResourceSchema.ts";
 import { LocalRunEnv } from "./LocalRunEnv.ts";
@@ -130,6 +131,7 @@ export class RequirementsPrompts {
       permission: "usecase:write",
       needs,
       text: writeUseCaseSpecPromptText,
+      textFor: writeUseCaseSpecPromptTextFor,
       pins: ["use-case"],
       oneShot: true,
     });

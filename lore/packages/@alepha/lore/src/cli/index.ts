@@ -31,6 +31,7 @@ import { LoginCommand } from "./commands/LoginCommand.ts";
 import { MachineCommand } from "./commands/MachineCommand.ts";
 import { MonitorCommand } from "./commands/MonitorCommand.ts";
 import { PersonaCommand } from "./commands/PersonaCommand.ts";
+import { PrCommand } from "./commands/PrCommand.ts";
 import { ProjectCommand } from "./commands/ProjectCommand.ts";
 import { PromptCommand } from "./commands/PromptCommand.ts";
 import { QualityCommand } from "./commands/QualityCommand.ts";
@@ -183,6 +184,8 @@ export const AlephaLoreCli = $module({
     CommitsCommand,
     // Lore-hosted git repositories, clone, import and git credential helper (#Q5377).
     CodeCommand,
+    // Native Lore pull requests (#Q5444).
+    PrCommand,
     // The GitHub App and a project's repository (epic #E177).
     GitHubCommand,
     // A project's repository on any forge, through a code account (#Q4972).

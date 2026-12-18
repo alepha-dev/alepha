@@ -202,6 +202,10 @@ export class AgentJobService {
       (request.questNumber !== undefined && this.oneQuest(request) !== undefined
         ? `q${request.questNumber}`
         : jobName);
+    const projectForPreamble =
+      request.lane === "chat"
+        ? undefined
+        : await this.projectOf(request.projectId);
     const prompt =
       request.lane === "chat"
         ? request.prompt
@@ -213,6 +217,7 @@ export class AgentJobService {
               source.mode === "write"
                 ? await this.mergePolicyOf(request.projectId)
                 : undefined,
+              projectForPreamble?.repositoryProvider ?? undefined,
             ),
           );
     return this.port.start({
