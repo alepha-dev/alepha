@@ -89,6 +89,13 @@ export const appInstanceResourceSchema = appInstances.schema
      */
     behind: z.integer().min(0).optional(),
     /**
+     * Whether this copy can be upgraded to a stored `latest` archive right now
+     * (#Q5568): it has a deploy target, a runnable `latest` archive exists for
+     * its app and target runtime, and it is not already running that exact
+     * build. Omitted on `brief` reads so project switches pay no extra query.
+     */
+    canUpgradeLatest: z.boolean().optional(),
+    /**
      * The same run with its digest, which is what says which BYTES run here.
      *
      * `state`, `runtime` and `format` come from `getApp` alone, which reads the
