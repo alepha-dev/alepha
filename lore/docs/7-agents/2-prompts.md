@@ -204,14 +204,14 @@ With Plan's **Requirements** option on, its pages join the list:
 | Requirement list | nothing         |
 | Requirement view | the requirement |
 
-A page with something pinned shows a robot button: each pinned prompt opens on
-**Copy prompt** and **Run job**, which stays greyed out, saying no Agent host
-is ready, until the project has one. On a view, the page's item
-fills the prompt's arg of that type, so **Work on quest** pinned on the Quest
-view copies in one click. A prompt whose arg does not accept the item's status
-is not offered on it: **Work on quest** does not show on a completed quest.
-A row of a list offers, in its menu, what is pinned on its item's view, the
-row's item filled in.
+A page with something pinned shows a prompts button (the terminal icon): each
+pinned prompt opens on **Copy prompt** and **Run job**, which stays greyed out,
+saying no Agent host is ready, until the project has one. On a view, the page's
+item fills the prompt's arg of that type, so **Work on quest** pinned on the
+Quest view copies in one click. A prompt whose arg does not accept the item's
+status is not offered on it: **Work on quest** does not show on a completed
+quest. A row of a list offers, in its menu, what is pinned on its item's view,
+the row's item filled in.
 
 The built-ins come pinned to their pages, until you change where they show:
 
@@ -261,15 +261,16 @@ chosen host offers a signed-in `<Agent> (host)`; otherwise the dialog says so,
 links to Settings and offers no Run. The code the run finds is the prompt's own
 setting.
 
-The run leaves you on the page you were on. **Jobs**, the robot button beside
-the bell, says the job is queued, counts the jobs in flight with a ring turning
-while one runs, and says the job's name again when it ends. Open it for the
-project's jobs in flight and those that ended in the last 15 minutes, each with
-its host, its time and, while it runs, the last line of its transcript; a row
-opens the job in a panel beside the page, its transcript live, and **Open job**
-leads to its page, where the agent's final reply is the first thing once the
-job ends. **Run again** on a job's page opens the new job's page. See
-[Agent jobs](/lore/docs/agents-jobs).
+The run leaves you on the page you were on. On desktop, **Jobs** (the terminal
+button in the project footer status bar) briefly announces the queued job,
+counts the jobs in flight (`1 job`, `2 jobs`, or `0 jobs` when idle) with a
+live running dot, and announces the job's name again when it ends. Clicking it
+opens an upward list of the project's jobs in flight and those that ended in
+the last 15 minutes, each with its host, its time and, while it runs, the last
+line of its transcript; a row opens the job in a panel beside the page, its
+transcript live, and **Open job** leads to its page, where the agent's final
+reply is the first thing once the job ends. **Run again** on a job's page opens
+the new job's page. See [Agent jobs](/lore/docs/agents-jobs).
 
 A prompt that takes a **member** emails its final reply to that member when
 the run succeeds: **Weekly status** run every Monday lands in your mailbox.

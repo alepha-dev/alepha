@@ -16,56 +16,82 @@ no server-side model API keys to configure on Lore itself. When a project has
 
 ## Opening it
 
-Click the chat button, **Talk to Lore**, in a project's header. Lore opens in
-a card over the page's bottom corner, and the page under it stays usable, so a
-link in a reply opens the page beside the conversation. Drag the card by its
-header to move it out of the way (a double click puts it back in its corner), or
-expand it to the full-screen **harness**. Closing it fades it out without
-stopping the agent: an answer on its way keeps streaming, the button shows that
-the agent is still working, then that an answer is waiting, and reopening shows
-the conversation where it was.
+There are two ways to talk to the assistant, sharing the same live
+conversation:
 
-### The expanded harness
+- **Floating card (over Project or Chat).** Click **Talk to Lore** (the agent
+  button in the top bar). Lore opens in a floating card over the bottom corner
+  of the page (clearing the desktop footer status bar), and the page under it
+  stays usable so a link in a reply opens beside the conversation. Drag the
+  card by its header to move it out of the way (a double click puts it back in
+  its corner), or click **Open in Agents** to move the conversation onto its
+  full page. Closing the card fades it out without stopping the agent: an
+  answer on its way keeps streaming, the button shows that the agent is still
+  working, then that an answer is waiting, and reopening shows the conversation
+  where it was.
+- **Agents mode (`/<project>/agents`).** Switch the sidebar to **Agents** using
+  the **Project / Chat / Agents** mode switch, or click **Open in Agents** in
+  the floating card. Each conversation has a shareable URL
+  (`/<project>/agents/<conversationId>`, and `/<project>/agents/new` for a
+  fresh one). Clicking **Float over project** (or the top-bar agent button
+  while in Agents mode) returns to your last Project page with the same
+  conversation open in the floating card.
 
-Expanding the assistant opens a three-pane workspace sized for longer sessions:
+![The floating assistant card over the project dashboard](/screenshots/lore/assistant-float-light.png)
 
-- **Left rail**: lists `@lore` and the project's bots, a **New session** button,
-  your recent conversations with live status indicators (`running`, `paused`,
-  `warm`), and a link to the project's Chat rooms.
-- **Session strip**: runs across the top of the conversation and shows the
-  active runner, host, model, `./src` source mode, and a **warm** indicator when
-  a live runner process is ready on the host.
+### Agents mode
+
+Agents mode gives longer sessions a dedicated page with its own URL, built on
+two panes beside the project sidebar:
+
+- **Agents sidebar**: lists `@lore` and the project's bots, a **+ New session**
+  button, and your sessions grouped into collapsible sections — **Pinned**,
+  **Today**, **Yesterday**, the five previous local days, and **Older** (which
+  loads earlier sessions when expanded). Each session row shows a live status
+  indicator (`running`, `paused`, `warm`) and a **`...`** menu to **Pin** or
+  **Unpin** it; a collapsed group carries a dot whenever a session inside it is
+  running or waiting on confirmation.
+- **Toolbar and session strip**: sits at the top of the conversation with the
+  active session title, machine and model summary, warm indicator, and **Float
+  over project**.
 - **Conversation column**: centered at a readable measure, with per-answer
   **Copy** (raw Markdown) and **View job** (for members with `machine:read`)
   actions under every completed reply.
-- **Right inspector** (toggleable from the top bar, remembered in the browser):
+- **Right inspector** (collapsible to a rail on desktop, remembered in the
+  browser; opens in a sheet on narrow screens):
   - **Touched**: every Lore entity (`#Q`, `#E`, `#F`) and `./src` file touched
-    in the conversation; clicking an item scrolls to and opens the step that
+    in the conversation; clicking a file scrolls to and opens the step that
     produced it.
   - **Workspace**: the session's workspace directory, checked-out branch/ref,
-    short commit SHA, and source mode (`read` or `none`).
-  - **Session**: runner, account (or _signed in on the host_ for host-signed-in
-    runners), model, turn count, last turn duration, context usage meter, and a
-    **Restart warm session** action that recycles the host process while keeping
-    the conversation history.
+    short commit SHA, source mode (`read` or `none`), and conversation files.
+  - **Session**: machine, runner, account (or _signed in on the host_ for
+    host-signed-in runners), model, warm state, turn count, last turn duration,
+    context usage meter, and **Restart warm session**, which recycles the host
+    process while keeping the conversation history.
+  - **References beside the conversation**: on wide screens, clicking any `#Q`,
+    `#F`, or `#E` link in an answer or in the **Touched** tab opens a read-only
+    view of that quest, folio, or epic inside the inspector pane (expanding it
+    if collapsed), with a back arrow to return to your tab and **Open** to jump
+    to Project mode. Cmd/Ctrl-click and middle-click open the page in a new
+    tab.
 
-![The expanded Lore Bot harness with thread rail, session strip, conversation trace, and inspector](/screenshots/lore/assistant-harness-light.png)
+![Agents mode with grouped sessions in the sidebar, conversation trace, and right inspector](/screenshots/lore/assistant-harness-light.png)
 
-When a conversation is empty in the expanded harness, the starting surface
-shows the agent's portrait, a one-line Bay session summary (`Backed by <runner>
-on <machine> · <source mode>`), and up to six starter cards — up to four of the
+When a conversation is empty in Agents mode, the starting surface shows the
+agent's portrait, a one-line Bay session summary (`Backed by <runner> on
+<machine> · <source mode>`), and up to six starter cards — up to four of the
 project's chat skills, route-aware starters for the current page, and **Explore
 the codebase** when `./src` is mounted read-only. Clicking a starter card fills
 the composer and focuses it without sending so you can add context first.
 
 ### Composer, overrides, and queued follow-ups
 
-Each conversation in the assistant panel is stored as a private personal room
+Each conversation with the assistant is stored as a private personal room
 visible only to you (hidden from the project's room list and unread counts).
-Reopen an earlier conversation from the history menu (or the left rail when
-expanded): it lists your conversations in this project with whoever answers now,
-`@lore` or the project agent you picked. Moving to another project closes the
-card.
+Reopen an earlier conversation from the Agents sidebar or the floating card's
+history menu: it lists your conversations in this project with whoever answers
+now, `@lore` or the project agent you picked. Moving to another project closes
+the floating card.
 
 The box sends with **Enter**; **Shift+Enter** starts a new line, and the
 round button stops an answer while it runs. The microphone, where the

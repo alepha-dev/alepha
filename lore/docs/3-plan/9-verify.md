@@ -11,7 +11,7 @@ prompts are [built-in prompts](/lore/docs/agents-prompts): they need the
 
 ## The prompts
 
-Each page offers its prompts on its robot button, the item already filled
+Each page offers its prompts on its prompts button, the item already filled
 in. **Copy prompt** copies the words to paste into an agent; **Run job** runs
 them on the project's [Agent host](/lore/docs/agents-prompts).
 

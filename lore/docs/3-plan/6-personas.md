@@ -81,7 +81,7 @@ persona when the copy's **Persona sign-in** is on and has been deployed: Lore
 mints a sign-in link valid about a minute, used once. On a copy where it is
 off, the button opens the bare address, and its tooltip says why. The button
 is hidden when the persona names no copy, or the copy is gone, and is refused
-on a production copy whose persona sign-in was not confirmed. The robot
+on a production copy whose persona sign-in was not confirmed. The prompts
 button offers the persona's [prompts](/lore/docs/plan-verify): **Test a
 persona's use cases**, **Test a persona's stale use cases** and **Explore as
 a persona**. **Delete** is under the three dots.
