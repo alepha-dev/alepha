@@ -114,6 +114,7 @@ export class SigilSinkProvider {
    */
   protected readonly pending = new Map<string, PendingBatch>();
   protected oldestPendingAt?: number;
+  protected flushing?: Promise<void>;
 
   /**
    * What this app collects, straight from `SIGIL_CONFIG`.
@@ -484,7 +485,7 @@ export class SigilSinkProvider {
     if (this.oldestPendingAt === undefined && this.hasPending()) {
       this.oldestPendingAt = now;
     }
-    if (this.isDue(now)) {
+    if (this.isDue(now) && !this.flushing) {
       await this.flush();
     }
   }
@@ -679,6 +680,29 @@ export class SigilSinkProvider {
    * than starting a fresh window.
    */
   public async flush(): Promise<void> {
+    while (this.flushing) {
+      await this.flushing;
+    }
+    if (!this.hasPending()) return;
+
+    let release!: () => void;
+    this.flushing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    try {
+      await this.flushOnce();
+    } finally {
+      this.flushing = undefined;
+      release();
+    }
+  }
+
+  /**
+   * Snapshots and delivers one capped batch cycle under the single-flight
+   * lock held by {@link flush}.
+   */
+  protected async flushOnce(): Promise<void> {
     if (!this.hasPending()) return;
 
     // One envelope per stamp. Snapshotted first, because a batch that empties

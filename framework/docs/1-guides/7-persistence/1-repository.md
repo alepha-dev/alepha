@@ -398,6 +398,11 @@ does, so no statement binds more values than the driver accepts (100 on
 Cloudflare D1). Like `createMany`'s, the batches are not one atomic unit
 unless the call runs inside `$transactional`.
 
+Pass `{ returning: false }` when callers do not need the upserted rows: on
+tables without an active soft-delete guard (or with `{ force: true }`), this
+omits the `RETURNING` clause and returns `[]`, avoiding row materialization on
+write-heavy batches.
+
 ## Update Methods
 
 ### updateOne

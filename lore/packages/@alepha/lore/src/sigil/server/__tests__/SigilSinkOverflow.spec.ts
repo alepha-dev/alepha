@@ -95,4 +95,82 @@ describe("SigilSinkProvider overflow", () => {
 
     expect(sentEnvelopes(http)).toHaveLength(1);
   });
+
+  it("serializes concurrent ingest() and flush() calls including over-cap remainders (#Q5611)", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const gates: Array<() => void> = [];
+
+    class GatedHttpClient extends HttpClient {
+      public calls: Array<{ url: string; body: any }> = [];
+
+      async fetch(url: string, opts: any): Promise<any> {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        this.calls.push({ url, body: opts?.body });
+        await new Promise<void>((resolve) => {
+          gates.push(resolve);
+        });
+        inFlight -= 1;
+        return { data: {}, status: 204 };
+      }
+    }
+
+    const alepha = Alepha.create({
+      env: {
+        NODE_ENV: "production",
+        APP_SECRET: "test-secret",
+        SERVER_PORT: 0,
+        SIGIL_SINK: "https://sigil.example.com/",
+        SIGIL_KEY: "tk_secret",
+        SIGIL_SALT: "salt_secret",
+      },
+    }).with({ provide: HttpClient, use: GatedHttpClient });
+    const provider = alepha.inject(SigilSinkProvider);
+    const http = alepha.inject(HttpClient) as GatedHttpClient;
+    await alepha.start();
+
+    // First ingest exceeds the 50-view cap, leaving a 10-view remainder whose
+    // `oldestPendingAt` stays due. While its deliver() is still in flight,
+    // concurrent ingest() calls must NOT start overlapping deliver() runs.
+    const firstIngest = provider.ingest({ views: views(60, 0) });
+    expect(gates).toHaveLength(1);
+
+    await provider.ingest({ views: views(5, 60) });
+    await provider.ingest({ views: views(5, 65) });
+    expect(gates).toHaveLength(1);
+    expect(maxInFlight).toBe(1);
+
+    // Concurrent explicit flush() calls also wait their turn instead of
+    // overlapping the active deliver(), and a third waiter stays pending until
+    // the second delivery finishes rather than returning once pending is empty.
+    let thirdSettled = false;
+    const secondFlush = provider.flush();
+    const thirdFlush = (async () => {
+      await provider.flush();
+      thirdSettled = true;
+    })();
+    expect(gates).toHaveLength(1);
+
+    // Release the first deliver(); the queued flush() takes the remaining 20
+    // views next, and the third flush() waits for that delivery to settle.
+    gates.shift()!();
+    await firstIngest;
+    expect(gates).toHaveLength(1);
+    expect(maxInFlight).toBe(1);
+    await Promise.resolve();
+    expect(thirdSettled).toBe(false);
+
+    gates.shift()!();
+    await Promise.all([secondFlush, thirdFlush]);
+    expect(thirdSettled).toBe(true);
+
+    expect(maxInFlight).toBe(1);
+    const all = sentEnvelopes(http as unknown as RecordingHttpClient);
+    expect(all).toHaveLength(2);
+    expect(all[0].views).toHaveLength(50);
+    expect(all[1].views).toHaveLength(20);
+    const paths = all.flatMap((e) => e.views.map((v: any) => v.path));
+    expect(new Set(paths).size).toBe(70);
+  });
 });

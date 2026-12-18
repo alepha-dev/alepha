@@ -214,10 +214,41 @@ export class OrmAnalyticsProvider extends AnalyticsProvider {
       return record;
     });
 
+    const target = [AnalyticsEntityFactory.TIME_COLUMN, ...dimensions];
+    values.sort((a, b) => this.compareTarget(a, b, target));
+
     await raw.upsertMany(values, {
-      target: [AnalyticsEntityFactory.TIME_COLUMN, ...dimensions],
+      target,
       set: this.upsertSet(dataset, raw),
+      returning: false,
     });
+  }
+
+  /**
+   * Orders upsert rows deterministically by the conflict target
+   * `(time_bucket, ...dimensions)` so concurrent `ON CONFLICT DO UPDATE`
+   * batches acquire Postgres row locks in the same order.
+   */
+  protected compareTarget(
+    a: Record<string, string | number | null>,
+    b: Record<string, string | number | null>,
+    target: string[],
+  ): number {
+    for (const key of target) {
+      const av = a[key];
+      const bv = b[key];
+      if (av === bv) continue;
+      if (av == null) return -1;
+      if (bv == null) return 1;
+      if (typeof av === "number" && typeof bv === "number") {
+        return av - bv;
+      }
+      const as = String(av);
+      const bs = String(bv);
+      if (as < bs) return -1;
+      if (as > bs) return 1;
+    }
+    return 0;
   }
 
   public async query(

@@ -447,6 +447,139 @@ describe.each([
   });
 });
 
+describe("OrmAnalyticsProvider upsert ordering and returning (#Q5611)", () => {
+  class RecordingSqliteProvider extends NodeSqliteProvider {
+    public readonly preparedSql: string[] = [];
+
+    protected override initDrizzle(): void {
+      const database = this.sqlite as unknown as {
+        prepare: (text: string) => unknown;
+      };
+      const prepare = database.prepare.bind(database);
+      database.prepare = (text: string) => {
+        this.preparedSql.push(text);
+        return prepare(text);
+      };
+      super.initDrizzle();
+    }
+  }
+
+  it("sorts upsert rows deterministically by (time_bucket, ...dimensions) and omits RETURNING", async ({
+    expect,
+  }) => {
+    const requestDataset = {
+      name: "orm_ordered_requests",
+      index: "sigilId",
+      dimensions: z.object({
+        sigilId: z.string(),
+        route: z.string(),
+        bucket: z.number(),
+      }),
+      measures: z.object({ samples: z.number() }),
+      slots: {
+        dimensions: ["bucket", "route", "sigilId"],
+        measures: ["samples"],
+      },
+    };
+
+    const alepha = Alepha.create().with({
+      provide: DatabaseProvider,
+      use: RecordingSqliteProvider,
+    });
+    alepha.store.mut(nodeSqliteOptions, (old) => ({
+      ...old,
+      path: "sqlite://:memory:",
+    }));
+
+    const provider = alepha.inject(OrmAnalyticsProvider);
+    const db = alepha.inject(DatabaseProvider) as RecordingSqliteProvider;
+    provider.register(requestDataset);
+
+    const capturedBatches: Array<Array<Record<string, unknown>>> = [];
+    alepha.events.on("repository:create:before", ({ tableName, data }) => {
+      if (tableName === "analytics_orm_ordered_requests_raw") {
+        capturedBatches.push(data as Array<Record<string, unknown>>);
+      }
+    });
+
+    await alepha.start();
+    try {
+      await provider.record(requestDataset, [
+        {
+          hour: "2026-08-09T11",
+          sigilId: "s1",
+          route: "/b",
+          bucket: 2,
+          samples: 1,
+        },
+        {
+          hour: "2026-08-09T10",
+          sigilId: "s1",
+          route: "/a",
+          bucket: 10,
+          samples: 1,
+        },
+        {
+          hour: "2026-08-09T10",
+          sigilId: "s1",
+          route: "/a",
+          bucket: 2,
+          samples: 1,
+        },
+        {
+          hour: "2026-08-09T10",
+          sigilId: "s1",
+          route: "/b",
+          bucket: 1,
+          samples: 1,
+        },
+        {
+          hour: "2026-08-09T10",
+          sigilId: "s2",
+          route: "/a",
+          bucket: 1,
+          samples: 1,
+        },
+      ]);
+
+      expect(capturedBatches).toHaveLength(1);
+      // Sorted by [time_bucket, bucket, route, sigilId] (alphabetical dimensions).
+      expect(
+        capturedBatches[0].map((r) => [
+          r.time_bucket,
+          r.bucket,
+          r.route,
+          r.sigilId,
+        ]),
+      ).toEqual([
+        ["2026-08-09T10", 1, "/a", "s2"],
+        ["2026-08-09T10", 1, "/b", "s1"],
+        ["2026-08-09T10", 2, "/a", "s1"],
+        ["2026-08-09T10", 10, "/a", "s1"],
+        ["2026-08-09T11", 2, "/b", "s1"],
+      ]);
+
+      const upsertSql = db.preparedSql.find(
+        (sqlText) =>
+          sqlText
+            .toLowerCase()
+            .includes("analytics_orm_ordered_requests_raw") &&
+          sqlText.toLowerCase().includes("on conflict"),
+      );
+      expect(upsertSql).toBeDefined();
+      expect(upsertSql!.toLowerCase()).not.toContain("returning");
+
+      const result = await provider.query(requestDataset, {
+        since: "2026-08-09",
+        select: { samples: "sum" },
+      });
+      expect(result.rows).toEqual([{ samples: 5 }]);
+    } finally {
+      await alepha.stop();
+    }
+  });
+});
+
 analyticsConformance("orm", async (datasets) => {
   const alepha = Alepha.create().with(AlephaOrmTestPostgres);
   const provider = alepha.inject(OrmAnalyticsProvider);
