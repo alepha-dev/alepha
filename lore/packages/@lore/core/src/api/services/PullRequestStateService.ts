@@ -26,8 +26,39 @@ import {
   type GitHubWebhookContext,
   GitHubWebhookHandlers,
 } from "./GitHubWebhookHandlers.ts";
+import { ProjectEvents } from "./ProjectEvents.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 import { type SourceEvent, SourceRepository } from "./SourceRepository.ts";
+
+/**
+ * Input for mirroring a native Lore pull request into `@lore/core`'s
+ * `pull_requests` table inside the caller's open database transaction
+ * (#Q5442, #E225).
+ */
+export interface NativePullRequestSync {
+  connection: ProjectRepository;
+  number: number;
+  title: string;
+  url: string;
+  headRef: string;
+  baseRef: string;
+  headSha: string;
+  state: PullRequestRow["state"];
+  checks?: PullRequestRow["checks"];
+  review?: PullRequestRow["review"];
+  mergeableState?: string;
+  statuses?: Record<string, string>;
+  failingChecks?: NonNullable<PullRequestRow["failingChecks"]>;
+  authorLogin?: string;
+  readyAt?: string;
+  mergedAt?: string;
+  closedAt?: string | null;
+  event: string;
+  action?: string;
+  actorId?: string;
+  body?: string;
+  silent?: boolean;
+}
 
 /**
  * What changed on a pull request with one delivery (#Q4367, #Q4368): the row
@@ -45,6 +76,11 @@ export interface PullRequestChange {
    * The pull request's body, capped: read for `#Q12`, never kept.
    */
   body?: string;
+  /**
+   * The Lore user who caused this native change (#Q5442), so Plan attributes
+   * `#Q<n>`/`#E<n>` attachments without a GitHub identity lookup.
+   */
+  actorId?: string;
   /**
    * A backfill at connect (#Q4367): attach, raise nothing (the epic review's
    * answer to item 26).
@@ -130,6 +166,7 @@ export class PullRequestStateService {
   protected readonly handlers = $inject(GitHubWebhookHandlers);
   protected readonly text = $inject(GitHubText);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly projectEvents = $inject(ProjectEvents);
   protected readonly repositories = $inject(ProjectRepositoryService);
   protected readonly forges = $inject(CodeForgeRegistry);
   protected readonly client = $inject(GitHubClient);
@@ -1486,7 +1523,98 @@ export class PullRequestStateService {
     });
   }
 
-  protected async notify(change: PullRequestChange): Promise<void> {
+  /**
+   * Writes a native Lore pull request into `pull_requests` and emits its
+   * transition event inside the caller's open `database.transactional(...)`
+   * block (#Q5442, #E225). Zero statuses default to `checks: "none"` (never
+   * `"pending"`). Returns the {@link PullRequestChange} so the caller can
+   * invoke {@link notify} immediately after the transaction commits.
+   */
+  async syncNative(input: NativePullRequestSync): Promise<PullRequestChange> {
+    const { connection } = input;
+    const before = await this.byNumber(connection, input.number);
+    const checks: PullRequestRow["checks"] =
+      input.checks ?? before?.checks ?? "none";
+    const review: PullRequestRow["review"] =
+      input.review ?? before?.review ?? "none";
+    const data: Partial<PullRequestRow> = {
+      projectId: connection.projectId,
+      codeProvider: connection.codeProvider,
+      baseUrl: connection.baseUrl,
+      repositoryId: connection.repositoryId,
+      repository: connection.fullPath,
+      number: input.number,
+      title: (input.title || `#${input.number}`).slice(0, 500),
+      url: input.url.slice(0, 500),
+      headRef: input.headRef.slice(0, 255),
+      baseRef: input.baseRef.slice(0, 255),
+      headSha: input.headSha.slice(0, 64),
+      state: input.state,
+      checks,
+      review,
+      ...(input.authorLogin !== undefined
+        ? { authorLogin: input.authorLogin.slice(0, 100) }
+        : {}),
+      ...(input.mergeableState !== undefined
+        ? { mergeableState: input.mergeableState.slice(0, 20) }
+        : {}),
+      ...(input.statuses !== undefined ? { statuses: input.statuses } : {}),
+      ...(input.failingChecks !== undefined
+        ? { failingChecks: input.failingChecks.slice(-20) }
+        : {}),
+      ...(input.readyAt !== undefined ? { readyAt: input.readyAt } : {}),
+      ...(input.mergedAt !== undefined ? { mergedAt: input.mergedAt } : {}),
+      ...(input.closedAt !== undefined
+        ? { closedAt: input.closedAt as never }
+        : {}),
+      ...(input.state !== "open" ? { queued: false } : {}),
+    };
+    const next = {
+      ...before,
+      ...data,
+      ...(input.closedAt === null ? { closedAt: undefined } : {}),
+    } as PullRequestRow;
+    const event =
+      !input.silent && this.transitions
+        ? await this.transitions({
+            before,
+            row: next,
+            connection,
+            ...(input.action ? { action: input.action } : {}),
+            ...(input.actorId ? { actorId: input.actorId } : {}),
+          })
+        : undefined;
+    const row = before
+      ? await this.rows.updateById(before.id, data)
+      : await this.rows.create({
+          id: crypto.randomUUID(),
+          ...data,
+          suites: {},
+          statuses: input.statuses ?? {},
+          failingChecks: input.failingChecks?.slice(-20) ?? [],
+        } as PullRequestRow);
+    if (event) {
+      await this.projectEvents.emit({
+        projectId: event.projectId,
+        name: event.name,
+        subjectId: event.subjectId,
+        fields: event.fields,
+        ...(event.actorId ? { actorId: event.actorId } : {}),
+      });
+    }
+    return {
+      row,
+      ...(before ? { before } : {}),
+      event: input.event,
+      ...(input.action ? { action: input.action } : {}),
+      connection,
+      ...(input.actorId ? { actorId: input.actorId } : {}),
+      ...(input.body ? { body: input.body.slice(0, 65_536) } : {}),
+      ...(input.silent ? { silent: true } : {}),
+    };
+  }
+
+  public async notify(change: PullRequestChange): Promise<void> {
     for (const listener of this.pullRequestListeners) await listener(change);
   }
 }
