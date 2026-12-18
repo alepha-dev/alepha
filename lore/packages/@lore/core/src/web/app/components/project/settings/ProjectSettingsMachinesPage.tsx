@@ -3,6 +3,9 @@ import {
   cn,
   SecretReveal,
   TimeAgo,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   textLinkUnderlineClassName,
   useDialog,
   useToast,
@@ -639,66 +642,98 @@ const ProjectSettingsMachinesPage = () => {
             sortable: true,
             mobile: "title",
             cell: (row) => (
-              <span className="flex items-center gap-2">
-                {/* The machine's console (#Q5091), under this project. */}
-                {project?.slug ? (
-                  <Link
-                    href={router.path("machineOverview", {
-                      params: {
-                        projectSlug: project.slug,
-                        machineSlug: row.slug,
-                      },
-                    })}
-                    className={cn(
-                      textLinkUnderlineClassName,
-                      "hover:text-foreground font-medium",
-                    )}
-                    data-testid="machine-slug"
-                    // The machine's page, not the side panel.
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    {row.slug}
-                  </Link>
-                ) : (
-                  <span className="font-medium" data-testid="machine-slug">
-                    {row.slug}
-                  </span>
-                )}
-                {/* Its Display name, beside the slug that stays its address
-                    (#Q5269), muted as the console header shows it. */}
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex items-center gap-1.5">
+                  {/* The machine's console (#Q5091), under this project. */}
+                  {project?.slug ? (
+                    <Link
+                      href={router.path("machineOverview", {
+                        params: {
+                          projectSlug: project.slug,
+                          machineSlug: row.slug,
+                        },
+                      })}
+                      className={cn(
+                        textLinkUnderlineClassName,
+                        "hover:text-foreground font-medium whitespace-nowrap",
+                      )}
+                      data-testid="machine-slug"
+                      // The machine's page, not the side panel.
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {row.slug}
+                    </Link>
+                  ) : (
+                    <span
+                      className="font-medium whitespace-nowrap"
+                      data-testid="machine-slug"
+                    >
+                      {row.slug}
+                    </span>
+                  )}
+                  {row.default && (
+                    <Badge
+                      variant="secondary"
+                      className="h-4 px-1.5 text-[10px]"
+                      data-testid="machine-default"
+                    >
+                      {tr("machines.default")}
+                    </Badge>
+                  )}
+                  {!row.home && (
+                    <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                      {tr("machines.lentBy", {
+                        args: [row.homeProjectSlug ?? ""],
+                      })}
+                    </Badge>
+                  )}
+                </span>
+                {/* Its Display name, stacked muted under the slug (#Q5525). */}
                 {row.label && (
                   <span
-                    className="text-muted-foreground truncate text-sm"
+                    className="text-muted-foreground truncate text-xs"
                     data-testid="machine-label"
                   >
                     {row.label}
                   </span>
-                )}
-                {row.default && (
-                  <Badge variant="secondary" data-testid="machine-default">
-                    {tr("machines.default")}
-                  </Badge>
-                )}
-                {!row.home && (
-                  <Badge variant="outline">
-                    {tr("machines.lentBy", {
-                      args: [row.homeProjectSlug ?? ""],
-                    })}
-                  </Badge>
                 )}
               </span>
             ),
           },
           capacity: {
             label: tr("machines.table.capacity"),
-            cell: (row) => (
-              <span
-                className="text-muted-foreground text-xs whitespace-nowrap"
-                data-testid="machine-capacity"
-              >
-                {MachineSummaryFormat.capacity(row.summary?.hardware)}
-              </span>
-            ),
+            cell: (row) => {
+              const compact = MachineSummaryFormat.capacityCompact(
+                row.summary?.hardware,
+              );
+              const full = MachineSummaryFormat.capacity(row.summary?.hardware);
+              if (!compact) return null;
+              if (!full || full === compact) {
+                return (
+                  <span
+                    className="text-muted-foreground text-xs whitespace-nowrap tabular-nums"
+                    data-testid="machine-capacity"
+                  >
+                    {compact}
+                  </span>
+                );
+              }
+              return (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        className="text-muted-foreground text-xs whitespace-nowrap tabular-nums"
+                        data-testid="machine-capacity"
+                      />
+                    }
+                  >
+                    {compact}
+                  </TooltipTrigger>
+                  <TooltipContent>{full}</TooltipContent>
+                </Tooltip>
+              );
+            },
           },
           load: {
             label: tr("machines.table.load"),
@@ -772,13 +807,21 @@ const ProjectSettingsMachinesPage = () => {
           state: {
             label: tr("machines.table.state"),
             cell: (row) => (
-              <Badge
-                variant="tint"
-                tone={
-                  row.online ? "success" : row.enrolled ? "danger" : "neutral"
-                }
+              <span
+                className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap"
                 data-testid="machine-state"
               >
+                <span
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    row.online
+                      ? "bg-success"
+                      : row.enrolled
+                        ? "bg-danger"
+                        : "bg-muted-foreground/50",
+                  )}
+                  aria-hidden
+                />
                 {tr(
                   row.online
                     ? "machines.state.online"
@@ -786,14 +829,14 @@ const ProjectSettingsMachinesPage = () => {
                       ? "machines.state.offline"
                       : "machines.state.waiting",
                 )}
-              </Badge>
+              </span>
             ),
           },
           version: {
             label: tr("machines.table.version"),
             cell: (row) =>
               row.version ? (
-                <span className="flex items-center gap-2 font-mono text-xs">
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs whitespace-nowrap">
                   <span
                     className={cn(
                       row.summary?.version === "behind" && "text-warning-text",
@@ -806,15 +849,26 @@ const ProjectSettingsMachinesPage = () => {
                     {row.version}
                   </span>
                   {row.upgradable && (
-                    <Badge
-                      variant="tint"
-                      tone="warning"
-                      data-testid="machine-upgradable"
-                    >
-                      {tr("machines.upgradable", {
-                        args: [row.targetVersion ?? ""],
-                      })}
-                    </Badge>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span
+                            className="text-warning-text inline-flex items-center"
+                            data-testid="machine-upgradable"
+                            aria-label={tr("machines.upgradable", {
+                              args: [row.targetVersion ?? ""],
+                            })}
+                          />
+                        }
+                      >
+                        <ArrowUpCircle className="size-3.5" />
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {tr("machines.upgradable", {
+                          args: [row.targetVersion ?? ""],
+                        })}
+                      </TooltipContent>
+                    </Tooltip>
                   )}
                 </span>
               ) : null,
@@ -822,11 +876,12 @@ const ProjectSettingsMachinesPage = () => {
           modules: {
             label: tr("machines.table.modules"),
             cell: (row) => (
-              <span className="flex flex-wrap gap-1.5">
+              <span className="flex flex-nowrap items-center gap-1">
                 {row.modules.map((module) => (
                   <MachineModuleBadge
                     key={module}
                     module={module}
+                    compact
                     checks={
                       row.summary?.health.state === "unknown"
                         ? undefined
@@ -838,6 +893,7 @@ const ProjectSettingsMachinesPage = () => {
                   <MachineModuleBadge
                     module="ingress"
                     mode={row.ingress}
+                    compact
                     checks={
                       row.summary?.health.state === "unknown"
                         ? undefined
@@ -866,10 +922,10 @@ const ProjectSettingsMachinesPage = () => {
               row.lastSeenAt ? (
                 <TimeAgo
                   value={row.lastSeenAt}
-                  className="text-muted-foreground text-xs"
+                  className="text-muted-foreground text-xs whitespace-nowrap"
                 />
               ) : (
-                <span className="text-muted-foreground text-xs">
+                <span className="text-muted-foreground text-xs whitespace-nowrap">
                   {tr("machines.neverSeen")}
                 </span>
               ),

@@ -425,9 +425,23 @@ describe("ProjectSettingsMachinesPage", () => {
     const mine = rowOf("ovh-2").textContent ?? "";
     expect(mine).toContain("Online");
     expect(mine).toContain("1.3.0");
-    expect(mine).toContain("1.4.0 available");
-    expect(mine).toContain("metrics");
-    expect(mine).toContain("caddy");
+    // Upgradable indicator is compact inline with full version in its label/tooltip (#Q5525).
+    expect(
+      within(rowOf("ovh-2"))
+        .getByTestId("machine-upgradable")
+        .getAttribute("aria-label"),
+    ).toBe("1.4.0 available");
+    // Modules render as compact icon-only chips with aria-label & tooltip (#Q5525).
+    expect(
+      within(rowOf("ovh-2"))
+        .getByTestId("machine-module-metrics")
+        .getAttribute("aria-label"),
+    ).toBe("metrics");
+    expect(
+      within(rowOf("ovh-2"))
+        .getByTestId("machine-module-ingress")
+        .getAttribute("aria-label"),
+    ).toBe("ingress caddy");
     const lent = rowOf("box").textContent ?? "";
     expect(lent).toContain("Offline");
     expect(lent).toContain("Lent by infra");
@@ -440,17 +454,21 @@ describe("ProjectSettingsMachinesPage", () => {
     ).toHaveProperty("pathname", "/acme/machines/ovh-2");
   });
 
-  it("shows a machine's Display name beside its slug, and none when unset (#Q5269)", async ({
+  it("stacks a machine's Display name beneath its slug, and omits it when unset (#Q5269, #Q5525)", async ({
     expect,
   }) => {
     await show();
     const studio = within(rowOf("studio"));
-    expect(studio.getByTestId("machine-slug").textContent).toBe("studio");
-    expect(studio.getByTestId("machine-label").textContent).toBe("Office Mac");
+    const slug = studio.getByTestId("machine-slug");
+    const label = studio.getByTestId("machine-label");
+    expect(slug.textContent).toBe("studio");
+    expect(label.textContent).toBe("Office Mac");
+    // Stacked under the slug row inside a flex-col wrapper.
+    expect(label.parentElement?.className).toContain("flex-col");
     expect(within(rowOf("ovh-2")).queryByTestId("machine-label")).toBeNull();
   });
 
-  it("colours each module, and dims one the doctor warns about (#Q5274)", async ({
+  it("colours each compact module icon chip and names it with doctor health in its tooltip (#Q5274, #Q5525)", async ({
     expect,
   }) => {
     await show();
@@ -458,48 +476,73 @@ describe("ProjectSettingsMachinesPage", () => {
       "machine-module-metrics",
     );
     expect(metrics.dataset.health).toBe("healthy");
+    expect(metrics.textContent).toBe("");
     expect(
       within(rowOf("ovh-2")).getByTestId("machine-module-ingress").textContent,
-    ).toBe("ingress caddy");
+    ).toBe("");
     const runners = within(rowOf("box")).getByTestId("machine-module-runners");
     expect(runners.dataset.health).toBe("unhealthy");
     fireEvent.mouseEnter(runners);
     fireEvent.focus(runners);
     await waitFor(() => {
+      expect(document.body.textContent).toContain("runners");
       expect(document.body.textContent).toContain("claude is not signed in");
     });
   });
 
-  it("sums each machine up: capacity, load, jobs, lends and version (#Q5273)", async ({
+  it("sums each machine up compactly inline with details on hover: capacity, load, jobs, lends and version (#Q5273, #Q5525)", async ({
     expect,
   }) => {
     await show();
     const busy = within(rowOf("ovh-2"));
     expect(busy.getByTestId("machine-capacity").textContent).toBe(
-      "12 × i7-8850H · 31 GB",
+      "12c · 31 GB",
     );
-    // CPU, memory and disk, on every machine that reports one (#Q5302).
-    expect(busy.getByTestId("machine-load").textContent).toContain("86%");
-    expect(busy.getByTestId("machine-jobs").textContent).toContain(
-      "1/1 · 0/3 · 0/1",
+    // Compact single-line load summary inline (CPU · Mem · Disk, #Q5525).
+    const busyLoad = busy.getByTestId("machine-load");
+    expect(busyLoad.textContent).toBe("62%·48%·86%");
+    expect(busyLoad.getAttribute("aria-label")).toBe(
+      "CPU 62%, Mem 48%, Disk 86%",
     );
-    expect(busy.getByTestId("machine-jobs").textContent).toContain("Busy");
-    expect(busy.getByTestId("machine-queued").textContent).toBe("2 queued");
+    // Hovering opens the HoverCard with the full CPU/Mem/Disk bars and 24h section.
+    fireEvent.mouseEnter(busyLoad);
+    fireEvent.focus(busyLoad);
+    await waitFor(() => {
+      const card = screen.getByTestId("machine-load-card");
+      expect(card.textContent).toContain("CPU");
+      expect(card.textContent).toContain("62%");
+      expect(card.textContent).toContain("Mem");
+      expect(card.textContent).toContain("48%");
+      expect(card.textContent).toContain("Disk");
+      expect(card.textContent).toContain("86%");
+      expect(card.textContent).toContain("CPU, last 24 hours");
+    });
+    fireEvent.mouseLeave(busyLoad);
+    // Compact jobs total + queued count inline, with per-lane details in tooltip.
+    const busyJobs = busy.getByTestId("machine-jobs");
+    expect(busyJobs.textContent).toBe("1/5+2");
+    expect(busyJobs.dataset.busy).toBe("true");
+    expect(busy.getByTestId("machine-queued").textContent).toBe("+2");
+    fireEvent.mouseEnter(busyJobs);
+    fireEvent.focus(busyJobs);
+    await waitFor(() => {
+      expect(document.body.textContent).toContain("1/1 (Busy)");
+      expect(document.body.textContent).toContain("2 queued");
+    });
     expect(busy.getByTestId("machine-lend").dataset.default).toBe("true");
     expect(busy.getByTestId("machine-version").dataset.state).toBe("behind");
 
     const mac = within(rowOf("studio"));
-    expect(mac.getByTestId("machine-capacity").textContent).toBe(
-      "10 × Apple M1 Pro · 16 GB",
+    expect(mac.getByTestId("machine-capacity").textContent).toBe("10c · 16 GB");
+    // macOS reports no CPU percent: aria-label and HoverCard label it Load.
+    expect(mac.getByTestId("machine-load").textContent).toBe("31%·71%·40%");
+    expect(mac.getByTestId("machine-load").getAttribute("aria-label")).toBe(
+      "Load 31%, Mem 71%, Disk 40%",
     );
-    // macOS reports no CPU percent: the load per core, labelled so.
-    expect(mac.getByTestId("machine-load").textContent).toContain("Load");
-    expect(mac.getByTestId("machine-load").textContent).toContain("Disk");
-    expect(mac.getByTestId("machine-load").textContent).toContain("40%");
-    expect(mac.getByTestId("machine-jobs").textContent).not.toContain("Busy");
+    expect(mac.getByTestId("machine-jobs").dataset.busy).toBeUndefined();
     expect(mac.getByTestId("machine-version").dataset.state).toBe("custom");
 
-    // Offline: its last reading, greyed, with its age.
+    // Offline: its last reading, greyed, keeping offline marker.
     expect(
       within(rowOf("box")).getByTestId("machine-load").dataset.offline,
     ).toBe("true");

@@ -1,4 +1,4 @@
-import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
+import { Badge, cn, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { Bot, Box, ChartLine, Cloud, Lock, Puzzle } from "lucide-react";
 import type { ComponentType } from "react";
@@ -15,6 +15,11 @@ export interface MachineModuleBadgeProps {
    * sends no doctor part, which then dims nothing.
    */
   checks?: MachineDoctorCheck[];
+  /**
+   * Compact icon-only chip for dense table cells (#Q5525): renders only the
+   * coloured icon and names the module above its health status in the tooltip.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -22,7 +27,7 @@ export interface MachineModuleBadgeProps {
  * its tooltip while a check of that module warns or fails.
  */
 const MachineModuleBadge = (props: MachineModuleBadgeProps) => {
-  const { module, mode, checks } = props;
+  const { module, mode, checks, compact } = props;
   const { tr } = useI18n();
   const key = module === "ingress" ? (mode ?? "caddy") : module;
   const look = LOOKS[key] ?? { icon: Puzzle, tone: "neutral" as const };
@@ -46,16 +51,29 @@ const MachineModuleBadge = (props: MachineModuleBadgeProps) => {
           <Badge
             variant={failing.length ? "outline" : "tint"}
             tone={failing.length ? undefined : look.tone}
-            className={failing.length ? "text-muted-foreground" : undefined}
+            className={cn(
+              compact && "size-6 rounded-md p-0",
+              failing.length && "text-muted-foreground",
+            )}
+            aria-label={compact ? label : undefined}
             data-testid={`machine-module-${module}`}
             data-health={failing.length ? "unhealthy" : "healthy"}
           />
         }
       >
         <Icon className={failing.length ? undefined : "opacity-80"} />
-        {label}
+        {!compact && label}
       </TooltipTrigger>
-      <TooltipContent className="whitespace-pre-line">{tip}</TooltipContent>
+      <TooltipContent className="whitespace-pre-line">
+        {compact ? (
+          <div className="flex flex-col gap-0.5">
+            <span className="font-medium">{label}</span>
+            <span className="opacity-80">{tip}</span>
+          </div>
+        ) : (
+          tip
+        )}
+      </TooltipContent>
     </Tooltip>
   );
 };
