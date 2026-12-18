@@ -403,10 +403,13 @@ export class ChatRoomService {
       ...new Set(rows.flatMap((row) => (row.agentId ? [row.agentId] : []))),
     ];
     const agents = ids.length
-      ? await this.agents.findMany({
-          where: { id: { inArray: ids } },
-          columns: ["id", "name", "avatar"],
-        })
+      ? await this.agents.findMany(
+          {
+            where: { id: { inArray: ids } },
+            columns: ["id", "name", "avatar"],
+          },
+          { force: true },
+        )
       : [];
     const agentById = new Map(agents.map((agent) => [agent.id, agent]));
     const seen = new Set<string>();

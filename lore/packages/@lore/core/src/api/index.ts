@@ -1045,6 +1045,11 @@ export {
   type ProjectMergeStep,
   type ProjectMergeStepPlan,
 } from "./services/ProjectMergeService.ts";
+export {
+  MAX_REF_NUMBERS,
+  parseRefNumbers,
+  type RefRow,
+} from "./parseRefNumbers.ts";
 export { projectMergeWrite } from "./projectMergeWrite.ts";
 export {
   ProjectMergeReferences,

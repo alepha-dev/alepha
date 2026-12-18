@@ -2,14 +2,14 @@ import { ProjectController } from "@lore/core/api";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
-import { AlephaOrm } from "alepha/orm";
+import { AlephaOrm, RepositoryProvider } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
-import { QuestController } from "../src/api/index.ts";
-import { LorePlanApi } from "../src/api/index.ts";
+import { quests } from "../src/api/entities/quests.ts";
+import { LorePlanApi, QuestController } from "../src/api/index.ts";
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 
@@ -114,7 +114,7 @@ describe("QuestController completeObjective", () => {
       { title: "Beta", completed: false },
     ]);
 
-    const repo = ctx.alepha.inject(QuestController).quests;
+    const repo = ctx.alepha.inject(RepositoryProvider).getRepository(quests);
     const row = await repo.findOne({ where: { id: { eq: questId } } });
     expect(row?.objectives.map((o) => o.id)).toEqual([0, 1]);
   });

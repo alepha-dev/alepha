@@ -4,12 +4,13 @@ import { AuditService } from "alepha/api/audits";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
-import { AlephaOrm } from "alepha/orm";
+import { AlephaOrm, RepositoryProvider } from "alepha/orm";
 import { AlephaSecurity, currentUserAtom } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
 import { describe, it } from "vitest";
 
+import { epics } from "../src/api/entities/epics.ts";
 import { EpicController, LorePlanApi } from "../src/api/index.ts";
 import { EpicTools, LorePlanMcp } from "../src/mcp/index.ts";
 
@@ -235,7 +236,7 @@ describe("epic review tools", () => {
       number: ctx.epic.number,
       items,
     });
-    const repo = ctx.alepha.inject(EpicController).epics;
+    const repo = ctx.alepha.inject(RepositoryProvider).getRepository(epics);
     await repo.updateById(ctx.epic.id, { status: "in_progress" });
 
     await expect(

@@ -86,29 +86,29 @@ import { WorkEventSources } from "../services/WorkEventSources.ts";
  * leave drafts out, an epic never does. See `computeProgressOf` below.
  */
 export class EpicController {
-  epics = $repository(epics);
+  protected readonly epics = $repository(epics);
   protected readonly eventSources = $inject(WorkEventSources);
-  quests = $repository(quests);
-  resources = $inject(ResourceRegistry);
-  linkService = $inject(ResourceLinkService);
-  bestEffort = $inject(BestEffort);
-  attachment = $inject(ReleaseAttachmentService);
-  cascade = $inject(ReleaseCascadeService);
-  dependencies = $inject(EpicDependencyService);
+  protected readonly quests = $repository(quests);
+  protected readonly resources = $inject(ResourceRegistry);
+  protected readonly linkService = $inject(ResourceLinkService);
+  protected readonly bestEffort = $inject(BestEffort);
+  protected readonly attachment = $inject(ReleaseAttachmentService);
+  protected readonly cascade = $inject(ReleaseCascadeService);
+  protected readonly dependencies = $inject(EpicDependencyService);
   /**
    * The epic phase gate: the quest set can change only while the epic is
    * `draft` or `ready`, and only those two statuses are set by hand. Every
    * refusal and its wording is written on the service, once, beside the two
    * automatic transitions the quest actions trigger.
    */
-  workflow = $inject(EpicWorkflowService);
+  protected readonly workflow = $inject(EpicWorkflowService);
   protected readonly landing = $inject(QuestLandingService);
-  audits = $inject(PlanAudits);
-  owned = $inject(OwnedResourceProvider);
-  questDeletion = $inject(QuestDeletionService);
-  shelving = $inject(QuestShelvingService);
-  drafts = $inject(QuestDraftService);
-  reviews = $inject(EpicReviewService);
+  protected readonly audits = $inject(PlanAudits);
+  protected readonly owned = $inject(OwnedResourceProvider);
+  protected readonly questDeletion = $inject(QuestDeletionService);
+  protected readonly shelving = $inject(QuestShelvingService);
+  protected readonly drafts = $inject(QuestDraftService);
+  protected readonly reviews = $inject(EpicReviewService);
   protected readonly ranks = $inject(RankService);
   protected readonly dt = $inject(DateTimeProvider);
 
@@ -135,7 +135,7 @@ export class EpicController {
       ...(metadata ? { metadata } : {}),
     });
   }
-  epicProgress = $inject(EpicProgressService);
+  protected readonly epicProgress = $inject(EpicProgressService);
 
   /**
    * Member gate on the project the route names directly.

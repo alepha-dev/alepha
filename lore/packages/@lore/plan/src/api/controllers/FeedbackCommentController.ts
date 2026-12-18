@@ -70,20 +70,20 @@ import { WorkEventSources } from "../services/WorkEventSources.ts";
  * its project's, never who may read it.
  */
 export class FeedbackCommentController {
-  comments = $repository(comments);
-  commentService = $inject(CommentService);
-  feedback = $repository(feedback);
-  users = $repository(users);
-  projects = $repository(projects);
-  fileRepo = $repository(files);
-  rateLimiter = $inject(FeedbackRateLimiter);
-  audits = $inject(PlanAudits);
-  mentions = $inject(MentionNotifier);
-  eventSources = $inject(WorkEventSources);
-  log = $logger();
-  security = $inject(ProjectSecurityService);
-  ranks = $inject(RankService);
-  dt = $inject(DateTimeProvider);
+  protected readonly comments = $repository(comments);
+  protected readonly commentService = $inject(CommentService);
+  protected readonly feedback = $repository(feedback);
+  protected readonly users = $repository(users);
+  protected readonly projects = $repository(projects);
+  protected readonly fileRepo = $repository(files);
+  protected readonly rateLimiter = $inject(FeedbackRateLimiter);
+  protected readonly audits = $inject(PlanAudits);
+  protected readonly mentions = $inject(MentionNotifier);
+  protected readonly eventSources = $inject(WorkEventSources);
+  protected readonly log = $logger();
+  protected readonly security = $inject(ProjectSecurityService);
+  protected readonly ranks = $inject(RankService);
+  protected readonly dt = $inject(DateTimeProvider);
 
   /**
    * How many comments a thread hands out at once. The tail, not the head:

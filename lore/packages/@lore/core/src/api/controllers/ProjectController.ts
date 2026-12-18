@@ -88,26 +88,29 @@ export class ProjectController {
    */
   protected static readonly NO_ACTIVITY_KIND = "__disabled__";
 
-  log = $logger();
-  alepha = $inject(Alepha);
+  protected readonly log = $logger();
+  protected readonly alepha = $inject(Alepha);
   protected readonly database = $inject(DatabaseProvider);
-  projectDeletion = $inject(ProjectDeletionService);
-  projects = $repository(projects);
-  organizations = $repository(organizations);
-  organizationMembers = $repository(organizationMembers);
-  memberService = $inject(OrganizationMemberService);
-  mentionEvents = $inject(MentionEvents);
+  protected readonly projectDeletion = $inject(ProjectDeletionService);
+  protected readonly projects = $repository(projects);
+  protected readonly organizations = $repository(organizations);
+  protected readonly organizationMembers = $repository(organizationMembers);
+  protected readonly memberService = $inject(OrganizationMemberService);
+  protected readonly mentionEvents = $inject(MentionEvents);
   /**
    * Relation-aware views of the two tables above, for the reads that used to
    * fetch one and then look up the other. Same tables, same rows — `include`
    * is the only thing they add.
    */
-  projectsWith = $repository(coreRelations, "projects");
-  membersWith = $repository(coreRelations, "organizationMembers");
-  usersWith = $repository(coreRelations, "users");
-  users = $repository(users);
-  fileRepo = $repository(files);
-  owned = $inject(OwnedResourceProvider);
+  protected readonly projectsWith = $repository(coreRelations, "projects");
+  protected readonly membersWith = $repository(
+    coreRelations,
+    "organizationMembers",
+  );
+  protected readonly usersWith = $repository(coreRelations, "users");
+  protected readonly users = $repository(users);
+  protected readonly fileRepo = $repository(files);
+  protected readonly owned = $inject(OwnedResourceProvider);
 
   /**
    * Project-member gate: the project creator, or any user holding a
@@ -135,23 +138,23 @@ export class ProjectController {
    */
   protected ownsAsOwner = (requires: string | string[]) =>
     $ownsProject({ requires, param: "id", whenArchived: "allow" });
-  projectMapper = $inject(ProjectResourceMapper);
-  limits = $inject(ProjectLimits);
-  slugs = $inject(ProjectSlugService);
-  projectSecurity = $inject(ProjectSecurityService);
+  protected readonly projectMapper = $inject(ProjectResourceMapper);
+  protected readonly limits = $inject(ProjectLimits);
+  protected readonly slugs = $inject(ProjectSlugService);
+  protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly capabilityRegistry = $inject(CapabilityRegistry);
-  audits = $inject(LoreAudits);
+  protected readonly audits = $inject(LoreAudits);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly dock = $inject(UserDockService);
-  auditService = $inject(AuditService);
-  counts = $inject(ProjectCountRegistry);
-  assignedWork = $inject(AssignedWorkRegistry);
-  gateMemo = $inject(ResourceGateMemoProvider);
-  recency = $inject(ProjectRecencyService);
-  projectPermissions = $inject(ProjectPermissions);
-  ranks = $inject(RankService);
-  defaultRanks = $inject(DefaultRankService);
-  capabilityHooks = $inject(ProjectCapabilityHooks);
+  protected readonly auditService = $inject(AuditService);
+  protected readonly counts = $inject(ProjectCountRegistry);
+  protected readonly assignedWork = $inject(AssignedWorkRegistry);
+  protected readonly gateMemo = $inject(ResourceGateMemoProvider);
+  protected readonly recency = $inject(ProjectRecencyService);
+  protected readonly projectPermissions = $inject(ProjectPermissions);
+  protected readonly ranks = $inject(RankService);
+  protected readonly defaultRanks = $inject(DefaultRankService);
+  protected readonly capabilityHooks = $inject(ProjectCapabilityHooks);
   protected readonly readers = $inject(ProjectReaderPermissions);
   protected readonly security = $inject(SecurityProvider);
 

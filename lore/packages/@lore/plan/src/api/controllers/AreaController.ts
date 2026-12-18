@@ -27,8 +27,8 @@ import { AreaService } from "../services/AreaService.ts";
  * merges" rule cannot drift between them.
  */
 export class AreaController {
-  areas = $repository(areas);
-  owned = $inject(OwnedResourceProvider);
+  protected readonly areas = $repository(areas);
+  protected readonly owned = $inject(OwnedResourceProvider);
 
   /**
    * The area gate. The param names an area, so the walk is area -> project;
@@ -37,9 +37,9 @@ export class AreaController {
    */
   protected ownsArea = (requires: string | string[]) =>
     $ownsProject({ requires, repository: () => this.areas, param: "id" });
-  quests = $repository(quests);
-  service = $inject(AreaService);
-  security = $inject(ProjectSecurityService);
+  protected readonly quests = $repository(quests);
+  protected readonly service = $inject(AreaService);
+  protected readonly security = $inject(ProjectSecurityService);
 
   getAreas = $action({
     path: "/getAreas/:projectId",

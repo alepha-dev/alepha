@@ -2,8 +2,10 @@ import {
   type ResourceRef,
   $ownsProject,
   BestEffort,
+  MAX_REF_NUMBERS,
   ResourceLinkService,
   auditResource,
+  parseRefNumbers,
 } from "@lore/core/api";
 import type { LinkSourceKind, LinkTargetKind } from "@lore/core/schemas";
 import { displayName } from "@lore/core/schemas";
@@ -85,7 +87,7 @@ type FolioListColumn =
 
 export class FolioController {
   protected readonly database = $inject(DatabaseProvider);
-  folios = $repository(folios);
+  protected readonly folios = $repository(folios);
   protected readonly directories = $repository(folioDirectories);
   /**
    * ...with the author attached, for the project activity feed.
@@ -205,7 +207,7 @@ export class FolioController {
    * names this many folios; the cap keeps a crafted query from turning into
    * dozens of D1 statements.
    */
-  static readonly MAX_REF_IDS = 500;
+  static readonly MAX_REF_IDS = MAX_REF_NUMBERS;
 
   /**
    * The columns `list` reads: every one {@link folioListEntrySchema}
@@ -385,14 +387,7 @@ export class FolioController {
       ),
     },
     handler: async ({ params, query }) => {
-      const shortIds = [
-        ...new Set(
-          query.shortIds
-            .split(",")
-            .map((entry) => Number(entry.trim()))
-            .filter((n) => Number.isSafeInteger(n) && n > 0),
-        ),
-      ].slice(0, FolioController.MAX_REF_IDS);
+      const shortIds = parseRefNumbers(query.shortIds) ?? [];
       if (shortIds.length === 0) return [];
       const rows = await this.folios.findMany({
         where: {

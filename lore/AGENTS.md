@@ -168,7 +168,7 @@ Not obvious from the code, so read them before writing any.
 - **No code outside classes**: no standalone functions or constants in service files, so everything stays substitutable.
 - **Never `private`**, always `protected`. No `_` prefix on class members.
 - **Never a single-line JSDoc** (`/** text */`): always the multi-line form.
-- **One schema per file.** The one exemption is a table filter's `schema`, inline in a `DataTable`'s `filters.fields` record. A schema naming a domain type is imported, never redeclared, and only from a module the browser can load: a `schemas/` file or a UI constant, never an entity or a server barrel.
+- **One schema per file.** Exemptions: a table filter's `schema` inline in a `DataTable`'s `filters.fields` record; MCP tool-schema family barrels (`src/mcp/schemas/*Schemas.ts`), where each tool's params/result pair is one contract; and machine wire-frame barrels, where a protocol's frame shapes form one discriminated union. A schema naming a domain type is imported, never redeclared, and only from a module the browser can load: a `schemas/` file or a UI constant, never an entity or a server barrel.
 - Rename files with `git mv`.
 
 ### Controllers stay pure

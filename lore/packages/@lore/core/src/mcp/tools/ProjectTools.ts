@@ -1,8 +1,7 @@
 import { $inject, Alepha, z } from "alepha";
-import { organizationMembers, RankService } from "alepha/api/organizations";
+import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import { $tool } from "alepha/mcp";
-import { $repository } from "alepha/orm";
 import { currentUserAtom } from "alepha/security";
 import {
   BadRequestError,
@@ -47,7 +46,6 @@ export class ProjectTools {
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly slugs = $inject(ProjectSlugService);
   protected readonly ranks = $inject(RankService);
-  protected readonly members = $repository(organizationMembers);
   protected readonly alepha = $inject(Alepha);
   protected readonly mcpScope = $inject(McpProjectScope);
   protected readonly reports = $inject(ProjectReportController);
@@ -70,10 +68,7 @@ export class ProjectTools {
     // A write tool on an archived project is refused (#Q4051).
     const guard = this.alepha.inject(ProjectArchiveGuard);
     if (guard.mcpWrite()) {
-      const row = await this.projectSecurity.projects.findOne(
-        { where: { id: { eq: id } } },
-        { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
-      );
+      const row = await this.projectSecurity.findProjectById(id);
       if (row) guard.assertWritable(row);
     }
     return id;
@@ -245,33 +240,15 @@ export class ProjectTools {
       // `project_info` and `project_context` carry the set, for the one
       // project they are about.
       const ids = projects.map((it) => it.id);
-      const projectRows = ids.length
-        ? await this.projectSecurity.projects.findMany({
-            where: { id: { inArray: ids } },
-            columns: ["id", "organizationId"],
-          })
-        : [];
-      const organizationByProject = new Map(
-        projectRows.flatMap((row) =>
-          row.organizationId ? [[row.id, row.organizationId] as const] : [],
-        ),
-      );
+      const organizationByProject =
+        await this.projectSecurity.organizationIdsByProject(ids);
       const organizationIds = [...organizationByProject.values()];
-      const [rows, ranksByScope] = await Promise.all([
-        organizationIds.length === 0 || !me
-          ? Promise.resolve([])
-          : this.members.findMany({
-              where: {
-                organizationId: { inArray: organizationIds },
-                userId: { eq: me.id },
-              },
-            }),
+      const [rankOf, ranksByScope] = await Promise.all([
+        me
+          ? this.projectSecurity.memberRanksOf(organizationIds, me.id)
+          : Promise.resolve(new Map<string, string>()),
         this.ranks.ranksOfMany(organizationIds),
       ]);
-
-      const rankOf = new Map(
-        rows.map((row) => [row.organizationId, row.rank ?? "member"]),
-      );
 
       return {
         projects: projects.map((p) => {

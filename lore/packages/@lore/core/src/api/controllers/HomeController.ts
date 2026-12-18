@@ -48,19 +48,19 @@ export class HomeController {
    */
   protected static readonly MOMENTUM_DAYS = 14;
 
-  auditRows = $repository(audits);
-  counts = $inject(ProjectCountRegistry);
+  protected readonly auditRows = $repository(audits);
+  protected readonly counts = $inject(ProjectCountRegistry);
   protected readonly readers = $inject(ProjectReaderPermissions);
-  usersWith = $repository(coreRelations, "users");
+  protected readonly usersWith = $repository(coreRelations, "users");
   /**
    * The bars' read, shared with the dashboard's momentum tile (#Q2659).
    */
-  momentumReader = $inject(ProjectMomentumService);
-  log = $logger();
-  database = $inject(DatabaseProvider);
-  sqlx = $inject(SqlExpressionProvider);
-  dt = $inject(DateTimeProvider);
-  recency = $inject(ProjectRecencyService);
+  protected readonly momentumReader = $inject(ProjectMomentumService);
+  protected readonly log = $logger();
+  protected readonly database = $inject(DatabaseProvider);
+  protected readonly sqlx = $inject(SqlExpressionProvider);
+  protected readonly dt = $inject(DateTimeProvider);
+  protected readonly recency = $inject(ProjectRecencyService);
 
   /**
    * Everything Home draws that `getHomeOverview` does not already carry.

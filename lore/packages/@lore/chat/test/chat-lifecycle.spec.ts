@@ -100,7 +100,7 @@ describe("chat lifecycle", () => {
     expect(await rows.members.count()).toBe(0);
     expect(await rows.messages.count()).toBe(0);
     expect(await rows.mentions.count()).toBe(0);
-    expect(await rows.agents.count()).toBe(0);
+    expect(await rows.agents.count({}, { force: true })).toBe(0);
     // A step that stopped half way is finished by running it again.
     await kit.alepha.inject(ChatLifecycle).deleteProject(kit.projectId);
     expect(await rows.rooms.count()).toBe(0);
@@ -184,9 +184,12 @@ describe("chat lifecycle", () => {
     const plan = await merge.merge(beta, kit.projectId);
     const chat = plan.steps.find((step) => step.name === "chat")!;
     expect(chat.moved).toMatchObject({ chat_agents: 2 });
-    expect(await rows.agents.count({ projectId: { eq: kit.projectId } })).toBe(
-      4,
-    );
+    expect(
+      await rows.agents.count(
+        { projectId: { eq: kit.projectId } },
+        { force: true },
+      ),
+    ).toBe(4);
   });
 
   it("keeps a deleted account's messages without their author, and drops its memberships and mentions", async ({

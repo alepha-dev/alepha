@@ -46,6 +46,12 @@ export const chatMessages = $entity({
      */
     references: db.default(z.array(z.text({ maxLength: 20 })), []),
     editedAt: z.datetime().optional(),
+    /**
+     * Intentionally a plain nullable timestamp rather than `db.deletedAt()`:
+     * deleted message tombstones remain first-class visible rows in rooms, so
+     * reads include them by default instead of requiring `{ force: true }` on
+     * almost every query.
+     */
     deletedAt: z.datetime().optional(),
     /**
      * The files the message carries (#Q3939), in the `chat-attachments`
