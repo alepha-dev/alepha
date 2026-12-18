@@ -8,7 +8,9 @@ import UseCaseSheet from "./UseCaseSheet.tsx";
  * New use case, from the header's "+" menu (registered by
  * `RequirementsShell`). Opens the use case it made.
  */
-const UseCaseCreateMenuSheet = (props: ProjectCreateDialogProps) => {
+export type UseCaseCreateMenuSheetProps = ProjectCreateDialogProps;
+
+const UseCaseCreateMenuSheet = (props: UseCaseCreateMenuSheetProps) => {
   // A page of this package, named by string from a registry-driven menu.
   const router = useRouter<any>();
   const queries = useQueryClient();

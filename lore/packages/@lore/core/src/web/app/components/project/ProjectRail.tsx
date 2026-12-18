@@ -1,11 +1,10 @@
-import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@alepha/ui";
 import { useSettingsDialog } from "@alepha/ui/settings";
 import { DndContext, useSortableList } from "@alepha/ui/sortable";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Link, useRouter, useRouterState } from "alepha/react/router";
+import { useRouter, useRouterState } from "alepha/react/router";
 import { Home, LayoutGrid, Plus } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
 import { USER_DOCK_CAP } from "../../../../api/schemas/userDockCap.ts";
@@ -17,8 +16,10 @@ import {
   hasCapability,
 } from "../../helpers/projectCapabilities.ts";
 import { useProjectCreateEntry } from "../shared/useProjectCreateEntry.ts";
+import ProjectRailButton from "./ProjectRailButton.tsx";
 import { ProjectRailItem } from "./ProjectRailItem.tsx";
 import { ProjectRailMenu } from "./ProjectRailMenu.tsx";
+import ProjectRailSeparator from "./ProjectRailSeparator.tsx";
 import { useDock } from "./useDock.ts";
 import { useDockMarkAllRead } from "./useDockMarkAllRead.ts";
 import { useDockStatus } from "./useDockStatus.ts";
@@ -209,14 +210,14 @@ const ProjectRail = () => {
         {list.announcement}
       </span>
       <div className="flex shrink-0 flex-col items-center gap-2 pt-2.5">
-        <RailButton
+        <ProjectRailButton
           label={tr("home.nav")}
           testId="project-rail-home"
           href={router.path("home")}
         >
           <Home className="size-4" />
-        </RailButton>
-        <RailSeparator />
+        </ProjectRailButton>
+        <ProjectRailSeparator />
       </div>
       <DndContext {...list.contextProps}>
         <div
@@ -293,10 +294,10 @@ const ProjectRail = () => {
         </div>
       </DndContext>
       <div className="flex shrink-0 flex-col items-center gap-2 pb-2.5">
-        <RailSeparator />
+        <ProjectRailSeparator />
         {/* None for a reader without project:create (#Q4776). */}
         {create.state !== "hidden" && (
-          <RailButton
+          <ProjectRailButton
             label={
               canCreate || !maxProjects
                 ? tr("home.create-project")
@@ -306,79 +307,17 @@ const ProjectRail = () => {
             href={canCreate ? router.path("projectCreate") : undefined}
           >
             <Plus className="size-4" />
-          </RailButton>
+          </ProjectRailButton>
         )}
-        <RailButton
+        <ProjectRailButton
           label={tr("account.projects.see-all")}
           testId="project-rail-all"
           onClick={() => account.open("projects")}
         >
           <LayoutGrid className="size-4" />
-        </RailButton>
+        </ProjectRailButton>
       </div>
     </nav>
-  );
-};
-
-const RailSeparator = () => (
-  <span aria-hidden className="bg-border my-0.5 h-px w-8 shrink-0" />
-);
-
-/**
- * A round icon button with a tooltip: Home, New project, All projects. A link
- * with an `href`, a button with an `onClick` (All projects opens the account
- * dialog, which has no URL). With neither it is drawn disabled (New project
- * once the quota is reached), its tooltip saying why.
- */
-const RailButton = (props: {
-  label: string;
-  testId: string;
-  href?: string;
-  onClick?: () => void;
-  children: ReactNode;
-}) => {
-  const className =
-    "bg-background text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-2xl border transition-[border-radius,color] duration-150";
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          props.href ? (
-            <Link
-              href={props.href}
-              aria-label={props.label}
-              data-testid={props.testId}
-              className={cn(
-                className,
-                "hover:text-foreground hover:rounded-xl",
-              )}
-            />
-          ) : props.onClick ? (
-            <button
-              type="button"
-              onClick={props.onClick}
-              aria-label={props.label}
-              data-testid={props.testId}
-              className={cn(
-                className,
-                "hover:text-foreground hover:rounded-xl",
-              )}
-            />
-          ) : (
-            <span
-              role="link"
-              aria-label={props.label}
-              aria-disabled
-              data-testid={props.testId}
-              className={cn(className, "cursor-not-allowed opacity-50")}
-            />
-          )
-        }
-      >
-        {props.children}
-      </TooltipTrigger>
-      <TooltipContent side="right">{props.label}</TooltipContent>
-    </Tooltip>
   );
 };
 

@@ -95,6 +95,7 @@ const MachineSharingSection = (props: MachineSharingSectionProps) => {
               type="button"
               size="sm"
               variant="outlined"
+              loading={unlend.loading}
               disabled={busy}
               aria-label={tr("machine.settings.unlend", {
                 args: [titleOf(id)],

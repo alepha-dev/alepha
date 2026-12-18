@@ -66,9 +66,15 @@ const AdminDashboard = (props: AdminDashboardProps) => {
             <EmptyMedia variant="icon">
               <LayoutDashboard className="size-4" />
             </EmptyMedia>
-            <EmptyTitle>Nothing to summarise</EmptyTitle>
+            <EmptyTitle>
+              {tr("admin.dashboard.emptyTitle", {
+                default: "Nothing to summarise",
+              })}
+            </EmptyTitle>
             <EmptyDescription>
-              No module this dashboard can read is registered.
+              {tr("admin.dashboard.emptyDescription", {
+                default: "No module this dashboard can read is registered.",
+              })}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

@@ -256,6 +256,7 @@ const StatusBarPullRequests = (props: StatusBarPullRequestsProps) => {
                   type="button"
                   size="xs"
                   variant="minimal"
+                  loading={landOne.loading}
                   disabled={busy}
                   onClick={() => void landOne.run(pr.number)}
                   className="shrink-0"

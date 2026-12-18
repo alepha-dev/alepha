@@ -21,12 +21,14 @@ import {
   PinOff,
   RotateCcw,
   Type,
-  User,
 } from "lucide-react";
 import { type ReactElement, useRef, useState, lazy, Suspense } from "react";
 
 import type { FolioController } from "../../../../../../api/controllers/FolioController.ts";
 import type { FolioRevision } from "../../../../../../api/entities/folioRevisions.ts";
+import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
+import FolioHistoryActionLabel from "./FolioHistoryActionLabel.tsx";
+import FolioHistoryRevisionSummary from "./FolioHistoryRevisionSummary.tsx";
 
 /**
  * What `listHistory` actually returns, which is the revision row PLUS the
@@ -37,11 +39,9 @@ import type { FolioRevision } from "../../../../../../api/entities/folioRevision
  * silent-serialisation trap in AGENTS.md cuts both ways, and a hand-copied
  * interface here would compile happily while missing whatever was added.
  */
-type HistoryRevision = Awaited<
+export type HistoryRevision = Awaited<
   ReturnType<FolioController["listHistory"]>
 >[number];
-
-import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
 
 /**
  * A table revision's read-only grid (#Q3516), a lazy chunk: a text folio's
@@ -99,20 +99,6 @@ export interface FolioHistoryTabProps {
    */
   onReverted: (folio: Folio) => Promise<void>;
 }
-
-const ActionLabel = (props: { action: FolioRevision["action"] }) => {
-  const { tr } = useI18n();
-  switch (props.action) {
-    case "create":
-      return <>{tr("folios.history.action.create")}</>;
-    case "edit":
-      return <>{tr("folios.history.action.edit")}</>;
-    case "rename":
-      return <>{tr("folios.history.action.rename")}</>;
-    case "revert":
-      return <>{tr("folios.history.action.revert")}</>;
-  }
-};
 
 const actionIcon = (action: FolioRevision["action"]) => {
   switch (action) {
@@ -289,7 +275,7 @@ const FolioHistoryTab = (props: FolioHistoryTabProps): ReactElement => {
                 </span>
                 <div className="ml-1 flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-sm leading-tight font-medium">
-                    <ActionLabel action={revision.action} />
+                    <FolioHistoryActionLabel action={revision.action} />
                   </span>
                   <span className="text-muted-foreground folio-mono flex items-center gap-1 text-[11px] leading-tight">
                     <Clock className="size-3 shrink-0" />
@@ -380,7 +366,7 @@ const FolioHistoryTab = (props: FolioHistoryTabProps): ReactElement => {
               >
                 <div className="overflow-hidden">
                   <div className="flex flex-col gap-2 border-t px-3 py-2.5">
-                    <RevisionSummary revision={revision} />
+                    <FolioHistoryRevisionSummary revision={revision} />
                     {props.folio.type !== "text" && isExpanded && (
                       <Suspense fallback={null}>
                         <FolioTableRevisionView
@@ -400,95 +386,6 @@ const FolioHistoryTab = (props: FolioHistoryTabProps): ReactElement => {
         {tr("folios.editor.inspector.history-footer")}
       </p>
     </div>
-  );
-};
-
-/**
- * One revision, as a short list of facts rather than as text.
- *
- * It replaces a side-by-side before/after view of the two snapshots. That
- * view was honest but unusable: two `<pre>` columns inside a 320px
- * inspector gave each about 140px, so every line wrapped two or three
- * times and both boxes scrolled independently. Reading it meant comparing
- * two ~140px-wide walls of pink and grey, which is harder than opening the
- * folio.
- *
- * The questions it actually has to answer are "who touched this" and "how
- * much moved", and both fit on one line each. The snapshots are still
- * fetched (`folio_history` serves them to agents) and reverting still
- * works from the row menu - what is gone is drawing them.
- *
- * ⚠️ No new i18n keys, deliberately. Every row here is a name, a signed
- * number or an arrow between two values, all of which read the same in
- * every locale. A key-value list would have needed a label per row in
- * both catalogues to say things the values already say.
- */
-const RevisionSummary = (props: { revision: HistoryRevision }) => {
-  const { tr } = useI18n();
-  const r = props.revision;
-  const changed = r.linesAdded > 0 || r.linesRemoved > 0;
-
-  return (
-    <dl className="flex flex-col gap-2 text-xs">
-      <div className="flex items-center gap-2">
-        <dt className="sr-only">{tr("folios.history.action.edit")}</dt>
-        <dd className="flex min-w-0 items-center gap-2">
-          {r.byAvatarUrl ? (
-            <img
-              src={r.byAvatarUrl}
-              alt=""
-              className="size-5 shrink-0 rounded-full object-cover"
-            />
-          ) : (
-            <span className="bg-muted text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-full">
-              <User className="size-3" />
-            </span>
-          )}
-          <span className="truncate font-medium">
-            {/* A revision outlives its author: `byUserId` is `set null` on
-                user deletion so the content survives the account. Reusing
-                the string the feedback threads already show for the same
-                situation rather than minting a second one. */}
-            {r.byUsername ?? tr("feedback.thread.unknownAuthor")}
-          </span>
-        </dd>
-      </div>
-
-      {changed && (
-        <div className="flex items-center gap-2">
-          <dt className="sr-only">Lines</dt>
-          <dd className="flex items-center gap-2 font-mono">
-            <span className="text-emerald-600 dark:text-emerald-400">
-              +{r.linesAdded}
-            </span>
-            <span className="text-danger-text">−{r.linesRemoved}</span>
-            <span className="text-muted-foreground/70">
-              {r.wordsBefore} → {r.words}
-            </span>
-          </dd>
-        </div>
-      )}
-
-      {r.previousTitle !== undefined && (
-        <div className="flex min-w-0 items-start gap-2">
-          <dt className="sr-only">{tr("folios.history.action.rename")}</dt>
-          <dd className="text-muted-foreground min-w-0 truncate">
-            <span className="line-through">{r.previousTitle}</span>
-            <span className="mx-1.5">→</span>
-            <span className="text-foreground">{r.titleSnapshot}</span>
-          </dd>
-        </div>
-      )}
-
-      {/* A revision that moved no lines and no title changed the summary,
-          which is the only other field `decideRevisionAction` records.
-          Saying so beats an empty panel that looks broken. */}
-      {!changed && r.previousTitle === undefined && (
-        <div className="text-muted-foreground/70">
-          {r.words} · {tr("folios.history.action.edit")}
-        </div>
-      )}
-    </dl>
   );
 };
 

@@ -21,8 +21,11 @@ import { cloudflareTokenTemplateUrl } from "../../../../api/schemas/cloudflareTo
  * only way to add a Cloudflare account from the browser; #Q5229 brought it
  * back.
  */
+export type CloudflareAccountConfigFieldsProps =
+  AccountProviderConfigFieldsProps;
+
 const CloudflareAccountConfigFields = (
-  props: AccountProviderConfigFieldsProps,
+  props: CloudflareAccountConfigFieldsProps,
 ) => {
   const { tr } = useI18n();
   return (

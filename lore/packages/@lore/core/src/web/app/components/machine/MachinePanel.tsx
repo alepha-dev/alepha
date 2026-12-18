@@ -34,7 +34,7 @@ export interface MachinePanelProps {
  */
 const MachinePanel = (props: MachinePanelProps) => {
   const { tr } = useI18n();
-  const router = useRouter<any>();
+  const router = useRouter();
   const machineApi = useClient<ProjectMachineController>();
   const jobApi = useClient<HostJobController>();
   const machine = props.machine;

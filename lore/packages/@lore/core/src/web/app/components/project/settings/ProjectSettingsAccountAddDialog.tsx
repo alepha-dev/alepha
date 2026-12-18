@@ -196,7 +196,7 @@ const ProjectSettingsAccountAddDialog = (
                 <Button
                   type="button"
                   variant="outlined"
-                  disabled={install.loading}
+                  loading={install.loading}
                   onClick={() => install.run(true)}
                   data-testid="account-add-github-installed"
                 >

@@ -2,13 +2,13 @@ import { Badge, Dialog, DialogContent, DialogTitle } from "@alepha/ui";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import type { ReactNode } from "react";
 
 import type { ProjectResource } from "../../../../api/schemas/projectResourceSchema.ts";
 import { repositoryWebUrl } from "../../../../api/schemas/repositoryForge.ts";
 import { capabilityRegistry } from "../../helpers/capabilityRegistry.ts";
 import { hasCapability } from "../../helpers/projectCapabilities.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
+import ProjectCardDialogFact from "./ProjectCardDialogFact.tsx";
 
 export interface ProjectCardDialogProps {
   /**
@@ -59,7 +59,7 @@ export const ProjectCardDialog = (props: ProjectCardDialogProps) => {
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 px-6 pb-6 text-sm">
           {repository ? (
-            <Fact label={tr("project.card.repository")}>
+            <ProjectCardDialogFact label={tr("project.card.repository")}>
               <a
                 href={repository}
                 target="_blank"
@@ -69,22 +69,22 @@ export const ProjectCardDialog = (props: ProjectCardDialogProps) => {
               >
                 {repository.replace(/^https?:\/\//, "")}
               </a>
-            </Fact>
+            </ProjectCardDialogFact>
           ) : null}
           {project.memberCount !== undefined ? (
-            <Fact label={tr("project.card.members")}>
+            <ProjectCardDialogFact label={tr("project.card.members")}>
               <span data-testid="project-card-members">
                 {project.memberCount}
               </span>
-            </Fact>
+            </ProjectCardDialogFact>
           ) : null}
-          <Fact label={tr("project.card.created")}>
+          <ProjectCardDialogFact label={tr("project.card.created")}>
             <span data-testid="project-card-created">
               {dt.of(project.createdAt).format("LL")}
             </span>
-          </Fact>
+          </ProjectCardDialogFact>
           {capabilities.length ? (
-            <Fact label={tr("project.card.capabilities")}>
+            <ProjectCardDialogFact label={tr("project.card.capabilities")}>
               <span
                 className="flex flex-wrap gap-1"
                 data-testid="project-card-capabilities"
@@ -95,25 +95,10 @@ export const ProjectCardDialog = (props: ProjectCardDialogProps) => {
                   </Badge>
                 ))}
               </span>
-            </Fact>
+            </ProjectCardDialogFact>
           ) : null}
         </dl>
       </DialogContent>
     </Dialog>
   );
 };
-
-export interface FactProps {
-  label: string;
-  children: ReactNode;
-}
-
-/**
- * One row of the card's facts: its label, then its value.
- */
-const Fact = (props: FactProps) => (
-  <>
-    <dt className="text-muted-foreground">{props.label}</dt>
-    <dd className="min-w-0">{props.children}</dd>
-  </>
-);

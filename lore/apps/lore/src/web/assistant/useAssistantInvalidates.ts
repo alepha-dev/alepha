@@ -33,7 +33,7 @@ export const useAssistantInvalidates = (): {
   invalidates: unknown[][];
   onToolsRan: (names: string[]) => void;
 } => {
-  const router = useRouter<any>();
+  const router = useRouter();
   const [contexts] = useStore(aiContextAtom);
   const projectId = (
     contexts?.at(-1)?.data as { projectId?: number } | undefined

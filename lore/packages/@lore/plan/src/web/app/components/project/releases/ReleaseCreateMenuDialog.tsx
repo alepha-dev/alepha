@@ -10,7 +10,9 @@ import ReleaseCreateDialog from "./ReleaseCreateDialog.tsx";
  * New release, from the header's "+" menu (registered by `WorkShell`, #E75,
  * #Q2624): #1635's surface, reused rather than a second one built here.
  */
-const ReleaseCreateMenuDialog = (props: ProjectCreateDialogProps) => {
+export type ReleaseCreateMenuDialogProps = ProjectCreateDialogProps;
+
+const ReleaseCreateMenuDialog = (props: ReleaseCreateMenuDialogProps) => {
   const router = useRouter();
   // Only for the dialog's placeholder. The Releases table computes the same
   // suggestion from its own fresher fetch; this mount has no fetch of its

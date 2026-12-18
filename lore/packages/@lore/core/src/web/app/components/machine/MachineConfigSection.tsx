@@ -220,6 +220,7 @@ const MachineConfigSection = (props: MachineConfigSectionProps) => {
                   type="button"
                   size="sm"
                   variant="outlined"
+                  loading={replace.loading}
                   disabled={busy}
                   onClick={() => void replace.run(secret.key, tr(secret.label))}
                 >

@@ -20,6 +20,11 @@ import {
   checkCiConcurrency,
   checkCiSetup,
 } from "../../framework/scripts/conventions/check-ci.ts";
+import {
+  checkBusyButtons,
+  checkReactComponentShape,
+  checkSurfaceTokens,
+} from "../../framework/scripts/conventions/check-react-conventions.ts";
 import { checkSubpathExports } from "../../framework/scripts/conventions/check-subpath-exports.ts";
 import { checkVitestProjects } from "../../framework/scripts/conventions/check-vitest-projects.ts";
 import {
@@ -263,6 +268,81 @@ if (retiredPillarViolations.length > 0) {
       "capabilities plan, remember and ship; feedback is the option\n" +
       "plan.feedback (#E143). History is RetiredPillarsRule's allowlist, in\n" +
       "scripts/conventions/retired-pillars-rule.ts.\n",
+  );
+  process.exit(1);
+}
+
+/*
+ * React component conventions (#Q5461): arrow components only, non-destructured
+ * `props: <Name>Props` exported in the same file, one component per file,
+ * `Context exemption:` on `createContext`, busy `<Button>` `loading`, and
+ * interactive surface tokens (`bg-hover` / `bg-hover-weak`, never `bg-accent`
+ * or `bg-muted`). Shared with `@alepha/ui` via `framework/scripts/conventions/`.
+ */
+const loreReactFiles = execFileSync(
+  "git",
+  ["ls-files", "-co", "--exclude-standard", "apps/lore/src", "packages"],
+  { encoding: "utf8" },
+)
+  .trim()
+  .split("\n")
+  .filter(
+    (file) =>
+      file &&
+      existsSync(file) &&
+      file.endsWith(".tsx") &&
+      !/__tests__|\/test\/|\.spec\.|fixtures/.test(file),
+  );
+
+const loreReactViolations = checkReactComponentShape({
+  files: loreReactFiles,
+});
+if (loreReactViolations.length > 0) {
+  console.error(
+    `\n${loreReactViolations.length} React convention violation(s):\n\n` +
+      `${loreReactViolations.join("\n")}\n\n` +
+      "A component is an arrow function taking `props: <Name>Props`, exported\n" +
+      "from its own file, one component per file, and Context is used only\n" +
+      "under a `Context exemption:` comment. See lore/AGENTS.md, React components.\n",
+  );
+  process.exit(1);
+}
+
+const loreBusyButtonViolations = checkBusyButtons(loreReactFiles);
+if (loreBusyButtonViolations.length > 0) {
+  console.error(
+    `\n${loreBusyButtonViolations.length} busy <Button> violation(s):\n\n` +
+      `${loreBusyButtonViolations.join("\n")}\n\n` +
+      "A `<Button>` that submits or triggers async work and disables on a\n" +
+      "pending flag must pass `loading` so it shows the spinner and keeps\n" +
+      "keyboard focus.\n",
+  );
+  process.exit(1);
+}
+
+const loreSurfaceFiles = execFileSync(
+  "git",
+  ["ls-files", "-co", "--exclude-standard", "apps/lore/src", "packages"],
+  { encoding: "utf8" },
+)
+  .trim()
+  .split("\n")
+  .filter(
+    (file) =>
+      file &&
+      existsSync(file) &&
+      /\.tsx?$/.test(file) &&
+      !/__tests__|\/test\/|\.spec\.|fixtures/.test(file),
+  );
+
+const loreSurfaceViolations = checkSurfaceTokens(loreSurfaceFiles);
+if (loreSurfaceViolations.length > 0) {
+  console.error(
+    `\n${loreSurfaceViolations.length} surface-token violation(s):\n\n` +
+      `${loreSurfaceViolations.join("\n")}\n\n` +
+      "Interactive hover/focus/highlighted/selected states use `bg-hover` or\n" +
+      "`bg-hover-weak`, never `bg-accent` or `bg-muted`. See lore/AGENTS.md,\n" +
+      "Surfaces.\n",
   );
   process.exit(1);
 }

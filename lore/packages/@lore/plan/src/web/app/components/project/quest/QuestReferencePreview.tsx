@@ -16,7 +16,9 @@ import { QUEST_STATUS_LABEL_KEYS } from "./questChips.ts";
  * Cached five minutes per reference, quiet on failure, like every preview
  * (`FolioReferencePreview`).
  */
-const QuestReferencePreview = (props: WikiLinkPreviewProps) => {
+export type QuestReferencePreviewProps = WikiLinkPreviewProps;
+
+const QuestReferencePreview = (props: QuestReferencePreviewProps) => {
   const { tr } = useI18n();
   const questApi = useClient<QuestController>();
   const { projectId, id } = props;

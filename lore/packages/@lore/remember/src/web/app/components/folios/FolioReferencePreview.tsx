@@ -18,7 +18,9 @@ import type { FolioResource } from "../../../../api/schemas/folioResourceSchema.
  * the card says the preview is unavailable, which is the whole of what a
  * reader needs from a hover.
  */
-const FolioReferencePreview = (props: WikiLinkPreviewProps) => {
+export type FolioReferencePreviewProps = WikiLinkPreviewProps;
+
+const FolioReferencePreview = (props: FolioReferencePreviewProps) => {
   const folioApi = useClient<FolioController>();
   const { projectId, id } = props;
   const shortId = Number(id);

@@ -1,8 +1,8 @@
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
+import { Button } from "@alepha/ui";
 import {
+  CommitLink,
   currentProjectAtom,
   capabilityOption,
-  CommitLink,
   ResourceRailRegistry,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
@@ -32,7 +32,6 @@ import {
 
 import type { EpicController } from "../../../../../api/controllers/EpicController.ts";
 import type { PullRequest } from "../../../../../api/schemas/pullRequestSchema.ts";
-import type { QuestCommit } from "../../../../../api/schemas/questCommitSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { currentEpicsAtom } from "../../../atoms/currentEpicsAtom.ts";
 import PullRequestLinks from "../../shared/PullRequestLinks.tsx";
@@ -45,6 +44,7 @@ import type { QuestStatusMoves } from "./questStatusMoves.ts";
 import QuestStatusPicker from "./QuestStatusPicker.tsx";
 import QuestViewDuplicateButton from "./QuestViewDuplicateButton.tsx";
 import QuestViewEditButton from "./QuestViewEditButton.tsx";
+import QuestViewRailCommit from "./QuestViewRailCommit.tsx";
 import QuestViewRailCost from "./QuestViewRailCost.tsx";
 import QuestViewRailEpicLink from "./QuestViewRailEpicLink.tsx";
 import QuestViewRailRow from "./QuestViewRailRow.tsx";
@@ -520,28 +520,3 @@ interface EpicSummary {
 }
 
 export default QuestViewRail;
-
-/**
- * A quest's one commit on the rail: the short sha, linked when the project
- * names its repository, and its message as a tooltip.
- */
-const QuestViewRailCommit = (props: { commit: QuestCommit }) => {
-  // Linked or not, and why it carries no icon, is `CommitLink`'s to decide,
-  // shared with both artifact views (#Q2336).
-  const sha = <CommitLink sha={props.commit.sha} repo={props.commit.repo} />;
-
-  // `quest_commit_add` accepts a bare sha, so a tooltip with nothing in it is
-  // a real case rather than a defensive one.
-  if (!props.commit.message) {
-    return <span>{sha}</span>;
-  }
-
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span>{sha}</span>} />
-      <TooltipContent className="max-w-xs text-left">
-        {props.commit.message}
-      </TooltipContent>
-    </Tooltip>
-  );
-};
